@@ -112,7 +112,9 @@ async function novaOnTalk(wake,via){
     try{keys=await desktop.helm.novaKeys();}catch(e){log.warn('nova','keys could not be read',{reason:e?.message??String(e)});}
     /* turned off, held by the tour or stopped while the keys were read: no session */
     if(NOVA.stopWanted||!novaCanTalk())return;
-    if(!novaUsable(keys)){if(wake)toast('Hey Nova heard, but Nova has no Google AI key yet. Add one in Settings > Nova API.',5000);else novaKeysOpen();return;}
+    /* no key at all: the setup wizard at its Google AI key step (round 71 A: "click NOVA AI at the top: it opens the key
+       step again"); keys that are missing or unreadable: Settings > Nova API */
+    if(!novaUsable(keys)){if(wake)toast('Hey Nova heard, but Nova has no Google AI key yet. Add one in Settings > Nova API.',5000);else if(keys.length||!nwzOpen({at:1,via:'nova'}))novaKeysOpen();return;}
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
     if(novaDictating()){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;

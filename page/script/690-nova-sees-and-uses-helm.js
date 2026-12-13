@@ -251,6 +251,9 @@ const NOVA_PRESS_NEVER=[
      Settings > Nova, the tour's and the one-time card's Save; the same buttons and Enter in a key field act only on the
      user's own click or key (NOVA_KEY_ACTS, e.isTrusted) */
   {sel:'[data-act="nova-save"],[data-act="nova-test"],[data-act="nova-up"],[data-act="nova-rm"],[data-act="nova-rm-yes"],[data-o="nova-save"]',why:'Only you change or test your Google AI keys: click it yourself in Settings > Nova API.'},
+  /* the setup wizard's key buttons (round 71 A): the Google key's Paste, Save and test, Test and Use another key, the Tavily
+     key's Paste, Save and test and Use another key; they act only on the user's own click or key (nwzClick, e.isTrusted) */
+  {sel:'[data-nwz-key]',why:'Only you add or test your keys: click it yourself in the setup.'},
   /* key fields (Settings > Nova API's, the strip's add row on Settings > Nova, the tour's): Nova never reads or types a key */
   {sel:'input[type=password],[data-nova=key],[data-onb-key]',why:'Nova never handles key secrets: paste the key yourself.'},
   /* the sidebar's folder field: Nova's files stay inside the sidebar folder (side.root) */

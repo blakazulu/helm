@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Nova has a setup wizard: six short steps (Meet Nova, Google AI key, Web search, Voice and personality, Hey Nova and alerts, Ready) with Skip this step, Set up later, Back and Continue, and nothing required. It opens once after the welcome tour for new users, again from Set up Nova in Settings > Nova, and from NOVA AI when Nova has no key yet. Everything it sets is also in Settings.
+- Testing a Google AI key now also checks whether the key can search the web, with one small extra request. Settings > Nova API shows the answer on the key's row ("Web search: yes" or "Cannot search the web") and in Web answers; the setup wizard skips the Tavily step when your key can search.
 - Settings > Nova now has its own Nothing / Chime / Speak choice for each event: Claude finished, Claude failed, Claude needs you, CI and deploys, and Timers and reminders. Chime plays the chime and the glow, Speak also has Nova say it outside a talk. Nova can now also tell you when a check or a deploy of a project ends (off until you choose it), and Claude needing you can chime. If you had picked Speak or Nothing before, that choice carries over to finished, failed and needs you.
 - The answer card names the search that found its sources: "Tavily" with the words Nova searched for when Tavily found them, "Google Search" as before for Google's.
 - Nova can search the web with a free Tavily key, so web questions work with a free Google key too. Paste the key in Settings > Nova API (Web answers); it is kept in Windows Credential Manager. Only your search words go to Tavily.

@@ -507,11 +507,13 @@ apiBodies.push(['every way to the keys opens Nova API', async (page, errors, w) 
   await page.locator('.prefs [data-nv-goto=keys]').click();
   await apiAt(page, 'keys');
   if (w === 'app') {
-    // no key and a click on Nova: Nova API opens, no session starts
+    // no key and a click on Nova: the setup wizard opens at its Google AI key step (round 71 A), no session starts;
+    // a key that is there but cannot be read still opens Nova API (nova-onboarding.spec.ts)
     await js(page, 'closePrefs(true);desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
     await js(page, 'novaOnTalk();true');
-    await apiAt(page, 'keys');
+    await expect(page.locator('.nwz [data-nwz=t]')).toHaveText('Give Nova a Google AI key');
     expect(await js<boolean>(page, 'NOVA.live||NOVA.starting')).toBe(false);
+    await js(page, "nwzEnd('later');store.set(NWZ_KEY,null);true");
   }
   // the toasts that name the place name Nova API
   expect(pageSource()).toContain('Check it in Settings > Nova API.');

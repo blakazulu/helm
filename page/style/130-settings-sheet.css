@@ -84,7 +84,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
    Voice and Personality side by side; four folded groups below (one open at a time); the Apply bar at the sheet's bottom. Picks change a
    draft: a green "In use" and a purple "Not applied yet" mark tell them apart (--draft, Nova's accent only for that) */
 .prefs{--draft:#BF5AF2;--draft-bg:rgba(191,90,242,.14);--draft-line:rgba(191,90,242,.55)}
-.pf-hsw{display:flex;margin-left:12px}.pf-hsw:empty{display:none}.pf-hsw .switch{margin-left:0}
+.pf-hsw{display:flex;align-items:center;gap:10px;margin-left:12px}.pf-hsw:empty{display:none}.pf-hsw .switch{margin-left:0}
 .nva{display:flex;flex-direction:column;gap:10px;margin-top:2px}
 .nv-mk{display:inline-flex;align-items:center;gap:4px;margin-left:7px;padding:0 6px;border-radius:5px;font-size:calc(10px*var(--k));font-weight:600;line-height:1.6;vertical-align:1px;white-space:nowrap}
 .nv-mk.use{background:rgba(48,209,88,.13);color:#5fe08a}

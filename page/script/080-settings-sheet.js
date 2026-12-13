@@ -189,7 +189,8 @@ function pfShow(id,anim){
     pfGroups(id).map(([t,rows])=>t===null?rows.map(r=>PF_ROW[r]()).join(''):(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`).join(''))+'</div>';
   body.scrollTop=0;
   /* Nova's on/off switch sits in the head, by the name; its page has the Apply bar at the sheet's bottom */
-  el.querySelector('.pf-head .pf-hsw').innerHTML=id==='nova'?pfSwitch('nova','Nova on',SET.nova!==false):'';
+  /* Settings > Nova's head: Set up Nova (the wizard again, round 71 A) beside the switch */
+  el.querySelector('.pf-head .pf-hsw').innerHTML=id==='nova'?'<button class="mini nv-setup" data-act="nova-setup">Set up Nova</button>'+pfSwitch('nova','Nova on',SET.nova!==false):'';
   el.querySelector('.nv-abwrap')?.remove();body.classList.toggle('hasbar',id==='nova');
   if(id==='nova')el.querySelector('.pf-main').insertAdjacentHTML('beforeend','<div class="nv-abwrap"><div class="nv-ab" role="region" aria-label="Changes not applied" aria-hidden="true"><span class="ad"></span><div class="at"><b data-nv-abt></b><small data-nv-abs></small></div><button class="mini" data-act="nova-discard">Discard</button><button class="mini pri" data-act="nova-apply">Apply</button></div></div>');
   if(id!=='nova')novaPlayStop();
@@ -339,6 +340,7 @@ function pfClick(e){
   else if(a==='updatenow')upCheckNow();
   else if(a==='openrepo')desktop.helm.openWeb(HELM_REPO).catch(e=>toast('Could not open: '+e.message));
   else if(a==='tour'){closePrefs(true);onbStart(true);}
+  else if(a==='nova-setup'){closePrefs(true);nwzOpen({via:'settings'});}
   else if(a==='reset'){Object.assign(SET,SET_DEFAULT);applySettings(true);toast('Settings reset to defaults');}
   else if(a==='keys-reset'){HKB={};hkSaved();hkApply();PF.rec=PF.msg=null;hkPaint();toast('Shortcuts reset to defaults');}
   else if(a==='restart')restartApp();

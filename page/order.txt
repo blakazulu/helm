@@ -35,6 +35,7 @@ style/276-nova-s-claude-round-68-c.css
 style/278-nova-s-plan-round-68-d.css
 style/279-nova-s-command-round-68-e.css
 style/280-nova-s-task-round-68-f.css
+style/282-nova-setup-wizard-round-71-a.css
 body/010-close-style.html
 body/020-script-src-lib-xterm-xterm-js.html
 body/030-div-class-app-id-app.html
@@ -99,6 +100,7 @@ script/560-function-tauridesktop.js
 script/570-start-of-the-app-asks-whether-to-bring-b.js
 script/580-first-run-tour.js
 script/590-nova-in-the-tour-and-the-one-time-card.js
+script/595-nova-setup-wizard-round-71-a.js
 script/600-nova-on-the-board-round-34-c.js
 script/610-the-black-hole-delete-round-51-a.js
 script/620-the-pointing-thread-and-the-send-to-clau.js

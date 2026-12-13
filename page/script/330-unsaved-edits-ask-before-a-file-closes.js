@@ -4,7 +4,7 @@ let dialogOpen=false;
    check ({label}) adds a checkbox above the buttons; its state is left in check.on. */
 function askChoice(title,body,buttons,host=surface,check=null,code=null){return new Promise(res=>{
   /* nothing may sit over a question: Settings, Ship and the cockpit panel close first */
-  closePrefs(true);closeShip(true);if(host===surface)ckPanel(false,true);cloneWzClose('bg');dialogOpen=true;
+  closePrefs(true);closeShip(true);if(host===surface)ckPanel(false,true);cloneWzClose('bg');nwzEnd('covered');dialogOpen=true;
   const scrim=document.createElement('div');scrim.className='peek-scrim dlg-scrim';
   const d=document.createElement('div');d.className='dlg';d.setAttribute('role','alertdialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label',title);
   d.innerHTML='<h3></h3><p></p><div class="acts"></div>';d.querySelector('h3').textContent=title;d.querySelector('p').textContent=body;

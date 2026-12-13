@@ -100,7 +100,7 @@ function tauriDesktop(){
       hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksUninstall:()=>call('hooks_uninstall'),
       /* Nova's Google AI keys (Settings > Nova API's Google AI keys): the list ([{id,label,last4,missing}]), adding one (the key goes to
          Credential Manager, only its KeyInfo comes back), removing one, a test ({reason,status}) and one place up in the order */
-      novaKeys:()=>call('nova_keys'),novaKeyAdd:(label,key)=>call('nova_key_add',{label,key}),novaKeyRemove:id=>call('nova_key_remove',{id}),novaKeyTest:id=>call('nova_key_test',{id}),
+      novaKeys:()=>call('nova_keys'),novaKeyAdd:(label,key)=>call('nova_key_add',{label,key}),novaKeyRemove:id=>call('nova_key_remove',{id}),novaKeyTest:id=>call('nova_key_test',{id}),novaKeySearch:id=>call('nova_key_search',{id}),novaKeyPaste:label=>call('nova_key_paste',{label}),
       novaKeyUp:id=>call('nova_key_up',{id}),
       /* Nova's Tavily key for web search (nova.rs): the page gets {has,last4,missing,unreadable,state} only (state: ok|refused|limit|unknown, what the last search said); Paste reads the
          clipboard in Rust; Test answers {reason,status,used,limit} (EBUSY within 10 s of the last). */

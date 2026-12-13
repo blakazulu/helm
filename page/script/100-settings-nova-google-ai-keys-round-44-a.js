@@ -17,7 +17,10 @@ const novaErr=e=>{const m=String(e?.message??e);return m.startsWith('ENOENT')?NO
 /* empty once trimmed and rid of one pair of quotes (Rust's clean_key refuses it too) */
 const novaBlank=raw=>{let k=raw.trim();const q=k[0];if(k.length>=2&&(q==='"'||q==="'")&&k.endsWith(q))k=k.slice(1,-1).trim();return !k;};
 /* the demo's keys: one made-up key, as its usage meter names it */
-const NOVA_DEMO_KEYS=()=>[{id:'demo-1',label:'Personal',last4:'x7Qa',missing:false}];
+const NOVA_DEMO_KEYS=()=>[{id:'demo-1',label:'Personal',last4:'x7Qa',missing:false,search:false}];
+/* a key's web search, as its last check said (round 71 A: the key test asks Google once with Google Search; Rust keeps the
+   answer per key id): the row's words, '' when not checked yet */
+const novaSearchFact=k=>k?.search===true?'Web search: yes':k?.search===false?'Cannot search the web':'';
 const novaHasKey=()=>Array.isArray(NOVA.keys)&&NOVA.keys.length>0;
 function novaKeysHTML(){
   const l=NOVA.keys;
@@ -25,7 +28,7 @@ function novaKeysHTML(){
   if(!l.length)return '<div class="pf-row nova-none"><div class="lb"><span class="nv-knone">No keys yet. A free key from AI Studio is all Nova needs.</span></div></div>';
   return l.map((k,i)=>NOVA.confirm===k.id?
     `<div class="pf-row nv-krow confirm" data-nova-id="${esc(k.id)}"><div class="lb">Remove "${esc(k.label)}"?<small>Helm removes it from Nova and from Windows Credential Manager.</small></div><button class="mini" data-act="nova-rm-no">Cancel</button><button class="mini warn" data-act="nova-rm-yes" data-id="${esc(k.id)}">Remove</button></div>`:
-    `<div class="pf-row nv-krow" data-nova-id="${esc(k.id)}"><div class="lb">${esc(k.label)}<span class="nv-pos">${i===0?'used first':'backup'}</span>${k.missing?`<span class="nova-miss" title="${esc(NOVA_MISSING)}">missing</span>`:k.unreadable?'<span class="nova-miss" data-nova-unread>unreadable</span>':''}<small>${k.missing?'Not in Windows Credential Manager':k.unreadable?esc(NOVA_UNREADABLE):'<span class="nv-ks">...'+esc(k.last4)+'</span>'}</small><small class="nova-st" data-nova-st role="status"></small></div>`+
+    `<div class="pf-row nv-krow" data-nova-id="${esc(k.id)}"><div class="lb">${esc(k.label)}<span class="nv-pos">${i===0?'used first':'backup'}</span>${k.missing?`<span class="nova-miss" title="${esc(NOVA_MISSING)}">missing</span>`:k.unreadable?'<span class="nova-miss" data-nova-unread>unreadable</span>':''}<small>${k.missing?'Not in Windows Credential Manager':k.unreadable?esc(NOVA_UNREADABLE):'<span class="nv-ks">...'+esc(k.last4)+'</span><span class="nv-srch'+(k.search===false?' no':'')+'" data-nova-search>'+esc(novaSearchFact(k))+'</span>'}</small><small class="nova-st" data-nova-st role="status"></small></div>`+
     `<button class="mini nv-ord" data-act="nova-up" data-id="${esc(k.id)}" aria-label="Move ${esc(k.label)} up" title="Use first"${i===0?' disabled':''}>&#8593;</button><button class="mini" data-act="nova-test" data-id="${esc(k.id)}">Test</button><button class="mini" data-act="nova-rm" data-id="${esc(k.id)}">Remove</button></div>`).join('');
 }
 /* the Google AI key actions that act only on the user's own click (pfClick; NOVA_PRESS_NEVER names the same buttons) */
@@ -48,28 +51,62 @@ function novaKeysPaint(){
   novaStripPaint(true);novaPaint();novaNavDot();
 }
 /* adds a key (Rust cleans, checks and keeps it): its KeyInfo, or an Error whose message is the sentence to show.
-   Shared by Settings and the Nova card of the tour (onbNovaSave) */
-async function novaAddKey(label,key){
-  if(novaBlank(key))throw new Error('The key is empty. Paste the key from AI Studio.');
-  try{return await desktop.helm.novaKeyAdd(label,key);}
-  catch(e){const m=String(e?.message??e);throw new Error(m.startsWith('EINVAL')?'That does not look like a key. Copy it again from AI Studio.':'Could not save the key: '+novaErr(e));}
+   Shared by Settings, the Nova card of the tour (onbNovaSave) and the setup wizard. paste: Rust reads the key from the
+   clipboard itself (nova_key_paste; round 71 A's Paste), so nothing of it reaches the page */
+async function novaAddKey(label,key,paste){
+  if(!paste&&novaBlank(key))throw new Error('The key is empty. Paste the key from AI Studio.');
+  try{return await(paste?desktop.helm.novaKeyPaste(label):desktop.helm.novaKeyAdd(label,key));}
+  catch(e){const m=String(e?.message??e);
+    throw new Error(m.startsWith('ENOCLIP')?m.replace(/^[A-Z]+:\s*/,''):m.startsWith('EINVAL')?'That does not look like a key. Copy it again from AI Studio.':'Could not save the key: '+novaErr(e));}
 }
-/* tests a saved key: {ok, reason, txt} with Settings' sentence for the outcome */
-async function novaTestKey(id){
-  try{const r=await desktop.helm.novaKeyTest(id);return {ok:r?.reason==='ok',reason:r?.reason||'other',txt:novaTestText(r)};}catch(e){return {ok:false,reason:'error',txt:novaErr(e)};}
+/* whether a saved key can search the web (round 71 A, the user 2026-12-13: one small request with Google Search; Rust keeps
+   the answer per key id): 'yes', 'no' or 'unknown'. The demo: a made-up key with "search" in it can, any other cannot */
+async function novaKeySearch(id){
+  if(!IN_TAURI){await ckSleep(350);const k=NOVA.keys?.find(x=>x.id===id);return k?.search===true?'yes':k?.search===false?'no':'unknown';}
+  try{const r=await desktop.helm.novaKeySearch(id);return r==='yes'||r==='no'?r:'unknown';}
+  catch(e){log.warn('nova','key search check failed',{reason:novaCode(e)});return 'unknown';}
+}
+/* tests a saved key: {ok, reason, txt, search} with Settings' sentence for the outcome; a key that works is also checked for
+   web search (checking: called before that second request) and the page's copy of the key takes the answer */
+async function novaTestKey(id,checking){
+  let r;
+  try{const t=await desktop.helm.novaKeyTest(id);r={ok:t?.reason==='ok',reason:t?.reason||'other',txt:novaTestText(t),search:''};}catch(e){return {ok:false,reason:'error',txt:novaErr(e),search:''};}
+  if(r.ok){checking?.();r.search=await novaKeySearch(id);novaSearchNote(id,r.search);}
+  return r;
+}
+/* a check's answer on the page's copy of the key (unknown keeps what was known) and on its row in Settings > Nova API */
+function novaSearchNote(id,search){
+  const k=NOVA.keys?.find(x=>x.id===id);if(!k||(search!=='yes'&&search!=='no'))return;
+  k.search=search==='yes';
+  const f=[...(PF.el?.querySelectorAll('[data-nova-id]')||[])].find(r=>r.dataset.novaId===id)?.querySelector('[data-nova-search]');
+  if(f){f.textContent=novaSearchFact(k);f.classList.toggle('no',k.search===false);}
 }
 const NOVA_REFUSED='Google refused this key. It was not saved.';
 /* adds a key and tests it at once (Settings' Save and test and the Nova card, one rule): a key Google refuses (invalid) is
    removed again, so it never sits first in the failover order or counts as a key; any other outcome (quota, network,
    an error) keeps it, since the key may be fine. {k, ok, reason, txt, removed}; throws (nothing saved) like
    novaAddKey. The message for a refused key is NOVA_REFUSED, or says it could not be removed */
-async function novaAddTested(label,key,testing){
-  const k=await novaAddKey(label,key);
+async function novaAddTested(label,key,testing,o={}){
+  if(!IN_TAURI)return novaAddTestedDemo(label,key,testing,o);
+  const k=await novaAddKey(label,key,o.paste);
   testing?.();
-  const r=await novaTestKey(k.id);
+  const r=await novaTestKey(k.id,o.checking);
   if(r.reason!=='invalid')return {k,...r,removed:false};
   try{await desktop.helm.novaKeyRemove(k.id);return {k,...r,removed:true,txt:NOVA_REFUSED};}
   catch(e){log.warn('nova','refused key not removed',{reason:e?.message??String(e)});return {k,...r,removed:false,txt:'Google refused this key, and it could not be removed: '+novaErr(e)};}
+}
+/* the demo's add and test (Settings and the setup wizard): a made-up test (a short paste is refused; "search" in the key
+   can search the web), nothing stored but the page's list. Paste takes a sample key */
+async function novaAddTestedDemo(label,key,testing,o){
+  if(o.paste)key='AIzaSyD4-sample-key-x7Qa';
+  if(novaBlank(key))throw new Error('The key is empty. Paste the key from AI Studio.');
+  await ckSleep(250);testing?.();await ckSleep(450);
+  if(key.trim().length<8)return {k:null,ok:false,reason:'invalid',txt:NOVA_REFUSED,removed:true,search:''};
+  const n=(NOVA.keys||[]).length,name=label.trim()||(n?'Key '+(n+1):'Main');
+  const k={id:'demo-'+Date.now(),label:name,last4:key.trim().slice(-4),missing:false,search:/search/i.test(key)};
+  NOVA.keys=[...(NOVA.keys||[]),k];
+  o.checking?.();await ckSleep(350);
+  return {k,ok:true,reason:'ok',txt:'Works',removed:false,search:k.search?'yes':'no'};
 }
 /* Save and test (from the button or Enter in the key field); `from`: the element inside the add row it belongs to */
 async function novaSave(from){
@@ -81,12 +118,11 @@ async function novaSave(from){
   const had=novaHasKey();
   NOVA.busy=true;novaMsg('Saving...');let outcome='not saved',said='';
   if(!IN_TAURI){
-    /* the demo: a made-up test (a short paste is refused), nothing stored */
-    await ckSleep(250);novaMsg('Testing...');await ckSleep(450);
-    if(key.trim().length<8){outcome='refused';novaMsg(NOVA_REFUSED,'bad');}
-    else{const n=NOVA.keys.length,name=label.trim()||(n?'Key '+(n+1):'Main');NOVA.keys=[...NOVA.keys,{id:'demo-'+Date.now(),label:name,last4:key.trim().slice(-4),missing:false}];
-      outcome='works';lf.value='';said='Saved '+name+'. It works.';novaMsg(said,'ok');}
-    key='';NOVA.busy=false;log.info('nova','settings key',{outcome});novaKeysPaint();
+    /* the demo: novaAddTested's made-up test (a short paste is refused), nothing stored */
+    const r=await novaAddTested(label,key,()=>novaMsg('Testing...'));key='';
+    if(r.removed){outcome='refused';novaMsg(NOVA_REFUSED,'bad');}
+    else{outcome='works';lf.value='';said='Saved '+r.k.label+'. It works.';novaMsg(said,'ok');}
+    NOVA.busy=false;log.info('nova','settings key',{outcome});novaKeysPaint();
     if(!had&&outcome==='works')toast(said+' Nova is ready.');
     return;}
   try{
@@ -103,6 +139,7 @@ async function novaTest(id){
   const st=()=>[...(PF.el?.querySelectorAll('[data-nova-id]')||[])].find(r=>r.dataset.novaId===id)?.querySelector('[data-nova-st]');
   let s=st();if(s){s.className='nova-st';s.textContent='Testing...';}
   const r=IN_TAURI?await novaTestKey(id):(await ckSleep(600),{ok:true,txt:'Works'});
+  if(!IN_TAURI)novaSearchNote(id,await novaKeySearch(id));
   s=st();if(s){s.textContent=r.txt;s.classList.add(r.ok?'ok':'bad');}
 }
 /* Remove asks in the key's own row (Settings stays open); Remove there removes it at once */
@@ -152,7 +189,7 @@ function wsLane(){
   if(v.missing)return 'missing';if(v.unreadable)return 'unreadable';if(!v.has)return 'none';
   const s=WS.tstate||v.state;return s==='refused'||s==='limit'?s:'ok';
 }
-const wsGoogle=()=>{const g=WS.view?.google;return {s:g==='on'||g==='refused'?g:'unknown',label:String(WS.view?.google_key||'')};};
+const wsGoogle=()=>{const g=WS.view?.google;return {s:g==='on'||g==='refused'||g==='no'?g:'unknown',label:String(WS.view?.google_key||'')};};
 const wsNum=n=>Number(n).toLocaleString('en-US');
 const wsK=n=>n>=1000?+(n/1000).toFixed(1)+'k':String(n);
 const wsHM=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
@@ -165,6 +202,8 @@ function novaGoogleLaneHTML(){
   const g=wsGoogle();
   if(g.s==='on')return `<div class="ws-lane use" data-ws-lane="google">${wsHead('G','var(--teal)','Google Search',wsPill('ok','In use'))}<p>Comes with your paid Google AI key, inside the talk.</p></div>`;
   if(g.s==='refused')return `<div class="ws-lane dim" data-ws-lane="google">${wsHead('G','#98989D','Google Search',wsPill('none','Not now'))}<p>Comes with a paid Google AI key, inside the talk. Google refused search on your key "${esc(g.label)}" in this run (free keys cannot search).</p><p class="ws-faint">Nothing to set up here.</p></div>`;
+  /* the key test's check said this key cannot search (round 71 A) */
+  if(g.s==='no')return `<div class="ws-lane dim" data-ws-lane="google">${wsHead('G','#98989D','Google Search',wsPill('none','Not now'))}<p>Comes with a paid Google AI key, inside the talk. Your key "${esc(g.label)}" cannot search the web, so Nova uses Tavily for that.</p><p class="ws-faint">Nothing to set up here.</p></div>`;
   return `<div class="ws-lane" data-ws-lane="google">${wsHead('G','#98989D','Google Search',wsPill('none','Not known yet'))}<p>Comes with a paid Google AI key, inside the talk. Helm sees whether your key can search at your first talk.</p></div>`;
 }
 function novaTavilyLaneHTML(){
@@ -227,12 +266,15 @@ async function novaWebTest(after){
   return why;
 }
 /* Paste key and Save and test: one key action at a time */
-async function novaWebSave(op){
-  if(WS.busy)return;
+/* ui (the setup wizard, round 71 A): {field, say} in place of Settings' field and message line; the outcome word comes back
+   ('' when nothing was done) */
+async function novaWebSave(op,ui){
+  if(WS.busy)return '';
+  const say=ui?.say||novaWebMsg;
   let key='';
-  if(op==='save'){const f=PF.el?.querySelector('[data-ws=key]');key=f?f.value:'';if(f)f.value='';
-    if(novaBlank(key)){key='';novaWebMsg(WS_NOT_KEY,'bad');return;}}
-  WS.busy=true;WS.confirm=false;novaWebMsg('Saving...');let outcome='not saved';
+  if(op==='save'){const f=ui?ui.field():PF.el?.querySelector('[data-ws=key]');key=f?f.value:'';if(f)f.value='';
+    if(novaBlank(key)){key='';say(WS_NOT_KEY,'bad');return '';}}
+  WS.busy=true;WS.confirm=false;say('Saving...');let outcome='not saved';
   try{
     if(!IN_TAURI){
       await ckSleep(250);const k=op==='paste'?'tvly-demo-k3Qf':key.trim();key='';
@@ -242,10 +284,11 @@ async function novaWebSave(op){
     }else{WS.view=await(op==='paste'?desktop.helm.novaSearchKeyPaste():desktop.helm.novaSearchKeySave(key));key='';}
     WS.tstate='';WS.check=null;novaWebPaint();
     outcome=await novaWebTest(true);
-    novaWebMsg(outcome==='ok'?'Saved. It works.':wsTestText(outcome),outcome==='ok'?'ok':'bad');
+    say(outcome==='ok'?'Saved. It works.':wsTestText(outcome)||(outcome==='invalid'?'Tavily refused this key. Paste a new key from tavily.com.':outcome==='limit'?"This month's free credits are used up.":''),outcome==='ok'?'ok':'bad');
   }catch(e){key='';const m=String(e?.message??e);
-    novaWebMsg(/^(EINVAL|ENOCLIP)\b/.test(m)?m.replace(/^[A-Z]+:\s*/,''):'Could not save the key: '+novaErr(e),'bad');}
+    say(/^(EINVAL|ENOCLIP)\b/.test(m)?m.replace(/^[A-Z]+:\s*/,''):'Could not save the key: '+novaErr(e),'bad');}
   key='';WS.busy=false;log.info('nova','web key',{op:op==='paste'?'pasted':'saved',outcome});novaWebPaint();
+  return outcome;
 }
 async function novaWebTestNow(){
   if(WS.busy)return;WS.busy=true;novaWebMsg('Testing...');
@@ -627,8 +670,9 @@ async function novaDevicesRead(){
 const NOVA_DEMO_LOAD=700,NOVA_DEMO_PLAY=3200;
 const novaPlayVoice=key=>key==='hear'?novaDraft().voice:key.slice(2);
 function novaPlayPaint(){
-  const el=PF.el;if(!el)return;const {key,st}=NOVA.play;
-  for(const b of el.querySelectorAll('[data-act=nova-play],[data-act=nova-hear]')){
+  const {key,st}=NOVA.play;
+  /* Settings > Nova and the setup wizard's voice step (round 71 A) */
+  for(const el of [PF.el,NWZ.el])if(el)for(const b of el.querySelectorAll('[data-act=nova-play],[data-act=nova-hear]')){
     const hear=b.dataset.act==='nova-hear',id=hear?'hear':'v:'+b.closest('[data-nv-v]')?.dataset.nvV,host=hear?b:b.closest('[data-nv-v]')||b,on=!!st&&id===key;
     if(on){if(host.dataset.ps!==st)host.dataset.ps=st;host.classList.toggle('nv-dur',st==='playing'&&NOVA.play.dur>0);if(NOVA.play.dur)host.style.setProperty('--dur',NOVA.play.dur+'ms');}
     else if(host.dataset.ps){delete host.dataset.ps;host.classList.remove('nv-dur');}
@@ -643,11 +687,12 @@ function novaPlayStop(){
   NOVA.play={key:'',st:'',tok:NOVA.play.tok+1};novaPlayPaint();
   if(IN_TAURI)desktop.helm.novaSampleStop().catch(e=>log.warn('nova','sample stop not sent',{reason:novaCode(e)}));
 }
-async function novaPlay(key){
+/* over: the prefs to play instead of the draft (the setup wizard plays what it saved, round 71 A) */
+async function novaPlay(key,over){
   if(Array.isArray(NOVA.keys)&&!NOVA.keys.length)return;
   if(NOVA.play.key===key&&NOVA.play.st){novaPlayStop();log.info('nova','sample stopped',{kind:key==='hear'?'hear':'voice'});return;}
   novaPlayStop();
-  const d=novaDraft(),voice=novaPlayVoice(key),tok=NOVA.play.tok+1,t0=performance.now(),kind=key==='hear'?'hear':'voice';
+  const d=over||novaDraft(),voice=key==='hear'?d.voice:novaPlayVoice(key),tok=NOVA.play.tok+1,t0=performance.now(),kind=key==='hear'?'hear':'voice';
   NOVA.play={key,st:'loading',tok,t0,dur:0};novaPlayPaint();
   const sid=[voice,d.persona,d.humor,d.persona==='custom'?d.custom:'',NOVA.lang].join('|');
   if(!IN_TAURI){

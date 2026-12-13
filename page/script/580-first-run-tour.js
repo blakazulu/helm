@@ -30,7 +30,8 @@ let ONB=null;
 function onbStart(force,intro){
   if(ONB||(dialogOpen&&!force))return;
   const steps=intro?[ONB_NOVA]:ONB_STEPS;
-  ONB={i:0,back:document.activeElement,steps,intro:!!intro,held:false};
+  /* first: the tour started by itself for a new user (boot's onbLater); its end opens the Nova setup wizard (round 71 A) */
+  ONB={i:0,back:document.activeElement,steps,intro:!!intro,held:false,first:!force&&!intro};
   const el=document.createElement('div');el.className='onb now'+(intro?' intro':'');el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label',intro?'Meet Nova':'Welcome to Helm');
   el.innerHTML=`<div class="onb-hole none"></div><div class="onb-card"><div class="onb-n"></div><h3></h3><p></p><div class="onb-art"></div>`+
     `<div class="onb-foot"><div class="onb-pips">${intro?'':steps.map(()=>'<i></i>').join('')}</div><button class="skip" data-o="skip">Skip tour</button><button data-o="back">Back</button><button data-o="later">Later</button><button class="pri" data-o="next">Next</button></div></div>`;
@@ -113,6 +114,7 @@ function onbEnd(how){
   if(o.intro){store.set(NOVA_INTRO_KEY,1);log.info('nova','intro card '+how);}
   else{store.set(ONB_KEY,1);log.info('onboarding',how,{step:o.i+1});}
   if(front?.term)front.term.focus();else if(o.back?.isConnected)o.back.focus?.({preventScroll:true});
+  if(o.first)nwzAfterTour();
 }
 async function boot(){
   /* a new user: no flag and no saved layout (read before the first window saves one) */
