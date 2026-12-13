@@ -68,30 +68,60 @@ async function deckLoad(){
   if(!DECK.on)return;const my=++DECK.loadSeq,root=rootPath;let es;
   try{es=sortEntries(await FS.list(root));}catch{es=[];}
   if(my!==DECK.loadSeq||!DECK.on||root!==rootPath)return;
-  DECK.ents=es;DECK.root=root;updateBadges();
+  DECK.ents=es;DECK.root=root;DECK.gsig=new Map();DECK.fresh=new Map();updateBadges();
   /* projects at the top, then inside the folders that are not projects, 3 levels at most (40 folders a level; the app's
-     name index, IDX.repos, adds what it knows) */
-  await findRepos(es);if(my!==DECK.loadSeq||!DECK.on)return;
-  let level=es;
-  for(let d=0;d<3;d++){
-    const groups=level.filter(e=>e.dir&&!e.name.startsWith('.')&&!SP_SKIP.has(e.name.toLowerCase())&&!REPOS.has(FS.norm(e.path))).slice(0,40);
-    if(!groups.length)break;
-    const lists=await Promise.all(groups.map(g=>FS.list(g.path).catch(()=>[])));
-    if(my!==DECK.loadSeq||!DECK.on)return;
-    level=lists.flat();await findRepos(level);if(my!==DECK.loadSeq||!DECK.on)return;}
+     name index, IDX.repos, adds what it knows); the group folders' listings are kept as signatures for deckSync */
+  if(!await deckScan(es,()=>my===DECK.loadSeq&&DECK.on,(g,l)=>DECK.gsig.set(FS.norm(g.path),deckGSig(l))))return;
   deckPaint();
 }
-/* the root's listing again when it changed on disk (syncListings) */
+const deckSig=a=>a.slice(0,400).map(x=>entryKey(x.name,x.dir)).join('|');
+/* a group folder's listing as a signature in any order (its first 400 names) */
+const deckGSig=a=>a.slice(0,400).map(x=>entryKey(x.name,x.dir)).sort().join('|');
+/* the folders of a listing the deck looks into for projects: not a project, a dot or a build folder (40 at most) */
+const deckGroupsOf=es=>es.filter(e=>e.dir&&!e.name.startsWith('.')&&!SP_SKIP.has(e.name.toLowerCase())&&!REPOS.has(FS.norm(e.path))).slice(0,40);
+/* the projects in es, then inside its folders that are not projects, 3 levels at most; false when ok() turned false on
+   the way (a newer listing, the deck off). onList(folder, entries) hears the first level's listings. */
+async function deckScan(es,ok,onList){
+  await findRepos(es);if(!ok())return false;
+  let level=es;
+  for(let d=0;d<3;d++){
+    const groups=deckGroupsOf(level);
+    if(!groups.length)break;
+    const lists=await Promise.all(groups.map(g=>FS.list(g.path).catch(()=>[])));
+    if(!ok())return false;
+    if(!d&&onList)groups.forEach((g,i)=>onList(g,lists[i]));
+    level=lists.flat();await findRepos(level);if(!ok())return false;}
+  return true;
+}
+/* the root's listing again when it changed on disk (syncListings), and the listings of its group folders: a folder new
+   in the root or in a group (a project made, cloned or unzipped there outside Helm) is looked into for projects, and
+   again on each sync for DECK_FRESH_MS while it may still be filling (git init, a clone), until a project shows in it */
+const DECK_FRESH_MS=15000;
 async function deckSync(){
   if(!DECK.on||!DECK.ents)return;let es;try{es=sortEntries(await FS.list(rootPath));}catch{return;}
-  const sig=a=>a.slice(0,400).map(x=>entryKey(x.name,x.dir)).join('|');
-  if(DECK.on&&sig(es)!==sig(DECK.ents)){
+  if(!DECK.on||!DECK.ents)return;
+  const now=Date.now(),fr=DECK.fresh||(DECK.fresh=new Map()),gs=DECK.gsig||(DECK.gsig=new Map());
+  const fresh=e=>{if(e.dir&&!e.name.startsWith('.')&&!REPOS.has(FS.norm(e.path)))fr.set(FS.norm(e.path),{e,until:now+DECK_FRESH_MS});};
+  let paint=false;
+  if(deckSig(es)!==deckSig(DECK.ents)){
     /* a root folder that went may have been a project, or held some: they leave the rail once really gone (patchDir's) */
-    const keep=new Set(es.map(e=>entryKey(e.name,e.dir)));
-    for(const e of DECK.ents)if(e.dir&&!keep.has(entryKey(e.name,e.dir))){selDrop(e.path);reposGoneUnder(e.path);}
-    DECK.ents=es;await findRepos(es);deckPaint();
+    const keep=new Set(es.map(e=>entryKey(e.name,e.dir))),old=new Set(DECK.ents.map(e=>entryKey(e.name,e.dir)));
+    for(const e of DECK.ents)if(e.dir&&!keep.has(entryKey(e.name,e.dir))){selDrop(e.path);reposGoneUnder(e.path);gs.delete(FS.norm(e.path));}
+    DECK.ents=es;await findRepos(es);if(!DECK.on||DECK.ents!==es)return;
+    for(const e of es)if(!old.has(entryKey(e.name,e.dir)))fresh(e);
+    paint=true;
     /* the open drawer's project (a folder of the root) went away outside Helm: back to the cards */
     if(DECK.top&&FS.norm(FS.parent(DECK.top))===FS.norm(rootPath)&&!es.some(e=>FS.norm(e.path)===FS.norm(DECK.top)))deckToDeck();}
+  const cur=DECK.ents,ok=()=>DECK.on&&DECK.ents===cur;
+  /* the group folders: a listing that changed since the last look marks its new folders */
+  const groups=deckGroupsOf(cur),lists=await Promise.all(groups.map(g=>FS.list(g.path).catch(()=>null)));
+  if(!ok())return;
+  groups.forEach((g,i)=>{const l=lists[i];if(!l)return;const k=FS.norm(g.path),sg=deckGSig(l),was=gs.get(k);
+    if(was!=null&&was!==sg){const before=new Set(was.split('|'));for(const e of l.slice(0,400))if(!before.has(entryKey(e.name,e.dir)))fresh(e);}
+    gs.set(k,sg);});
+  for(const [k,f] of fr)if(now>f.until||REPOS.has(k)||deckTops().some(t=>within(t,f.e.path)))fr.delete(k);
+  if(fr.size){await deckScan([...fr.values()].map(f=>f.e),ok);if(!ok())return;paint=true;}
+  if(paint)deckPaint();
 }
 /* the projects Helm knows under the root (REPOS and the name index) */
 function deckTops(){const out=new Map(),root=rootPath;
@@ -230,7 +260,7 @@ function deckRestore(){
   const was=SIDE.deck;if(DECK.restored||!DECK.on||was?.view!=='drawer'||!was.top||!rootPath||!within(was.top,rootPath)||isRoot(was.top))return;
   DECK.restored=true;FS.list(was.top).then(()=>{if(DECK.on&&DECK.view==='deck'&&!DECK.top)deckStep(was.top,was.sub||'','restore');},()=>{});
 }
-function deckRootSet(){DECK.view='deck';DECK.top=null;DECK.sub='';DECK.fwd=[];DECK.ents=null;DECK.cards.clear();if(DECK.el){DECK.el.list.innerHTML='';deckViewSet('deck',true);}
+function deckRootSet(){DECK.view='deck';DECK.top=null;DECK.sub='';DECK.fwd=[];DECK.ents=null;DECK.fresh=null;DECK.gsig=null;DECK.cards.clear();if(DECK.el){DECK.el.list.innerHTML='';deckViewSet('deck',true);}
   $('#tree').innerHTML='';delete $('#tree').dataset.dir;deckHeadPaint();deckLoad();deckRestore();}
 /* which view shows: the deck (cards) or the drawer; the hidden one is inert */
 function deckViewSet(v,instant){const E=DECK.el;DECK.view=v;if(!E)return;

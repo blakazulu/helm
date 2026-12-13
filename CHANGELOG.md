@@ -169,6 +169,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Double-clicking a folder in the sidebar no longer opens Claude there. Use the folder's right-click menu or drop it on Drop a folder for Claude.
 
 ### Fixed
+- Fleet Deck: a project made or cloned outside Helm in the sidebar folder, or in a group folder such as Work, now gets its card without a restart, and a project that went away no longer stays behind as a card.
 - With no Google AI key, a click on Nova herself on the board opens Settings > Nova API's keys again; NOVA AI (its button, the hub or its key) still opens the setup wizard at its key step.
 - Nova no longer tells you about a Claude window you are already looking at. When Helm has the focus and that window is in front with your typing in it, its "finished", "failed" or "waiting for you" gets no chime, glow, line or spoken words, also not later when you leave the window; it still shows in While you were away.
 - When Nova searches the web, what she found now always opens: if she does not show it herself by the end of her reply (or goes quiet), Helm opens the answer card with your search and the results as sources you can open. If she shows her own answer later in the talk, it takes that card's place. An answer or news she shows a few turns after her search (for example after "Show it to me") now keeps the search's sources instead of showing none.

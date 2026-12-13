@@ -251,6 +251,8 @@ function moveRepos(from,to){
   deckMoved(from,to);
   let hit=false;
   for(const [k,r] of [...REPOS]){if(!within(r.top,from))continue;REPOS.delete(k);hit=true;if(to)addRepo(to+r.top.slice(from.length),r.branch);}
+  /* the name index's projects too (the Fleet Deck lists them as cards until the index is built again) */
+  if(IDX.repos?.some(t=>within(t,from))){IDX.repos=IDX.repos.flatMap(t=>!within(t,from)?[t]:to?[to+t.slice(from.length)]:[]);hit=true;}
   if(hit){rebuildChg();updateBadges();watchSoon();}
 }
 /* ---- Delete, Rename, New folder ---- */
