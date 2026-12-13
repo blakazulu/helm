@@ -15,7 +15,8 @@ const CLIP_ICONS={
   rename:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10.6 2.4l3 3-7.9 7.9-3.6.6.6-3.6z"/><path d="M9.1 3.9l3 3"/></svg>',
   trash:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.2h11M6.3 4.2V2.6h3.4v1.6M3.8 4.2l.7 9.1c.1.7.6 1.2 1.3 1.2h4.4c.7 0 1.2-.5 1.3-1.2l.7-9.1"/><path d="M6.6 7v4.6M9.4 7v4.6"/></svg>'};
 const CLIP_C='#98989D';
-const rowFor=p=>{const k=FS.norm(p);for(const r of document.querySelectorAll('#tree .row,#deck-list .row'))if(FS.norm(r.dataset.path)===k)return r;return null;};
+/* a row the sidebar shows: with the Fleet Deck on, only in the view that shows (the cards, or the drawer's level) */
+const rowFor=p=>{const k=FS.norm(p);for(const r of document.querySelectorAll(DECK?.on?(DECK.view==='deck'?'#deck-list .row':'#tree .row'):'#tree .row'))if(FS.norm(r.dataset.path)===k)return r;return null;};
 const itemsText=n=>n+(n===1?' item':' items');
 const isRoot=p=>FS.norm(p)===FS.norm(rootPath);
 /* p is q or inside it */
@@ -243,6 +244,7 @@ function followMove(from,to){requestAnimationFrame(()=>tiles.forEach(tileProj));
 }
 /* git projects at or under from follow it to `to`, or are dropped when it was deleted (to null) */
 function moveRepos(from,to){
+  deckMoved(from,to);
   let hit=false;
   for(const [k,r] of [...REPOS]){if(!within(r.top,from))continue;REPOS.delete(k);hit=true;if(to)addRepo(to+r.top.slice(from.length),r.branch);}
   if(hit){rebuildChg();updateBadges();watchSoon();}

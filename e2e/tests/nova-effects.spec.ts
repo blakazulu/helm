@@ -981,3 +981,47 @@ test.describe('Nova effects: the failure scatter (demo)', { tag: ['@demo', '@nov
     expect(preview.consoleErrors).toEqual([]);
   });
 });
+
+/*
+ * With the Fleet Deck on (spec 1.8): a row is in sight when the drawer shows its level; a row of another level is not
+ * (the black hole plays where Nova is), and a move into a folder above or outside the drawer's level lands on the
+ * crumb's back button.
+ */
+test.describe('Nova effects with the Fleet Deck (demo)', { tag: ['@demo', '@nova', '@sidebar'] }, () => {
+  async function deckAt(page: Page, sub: string) {
+    await js(page, 'SET.deck=true,applySettings()');
+    await expect.poll(() => js<boolean>(page, 'DECK.on&&!!document.querySelector("#deck-list .pcard")'), { timeout: 20_000 }).toBe(true);
+    await js(page, `deckStep(DEMO_ROOT,${JSON.stringify(sub)},'click')`);
+    await expect.poll(() => js<string>(page, 'DECK.view+":"+DECK.sub')).toBe('drawer:' + sub);
+    await expect.poll(() => js<number>(page, "document.querySelectorAll('#tree .row').length")).toBeGreaterThan(0);
+    await page.waitForTimeout(450);
+  }
+  test('the black hole of a row in this level plays from Nova; of a row in another level where Nova is', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    await deckAt(page, 'src');
+    const here = await js<string>(page, "DEMO_ROOT+'/src/index.ts'"), other = await js<string>(page, "DEMO_ROOT+'/styles/main.css'");
+    expect(await js<boolean>(page, `NOVA.hole([${JSON.stringify(here)}])`)).toBe(true);
+    expect(await js(page, '({kind:NOVA.fx.kind,from:NOVA.fx.from,n:NOVA.fx.n})')).toEqual({ kind: 'hole', from: 'nova', n: 1 });
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 8000 }).toBe(true);
+    expect(await js<boolean>(page, `NOVA.hole([${JSON.stringify(other)}])`)).toBe(true);
+    expect(await js(page, '({kind:NOVA.fx.kind,from:NOVA.fx.from,n:NOVA.fx.n})')).toEqual({ kind: 'hole', from: 'here', n: 0 });
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 8000 }).toBe(true);
+    expect(await inFiles(page, here)).toBe(false);
+    expect(await inFiles(page, other)).toBe(false);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test("a Nova move into a folder of another level anchors at the crumb's back button", async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    await deckAt(page, 'src');
+    const a = await js<string>(page, "DEMO_ROOT+'/src/index.ts'"), dest = await js<string>(page, "DEMO_ROOT+'/scripts'");
+    const r = await moveRun(page, 'move', [a], dest);
+    expect(r.a).toEqual({ ok: true });
+    expect(r.fx).toMatchObject({ kind: 'move', from: 'nova', n: 1, to: 'back' });
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
+    expect(await inFiles(page, into(dest, a))).toBe(true);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+});

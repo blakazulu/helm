@@ -9,6 +9,8 @@
 var DECK={on:false,view:'deck',top:null,sub:'',fwd:[],el:null,ents:null,root:null,cards:new Map(),hov:null,hlT:0,pinged:null,moved:[],cdHtml:'',loadSeq:0,raf:0,guard:0};
 const DECK_HL_MS=150;
 const deckView=()=>DECK.on?DECK.view:'tree';
+/* the list the sidebar shows now: the cards, or the drawer's rows (#tree; the old tree with the flag off) */
+const sideListEl=()=>DECK.on&&DECK.view==='deck'&&DECK.el?DECK.el.list:$('#tree');
 /* the folder the sidebar's current view stands for (empty space, Paste and New folder with nothing highlighted) */
 const sideDir=()=>DECK.on&&DECK.view==='drawer'&&DECK.top?deckLevelPath():rootPath;
 const deckLevelPath=()=>DECK.top?(DECK.sub?DECK.top+FS.sep+DECK.sub:DECK.top):null;
@@ -79,7 +81,9 @@ async function deckLoad(){
 async function deckSync(){
   if(!DECK.on||!DECK.ents)return;let es;try{es=sortEntries(await FS.list(rootPath));}catch{return;}
   const sig=a=>a.slice(0,400).map(x=>entryKey(x.name,x.dir)).join('|');
-  if(DECK.on&&sig(es)!==sig(DECK.ents)){DECK.ents=es;await findRepos(es);deckPaint();}
+  if(DECK.on&&sig(es)!==sig(DECK.ents)){DECK.ents=es;await findRepos(es);deckPaint();
+    /* the open drawer's project (a folder of the root) went away outside Helm: back to the cards */
+    if(DECK.top&&FS.norm(FS.parent(DECK.top))===FS.norm(rootPath)&&!es.some(e=>FS.norm(e.path)===FS.norm(DECK.top)))deckToDeck();}
 }
 /* the projects Helm knows under the root (REPOS and the name index) */
 function deckTops(){const out=new Map(),root=rootPath;
@@ -155,6 +159,7 @@ function deckPaint(){
     const next=prev?prev.nextSibling:ul.firstChild;if(li!==next)ul.insertBefore(li,next);prev=li;}
   const n=all.length,dm=DECK.el.meta.querySelector('.dm-n'),t='Projects · '+n;if(dm.textContent!==t)dm.textContent=t;
   paintSel();deckFootPaint();deckHeadPaint();if(DECK.view==='drawer')deckStripPaint();
+  if(!$('#tsearch').hidden&&$('#tsearch-in').value.trim())tfPaint();
 }
 function deckHeadPaint(){if(!DECK.el)return;const b=DECK.el.pill.querySelector('bdi');if(b.textContent!==rootPath)b.textContent=rootPath;}
 /* the Claude dock's subtitle: the last list's session count (never a fetch of its own) and the key of what a click does (Q14) */

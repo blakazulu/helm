@@ -47,7 +47,8 @@ function novaHoleStart(rows){
   const shown=novaVisible()&&!NOVA.fly,B=shown?null:novaBtnPt();
   if((!shown&&!B)||document.hidden){novaHoleTake(rows,false);return false;}
   /* the layout, read once: the tree's box and each row's (and its item's height, the gap it leaves) */
-  const tree=document.getElementById('tree'),tr=tree?.getBoundingClientRect(),vis=[],gone=[];
+  /* the list that shows (the Fleet Deck's cards or drawer level; the tree): a row of another level is not in sight */
+  const tree=sideListEl(),tr=tree?.getBoundingClientRect(),vis=[],gone=[];
   for(const x of rows){
     if(!x.li.isConnected){x.taken=true;continue;}
     const r=x.row.getBoundingClientRect();

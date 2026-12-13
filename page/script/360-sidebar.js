@@ -147,9 +147,10 @@ function entryLi(en){
 /* Only after the person has used the app (the windows made at startup never move the tree), and not for 4 s after they
    touched the tree themselves (their own selection is never replaced under their hands). */
 let followT=0,followArmed=false,treeTouch=0;
-for(const ev of ['pointerdown','keydown'])document.addEventListener(ev,e=>{followArmed=true;if(e.target?.closest?.('#tree'))treeTouch=Date.now();},true);
+for(const ev of ['pointerdown','keydown'])document.addEventListener(ev,e=>{followArmed=true;if(e.target?.closest?.('#tree,#deck-list,.deck-head,.crumb-bar'))treeTouch=Date.now();},true);
 const followOn=()=>SET.follow!==false;
-async function sideReveal(p){
+async function sideReveal(p,how){
+  if(DECK?.on)return deckReveal(p,how);
   const target=FS.norm(p);let ul=$('#tree'),row=null;
   if(!rootPath||!within(p,rootPath))return false;
   for(let i=0;i<40;i++){
@@ -165,8 +166,8 @@ function sideFollow(t){
   if(!followOn()||!t)return;
   const p=t.kind==='term'||t.kind==='agent'?t.cwd:t.kind==='file'?t.path:'';if(!p)return;
   clearTimeout(followT);followT=setTimeout(()=>{
-    if(!followArmed||Date.now()-treeTouch<4000||front!==t||!tiles.includes(t)||renaming||sideDrag||SEL.size>1||document.activeElement?.closest?.('#tree'))return;
-    sideReveal(p).catch(()=>{});},150);
+    if(!followArmed||Date.now()-treeTouch<4000||front!==t||!tiles.includes(t)||renaming||sideDrag||SEL.size>1||document.activeElement?.closest?.('#tree,#deck-list'))return;
+    sideReveal(p,'follow').catch(()=>{});},150);
 }
 function followPaint(){const b=$('#follow-btn');if(!b)return;const on=followOn();b.setAttribute('aria-pressed',String(on));
   b.title=on?'Sidebar follows the focused window (click to turn off)':'Sidebar does not follow the focused window (click to turn on)';}
@@ -498,6 +499,8 @@ async function tfList(root){
   return out;
 }
 function tfPaint(){
+  /* the Fleet Deck filters its own lists (deckFilter) */
+  if(DECK?.on){if(!$('#tsearch').hidden&&$('#tsearch-in').value.trim())deckFilter();else for(const li of document.querySelectorAll('#tree>li.tf-off,#deck-list>li.tf-off'))li.classList.remove('tf-off');return;}
   const tree=$('#tree'),hits=TF.hits;tree.querySelector(':scope>.tf-none')?.remove();
   if(!hits){tree.querySelectorAll('.tf-off').forEach(li=>li.classList.remove('tf-off'));return;}
   const ups=new Set();for(const h of hits.keys())for(let q=h,i=0;i<=TF_DEPTH;i++){ups.add(q);const u=FS.norm(FS.parent(q));if(!u||u.length>=q.length)break;q=u;}
@@ -510,6 +513,7 @@ function tfPaint(){
   if(!hits.size&&TF.dirs)tree.insertAdjacentHTML('beforeend','<li class="note tf-none">No folder with that name</li>');
 }
 async function treeFilter(){
+  if(DECK?.on)return deckFilter();
   const my=++TF.seq,q=$('#tsearch-in').value.trim().toLowerCase(),on=!$('#tsearch').hidden&&!!q,root=rootPath;
   if(TF.root!==root){TF.dirs=null;TF.opened.clear();}
   if(on&&!TF.dirs){const dirs=await tfList(root);if(my!==TF.seq)return;TF.dirs=dirs;TF.root=root;}
@@ -526,7 +530,7 @@ async function treeFilter(){
 }
 function treeSearch(open){const box=$('#tsearch'),b=$('#tsearch-btn');box.hidden=!open;b.setAttribute('aria-expanded',open);
   /* each opening looks at the disk again, so new projects are found */
-  if(open){TF.dirs=null;$('#tsearch-in').focus();}else $('#tsearch-in').value='';treeFilter();}
+  if(open){TF.dirs=null;DECK_TF.dirs=null;$('#tsearch-in').focus();}else $('#tsearch-in').value='';treeFilter();}
 $('#tsearch-btn').addEventListener('click',()=>treeSearch($('#tsearch').hidden));
 $('#tsearch-in').addEventListener('input',treeFilter);
 /* keys: app.escape */

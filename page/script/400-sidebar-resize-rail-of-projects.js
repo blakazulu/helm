@@ -250,6 +250,8 @@ const rp=(()=>{let hideT=0,backT=0;const p={on:false};
 function peekRelease(){if(rp.on)rp.release();}
 /* a project row brought into view: opened, glowing, scrolled to */
 function focusProject(top){
+  /* the Fleet Deck: the project's drawer (a project inside another: that one's drawer at its folder) */
+  if(DECK?.on){const c=deckTopOf(top);if(c)deckStep(c,deckRel(c,top),'reveal');return;}
   const row=rowFor(top);if(!row)return;
   if(row.classList.contains('dir')&&!row.classList.contains('open'))row._open?.();
   row.classList.remove('glow');void row.offsetWidth;row.classList.add('glow');

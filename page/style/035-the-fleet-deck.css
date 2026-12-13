@@ -108,5 +108,12 @@
 #view-drawer #tree{padding:0 0 12px;min-height:0;overscroll-behavior:contain}
 #view-drawer #tree .row{border-radius:9px;min-height:calc(32px*var(--q))}
 #view-drawer #tree .row.dir .caret{transform:none}
+/* the filter: hidden cards and rows, folders found deeper, the followed window's card */
+.deck-list>li.tf-off,#view-drawer #tree>li.tf-off{display:none}
+.deck-list .note{padding:6px 8px;color:var(--faint);font-size:calc(12px*var(--q));list-style:none}
+.tf-row{display:flex;align-items:center;gap:8px;width:100%;min-height:calc(32px*var(--q));padding:0 8px;border:0;border-radius:9px;background:none;color:var(--text);font:500 calc(12.5px*var(--q)) var(--mono);cursor:pointer;text-align:left;transition:background 120ms ease}
+.tf-row:hover,.tf-row:focus-visible{background:rgba(255,255,255,.07);outline:none}
+.tf-row .ic{flex:none;display:inline-flex}.tf-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck-list .row.pcard.fol:not(.sel):not(:hover){box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px color-mix(in srgb,var(--pc) 55%,transparent)}
 @media (prefers-reduced-motion:reduce){.chg-file-chip:hover{transform:none}.deck-view{transition:opacity 220ms ease}.deck-view.off-l,.deck-view.off-r{transform:none}
   .deck-list .row.pcard,.deck-list .row.pcard:hover,.deck-list .row.pcard:active{transform:none}}

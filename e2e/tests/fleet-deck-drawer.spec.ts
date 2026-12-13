@@ -317,3 +317,120 @@ test.describe('Fleet Deck drawer (demo)', { tag: ['@demo', '@sidebar', '@clipboa
   });
 });
 
+/*
+ * Everything that reaches into the sidebar, mapped onto the deck (spec 1.7, Q5, Q7): Show in sidebar steps the drawer
+ * to the folder and selects the row (a hidden sidebar comes back first); following the focused window rings its card
+ * in the deck view and steps an open drawer (not within 4 s of the user touching the sidebar); the rail's peek shows
+ * the deck stepped into the chip's project; the folder filter filters cards and lists deeper folders that step there.
+ */
+const deep = (page: Page) =>
+  js<{ file: string; level: string; proj: string; other: string; q: string; qDeep: string; deepRel: string }>(
+    page,
+    "IN_TAURI?{file:rootPath+'\\\\alpha\\\\src\\\\app.js',level:'src',proj:'alpha',other:'beta',q:'bet',qDeep:'src',deepRel:'src'}:{file:DEMO_ROOT+'/src/routes/auth.ts',level:'routes',proj:'nebula-app',other:'orbit-api',q:'orbit',qDeep:'routes',deepRel:'src/routes'}",
+  );
+const reachIn: [string, Body][] = [
+  [
+    'Show in sidebar on a deep file steps the drawer to its folder and selects it, and brings a hidden sidebar back first',
+    async (page) => {
+      await deckReady(page);
+      const d = await deep(page);
+      await js(page, 'setHidden(true)');
+      await expect.poll(() => js<boolean>(page, 'SIDE.hidden')).toBe(true);
+      expect(await js<boolean>(page, `sideShow(${JSON.stringify(d.file)})`)).toBe(true);
+      await expect.poll(() => js<boolean>(page, `SEL.has(FS.norm(${JSON.stringify(d.file)}))`)).toBe(true);
+      expect(await js<boolean>(page, 'SIDE.hidden')).toBe(false);
+      expect(await js<string>(page, 'baseName(deckLevelPath())')).toBe(d.level);
+      await expect(page.locator('#view-drawer #tree .row.sel')).toHaveCount(1);
+      expect(await js<boolean>(page, `deckReveal(${JSON.stringify(d.file)})`)).toBe(true);
+    },
+  ],
+  [
+    "follow: the focused window's card gets a ring in the deck view; an open drawer steps to its project; not within 4 s of a touch",
+    async (page) => {
+      await deckReady(page);
+      const d = await deep(page);
+      const top = await js<string>(page, `rootPath+FS.sep+${JSON.stringify(d.other)}`);
+      await js(page, `window.__ft=createTerm({cwd:${JSON.stringify(top)},x:80,y:80,type:REAL?null:'ls'});bringToFront(window.__ft);true`);
+      await expect.poll(() => js<boolean>(page, 'front===window.__ft')).toBe(true);
+      await js(page, 'followArmed=true;treeTouch=0;sideFollow(window.__ft)');
+      await expect(card(page, d.other)).toHaveClass(/\bfol\b/);
+      expect(await js<string>(page, 'DECK.view')).toBe('deck');
+      // a drawer open on another project steps to the window's project
+      await js(page, `deckStep(rootPath+FS.sep+${JSON.stringify(d.proj)},'','click')`);
+      await expect.poll(() => js<string>(page, 'DECK.view')).toBe('drawer');
+      await js(page, 'followArmed=true;treeTouch=0;document.activeElement?.blur?.();sideFollow(window.__ft)');
+      await expect.poll(() => js<string>(page, 'baseName(DECK.top||"")')).toBe(d.other);
+      // touched 0 s ago: no step
+      await js(page, `deckStep(rootPath+FS.sep+${JSON.stringify(d.proj)},'','click')`);
+      await expect.poll(() => js<string>(page, 'baseName(DECK.top||"")')).toBe(d.proj);
+      await js(page, 'followArmed=true;treeTouch=Date.now();sideFollow(window.__ft)');
+      await page.waitForTimeout(400);
+      expect(await js<string>(page, 'baseName(DECK.top||"")')).toBe(d.proj);
+      await js(page, 'closeTile(window.__ft)');
+    },
+  ],
+  [
+    "a rail chip's peek shows the deck stepped into that project",
+    async (page) => {
+      await deckReady(page);
+      const d = await deep(page);
+      await js(page, 'setCollapsed(true)');
+      await expect.poll(() => js<boolean>(page, 'SIDE.collapsed')).toBe(true);
+      await js(page, `rp.show(rootPath+FS.sep+${JSON.stringify(d.proj)})`);
+      await expect.poll(() => js<string>(page, 'DECK.view+":"+baseName(DECK.top||"")')).toBe('drawer:' + d.proj);
+      expect(await js<boolean>(page, "!!document.querySelector('#rpeek #side-full #view-drawer')")).toBe(true);
+      await js(page, 'rp.hide(true),setCollapsed(false)');
+      await expect.poll(() => js<boolean>(page, 'SIDE.collapsed')).toBe(false);
+    },
+  ],
+  [
+    'the folder filter filters cards, lists a deeper folder match, and a pick steps there; Esc closes it',
+    async (page) => {
+      await deckReady(page);
+      const d = await deep(page);
+      await page.locator('#tsearch-btn').click();
+      await expect(page.locator('#tsearch-in')).toBeFocused();
+      await page.locator('#tsearch-in').fill(d.q);
+      await expect.poll(() => page.locator('#deck-list .pcard:visible').evaluateAll((rs) => rs.map((r) => (r as HTMLElement).dataset.name))).toEqual([d.other]);
+      await page.locator('#tsearch-in').press('Escape');
+      await expect(page.locator('#tsearch')).toBeHidden();
+      expect(await js<number>(page, "document.querySelectorAll('#deck-list>li.tf-off').length")).toBe(0);
+      // a folder deeper in a project
+      await page.locator('#tsearch-btn').click();
+      await page.locator('#tsearch-in').fill(d.qDeep);
+      const row = page.locator('#deck-list .tf-row', { hasText: `${d.proj}/${d.deepRel}` }).first();
+      await expect(row).toBeVisible();
+      await row.click();
+      await expect.poll(() => js<string>(page, 'DECK.view+":"+DECK.sub.replace(/\\\\/g,"/")')).toBe('drawer:' + d.deepRel);
+      await expect(page.locator('#tsearch')).toBeHidden();
+    },
+  ],
+];
+
+test.describe('Fleet Deck: reaching in (app)', { tag: ['@app', '@sidebar', '@rail'] }, () => {
+  test.describe.configure({ mode: 'serial' });
+  for (const [name, body] of reachIn) test(name, async ({ app }) => body(app.page, app.consoleErrors));
+
+  test('renaming the project whose drawer is open keeps the drawer on it; its folder gone returns to the deck', async ({ app, sandbox }) => {
+    const page = app.page;
+    await deckReady(page);
+    const g = path.join(sandbox, 'gamma');
+    fs.mkdirSync(path.join(g, 'inner'), { recursive: true });
+    await js(page, 'deckSync()');
+    await expect(card(page, 'gamma')).toBeVisible({ timeout: 10_000 });
+    await stepIn(page, 'gamma');
+    await drawerRow(page, 'inner').click();
+    await unguarded(page);
+    await expect.poll(() => js<string>(page, 'DECK.sub')).toBe('inner');
+    await js(page, `(async()=>{const p=${JSON.stringify(g)},np=await desktop.helm.rename(p,'gamma2');followMove(p,np);await reloadDir(rootPath);return np})()`);
+    await expect.poll(() => js<string>(page, 'baseName(DECK.top||"")+":"+DECK.sub+":"+DECK.view')).toBe('gamma2:inner:drawer');
+    await expect(page.locator('#view-drawer .crumb-path')).toHaveText('gamma2/inner');
+    await fs.promises.rm(path.join(sandbox, 'gamma2'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await js(page, 'deckSync()');
+    await expect.poll(() => js<string>(page, 'DECK.view'), { timeout: 10_000 }).toBe('deck');
+  });
+});
+
+test.describe('Fleet Deck: reaching in (demo)', { tag: ['@demo', '@sidebar', '@rail'] }, () => {
+  for (const [name, body] of reachIn) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors));
+});

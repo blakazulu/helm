@@ -86,6 +86,8 @@ function deckDrawerWire(){
   dr.querySelector('.chg-strip').addEventListener('click',e=>{const c=e.target.closest('.chg-file-chip');if(!c)return;
     if(c.classList.contains('chg-more')){hideGit();showGit(c);return;}
     if(e.detail>1)return;clearTimeout(chipT);const p=c.dataset.path;chipT=setTimeout(()=>{if(c.isConnected)openPeek(p,{tab:'Diff'});},220);});
+  /* a folder the filter found deeper in a project: the drawer steps into it and the filter closes */
+  DECK.el.list.addEventListener('click',e=>{const b=e.target.closest('.tf-row');if(!b)return;const top=b.dataset.top,p=b.dataset.path;treeSearch(false);deckStep(top,deckRel(top,p),'reveal');});
   dr.querySelector('.chg-strip').addEventListener('dblclick',e=>{const c=e.target.closest('.chg-file-chip:not(.chg-more)');if(!c)return;clearTimeout(chipT);
     const p=c.dataset.path;if(peek&&peek.path===p)closePeek(true);openFileTile(p);});
 }
@@ -119,4 +121,75 @@ sideFull.addEventListener('keydown',e=>{
     t=setTimeout(()=>{t=0;at=null;if(!sideDrag||!el.isConnected)return;if(back)deckBack();else deckStepInto(row.dataset.path,'drag');},DECK_SPRING_MS);},true);
   sideFull.addEventListener('dragleave',e=>{if(!sideFull.contains(e.relatedTarget))clear();});
   for(const ev of ['dragend','drop'])document.addEventListener(ev,clear,true);
+}
+/* ---- what reaches into the sidebar (Show in sidebar, follow, a project from a popover or the rail, renames) ---- */
+/* the drawer at p's folder with p's row selected; a project itself is its card (the deck view). follow: a window's
+   folder; in the deck view only its card's ring (Q7), with a drawer open the drawer steps there */
+async function deckReveal(p,how='reveal'){
+  if(!DECK.on||!p||!rootPath||!within(p,rootPath)||isRoot(p))return false;
+  const top=deckTopOf(p),follow=how==='follow';
+  if(follow&&DECK.view==='deck'){deckFollowRing(top);return !!top;}
+  if(!top||FS.norm(top)===FS.norm(p)){
+    if(follow){if(top&&FS.norm(DECK.top||'')!==FS.norm(top))await deckStep(top,'',how);return !!top;}
+    if(DECK.view!=='deck')deckToDeck();
+    const r=rowFor(p);if(!r||r.closest('.tf-off'))return false;selectRow(p);r.scrollIntoView({block:'nearest'});return true;}
+  const sub=deckRel(top,FS.parent(p));
+  if(DECK.view!=='drawer'||FS.norm(DECK.top)!==FS.norm(top)||DECK.sub!==sub.split(/[\\/]+/).filter(Boolean).join(FS.sep))await deckStep(top,sub,how);
+  if(!DECK.on||FS.norm(deckLevelPath()||'')!==FS.norm(FS.parent(p)))return false;
+  const r=rowFor(p);if(!r||r.closest('.tf-off'))return false;
+  selectRow(p);r.scrollIntoView({block:'nearest'});return true;
+}
+/* the followed window's card: a quiet ring, scrolled into view (nothing selected or stepped) */
+function deckFollowRing(top){
+  const c=top?deckCard(top):null;for(const x of DECK.el?.list.querySelectorAll('.pcard.fol')||[])if(x!==c)x.classList.remove('fol');
+  if(c){c.classList.add('fol');c.scrollIntoView({block:'nearest'});}
+}
+/* a rename, move or delete at from (to null: gone) under the drawer: it follows the project or folder, or steps out */
+function deckMoved(from,to){
+  if(!DECK.on||!DECK.top)return;
+  const top=DECK.top,lv=deckLevelPath();
+  DECK.fwd=DECK.fwd.filter(f=>!within(f.sub?f.top+FS.sep+f.sub:f.top,from));
+  if(within(top,from)){
+    if(!to||!within(to,rootPath)||isRoot(to)){deckToDeck();return;}
+    const nt=to+top.slice(from.length);deckStep(nt,DECK.sub,'reveal');return;}
+  if(within(lv,from)){
+    if(!to||!within(to,top)){const up=FS.parent(from);deckStep(top,within(up,top)?deckRel(top,up):'','back');return;}
+    deckStep(top,deckRel(top,to+lv.slice(from.length)),'reveal');}
+}
+/* ---- the folder filter in the deck (Q5): cards and group headers by name, then folders deeper inside the projects
+   (listed from disk when the filter opens, 3 levels, the same caps as the tree's), each a row that steps there; in
+   the drawer it filters this level's rows ---- */
+const DECK_TF={dirs:null,root:'',seq:0};
+async function deckTfList(){
+  const tops=deckProjects().groups.flatMap(g=>g.items.map(it=>it.top)),out=[];let level=tops.map(t=>({top:t,p:t}));
+  for(let d=0;d<TF_DEPTH&&level.length&&out.length<TF_MAX;d++){
+    const lists=await Promise.all(level.map(x=>FS.list(x.p).then(es=>es.map(e=>({...e,top:x.top})),()=>[])));
+    const kids=lists.flat().filter(e=>e.dir&&!e.name.startsWith('.')&&!SP_SKIP.has(e.name.toLowerCase())).slice(0,TF_MAX-out.length);
+    out.push(...kids.map(e=>({path:e.path,top:e.top,name:e.name.toLowerCase()})));level=kids.map(e=>({top:e.top,p:e.path}));}
+  return out;
+}
+async function deckFilter(){
+  const my=++DECK_TF.seq,q=$('#tsearch-in').value.trim().toLowerCase(),on=!$('#tsearch').hidden&&!!q,E=DECK.el;if(!E)return;
+  E.list.querySelector(':scope>.tf-none')?.remove();$('#tree').querySelector(':scope>.tf-none')?.remove();
+  for(const li of E.list.querySelectorAll(':scope>.deck-tf'))li.remove();
+  if(DECK.view==='drawer'){
+    for(const li of $('#tree').children){const r=li.querySelector(':scope>.row');li.classList.toggle('tf-off',on&&!(r&&baseName(r.dataset.path).toLowerCase().includes(q)));}
+    if(on&&![...$('#tree').children].some(li=>!li.classList.contains('tf-off')))$('#tree').insertAdjacentHTML('beforeend','<li class="note tf-none">Nothing here with that name</li>');
+    return;}
+  /* the deck: a group header shows when its name or one of its cards matches; a card when its name or its group's does */
+  let grp=null,grpHit=false,shown=0;const lis=[...E.list.children];
+  const grpOf=new Map();for(const li of lis){if(li.classList.contains('deck-grp')){grp=li;grpHit=on&&li.textContent.toLowerCase().split(' · ')[0].includes(q);}else grpOf.set(li,[grp,grpHit]);}
+  const keepG=new Set();
+  for(const li of lis){if(li.classList.contains('deck-grp'))continue;const r=li.querySelector('.row'),[g,gh]=grpOf.get(li)||[null,false];
+    const hit=!on||gh||(r&&(r.dataset.name||baseName(r.dataset.path)).toLowerCase().includes(q));li.classList.toggle('tf-off',!hit);if(hit){shown++;if(g)keepG.add(g);}}
+  for(const li of lis)if(li.classList.contains('deck-grp'))li.classList.toggle('tf-off',on&&!keepG.has(li));
+  if(!on)return;
+  if(DECK_TF.root!==rootPath||!DECK_TF.dirs){const dirs=await deckTfList();if(my!==DECK_TF.seq)return;DECK_TF.dirs=dirs;DECK_TF.root=rootPath;}
+  const found=DECK_TF.dirs.filter(d=>d.name.includes(q)).slice(0,TF_SHOW);
+  if(found.length){const h=document.createElement('li');h.className='deck-grp deck-tf';h.textContent='Folders · '+found.length;E.list.appendChild(h);
+    for(const d of found){const li=document.createElement('li');li.className='deck-tf';
+      const b=document.createElement('button');b.type='button';b.className='tf-row';b.dataset.path=d.path;b.dataset.top=d.top;
+      b.innerHTML='<span class="ic">'+fileIcon(baseName(d.path),true)+'</span><span class="nm"><bdi></bdi></span>';
+      b.querySelector('bdi').textContent=baseName(d.top)+'/'+deckRel(d.top,d.path).replace(/\\/g,'/');b.title=d.path;li.appendChild(b);E.list.appendChild(li);}}
+  if(!shown&&!found.length)E.list.insertAdjacentHTML('beforeend','<li class="note tf-none">No project or folder with that name</li>');
 }

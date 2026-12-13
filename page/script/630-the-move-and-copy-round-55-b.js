@@ -47,7 +47,7 @@ function novaMove(items,dest,cut){
 }
 /* the sidebar's tree box, or null when the sidebar is hidden or folded to the rail (its rows not on screen) */
 function novaMvTree(){
-  const t=document.getElementById('tree');if(SIDE.hidden||!t)return null;
+  const t=sideListEl();if(SIDE.hidden||!t)return null;
   const r=t.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(t).visibility!=='hidden'?r:null;
 }
 /* the sidebar is not on screen: the NOVA AI button's short ring only */
@@ -59,8 +59,12 @@ function novaMvNone(kind){
 /* where path p shows in the sidebar: its row in the tree's view (exact), else the nearest folder row above it that is
    listed and not folded away; one of those scrolled out of view: the edge that way (up); the sidebar folder: its box */
 function novaMvAnchor(p,tr){
+  /* the Fleet Deck's drawer: a path above or outside this level lands on the crumb's back button (spec 1.8) */
+  const lv=DECK?.on&&DECK.view==='drawer'?deckLevelPath():null;
   for(let q=p,i=0;q&&i<64;i++){
-    if(isRoot(q)){const el=document.querySelector('#side-full>.root:not(.tsearch)'),r=el?.getBoundingClientRect();
+    if(lv&&(!within(q,lv)||FS.norm(q)===FS.norm(lv))){const el=DECK.el.vDrawer.querySelector('.back-btn'),r=el.getBoundingClientRect();
+      return r.width?{k:'root',el,r,exact:false,back:true}:{k:'edge',up:true,exact:false};}
+    if(isRoot(q)){const el=DECK?.on?DECK.el.pill:document.querySelector('#side-full>.root:not(.tsearch)'),r=el?.getBoundingClientRect();
       return r&&r.width?{k:'root',el,r,exact:q===p}:{k:'edge',up:true,exact:false};}
     const row=rowFor(q);
     if(row&&!row.closest('ul[hidden],.tf-off')){const r=row.getBoundingClientRect();
@@ -118,7 +122,7 @@ function novaMoveStart(J){
     edge.textContent=(D.up?'↑ ':'↓ ')+baseName(J.dest.replace(/[\\/]+$/,''));
     Object.assign(edge.style,D.up?{left:tr.left+10+'px',top:tr.top+4+'px'}:{left:tr.left+10+'px',bottom:innerHeight-tr.bottom+4+'px'});
     edge.style.setProperty('--dy',(D.up?-6:6)+'px');edge.style.maxWidth=Math.max(60,tr.width-20)+'px';document.body.appendChild(edge);}
-  const E={kind:J.kind,from:rm?'row':shown?'nova':'button',t:0,n,st,dl,rm,gs,rows:J.rows,to:D.k==='edge'?'edge':D.k==='root'?'root':D.exact?'folder':'parent',
+  const E={kind:J.kind,from:rm?'row':shown?'nova':'button',t:0,n,st,dl,rm,gs,rows:J.rows,to:D.k==='edge'?'edge':D.back?'back':D.k==='root'?'root':D.exact?'folder':'parent',
     glow,edge,gOn:false,eOn:false,rang:false,dur:rm?NOVA_MV_RM:NOVA_MV_DUR+dl,job:J,drew:false,t0:performance.now()};
   if(!rm){
     /* the thread: from Nova's edge (or NOVA AI) to a joint between the rows and the folder, pulled toward her, where it
