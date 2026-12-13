@@ -840,8 +840,9 @@ impl Session {
             };
             // Google Search only in a talk with the page's tools (no `show`, no card for the
             // sources), only on the rungs that allow it, and not where Google refused it for this
-            // key and rung in this run (`refuse_search`; the system text then says Nova cannot
-            // search the web: `cannot_rule` without `SEARCH_TOOL`)
+            // key and rung in this run (`refuse_search`). Without it, a saved Tavily key gives web
+            // search through the page (`WEB_SEARCH_RULE`); else the system text says Nova cannot
+            // search the web (`cannot_rule`)
             let search = matches!(self.mode, Mode::Talk)
                 && nova_ladder::grounded(rung)
                 && !self.env.tools.is_empty()
@@ -853,6 +854,8 @@ impl Session {
                     let mut names = tool_names(&self.env.tools);
                     if search {
                         names.push(nova_live::SEARCH_TOOL);
+                    } else if !self.env.tools.is_empty() && self.nova.web_key() {
+                        names.push(WEB_SEARCH);
                     }
                     let mut system = talk_system(&self.env.prefs, &names, self.wake, &self.env.langs);
                     // a fresh connect in the middle of the talk (a restyle, a refused resume): the

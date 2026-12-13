@@ -35,7 +35,7 @@ use crate::nova::{self, NovaPrefs};
 use crate::nova_ladder::{self, LADDER, Rung};
 use crate::nova_link::{Connect, LinkIn};
 use crate::nova_live::{self, ServerMsg, SetupOpts};
-use crate::nova_session::{self, MissGuard, ACT_RULES, CUE_PREFIX, NUDGE_TEXT, WAKE_RULE};
+use crate::nova_session::{self, MissGuard, ACT_RULES, CUE_PREFIX, NUDGE_TEXT, WAKE_RULE, WEB_SEARCH};
 
 /// The preview API's Live address (`NOVA_ROUTE_ALPHA`).
 const LIVE_URL_ALPHA: &str = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent";
@@ -55,6 +55,9 @@ pub(crate) struct Case {
     pub say: Vec<String>,
     pub tool: String,
     pub args: Vec<String>,
+    /// The web path the case needs: `google` or `tavily` (`runs_in`); none: either.
+    #[serde(default)]
+    pub web: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -81,6 +84,21 @@ pub(crate) fn catalog_from(text: &str) -> Vec<Value> {
         v = serde_json::from_str(s).expect("the quoted catalog is not JSON");
     }
     nova_live::tool_list(v).expect("nova_start would refuse this catalog")
+}
+
+/// `NOVA_ROUTE_WEB`: true for `tavily` (a free key's talk with a Tavily key saved), false unset or
+/// `google`.
+fn route_web(v: Option<&str>) -> bool {
+    match v.map(str::trim).unwrap_or_default() {
+        "" | "google" => false,
+        "tavily" => true,
+        _ => panic!("NOVA_ROUTE_WEB is tavily or google"),
+    }
+}
+
+/// Whether a case runs in this web mode: one that names the other mode is skipped.
+fn runs_in(case: &Case, tavily: bool) -> bool {
+    case.web.as_deref().is_none_or(|w| (w == "tavily") == tavily)
 }
 
 /// The prefs the cases run with: `NOVA_ROUTE_PREFS` (a JSON file of `NovaPrefs`, as Helm's
@@ -292,6 +310,8 @@ struct Opts {
     /// `NOVA_ROUTE_LANGS`: the keyboard languages (comma separated, default `Hebrew`), so the
     /// language rule is the one the app sends (`nova::clean_langs` adds English).
     langs: Vec<String>,
+    /// `NOVA_ROUTE_WEB=tavily`: no Google Search on any rung, and `WEB_SEARCH_RULE`.
+    tavily: bool,
 }
 
 impl Opts {
@@ -310,7 +330,14 @@ impl Opts {
             }),
             prefs: route_prefs(),
             langs: route_langs(std::env::var("NOVA_ROUTE_LANGS").ok().as_deref()),
+            tavily: route_web(std::env::var("NOVA_ROUTE_WEB").ok().as_deref()),
         }
+    }
+
+    /// Whether a rung's setup asks for Google Search: as the engine on a paid key, never in
+    /// tavily mode.
+    fn searches(&self, rung: usize) -> bool {
+        !self.tavily && nova_ladder::grounded(rung)
     }
 
     /// The system text the engine would send for a catalog with these tool names (with the
@@ -373,6 +400,25 @@ fn cut(s: &str, n: usize) -> String {
     if t.chars().count() > n { format!("{}...", t.chars().take(n).collect::<String>()) } else { t }
 }
 
+/// A run's setup: the system text names the web path as the engine does, Google Search (`search`)
+/// or, in tavily mode, `WEB_SEARCH`.
+fn setup_for(model: &str, search: bool, tools: &[Value], o: &Opts) -> Value {
+    let mut names = nova_session::tool_names(tools);
+    if search {
+        names.push(nova_live::SEARCH_TOOL);
+    } else if o.tavily {
+        names.push(WEB_SEARCH);
+    }
+    nova_live::setup_message(&SetupOpts {
+        model: model.to_string(),
+        voice: o.prefs.voice.clone(),
+        system: o.system(&names),
+        resume: None,
+        tools: tools.to_vec(),
+        search,
+    })
+}
+
 /// One case on one model, as text or as speech.
 async fn route_once(key: &str, model: &str, search: bool, tools: &[Value], case: &Case, o: &Opts) -> Result<Vec<TurnOut>, String> {
     // the audio first: a missing file is the case's error before any request
@@ -395,19 +441,7 @@ async fn route_once(key: &str, model: &str, search: bool, tools: &[Value], case:
         crate::nova_link::LiveConnect.connect(key.to_string()).await
     };
     let mut link = link.map_err(|f| format!("connect failed: {f:?}"))?;
-    // Google Search on the rungs that ground, as the engine does (`nova_ladder::grounded`)
-    let mut names = nova_session::tool_names(tools);
-    if search {
-        names.push(nova_live::SEARCH_TOOL);
-    }
-    let mut setup = nova_live::setup_message(&SetupOpts {
-        model: model.to_string(),
-        voice: o.prefs.voice.clone(),
-        system: o.system(&names),
-        resume: None,
-        tools: tools.to_vec(),
-        search,
-    });
+    let mut setup = setup_for(model, search, tools, o);
     // fields to try (`NOVA_ROUTE_SETUP`), merged into the setup
     if let (Some(extra), Some(s)) = (o.setup.as_ref().and_then(|v| v.as_object()), setup["setup"].as_object_mut()) {
         for (k, v) in extra {
@@ -645,6 +679,9 @@ fn run_line(turns: &[TurnOut], audio: bool) -> String {
 /// - `NOVA_ROUTE_AUDIO=<dir>` turns as speech (`<dir>/<case>.<turn>.wav`); `NOVA_ROUTE_LEAD_MS`
 ///   room quiet before each turn's speech.
 /// - `NOVA_ROUTE_GUARD=1` sends the missed-action nudge.
+/// - `NOVA_ROUTE_WEB=tavily` a talk without Google Search but with a Tavily key (no `googleSearch`,
+///   `WEB_SEARCH_RULE`); unset, Google Search on the rungs that ground. Cases naming the other
+///   mode (`web`) are skipped. Tavily itself is never called.
 /// - `NOVA_ROUTE_PACE_MS` waits this long between sessions (the free tier's tokens a minute).
 ///
 /// A quota refusal waits 65 s and tries the run again (3 times at most). It reports; it never
@@ -666,7 +703,7 @@ async fn live_tool_routing() {
     let pace = Duration::from_millis(std::env::var("NOVA_ROUTE_PACE_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0));
     let o = Opts::from_env();
     let all = cases();
-    let picked: Vec<&Case> = all.iter().filter(|c| only_case.is_empty() || only_case.iter().any(|q| c.name.contains(q.as_str()))).collect();
+    let picked: Vec<&Case> = all.iter().filter(|c| runs_in(c, o.tavily) && (only_case.is_empty() || only_case.iter().any(|q| c.name.contains(q.as_str())))).collect();
     println!(
         "catalog: {} tools, {} bytes; {} cases, each {n} time(s); turns as {}; guard {}",
         tools.len(),
@@ -676,7 +713,7 @@ async fn live_tool_routing() {
         if o.guard { "sends the nudge" } else { "judges only" }
     );
     println!(
-        "prefs: {}; languages: {}; wake rule: {}; rules: {}",
+        "prefs: {}; languages: {}; wake rule: {}; rules: {}; web: {}",
         if std::env::var("NOVA_ROUTE_PREFS").is_ok() { "from NOVA_ROUTE_PREFS" } else { "defaults" },
         o.langs.join(", "),
         match o.wake.as_str() {
@@ -684,7 +721,8 @@ async fn live_tool_routing() {
             "after" => "last (the old order)",
             _ => "none",
         },
-        if o.rules.is_some() { "from NOVA_ROUTE_RULES" } else { "ACT_RULES" }
+        if o.rules.is_some() { "from NOVA_ROUTE_RULES" } else { "ACT_RULES" },
+        if o.tavily { "tavily" } else { "google" }
     );
     let mut ran = 0;
     // (base passes, guarded passes, runs, nudges sent, rescued, nudges on negatives, negatives broken by a nudge, spoke after a nudge)
@@ -698,7 +736,7 @@ async fn live_tool_routing() {
         }
         // Google Search on the rungs that ground; a free key's setup refused with it (a quota
         // close) goes on without it for the rest of the model's cases, as the engine does
-        let mut search = nova_ladder::grounded(i);
+        let mut search = o.searches(i);
         for case in &picked {
             let (mut base, mut guarded) = (0, 0);
             let mut runs = Vec::new();
@@ -800,7 +838,7 @@ mod tests {
         assert_eq!(route_langs(None), ["English", "Hebrew"]);
         assert_eq!(route_langs(Some(" ")), ["English", "Hebrew"]);
         assert_eq!(route_langs(Some("Arabic, english,Hebrew")), ["English", "Arabic", "Hebrew"]);
-        let o = Opts { wake: String::new(), rules: None, audio: None, lead: Duration::ZERO, guard: false, alpha: false, setup: None, prefs: NovaPrefs::default(), langs: route_langs(None) };
+        let o = Opts { wake: String::new(), rules: None, audio: None, lead: Duration::ZERO, guard: false, alpha: false, setup: None, prefs: NovaPrefs::default(), langs: route_langs(None), tavily: false };
         let sys = o.system(&["helm_action", "see_helm"]);
         assert!(sys.contains(&nova_session::lang_rule(&o.langs)), "{sys}");
         assert!(sys.contains("The user speaks English or Hebrew."), "{sys}");
@@ -824,6 +862,7 @@ mod tests {
                 assert!(t == "end_conversation" || nova_live::tool_word(t) == t, "{}: no tool {t}", c.name);
             }
             assert!(!c.tool.is_empty() || c.args.is_empty(), "{}", c.name);
+            assert!(matches!(c.web.as_deref(), None | Some("google" | "tavily")), "{}: web", c.name);
         }
         let wanted: HashSet<&str> = cs.iter().flat_map(|c| c.tool.split('|')).collect();
         for t in nova_live::TOOL_NAMES.iter().copied().chain(["end_conversation", ""]) {
@@ -843,6 +882,39 @@ mod tests {
         let (names, vals) = call_args(&json!({ "tool": "claude_model" }));
         let read = Call { tool: "helm_tool".into(), names, vals, args: String::new(), nudged: false };
         assert!(arg_hit(&read, "model=") && arg_hit(&read, "effort="));
+    }
+
+    /// A case that names a web path runs only in that mode (`NOVA_ROUTE_WEB`): `google` unset,
+    /// `tavily` with it; a case that names none runs in both.
+    #[test]
+    fn cases_skip_by_web_mode() {
+        assert!(!route_web(None) && !route_web(Some(" ")) && !route_web(Some("google")));
+        assert!(route_web(Some(" tavily ")));
+        let case = |web: Option<&str>| Case { name: "x-en".into(), turns: vec!["t".into()], say: vec![], tool: String::new(), args: vec![], web: web.map(str::to_string) };
+        assert!(!runs_in(&case(Some("tavily")), false), "a tavily case is skipped unset");
+        assert!(!runs_in(&case(Some("google")), true), "a google case is skipped with tavily");
+        assert!(runs_in(&case(Some("tavily")), true) && runs_in(&case(Some("google")), false));
+        assert!(runs_in(&case(None), true) && runs_in(&case(None), false));
+        let all = cases();
+        let google: Vec<&str> = all.iter().filter(|c| c.web.as_deref() == Some("google")).map(|c| c.name.as_str()).collect();
+        assert_eq!(google, ["show-answer-en", "show-answer-he", "show-news-en", "show-news-he"]);
+    }
+
+    /// Tavily mode's setup, as a free key's talk has it: no Google Search and `WEB_SEARCH_RULE`;
+    /// unset, as before.
+    #[test]
+    fn tavily_mode_has_the_rule_and_no_google_search() {
+        let tools = vec![json!({ "name": "helm_action", "description": "d", "parameters": { "type": "object" } })];
+        let mut o = Opts { wake: String::new(), rules: None, audio: None, lead: Duration::ZERO, guard: false, alpha: false, setup: None, prefs: NovaPrefs::default(), langs: route_langs(None), tavily: true };
+        assert!(!o.searches(0));
+        let s = setup_for("m", o.searches(0), &tools, &o).to_string();
+        assert!(!s.contains("googleSearch") && s.contains("call helm_tool with tool web_search"), "{s}");
+        o.tavily = false;
+        assert!(o.searches(0) && !o.searches(2));
+        let s = setup_for("m", o.searches(0), &tools, &o).to_string();
+        assert!(s.contains("googleSearch") && !s.contains("web_search"), "{s}");
+        let s = setup_for("m", false, &tools, &o).to_string();
+        assert!(!s.contains("googleSearch") && !s.contains("web_search") && s.contains("browse or search the web"), "{s}");
     }
 
     /// The cue cases are cues (as `Nova::cue` builds them), which the eval keeps from the guard
@@ -983,7 +1055,7 @@ mod tests {
 
     #[test]
     fn a_runs_verdicts_before_and_after_the_nudge() {
-        let case = |tool: &str, args: &[&str]| Case { name: "x-en".into(), turns: vec!["t".into()], say: vec![], tool: tool.into(), args: args.iter().map(|s| s.to_string()).collect() };
+        let case = |tool: &str, args: &[&str]| Case { name: "x-en".into(), turns: vec!["t".into()], say: vec![], tool: tool.into(), args: args.iter().map(|s| s.to_string()).collect(), web: None };
         let call = |tool: &str, names: &[&str], nudged| Call { tool: tool.into(), names: names.iter().map(|s| s.to_string()).collect(), vals: vec![], args: String::new(), nudged };
         let turn = |calls| vec![TurnOut { calls, ..TurnOut::default() }];
         let c = case("open_terminal|helm_action", &["project"]);
