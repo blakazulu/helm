@@ -1,6 +1,6 @@
 # The Fleet Deck sidebar and the Nova hub: design
 
-Date: 2026-12-13. Status: picked by the user, waiting on the open questions at the end before the build starts.
+Date: 2026-12-13. Status: picked by the user; the open questions at the end are answered (the user, 2026-12-13), the build follows the answers.
 
 ## The picks and what they come from
 
@@ -67,7 +67,7 @@ The mock's look exactly: radius 14, padding 11 / 12 / 10, margin 8 under; backgr
 
 Cards take part in the selection (`SEL`): Ctrl+click toggles, Shift+click takes a range, a selected card has the blue `.sel` ring, so copying, cutting, deleting or dragging several projects works as several rows do today. A card is a drag source (`application/x-canvas-path`, the whole selection in `application/x-canvas-paths`) and a drop target (the project's top folder, the `over` ring).
 
-**Hover pings its windows.** Resting 150 ms on a card gives the project's board windows a project-colored ring and glow (`.tile.deck-hl`: a pseudo-element's opacity, a CSS transition; no transform on windows, so no conflict with window placement). Unrelated windows are not dimmed (Open question 4). Leaving the card takes it off.
+**Hover pings its windows.** Resting 150 ms on a card gives the project's board windows a project-colored ring and glow (`.tile.deck-hl`: a pseudo-element's opacity, a CSS transition; no transform on windows, so no conflict with window placement), and the other windows are dimmed (`.tile.deck-dim`, the user's answer to Open question 4). Leaving the card takes it off.
 
 ### 1.4 The drawer view: one project, one folder level at a time
 
@@ -264,6 +264,8 @@ New specs: `e2e/tests/sidebar-folder-dblclick.spec.ts`, `fleet-deck.spec.ts`, `f
 ## Open questions for the user
 
 Each has a recommendation; the plan builds the recommendation unless the user says otherwise.
+
+**The user's answers (2026-12-13): all 16 as recommended, except question 4.** Hovering a project card rings that project's windows **and dims the other windows** (not "no dimming"). The dimming is an opacity transition on the windows that are not the project's (`.tile.deck-dim`), only while a card is hovered, so it costs nothing at rest.
 
 1. **Grouping folders.** The mock shows the root's own folders as cards, but the user's `C:\Code` holds `Personal`, `Work` and `Tools`, which group projects. Recommended: a grouping folder is a section header with its projects' cards under it, not a card.
 2. **Loose files in the root** (the mock's own question). Recommended: a compact "Files" section under the cards, so nothing in the root is out of reach.

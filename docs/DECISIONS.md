@@ -647,3 +647,24 @@ The user picked option C, side by side (`mockups/round60/c-sidebyside.html`, sho
 - **New defaults for What Nova tells you (the user, 2026-12-13):** Claude finished Nothing, Claude failed Chime, Claude needs you Speak, CI and deploys Nothing, Timers and reminders Speak. An old explicit single choice of Speak or Nothing still holds for the three Claude events; the old default Chime now means these defaults.
 - **Look at Helm: the capture spike (2026-12-13):** go, **way B** (the WebView's own DevTools call `Page.captureScreenshot`, JPEG quality 70 with `clip.scale`, one call that scales; no new `windows` features). Two runs of five captures per way on Helm's main window (2560 x 1392, ratio 1.0), 10 of 10 each, also with another window over Helm (the second run). Way A (`CapturePreview` then a Windows Imaging Component scale): median 57 ms and worst 81 ms in front, median 53 ms covered; 28 to 41 KB; 1024 x 557 or 576. Way B: median 35 ms and worst 43 ms in front, median 28 ms and worst 41 ms covered; about 26 KB; 1024 x 576; not scaled by the device ratio a second time. The page's longest frame gap: 17 ms (first run), 6 ms (second). The user's look: both pictures show the terminal text (small but readable at 1,024 px), Nova's swarm and the glass windows, with no black or empty area. Both ways passed every rule of the plan's Task 1; B has the lower median, so B is `capture::take`.
 - **What Nova did opens where the cockpit does, and the cockpit button has a label (the user, 2026-12-13):** "What Nova did" no longer opens beside Nova ("it opens up on its own where Nova is located - nope"): it opens on the right side of the screen like the cockpit, every time, with the cockpit's top, right and bottom margins and width. The builder's call for both being open: What Nova did stands just left of the cockpit (a gap of 12 px); on a board too narrow for both, the cockpit stays in front. Its open and close motion is unchanged; the gold seam that pointed at Nova went with the beside-Nova placement. The cockpit's top-bar button ("I didn't find it") shows the word Cockpit next to its icon, as the Needs you, Running and Ship pills do.
+
+## The Fleet Deck sidebar and the Nova hub: the open questions (the user, 2026-12-13)
+
+The spec (`docs/superpowers/specs/2026-12-13-fleet-deck-nova-hub-design.md`) ended with 16 open questions. **The user took every recommendation except question 4.**
+
+1. A grouping folder (a top-level folder that is not a git project and holds projects, like `Personal`, `Work`, `Tools`) is a section header with its projects' cards under it, not a card.
+2. Loose files in the root sit in a compact "Files" section under the cards.
+3. Cards are in alphabetical order, as the rail; "Needs you" shows on the card and never moves it.
+4. **Hovering a project card rings that project's windows and dims the other windows** (the user's own answer; the recommendation was no dimming).
+5. The head's search button opens the folder filter (cards, then deeper folders); Shift twice keeps opening Spotlight's file names.
+6. The collapse-to-rail button is a fourth 30 px round button at the head's left end (Ctrl+B and the menu still work).
+7. Follow focused window: in the deck view a subtle ring on the window's card (scrolled into view); with a drawer open, the drawer steps to the window's folder, with today's 4 s guard.
+8. The docked hub is centered on the board (the floating bar keeps the whole-window rule).
+9. One unpinned, unmoved card at a time above its chip; pinned, moved and live cards stay open.
+10. Fill, the layouts and the clamps end at the dock's top; a window can still be dragged lower.
+11. In docked mode the cockpit and What Nova did end 12 px above the dock.
+12. After the update Nova moves into the hub once, with the first-start toast; "Show Nova on the board" (Ctrl+Shift+Y) brings her back out.
+13. Nova animates in the hub at rest under the rest rules (30 frames a second, nothing while unfocused, 1,200 dots), measured before shipping; over 3 points of one core above hidden, a still frame at rest instead, and the user is asked.
+14. The Claude dock shows the key of what its click does (the Claude list's key, as bound).
+15. No permanent setting for the old tree: it stays behind a build flag only until the user has used the deck, then its code goes.
+16. The mouse forward button steps back into the folder last stepped out of (cleared by a new step in), as Explorer does.
