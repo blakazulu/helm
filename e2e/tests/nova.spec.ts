@@ -894,6 +894,9 @@ boardBodies.push(['captions are plain text in two lines and a notice line, never
 
 boardBodies.push(['captions fade a while after the last one, unless a session is live', async (page, errors) => {
   await novaUp(page);
+  // the demo's own Claude window asks by itself, and Claude needs you speaks by default: its line would keep the captions up
+  await js(page, "window.__ask=SET.novaTellAsk;SET.novaTellAsk='off';true");
+  try {
   await js(page, "novaCaption('Short','Nova');true");
   await expect(capLine(page, 'say')).toHaveCount(1);
   expect(await js<number>(page, 'NOVA_CAP_MS')).toBe(6000);
@@ -908,6 +911,9 @@ boardBodies.push(['captions fade a while after the last one, unless a session is
   }
   expect(await js<number>(page, 'NOVA.capT')).not.toBe(0);
   await expect(page.locator('#nova .nova-cap.on')).toHaveCount(0, { timeout: 10_000 });
+  } finally {
+    await js(page, 'SET.novaTellAsk=window.__ask;delete window.__ask;true');
+  }
   expect(errors).toEqual([]);
 }]);
 
