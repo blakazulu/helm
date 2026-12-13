@@ -2111,6 +2111,7 @@ pub async fn nova_web_search(
                 nova::search_secret,
                 &nova_web::CAPS,
                 || worker.web_today(unix_now()),
+                || worker.web_sent(unix_now()),
                 Instant::now(),
                 nova_web::api().as_ref(),
                 &ask,
@@ -2131,7 +2132,8 @@ pub async fn nova_web_search(
         (r, sent)
     })
     .await?;
-    // counted in the meter (its day feeds the day cap); written from the async side
+    // the outcome counted in the meter (the search itself was counted as it went out); written
+    // from the async side
     if let Some(outcome) = sent {
         session.web_count(outcome, unix_now());
     }

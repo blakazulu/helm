@@ -229,13 +229,20 @@ impl Meter {
         tracing::info!(area = "nova", rung = rung_name(model), "nova usage limit hit");
     }
 
-    /// A web search went out to Tavily and ended with `outcome` (`nova_web::Done`): every one
-    /// counts as a search; `refused` and `limit` are counted apart too.
+    /// A web search goes out to Tavily now (counted before its answer, so one in flight counts
+    /// toward the day cap at once; failed ones too, on purpose).
+    pub fn web_sent(&mut self, now: i64) {
+        self.roll(now);
+        self.dirty = true;
+        self.web.searches = self.web.searches.saturating_add(1);
+    }
+
+    /// A sent web search ended with `outcome` (`nova_web::Done`): `refused` and `limit` are
+    /// counted apart (the search itself was counted by `web_sent`).
     pub fn web(&mut self, outcome: &str, now: i64) {
         self.roll(now);
         self.dirty = true;
         let w = &mut self.web;
-        w.searches = w.searches.saturating_add(1);
         match outcome {
             "refused" => w.refused = w.refused.saturating_add(1),
             "limit" => w.limit_hits = w.limit_hits.saturating_add(1),
@@ -714,30 +721,36 @@ mod tests {
         let mut m = Meter::at(f.clone());
         m.talk("a", M4, now);
         m.tokens("a", M4, 100, now);
+        // each search counts when it goes out, its outcome after it
         for o in ["ok", "ok", "refused", "limit", "network"] {
+            m.web_sent(now);
             m.web(o, now);
         }
-        assert_eq!(m.web_today(now), WebUse { searches: 5, refused: 1, limit_hits: 1 });
+        m.web_sent(now);
+        assert_eq!(m.web_today(now).searches, 6, "a search in flight counts at once");
+        m.web("ok", now);
+        assert_eq!(m.web_today(now), WebUse { searches: 6, refused: 1, limit_hits: 1 });
         let rows = m.today(now, t).unwrap();
         let mut r = report(&rows, &[("a".into(), "Home".into())], now);
         assert_eq!(r.web, WebUse::default(), "report() alone knows only the rows");
         r.web = m.web_today(now);
         // Gemini's sums are unchanged
         assert_eq!((r.talks, r.tokens, r.keys.len()), (1, 100, 1));
-        assert_eq!(r.web.searches, 5);
+        assert_eq!(r.web.searches, 6);
         let v = serde_json::to_value(&r).unwrap();
-        assert_eq!(v["web"], serde_json::json!({ "searches": 5, "refused": 1, "limit_hits": 1 }));
+        assert_eq!(v["web"], serde_json::json!({ "searches": 6, "refused": 1, "limit_hits": 1 }));
         // the file round-trips, merged with another run's searches
         assert_eq!(m.save_plan(t), SavePlan::Now);
         m.save().unwrap();
-        assert_eq!(on_disk(&f)["web"]["searches"], 5);
+        assert_eq!(on_disk(&f)["web"]["searches"], 6);
         let mut other = Meter::at(f.clone());
-        assert_eq!(other.web_today(now).searches, 5);
-        other.web("ok", now);
+        assert_eq!(other.web_today(now).searches, 6);
+        other.web_sent(now);
+        other.web("refused", now);
         other.save().unwrap();
-        m.web("ok", now);
+        m.web_sent(now);
         m.save().unwrap();
-        assert_eq!(Meter::at(f.clone()).web_today(now), WebUse { searches: 7, refused: 1, limit_hits: 1 });
+        assert_eq!(Meter::at(f.clone()).web_today(now), WebUse { searches: 8, refused: 2, limit_hits: 1 });
         assert_eq!(Meter::at(f.clone()).today(now, t).unwrap()[0].tokens, 100);
         // a file without `web` (older Helm) reads as none; a new day starts at zero
         std::fs::write(&f, r#"{"day":"2026-12-07","rows":[]}"#).unwrap();

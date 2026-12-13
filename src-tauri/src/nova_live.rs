@@ -186,10 +186,47 @@ pub(crate) fn bidi_control(c: char) -> bool {
     matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{2028}' | '\u{2029}')
 }
 
-/// Web text as the card may show it: control and bidi control characters become spaces, the ends
-/// are trimmed, and it is cut to `n` characters.
+/// Characters that draw nothing and may hide text: tag characters (which can spell out hidden
+/// ASCII) and variation selectors.
+pub(crate) fn hidden_mark(c: char) -> bool {
+    matches!(c, '\u{E0000}'..='\u{E007F}' | '\u{FE00}'..='\u{FE0F}' | '\u{E0100}'..='\u{E01EF}')
+}
+
+/// Invisible format characters (Unicode's Cf and the zero-width ones) other than `hidden_mark`
+/// and `bidi_control`: soft hyphen, zero-width space and joiners, word joiner and the invisible
+/// operators, the byte order mark, interlinear annotation and the like.
+pub(crate) fn invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200D}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{206A}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{110BD}'
+            | '\u{110CD}'
+            | '\u{13430}'..='\u{1343F}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+    ) || hidden_mark(c)
+}
+
+/// Web text as the card may show it: tag characters and variation selectors are dropped; control,
+/// bidi control and other invisible characters become spaces; the ends are trimmed, and it is cut
+/// to `n` characters.
 pub(crate) fn clean_text(s: &str, n: usize) -> String {
-    let t: String = s.chars().map(|c| if c.is_control() || bidi_control(c) { ' ' } else { c }).collect();
+    let t: String = s
+        .chars()
+        .filter(|c| !hidden_mark(*c))
+        .map(|c| if c.is_control() || bidi_control(c) || invisible(c) { ' ' } else { c })
+        .collect();
     t.trim().chars().take(n).collect::<String>().trim_end().to_string()
 }
 
@@ -809,5 +846,13 @@ mod tests {
     fn clean_text_turns_every_bidi_and_line_mark_into_space() {
         assert!(bidi_control('\u{061C}') && bidi_control('\u{2028}') && bidi_control('\u{2029}'));
         assert_eq!(clean_text("a\u{061C}b\u{2028}c\u{2029}d", 100), "a b c d");
+    }
+
+    #[test]
+    fn clean_text_drops_tag_characters_and_spaces_invisible_ones() {
+        let tagged: String = "hidden".chars().map(|c| char::from_u32(0xE0000 + c as u32).unwrap()).collect();
+        assert_eq!(clean_text(&format!("A{tagged}\u{E0001}B"), 100), "AB");
+        assert_eq!(clean_text("a\u{200B}b\u{FEFF}c\u{00AD}d\u{2060}e", 100), "a b c d e");
+        assert_eq!(clean_text("x\u{FE0F}y\u{E0100}z", 100), "xyz");
     }
 }

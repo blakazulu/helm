@@ -255,7 +255,12 @@ impl Nova {
         self.web_state.store(v, Ordering::Relaxed);
     }
 
-    /// Counts a web search that went out (`nova_usage::Meter::web`) and writes the file
+    /// A web search goes out now (`nova_usage::Meter::web_sent`; under `nova_web::CAPS`' lock).
+    pub fn web_sent(&self, now: i64) {
+        lock(&self.usage).web_sent(now);
+    }
+
+    /// Counts a sent web search's outcome (`nova_usage::Meter::web`) and writes the file
     /// (throttled; call from the async runtime).
     pub fn web_count(self: &Arc<Self>, outcome: &str, now: i64) {
         lock(&self.usage).web(outcome, now);

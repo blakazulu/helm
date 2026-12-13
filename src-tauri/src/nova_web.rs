@@ -26,7 +26,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::nova;
-use crate::nova_live::{GROUND_TITLE, bidi_control, clean_text, web_uri};
+use crate::nova_live::{GROUND_TITLE, bidi_control, clean_text, invisible, web_uri};
 
 /// Tavily's usage endpoint (the key's and the account's credits this billing cycle).
 pub const USAGE_URL: &str = "https://api.tavily.com/usage";
@@ -56,8 +56,10 @@ pub const WAIT: Duration = Duration::from_secs(15);
 const BODY_MAX: u64 = 512 * 1024;
 /// Lines a query may have (more is pasted text, not a question).
 const QUERY_LINES: usize = 3;
-/// A run of this many key characters is a code or a key, never sent.
+/// A run of this many key characters that looks like a code is a code or a key, never sent.
 const TOKEN_RUN: usize = 32;
+/// More separators than this in such a run make it words or a web path, not a code.
+const TOKEN_SEPS: usize = 2;
 
 /// The month's credits as Tavily reports them: the account's plan numbers, else the key's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -116,6 +118,7 @@ impl SearchApi for TavilyApi {
             .get(USAGE_URL)
             .config()
             .max_redirects(0) // a redirect is answered as it is (`other`), never followed
+            .max_redirects_will_error(false)
             .build()
             .header("authorization", format!("Bearer {key}"))
             .call();
@@ -133,6 +136,7 @@ impl SearchApi for TavilyApi {
             .post(SEARCH_URL)
             .config()
             .max_redirects(0) // a redirect is answered as it is (`EFAILED`), never followed
+            .max_redirects_will_error(false)
             .build()
             .header("authorization", format!("Bearer {key}"))
             .header("content-type", "application/json")
@@ -142,8 +146,9 @@ impl SearchApi for TavilyApi {
         if status != 200 {
             return Err(Fail::Status(status));
         }
-        match resp.body_mut().with_config().limit(BODY_MAX).read_to_string() {
-            Ok(text) => Ok(text),
+        match resp.body_mut().with_config().limit(BODY_MAX).read_to_vec() {
+            // an answer that is not text is not read (`EFAILED`)
+            Ok(bytes) => Ok(String::from_utf8(bytes).unwrap_or_default()),
             // an answer too big to be five results is not read (`EFAILED`)
             Err(ureq::Error::BodyExceedsLimit(_)) => Ok(String::new()),
             Err(_) => Err(Fail::Network),
@@ -261,35 +266,187 @@ fn key_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '_' | '=' | '-')
 }
 
-/// Text that must never leave Helm in a search: a drive, UNC or home path, key-like text, or a
-/// long run of key characters.
-fn private_text(s: &str) -> bool {
-    let b = s.as_bytes();
-    let drive = (0..b.len().saturating_sub(2)).any(|i| {
-        b[i].is_ascii_alphabetic() && b[i + 1] == b':' && matches!(b[i + 2], b'\\' | b'/') && word_start(s, i)
-    });
-    let path = drive || s.contains(r"\\") || s.contains("~/") || s.contains("/Users/") || s.contains("/home/");
-    let keyish = ["tvly-", "AIza", "sk-", "ghp_", "github_pat_", "xox"].iter().any(|p| starts_word(s, p))
-        || s.contains("-----BEGIN")
-        || s.match_indices("AQ.").any(|(i, _)| word_start(s, i) && s[i + 3..].chars().take_while(|c| key_char(*c)).count() >= 20);
-    let mut run = 0;
-    let long = s.chars().any(|c| {
-        run = if key_char(c) { run + 1 } else { 0 };
-        run >= TOKEN_RUN
-    });
-    path || keyish || long
+/// Whether `p` starts a word in `s` and at least `n` key characters follow it.
+fn prefix_then(s: &str, p: &str, n: usize) -> bool {
+    s.match_indices(p).any(|(i, _)| word_start(s, i) && s[i + p.len()..].chars().take_while(|c| key_char(*c)).count() >= n)
 }
 
-/// The query as it may leave Helm: control and bidi characters become spaces, whitespace
-/// collapses, cut to `QUERY_MAX` characters. `EQUERY` for an empty query, more than
-/// `QUERY_LINES` lines, a path, key-like text or a long code (W4).
+/// A drive path: a letter at a word's start, `:`, `\` or `/`, then a path character (so
+/// "clean C:\ drive" is not one, and `http://` is not either).
+fn drive_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    (0..b.len().saturating_sub(3)).any(|i| {
+        b[i].is_ascii_alphabetic() && b[i + 1] == b':' && matches!(b[i + 2], b'\\' | b'/') && !b[i + 3].is_ascii_whitespace() && word_start(s, i)
+    })
+}
+
+/// `%NAME%`, a Windows environment reference (`%USERPROFILE%`).
+fn env_ref(s: &str) -> bool {
+    s.match_indices('%').any(|(i, _)| {
+        let rest = &s[i + 1..];
+        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && rest[name.len()..].starts_with('%')
+    })
+}
+
+/// A Slack token's start: `xox` + a letter + `-` at a word's start ("xoxo" is not one).
+fn slack(s: &str) -> bool {
+    s.match_indices("xox").any(|(i, _)| {
+        let b = &s.as_bytes()[i + 3..];
+        word_start(s, i) && b.len() >= 2 && b[0].is_ascii_lowercase() && b[1] == b'-'
+    })
+}
+
+/// An AWS access key id: `AKIA` and 16 capitals or digits.
+fn aws_key(s: &str) -> bool {
+    s.match_indices("AKIA").any(|(i, _)| {
+        let b = &s.as_bytes()[i + 4..];
+        b.len() >= 16 && b[..16].iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+    })
+}
+
+/// `NAME_KEY=`-style assignments: capitals, digits and `_` ending in KEY, TOKEN, SECRET,
+/// PASSWORD, PASS or PWD, with a capital before that ending, then `=`.
+fn env_assign(s: &str) -> bool {
+    s.match_indices('=').any(|(i, _)| {
+        let head = &s[..i];
+        let start = head.rfind(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')).map_or(0, |j| j + 1);
+        let run = &head[start..];
+        ["KEY", "TOKEN", "SECRET", "PASSWORD", "PASS", "PWD"]
+            .iter()
+            .any(|e| run.len() > e.len() && run.ends_with(e) && run[..run.len() - e.len()].bytes().any(|c| c.is_ascii_uppercase()))
+    })
+}
+
+/// `password:`, `secret =`, `api_key=` and the like (`low` is the text in lower case).
+fn secret_label(low: &str) -> bool {
+    ["password", "passwd", "secret", "token", "apikey", "api_key", "api-key"]
+        .iter()
+        .any(|w| low.match_indices(w).any(|(i, _)| low[i + w.len()..].trim_start().starts_with([':', '='])))
+}
+
+/// A web address with a user name or password in it (`://` then `@` before the next `/`).
+fn userinfo(s: &str) -> bool {
+    s.match_indices("://").any(|(i, _)| {
+        let rest = &s[i + 3..];
+        let end = rest.find(|c: char| c == '/' || c.is_whitespace()).unwrap_or(rest.len());
+        rest[..end].contains('@')
+    })
+}
+
+/// An email address.
+fn email(s: &str) -> bool {
+    s.match_indices('@').any(|(i, _)| {
+        let local = s[..i].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric() || "._%+-".contains(c));
+        let domain: String = s[i + 1..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-').collect();
+        let domain = domain.trim_end_matches('.');
+        local
+            && !domain.starts_with('.')
+            && domain.contains('.')
+            && domain.rsplit('.').next().is_some_and(|t| t.len() >= 2 && t.chars().all(|c| c.is_ascii_alphabetic()))
+    })
+}
+
+/// A run of `TOKEN_RUN` or more key characters that looks like a code: letters and digits mixed,
+/// or hex only, or base64's `+` / `=`, with at most `TOKEN_SEPS` of `-`, `_` and `/` (so long
+/// hyphenated words and ordinary web paths are not codes).
+fn long_code(s: &str) -> bool {
+    s.split(|c: char| !key_char(c)).any(|run| {
+        let seps = run.chars().filter(|c| matches!(c, '-' | '_' | '/')).count();
+        let alpha = run.chars().any(|c| c.is_ascii_alphabetic());
+        let digit = run.chars().any(|c| c.is_ascii_digit());
+        let hex = run.chars().all(|c| c.is_ascii_hexdigit());
+        run.chars().count() >= TOKEN_RUN && seps <= TOKEN_SEPS && ((alpha && digit) || hex || run.contains(['+', '=']))
+    })
+}
+
+/// Text that must never leave Helm in a search: a path or an environment reference, key-like
+/// text, a secret's label or assignment, a user name in a web address, an email address, or a
+/// long code.
+fn private_text(s: &str) -> bool {
+    let low = s.to_ascii_lowercase();
+    let path = drive_path(s)
+        || s.contains(r"\\")
+        || s.contains("~/")
+        || low.contains("/users/")
+        || low.contains("/home/")
+        || low.contains("/etc/")
+        || low.contains(r"c:\users\")
+        || env_ref(s);
+    let keyish = ["tvly-", "AIza", "ghp_", "github_pat_", "eyJ", "sk-proj", "sk-ant"].iter().any(|p| starts_word(s, p))
+        || s.contains("-----BEGIN")
+        || prefix_then(s, "AQ.", 20)
+        || prefix_then(s, "sk-", 16)
+        || slack(s)
+        || aws_key(s);
+    path || keyish || env_assign(s) || secret_label(&low) || userinfo(s) || email(s) || long_code(s)
+}
+
+/// Lines in `raw`: breaks are `\n`, `\r` (`\r\n` once), U+2028, U+2029, U+0085, VT and FF; a
+/// break at the very end starts no line.
+fn line_count(raw: &str) -> usize {
+    let (mut n, mut last_break) = (1, false);
+    let mut it = raw.chars().peekable();
+    while let Some(c) = it.next() {
+        let br = match c {
+            '\r' => {
+                if it.peek() == Some(&'\n') {
+                    it.next();
+                }
+                true
+            }
+            '\n' | '\u{2028}' | '\u{2029}' | '\u{85}' | '\u{0B}' | '\u{0C}' => true,
+            _ => false,
+        };
+        if br {
+            n += 1;
+        }
+        last_break = br;
+    }
+    if last_break { n - 1 } else { n }
+}
+
+/// Fullwidth ASCII (U+FF01 to U+FF5E) as ASCII, the ideographic space as a space.
+fn fold_wide(c: char) -> char {
+    match c {
+        '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
+        '\u{3000}' => ' ',
+        _ => c,
+    }
+}
+
+fn collapse(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The query as it may leave Helm: fullwidth letters folded to ASCII; control, bidi and invisible
+/// characters (zero-width, format, tag characters, variation selectors) become spaces; whitespace
+/// collapses; cut to `QUERY_MAX` characters. `EQUERY` (fixed, never any of the text) for an empty
+/// query, more than `QUERY_LINES` lines, a path, key-like text, a secret, a user name in a web
+/// address, an email address or a long code (W4). The checks also read the query with the
+/// invisible characters taken out and tag characters read as the ASCII they spell, so a key split
+/// or hidden by them is still seen.
 pub fn query_ok(raw: &str) -> Result<String, &'static str> {
-    if raw.lines().count() > QUERY_LINES {
+    if line_count(raw) > QUERY_LINES {
         return Err("EQUERY");
     }
-    let spaced: String = raw.chars().map(|c| if c.is_control() || bidi_control(c) { ' ' } else { c }).collect();
-    let q = spaced.split_whitespace().collect::<Vec<_>>().join(" ");
-    if q.is_empty() || private_text(&q) {
+    let spaced: String = raw
+        .chars()
+        .map(fold_wide)
+        .map(|c| if c.is_control() || bidi_control(c) || invisible(c) { ' ' } else { c })
+        .collect();
+    let q = collapse(&spaced);
+    let joined: String = raw
+        .chars()
+        .map(fold_wide)
+        .filter_map(|c| match c {
+            '\u{E0020}'..='\u{E007E}' => char::from_u32(c as u32 - 0xE0000),
+            c if invisible(c) => None,
+            c if c.is_control() || bidi_control(c) => Some(' '),
+            c => Some(c),
+        })
+        .collect();
+    if q.is_empty() || private_text(&q) || private_text(&collapse(&joined)) {
         return Err("EQUERY");
     }
     Ok(q.chars().take(QUERY_MAX).collect::<String>().trim_end().to_string())
@@ -336,7 +493,9 @@ pub struct Found {
 /// The first ten characters of `s` when they are a `YYYY-MM-DD` date, else `""`.
 fn day_of(s: &str) -> String {
     let d = s.get(..10).unwrap_or("");
-    let ok = d.len() == 10 && d.bytes().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() });
+    let shape = d.len() == 10 && d.bytes().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() });
+    let num = |r: std::ops::Range<usize>| d[r].parse::<u32>().unwrap_or(0);
+    let ok = shape && (1..=12).contains(&num(5..7)) && (1..=31).contains(&num(8..10));
     if ok { d.to_string() } else { String::new() }
 }
 
@@ -382,7 +541,6 @@ fn search_status(api: &dyn SearchApi, key: &str, q: &str, topic: Option<&str>, t
 /// One search of `q` (already passed by `query_ok`) with `api`: the results or a fixed code. The
 /// command goes through `web_search_with` (which also needs the status); this is the plain call.
 #[cfg_attr(not(test), allow(dead_code))]
-/// One search of `q` (already passed by `query_ok`) with `api`: the results or a fixed code.
 pub fn search(api: &dyn SearchApi, key: &str, q: &str, topic: Option<&str>, time: Option<&str>) -> Result<Found, String> {
     search_status(api, key, q, topic, time).0.map_err(String::from)
 }
@@ -444,15 +602,20 @@ fn not_sent(outcome: &'static str, code: &str) -> Done {
 }
 
 /// A search in the command's order: a grounded talk (`EGROUNDED`), no key (`ENOKEY`), the
-/// query (`EQUERY`), the caps (`ECAP:*`; the minute counts the search from here), the secret (`ENOKEY`,
-/// `EUNREAD`), then the call. Nothing goes to `api` before all of them pass.
+/// query (`EQUERY`), the caps (`ECAP:*`), the secret (`ENOKEY`, `EUNREAD`), then the caps again,
+/// and the call. Nothing goes to `api` before all of them pass. The search is counted (the
+/// minute's note and `count_sent`, the meter's day count) under the caps' lock, right before the
+/// call, so searches in flight count at once and several at the same moment never pass the day
+/// cap; a missing key uses no slot. Every search that goes out counts toward the caps, failed
+/// ones too (on purpose: conservative, a failing key or network never loops past them).
 #[allow(clippy::too_many_arguments)]
 pub fn web_search_with(
     grounded: bool,
     has_key: bool,
     secret: impl FnOnce() -> Result<Option<String>, String>,
     caps: &Mutex<Caps>,
-    day_count: impl FnOnce() -> u32,
+    day_count: impl Fn() -> u32,
+    count_sent: impl FnOnce(),
     now: Instant,
     api: &dyn SearchApi,
     ask: &Ask,
@@ -467,12 +630,9 @@ pub fn web_search_with(
         Ok(q) => q,
         Err(code) => return not_sent("query", code),
     };
-    {
-        let mut c = caps.lock().unwrap_or_else(|p| p.into_inner());
-        if let Err(code) = c.check(now, day_count()) {
-            return not_sent("cap", code);
-        }
-        c.note(now);
+    let lock = || caps.lock().unwrap_or_else(|p| p.into_inner());
+    if let Err(code) = lock().check(now, day_count()) {
+        return not_sent("cap", code);
     }
     let key = match secret() {
         Ok(Some(k)) => k,
@@ -480,6 +640,15 @@ pub fn web_search_with(
         Err(e) if e.starts_with(nova::UNREADABLE) => return not_sent("unreadable", nova::UNREADABLE),
         Err(_) => return not_sent("nokey", "ENOKEY"),
     };
+    {
+        // again under one lock with the counting: another search may have gone out meanwhile
+        let mut c = lock();
+        if let Err(code) = c.check(now, day_count()) {
+            return not_sent("cap", code);
+        }
+        c.note(now);
+        count_sent();
+    }
     let (r, status) = search_status(api, &key, &q, ask.topic, ask.time);
     let outcome = match r {
         Ok(_) => "ok",
@@ -647,41 +816,124 @@ mod tests {
 
     #[test]
     fn query_ok_refuses_paths_keys_and_long_codes() {
-        for bad in [
-            r"C:\Users\x\secret.txt",
-            "open d:/work/notes",
-            r"\\server\share",
-            "~/x",
-            "files in /Users/me",
-            "what is in /home/me",
-            "tvly-abc",
-            "my key AIzaSyA1b2C3d4E5f6G7h8",
-            "AQ.Ab8RN6Kq2xYz1234567890abc",
-            "sk-proj abc",
-            "ghp_abc",
-            "github_pat_x",
-            "xoxb-1",
-            "-----BEGIN PRIVATE KEY",
-            "token 0123456789abcdefABCDEF0123456789abcdef",
-            "one\ntwo\nthree\nfour",
-            "",
-            "   \u{202E}  ",
-        ] {
-            assert_eq!(query_ok(bad), Err("EQUERY"), "{bad:?}");
+        let tags = |t: &str| t.chars().map(|c| char::from_u32(0xE0000 + c as u32).unwrap()).collect::<String>();
+        let zwsp_token = {
+            let t = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2";
+            let c: Vec<char> = t.chars().collect();
+            c.chunks(31).map(|w| w.iter().collect::<String>()).collect::<Vec<_>>().join("\u{200B}")
+        };
+        let bad: Vec<String> = vec![
+            r"C:\Users\x\secret.txt".into(),
+            "open d:/work/notes".into(),
+            r"\\server\share".into(),
+            "~/x".into(),
+            "files in /Users/me".into(),
+            "files in /users/me".into(),
+            r"open c:\users\me".into(),
+            "what is in /home/me".into(),
+            "cat /etc/passwd".into(),
+            r"%USERPROFILE%\notes".into(),
+            "tvly-abc".into(),
+            "my key AIzaSyA1b2C3d4E5f6G7h8".into(),
+            "AQ.Ab8RN6Kq2xYz1234567890abc".into(),
+            "sk-proj abc".into(),
+            "sk-ant-api03".into(),
+            "sk-abcdefgh12345678".into(),
+            format!("ghp_{}", "a1B2".repeat(9)),
+            "github_pat_11ABC".into(),
+            "xoxb-1".into(),
+            "-----BEGIN PRIVATE KEY".into(),
+            "AKIAIOSFODNN7EXAMPLE".into(),
+            "decode eyJhbGciOiJIUzI1NiJ9".into(),
+            "OPENAI_API_KEY=abc".into(),
+            "DB_PASSWORD=hunter2".into(),
+            "password: hunter2".into(),
+            "Token = abc".into(),
+            "api-key:1".into(),
+            "https://user:pw@example.com/x".into(),
+            "mail jane.doe@example.com".into(),
+            "token 0123456789abcdefABCDEF0123456789abcdef".into(),
+            "deadbeef".repeat(5),
+            "dGhpcyBpcyBhIHNlY3JldCB0b2tlbiB0ZXh0Lg+/abc==".into(),
+            "one\ntwo\nthree\nfour".into(),
+            "a\rb\rc\rd\re".into(),
+            "a\u{2028}b\u{2029}c\u{85}d".into(),
+            "a\u{0B}b\u{0C}c\nd".into(),
+            "".into(),
+            "   \u{202E}  ".into(),
+            // hidden keys
+            format!("search {}", tags("tvly-abcdef")),
+            "t\u{E0001}v\u{E0020}l\u{E007F}y-abc".replace('\u{E0020}', ""),
+            "tvly\u{200B}-abc".into(),
+            "tvly\u{FEFF}-abc".into(),
+            zwsp_token,
+            "ｔｖｌｙ-abc".into(),
+            "ＡＩｚａSyA1b2".into(),
+        ];
+        for q in &bad {
+            assert_eq!(query_ok(q), Err("EQUERY"), "{q:?}");
         }
-        assert_eq!(query_ok("weather in Tel Aviv today"), Ok("weather in Tel Aviv today".into()));
-        assert_eq!(query_ok("מזג האוויר בתל אביב היום"), Ok("מזג האוויר בתל אביב היום".into()));
-        // a web address, a word with sk- inside and three lines are fine
-        assert!(query_ok("is http://example.com down").is_ok());
-        assert!(query_ok("risk-free rate today").is_ok());
-        assert_eq!(query_ok("rust\nnews\ntoday"), Ok("rust news today".into()));
-        // bidi and control characters become spaces, spaces collapse
+        for good in [
+            "weather in Tel Aviv today",
+            "מזג האוויר בתל אביב היום",
+            "מה החדשות על ראסט היום?",
+            "risk-free rate today",
+            "xoxo gossip girl",
+            "sk-ii serum review",
+            "state-of-the-art machine learning models",
+            "state-of-the-art-machine-learning-models-explained",
+            r"how to clean C:\ drive",
+            "is http://example.com down",
+            "https://news.example.com/2026/12/11/rust-2-0-is-announced-today-for-everyone",
+            "rust 1.85 release notes",
+            "100% of 50% off",
+        ] {
+            assert_eq!(query_ok(good).as_deref(), Ok(good), "{good:?}");
+        }
+        assert_eq!(query_ok("rust\nnews\ntoday\n"), Ok("rust news today".into()));
+        // bidi, control and invisible characters become spaces, spaces collapse; fullwidth folds
         assert_eq!(query_ok("  rust\u{202E}  news\u{7}x "), Ok("rust news x".into()));
+        assert_eq!(query_ok("rust\u{200B}news\u{FE0F}"), Ok("rust news".into()));
+        assert_eq!(query_ok("ｒｕｓｔ news"), Ok("rust news".into()));
         // cut to 200
         let long = "weathers ".repeat(56);
         let q = query_ok(&long).unwrap();
         assert_eq!(q.chars().count(), QUERY_MAX);
         assert!(!q.ends_with(' '));
+    }
+
+    #[test]
+    fn six_searches_at_once_near_the_day_cap_never_pass_it() {
+        struct Slow(std::sync::atomic::AtomicU32);
+        impl SearchApi for Slow {
+            fn usage(&self, _: &str) -> Result<Usage, Fail> {
+                unreachable!()
+            }
+            fn search(&self, _: &str, _: &Value) -> Result<String, Fail> {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(50));
+                Ok(r#"{"results":[]}"#.into())
+            }
+        }
+        let caps = Mutex::new(Caps::new());
+        let day = Mutex::new(PER_DAY - 3);
+        let api = Slow(Default::default());
+        let now = Instant::now();
+        let outs: Vec<&'static str> = std::thread::scope(|sc| {
+            let hs: Vec<_> = (0..6)
+                .map(|_| {
+                    sc.spawn(|| {
+                        let d = web_search_with(false, true, key, &caps, || *day.lock().unwrap(), || *day.lock().unwrap() += 1, now, &api, &ask("rust news"));
+                        d.outcome
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert_eq!(outs.iter().filter(|o| **o == "ok").count(), 3, "{outs:?}");
+        assert_eq!(outs.iter().filter(|o| **o == "cap").count(), 3, "{outs:?}");
+        assert_eq!(api.0.load(std::sync::atomic::Ordering::SeqCst), 3);
+        assert_eq!(*day.lock().unwrap(), PER_DAY);
     }
 
     #[test]
@@ -707,6 +959,9 @@ mod tests {
         assert_eq!(f.hits[2].uri, "");
         assert_eq!(f.hits[3].title, "No date");
         assert_eq!(f.hits[4].title, "Five");
+        for (d, want) in [("2026-13-01", ""), ("2026-12-32", ""), ("2026-00-10", ""), ("2026-12-00", ""), ("2026-01-31", "2026-01-31")] {
+            assert_eq!(day_of(d), want, "{d}");
+        }
         // not JSON, or no results array
         assert_eq!(parse_found("<html>"), Err("EFAILED"));
         assert_eq!(parse_found(r#"{"detail":"x"}"#), Err("EFAILED"));
@@ -754,40 +1009,40 @@ mod tests {
         let fake = FakeSearch::ok();
         let t0 = Instant::now();
         for i in 0..PER_MIN {
-            let d = web_search_with(false, true, key, &caps, || 0, t0 + Duration::from_secs(i as u64), &fake, &ask("rust news"));
+            let d = web_search_with(false, true, key, &caps, || 0, || {}, t0 + Duration::from_secs(i as u64), &fake, &ask("rust news"));
             assert_eq!((d.outcome, d.sent, d.status), ("ok", true, Some(200)), "{i}");
             assert_eq!(d.result.unwrap().credits, 1);
         }
-        let d = web_search_with(false, true, key, &caps, || 0, t0 + Duration::from_secs(30), &fake, &ask("rust news"));
+        let d = web_search_with(false, true, key, &caps, || 0, || {}, t0 + Duration::from_secs(30), &fake, &ask("rust news"));
         assert_eq!((d.outcome, d.sent, d.result.unwrap_err()), ("cap", false, "ECAP:minute".to_string()));
         assert_eq!(fake.calls.get(), PER_MIN as u32, "the 7th call in a minute never reached the API");
         // a minute after the first, there is room again
-        let d = web_search_with(false, true, key, &caps, || 0, t0 + Duration::from_secs(61), &fake, &ask("rust news"));
+        let d = web_search_with(false, true, key, &caps, || 0, || {}, t0 + Duration::from_secs(61), &fake, &ask("rust news"));
         assert!(d.result.is_ok());
         // the 61st of the day (the meter's count) never goes out
         let caps = Mutex::new(Caps::new());
         let fake = FakeSearch::ok();
-        let d = web_search_with(false, true, key, &caps, || PER_DAY, t0, &fake, &ask("rust news"));
+        let d = web_search_with(false, true, key, &caps, || PER_DAY, || {}, t0, &fake, &ask("rust news"));
         assert_eq!((d.outcome, d.result.unwrap_err()), ("cap", "ECAP:day".to_string()));
-        assert!(web_search_with(false, true, key, &caps, || PER_DAY - 1, t0, &fake, &ask("rust news")).result.is_ok());
+        assert!(web_search_with(false, true, key, &caps, || PER_DAY - 1, || {}, t0, &fake, &ask("rust news")).result.is_ok());
         assert_eq!(fake.calls.get(), 1);
         // a refused query is not counted against the caps and sends nothing
-        let d = web_search_with(false, true, key, &caps, || 0, t0, &fake, &ask(r"C:\secret.txt"));
+        let d = web_search_with(false, true, key, &caps, || 0, || {}, t0, &fake, &ask(r"C:\secret.txt"));
         assert_eq!((d.outcome, d.sent, d.result.unwrap_err()), ("query", false, "EQUERY".to_string()));
         assert_eq!(fake.calls.get(), 1);
         // failures carry their status and fixed code
         let fake = FakeSearch::new(Err(Fail::Status(432)));
-        let d = web_search_with(false, true, key, &Mutex::new(Caps::new()), || 0, t0, &fake, &ask("q"));
+        let d = web_search_with(false, true, key, &Mutex::new(Caps::new()), || 0, || {}, t0, &fake, &ask("q"));
         assert_eq!((d.outcome, d.status, d.sent, d.result.unwrap_err()), ("limit", Some(432), true, "ELIMIT".to_string()));
         let fake = FakeSearch::new(Err(Fail::Network));
-        let d = web_search_with(false, true, key, &Mutex::new(Caps::new()), || 0, t0, &fake, &ask("q"));
+        let d = web_search_with(false, true, key, &Mutex::new(Caps::new()), || 0, || {}, t0, &fake, &ask("q"));
         assert_eq!((d.outcome, d.status, d.result.unwrap_err()), ("network", None, "ENET".to_string()));
     }
 
     #[test]
     fn a_grounded_talk_answers_egrounded() {
         let fake = FakeSearch::ok();
-        let d = web_search_with(true, true, key, &Mutex::new(Caps::new()), || 0, Instant::now(), &fake, &ask("rust news"));
+        let d = web_search_with(true, true, key, &Mutex::new(Caps::new()), || 0, || {}, Instant::now(), &fake, &ask("rust news"));
         assert_eq!((d.outcome, d.sent, d.result.unwrap_err()), ("grounded", false, "EGROUNDED".to_string()));
         assert_eq!(fake.calls.get(), 0);
     }
@@ -798,16 +1053,20 @@ mod tests {
         let caps = Mutex::new(Caps::new());
         let now = Instant::now();
         let never = || -> Result<Option<String>, String> { panic!("no key: the store is never read") };
-        let d = web_search_with(false, false, never, &caps, || 0, now, &fake, &ask("rust news"));
+        let d = web_search_with(false, false, never, &caps, || 0, || {}, now, &fake, &ask("rust news"));
         assert_eq!((d.outcome, d.result.unwrap_err()), ("nokey", "ENOKEY".to_string()));
         // saved but gone from the store, or none after all
         let gone = || Err("ENOENT: the key is missing from Credential Manager".to_string());
-        assert_eq!(web_search_with(false, true, gone, &caps, || 0, now, &fake, &ask("q")).result.unwrap_err(), "ENOKEY");
+        assert_eq!(web_search_with(false, true, gone, &caps, || 0, || {}, now, &fake, &ask("q")).result.unwrap_err(), "ENOKEY");
         let none = || Ok(None);
-        assert_eq!(web_search_with(false, true, none, &caps, || 0, now, &fake, &ask("q")).result.unwrap_err(), "ENOKEY");
+        assert_eq!(web_search_with(false, true, none, &caps, || 0, || {}, now, &fake, &ask("q")).result.unwrap_err(), "ENOKEY");
         let unread = || Err("EUNREAD: Access is denied".to_string());
-        let d = web_search_with(false, true, unread, &caps, || 0, now, &fake, &ask("q"));
+        let d = web_search_with(false, true, unread, &caps, || 0, || {}, now, &fake, &ask("q"));
         assert_eq!((d.outcome, d.result.unwrap_err()), ("unreadable", "EUNREAD".to_string()));
         assert_eq!(fake.calls.get(), 0);
+        // none of those used a minute slot: six searches still go out
+        for _ in 0..PER_MIN {
+            assert!(web_search_with(false, true, key, &caps, || 0, || {}, now, &fake, &ask("q")).result.is_ok());
+        }
     }
 }
