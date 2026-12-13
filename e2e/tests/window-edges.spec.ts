@@ -20,6 +20,10 @@ async function ready(page: Page, w: World) {
     .toBe(true);
   // Claude windows run a plain shell in the app
   if (w === 'app') await js(page, 'makeAgent=(c,co,r,sh,cmd,res,env)=>makeSession(c,co,r,sh,env)');
+  // Nova's dock can come up by itself (the demo's Claude window asks, and Claude needs you speaks by default) and
+  // float over a window's edge; these tests are about the windows, so it stays out of the way
+  // (a rule added through the CSSOM: the app's CSP refuses a new style element)
+  await js(page, "if(!window.__weNoDock){document.styleSheets[0].insertRule('.ns-dock{display:none!important}',0);window.__weNoDock=1;}true");
 }
 
 /** A fresh terminal at a known place and size; returns its index in tiles. */
