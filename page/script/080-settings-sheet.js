@@ -299,7 +299,7 @@ function pfClick(e){
   if(PF.rec){PF.rec=null;hkPaint();}
   const sec=t.closest('[data-sec]');if(sec){if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);if(PF.cur==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
   const am=t.closest('[data-am-m]');if(am){amSetAll(am.dataset.amM);return;}
-  if(novaStudioClick(t))return;
+  if(novaStudioClick(t,e))return;
   const sw=t.closest('[data-sw]');
   if(sw){const k=sw.dataset.sw;
     if(k==='lite'||k==='detailedLogs'||k==='shiftSearch'){SET[k]=!SET[k];applySettings(true);}

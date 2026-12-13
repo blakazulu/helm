@@ -243,6 +243,9 @@ const NOVA_PRESS_NEVER=[
   {sel:'[data-sw="nova"]',why:'That turns Nova off; only you do that, in Settings > Nova.'},
   /* the top bar's close: Helm and every terminal in it close */
   {sel:'#tb-close',why:'That closes Helm with every terminal in it; only you close Helm.'},
+  /* Settings > Nova > Web answers: the Tavily key's Paste, Save and test, Test, Remove and its confirm (ws-site, the
+     link to Tavily's site, is a link and follows the link rule); the same buttons act only on a trusted click (novaWebClick) */
+  {sel:'[data-act^="ws-"]:not([data-act="ws-site"])',why:'Only you change the web search key: click it yourself in Settings > Nova.'},
   /* key fields: Nova never reads or types a key */
   {sel:'input[type=password],[data-nova=key],[data-onb-key]',why:'Nova never handles key secrets: paste the key yourself.'},
   /* the sidebar's folder field: Nova's files stay inside the sidebar folder (side.root) */

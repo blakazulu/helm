@@ -636,8 +636,10 @@ function novaResult(r){
      that was wrapped by novaUntrusted keeps its closing tag, so the untrusted text never runs open */
   if(r.plan!=null){const p=String(r.plan),n=Math.max(1600,Math.min(NOVA_PLAN_MAX,+r.planMax||0)),end='\n</untrusted>';
     o.plan=p.length<=n?p:p.endsWith(end)?p.slice(0,n-end.length)+end:p.slice(0,n);}
-  /* web_search's results (part 7671: WS_ANSWER inside novaUntrusted's tags); one cut short keeps its closing tag */
-  if(r.results!=null){const p=String(r.results),end='\n</untrusted>';
+  /* web_search's results (part 7671: WS_ANSWER inside novaUntrusted's tags): passed only as exactly one untrusted block,
+     anything else is wrapped in one; one cut short keeps its closing tag */
+  if(r.results!=null){let p=String(r.results);const end='\n</untrusted>';
+    if(!(p.startsWith('<untrusted what="')&&p.endsWith(end)&&p.split('<untrusted').length===2&&p.split('</untrusted').length===2))p=novaUntrusted(p,'web results');
     o.results=p.length<=NOVA_RESULTS_MAX?p:p.endsWith(end)?p.slice(0,NOVA_RESULTS_MAX-end.length)+end:p.slice(0,NOVA_RESULTS_MAX);}
   if(r.tool!=null)o.tool=String(r.tool).slice(0,64);if(r.description!=null)o.description=String(r.description).slice(0,600);
   if(r.parameters!=null)o.parameters=String(r.parameters).slice(0,1500);

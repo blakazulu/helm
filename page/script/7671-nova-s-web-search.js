@@ -205,13 +205,14 @@ async function wsRun(a,ctx){
     const d=typeof DEMO_WEB!=='undefined'?DEMO_WEB:{general:[],news:[]};
     hits=(topic==='news'?d.news:d.general).map(h=>({...h}));
   }else{
-    q=wsClean(raw,WS_QMAX);
     wsCount(k,n+1);
     let timer;
     try{
       const late=new Promise((_,no)=>{timer=setTimeout(()=>no('ETIMEOUT'),novaLeft(ctx,WS_WAIT));});
       const f=await Promise.race([desktop.helm.novaWebSearch(raw,topic,time),late]);
       hits=Array.isArray(f?.hits)?f.hits:[];
+      /* searched shows only the query as Rust checked and sent it (query_ok), never the raw words */
+      q=typeof f?.query==='string'?f.query:'';
     }catch(e){
       const code=wsCode(e);
       if(WS_UNSENT.has(code))wsCount(k,(WS.turns.get(k)||1)-1);

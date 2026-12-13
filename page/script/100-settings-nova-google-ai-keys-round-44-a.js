@@ -276,9 +276,16 @@ async function novaWebOpened(){
   if(WS.busy||!WS.view?.has||!['ok','limit','refused'].includes(s)||(WS.checkAt&&Date.now()-WS.checkAt<WS_CHECK_EVERY))return;
   WS.busy=true;await novaWebTest(false);WS.busy=false;novaWebPaint();
 }
-/* a click in the group; true when it was the group's (key actions act only on the user's click) */
-function novaWebClick(t){
+/* a click in the group; true when it was the group's. The key actions act only on the user's own click (e.isTrusted: a
+   script's click() or dispatchEvent never does; use_helm refuses them too, NOVA_PRESS_NEVER); every one empties the key
+   field (Save reads it first) */
+const WS_KEY_ACTS=['ws-paste','ws-save','ws-test','ws-rm','ws-rm-yes'];
+function novaWebClick(t,e){
   const a=t.closest('[data-act]')?.dataset.act;
+  if(WS_KEY_ACTS.includes(a)){
+    if(!e?.isTrusted)return true;
+    if(a!=='ws-save'){const f=PF.el?.querySelector('[data-ws=key]');if(f)f.value='';}
+  }
   if(a==='ws-paste')novaWebSave('paste');
   else if(a==='ws-save')novaWebSave('save');
   else if(a==='ws-test')novaWebTestNow();
@@ -733,11 +740,11 @@ function novaSet(ch){
   novaPrefsSave().then(ok=>{if(ok&&IN_TAURI&&NOVA.live&&NOVA_STYLE.some(k=>Object.hasOwn(ch,k)))novaRestyleSend();});
 }
 /* a click on the Nova page; true when it was the page's */
-function novaStudioClick(t){
+function novaStudioClick(t,e){
   const pl=t.closest('[data-act=nova-play]');if(pl){if(!pl.disabled)novaPlay('v:'+(pl.closest('[data-nv-v]')?.dataset.nvV||novaDraft().voice));return true;}
   const hr=t.closest('[data-act=nova-hear]');if(hr){if(!hr.disabled)novaPlay('hear');return true;}
   if(t.closest('[data-act=nova-reread]')){novaPrefsRead();return true;}
-  if(t.closest('[data-ws-lane],.ws-rule')&&novaWebClick(t))return true;
+  if(t.closest('[data-ws-lane],.ws-rule')&&novaWebClick(t,e))return true;
   const fh=t.closest('[data-nv-fh]');if(fh){const g=fh.closest('.nv-fg');novaFold(fh.dataset.nvFh,!g.classList.contains('open'));return true;}
   const go=t.closest('[data-nv-goto]');if(go){novaFoldGo(go.dataset.nvGoto);return true;}
   const g=t.closest('[data-nv-g]');if(g){NOVA.g=g.dataset.nvG;novaList();novaPaint();return true;}

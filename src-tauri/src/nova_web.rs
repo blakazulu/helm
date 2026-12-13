@@ -521,6 +521,9 @@ pub struct Hit {
 pub struct Found {
     pub hits: Vec<Hit>,
     pub credits: u32,
+    /// The query as `query_ok` checked it and Tavily got it (set by `web_search_with`; the page
+    /// shows only this, never the raw words).
+    pub query: String,
 }
 
 /// The first ten characters of `s` when they are a `YYYY-MM-DD` date, else `""`.
@@ -550,7 +553,7 @@ pub fn parse_found(body: &str) -> Result<Found, &'static str> {
         .take(MAX_RESULTS)
         .collect();
     let credits = count(&v["usage"]["credits"]).map_or(0, |c| c.min(u64::from(u32::MAX)) as u32);
-    Ok(Found { hits, credits })
+    Ok(Found { hits, credits, query: String::new() })
 }
 
 /// A search's HTTP status as a fixed code.
@@ -691,6 +694,7 @@ pub fn web_search_with(
         Err("ENET") => "network",
         Err(_) => "failed",
     };
+    let r = r.map(|f| Found { query: q, ..f });
     Done { outcome, status, sent: true, result: r.map_err(String::from) }
 }
 
@@ -1022,7 +1026,7 @@ mod tests {
         // not JSON, or no results array
         assert_eq!(parse_found("<html>"), Err("EFAILED"));
         assert_eq!(parse_found(r#"{"detail":"x"}"#), Err("EFAILED"));
-        assert_eq!(parse_found(r#"{"results":[]}"#).unwrap(), Found { hits: vec![], credits: 0 });
+        assert_eq!(parse_found(r#"{"results":[]}"#).unwrap(), Found { hits: vec![], credits: 0, query: String::new() });
     }
 
     #[test]
@@ -1094,6 +1098,14 @@ mod tests {
         let fake = FakeSearch::new(Err(Fail::Network));
         let d = web_search_with(false, true, key, &Mutex::new(Caps::new()), || 0, || {}, t0, &fake, &ask("q"));
         assert_eq!((d.outcome, d.status, d.result.unwrap_err()), ("network", None, "ENET".to_string()));
+    }
+
+    /// The answer carries the query as Rust checked and sent it (the page shows only that, never the raw words).
+    #[test]
+    fn the_found_carries_the_checked_query() {
+        let fake = FakeSearch::ok();
+        let d = web_search_with(false, true, key, &Mutex::new(Caps::new()), || 0, || {}, Instant::now(), &fake, &ask("  rust\u{202E}  news\u{200B}today "));
+        assert_eq!(d.result.unwrap().query, "rust news today");
     }
 
     #[test]
