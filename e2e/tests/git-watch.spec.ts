@@ -121,4 +121,23 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
     await expect(row(page, alpha).locator('.badge')).toHaveText('2', { timeout: 2_000 });
     expect(app.consoleErrors).toEqual([]);
   });
+
+  // Nova's ship status, run and push call refreshFor for "the state as of now": while a check of the project is
+  // already running (at start, or one the watcher asked for), it must wait for the check after it, not answer at once
+  // with the status from before (it said "nothing to push" right after start)
+  test('refreshFor during a running check waits for a fresh one', async ({ app, sandbox }) => {
+    const { page } = app;
+    const alpha = path.join(sandbox, 'alpha');
+    await expect.poll(() => read<boolean>(page, `!repoFor(${JSON.stringify(alpha)}).busy`)).toBe(true);
+    // a check starts and reads git now, but its answer is held back until __gs.open()
+    await read(page, `(()=>{const h=desktop.helm,o=h.gitStatus;let open;const gate=new Promise(r=>open=r);globalThis.__gs={open};
+      h.gitStatus=async top=>{h.gitStatus=o;const s=await o(top);await gate;return s;};
+      refreshFor(${JSON.stringify(alpha)});return repoFor(${JSON.stringify(alpha)}).busy})()`);
+    fs.writeFileSync(path.join(alpha, 'late.txt'), 'x\n');
+    const r = await read<{ early: number; has: boolean }>(page, `(async()=>{const A=${JSON.stringify(alpha)};let b=0;const p=refreshFor(A).then(()=>b=1);
+      await new Promise(r=>setTimeout(r,300));const early=b;__gs.open();await p;
+      return{early,has:repoChanges(repoFor(A)).some(c=>String(c.path).endsWith('late.txt'))}})()`);
+    expect(r).toEqual({ early: 0, has: true });
+    expect(app.consoleErrors).toEqual([]);
+  });
 });

@@ -16,8 +16,9 @@ async function statusOf(r){
   return next;
 }
 async function refreshRepo(r){
-  /* in the app, a change the watcher reports while a check runs gets a check of its own right after */
-  if(r.busy){r.again=true;return;}r.busy=true;r.at=Date.now();const t0=r.at;
+  /* in the app, a change the watcher reports while a check runs gets a check of its own right after; a caller that
+     waits (refreshFor: Nova's ship, a save) waits for that one, so it never reads the status from before it asked */
+  if(r.busy){r.again=true;return r.nextP||(r.nextP=new Promise(res=>{r.nextRes=res;}));}r.busy=true;r.at=Date.now();const t0=r.at;
   try{
     const was=r.ahead||0,wasBr=r.branch;const next=await statusOf(r);if(!next)return;
     /* statusAt: when the status now shown was asked for (Ship ignores one asked before it finished) */
@@ -32,7 +33,11 @@ async function refreshRepo(r){
     else if(REAL&&REPOS.get(FS.norm(r.top))===r&&!repoMoving(r)&&await repoLost(r,r.top+FS.sep+'.git','git')&&REPOS.get(FS.norm(r.top))===r&&!repoMoving(r)){r.again=false;log.info('git','project is no longer a git project, no longer checked');
       /* only this one: a project inside it keeps its own .git */
       REPOS.delete(FS.norm(r.top));rebuildChg();updateBadges();watchSoon();}
-  }finally{r.busy=false;if(r.again){r.again=false;refreshRepo(r);}}
+  }finally{
+    r.busy=false;const res=r.nextRes;r.nextP=r.nextRes=null;
+    /* a project dropped above (r.again cleared) has no check after: its waiters go on at once */
+    if(r.again){r.again=false;const p=refreshRepo(r);if(res)p.finally(res);}else res?.();
+  }
 }
 /* Which projects need checking, and how often:
    - only "active" ones: the sidebar root's repo, a project row you can see, or one with a window or peek in it;
