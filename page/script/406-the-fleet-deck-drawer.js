@@ -130,7 +130,8 @@ async function deckReveal(p,how='reveal'){
   const top=deckTopOf(p),follow=how==='follow';
   if(follow&&DECK.view==='deck'){deckFollowRing(top);return !!top;}
   if(!top||FS.norm(top)===FS.norm(p)){
-    if(follow){if(top&&FS.norm(DECK.top||'')!==FS.norm(top))await deckStep(top,'',how);return !!top;}
+    /* a window at the project's own folder: the drawer steps to the project's root level (also out of a subfolder of it) */
+    if(follow){if(top&&(FS.norm(DECK.top||'')!==FS.norm(top)||DECK.sub))await deckStep(top,'',how);return !!top;}
     if(DECK.view!=='deck')deckToDeck();
     const r=rowFor(p);if(!r||r.closest('.tf-off'))return false;selectRow(p);r.scrollIntoView({block:'nearest'});return true;}
   const sub=deckRel(top,FS.parent(p));
