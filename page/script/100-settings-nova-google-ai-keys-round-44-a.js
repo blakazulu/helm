@@ -28,6 +28,8 @@ function novaKeysHTML(){
     `<div class="pf-row nv-krow" data-nova-id="${esc(k.id)}"><div class="lb">${esc(k.label)}<span class="nv-pos">${i===0?'used first':'backup'}</span>${k.missing?`<span class="nova-miss" title="${esc(NOVA_MISSING)}">missing</span>`:k.unreadable?'<span class="nova-miss" data-nova-unread>unreadable</span>':''}<small>${k.missing?'Not in Windows Credential Manager':k.unreadable?esc(NOVA_UNREADABLE):'<span class="nv-ks">...'+esc(k.last4)+'</span>'}</small><small class="nova-st" data-nova-st role="status"></small></div>`+
     `<button class="mini nv-ord" data-act="nova-up" data-id="${esc(k.id)}" aria-label="Move ${esc(k.label)} up" title="Use first"${i===0?' disabled':''}>&#8593;</button><button class="mini" data-act="nova-test" data-id="${esc(k.id)}">Test</button><button class="mini" data-act="nova-rm" data-id="${esc(k.id)}">Remove</button></div>`).join('');
 }
+/* the Google AI key actions that act only on the user's own click (pfClick; NOVA_PRESS_NEVER names the same buttons) */
+const NOVA_KEY_ACTS=['nova-save','nova-test','nova-up','nova-rm','nova-rm-yes'];
 /* the add row: in the keys group, and in the state strip while there is no key */
 const novaAddHTML=strip=>strip?
   `<div class="nv-st-add" data-nova-add>${IN_TAURI?'<button class="mini" data-act="nova-studio">Open AI Studio</button>':`<a class="mini" href="${NOVA_AISTUDIO}" target="_blank" rel="noopener">Open AI Studio</a>`}<input data-nova="label" placeholder="Label (optional)" aria-label="Key label" maxlength="60" spellcheck="false" autocomplete="off"><input type="password" data-nova="key" placeholder="Paste your key" aria-label="Google AI key" spellcheck="false" autocomplete="off"><button class="mini pri" data-act="nova-save">Save and test</button></div>`:

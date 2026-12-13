@@ -1705,6 +1705,12 @@ test.describe('the one-time Nova card', { tag: ['@nova', '@onboarding', '@app'] 
     // the field has the focus: a paste goes straight in, and no key reaches a terminal
     await expect(field).toBeFocused();
     await typeText(page, 'ok-1234');
+    // a script's click on Save (as Nova's would be) and a made-up Enter in the field save nothing (the user, 2026-12-13)
+    await js(page, "(()=>{const b=document.querySelector('.onb [data-o=nova-save]');b.click();document.querySelector('.onb [data-onb-key]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));return true;})()");
+    await page.waitForTimeout(500);
+    await expect(field).toHaveValue('ok-1234');
+    expect(await js<unknown[]>(page, 'desktop.helm.novaKeys()')).toEqual([]);
+    // the user's own click saves it
     await card(page).locator('[data-o=nova-save]').click();
     await expect(field).toHaveValue('');
     await expect(card(page).locator('.onb-ok')).toHaveText('Key saved. Click Nova to try it.');

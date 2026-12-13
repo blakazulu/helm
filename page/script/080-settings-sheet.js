@@ -237,10 +237,11 @@ function openPrefs(which,now){
   el.addEventListener('input',pfInput);
   el.addEventListener('change',pfChange);
   /* keys: nova.custom nova.keysave
-     Ctrl+Enter in the box for your own words applies Nova's changes; Enter in a key field saves and tests the key */
+     Ctrl+Enter in the box for your own words applies Nova's changes; Enter in a key field saves and tests the key, only
+     when the user pressed it (e.isTrusted: never a made-up key event) */
   el.addEventListener('keydown',e=>{
     if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.target.matches?.('[data-nv-custom]')){e.preventDefault();novaApplyDraft();return;}
-    if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey&&e.target.matches?.('[data-nova=key]')){e.preventDefault();novaSave(e.target);}});
+    if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey&&e.target.matches?.('[data-nova=key]')){e.preventDefault();if(e.isTrusted)novaSave(e.target);}});
   document.body.append(scrim,el);
   /* the app behind it takes no clicks, focus or keys while it is open (the app's top bar stays usable) */
   $('#app').inert=true;
@@ -327,6 +328,9 @@ function pfClick(e){
   const sh=t.closest('[data-shell]');
   if(sh){const s=SHELLS.find(x=>x.id===sh.dataset.shell);if(s&&s.id!==defaultShell().id){store.set('canvas-terminal-shell',s.id);pfSync();pfShells();toast(s.name+' is now the default');}return;}
   const a=t.closest('[data-act]')?.dataset.act;
+  /* a Google AI key's buttons act only on the user's own click (a script's click() or dispatchEvent is not trusted;
+     use_helm refuses them too, NOVA_PRESS_NEVER; the user, 2026-12-13) */
+  if(NOVA_KEY_ACTS.includes(a)&&!e.isTrusted)return;
   if(a==='shells-detect'){const b=t.closest('[data-act]');if(b.disabled)return;b.disabled=true;b.textContent='Looking…';
     shellsDetect().then(()=>{const now=PF.el?.querySelector('[data-act=shells-detect]');if(now){now.disabled=false;now.textContent='Detect again';}
       pfShells();toast(SHELLS.length+(SHELLS.length===1?' shell found':' shells found'));});return;}

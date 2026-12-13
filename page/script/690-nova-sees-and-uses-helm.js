@@ -246,6 +246,11 @@ const NOVA_PRESS_NEVER=[
   /* Settings > Nova API > Web answers: the Tavily key's Paste, Save and test, Test, Remove and its confirm (ws-site, the
      link to Tavily's site, is a link and follows the link rule); the same buttons act only on a trusted click (novaWebClick) */
   {sel:'[data-act^="ws-"]:not([data-act="ws-site"])',why:'Only you change the web search key: click it yourself in Settings > Nova API.'},
+  /* the Google AI keys (the user, 2026-12-13: Nova presses no API key button, not even Remove with a spoken approval):
+     Settings > Nova API's Save and test, Test, Up, Remove and its confirm, the needs-a-key strip's Save and test on
+     Settings > Nova, the tour's and the one-time card's Save; the same buttons and Enter in a key field act only on the
+     user's own click or key (NOVA_KEY_ACTS, e.isTrusted) */
+  {sel:'[data-act="nova-save"],[data-act="nova-test"],[data-act="nova-up"],[data-act="nova-rm"],[data-act="nova-rm-yes"],[data-o="nova-save"]',why:'Only you change or test your Google AI keys: click it yourself in Settings > Nova API.'},
   /* key fields (Settings > Nova API's, the strip's add row on Settings > Nova, the tour's): Nova never reads or types a key */
   {sel:'input[type=password],[data-nova=key],[data-onb-key]',why:'Nova never handles key secrets: paste the key yourself.'},
   /* the sidebar's folder field: Nova's files stay inside the sidebar folder (side.root) */
@@ -279,8 +284,8 @@ const NOVA_PRESS_ASK=[
   {sel:'[data-mx="kill"]',verb:'ending'},
   {sel:'[data-mx="power"]',verb:'changing'},
   {sel:'[data-mx="jb-pause"]',verb:'pausing'},
-  /* a watch, a phone pairing, a Nova key or a Ship convention removed */
-  {sel:'[data-mx="wt-rm"],[data-mx="pair-rm"],[data-act="nova-rm-yes"],[data-act="conv-rm"]',verb:'removing'},
+  /* a watch, a phone pairing or a Ship convention removed (a Google AI key's Remove is NOVA_PRESS_NEVER) */
+  {sel:'[data-mx="wt-rm"],[data-mx="pair-rm"],[data-act="conv-rm"]',verb:'removing'},
   /* pushes: Ship's Ship and Push all, the window git chip's Push */
   {sel:'[data-sh="ship"],[data-sh="pushall"],[data-mid="wg.push"]',verb:'pushing'},
   /* a Ship step's Retry (runs that step again, the push too) and Hand to Claude (Claude pulls, commits and pushes) */

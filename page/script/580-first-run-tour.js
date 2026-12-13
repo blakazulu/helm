@@ -39,7 +39,7 @@ function onbStart(force,intro){
     /* the AI Studio link: in the app through the same path as Settings (the system browser), never in Helm's page */
     if(e.target.closest('a[data-o=studio]')){if(IN_TAURI){e.preventDefault();desktop.helm.openLink(NOVA_AISTUDIO).catch(er=>toast('Could not open: '+er.message));}return;}
     const b=e.target.closest('button[data-o]');if(!b)return;const o=b.dataset.o;
-    if(o==='skip')onbEnd('skipped');else if(o==='back')onbGo(ONB.i-1);else if(o==='nova-save')onbNovaSave();
+    if(o==='skip')onbEnd('skipped');else if(o==='back')onbGo(ONB.i-1);else if(o==='nova-save'){if(e.isTrusted)onbNovaSave();}
     else if(o==='later'&&ONB.intro)onbEnd(ONB.saved?'done':'later');else onbGo(ONB.i+1);});
   el.addEventListener('auxclick',e=>{if(IN_TAURI&&e.target.closest('a[data-o=studio]'))e.preventDefault();});
   /* keys: app.tour app.escape */
@@ -48,7 +48,7 @@ function onbStart(force,intro){
     if(e.key==='Tab'){const bs=[...el.querySelectorAll('.onb-card button,.onb-card input,.onb-card a[href]')].filter(b=>b.offsetParent);if(!bs.length)return;
       const at=bs.indexOf(document.activeElement),n=e.shiftKey?(at<=0?bs.length-1:at-1):(at+1)%bs.length;e.preventDefault();e.stopPropagation();bs[n].focus();return;}
     /* the key field types as any field does (arrows move the caret, Ctrl+V pastes, Enter saves); its keys go no further */
-    if(el.contains(e.target)&&e.target.matches?.('[data-onb-key]')){e.stopPropagation();if(e.key==='Enter'){e.preventDefault();onbNovaSave();}return;}
+    if(el.contains(e.target)&&e.target.matches?.('[data-onb-key]')){e.stopPropagation();if(e.key==='Enter'){e.preventDefault();if(e.isTrusted)onbNovaSave();}return;}
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();e.stopPropagation();if(!ONB.intro)onbGo(ONB.i+(e.key==='ArrowRight'?1:-1));return;}
     /* nothing else reaches the page behind (a terminal must not get keys typed during the tour) */
     if(!el.contains(e.target)||!(e.key==='Enter'||e.key===' ')){e.stopPropagation();e.preventDefault();}

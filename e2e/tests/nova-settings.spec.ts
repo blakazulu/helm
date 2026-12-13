@@ -644,20 +644,83 @@ apiBodies.push(['Nova cannot press the key buttons or type a key in Nova API', a
     const before = await lane();
     await js(page, "(()=>{const b=document.querySelector('.prefs [data-nv=api] [data-ws-lane=tavily] [data-act=ws-rm]');b.click();b.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1}));return true})()");
     expect(await lane()).toBe(before);
-    // the Gemini key's Remove: its confirm's Remove needs the user's spoken approval, and without it nothing goes
+    // the Google AI keys' buttons (the user, 2026-12-13): Save and test, Test, Remove and its confirm's Remove are refused
+    // as the Tavily ones are, with no spoken-approval route (a heard phrase changes nothing); Up by its rule (seeNever)
+    const gNever = { error: 'Only you change or test your Google AI keys: click it yourself in Settings > Nova API.' };
+    await ref('b9988', '[data-nova-add] [data-act=nova-save]');
+    await ref('b9989', '[data-nova-id] [data-act=nova-test]');
+    await ref('b9990', '[data-nova-id] [data-act=nova-rm]');
+    for (const id of ['b9988', 'b9989', 'b9990']) expect(await press(id), id).toEqual(gNever);
+    expect(await js<string>(page, "seeNever(document.querySelector('.prefs [data-nova-id] [data-act=nova-up]'),'press')")).toBe(gNever.error);
+    await expect(api(page).locator('.nv-krow.confirm')).toHaveCount(0);
     await api(page).locator('[data-nova-id] [data-act=nova-rm]').click();
     await ref('b9987', '.nv-krow.confirm [data-act=nova-rm-yes]');
-    const a = await press('b9987');
-    expect(a.needs_approval, JSON.stringify(a)).toBe(true);
-    expect(a.phrase).toMatch(/^I approve removing /);
-    expect((await press('b9987')).error).toMatch(/I did not hear the approval/);
+    // no needs_approval answer, so no phrase can approve it; a second try is refused the same way
+    expect(await press('b9987')).toEqual(gNever);
+    expect(await press('b9987')).toEqual(gNever);
     await expect(api(page).locator('.nv-krow.confirm')).toHaveCount(1);
     expect(await js<number>(page, 'NOVA.keys.length')).toBe(1);
+    // the strip's Save and test on Settings > Nova and the tour's and the one-time card's Save: the same rule
+    expect(await js<string>(page, "(()=>{const b=document.createElement('button');b.dataset.o='nova-save';return seeNever(b,'press');})()")).toBe(gNever.error);
+    expect(await js<string>(page, "(()=>{const d=document.createElement('div');d.innerHTML=novaAddHTML(true);return seeNever(d.querySelector('[data-act=nova-save]'),'press');})()")).toBe(gNever.error);
+    // no approval entry is left for a Google AI key
+    expect(await js<boolean>(page, "NOVA_PRESS_ASK.some(e=>/nova-(save|test|up|rm)/.test(e.sel))")).toBe(false);
     await api(page).locator('[data-act=nova-rm-no]').click();
     await expect(api(page).locator('[data-nova-id]')).toHaveCount(1);
   } finally {
     await js(page, 'NAP.apr=null;closePrefs(true);true');
     if (w === 'app') await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>desktop.helm.novaSearchKeyRemove()).then(()=>true,()=>true)');
+    else await js(page, 'NOVA.keys=NOVA_DEMO_KEYS();true');
+  }
+  expect(errors).toEqual([]);
+}]);
+
+apiBodies.push(["a script's click or Enter on a Google AI key does nothing; the user's own click and Enter act", async (page, errors, w) => {
+  test.setTimeout(90_000);
+  if (w === 'app') await js(page, "desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>desktop.helm.novaKeyAdd('Main','ok-1111')).then(()=>desktop.helm.novaKeyAdd('Spare','ok-2222')).then(()=>true)");
+  else await js(page, "NOVA.keys=[{id:'demo-1',label:'Main',last4:'1111',missing:false},{id:'demo-2',label:'Spare',last4:'2222',missing:false}];true");
+  try {
+    await openApi(page);
+    const rows = api(page).locator('[data-nova-id]');
+    await expect(rows).toHaveCount(2);
+    const state = () => js<string>(page, "JSON.stringify([NOVA.keys.map(k=>k.label),NOVA.confirm,NOVA.busy,NOVA.kmsg,[...document.querySelectorAll('.prefs [data-nova-st]')].map(s=>s.textContent)])");
+    const synth = (sel: string) => js(page, `(()=>{const b=document.querySelector('.prefs [data-nv=api] ${sel}');b.click();b.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1}));return true;})()`);
+    const before = await state();
+    await synth('[data-nova-id]:nth-child(2) [data-act=nova-up]');
+    await synth('[data-nova-id] [data-act=nova-test]');
+    await synth('[data-nova-id] [data-act=nova-rm]');
+    await api(page).locator('[data-nova-add] [data-nova=label]').fill('Synth');
+    await api(page).locator('[data-nova-add] [data-nova=key]').fill(w === 'app' ? 'ok-synth-3333' : 'demo-synth-3333');
+    await synth('[data-nova-add] [data-act=nova-save]');
+    // a made-up Enter in the key field (nova.keysave) does nothing either
+    await js(page, "(()=>{const f=document.querySelector('.prefs [data-nv=api] [data-nova-add] [data-nova=key]');f.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));return true;})()");
+    await page.waitForTimeout(900);
+    expect(await state()).toBe(before);
+    await expect(api(page).locator('[data-nova-add] [data-nova=key]')).not.toHaveValue('');
+    // the confirm row (a real click opens it): a script's Remove leaves the key
+    await rows.first().locator('[data-act=nova-rm]').click();
+    await expect(api(page).locator('.nv-krow.confirm')).toHaveCount(1);
+    await synth('.nv-krow.confirm [data-act=nova-rm-yes]');
+    await page.waitForTimeout(300);
+    await expect(api(page).locator('.nv-krow.confirm')).toHaveCount(1);
+    expect(await js<number>(page, 'NOVA.keys.length')).toBe(2);
+    await api(page).locator('[data-act=nova-rm-no]').click();
+    // the user's own Enter in the key field saves and tests it (nova.keysave)
+    await api(page).locator('[data-nova-add] [data-nova=key]').focus();
+    await page.keyboard.press('Enter');
+    await expect(rows).toHaveCount(3, { timeout: 15_000 });
+    await expect(api(page).locator('[data-nova-add] [data-nova=key]')).toHaveValue('');
+    // the user's own clicks: Test, Up, Remove and its confirm
+    await rows.first().locator('[data-act=nova-test]').click();
+    await expect(rows.first().locator('[data-nova-st]')).not.toHaveText('', { timeout: 15_000 });
+    await rows.nth(1).locator('[data-act=nova-up]').click();
+    await expect(rows.first()).toContainText('Spare');
+    await rows.last().locator('[data-act=nova-rm]').click();
+    await api(page).locator('.nv-krow.confirm [data-act=nova-rm-yes]').click();
+    await expect(rows).toHaveCount(2);
+  } finally {
+    await js(page, 'closePrefs(true);true');
+    if (w === 'app') await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true,()=>true)');
     else await js(page, 'NOVA.keys=NOVA_DEMO_KEYS();true');
   }
   expect(errors).toEqual([]);
