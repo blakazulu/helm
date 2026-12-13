@@ -74,7 +74,7 @@
 .ns-nw-sz button:hover{background:rgba(255,255,255,.13);color:var(--text)}
 .ns-nw-sz button:active{transform:scale(.92)}
 .ns-nw-pos{margin-left:calc(8px*var(--s));font-size:calc(10px*var(--k));color:var(--faint);white-space:nowrap}
-.ns-nw-open{margin-left:auto;display:inline-flex;align-items:center;gap:calc(6px*var(--s));height:calc(25px*var(--k));padding:0 calc(12px*var(--s));border:0;border-radius:8px;background:var(--teal);color:#06202b;font:700 calc(11px*var(--k)) var(--ui);white-space:nowrap;transition:filter 120ms ease-out}
+.ns-nw-open{margin-left:auto;display:inline-flex;align-items:center;gap:calc(6px*var(--s));height:calc(25px*var(--k));padding:0 calc(12px*var(--s));border:0;border-radius:8px;background:color-mix(in srgb,var(--teal) 45%,#04141c);color:#fff;font:700 calc(11px*var(--k)) var(--ui);white-space:nowrap;transition:filter 120ms ease-out}
 .ns-nw-open:hover{filter:brightness(1.1)}
 .ns-nw-open:active{transform:scale(.96)}
 .ns-nw-open svg{width:calc(10px*var(--s));height:calc(10px*var(--s))}

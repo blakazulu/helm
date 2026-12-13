@@ -150,6 +150,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The log no longer records file and folder names or paths for the sidebar's file actions (delete, rename, new file, new folder, paste and drag): each line keeps the action, the count of items and the time, and a failed action says it failed without its reason, which names the item. The error you see on screen is unchanged.
 
 ### Fixed
+- The news reader's Open in browser button has white text on a darker background, so it reads clearly.
 - Asking Nova what is left to push (or to commit) right after Helm starts, or while Helm is already checking that project, no longer answers "nothing to push" from the old state: she now waits for a fresh check of the project.
 - With a free Google AI key, Nova no longer drops to an older Gemini model when Google refuses web search on the two newest ones: she stays on the newer model without web search (and says she cannot search the web if asked), and Helm remembers it for the rest of the run, so later talks connect at once. Today's Gemini use does not count it as a limit hit.
 - A finished plan, command or task card in Nova's dock now closes with its X (it read "Back to the dock" and only folded) and its chip goes at the end of a talk; one that still runs or waits for you stays, as before.
