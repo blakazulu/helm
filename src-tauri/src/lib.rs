@@ -540,6 +540,8 @@ pub fn run() {
             commands::nova_key_remove,
             commands::nova_key_up,
             commands::nova_key_test,
+            commands::nova_key_search,
+            commands::nova_key_paste,
             commands::nova_search_key,
             commands::nova_search_key_save,
             commands::nova_search_key_paste,

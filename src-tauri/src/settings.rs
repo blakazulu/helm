@@ -6,6 +6,7 @@
 //! The folder comes from `e2e::app_data_dir()`, so the end-to-end tests use a
 //! file inside their sandbox and never the user's.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -39,6 +40,10 @@ pub struct AppSettings {
     /// The secret lives in Windows Credential Manager (nova.rs), never here.
     #[serde(default)]
     pub nova_search_key: Option<NovaKey>,
+    /// Whether each Google AI key can search the web, by key id, as its last search check said
+    /// (nova.rs `key_search`; round 71 A). Never a key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub nova_key_search: BTreeMap<String, bool>,
 }
 
 /// The wake word. A missing field means its default. Only `on` has a control in Settings; the
@@ -129,6 +134,7 @@ impl Default for AppSettings {
             nova_prefs: NovaPrefs::default(),
             nova_wake: NovaWake::default(),
             nova_search_key: None,
+            nova_key_search: BTreeMap::new(),
         }
     }
 }

@@ -151,6 +151,9 @@ pub struct KeyInfo {
     pub missing: bool,
     /// The secret store failed to read the key (it may be there): not the same as `missing`.
     pub unreadable: bool,
+    /// What the last search check of this key said (`key_search`): true it can search the web,
+    /// false it cannot, `None` not checked yet.
+    pub search: Option<bool>,
 }
 
 /// Why a key test came out as it did.
@@ -225,8 +228,9 @@ fn new_id() -> Result<String, String> {
 }
 
 /// The listed keys with their last four characters; a key whose secret is not in the store
-/// is `missing`, one the store failed to read is `unreadable`.
-pub fn list_infos(list: &[NovaKey], store: &dyn Secrets) -> Vec<KeyInfo> {
+/// is `missing`, one the store failed to read is `unreadable`; `seen` holds the search checks
+/// by key id (`nova_key_search` in the settings file).
+pub fn list_infos(list: &[NovaKey], store: &dyn Secrets, seen: &BTreeMap<String, bool>) -> Vec<KeyInfo> {
     list.iter()
         .map(|k| {
             let got = store.get(&k.id);
@@ -237,6 +241,7 @@ pub fn list_infos(list: &[NovaKey], store: &dyn Secrets) -> Vec<KeyInfo> {
                 last4: secret.as_deref().map(last4).unwrap_or_default(),
                 missing: matches!(got, Ok(None)),
                 unreadable: got.is_err(),
+                search: seen.get(&k.id).copied(),
             }
         })
         .collect()
@@ -256,7 +261,7 @@ pub fn add(
     let id = new_id()?;
     store.set(&id, &key)?;
     list.push(NovaKey { id: id.clone(), label: label.clone() });
-    Ok(KeyInfo { id, last4: last4(&key), label, missing: false, unreadable: false })
+    Ok(KeyInfo { id, last4: last4(&key), label, missing: false, unreadable: false, search: None })
 }
 
 /// Removes the secret, then the list entry (a failing store keeps the entry, so
@@ -290,6 +295,173 @@ pub fn test_key_with(sandbox: bool, key: &str, net: impl FnOnce(&str) -> TestRes
         return TestResult { reason, status: None };
     }
     net(key)
+}
+
+// ---- the key's web search check (round 71 A; the user, 2026-12-13) ----------------------
+
+/// Whether a key can search the web, as one small `generateContent` with Google Search said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchCheck {
+    Yes,
+    No,
+    /// No answer that says (no network, another error): what was known stays.
+    Unknown,
+}
+
+impl SearchCheck {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SearchCheck::Yes => "yes",
+            SearchCheck::No => "no",
+            SearchCheck::Unknown => "unknown",
+        }
+    }
+}
+
+/// A sandbox secret starting so tests Ok but cannot search the web.
+pub const SANDBOX_NO_SEARCH: &str = "ok-free-";
+/// How long the search check may take.
+const SEARCH_WAIT: Duration = Duration::from_secs(15);
+
+/// Checks whether `key` can search the web: in sandbox mode by its prefix (`ok-free-` no,
+/// other `ok-` yes, anything else unknown), else with `net`.
+pub fn search_check_with(sandbox: bool, key: &str, net: impl FnOnce(&str) -> SearchCheck) -> SearchCheck {
+    if sandbox {
+        return if key.starts_with(SANDBOX_NO_SEARCH) {
+            SearchCheck::No
+        } else if key.starts_with("ok-") {
+            SearchCheck::Yes
+        } else {
+            SearchCheck::Unknown
+        };
+    }
+    net(key)
+}
+
+/// Google's answer to the check: an answer is yes; a free key's refusal of Google Search comes
+/// as 429 (2026-12-11), or 403 for a key without it; anything else says nothing.
+pub fn search_status(status: u16) -> SearchCheck {
+    match status {
+        200 => SearchCheck::Yes,
+        429 | 403 => SearchCheck::No,
+        _ => SearchCheck::Unknown,
+    }
+}
+
+/// The text rung's model, where the check asks.
+pub fn search_url() -> String {
+    format!("{TEST_URL}/{}:generateContent", crate::nova_ladder::text_model())
+}
+
+/// The check's request: one fixed word, Google Search as its one tool, one output token.
+pub fn search_body() -> serde_json::Value {
+    serde_json::json!({
+        "contents": [{ "role": "user", "parts": [{ "text": "Hi" }] }],
+        "tools": [{ "google_search": {} }],
+        "generationConfig": { "maxOutputTokens": 1 }
+    })
+}
+
+/// The check over HTTPS, the key only in the `x-goog-api-key` header. The answer's body is
+/// never read or logged.
+fn call_search(key: &str) -> SearchCheck {
+    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic()) {
+        return SearchCheck::Unknown;
+    }
+    let sent = agent_for(SEARCH_WAIT)
+        .post(search_url().as_str())
+        .header("x-goog-api-key", key)
+        .header("content-type", "application/json")
+        .send(search_body().to_string());
+    match sent {
+        Ok(resp) => search_status(resp.status().as_u16()),
+        Err(_) => SearchCheck::Unknown,
+    }
+}
+
+/// Reads the secret of `id` (listed in `list`) and checks it (`test_stored`'s errors).
+pub fn search_stored(
+    list: &[NovaKey],
+    store: &dyn Secrets,
+    id: &str,
+    sandbox: bool,
+    net: impl FnOnce(&str) -> SearchCheck,
+) -> Result<SearchCheck, String> {
+    if !list.iter().any(|k| k.id == id) {
+        return Err("ENOENT: no such key".into());
+    }
+    let secret = store
+        .get(id)
+        .map_err(|e| format!("{UNREADABLE}: {}", e.trim_start_matches("EIO: ")))?
+        .ok_or("ENOENT: the key is missing from Credential Manager")?;
+    Ok(search_check_with(sandbox, &secret, net))
+}
+
+/// Keeps a check's answer for a listed key (yes or no; unknown keeps what was known). True
+/// when `seen` changed.
+pub fn set_search(seen: &mut BTreeMap<String, bool>, list: &[NovaKey], id: &str, r: SearchCheck) -> bool {
+    let v = match r {
+        SearchCheck::Yes => true,
+        SearchCheck::No => false,
+        SearchCheck::Unknown => return false,
+    };
+    if !list.iter().any(|k| k.id == id) {
+        return false;
+    }
+    seen.insert(id.to_string(), v) != Some(v)
+}
+
+/// The Web answers' Google lane: what the run saw (`state` from `Nova::google_state`: `on`,
+/// `refused`) first, else the first usable key's check (yes `on`, no `no` with its label), else
+/// `unknown`.
+pub fn google_lane(state: &'static str, label: Option<String>, keys: &[KeyInfo]) -> (&'static str, Option<String>) {
+    if state != "unknown" {
+        return (state, label);
+    }
+    match keys.iter().find(|k| !k.missing && !k.unreadable) {
+        Some(k) if k.search == Some(true) => ("on", None),
+        Some(k) if k.search == Some(false) => ("no", Some(k.label.clone())),
+        _ => ("unknown", None),
+    }
+}
+
+/// Checks one stored key and keeps the answer in the settings file (by id; never the key).
+/// The list is read under the settings lock, the check runs outside it.
+pub fn key_search(id: &str) -> Result<SearchCheck, String> {
+    let list = settings::view(|s| s.nova_keys.clone());
+    let r = search_stored(&list, store().as_ref(), id, e2e::active(), call_search)?;
+    if r != SearchCheck::Unknown {
+        settings::update(|s| {
+            let list = s.nova_keys.clone();
+            set_search(&mut s.nova_key_search, &list, id, r);
+            Ok(())
+        })?;
+    }
+    Ok(r)
+}
+
+/// Paste found no Google AI key on the clipboard (never names what it found).
+pub const NO_CLIP_GKEY: &str = "ENOCLIP: The clipboard has no Google AI key. Copy it in AI Studio first.";
+
+/// The Google AI key on the clipboard's text: the whole text as one key (`clean_key`), never a
+/// Tavily key; `NO_CLIP_GKEY` otherwise.
+pub fn paste_google_key(clip: Option<&str>) -> Result<String, &'static str> {
+    match clip.and_then(clean_key) {
+        Some(k) if !k.starts_with("tvly-") => Ok(k),
+        _ => Err(NO_CLIP_GKEY),
+    }
+}
+
+/// Adds the Google AI key on the clipboard (Windows' clipboard text, or in sandbox mode
+/// `<sandbox root>\clip.txt`) as `key_add` does. The text never leaves here.
+pub fn key_paste(label: &str) -> Result<(KeyInfo, usize), String> {
+    let clip = match e2e::sandbox() {
+        Some(sb) => std::fs::read_to_string(sb.root().join(SANDBOX_CLIP)).ok(),
+        None => crate::clip::read_text().map_err(|_| NO_CLIP_GKEY.to_string())?,
+    };
+    let key = paste_google_key(clip.as_deref())?;
+    key_add(label, &key)
 }
 
 /// Asks Google's model list with the key in a header (never in the URL, so no
@@ -750,7 +922,7 @@ pub fn clean_langs(found: Vec<String>) -> Vec<String> {
 /// Nova's keys, in failover order.
 pub fn keys() -> Vec<KeyInfo> {
     let store = store();
-    settings::view(|s| list_infos(&s.nova_keys, store.as_ref()))
+    settings::view(|s| list_infos(&s.nova_keys, store.as_ref(), &s.nova_key_search))
 }
 
 /// The keys a session may use (id, label), in failover order: those whose secret can be read.
@@ -787,6 +959,7 @@ pub fn key_remove(id: &str) -> Result<usize, String> {
     let store = store();
     settings::update(|s| {
         remove(&mut s.nova_keys, store.as_ref(), id)?;
+        s.nova_key_search.remove(id);
         Ok(s.nova_keys.len())
     })
 }
@@ -1199,12 +1372,12 @@ mod tests {
         // order is the failover order; a short key shows whole
         let short = add(&mut list, &store, "Short", "ab").unwrap();
         assert_eq!(short.last4, "ab");
-        let infos = list_infos(&list, &store);
+        let infos = list_infos(&list, &store, &BTreeMap::new());
         assert_eq!(infos.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), ["Main", "Short"]);
 
         // a secret that is gone lists as missing
         store.remove(&short.id).unwrap();
-        let infos = list_infos(&list, &store);
+        let infos = list_infos(&list, &store, &BTreeMap::new());
         assert!(!infos[0].missing && infos[1].missing);
 
         remove(&mut list, &store, &info.id).unwrap();
@@ -1230,11 +1403,11 @@ mod tests {
     #[test]
     fn a_store_read_error_is_unreadable_not_missing() {
         let list = vec![NovaKey { id: "a1".into(), label: "Main".into() }];
-        let infos = list_infos(&list, &Unreadable);
+        let infos = list_infos(&list, &Unreadable, &BTreeMap::new());
         assert!(infos[0].unreadable && !infos[0].missing, "{infos:?}");
         assert_eq!(infos[0].last4, "");
         // a secret that is simply not there stays missing
-        let infos = list_infos(&list, &Mem::default());
+        let infos = list_infos(&list, &Mem::default(), &BTreeMap::new());
         assert!(infos[0].missing && !infos[0].unreadable, "{infos:?}");
         // the page tells them apart by name
         let v = serde_json::to_value(&infos[0]).unwrap();
@@ -1302,6 +1475,122 @@ mod tests {
             TestResult { reason: TestReason::Network, status: None }
         };
         assert_eq!(test_key_with(false, "ok-123", net).reason, TestReason::Network);
+    }
+
+    // ---- the key's web search check (round 71 A, the user 2026-12-13) ----
+
+    #[test]
+    fn sandbox_search_check_never_calls_out() {
+        let net = |_: &str| -> SearchCheck { panic!("the sandbox must not use the network") };
+        assert_eq!(search_check_with(true, "ok-1234", net), SearchCheck::Yes);
+        assert_eq!(search_check_with(true, "ok-free-1", net), SearchCheck::No);
+        assert_eq!(search_check_with(true, "quota-1", net), SearchCheck::Unknown);
+        assert_eq!(search_check_with(true, "free-1", net), SearchCheck::Unknown);
+    }
+
+    #[test]
+    fn outside_the_sandbox_the_search_check_asks_google() {
+        let net = |k: &str| {
+            assert_eq!(k, "ok-free-1");
+            SearchCheck::Yes
+        };
+        assert_eq!(search_check_with(false, "ok-free-1", net), SearchCheck::Yes);
+    }
+
+    /// 200: the key can search; 429 (a free key's refusal of Google Search) or 403: it cannot;
+    /// anything else says nothing about search.
+    #[test]
+    fn search_status_reads_googles_answer() {
+        assert_eq!(search_status(200), SearchCheck::Yes);
+        assert_eq!(search_status(429), SearchCheck::No);
+        assert_eq!(search_status(403), SearchCheck::No);
+        for s in [400, 401, 404, 500, 503] {
+            assert_eq!(search_status(s), SearchCheck::Unknown, "{s}");
+        }
+        assert_eq!(serde_json::to_value(SearchCheck::No).unwrap(), "no");
+        assert_eq!(SearchCheck::Unknown.as_str(), "unknown");
+    }
+
+    /// One small request: Google Search as its one tool, one output token, a fixed word.
+    #[test]
+    fn the_search_check_asks_with_google_search_and_one_token() {
+        let b = search_body();
+        assert_eq!(b["tools"], serde_json::json!([{ "google_search": {} }]));
+        assert_eq!(b["generationConfig"]["maxOutputTokens"], 1);
+        assert_eq!(b["contents"].as_array().unwrap().len(), 1);
+        assert!(search_url().ends_with(&format!("/{}:generateContent", crate::nova_ladder::text_model())), "{}", search_url());
+    }
+
+    #[test]
+    fn the_search_check_reads_the_stored_secret() {
+        let list = vec![NovaKey { id: "a1".into(), label: "Main".into() }];
+        let never = |_: &str| -> SearchCheck { panic!("no secret, no check") };
+        assert!(search_stored(&list, &Unreadable, "a1", true, never).unwrap_err().starts_with(UNREADABLE));
+        assert!(search_stored(&list, &Mem::default(), "a1", true, never).unwrap_err().starts_with("ENOENT"));
+        assert!(search_stored(&list, &Mem::default(), "zz", true, never).unwrap_err().starts_with("ENOENT"));
+        let m = Mem::default();
+        m.set("a1", "ok-free-9").unwrap();
+        assert_eq!(search_stored(&list, &m, "a1", true, never).unwrap(), SearchCheck::No);
+    }
+
+    /// The answer is kept per key id (never the key), only for a key in the list and only when
+    /// it said yes or no; the list shows it, and a key with no check shows none.
+    #[test]
+    fn a_check_is_kept_per_key_and_listed() {
+        let list = vec![NovaKey { id: "a1".into(), label: "Main".into() }, NovaKey { id: "b2".into(), label: "Paid".into() }];
+        let mut seen = BTreeMap::new();
+        assert!(set_search(&mut seen, &list, "a1", SearchCheck::No));
+        assert!(set_search(&mut seen, &list, "b2", SearchCheck::Yes));
+        assert!(!set_search(&mut seen, &list, "b2", SearchCheck::Unknown), "unknown keeps what was known");
+        assert!(!set_search(&mut seen, &list, "gone", SearchCheck::Yes));
+        assert_eq!(seen.get("b2"), Some(&true));
+        assert_eq!(seen.len(), 2);
+        let m = Mem::default();
+        m.set("a1", "ok-secret-1abc").unwrap();
+        m.set("b2", "ok-secret-2def").unwrap();
+        let infos = list_infos(&list, &m, &seen);
+        assert_eq!((infos[0].search, infos[1].search), (Some(false), Some(true)));
+        assert_eq!(list_infos(&list, &m, &BTreeMap::new())[0].search, None);
+        let v = serde_json::to_value(&infos[0]).unwrap();
+        assert_eq!(v["search"], false);
+        assert!(!v.to_string().contains("ok-secret"));
+    }
+
+    /// The Google lane: what the run saw first (a grounded talk, a refusal), else the first
+    /// usable key's check (yes is on, no is `no` with its label), else unknown.
+    #[test]
+    fn the_google_lane_takes_the_run_then_the_check() {
+        let k = |label: &str, search: Option<bool>| KeyInfo {
+            id: label.to_lowercase(),
+            label: label.into(),
+            last4: "abcd".into(),
+            missing: false,
+            unreadable: false,
+            search,
+        };
+        let keys = vec![k("Main", Some(false)), k("Paid", Some(true))];
+        assert_eq!(google_lane("on", None, &keys), ("on", None));
+        assert_eq!(google_lane("refused", Some("Main".into()), &keys), ("refused", Some("Main".into())));
+        assert_eq!(google_lane("unknown", None, &keys), ("no", Some("Main".into())));
+        assert_eq!(google_lane("unknown", None, &keys[1..]), ("on", None));
+        assert_eq!(google_lane("unknown", None, &[k("New", None), k("Paid", Some(true))]), ("unknown", None));
+        assert_eq!(google_lane("unknown", None, &[]), ("unknown", None));
+        let mut gone = k("Gone", Some(true));
+        gone.missing = true;
+        assert_eq!(google_lane("unknown", None, &[gone, k("Main", Some(false))]), ("no", Some("Main".into())));
+    }
+
+    /// Paste reads one key from the clipboard's text: never two words, never a Tavily key, and
+    /// the error never holds what was there.
+    #[test]
+    fn paste_takes_one_google_key() {
+        assert_eq!(paste_google_key(Some("  AIzaSyD4abc\r\n")), Ok("AIzaSyD4abc".to_string()));
+        assert_eq!(paste_google_key(Some("\"AQ.abc\"")), Ok("AQ.abc".to_string()));
+        for bad in [Some("two words here"), Some("tvly-dev-abc"), Some(""), None] {
+            let e = paste_google_key(bad).unwrap_err();
+            assert_eq!(e, NO_CLIP_GKEY);
+        }
+        assert!(!NO_CLIP_GKEY.contains("two"));
     }
 
     // ---- voices and personality ----

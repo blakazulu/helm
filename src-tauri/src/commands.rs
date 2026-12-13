@@ -1987,6 +1987,52 @@ pub async fn nova_key_test(
     .await?
 }
 
+/// Checks whether a stored key can search the web (round 71 A; the user, 2026-12-13): one small
+/// `generateContent` with Google Search on the text rung's model (never in sandbox mode, where the
+/// secret's prefix answers). The answer, `yes`, `no` or `unknown`, is kept per key id in Helm's
+/// settings file (yes or no only). A `yes` counts as one request in the usage meter. Logged as
+/// `key search checked` with the word only.
+#[tauri::command]
+pub async fn nova_key_search(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    id: String,
+) -> Result<nova::SearchCheck, String> {
+    let session = state.inner().clone();
+    blocking(move || {
+        timed_slow("nova", "key search checked", OkLevel::Info, 16_000, |kv| {
+            let r = nova::key_search(&id)?;
+            if r == nova::SearchCheck::Yes && !crate::e2e::active() {
+                session.text_counted(&id, None, None, unix_now());
+            }
+            kv.str("search", r.as_str());
+            Ok(r)
+        })
+    })
+    .await?
+}
+
+/// Adds the Google AI key on the clipboard, read here (`ENOCLIP` when there is none; sandbox
+/// mode reads `<sandbox root>\clip.txt`), as `nova_key_add` does. Nothing of the clipboard
+/// reaches the page or the log.
+#[tauri::command]
+pub async fn nova_key_paste(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    wake: tauri::State<'_, Arc<nova_wake::Wake>>,
+    label: String,
+) -> Result<nova::KeyInfo, String> {
+    let (session, wake) = (state.inner().clone(), wake.inner().clone());
+    blocking(move || {
+        let r = timed_with("nova", "key pasted", OkLevel::Info, |kv| {
+            let (info, count) = nova::key_paste(&label)?;
+            kv.num("count", count);
+            Ok(info)
+        });
+        wake.apply(wake_busy(&session), false);
+        r
+    })
+    .await?
+}
+
 // ---- Nova's Tavily search key (nova.rs, nova_web.rs) -----------------------------------
 // Logged as `nova search key` with `op` and `outcome` words only: never the key, its last four
 // characters or the clipboard.
@@ -2007,9 +2053,14 @@ pub async fn nova_search_key(state: tauri::State<'_, Arc<nova_session::Nova>>) -
     .await?
 }
 
-/// The Tavily key as Settings reads it, with what Helm saw of Google Search in this run (W22).
+/// The Tavily key as Settings reads it, with what Helm saw of Google Search in this run (W22),
+/// else the first usable key's search check (`nova::google_lane`: `on`, `refused`, `no`, `unknown`).
 fn key_view(session: &nova_session::Nova, info: nova::SearchKeyInfo) -> crate::nova_web::KeyView {
-    let (google, google_key) = session.google_state(&nova::usable_keys());
+    let keys = nova::keys();
+    let usable: Vec<(String, String)> =
+        keys.iter().filter(|k| !k.missing && !k.unreadable).map(|k| (k.id.clone(), k.label.clone())).collect();
+    let (seen, label) = session.google_state(&usable);
+    let (google, google_key) = nova::google_lane(seen, label, &keys);
     crate::nova_web::KeyView { info, state: session.web_state(), google, google_key }
 }
 
