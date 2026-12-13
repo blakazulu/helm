@@ -20,6 +20,8 @@ const TIME_KEY='canvas-terminal-nova-time',TIME_MAX_T=20,TIME_MAX_R=100,TIME_FRE
 const TIME_TEXT=300,TIME_READ=5,TIME_PLAN=1600,TIME_LONG=2**31-1;
 /* due at start: said aloud only when under this late (the card's own late chime keeps TIME_FRESH) */
 const TIME_SAY=10*60e3;
+/* Nova asking for the same timer again this soon is the same request (she repeats the call to show it) */
+const TIME_AGAIN=30e3;
 const TIME_DEF=()=>({timers:[],rem:[],seq:0});
 let TIME=TIME_DEF();
 /* the items timeDue handled (once each, until they run again) */
@@ -324,7 +326,11 @@ function timeAct(a,ctx){
   }
   if(has('minutes')){
     if(has('at')||has('in_minutes'))return{error:'time: at and in_minutes go with remind.'};
-    const label=timeClean(a.label)||'Timer',r=timeAddTimer(a.minutes,label,true,!!ctx?.demo);if(r.error)return r;
+    const label=timeClean(a.label)||'Timer';
+    /* not the demo's scripted talk, which replaces its own timers */
+    const same=!ctx?.demo&&TIME.timers.find(t=>t.nova&&!t.up&&timeRuns(t)&&t.label===label&&t.total===Math.round(a.minutes*60)&&nsClock()-(t.end-t.total*1000)<TIME_AGAIN);
+    if(same){timeLog('again');return{ok:true,said:'That timer is already running, '+timeFmt(timeLeft(same))+' left. For a second one of the same length, give it its own label.'};}
+    const r=timeAddTimer(a.minutes,label,true,!!ctx?.demo);if(r.error)return r;
     return{ok:true,said:(a.minutes===1?'One minute':timeMins(a.minutes)+' minutes')+', '+label+'. Ends '+timeEnds(r.item.end)+'.'};
   }
   if(has('at')||has('in_minutes')||has('label'))return{error:'time: give minutes for a timer, or remind with at or in_minutes.'};

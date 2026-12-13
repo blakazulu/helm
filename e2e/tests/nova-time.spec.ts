@@ -89,6 +89,25 @@ bodies.push(['a timer by voice: the chip is the timer', async (page, errors) => 
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['the same timer asked twice in a row is one timer', async (page) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await show(page, { minutes: 10 });
+    const again = await show(page, { minutes: 10 }, true);
+    expect(again.said).toMatch(/^That timer is already running, (10:00|9:\d\d) left\. For a second one of the same length, give it its own label\.$/);
+    expect(await js<number>(page, 'TIME.timers.length')).toBe(1);
+    // another length, another label, and the same one half a minute later are new timers
+    await show(page, { minutes: 5 });
+    await show(page, { minutes: 10, label: 'tea' });
+    await js(page, 'NS.skew+=31e3;true');
+    await show(page, { minutes: 10 });
+    expect(await js<number>(page, 'TIME.timers.length')).toBe(4);
+  } finally {
+    await reset(page);
+  }
+}]);
+
 bodies.push(['a reminder by voice says the absolute time back', async (page, errors) => {
   await ready(page);
   await reset(page);
