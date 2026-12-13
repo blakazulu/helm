@@ -9,7 +9,8 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 test.describe("captain's log, demo", { tag: ['@demo', '@egg'] }, () => {
   test('three clicks on the sidebar name open the terminal, then the log; Esc closes it', async ({ preview }) => {
     const { page, consoleErrors } = preview;
-    const name = page.locator('.side-head b');
+    // the sidebar's name sits in the Fleet Deck's head (the demo's brand row), moved there with its listener
+    const name = page.locator('.deck-brand b');
     await name.click();
     await name.click();
     expect(await page.locator('.cap-win').count()).toBe(0);

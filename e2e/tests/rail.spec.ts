@@ -159,7 +159,8 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     // only projects in use: orbit-api only trails its remote and has no window, so it gets no chip
     await expect(chips).toHaveText(['NA', 'PN']);
     const names = await read<string[]>(page, '[...REPOS.values()].map(r=>baseName(r.top)).sort()');
-    expect(names).toEqual(['nebula-app', 'orbit-api', 'pixel-notes']);
+    // the deck lists the Work group's projects too (R43), with no window and so no chip
+    expect(names).toEqual(['atlas-web', 'ledger-cli', 'nebula-app', 'orbit-api', 'pixel-notes']);
     // a dot exactly on the projects with changes
     const withChanges = await read<boolean[]>(
       page,
@@ -211,8 +212,9 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     expect(await collapsed(page)).toBe(false);
     await page.keyboard.press('Escape');
     await expect(page.locator('.peek')).toHaveCount(0);
-    // so does a text field
-    await page.locator('#root-in').click();
+    // so does a text field (the deck's root pill turns into the folder field on a click)
+    await page.locator('.deck-head .root-pill').click();
+    await expect(page.locator('#root-in')).toBeFocused();
     await page.keyboard.press('Control+b');
     await page.waitForTimeout(300);
     expect(await collapsed(page)).toBe(false);

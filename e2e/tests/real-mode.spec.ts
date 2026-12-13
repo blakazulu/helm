@@ -173,7 +173,8 @@ test.describe('real mode', { tag: ['@app', '@boot', '@terminal', '@files', '@git
     const { page } = app;
     const gone = path.join(sandbox, 'vanishing');
     fs.mkdirSync(gone);
-    // Show it in the sidebar (re-open the root), then delete it on disk.
+    // Show it in the sidebar (re-open the root from the deck's root pill), then delete it on disk.
+    await page.locator('.deck-head .root-pill').click();
     await page.locator('#root-in').fill(sandbox);
     await page.locator('#root-in').press('Enter');
     await expect(row(page, gone)).toBeVisible();

@@ -213,6 +213,8 @@ bodies.push(['Hide sidebar is in the right-click menu of the sidebar and of the 
   await reset(page);
 
   // empty space under the cards: the app's menu for the sidebar's folder ends with Hide sidebar; the demo has the sidebar's own menu there
+  // (the demo's five projects and loose files overflow the list: its empty space is the padding at the end, scrolled to)
+  await page.locator('#deck-list').evaluate((el) => { el.scrollTop = el.scrollHeight; });
   const tree = (await page.locator('#deck-list').boundingBox())!;
   await page.mouse.click(tree.x + 3, tree.y + tree.height - 4, { button: 'right' });
   await expect(page.locator('.menu.on')).toBeVisible();

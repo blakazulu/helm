@@ -33,25 +33,49 @@ const write = (p: string, text: string) => {
   fs.writeFileSync(p, text);
 };
 
-/** A sidebar drag from one row to a row (or to a list's empty space), dropped with or without Ctrl. */
-const drag = (page: Page, from: string, to: string, ctrl = false) =>
-  page.evaluate(
-    ([f, t, ctrl]) => {
-      const a = document.querySelector(f as string)!;
+/**
+ * A sidebar drag from one row to a row (or to a list's empty space), dropped with or without Ctrl. With `viaBack` the drag
+ * first rests on the drawer's back button until the cards show (the spring-loaded back button, as a person reaches a
+ * card from the drawer), then goes over the target, so what lights up is checked in the view that shows.
+ */
+async function drag(page: Page, from: string, to: string, ctrl = false, viaBack = false) {
+  // each step is its own evaluate: the app's CSP refuses eval in a continuation after an await
+  await page.evaluate((f) => {
+    const g = globalThis as any;
+    g.__dragA = document.querySelector(f)!;
+    g.__dragDt = new DataTransfer();
+    g.__dragA.dispatchEvent(new DragEvent('dragstart', { dataTransfer: g.__dragDt, bubbles: true, cancelable: true }));
+  }, from);
+  if (viaBack)
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const g = globalThis as any;
+            if (g.eval('DECK.view') === 'deck') return true;
+            document.querySelector('#view-drawer .back-btn')!.dispatchEvent(new DragEvent('dragover', { dataTransfer: g.__dragDt, bubbles: true, cancelable: true }));
+            return false;
+          }),
+        { timeout: 5000, intervals: [100], message: 'the back button shows the cards' },
+      )
+      .toBe(true);
+  return page.evaluate(
+    ([t, ctrl]) => {
+      const g = globalThis as any;
+      const a = g.__dragA as Element, dt = g.__dragDt as DataTransfer;
       const b = document.querySelector(t as string)!;
-      const dt = new DataTransfer();
-      a.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true, cancelable: true }));
       const over = new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true, ctrlKey: !!ctrl });
       b.dispatchEvent(over);
-      const effect = (globalThis as any).eval('sideDropEffect');
+      const effect = g.eval('sideDropEffect');
       const lit = b.classList.contains('over');
       const drop = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, ctrlKey: !!ctrl });
       b.dispatchEvent(drop);
       a.dispatchEvent(new DragEvent('dragend', { dataTransfer: dt, bubbles: true }));
       return { accepted: over.defaultPrevented, effect, lit, litAfter: !!document.querySelector('#side-full .over') };
     },
-    [from, to, ctrl] as const,
+    [to, ctrl] as const,
   );
+}
 
 /** Holds a file open without letting others delete or rename it, in a Windows PowerShell process. */
 async function holdOpen(p: string): Promise<ChildProcess> {
@@ -82,23 +106,26 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     await sideOpen(page, notes);
     await expect(row(page, path.join(notes, 'drag-me.txt'))).toBeVisible();
 
-    // Move (no Ctrl) onto beta's card: it lights up, the effect is move, the file leaves notes.
-    const moved = await drag(page, rowSel(path.join(notes, 'drag-me.txt')), rowSel(beta));
+    // Move (no Ctrl) onto beta's card, through the back button: it lights up, the effect is move, the file leaves notes.
+    const moved = await drag(page, rowSel(path.join(notes, 'drag-me.txt')), rowSel(beta), false, true);
     expect(moved).toEqual({ accepted: true, effect: 'move', lit: true, litAfter: false });
     await expect(page.locator('#toast')).toHaveText('Moved 1 item');
     expect(fs.readFileSync(path.join(beta, 'drag-me.txt'), 'utf8')).toBe('drag\n');
     expect(fs.existsSync(path.join(notes, 'drag-me.txt'))).toBe(false);
+    await sideOpen(page, notes);
+    await expect(row(page, path.join(notes, 'copy-me.txt'))).toBeVisible();
     await expect(row(page, path.join(notes, 'drag-me.txt'))).toHaveCount(0);
 
     // Ctrl at the drop: a copy, the source stays.
-    const copied = await drag(page, rowSel(path.join(notes, 'copy-me.txt')), rowSel(beta), true);
+    const copied = await drag(page, rowSel(path.join(notes, 'copy-me.txt')), rowSel(beta), true, true);
     expect(copied.effect).toBe('copy');
     await expect(page.locator('#toast')).toHaveText('Copied 1 item');
     expect(fs.readFileSync(path.join(beta, 'copy-me.txt'), 'utf8')).toBe('copy\n');
     expect(fs.existsSync(path.join(notes, 'copy-me.txt'))).toBe(true);
 
     // Onto the cards' empty space: the sidebar's own folder.
-    const toRoot = await drag(page, rowSel(path.join(notes, 'copy-me.txt')), '#deck-list');
+    await sideOpen(page, notes);
+    const toRoot = await drag(page, rowSel(path.join(notes, 'copy-me.txt')), '#deck-list', false, true);
     expect(toRoot.accepted && toRoot.lit).toBe(true);
     await expect(page.locator('#toast')).toHaveText('Moved 1 item');
     expect(fs.existsSync(path.join(sandbox, 'copy-me.txt'))).toBe(true);
@@ -753,10 +780,11 @@ test.describe('sidebar drag in the demo', { tag: ['@demo', '@sidebar'] }, () => 
     const dest = top + '/orbit-api';
     await sideOpen(page, top + '/scripts');
     await expect(page.locator(sideRow(src))).toBeVisible();
-    // onto orbit-api's card (dispatched: a person reaches the cards with the spring-loaded back button)
-    const r = await drag(page, rowSel(src), rowSel(dest));
+    // onto orbit-api's card, through the spring-loaded back button as a person reaches the cards
+    const r = await drag(page, rowSel(src), rowSel(dest), false, true);
     expect(r).toMatchObject({ accepted: true, effect: 'move', lit: true });
     await expect(page.locator('#toast')).toHaveText('Moved 1 item');
+    await sideOpen(page, top + '/scripts');
     await expect(page.locator(sideRow(src))).toHaveCount(0);
     await sideOpen(page, dest);
     await expect(page.locator(sideRow(dest + '/notes.md'))).toBeVisible();

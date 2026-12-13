@@ -155,8 +155,9 @@ bodies.push(['Shift twice opens file names: recent files first, fuzzy results wi
   await expect.poll(() => isOpen(page)).toBe(true);
   await page.keyboard.press('Escape');
   await expect.poll(() => isOpen(page)).toBe(false);
-  // nor in a text field such as the sidebar's folder box (the setting is off)
-  await page.locator('#root-in').focus();
+  // nor in a text field such as the sidebar's folder box (the setting is off); the deck's root pill turns into it on a click
+  await page.locator('.root-pill').click();
+  await expect(page.locator('#root-in')).toBeFocused();
   await page.waitForTimeout(500);
   await shiftTwice(page);
   await page.waitForTimeout(150);

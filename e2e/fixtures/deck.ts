@@ -34,8 +34,11 @@ export async function sideOpen(page: Page, dir: string) {
   await expect.poll(() => js<boolean>(page, '!deckGuarded()')).toBe(true);
 }
 
-/** The card view again (Back until the cards show). */
-export const sideCards = (page: Page) => js(page, 'for(let i=0;i<12&&deckBack();i++);true');
+/** The card view again (Back until the cards show), once its slide is over (a rect read mid-slide is off by up to 28 px). */
+export async function sideCards(page: Page) {
+  await js(page, 'for(let i=0;i<12&&deckBack();i++);true');
+  await expect.poll(() => js<boolean>(page, "DECK.view==='deck'&&!document.getElementById('view-deck').getAnimations().length")).toBe(true);
+}
 
 /** A project card's changed files pill ("2 chg"; none when clean) and its branch line ("⎇ main"). */
 export const cardChg = (p: string) => `${sideRow(p)} .chg-pill`;
