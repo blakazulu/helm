@@ -233,8 +233,8 @@ function svMark(el,s){
 function svPaintRail(st){
   const best=svBest(st);
   for(const [k,b] of railChips)svMark(b,best.get(k));
-  /* the project rows (any folder row a server's project is) */
-  const want=new Map();for(const s of best.values()){const row=rowFor(s.top);if(row)want.set(row,s);}
+  /* the project rows (any folder row a server's project is); a Fleet Deck card has its own port badge (deckCardHTML) */
+  const want=new Map();for(const s of best.values()){const row=rowFor(s.top);if(row&&!row.classList.contains('pcard'))want.set(row,s);}
   for(const p of document.querySelectorAll('#tree .row>.sv-pill'))if(!want.has(p.parentElement))p.remove();
   for(const [row,s] of want){let p=row.querySelector(':scope>.sv-pill');if(!p){p=document.createElement('span');row.appendChild(p);}
     p.className='sv-pill '+s.st;p.dataset.svk=s.k;const h=`<span class="sv-dot ${s.st}" aria-hidden="true"></span>${s.port||'…'}`;if(p._h!==h){p._h=h;p.innerHTML=h;}
