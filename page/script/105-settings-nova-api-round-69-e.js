@@ -38,9 +38,12 @@ function novaApiGo(){
 /* everything that sends the user to the keys (keys), the web key (web) or today's use (usage): Settings > Nova API at
    that group, from a closed sheet or any section */
 function novaApiOpen(group){
+  const last=PF.last;
   NOVA_API.go=NOVA_API_GROUPS.includes(group)?group:'keys';PF.last='novaapi';
   if(PF.el&&PF.cur==='novaapi'){novaApiGo();return;}
   if(!PF.el)openPrefs();
+  /* a dialog kept Settings shut (openPrefs): nothing is left asked for, and the next open goes where it would have */
+  if(!PF.el){NOVA_API.go='';PF.last=last;return;}
   /* a Nova draft kept from a forced close opens Settings at Nova (openPrefs): Nova API is what was asked for */
   if(PF.el&&PF.cur!=='novaapi')pfShow('novaapi',false);
 }

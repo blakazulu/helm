@@ -28,9 +28,10 @@ function prefsKey(e){
     else pfTryClose(true);
     return true;}
   if(e.key==='Tab'){
-    /* a focused element of the sheet that is no control (Nova API's group title, novaApiGo) lets Tab go on from there */
-    const box=NOVA.ask?.sc||PF.el,f=[...box.querySelectorAll('button:not(:disabled),input,select,textarea,a[href]')].filter(x=>x.getClientRects().length),i=f.indexOf(document.activeElement);
-    if((i<0&&!box.contains(document.activeElement))||(!e.shiftKey&&i===f.length-1)||(e.shiftKey&&i===0)){e.preventDefault();(e.shiftKey?f[f.length-1]:f[0])?.focus();}
+    /* Nova API's focused group title (novaApiGo) lets Tab go on from there; any other element out of the list (a button
+       disabled while busy) wraps back into the sheet, so Tab never leaves it */
+    const box=NOVA.ask?.sc||PF.el,a=document.activeElement,f=[...box.querySelectorAll('button:not(:disabled),input,select,textarea,a[href]')].filter(x=>x.getClientRects().length),i=f.indexOf(a);
+    if((i<0&&!(box.contains(a)&&a.matches('[data-na]')))||(!e.shiftKey&&i===f.length-1)||(e.shiftKey&&i===0)){e.preventDefault();(e.shiftKey?f[f.length-1]:f[0])?.focus();}
     return true;}
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0'))return false;
   return true;

@@ -515,6 +515,22 @@ apiBodies.push(['the strip facts open Nova API at their group', async (page, err
   // Tab goes on from the focused title to the group's first control, inside Nova API
   await page.keyboard.press('Tab');
   expect(await js<string>(page, "(()=>{const a=document.activeElement,t=document.querySelector('.prefs [data-na=keys]'),w=document.querySelector('.prefs [data-na=web]');return a.closest('[data-nv=api]')&&!a.dataset.na&&(t.compareDocumentPosition(a)&4)&&(w.compareDocumentPosition(a)&2)?a.tagName:'';})()")).toMatch(/^(BUTTON|INPUT|A)$/);
+  // any other focused element of the sheet that is not a control still wraps Tab back to the sheet's first control
+  await js(page, "(()=>{const h=document.querySelector('.prefs .pf-head h2');h.tabIndex=-1;h.focus();return true;})()");
+  await page.keyboard.press('Tab');
+  expect(await js<boolean>(page, "(()=>{const f=[...document.querySelector('.prefs').querySelectorAll('button:not(:disabled),input,select,textarea,a[href]')].filter(x=>x.getClientRects().length);return document.activeElement===f[0];})()")).toBe(true);
+  await js(page, 'closePrefs(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+apiBodies.push(['a dialog that keeps Settings shut leaves nothing asked for', async (page, errors) => {
+  await js(page, "closePrefs(true);PF.last='appearance';NOVA_API.go='';dialogOpen=true;novaApiOpen('web');true");
+  expect(await js<string>(page, "!!PF.el+':'+PF.last+':'+NOVA_API.go")).toBe('false:appearance:');
+  // once the dialog is gone, Settings opens where it would have, and a later ask still works
+  await js(page, 'dialogOpen=false;NOVA.edit={};openPrefs();true');
+  expect(await js<string>(page, 'PF.cur')).toBe('appearance');
+  await js(page, "novaApiOpen('web');true");
+  await apiAt(page, 'web');
   await js(page, 'closePrefs(true);true');
   expect(errors).toEqual([]);
 }]);

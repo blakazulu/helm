@@ -51,7 +51,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .pf-row .lb .restart{margin-top:7px}
 .pf-row .url{font-family:var(--mono);user-select:text;overflow-wrap:anywhere}
 .pf-row a.mini{display:inline-grid;place-items:center;text-decoration:none;color:inherit}
-/* Settings > Nova, Google AI keys (round 44 A: a group of the Nova page): the key list (a "missing" mark, the test's answer, the order), the add row */
+/* Settings > Nova API, Google AI keys (round 69 E: its first card; round 44 A's list): the key list (a "missing" mark, the test's answer, the order), the add row */
 .nova-add{box-shadow:inset 0 .5px 0 var(--hair)}
 .nova-add .lb{flex:none}
 .prefs .nova-add input,.prefs .nv-st-add input{flex:1;min-width:0;height:calc(26px*var(--k));padding:0 8px;border:0;border-radius:7px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);outline:0;font-size:calc(12px*var(--k))}
@@ -68,7 +68,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .nv-krow.confirm{background:rgba(255,69,58,.06);margin:0 -14px;padding-left:14px;padding-right:14px}
 .mini.warn{background:rgba(255,69,58,.2);color:#ff8a80}
 .nv-knone{color:var(--faint);font-size:calc(11.5px*var(--k))}
-/* Settings > Nova, today's Gemini use: Google's day as a thin bar, filled up to now, orange marks where a limit was hit */
+/* Settings > Nova API, today's Gemini use: Google's day as a thin bar, filled up to now, orange marks where a limit was hit */
 .nu-bar{position:relative;height:calc(5px*var(--k));border-radius:999px;background:rgba(255,255,255,.07);margin:calc(7px*var(--k)) 0 calc(3px*var(--k));overflow:hidden}
 .nu-bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;background:linear-gradient(90deg,rgba(255,200,60,.28),rgba(255,200,60,.7))}
 .nu-bar>b{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--orange)}
