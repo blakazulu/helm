@@ -150,6 +150,15 @@ test.describe('the screen reader', { tag: ['@demo', '@cockpit'] }, () => {
     expect(read(S.working).st).toBe('working');
   });
 
+  test('waiting for background agents is work, not finished', () => {
+    const p = read(S.backgroundWait);
+    expect(p).toMatchObject({ st: 'working', box: true, bg: true, task: 'Waiting for 2 background agents to finish' });
+    expect(p.ask).toBeNull();
+    expect(read(S.backgroundWait.replace('2 background agents', '1 background agent')).st).toBe('working');
+    // above a newer message it is history
+    expect(read(S.backgroundWait.replace('\n✻ Waiting for 2 background agents to finish\n', '\n✻ Waiting for 2 background agents to finish\n\n● Both agents are done.\n')).st).toBe('idle');
+  });
+
   test('a terminal: a dev server while it runs, gone once the prompt is back', () => {
     expect(AGP.term(S.lines(S.devServer))).toEqual({ url: 'http://localhost:5173/', prompt: false, fw: 'Vite 7.2.0', local: true, net: '', nets: [], cmd: 'npm run dev' });
     expect(AGP.term(S.lines(S.devServerStopped)).url).toBe('');

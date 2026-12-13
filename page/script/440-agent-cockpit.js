@@ -19,6 +19,8 @@ const AGP=(()=>{
   const MARK=/^\s*[│ ]?\s*[❯›]\s/;
   const SPIN=/^\s*([·✢✳✶✻✽✺✹✸*⠂⠐])\s+(\S[^…]*?)(?:…|\.\.\.)/;
   const BUSY=/esc to interrupt|\(\s*\d+(?:\.\d+)?s\b[^)]*(?:tokens|esc|·)[^)]*\)/i;
+  /* the turn is over but its background agents still run: no spinner time, no "esc to interrupt" */
+  const BGWAIT=/^\s*[·✢✳✶✻✽✺✹✸*⠂⠐]\s+Waiting for \d+ (?:background agents?|dynamic workflows?) to finish/;
   /* a message starts at the left edge; further in it is a hint at the right edge ("● high · /effort") */
   const BULLET=/^\s{0,8}[●⏺]\s+(\S.*?)\s*$/;
   const TODO=/^\s*(?:⎿\s+)?([☐☒■□◼◻✔✓☑])\s+(\S.*?)\s*$/;
@@ -127,8 +129,9 @@ const AGP=(()=>{
        blank lines sit between it and the box: above one of Claude's messages (●) it is an older frame left in the
        scrollback (a window too short for the frame), not work going on */
     let spin=-1;
-    if(!m)for(let i=end-1;i>=Math.max(0,end-16);i--){const s=L[i];if(BULLET.test(s))break;if((SPIN.test(s)&&BUSY.test(s))||/esc to interrupt/i.test(s)){spin=i;break;}}
+    if(!m)for(let i=end-1;i>=Math.max(0,end-16);i--){const s=L[i];if(BULLET.test(s))break;if((SPIN.test(s)&&BUSY.test(s))||/esc to interrupt/i.test(s)||BGWAIT.test(s)){spin=i;break;}}
     if(spin>=0){
+      out.bg=BGWAIT.test(L[spin]);
       const sm=L[spin].match(SPIN);
       out.task=cl(sm?sm[2]:L[spin].replace(/\(.*$/,'').replace(/^\s*\S\s+/,'').replace(/…\s*$/,''));
       let done=0,total=0,cur='';
@@ -258,7 +261,8 @@ function ckApply(t,p){
   if(scr!==a.scr){a.scr=scr;a.scrAt=now;}
   /* hooks win when newer than the screen's last change; a menu on screen always means waiting */
   const h=t.aid&&CK.hooks.get(t.aid);let st=scr;a.src='screen';
-  if(h&&h.ts>a.scrAt&&scr!=='ended'&&!(p.ask&&p.ask.menu)){const hs=h.event==='Notification'?(h.kind==='permission'?'waiting':h.kind==='idle'?'idle':null):HOOK_ST[h.event];if(hs){st=hs;a.src='hooks';}}
+  /* (the Stop hook fires while background agents still run: the screen's waiting line outweighs that "idle") */
+  if(h&&h.ts>a.scrAt&&scr!=='ended'&&!(p.ask&&p.ask.menu)){const hs=h.event==='Notification'?(h.kind==='permission'?'waiting':h.kind==='idle'?'idle':null):HOOK_ST[h.event];if(hs&&!(p.bg&&hs==='idle')){st=hs;a.src='hooks';}}
   /* typed in this window since its last turn ended: you are answering already, so a question in Claude's reply (read
      off the screen, or from the mod, whose read comes seconds late) is no "Needs you"; a menu on screen and the hooks'
      permission still are */

@@ -252,4 +252,18 @@ export const devServer = String.raw`PS C:\Code\Work\songhunt> npm run dev
 
 export const devServerStopped = devServer + '\n^C\nPS C:\\Code\\Work\\songhunt> ';
 
+/* the main turn ended while its background agents still run: no spinner, no "esc to interrupt" */
+export const backgroundWait = String.raw`● Once both pass, I'll start the 3.0.0 release.
+
+✻ Waiting for 2 background agents to finish
+
+────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 10 agents · ↓ to manage
+
+  ● main
+  ( ) general-purpose  Editing MakeHit in SearchService.cs
+  ( ) general-purpose  Reading MainWindow.TempReload.cs`;
+
 export const lines = (s: string) => s.replace(/^\n/, '').split('\n');

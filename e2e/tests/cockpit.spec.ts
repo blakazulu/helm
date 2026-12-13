@@ -1,3 +1,4 @@
+import * as S from '../fixtures/tui-samples';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -796,6 +797,19 @@ test.describe('agent cockpit in the demo', { tag: ['@demo', '@cockpit', '@ship']
     await expect(page.locator('#ck-run [data-rg="0"] .ck-rr')).toHaveCount(1);
     await page.keyboard.press('Control+Period');
     expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('the Stop hook does not finish a turn that waits for its background agents', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `tiles.filter(t=>t.kind==='agent').length`), { timeout: 15_000 }).toBe(1);
+    const got = await js(
+      page,
+      `(()=>{const t=ckAgents()[0],aid=t.aid,lines=${JSON.stringify(S.lines(S.backgroundWait))},stop=()=>CK.hooks.set('bg',{event:'Stop',ts:Date.now()+1000,session:'s'});
+        t.aid='bg';stop();ckApply(t,AGP.screen(lines));const waits=[t.ag.st,t.ag.src];
+        ckApply(t,AGP.screen(lines.map(l=>l.replace('Waiting for 2 background agents to finish','Both agents are done'))));const after=t.ag.st;
+        CK.hooks.delete('bg');t.aid=aid;return{waits,after}})()`,
+    );
+    expect(got).toEqual({ waits: ['working', 'screen'], after: 'done' });
   });
 
   test('Ship in the demo: main then staging, both 0 0', async ({ preview }) => {
