@@ -450,7 +450,7 @@ function ckSum(){
   const sum=strip.querySelector('.items .sum');if(!sum)return;
   const items=tiles.filter(x=>x.kind!=='file'),busy=items.filter(x=>x.state==='busy'&&x.ag?.st!=='waiting').length,n=ckWaiting().length;
   const html=(busy?busy+' working':'')+(busy&&n?' · ':'')+(n?`<em>${n} need${n>1?'':'s'} you</em>`:'')+(!busy&&!n?'All idle':'');
-  if(sum._h!==html){sum._h=html;sum.innerHTML=html;}
+  if(sum._h!==html){sum._h=html;sum.innerHTML=html;hubRefit();}
 }
 function ckRunItems(){
   const now=Date.now(),ag=[],subs=[],cmds=[];

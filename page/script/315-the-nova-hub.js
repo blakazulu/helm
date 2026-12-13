@@ -65,6 +65,9 @@ function hubApply(){
   if(HUB.ns)nsHubSync();
 }
 function hubFitSoon(){if(!HUB.raf)HUB.raf=requestAnimationFrame(()=>{HUB.raf=0;hubFit();});}
+/* a bar text that changed (the summary: "2 working", then "All idle") may fit a fuller step again: the ResizeObserver
+   sees the dock grow into a smaller step, but in that step a shorter text changes nothing it can see */
+function hubRefit(){if(hubOn()&&(strip.classList.contains('short')||HUB.overList?.length||parseFloat(strip.style.getPropertyValue('--ss'))<(HUB_SS[HUB.size]||1)-.001))hubFitSoon();}
 /* refits the dock: its height kept for the board's reserve (a change clamps the windows once) and as --hubh for
    the panels that end above it */
 function hubFit(){
