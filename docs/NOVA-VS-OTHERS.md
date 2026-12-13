@@ -121,7 +121,7 @@ Nova's direction is to run the agents, not the PC, so whole-PC control is not a 
 | Barge-in | **None** (the microphone is shut while it speaks) | **Yes, with an echo canceller** |
 | Speech not meant for it | Proactive audio (Google stays silent) | The wake rule ends quiet talks |
 | Voice-activity tuning | Silence, padding, sensitivity | Google's defaults |
-| Push-to-talk | Ctrl+Space, global on Windows | Planned (Now 5) |
+| Push-to-talk | Ctrl+Space, global on Windows | Not planned (no global talk key, decided 2026-12-08) |
 | Wake word | openWakeWord "hey_jarvis", downloaded | Own model, non-commercial, this PC only |
 | Local engine | Whisper, any OpenAI-compatible model, Piper or Kokoro | Text rung with Windows' voice; local mode is "Later" |
 
@@ -131,22 +131,19 @@ Nova's direction is to run the agents, not the PC, so whole-PC control is not a 
 
 They show a running transcript with `SYS`, `ERR` and `NET` lines, and only problems reach the screen. Nova has the captions plus "What Nova did" (tools in plain words, needs approval, failed and why). Nova is ahead here; one small thing to take: a quiet **"Reconnected, conversation kept"** note after a resume, beside NOVA AI like the mic pause.
 
-## What we take, in order
+## What we take, still open
+
+The table above compares Nova as it was on 2026-12-08. Taken since: the stall watchdog, `unverified` answers, the generated "what you cannot do", the readiness gate with quiet hours, the untrusted wrapper for the new readers, a click on the plan and command cards, and seeing and pressing Helm by name. Proactive audio and voice-activity tuning were tried in the eval and not turned on; push-to-talk is not planned. What is still open, with its place in `docs/ROADMAP.md`:
 
 | # | Idea | Where in the roadmap | Size |
 |---|---|---|---|
-| 1 | Stall watchdog: reconnect after about 30 s with no frame after the user's turn | Now 1 | S |
-| 2 | Honest answers: `unverified` and `started`; "acknowledge before a silence" | Now 1 | S |
-| 3 | Generated "what you cannot do"; routing rules in descriptions | Now 3 | S |
-| 4 | Proactive audio and voice-activity tuning, tried in the eval; shed them if Google refuses | Now 1 | S |
-| 5 | Memory: three layers, recall tool, language as an observation, one-time recap; visible and deletable | Next: Nova remembers | M |
-| 6 | Untrusted wrapper for everything Nova reads | Next: Claude sessions (rule for every item) | S |
-| 7 | Readiness gate, grace windows, quiet hours | Next: Tell me when it's done | S |
-| 8 | Undo: stack of 10, popped first, only when the old state was read | Next: safety | M |
-| 9 | A click as well as the voice on the approval toast | Next: safety | S |
-| 10 | See Helm as an outline and press its buttons by name, checked after (the computer-use ideas, inside Helm only) | Next: anything the mouse and keyboard do in Helm | L |
-| 11 | One look at the screen, sent after the tool answer | Next: What's this error? | M |
-| 12 | Push-to-talk, global | Now 5 | S |
+| 1 | `started` for slow work; "acknowledge before a silence" | Now, batch 1 | S |
+| 2 | Memory: three layers, recall tool, language as an observation, one-time recap; visible and deletable | Now, batch 2: Nova remembers | M |
+| 3 | Untrusted wrapper for `claude_status` (the last reader without it) | Now, batch 2 | S |
+| 4 | Undo: stack of 10, popped first, only when the old state was read | Now, batch 5 | M |
+| 5 | A click as well as the voice for the approvals that have no card | Now, batch 5 | S |
+| 6 | Drag by name (the rest of the mouse and keyboard inside Helm) | Now, batch 5 | M |
+| 7 | One look at the screen, sent after the tool answer | Now, batch 5: Look at Helm | M |
 
 ## What we do not take
 
