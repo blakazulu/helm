@@ -2,6 +2,7 @@ head.html
 style/010-style-base.css
 style/020-sidebar-heavy-material.css
 style/030-sidebar-resizable-folds-to-a-rail.css
+style/035-the-fleet-deck.css
 style/040-board.css
 style/050-windows.css
 style/060-file-view-preview-editor-diff.css
@@ -83,6 +84,7 @@ script/370-the-sidebar-as-a-file-manager.js
 script/380-clone-from-github-round-45-c.js
 script/390-keys-app-bigger-app-smaller-app-size0-ap.js
 script/400-sidebar-resize-rail-of-projects.js
+script/405-the-fleet-deck.js
 script/410-git-changes-popover.js
 script/420-remote-status-round-13.js
 script/430-claude-popover.js

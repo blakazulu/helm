@@ -304,17 +304,17 @@ function svQrHTML(s,big,page){
   return `<div class="sv-qrw${big?' big':''}"><div class="sv-qr" data-qr="${esc(u)}">${QR.svg(u)}</div><div class="sv-qrt"><span>On a phone on the same Wi-Fi</span><code>${esc(u)}</code><button class="mini" data-sv="copy" data-text="${esc(u)}">${CLIP_ICONS.copy}Copy</button></div></div>`;
 }
 app.addEventListener('pointerover',e=>{
-  const a=e.target.closest?.('[data-svk]');if(!a||!a.closest('#rail,#tree,#rpeek')||menu||dialogOpen)return;
+  const a=e.target.closest?.('[data-svk]');if(!a||!a.closest('#rail,#tree,#rpeek,#deck-list')||menu||dialogOpen)return;
   clearTimeout(SV.hideT);if(SV.card===a.dataset.svk&&SV.cardA===a)return;clearTimeout(SV.showT);
   if(SV.card)svCardShow(a);else SV.showT=setTimeout(()=>{if(a.isConnected)svCardShow(a);},120);
 });
 app.addEventListener('pointerout',e=>{
-  const a=e.target.closest?.('[data-svk]');if(!a||!a.closest('#rail,#tree,#rpeek')||a.contains(e.relatedTarget))return;
-  const to=e.relatedTarget;if(to&&(SV.cardEl?.contains(to)||to.closest?.('#rail [data-svk],#tree [data-svk],#rpeek [data-svk]')))return;
+  const a=e.target.closest?.('[data-svk]');if(!a||!a.closest('#rail,#tree,#rpeek,#deck-list')||a.contains(e.relatedTarget))return;
+  const to=e.relatedTarget;if(to&&(SV.cardEl?.contains(to)||to.closest?.('#rail [data-svk],#tree [data-svk],#rpeek [data-svk],#deck-list [data-svk]')))return;
   clearTimeout(SV.showT);svCardHideSoon();
 });
 /* a click on a dot or a port opens the preview (the chip's own click still opens the rail peek) */
-app.addEventListener('click',e=>{const a=e.target.closest?.('#rail [data-svk],#tree [data-svk],#rpeek [data-svk]');if(!a)return;e.stopPropagation();e.preventDefault();
+app.addEventListener('click',e=>{const a=e.target.closest?.('#rail [data-svk],#tree [data-svk],#rpeek [data-svk],#deck-list [data-svk]');if(!a)return;e.stopPropagation();e.preventDefault();
   const s=svFind(a.dataset.svk);svCardHide();if(s)svPreview(s);},true);
 document.addEventListener('pointerdown',e=>{if(SV.card&&!SV.cardEl?.contains(e.target)&&!e.target.closest?.('[data-svk]'))svCardHide();},true);
 

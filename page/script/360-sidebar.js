@@ -7,14 +7,14 @@ const EXPAND=new Set([DEMO_ROOT,DEMO_ROOT+'/src',DEMO_ROOT+'/src/routes',DEMO_RO
    away) leave the selection; moved ones follow (followMove). */
 const SEL=new Map();let selPath=null,selAnchor=null;
 const isSel=p=>SEL.has(FS.norm(p));
-function paintSel(){for(const r of document.querySelectorAll('#tree .row'))r.classList.toggle('sel',SEL.has(FS.norm(r.dataset.path)));}
+function paintSel(){for(const r of document.querySelectorAll('#tree .row,#deck-list .row'))r.classList.toggle('sel',SEL.has(FS.norm(r.dataset.path)));}
 function selectRow(p){SEL.clear();if(p)SEL.set(FS.norm(p),p);selPath=selAnchor=p;paintSel();}
 /* the anchor moves to the Ctrl+clicked row (as in Explorer); the lead only when it is now selected, so a row just
    taken out of the selection is never what an action uses */
 function selToggle(p){const k=FS.norm(p);selAnchor=p;
   if(SEL.has(k)){SEL.delete(k);if(selPath&&FS.norm(selPath)===k)selPath=[...SEL.values()].pop()??null;}else{SEL.set(k,p);selPath=p;}paintSel();}
-/* the rows you can see, top to bottom (rows of a folded folder do not count) */
-const visRows=()=>[...document.querySelectorAll('#tree .row')].filter(r=>!r.closest('ul[hidden],.tf-off'));
+/* the rows you can see, top to bottom (rows of a folded folder do not count); the deck's cards and loose files in its deck view */
+const visRows=()=>[...document.querySelectorAll(DECK?.on&&DECK.view==='deck'?'#deck-list .row':'#tree .row')].filter(r=>!r.closest('ul[hidden],.tf-off'));
 function selRange(p,add){
   const rs=visRows(),key=r=>FS.norm(r.dataset.path),kp=FS.norm(p),b=rs.findIndex(r=>key(r)===kp);if(b<0)return;
   let a=selAnchor?rs.findIndex(r=>key(r)===FS.norm(selAnchor)):-1;if(a<0){a=b;selAnchor=p;}
@@ -24,7 +24,7 @@ function selRange(p,add){
 /* Ctrl+A: the rows of the focused row's folder (that level only, as Explorer selects a folder's items), or of
    the sidebar's own folder when no row has the focus */
 function selAll(row){
-  const ul=row?.closest('ul')||$('#tree'),rs=[...ul.querySelectorAll(':scope>li>.row')];if(!rs.length)return;
+  const ul=row?.closest('ul')||(DECK?.on&&DECK.view==='deck'?$('#deck-list'):$('#tree')),rs=[...ul.querySelectorAll(':scope>li>.row')];if(!rs.length)return;
   SEL.clear();for(const r of rs)SEL.set(FS.norm(r.dataset.path),r.dataset.path);
   selAnchor=rs[0].dataset.path;selPath=row?.dataset.path??rs[rs.length-1].dataset.path;paintSel();
 }
@@ -56,7 +56,7 @@ function selClick(e,p){if(!e.ctrlKey&&!e.shiftKey)return false;if(e.shiftKey)sel
 /* Arrow keys, Home and End move through the visible rows and select the one reached (with Shift: the range from
    the anchor, with Ctrl: the focus only, the lead stays a selected row); Ctrl+A selects the focused row's folder. Everywhere, demo included. */
 /* keys: side.move side.extend side.focus side.all */
-$('#tree').addEventListener('keydown',e=>{
+function sideNavKey(e){
   if(dialogOpen||menu||renaming||e.altKey||e.metaKey||e.target.matches('input,textarea,select'))return;
   const k=e.key,row=e.target.closest('.row');
   if(k==='ArrowUp'||k==='ArrowDown'||k==='Home'||k==='End'){
@@ -67,7 +67,8 @@ $('#tree').addEventListener('keydown',e=>{
     if(e.shiftKey)selRange(r.dataset.path,e.ctrlKey);else if(!e.ctrlKey)selectRow(r.dataset.path);
     return;}
   if(e.ctrlKey&&!e.shiftKey&&(e.code==='KeyA'||k.toLowerCase()==='a')){e.preventDefault();selAll(row);}
-});
+}
+$('#tree').addEventListener('keydown',sideNavKey);
 /* one name order for every listing: folders first, then numbers in names as numbers, case and accents ignored */
 const NAME_CMP=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 const sortEntries=es=>es.slice().sort((a,b)=>(b.dir-a.dir)||NAME_CMP.compare(a.name,b.name));
@@ -465,7 +466,7 @@ function linkMenu(x,y,t,p,kind){
   items.push(['>_',dir?'Open in a new terminal':'Open its folder in a new terminal',c,()=>createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:t,type:REAL?null:'ls'})]);
   openMenu(x,y,{title:baseName(p)||p,noShells:true,groups:[{items}]});
 }
-function setRoot(p){selectRow(null);rootPath=p;if(!$('#tsearch').hidden)treeSearch(false);$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);
+function setRoot(p){selectRow(null);rootPath=p;if(!$('#tsearch').hidden)treeSearch(false);$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);if(DECK?.on)deckRootSet();else renderDir(p,$('#tree'));gitInit(p);
   SP.list=null;if(IN_TAURI&&REAL)idxSoon(p);}
 /* keys: side.root */
 $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let v=e.target.value.trim();if(!v)return;
@@ -615,15 +616,16 @@ function runIn(cwd,cmd,label){
   const t=createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:front,run:cmd});
   toast('Running '+label+' in '+baseName(cwd));return t;
 }
-$('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input'))return;let row=e.target.closest('.row');
+async function sideCtxMenu(e){if(e.target.closest('input'))return;let row=e.target.closest('.row');
   /* a listed subfolder's indent or note stands for that folder */
-  if(!row&&SIDE_FILES()){const f=folderAt(e.target);if(f&&!isRoot(f))row=rowFor(f);}
+  const here=listDir(e.currentTarget);
+  if(!row&&SIDE_FILES()){const f=folderAt(e.target);if(f&&FS.norm(f)!==FS.norm(here))row=rowFor(f);}
   const at=()=>({x:40+tiles.length*28,y:56+tiles.length*28}),x=e.clientX,y=e.clientY;
-  /* empty sidebar space stands for the sidebar's own folder (the root), like the background of an Explorer window */
+  /* empty sidebar space stands for the sidebar's own folder (the root; in the deck's drawer, the folder it shows), like the background of an Explorer window */
   if(!row){if(!SIDE_FILES())return;e.preventDefault();selectRow(null);
-    const m=openMenu(x,y,{title:'Open in '+baseName(rootPath),before:[['✻','Open with Claude',CLAUDE,()=>openAgent(rootPath)]],
-      open:sh=>createTerm({cwd:rootPath,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-      after:[['↗','Show in File Explorer','#64D2FF',()=>explorerShow(rootPath,true)],'-',...rootMenuItems(),'-',sideHideItem()]});
+    const m=openMenu(x,y,{title:'Open in '+baseName(here),before:[['✻','Open with Claude',CLAUDE,()=>openAgent(here)]],
+      open:sh=>createTerm({cwd:here,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
+      after:[['↗','Show in File Explorer','#64D2FF',()=>explorerShow(here,true)],'-',...rootMenuItems(here),'-',sideHideItem()]});
     armPaste(m);return;}
   e.preventDefault();
   const p=row.dataset.path,dir=row.classList.contains('dir'),cwd=dir?p:FS.parent(p);
@@ -657,4 +659,5 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
   before.push(['↗','Show in File Explorer','#64D2FF',()=>explorerShow(p,false)]);
   const runners=await fileRunners(p);
   const groups=runners?[runners]:[];if(manage.length)groups.unshift({items:manage});if(clipItems.length)groups.unshift({items:clipItems});
-  openMenu(x,y,{title:baseName(p),noShells:true,before,groups});});
+  openMenu(x,y,{title:baseName(p),noShells:true,before,groups});}
+$('#tree').addEventListener('contextmenu',sideCtxMenu);

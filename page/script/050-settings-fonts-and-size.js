@@ -13,11 +13,14 @@ const CODE_FONTS=[
   {id:'source',name:'Source Code Pro',css:'"Source Code Pro",monospace',gf:'Source+Code+Pro:wght@400;700'},
   {id:'plexmono',name:'IBM Plex Mono',css:'"IBM Plex Mono",monospace',gf:'IBM+Plex+Mono:wght@400;700'},
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
+/* the Fleet Deck sidebar is a build flag, not a choice: a saved value never wins over the build's (Q15) */
+const DECK_BUILD=false;
 const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,flow:'smooth',detailedLogs:false,notify:true,notifyText:false,shiftSearch:false,claudeRow:true,follow:true,nova:true,novaShow:true,novaCaps:true,novaChime:true,
-  novaDone:'chime',novaDnd:false,novaQuiet:false,novaQFrom:'22:00',novaQTo:'07:00'};
+  novaDone:'chime',novaDnd:false,novaQuiet:false,novaQFrom:'22:00',novaQTo:'07:00',deck:DECK_BUILD};
 const HISTORY_OPTS=[1000,2000,5000,10000];
 const FLOW_OPTS=[{id:'smooth',name:'Smooth (default)'},{id:'fps20',name:'20 frames a second'},{id:'fps10',name:'10 frames a second, lightest'}];
 const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{});
+SET.deck=DECK_BUILD;
 const uiFont=()=>UI_FONTS.find(f=>f.id===SET.ui)||UI_FONTS[0];
 const codeFont=()=>CODE_FONTS.find(f=>f.id===SET.code)||CODE_FONTS[0];
 const fontLinks=new Map();
@@ -34,7 +37,7 @@ async function applySettings(save){
   document.documentElement.classList.toggle('lite',!!SET.lite);
   document.documentElement.dataset.flow=FLOW_OPTS.some(o=>o.id===SET.flow)?SET.flow:'smooth';
   if(DR?.on)drSize();
-  novaApply();hubApply();hubLabel();
+  novaApply();hubApply();hubLabel();deckApply();
   if(IN_TAURI)frameEffects();
   log.setDetailed(SET.detailedLogs);
   if(save)store.set('canvas-terminal-settings',SET);

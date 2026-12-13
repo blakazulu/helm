@@ -15,7 +15,7 @@ const CLIP_ICONS={
   rename:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10.6 2.4l3 3-7.9 7.9-3.6.6.6-3.6z"/><path d="M9.1 3.9l3 3"/></svg>',
   trash:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.2h11M6.3 4.2V2.6h3.4v1.6M3.8 4.2l.7 9.1c.1.7.6 1.2 1.3 1.2h4.4c.7 0 1.2-.5 1.3-1.2l.7-9.1"/><path d="M6.6 7v4.6M9.4 7v4.6"/></svg>'};
 const CLIP_C='#98989D';
-const rowFor=p=>{const k=FS.norm(p);for(const r of document.querySelectorAll('#tree .row'))if(FS.norm(r.dataset.path)===k)return r;return null;};
+const rowFor=p=>{const k=FS.norm(p);for(const r of document.querySelectorAll('#tree .row,#deck-list .row'))if(FS.norm(r.dataset.path)===k)return r;return null;};
 const itemsText=n=>n+(n===1?' item':' items');
 const isRoot=p=>FS.norm(p)===FS.norm(rootPath);
 /* p is q or inside it */
@@ -47,7 +47,7 @@ function manageItems(p,dir){
   return its;
 }
 /* empty sidebar space: the sidebar's own folder */
-const rootMenuItems=()=>[[CLIP_ICONS.file,'New file',CLIP_C,()=>newFileIn(rootPath),''],[CLIP_ICONS.folder,'New folder',CLIP_C,()=>newFolderIn(rootPath),'Ctrl+Shift+N'],cloneMenuItem(rootPath),[CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(rootPath),hkSub('side.paste')]];
+const rootMenuItems=(d=rootPath)=>[[CLIP_ICONS.file,'New file',CLIP_C,()=>newFileIn(d),''],[CLIP_ICONS.folder,'New folder',CLIP_C,()=>newFolderIn(d),'Ctrl+Shift+N'],cloneMenuItem(d),[CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(d),hkSub('side.paste')]];
 /* the menu opens at once with Paste off; reading the clipboard (another program may hold it a moment) turns it on */
 function armPaste(m){
   const b=[...m.querySelectorAll('.mi')].find(x=>x.querySelector('.nm')?.textContent==='Paste');if(!b)return;
@@ -73,10 +73,11 @@ async function failToast(msg,name,paths,pre=''){
   toast(s,6000);return s;
 }
 /* the list element of a listed folder (the root's is #tree), or null when it is not listed */
-function listOf(dir){if(isRoot(dir))return $('#tree');const ul=rowFor(dir)?.parentElement.querySelector(':scope>ul');return ul?.dataset.loaded?ul:null;}
+function listOf(dir){if(DECK?.on){const lv=deckLevelPath();return lv&&FS.norm(lv)===FS.norm(dir)&&$('#tree').dataset.dir===FS.norm(dir)?$('#tree'):null;}if(isRoot(dir))return $('#tree');const ul=rowFor(dir)?.parentElement.querySelector(':scope>ul');return ul?.dataset.loaded?ul:null;}
 /* lists a sidebar folder again (after a paste, a rename, a delete...), in place: open subfolders, the selection,
    the focus and the scroll position stay */
 async function reloadDir(dir,deep){
+  if(DECK?.on&&isRoot(dir))return deckSync();
   const ul=listOf(dir);if(!ul)return;
   let es;try{es=await FS.list(dir);}catch{return;}
   if(!ul.isConnected)return;patchDir(ul,sortEntries(es));
@@ -89,6 +90,8 @@ async function reloadDir(dir,deep){
 }
 /* the folder pasted into opens, freshly listed */
 async function showPasted(dir){
+  /* the deck: the root or the level in view is listed again; a folder elsewhere shows its new count on its row */
+  if(DECK?.on)return reloadDir(dir,true);
   const r=isRoot(dir)?null:rowFor(dir),ul=r?.parentElement.querySelector(':scope>ul');
   if(!r||(ul&&!ul.hidden))return reloadDir(dir,true);
   if(ul)delete ul.dataset.loaded;await r._open?.();
@@ -103,7 +106,8 @@ async function syncListings(){
   if(REAL&&rootPath===DEMO_TOP)return;
   if(!SIDE_FILES()||syncing||renaming||sideDrag||dialogOpen||document.hidden)return;syncing=true;
   try{
-    const lists=[[rootPath,$('#tree')]];
+    if(DECK?.on)await deckSync();
+    const lists=DECK?.on?(DECK.top&&$('#tree').dataset.dir?[[deckLevelPath(),$('#tree')]]:[]):[[rootPath,$('#tree')]];
     for(const r of document.querySelectorAll('#tree .row.dir.open')){const ul=r.parentElement.querySelector(':scope>ul');if(ul?.dataset.loaded)lists.push([r.dataset.path,ul]);}
     for(const [dir,ul] of lists){
       if(!ul.isConnected||renaming||sideDrag)continue;
@@ -350,10 +354,10 @@ $('#tree').addEventListener('mousedown',e=>{const tree=$('#tree');if(!SIDE_FILES
 /* the folder a spot in the sidebar stands for: a folder row, a file row's folder, a listed subfolder's indent or
    note, or empty space (the sidebar's own folder); null outside the sidebar */
 function folderAt(el){
-  const tree=$('#tree');if(!el?.closest||!tree.contains(el))return null;
+  const box=el?.closest?.('#tree,#deck-list');if(!box)return null;
   const r=el.closest('.row');if(r)return r.classList.contains('dir')?r.dataset.path:FS.parent(r.dataset.path);
-  const ul=el.closest('ul');if(!ul||ul===tree)return rootPath;
-  return ul.parentElement?.querySelector(':scope>.row')?.dataset.path??rootPath;
+  const ul=el.closest('ul');if(!ul||ul===box)return listDir(box);
+  return ul.parentElement?.querySelector(':scope>.row')?.dataset.path??listDir(box);
 }
 /* ---- drag inside the sidebar: a file or folder (or the whole selection, when a selected row is dragged)
    dropped on a folder (or on empty space, the sidebar's own folder) moves there; with Ctrl held at the drop it
@@ -364,22 +368,24 @@ function dragItems(dt){const raw=dt?.getData('application/x-canvas-paths');if(!r
   try{const its=JSON.parse(raw);return Array.isArray(its)&&its.length&&its.every(x=>typeof x?.path==='string')?its.map(x=>({path:x.path,dir:!!x.dir})):null;}catch{return null;}}
 const dragPaths=dt=>dragItems(dt)?.map(x=>x.path)||null;
 /* sideDropEffect: what the last dragover chose (move, copy or none), for the tests (synthetic drags cannot read dropEffect back) */
-let sideDrag=null,sideDropEffect='none';
+let sideDrag=null,sideDropEffect='none',sideDropOn=null;
 {
-  const tree=$('#tree');let lit=null;
+  let lit=null;
   const light=el=>{if(lit===el)return;lit?.classList.remove('over');lit=el;el?.classList.add('over');};
   const can=()=>SIDE_FILES()||!REAL;
   /* the folder a drop at e lands in */
   const destOf=e=>folderAt(e.target);
-  const litFor=d=>isRoot(d)?tree:rowFor(d);
+  const litFor=(d,box)=>FS.norm(d)===FS.norm(listDir(box))?box:rowFor(d);
   /* never a folder into itself; a move needs at least one item that is not in d already */
   const allowed=(its,d,copy)=>!its.some(s=>s.dir&&within(d,s.path))&&(copy||its.some(s=>FS.norm(FS.parent(s.path))!==FS.norm(d)));
   /* only a drag of a sidebar row counts (files from Explorer and text never do) */
   const ours=e=>[...(e.dataTransfer?.types||[])].includes('application/x-canvas-path');
+  /* the same drop rules on #tree and on the deck's list (cards are folders) */
+  sideDropOn=tree=>{
   tree.addEventListener('dragover',e=>{if(!sideDrag||!ours(e)||!can())return;const d=destOf(e);if(!d)return;
     e.preventDefault();e.stopPropagation();const copy=e.ctrlKey;
     if(!allowed(sideDrag.items,d,copy)){e.dataTransfer.dropEffect=sideDropEffect='none';light(null);return;}
-    e.dataTransfer.dropEffect=sideDropEffect=copy?'copy':'move';tree.style.setProperty('--c',hashColor(baseName(rootPath)));light(litFor(d));});
+    e.dataTransfer.dropEffect=sideDropEffect=copy?'copy':'move';tree.style.setProperty('--c',hashColor(baseName(rootPath)));light(litFor(d,tree));});
   tree.addEventListener('dragleave',e=>{if(!tree.contains(e.relatedTarget))light(null);});
   /* keys: side.drag side.dragcopy */
   tree.addEventListener('drop',e=>{if(!ours(e)||!can())return;const d=destOf(e);if(!d)return;
@@ -392,7 +398,8 @@ let sideDrag=null,sideDropEffect='none';
     /* a move leaves out what is in d already */
     const go=(copy?its:its.filter(s=>FS.norm(FS.parent(s.path))!==FS.norm(d))).map(s=>s.path);
     log.info('files',copy?'drag copy':'drag move',{items:go.length});
-    transferInto(d,go,!copy,copy?'drag copy':'drag move');});
+    transferInto(d,go,!copy,copy?'drag copy':'drag move');});};
+  sideDropOn($('#tree'));
   /* a sidebar drag ends with any drop or dragend anywhere, and any other drag starts clean (a row replaced
      mid-drag never sends its dragend) */
   document.addEventListener('dragend',()=>{sideDrag=dragGone=null;gonePeek=false;light(null);},true);
@@ -420,12 +427,12 @@ let sideDrag=null,sideDropEffect='none';
    keys: side.rename side.copy side.cut side.paste side.newdir side.clone side.delete side.purge */
 document.addEventListener('keydown',e=>{
   if(!SIDE_FILES()||dialogOpen||menu||renaming||e.altKey||e.metaKey)return;
-  const a=document.activeElement;if(!a?.closest?.('#tree')||a.matches('input,textarea,select,[contenteditable]'))return;
+  const a=document.activeElement;if(!a?.closest?.('#tree,#deck-list')||a.matches('input,textarea,select,[contenteditable]'))return;
   /* a held key acts once (holding Delete recycles one item, not the next ones too) */
   if(e.repeat){if(e.key==='Delete'||e.key==='F2'||e.ctrlKey)e.preventDefault();return;}
   const fr=a.closest('.row'),lead=selPath&&isSel(selPath)?rowFor(selPath):null,row=fr||lead,p=row?.dataset.path;
   /* where Paste and New folder go: only ever a highlighted (selected) row, never one that only has the focus */
-  const hl=fr&&isSel(fr.dataset.path)?fr:lead,into=!hl?rootPath:hl.classList.contains('dir')?hl.dataset.path:FS.parent(hl.dataset.path);
+  const hl=fr&&isSel(fr.dataset.path)?fr:lead,into=!hl?sideDir():hl.classList.contains('dir')?hl.dataset.path:FS.parent(hl.dataset.path);
   if(e.ctrlKey&&e.shiftKey&&(e.code==='KeyN'||e.key.toLowerCase()==='n')){e.preventDefault();newFolderIn(into);return;}
   if(e.ctrlKey&&e.shiftKey&&(e.code==='KeyI'||e.key.toLowerCase()==='i')){e.preventDefault();cloneOpen(cloneDefaultDest(),{key:true});return;}
   if(e.ctrlKey&&!e.shiftKey){

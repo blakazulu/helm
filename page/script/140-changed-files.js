@@ -47,7 +47,8 @@ async function refreshRepo(r){
    and the timer runs every 60 s instead of 4 s as a safety net (4 s again if the watcher cannot start). */
 const inRepo=(r,p)=>{if(!p)return false;const k=FS.norm(r.top),q=FS.norm(p);return q===k||q.startsWith(k+FS.sep);};
 function activeRepos(){
-  const shown=new Set();document.querySelectorAll('#tree .row.repo').forEach(row=>{if(row.offsetParent)shown.add(FS.norm(row.dataset.path));});
+  const shown=new Set();document.querySelectorAll('#tree .row.repo,#deck-list .pcard.repo').forEach(row=>{if(row.offsetParent)shown.add(FS.norm(row.dataset.path));});
+  if(DECK?.on&&DECK.top)shown.add(FS.norm(DECK.top));
   return [...REPOS.values()].filter(r=>inRepo(r,rootPath)||shown.has(FS.norm(r.top))||tiles.some(t=>inRepo(r,t.cwd||t.path||t.pvTop))||(peek&&inRepo(r,peek.path)));
 }
 async function refreshChanges(force){

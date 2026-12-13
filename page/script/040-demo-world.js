@@ -34,8 +34,14 @@ const OTHER={
  'pixel-notes/mockups/v2-compact.html':L(['<!doctype html>','<html><head><title>v2 compact</title><style>body{margin:0;font:15px system-ui;background:#0d0d16;color:#eee}header{padding:16px 22px;font-weight:700}h1{margin:24px 22px;font-size:34px}.bar{position:fixed;left:0;right:0;bottom:0;height:46px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#141420}.bar:before{content:"";position:absolute;left:0;top:0;height:3px;width:42%;background:#0A84FF}</style></head>','<body><header>Pixel Notes</header><h1>Notes that keep up.</h1><div class="bar">Now playing: Neon Rain</div></body></html>']),
  'pixel-notes/mockups/v3-floating.html':L(['<!doctype html>','<html><head><title>v3 floating</title><style>body{margin:0;font:15px system-ui;background:#0d0d16;color:#eee}header{padding:16px 22px;font-weight:700}h1{margin:24px 22px;font-size:34px}.pill{position:fixed;left:50%;bottom:22px;translate:-50% 0;display:flex;gap:14px;align-items:center;padding:10px 18px;border-radius:999px;background:#26263a;box-shadow:0 10px 30px #000a}</style></head>','<body><header>Pixel Notes</header><h1>Notes that keep up.</h1><div class="pill">Neon Rain <b>Play</b></div></body></html>']),
  'scripts/backup.ps1':L(['# Copy the Code folder to the backup drive','robocopy "$HOME\\Code" "D:\\Backup\\Code" /MIR /XD node_modules']),
- 'scripts/notes.md':L(['# Notes','','- Rotate API keys on the 1st'])};
-const DEMO_REPOS={'nebula-app':'main','orbit-api':'dev','pixel-notes':'main'};
+ 'scripts/notes.md':L(['# Notes','','- Rotate API keys on the 1st']),
+ /* a folder that only groups projects (the Fleet Deck shows it as a section of cards) and a loose file in the root */
+ 'Work/atlas-web/package.json':L(['{','  "name": "atlas-web",','  "private": true,','  "scripts": { "dev": "vite" }','}']),
+ 'Work/atlas-web/README.md':L(['# atlas-web','','The client portal.']),
+ 'Work/ledger-cli/Cargo.toml':L(['[package]','name = "ledger-cli"','version = "0.3.0"','edition = "2021"']),
+ 'Work/ledger-cli/src/main.rs':L(['fn main() {','    println!("ledger");','}']),
+ 'TODO.md':L(['# To do','','- Move the old scripts into Work'])};
+const DEMO_REPOS={'nebula-app':'main','orbit-api':'dev','pixel-notes':'main','Work/atlas-web':'main','Work/ledger-cli':'main'};
 const pre=(o,p)=>Object.fromEntries(Object.entries(o).map(([k,v])=>[p+k,v]));
 const INIT={...pre(INIT0,NP),...OTHER},ORIG={...pre(ORIG0,NP),...OTHER,'pixel-notes/src/App.tsx':L(['export default function App() {','  return <main>Notes</main>;','}'])};
 const FILES={...INIT};
@@ -86,7 +92,7 @@ function demoSession(cwd,cols,rows,sh){
       case 'cat':case 'type':{const r=resolve(a);if(!(r in FILES))return C('#FF453A','Not a file: '+a);
         return FILES[r].split('\n').map(l=>l.replace(/"[^"]*"/g,m=>C('#30D158',m))).join('\r\n');}
       case 'git':{if(rest[0]!=='status')return C('#FF453A','Only "git status" works in the demo.');
-        const proj=drel(cwd).split('/')[0];if(!DEMO_REPOS[proj])return C('#FF453A','fatal: not a git repository');
+        const rel=drel(cwd),proj=Object.keys(DEMO_REPOS).find(k=>rel===k||rel.startsWith(k+'/'))||rel.split('/')[0];if(!DEMO_REPOS[proj])return C('#FF453A','fatal: not a git repository');
         const ch=[...demoChanges()].map(([p,o])=>[drel(p),o.st]).filter(x=>x[0].startsWith(proj+'/')).map(x=>[x[0].slice(proj.length+1),x[1]]),mod=ch.filter(x=>x[1]==='M'),nw=ch.filter(x=>x[1]==='U');
         return ['On branch '+C('#BF5AF2',DEMO_REPOS[proj]),...(mod.length?['Changes not staged:',...mod.map(x=>'  '+C('#FFD60A','modified:')+' '+x[0])]:[]),...(nw.length?['Untracked:',...nw.map(x=>'  '+C('#30D158','new:')+'      '+x[0])]:[])].join('\r\n');}
       case 'npm':case 'pnpm':case 'yarn':case 'node':case 'python':

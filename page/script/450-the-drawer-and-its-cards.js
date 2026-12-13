@@ -411,6 +411,7 @@ function ckStripHTML(t){
 let ckRaf=0;
 function ckPaint(){if(!ckRaf)ckRaf=requestAnimationFrame(()=>{ckRaf=0;ckRender();});}
 function ckRender(){
+  deckSoon();
   for(const t of ckAgents()){
     const a=ckOf(t);if(!t.ckSt)continue;
     const sig=[a.st,a.task,a.todo&&a.todo.done+'/'+a.todo.total+a.todo.cur,a.last,a.ctx,a.err,a.runAt,a.endAt,a.since,a.muted,!!t.sl,!!a.trayOff].join('\u0001');

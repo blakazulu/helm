@@ -7,7 +7,9 @@
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 const SIDE_KEY='canvas-terminal-side',SIDE_MIN=220,SIDE_MAX=420,SIDE_DEF=250,RAIL_W=44;
 const sideEl=$('#side'),sideFull=$('#side-full'),railEl=$('#rail'),edgeEl=$('#side-edge'),rpeekEl=$('#rpeek'),gpEl=$('#gpop'),cpEl=$('#cpop'),cpInput=cpEl.querySelector('input');
-const SIDE=(()=>{const s=store.get(SIDE_KEY)||{};return{w:clamp(SIDE_MIN,Number(s.w)||SIDE_DEF,SIDE_MAX),collapsed:!!s.collapsed,hidden:!!s.hidden};})();
+const SIDE=(()=>{const s=store.get(SIDE_KEY)||{},d=s.deck&&typeof s.deck==='object'?s.deck:null;
+  return{w:clamp(SIDE_MIN,Number(s.w)||SIDE_DEF,SIDE_MAX),collapsed:!!s.collapsed,hidden:!!s.hidden,
+    deck:d&&{view:d.view==='drawer'?'drawer':'deck',top:typeof d.top==='string'?d.top:null,sub:typeof d.sub==='string'?d.sub:''}};})();
 const side={dragging:false,moving:false,liveW:0,fromRail:false,pad:12,vis:1,gone:false,fade:false};
 const sk=()=>SET.size/16;
 const sideW=()=>Math.round(SIDE.w*sk()),railW=()=>Math.round(RAIL_W*sk());
@@ -20,7 +22,8 @@ const slotFor=()=>sideGone()?-sideGap():SIDE.collapsed?railW():sideW();
 /* Drift's own fold is never saved, so a Helm closed with the game on starts with the sidebar as the user left it;
    an unfold from anywhere while Drift runs (Ctrl+B, the edge) makes the sidebar the user's again */
 const sideSave=()=>{if(DR?.on&&DR.folded&&!DR.own&&!SIDE.collapsed)DR.folded=false;
-  store.set(SIDE_KEY,{w:Math.round(SIDE.w*10)/10,collapsed:SIDE.collapsed&&!(DR?.on&&DR.folded),hidden:SIDE.hidden});};
+  if(DECK?.on)SIDE.deck={view:DECK.view,top:DECK.top,sub:DECK.sub};
+  store.set(SIDE_KEY,{w:Math.round(SIDE.w*10)/10,collapsed:SIDE.collapsed&&!(DR?.on&&DR.folded),hidden:SIDE.hidden,...(SIDE.deck?{deck:SIDE.deck}:{})});};
 const sideBusy=()=>side.moving||side.dragging;
 /* under 720 px the sidebar slides over the board (CSS), so the board's edge never moves */
 const NARROW=matchMedia('(max-width:720px)');
@@ -205,6 +208,7 @@ function renderRail(){
   railCur(true);
   if(gA&&gA.isConnected&&gpEl.classList.contains('on'))showGit(gA,true);else if(gA&&!gA.isConnected)hideGit();
   svPaintRail(svState());
+  deckPaint();
 }
 /* the current project (the front window's, else the sidebar root's) gets the bar on its chip */
 function railCur(force){

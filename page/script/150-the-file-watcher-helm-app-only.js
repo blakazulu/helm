@@ -37,14 +37,15 @@ function addRepo(top,branch){
 }
 async function gitInit(root){
   clearInterval(pollTimer);REPOS.clear();CHG=new Map();demoPolled=false;updateBadges();
-  if(!REAL){for(const [n,b] of Object.entries(DEMO_REPOS))Object.assign(addRepo(dfull(n),b),DEMO_SYNC[n]);return refreshChanges();}
+  /* the demo's projects in the Code folder itself; the ones inside a folder (Work) are found when it is listed (findRepos) */
+  if(!REAL){for(const [n,b] of Object.entries(DEMO_REPOS))if(!n.includes('/'))Object.assign(addRepo(dfull(n),b),DEMO_SYNC[n]);return refreshChanges();}
   try{const r=await desktop.childProcess.exec('git rev-parse --show-toplevel',{cwd:root,timeout:5000});
     if(r.code===0&&r.stdout.trim())addRepo(r.stdout.trim().replace(/\//g,FS.sep));}catch{}
   startPoll();watchSoon();
 }
 /* while listing a folder, spot the projects in it (one Rust call) */
 async function findRepos(entries){
-  if(!REAL)return;
+  if(!REAL){for(const e of entries){const n=e.dir&&drel(e.path),b=n&&DEMO_REPOS[n];if(b&&!REPOS.has(FS.norm(e.path)))Object.assign(addRepo(e.path,b),DEMO_SYNC[n]);}return;}
   const dirs=entries.filter(e=>e.dir&&!e.name.startsWith('.')&&e.name!=='node_modules').slice(0,80);
   const found=new Set(dirs.length?(await desktop.helm.findRepos(dirs.map(e=>e.path)).catch(()=>[])).map(p=>FS.norm(p)):[]);
   const hits=dirs.map(e=>found.has(FS.norm(e.path)));
@@ -59,7 +60,7 @@ function updateBadges(glow){
   for(const k of CHG.keys())up(k,d=>perDir.set(d,(perDir.get(d)||0)+1));
   const gl=glow?new Set([...glow].map(p=>FS.norm(p))):null;let bn=0;
   if(gl)for(const g of gl)up(g,d=>glowDirs.add(d));
-  document.querySelectorAll('#tree .row').forEach(row=>{
+  document.querySelectorAll('#tree .row,#deck-list .row.file').forEach(row=>{
     const k=FS.norm(row.dataset.path),dir=row.classList.contains('dir'),o=CHG.get(k),repo=dir&&REPOS.get(k);
     const inside=dir?perDir.get(k)||0:0;
     const st=dir?(inside?(repo?String(inside):'•'):''):o?(o.st==='A'?'U':o.st):'';if(repo)bn=Math.max(bn,st.length);
@@ -69,7 +70,9 @@ function updateBadges(glow){
     if(gl&&(gl.has(k)||(dir&&glowDirs.has(k)))){row.classList.remove('glow');void row.offsetWidth;row.classList.add('glow');}
   });
   $('#tree').style.setProperty('--bn',bn);
-  const n=[...CHG.values()].length;$('#chg-count').textContent=n?n+' changed':'';
+  /* the deck's meta row counts the projects with changes (its tooltip says so); the tree counts files */
+  const cc=$('#chg-count'),n=DECK?.on?[...REPOS.values()].filter(r=>(REAL?r.chg.size:repoChanges(r).length)>0).length:[...CHG.values()].length;cc.textContent=n?n+' changed':'';
+  cc.title=n?(DECK?.on?n+(n>1?' projects have':' project has')+' changes not committed':n+' changed files'):'';
   renderRail();watchSoon();ckPaint();wgPaintAll();
   /* Ship starts over for a project that has something new to ship */
   try{shipSync();}catch{}

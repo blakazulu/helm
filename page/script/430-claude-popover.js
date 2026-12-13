@@ -78,7 +78,7 @@ function openCPop(a){
   cpPlace(a);cpEl.classList.add('on');
   /* the search field takes the keys at once (Enter must not reach the button that opened it) */
   cpInput.focus({preventScroll:true});requestAnimationFrame(()=>{if(cpAnchor)cpInput.focus({preventScroll:true});});
-  claudeRecent().then(d=>{if(seq!==cpSeq||!cpAnchor)return;const q=cpInput.value;cpRender(d);cpInput.value=q;cpFilter();cpPlace(cpAnchor);});
+  claudeRecent().then(d=>{deckFootPaint();if(seq!==cpSeq||!cpAnchor)return;const q=cpInput.value;cpRender(d);cpInput.value=q;cpFilter();cpPlace(cpAnchor);});
 }
 function closeCPop(){
   if(!cpAnchor)return;clearTimeout(cpCloseT);cpSeq++;
