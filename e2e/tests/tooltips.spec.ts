@@ -63,7 +63,7 @@ bodies.push(['a sidebar button and a traffic light show the dark tip with their 
   expect(await page.locator('#new-btn').getAttribute('title')).toBeNull();
   await expect(page.locator('#new-btn')).toHaveAttribute('aria-label', 'New terminal');
   // straight on to a window's close light: its tip at once
-  const close = page.locator('section.tile .l-close').first();
+  const close = page.locator('section.tile.front .l-close').first();
   await close.hover();
   await expect(tip).toContainText('Close', { timeout: 300 });
   await expect(tip.locator('kbd')).toHaveText(['Ctrl', 'Shift', 'X']);
@@ -88,7 +88,7 @@ bodies.push(['a control with a shortcut shows its caps, and the new caps once th
     await js(page, "hkSet('win.new',null);true");
   }
   // a window's lights name their keys too
-  await page.locator('section.tile .l-max').first().hover();
+  await page.locator('section.tile.front .l-max').first().hover();
   await expect(tip.locator('kbd').first()).toHaveText('Ctrl');
   await away(page);
   expect(errors).toEqual([]);
@@ -123,7 +123,7 @@ bodies.push(['Esc and a pointer press hide the tip; it stays away until the poin
   await page.keyboard.press('Escape');
   await expect(tip).toHaveCount(0);
   await away(page);
-  const close = page.locator('section.tile .l-close').first();
+  const close = page.locator('section.tile.front .l-close').first();
   await close.hover();
   await expect(tip).toBeVisible();
   await page.mouse.down({ button: 'right' });
