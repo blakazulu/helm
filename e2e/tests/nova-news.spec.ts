@@ -365,13 +365,15 @@ bodies.push(['the reader the user is reading stays when the talk ends', async (p
     await card.locator('.ns-nw').focus();
     await js(page, 'document.activeElement.blur();true');
     await expect(card).toHaveCount(0);
-    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')")).toBe(false);
+    // the News chip is always in the dock (the user, 2026-12-14): only the card goes
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')&&!NS.chips.get('news').card")).toBe(true);
     expect(await js<string | null>(page, 'NS.held')).toBe(null);
     // the same by a click on the board (it folds the reader: the user left it)
     await heldReader(page, w);
     await js(page, "(()=>{const b=board.getBoundingClientRect();const el=document.elementFromPoint(b.left+8,b.top+8)||board;for(const t of ['pointerdown','mousedown','pointerup','mouseup','click'])el.dispatchEvent(new (t.startsWith('pointer')?PointerEvent:MouseEvent)(t,{bubbles:true,button:0,clientX:b.left+8,clientY:b.top+8}));document.activeElement?.blur();return true})()");
     await expect(card).toHaveCount(0);
-    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')")).toBe(false);
+    // the News chip is always in the dock (the user, 2026-12-14): only the card goes
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')&&!NS.chips.get('news').card")).toBe(true);
     expect(await js<string | null>(page, 'NS.held')).toBe(null);
     // an unfocused, unpinned reader closes at once
     await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
@@ -382,7 +384,8 @@ bodies.push(['the reader the user is reading stays when the talk ends', async (p
     await js(page, 'document.activeElement?.blur();nsTalkEnded();true');
     expect(await js<string | null>(page, 'NS.held')).toBe(null);
     await expect(card).toHaveCount(0);
-    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')")).toBe(false);
+    // the News chip is always in the dock (the user, 2026-12-14): only the card goes
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')&&!NS.chips.get('news').card")).toBe(true);
     // the stories stay in memory
     expect(await js<number>(page, 'NEWS.list.length')).toBe(kept);
   } finally {
@@ -443,7 +446,8 @@ bodies.push(['a held reader is not left when Helm loses the focus or repaints', 
     try {
       await js(page, "window.__out=document.createElement('textarea');__out.setAttribute('aria-label','x');board.append(__out);__out.focus();true");
       await expect(card).toHaveCount(0);
-      await expect.poll(() => js<boolean>(page, "NS.chips.has('news')")).toBe(false);
+      // the News chip is always in the dock (the user, 2026-12-14): only the card goes
+      await expect.poll(() => js<boolean>(page, "NS.chips.has('news')&&!NS.chips.get('news').card")).toBe(true);
       await frame(page);
       expect(await js<number>(page, '__te')).toBe(1);
       expect(await js<string | null>(page, 'NS.held')).toBe(null);
@@ -475,7 +479,8 @@ bodies.push(['a held card folded or closed is no longer held', async (page, erro
     await page.keyboard.press('Escape');
     await expect(page.locator(CARD)).toHaveCount(0);
     expect(await js<string | null>(page, 'NS.held')).toBe(null);
-    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')")).toBe(false);
+    // the News chip is always in the dock (the user, 2026-12-14): only the card goes
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')&&!NS.chips.get('news').card")).toBe(true);
   } finally {
     await winFocus(page, null);
     await js(page, `NOVA.live=${live0};true`);

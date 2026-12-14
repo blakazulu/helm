@@ -2,7 +2,7 @@
    A chip opens its card (article.ns-card in the dock's layer, NS.layer): a header (the kind's icon, title and meta,
    then Pin, Fold "Back to the dock" and Close), a scrolling body the kind fills (def.body), eight resize handles. It
    grows out of its chip and folds back into it (nsOpen, nsFold); Close also takes the chip away (nsClose), except for
-   a live kind with something in it and a kind whose chip is always there (def.always: pad, time), whose Close only folds. A card moved or resized stays exactly there (S.geo, in
+   a live kind with something in it and a kind whose chip is always there (def.always: pad, time, answer, news, digest), whose Close only folds. A card moved or resized stays exactly there (S.geo, in
    board pixels; nsKeepGeo); the others sit beside the dock in lanes (nsLayout), flowing around the cards the user
    placed and Nova's ball and captions. Every card stays inside the board: a saved one bigger than the board is shrunk
    to fit (Review Focus 1). A press outside the cards, the dock, the tab and menus, Esc at the end of Helm's chain
@@ -164,6 +164,14 @@ function nsFold(kind,o={},then){
   if(RM.matches||SET.nova===false){done();return;}
   el.classList.remove('placed');
   el.animate([{opacity:1,transform:'none'},{opacity:0,transform:nsToward(c,el,.6)}],{duration:190,easing:NS_OUT,fill:'forwards'}).onfinish=done;
+}
+/* a card of an always chip with nothing in it (answer, news, digest): one quiet line, the first child of host, in place
+   of the elements in hide; on false takes the line away and shows them again */
+function nsEmpty(host,hide,on,text){
+  if(!host)return;let e=host.querySelector(':scope>.ns-empty');
+  if(on&&!e){e=document.createElement('p');e.className='ns-empty';host.prepend(e);}
+  if(e){e.hidden=!on;if(on&&e.textContent!==text)e.textContent=text;}
+  for(const h of hide)if(h)h.style.display=on?'none':'';
 }
 /* folds the card, then the chip shrinks away and leaves the dock until the kind is shown again; a live kind with
    something in it, and a kind whose chip is always there (def.always), only folds */

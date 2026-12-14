@@ -142,6 +142,9 @@
 .ns-bw{flex:1;min-height:0;display:grid;grid-template-rows:1fr}
 .ns-bi{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
 .ns-b{padding:2px calc(12px*var(--s)) calc(12px*var(--s));border-top:.5px solid var(--hair);font:400 calc(11.5px*var(--k))/1.45 var(--ui);color:var(--text);user-select:text}
+/* an always chip's card with nothing in it (answer, news, digest; nsEmpty): one quiet line */
+.ns-empty{margin:0;padding:calc(14px*var(--s)) calc(2px*var(--s)) calc(4px*var(--s));color:var(--dim);font:400 calc(12px*var(--k))/1.45 var(--ui)}
+.ns-empty[hidden]{display:none}
 /* resize handles: every edge and corner; a quiet mark in the bottom right corner on hover */
 .ns-rz{position:absolute;z-index:4;touch-action:none;font-style:normal}
 .ns-rz[data-rz=n]{top:-3px;left:14px;right:14px;height:7px;cursor:ns-resize}

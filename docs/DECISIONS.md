@@ -700,6 +700,14 @@ The bar, Nova and her chips are one dock seated on the board's bottom edge (`moc
 - **The To-dos and Timers chips are always in the dock** (docked and floating), also when empty. A click opens their card (its add field lets the user add the first item); their card's Close only closes the card and never removes the chip, nor does the end of a talk. Event chips (answer, news, error, plan, command, claude, task, digest) keep coming and going.
 - Builder's calls: dragged out of the hub, she shows under the pointer with no flight (a flight cannot follow a moving pointer) and grows from the hub's size to her board size with the size ease the wheel already uses; a drop on the dock keeps the saved place from before that drag (so showing her again never flies her to the dock); a drop on the dock also works for a drag of the board Nova that started on the board (docked only); the To-dos and Time chips can still be moved in the row and hidden into the tray on purpose (the user hid it, so it stays in the tray), and their Close keeps its "Close" label; no drop-target highlight on the dock during a drag (a look change would need a mockup first).
 
+## The Answer, News and Digest chips are always in the dock (the user, 2026-12-14)
+
+- **Answer, News and Digest join To-dos and Timers as always-present chips:** made at start, also when empty, and never taken away by their card's Close or the end of a talk. The other event chips (error, Claude, plan, command, task) keep coming and going. They keep the user's chip order and can still be hidden into the tray.
+- **Empty states** (memory only, so a restart starts empty): Answer "No answer yet. Ask Nova a question.", News "No news yet. Ask Nova for the news.", Digest "Nothing new while you were away."
+- **Quiet labels when empty:** the kind's plain name (Answer, News, Digest); the Digest chip never says "0 new".
+- When one of them gets real content it fills the chip that is there (no second chip); the digest still lands with its gold dot and ping, an answer still opens its card.
+- Builder's calls: the empty news card is the answer card's size (410 px wide, as tall as its line) and grows to the reader's size with its first story; the empty digest card keeps its chime switch in the footer and its title is "Digest"; the empty cards hide the Ask more and Copy buttons (there is nothing to copy or follow up).
+
 ## The Fleet Deck's order, folding groups and Open on top (the user, 2026-12-14)
 
 - **Order like the old tree:** below the Open section the cards are in the old tree's order (folders by name), so a group folder (`Tools`, `Work`) sits among the root's projects by its name, not after all of them. Loose files stay at the bottom. This replaces "the root's projects first, then the groups" from the first build.

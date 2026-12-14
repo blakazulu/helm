@@ -173,6 +173,8 @@ function ansKeep(b,fn){
 }
 function ansPaint(b){
   const x=ansShown(),root=b.querySelector('.ns-an');if(!root)return;
+  /* its chip is always in the dock (the user, 2026-12-14): with no answer the card says so */
+  nsEmpty(b,[root],!x,'No answer yet. Ask Nova a question.');
   ansKeep(b,()=>ansFill(b,x));
 }
 function ansFill(b,x){
@@ -297,4 +299,6 @@ nsReg('answer',{
   params:{type:'object',properties:{q:{type:'string'},a:{type:'string'},more:{type:'string'},next:{type:'array',items:{type:'string'},maxItems:3}},required:['q','a']},
   act:(a,ctx)=>ansAct(a,ctx),
   ground:turn=>ansGround(turn),
+  /* its chip is always in the dock, also with no answer (the user, 2026-12-14); memory only, so a restart starts empty */
+  always:true,
   nd:()=>'Web answer'});

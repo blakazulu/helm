@@ -341,6 +341,8 @@ function dgBody(b){
 }
 function dgPaint(b){
   const ev=dgShown(),from=dgFrom(),now=nsClock();
+  /* its chip is always in the dock (the user, 2026-12-14): with nothing new the card says so (the chime's switch stays) */
+  nsEmpty(b.querySelector('.ns-dg'),['.ns-dg-hd','.ns-dg-g','.ns-dg-x'].map(s=>b.querySelector(s)),!ev.length,'Nothing new while you were away.');
   b.querySelector('.ns-dg-hi').textContent=dgTitle(from,now);
   b.querySelector('.ns-dg-sub').textContent='While you were away, '+timeHm(from)+' to '+timeHm(now);
   b.querySelector('.ns-dg-g').replaceChildren(...DG_ORD.map(k=>dgTileEl(k,ev)));
@@ -478,12 +480,13 @@ function dgShow(){
 /* what lands while the digest is in the dock: its chip and an open card repaint */
 dgOnNew(()=>{if(NS.chips.has('digest'))nsPaintSoon('digest');});
 nsReg('digest',{
-  title:()=>dgTitle(dgFrom(),nsClock()),icon:NS_IC.sun,color:'var(--purple)',w:360,
+  title:()=>dgShown().length?dgTitle(dgFrom(),nsClock()):'Digest',icon:NS_IC.sun,color:'var(--purple)',w:360,
   /* the ring is memory only: a pinned digest brings no chip back at start (nsInit skips a kind with an init; only the
      demo's init lands one) */
   has:()=>DG.ev.length>0,
-  label:()=>dgMorning()?'Morning':dgShown().length+' new',
-  tip:()=>dgTitle(dgFrom(),nsClock())+': '+dgShown().length+' new',
+  /* with nothing new the chip is quiet: its plain name, never "0 new" */
+  label:()=>{const n=dgShown().length;return !n?'Digest':dgMorning()?'Morning':n+' new';},
+  tip:()=>{const n=dgShown().length;return n?dgTitle(dgFrom(),nsClock())+': '+n+' new':'Digest: nothing new';},
   meta:()=>timeHm(dgFrom())+' to '+timeHm(nsClock()),
   body:b=>dgBody(b),
   open:()=>log.info('nova','digest',{op:'opened',n:dgShown().length}),
@@ -492,6 +495,8 @@ nsReg('digest',{
   act:(a,ctx)=>dgShow(a,ctx),
   /* from nsInit: the demo's invented night (dgDemoSeed); the app's ring starts empty */
   init:()=>{if(!IN_TAURI&&!navigator.webdriver)dgDemoSeed();},
+  /* its chip is always in the dock, also with nothing new (the user, 2026-12-14); a landing fills that chip */
+  always:true,
   nd:()=>'Digest'});
 /* the demo world (plan Task 9): invented events of last night, two finished, one failed and one waiting, in the demo's
    project names (no window: those sessions are closed, so a row says so and the ask row has no buttons), the digest

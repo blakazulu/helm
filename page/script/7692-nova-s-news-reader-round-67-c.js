@@ -192,6 +192,8 @@ function newsKeep(b,fn){
 /* everything: the pills, the rows (the list keeps its scroll), the story and the footer */
 function newsPaint(b){
   const root=b.querySelector('.ns-nw');if(!root)return;
+  /* its chip is always in the dock (the user, 2026-12-14): with no story the card says so */
+  nsEmpty(b,[root],!NEWS.list.length,'No news yet. Ask Nova for the news.');
   const tops=newsTopics();
   if(NEWS.sec!=='All'&&!tops.includes(NEWS.sec))NEWS.sec='All';
   let l=newsList();
@@ -326,13 +328,17 @@ function newsWire(b){
 
 nsReg('news',{
   opens:true,
-  title:'News',icon:NEWS_IC.news,color:'var(--teal)',w:860,h:560,maxw:1180,
+  title:'News',icon:NEWS_IC.news,color:'var(--teal)',maxw:1180,
+  /* the reader's size; with no story the card is as small as the answer's and as tall as its line */
+  get w(){return NEWS.list.length?860:410;},get h(){return NEWS.list.length?560:0;},
   label:()=>{const u=newsUnread();return u?u+' new':'News';},
-  tip:()=>'News, '+newsUnread()+' unread',
-  meta:()=>'Reader · '+newsStories(NEWS.list.length)+' · '+ansHm(NEWS.at),
+  tip:()=>NEWS.list.length?'News, '+newsUnread()+' unread':'News',
+  meta:()=>NEWS.list.length?'Reader · '+newsStories(NEWS.list.length)+' · '+ansHm(NEWS.at):"Nova's news",
   body:b=>newsBody(b),
   line:'news stories from a web search. args: topic, stories (list of {h headline, src publisher, dek your one-line short version, body your longer summary, n its source number})',
   params:{type:'object',properties:{topic:{type:'string'},stories:{type:'array',maxItems:12,items:{type:'object',properties:{h:{type:'string'},src:{type:'string'},dek:{type:'string'},body:{type:'string'},n:{type:'integer',minimum:1}},required:['h']}}}},
   act:(a,ctx)=>newsAct(a,ctx),
   ground:turn=>newsGround(turn),
+  /* its chip is always in the dock, also with no story (the user, 2026-12-14); memory only, so a restart starts empty */
+  always:true,
   nd:a=>Array.isArray(a.stories)?'News: '+newsStories(a.stories.length):'News'});

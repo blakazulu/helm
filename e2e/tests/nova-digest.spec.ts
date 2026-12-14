@@ -1717,10 +1717,11 @@ appBodies.push(['the digest goes with a restart', async (page, errors) => {
     expect(await js<boolean>(page, "NS.chips.has('digest')")).toBe(true);
     await page.reload({ waitUntil: 'load' });
     await ready(page);
-    // the ring is memory only; the pin stays, but a kind with nothing in it brings no chip back (nsInit asks has())
+    // the ring is memory only; the pin stays, and the chip is the always-present one with nothing new (the user, 2026-12-14)
     expect(await js<number>(page, 'DG.ev.length')).toBe(0);
     expect(await js<boolean>(page, "NS.S.pinned.includes('digest')")).toBe(true);
-    expect(await js<boolean>(page, "NS.chips.has('digest')")).toBe(false);
+    expect(await js<boolean>(page, "NS.chips.has('digest')&&!NS.chips.get('digest').unseen")).toBe(true);
+    expect(await js<string>(page, 'NS_KINDS.digest.label()')).toBe('Digest');
   } finally {
     await js(page, "nsPin('digest',false);nsWrite();true");
     await reset(page);
