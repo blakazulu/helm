@@ -31,10 +31,11 @@ html.lite #strip.in-hub{background:none}
 .hubdock .hub:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 html.lite .hubdock .hub{backdrop-filter:none;-webkit-backdrop-filter:none}
 .hubdock .hub canvas{position:absolute;inset:calc(-8px*var(--k));width:calc(96px*var(--k));height:calc(96px*var(--k));pointer-events:none;transition:opacity 260ms var(--out)}
-.hubdock .hub.out canvas,.hubdock .hub.nova-out canvas{opacity:0}
+/* the red ring while the microphone is open never hides her: hidden in a talk she rests in the hub, red ring and all (the user, 2026-12-14) */
+.hubdock .hub.nova-out canvas{opacity:0}
 .hubdock .hub.out{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px rgba(255,69,58,.8),0 0 20px rgba(255,69,58,.4)}
 .hubdock .hub .hl{position:absolute;left:50%;bottom:-1px;translate:-50% 0;font:700 calc(8.5px*var(--k)) var(--ui);letter-spacing:.14em;color:var(--gold,#FFC83C);opacity:0;transition:opacity 200ms;pointer-events:none}
-.hubdock .hub.out .hl,.hubdock .hub.nova-out .hl{opacity:.9}
+.hubdock .hub.out:not(:has(canvas)) .hl,.hubdock .hub.nova-out .hl{opacity:.9}
 /* the windows wing's order (the DOM keeps the old bar's): summary, the window buttons, "+N", the demo's
    cockpit pills, a separator, a background clone, Files, Layouts and Drift (icons, their names in the tooltip) */
 #strip.in-hub .items{order:1}

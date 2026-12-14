@@ -176,6 +176,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Double-clicking a folder in the sidebar no longer opens Claude there. Use the folder's right-click menu or drop it on Drop a folder for Claude.
 
 ### Fixed
+- Hiding Nova during a talk (for example after dragging her out of her risen place) no longer leaves the circle in the dock empty: she rests there, visible inside its red ring, instead of disappearing until the talk ends.
 - A folder inside a group folder that holds a git project of its own (like Tools\qwen holding runtime) is now that folder's card in the Fleet Deck, so a window in it shows under Open and the sidebar follows it. Before, the deck showed the inner project (runtime) loose in the group and left the folder out.
 - The sidebar now follows a window in a plain folder inside a group folder (such as C:\Code\Tools\qwen, where Tools holds projects): that folder is now a card of its group, so the deck rings it and an open drawer steps into it, also from a subfolder.
 - A fast double-click on a Fleet Deck card no longer opens a changed file from the drawer's strip that slid under the pointer: the strip's chips wait out the same short guard as the rows.

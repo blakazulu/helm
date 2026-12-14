@@ -328,10 +328,11 @@ const rest: [string, Body][] = [
         await js(page, 'novaMic(true)');
       }
       expect(await js<boolean>(page, "HUB.core.classList.contains('out')")).toBe(true);
-      // no swarm in the hub: its canvases faded out (or, in a talk, risen out of it with Nova: nova-hub-rise.spec.ts)
-      await expect.poll(() => js<boolean>(page, "(c=>!c||getComputedStyle(c).opacity==='0')(HUB.core.querySelector('canvas'))")).toBe(true);
-      // the label fades in (a transition)
-      await expect.poll(() => js<string>(page, "getComputedStyle(HUB.core.querySelector('.hl')).opacity")).not.toBe('0');
+      // risen out of the hub with Nova (nova-hub-rise.spec.ts): the label fades in (a transition); still in the hub (the
+      // user, 2026-12-14: hidden mid-talk she rests there) the red ring never hides her and the label stays out
+      await expect
+        .poll(() => js<string>(page, "(()=>{const c=HUB.core.querySelector('canvas'),l=getComputedStyle(HUB.core.querySelector('.hl')).opacity;return c?(getComputedStyle(c).opacity==='1'&&l==='0'?'in':'bad'):(l!=='0'?'out':'bad')})()"))
+        .not.toBe('bad');
       // her color stays a state's color (the red is only the ring)
       expect(await js<boolean>(page, 'NOVA.col[1]>100')).toBe(true);
       await js(page, '(()=>{if(NOVA.demo)novaDemo();novaMic(false);return 1})()');

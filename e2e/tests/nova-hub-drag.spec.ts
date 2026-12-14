@@ -192,6 +192,28 @@ const drag: [string, Body][] = [
       expect(errors).toEqual([]);
     },
   ],
+  [
+    'hidden mid-talk after a drag out of the rise, she rests in the hub and stays visible inside its red ring (the user, 2026-12-14)',
+    async (page, errors, w) => {
+      await inHub(page);
+      await talk(page, w);
+      if (w === 'app') await js(page, 'novaMic(true)');
+      await expect.poll(() => state(page), { timeout: 5_000 }).toBe('risen');
+      const h = await hitPt(page);
+      await dragNova(page, { x: h.x - 150, y: h.y - 100 });
+      expect(await state(page)).toBe('board');
+      // her menu's Hide Nova
+      await js(page, 'novaKey()');
+      await expect.poll(() => state(page), { timeout: 8_000 }).toBe('hub');
+      expect(await js<boolean>(page, "HUB.core.classList.contains('out')")).toBe(true);
+      // the swarm shows inside the ring, the NOVA label stays out
+      await expect.poll(() => js<string>(page, "getComputedStyle(HUB.core.querySelector('canvas')).opacity")).toBe('1');
+      await expect.poll(() => js<string>(page, "getComputedStyle(HUB.core.querySelector('.hl')).opacity")).toBe('0');
+      await endTalk(page, w);
+      if (w === 'app') await js(page, 'novaMic(false)');
+      expect(errors).toEqual([]);
+    },
+  ],
 ];
 
 test.describe.configure({ mode: 'serial' });
