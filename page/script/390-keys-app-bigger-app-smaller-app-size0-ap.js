@@ -199,7 +199,7 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='Escape')nsEscEnd(e);
   if(menu&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const its=[...(subMenu||menu).querySelectorAll('.mi:not(:disabled)')],i=its.indexOf(document.activeElement);its[(i+(e.key==='ArrowDown'?1:its.length-1))%its.length]?.focus();}
 },true);
-window.addEventListener('resize',()=>{clampAll();if(!strip.hidden)placeStrip();});
+window.addEventListener('resize',()=>clampAll());
 /* the board can change size without a window resize too (layout, the app's top strip): same refit, once per size */
 boardSize=board.offsetWidth+'x'+board.offsetHeight;
 new ResizeObserver(()=>{if(!sideBusy()&&board.offsetWidth+'x'+board.offsetHeight!==boardSize)clampAll();}).observe(surface);

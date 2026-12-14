@@ -7,7 +7,8 @@
    her effects play their hidden variants at the hub (novaBtnPt is the hub while docked), her captions sit where a
    hidden Nova's do, and her board place and size (NOVA.x, NOVA.y, NOVA.want) stay as they were and are never saved
    over. "Show Nova on the board" (SET.novaShow, Ctrl+Shift+Y) flies her between the board and the hub with the
-   gather flight. Floating mode keeps today's meaning: off hides her into NOVA AI. Under automation she starts out of
+   gather flight. The dock sits at the left, center or right of the board's bottom edge (HUB.pos): wherever it is, she
+   rests in it, rises over it and settles back into it (novaHubPosMoved). Under automation she starts out of
    sight as before (NOVA.auto), so a test draws nothing it did not ask for. */
 const NOVA_HUB_N=1200;
 /* the box she rests in: 96 px at the mockup's size, scaled as the dock */
@@ -46,9 +47,9 @@ function novaHubPaint(){
   const b=HUB&&HUB.core;if(!b)return;
   const on=hubOn()&&novaVisible();if(b.classList.contains('nova-out')!==on)b.classList.toggle('nova-out',on);
 }
-/* the element a landing or a failure rings: the hub while docked, else NOVA AI */
+/* the element a landing or a failure rings: the hub while the dock shows, else NOVA AI */
 const novaRingEl=()=>hubOn()&&HUB.core&&!HUB.core.hidden?HUB.core:NOVA.btn;
-/* where she is: 'off', 'hub', 'risen' (talking above the dock), 'board' or 'hidden' (floating mode, the automation gate) */
+/* where she is: 'off', 'hub', 'risen' (talking above the dock), 'board' or 'hidden' (the automation gate, the tour) */
 function novaHubState(){
   if(SET.nova===false)return 'off';
   if(NOVA.inHub)return 'hub';
@@ -86,7 +87,16 @@ function novaRisenBox(){
   const W=board.clientWidth,e=novaEdge(),c=novaHubTop()-12-novaRiseCapH();
   const {lo,hi}=novaSizes(W,board.clientHeight);let S=Math.round(clamp(lo,NOVA.want,hi));
   while(S>120&&S*.34+novaBall(S)+e>c)S-=4;
-  return{x:r.l+r.w/2,y:c-.34*S,S};
+  /* centered over the hub; with the dock at the left or right her ball stays inside the board (novaKeep's margin) */
+  const m=novaBall(S)+e,cx=r.l+r.w/2;
+  return{x:W<2*m?W/2:clamp(m,cx,W-m),y:c-.34*S,S};
+}
+/* the dock moved (Dock: Left, Center, Right; hubPosSet): at rest she moved with the hub; risen she stands over it again */
+function novaHubPosMoved(){
+  if(!NOVA.risen||NOVA.settling||NOVA.fly||!NOVA.el||NOVA.el.hidden)return;
+  const b=novaRisenBox();if(!b)return;
+  NOVA.x=b.x;NOVA.y=b.y;novaPlace();novaCapHome();
+  if(NS.el)nsLayout();
 }
 function novaRise(up){
   clearTimeout(NOVA.settleT);NOVA.settleT=0;NOVA.restAt=0;
@@ -142,8 +152,7 @@ function novaRiseDone(){
    exactly as "Show Nova on the board" on (SET.novaShow, novaShow), at the place she is dropped (novaKeep, saved by
    novaPlaceSave). Out of the hub she shows under the pointer with no flight and grows from the hub's box to her board
    size by the size ease. A drop over the dock (novaOverDock) is a hide: the gather flight into the hub, and her saved
-   place stays the one from before the drag (NOVA.dockKeep, put back once she rests in the hub). Floating mode has no
-   hub and no dock to drop on. */
+   place stays the one from before the drag (NOVA.dockKeep, put back once she rests in the hub). */
 const NOVA_HUB_DRAG=6;
 /* page point (x, y) is over the dock or the hub button (docked only) */
 function novaOverDock(x,y){

@@ -22,9 +22,9 @@ async function ready(page: Page) {
   await expect
     .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
-  // the demo floats the bar: docked on its 1280 px page, the cockpit pills fill the hub's left wing and the newest window
+  // the demo gets a wide page: on its 1280 px page the cockpit pills fill the hub's left wing and the newest window
   // buttons wait behind +N (the hub's overflow), so the front window's own button would not be there to right-click
-  if (!(await js<boolean>(page, 'IN_TAURI'))) await js(page, "hubSet(true,'menu');true");
+  if (!(await js<boolean>(page, 'IN_TAURI'))) await page.setViewportSize({ width: 2560, height: 1200 });
   for (let i = 0; i < 4 && (await js<number>(page, 'hkOrder().length')) < 2; i++) await js(page, 'newTerm()');
   await expect.poll(() => js<number>(page, 'hkOrder().length')).toBeGreaterThanOrEqual(2);
 }

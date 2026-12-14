@@ -585,10 +585,11 @@ bodies.push(['a hidden dock stays hidden and in its order when a kept timer come
     await ready(page);
     await expect.poll(() => js<boolean>(page, "NS.chips.has('time')"), { timeout: 10_000 }).toBe(true);
     expect(await js<boolean>(page, 'NS.S.hidden')).toBe(true);
-    expect(await js<string[]>(page, 'NS.S.order')).toEqual(['pad', 'time']);
-    // floating: the dock gone and its tab out; docked (the Nova hub): the right wing collapsed, no tab
-    expect(await js<boolean>(page, "nsInHub()?HUB.wingR.classList.contains('gone')&&HUB.wingR.offsetWidth===0&&!NS.tab.classList.contains('on'):NS.el.classList.contains('gone')&&NS.tab.classList.contains('on')")).toBe(true);
-    expect(await js<string[]>(page, 'store.get(NS_KEY).order')).toEqual(['pad', 'time']);
+    // the other always-present chips (answer, news, digest) join the order; pad and time keep theirs
+    expect(await js<string[]>(page, "NS.S.order.filter(k=>k==='pad'||k==='time')")).toEqual(['pad', 'time']);
+    // the Nova hub: the right wing collapsed, no tab
+    expect(await js<boolean>(page, "nsInHub()&&HUB.wingR.classList.contains('gone')&&HUB.wingR.offsetWidth===0")).toBe(true);
+    expect(await js<string[]>(page, "store.get(NS_KEY).order.filter(k=>k==='pad'||k==='time')")).toEqual(['pad', 'time']);
     expect(await js<string>(page, 'TIME.timers[0].id')).toBe('t1');
   } finally {
     await cleanReload(page);

@@ -533,8 +533,8 @@ const ballInside = async (page: Page) => {
 async function novaUp(page: Page) {
   // the app's Nova starts after startReal (novaInit): a show before that is undone by its automation gate
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
-  // the bar floats here: hidden means into NOVA AI (docked, a hidden Nova rests in the hub: nova-hub.spec.ts)
-  await js(page, "closePrefs(true);closeMenu(true);if(window.__ot){novaOnTalk=window.__ot;delete window.__ot;}if(NOVA.demo)novaDemo();SET.nova=true;if(!HUB.float)hubSet(true,'menu');novaShow(true);novaSetState('resting');true");
+  // the bar never floats (the user, 2026-12-14): a hidden Nova rests in the hub (nova-hub.spec.ts)
+  await js(page, "closePrefs(true);closeMenu(true);if(window.__ot){novaOnTalk=window.__ot;delete window.__ot;}if(NOVA.demo)novaDemo();SET.nova=true;novaShow(true);novaSetState('resting');true");
   await expect(page.locator('#nova')).toBeVisible();
   // a show the user asks for flies out of NOVA AI (round 43 A): wait for it to land
   await expect.poll(() => js<boolean>(page, '!NOVA.fly'), { timeout: 5_000 }).toBe(true);
@@ -802,13 +802,14 @@ boardBodies.push(['draws only when seen: not while hidden, not while Helm is not
   await js(page, "NOVA.morph(NOVA.geo.name==='torus'?'cubes':'torus');NOVA.geo.next=1e9;true");
   expect(await js(page, 'novaResting()')).toBe(false);
   await expect.poll(() => js<boolean>(page, 'novaResting()'), { timeout: 5000 }).toBe(true);
-  // hidden: no loop at all, once the flight into NOVA AI has landed
+  // hidden: once the flight has landed she rests in the hub (the bar never floats, the user, 2026-12-14) and draws there
+  // at the rest rate only (Nova off draws nothing: below)
   await js(page, 'novaShow(false)');
   await expect.poll(() => js<boolean>(page, '!NOVA.fly&&!document.querySelector(".nova-fly")'), { timeout: 5_000 }).toBe(true);
+  expect(await js<string>(page, 'novaHubState()')).toBe('hub');
   const f1 = await frames(page);
-  await page.waitForTimeout(500);
-  expect(await frames(page)).toBe(f1);
-  expect(await js(page, 'NOVA.raf||NOVA.tm')).toBe(0);
+  await page.waitForTimeout(1000);
+  expect(await frames(page)).toBeLessThan(f1 + 42);
   await js(page, 'novaShow(true)');
   await expect.poll(() => frames(page)).toBeGreaterThan(f1 + 2);
   await expect.poll(() => js<boolean>(page, '!NOVA.fly'), { timeout: 5_000 }).toBe(true);
@@ -1621,6 +1622,11 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
   test('a talk ended by a goodbye (reason bye) ends like any talk and takes back a waiting approval', async ({ app }) => {
     const { page } = app;
     await talkReady(page, [['Main', 'ok-1234']]);
+    // the log's flood guard counts a second "session ended" line within 2 s instead of writing it (with its reason):
+    // wait until the last one (an earlier test's talk) is over 2 s old
+    await expect
+      .poll(() => js<boolean>(page, "(()=>{const e=log.entries().filter(e=>e.area==='nova'&&e.msg.startsWith('session ended'));return !e.length||Date.now()-e[e.length-1].t>2200})()"), { timeout: 15_000 })
+      .toBe(true);
     await js(page, "NOVA.live=true;window.__id=++NOVA.sess;NAP.apr={tool:'files',key:'files|delete|old.log',phrase:'I approve deleting old.log',words:['old.log','old','log'],at:performance.now(),sess:NOVA.sess};true");
     await js(page, "novaEvent(__id,{t:'heard',text:'Bye Nova.',done:true});true");
     await js(page, "novaEvent(__id,{t:'said',text:'Bye!',done:true});true");

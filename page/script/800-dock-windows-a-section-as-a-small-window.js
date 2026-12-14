@@ -42,12 +42,12 @@ function dockPaint(sec){
   if(sec==='machine'){mcFill(box);requestAnimationFrame(()=>{for(const cv of box.querySelectorAll('canvas[data-chart]'))mxChart(cv,1);});mcPaint();}
   dockSubs();
 }
-/* pinned windows sit in their corner, stacked in the order they were pinned; the bottom corners stay clear of the bar */
+/* pinned windows sit in their corner, stacked in the order they were pinned; the bottom corners end above the Nova hub
+   (boardH) */
 function dockPins(instant){
   const pinned=Object.values(DK.t).filter(t=>t.corner&&!t.mz&&!t.el.classList.contains('closing')).sort((a,b)=>(a.cornerOrder||0)-(b.cornerOrder||0));if(!pinned.length)return;
   const m=12,g=10,BW=board.clientWidth,BH=boardH();
-  let sb=m;if(!strip.hidden){const r=stripRect();if(r.y>BH*.6)sb=Math.max(m,BH-r.y+8);}
-  const acc={tl:m,tr:m,bl:sb,br:sb};
+  const acc={tl:m,tr:m,bl:m,br:m};
   for(const t of pinned){const c=t.corner,w=t.el.offsetWidth,h=t.el.offsetHeight;
     const x=c[1]==='l'?m:Math.max(0,BW-w-m),y=c[0]==='t'?acc[c]:Math.max(0,BH-h-acc[c]);acc[c]+=h+g;
     t.stop.forEach(s=>s());t.stop=[];t.saved=null;

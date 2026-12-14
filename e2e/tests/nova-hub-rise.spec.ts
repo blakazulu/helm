@@ -19,7 +19,7 @@ const state = (page: Page) => js<string>(page, 'NOVA.fly?"fly":novaHubState()');
 
 async function inHub(page: Page) {
   await expect.poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&NOVA.ready&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 }).toBe(true);
-  await js(page, "(()=>{closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();NOVA.saying=false;novaTalkEdge();novaMic(false);if(SET.nova===false){SET.nova=true;applySettings();}hubSet(false,'menu');novaShow(false);novaSetState('resting');return 1})()");
+  await js(page, "(()=>{closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();NOVA.saying=false;novaTalkEdge();novaMic(false);if(SET.nova===false){SET.nova=true;applySettings();}novaShow(false);novaSetState('resting');return 1})()");
   await expect.poll(() => state(page), { timeout: 8_000 }).toBe('hub');
 }
 /** Starts a talk: the demo's scripted talk, or in the app a line said outside a talk. */

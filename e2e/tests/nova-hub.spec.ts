@@ -5,9 +5,9 @@ import { expect, test } from '../fixtures';
  * The Nova hub (round 73 C, mockups/round73/c-nova-hub.html): the bar, Nova and her chips become one dock seated on
  * the board's bottom edge, centered on the board (the user's answer to the spec's question 8). Its left wing is
  * today's bar (#strip moved in, so every bar function keeps working), the hub in the middle is Nova's button, the
- * right wing holds her chips. Fill, the layouts and the clamps end at the dock's top (question 10). "Float the bar"
- * puts today's floating bar back, kept in canvas-terminal-hub. With Nova off and no windows there is no dock and no
- * reserve. Both worlds.
+ * right wing holds her chips. Fill, the layouts and the clamps end at the dock's top (question 10). The bar never
+ * floats (the user, 2026-12-14); the dock's place (left, center, right) is nova-hub-position.spec.ts. With Nova off and
+ * no windows there is no dock and no reserve. Both worlds.
  */
 
 type World = 'app' | 'demo';
@@ -21,7 +21,7 @@ async function ready(page: Page) {
 }
 /** Starts a test docked, with Nova on and nothing open over the board. */
 async function reset(page: Page) {
-  await js(page, "(()=>{closeMenu(true);if(SET.nova===false){SET.nova=true;applySettings();}hubSet(false,'menu');return 1})()");
+  await js(page, "(()=>{closeMenu(true);if(SET.nova===false){SET.nova=true;applySettings();}if(HUB.pos!=='c')hubPosSet('c','menu');return 1})()");
   await expect.poll(() => js<boolean>(page, 'hubOn()')).toBe(true);
 }
 const rect = (page: Page) => js<{ l: number; t: number; w: number; h: number; bw: number; bh: number }>(page, '({...hubRect(),bw:board.clientWidth,bh:board.clientHeight})');
@@ -90,29 +90,6 @@ const frame: [string, Body][] = [
     },
   ],
   [
-    "Float the bar restores today's bar, kept across a reload",
-    async (page, errors) => {
-      await ready(page);
-      await reset(page);
-      await js(page, "hubSet(true,'menu')");
-      expect(await js<boolean>(page, 'strip.parentElement===surface&&!strip.classList.contains("in-hub")')).toBe(true);
-      expect(await js<number>(page, 'hubReserve()')).toBe(0);
-      expect(await js<boolean>(page, 'hubOn()')).toBe(false);
-      await expect(page.locator('#hub')).toBeHidden();
-      // the floating bar's place follows canvas-terminal-strip as before
-      await js(page, "store.set(STRIP_KEY,{x:40,y:60,w:0,h:0});placeStrip()");
-      expect(await js<boolean>(page, "strip.classList.contains('placed')")).toBe(true);
-      await js(page, 'store.set(STRIP_KEY,null);placeStrip()');
-      expect(await js<boolean>(page, "strip.classList.contains('placed')")).toBe(false);
-      expect(await js<{ float: boolean }>(page, "store.get('canvas-terminal-hub')")).toMatchObject({ float: true });
-      await page.reload({ waitUntil: 'load' });
-      await ready(page);
-      expect(await js<boolean>(page, 'HUB.float&&!hubOn()&&strip.parentElement===surface')).toBe(true);
-      await reset(page);
-      expect(errors).toEqual([]);
-    },
-  ],
-  [
     'Nova off and no windows: no dock and no reserve; Nova off with windows: the wing alone, docked',
     async (page, errors) => {
       await ready(page);
@@ -134,8 +111,8 @@ const frame: [string, Body][] = [
 
 /*
  * The windows wing (Task 3): Layouts and Drift as icon buttons (their names in the tooltip), the wing fits itself
- * (smaller buttons, then the glyph and the number only, then the last buttons behind "+N"), Dock size, Float the bar
- * from the wing's menu or by dragging the grip up, the demo's cockpit pills after the window buttons, and one toast on
+ * (smaller buttons, then the glyph and the number only, then the last buttons behind "+N"), Dock size and Dock place
+ * from the wing's menu, the demo's cockpit pills after the window buttons, and one toast on
  * the first start after the update for people who used Helm before.
  */
 const wing: [string, Body][] = [
@@ -207,7 +184,7 @@ const wing: [string, Body][] = [
     },
   ],
   [
-    'right-click on the wing: the bar menu with Float the bar and Dock size; Dock size Large makes the buttons larger (--ss up to 1.15) and is kept',
+    'right-click on the wing: the bar menu with Dock size and Dock place (no Float the bar); Dock size Large makes the buttons larger (--ss up to 1.15) and is kept',
     async (page, errors, w) => {
       await ready(page);
       await reset(page);
@@ -219,42 +196,21 @@ const wing: [string, Body][] = [
       await page.locator('#hub #strip .items button').first().click({ button: 'right' });
       await expect(page.locator('.menu.on')).toHaveCount(1);
       const names = await page.locator('.menu.on .mi .nm').allTextContents();
-      expect(names).toContain('Float the bar');
-      expect(names).toEqual(expect.arrayContaining(['Dock size: Small', 'Dock size: Normal', 'Dock size: Large']));
+      expect(names).toEqual(expect.arrayContaining(['Dock size: Small', 'Dock size: Normal', 'Dock size: Large', 'Dock: Left', 'Dock: Center', 'Dock: Right']));
+      expect(names).not.toContain('Float the bar');
       expect(names).not.toContain('Dock to the edge');
+      expect(names).not.toContain('Reset bar position');
       await page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: /^Dock size: Large$/ }) }).click();
       // larger than Normal: 1.15, or as close as the wing's room allows (the overflow's shrink)
       await expect.poll(ssOf).toBeGreaterThan(ssM);
       expect(await ssOf()).toBeLessThanOrEqual(1.15);
-      if (w === 'app') expect(await ssOf()).toBe(1.15);
+      // 1.15 unless the wing has no room for it (the windows earlier tests left on the board): then the overflow's shrink
+      // holds it below
+      if (w === 'app' && (await ssOf()) !== 1.15)
+        expect(await js<boolean>(page, "(()=>{const o=strip.style.getPropertyValue('--ss');strip.style.setProperty('--ss','1.150');const full=strip.offsetWidth>hubWingMax()+.5;strip.style.setProperty('--ss',o);return full})()")).toBe(true);
       expect(await js<{ size: string }>(page, "store.get('canvas-terminal-hub')")).toMatchObject({ size: 'l' });
       await js(page, "hubSize('m')");
-      // floating: the bar's menu offers Dock to the edge instead
-      await js(page, "hubSet(true,'menu')");
-      await js(page, "stripMenu(null,300,300)");
-      await expect(page.locator('.menu.on')).toHaveCount(1);
-      const fl = await page.locator('.menu.on .mi .nm').allTextContents();
-      expect(fl).toContain('Dock to the edge');
-      expect(fl).not.toContain('Float the bar');
-      await page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: /^Dock to the edge$/ }) }).click();
-      await expect.poll(() => js<boolean>(page, 'hubOn()')).toBe(true);
       if (w === 'demo' && vp) await page.setViewportSize(vp);
-      expect(errors).toEqual([]);
-    },
-  ],
-  [
-    'dragging the grip up 24 px floats the bar',
-    async (page, errors) => {
-      await ready(page);
-      await reset(page);
-      const g = (await page.locator('#hub #strip .handle').boundingBox())!;
-      await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2 - 30, { steps: 6 });
-      await page.mouse.up();
-      await expect.poll(() => js<boolean>(page, 'HUB.float')).toBe(true);
-      expect(await js<boolean>(page, "strip.parentElement===surface&&strip.classList.contains('placed')")).toBe(true);
-      await reset(page);
       expect(errors).toEqual([]);
     },
   ],
@@ -264,7 +220,7 @@ const wing: [string, Body][] = [
       await ready(page);
       await reset(page);
       await js(page, 'HUB.noted=false;hubSave();window.__oo=ONB_OLD;ONB_OLD=true;window.__taps=[];TOAST_TAPS.add(window.__taps);hubNote();true');
-      await expect(page.locator('#toast.on')).toHaveText('The bar, Nova and her chips are now one dock at the bottom. Right-click it to float the bar.');
+      await expect(page.locator('#toast.on')).toHaveText('The bar, Nova and her chips are now one dock at the bottom. Right-click it to move it left, center or right.');
       expect(await js<{ noted: boolean }>(page, "store.get('canvas-terminal-hub')")).toMatchObject({ noted: true });
       await js(page, "window.__taps.length=0;hubNote();true");
       expect(await js<string[]>(page, 'window.__taps')).toEqual([]);
@@ -310,8 +266,7 @@ test.describe('Nova hub: the wing (demo)', { tag: ['@demo', '@hub', '@windows'] 
 /*
  * Nova at rest in the hub (Task 4): docked, with "Show Nova on the board" off, her own canvases sit in the hub
  * button (a 96 px box at the default size, NOVA_HUB_N dots), #nova stays hidden, so her effects play their hidden
- * variants at the hub (novaBtnPt is the hub). Ctrl+Shift+Y flies her between the board and the hub. Floating mode
- * keeps today's meaning. Under automation she starts out of sight (NOVA.auto); novaShow lifts that gate.
+ * variants at the hub (novaBtnPt is the hub). Ctrl+Shift+Y flies her between the board and the hub. Under automation she starts out of sight (NOVA.auto); novaShow lifts that gate.
  */
 async function novaAt(page: Page, shown: boolean) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
@@ -446,21 +401,6 @@ const rest: [string, Body][] = [
       expect(errors).toEqual([]);
     },
   ],
-  [
-    'floating mode keeps today\'s meaning: Show Nova on the board off hides her into NOVA AI',
-    async (page, errors) => {
-      await ready(page);
-      await reset(page);
-      await novaAt(page, false);
-      await js(page, "hubSet(true,'menu')");
-      await expect.poll(() => js<string>(page, 'novaHubState()')).toBe('hidden');
-      expect(await js<boolean>(page, 'NOVA.cv.parentNode===NOVA.el&&NOVA.el.hidden')).toBe(true);
-      expect(await js<boolean>(page, '(b=>{const r=NOVA.btn.getBoundingClientRect();return Math.abs(b.x-(r.left+r.width/2))<1})(novaBtnPt())')).toBe(true);
-      await js(page, "hubSet(false,'menu')");
-      await expect.poll(() => js<string>(page, 'novaHubState()')).toBe('hub');
-      expect(errors).toEqual([]);
-    },
-  ],
 ];
 
 test.describe('Nova hub: Nova at rest (app)', { tag: ['@app', '@hub', '@nova'] }, () => {
@@ -471,16 +411,15 @@ test.describe('Nova hub: Nova at rest (demo)', { tag: ['@demo', '@hub', '@nova']
 });
 
 /*
- * Task 7: the cockpit and What Nova did end 12 px above the dock while it is docked (question 11) and where they always
- * did when the bar floats; the key tips' legend sits above the dock; see_helm names the hub, its wing buttons and chips.
+ * Task 7: the cockpit and What Nova did end 12 px above the dock (question 11); the key tips' legend sits above the dock; see_helm names the hub, its wing buttons and chips.
  */
-/** A box's bottom against the dock's top (docked) or the board's bottom (floating), in page px. */
+/** A box's bottom against the dock's top and the board's bottom, in page px. */
 const panelEdge = (page: Page, sel: string) =>
   js<{ bottom: number; hubTop: number; boardBottom: number }>(page, `(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();
     return{bottom:r.bottom,hubTop:hubOn()?HUB.el.getBoundingClientRect().top:NaN,boardBottom:board.getBoundingClientRect().bottom};})()`);
 const panels: [string, Body][] = [
   [
-    'the cockpit and What Nova did end 12 px above the dock in docked mode and at the board\'s bottom when floating',
+    'the cockpit and What Nova did end 12 px above the dock',
     async (page, errors) => {
       await ready(page);
       await reset(page);
@@ -492,11 +431,8 @@ const panels: [string, Body][] = [
           await expect.poll(async () => { const e = await panelEdge(page, sel); return Math.abs(Math.round(e.hubTop - 12 - e.bottom)); }, { message: `${sel} docked` }).toBe(0);
         // the cockpit is placed in #app, whose bottom is 12 px under the board's: 12 + the dock + 12
         expect(await js<string>(page, "getComputedStyle(document.getElementById('ck-panel')).bottom")).toBe(`${await js<number>(page, 'hubReserve()+24')}px`);
-        await js(page, "hubSet(true,'menu');1");
-        for (const sel of ['#ck-panel', 'aside.nd'])
-          await expect.poll(async () => { const e = await panelEdge(page, sel); return Math.abs(Math.round(e.boardBottom - e.bottom)); }, { message: `${sel} floating` }).toBe(0);
       } finally {
-        await js(page, "(()=>{ndClose();ckPanel(false,true);hubSet(false,'menu');return 1})()");
+        await js(page, "(()=>{ndClose();ckPanel(false,true);return 1})()");
       }
       expect(errors).toEqual([]);
     },
@@ -528,7 +464,7 @@ const panels: [string, Body][] = [
     },
   ],
   [
-    'see_helm lists the hub\'s wing buttons and chips; use_helm never presses Float the bar',
+    'see_helm lists the hub\'s wing buttons and chips; use_helm never presses Dock: Left, Center or Right',
     async (page, errors) => {
       await ready(page);
       await reset(page);
@@ -539,10 +475,13 @@ const panels: [string, Body][] = [
         // a window button of the wing and the chip in the right wing are listed
         expect(a).toContain('window bar');
         expect(a).toContain('Hub test chip');
-        // Float the bar is refused for Nova, from the bar's own menu
+        // the dock's places are refused for Nova, from the bar's own menu; Float the bar is gone
         await js(page, "(()=>{stripMenu(null);return 1})()");
-        await expect(page.locator('.menu.on [data-mid="hub.float"]')).toBeVisible();
-        expect(await js<boolean>(page, "NOVA_PRESS_NEVER.some(r=>document.querySelector('.menu.on [data-mid=\"hub.float\"]').matches(r.sel))")).toBe(true);
+        await expect(page.locator('.menu.on [data-mid="hub.float"]')).toHaveCount(0);
+        for (const p of ['l', 'c', 'r']) {
+          await expect(page.locator(`.menu.on [data-mid="hub.pos.${p}"]`)).toBeVisible();
+          expect(await js<boolean>(page, `NOVA_PRESS_NEVER.some(r=>document.querySelector('.menu.on [data-mid="hub.pos.${p}"]').matches(r.sel))`)).toBe(true);
+        }
       } finally {
         await js(page, "(()=>{closeMenu(true);const c=NS.chips.get('__h');c?.btn.remove();NS.chips.delete('__h');delete NS_KINDS.__h;NS.S.order=NS.S.order.filter(k=>k!=='__h');nsRender();return 1})()");
       }

@@ -61,7 +61,7 @@ const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
 function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
   strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));railCur();sideFollow(t);}
 function ping(t){t.el.classList.remove('ping');void t.el.offsetWidth;t.el.classList.add('ping');setTimeout(()=>t.el.classList.remove('ping'),720);}
-/* the board's height windows are laid out in: above the docked hub (hubReserve, 0 when the bar floats) */
+/* the board's height windows are laid out in: above the docked hub (hubReserve, 0 while the hub is not shown) */
 const boardH=()=>board.clientHeight-hubReserve();
 /* a filled window (green light) covers the board with an 8 px inset and follows its size */
 function fillBoard(t){t.x=8;t.y=8;t.w=board.clientWidth-16;t.h=boardH()-16;t.el.style.width=t.w+'px';t.el.style.height=t.h+'px';place(t);}

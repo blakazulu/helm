@@ -40,16 +40,15 @@ function ktBuild(){
     else if(el.closest('#strip')||el.textContent.trim().length>1)y=r.top<16?r.bottom:r.top;
     found.push({el,cap,lt,x:cx,y});if(cap.c==='s')purple=true;
   }
-  /* the legend: above the Nova hub while it is docked (315), on top of the bar (under it when the bar sits at the top),
-     else at the bottom of the board or the open sheet */
+  /* the legend: above the Nova hub while it shows (315, at its Dock place), else at the bottom of the board or the
+     open sheet */
   let lx=0,ly=0,below=false;
   if(found.length){
     if(scope===document&&hubOn()){const s=HUB.el.getBoundingClientRect(),c=HUB.core.hidden?null:HUB.core.getBoundingClientRect();lx=s.left+s.width/2;
       /* over the hub button, which rises above the dock, clear of its tip */
-      ly=Math.min(s.top,c&&c.height?c.top:s.top)-16;}
-    else if(scope===document&&!strip.hidden){const s=strip.getBoundingClientRect();lx=s.left+s.width/2;
-      /* clear of the tips on the bar's buttons, which stand half above its top edge */
-      if(s.top<60){ly=s.bottom+14;below=true;}else ly=s.top-16;}
+      ly=Math.min(s.top,c&&c.height?c.top:s.top)-16;
+      /* the dock at the board's left or right: the legend (about 320 px x k wide, centered on lx) stays inside the surface */
+      const sr=surface.getBoundingClientRect(),hw=160*SET.size/13;lx=clamp(sr.left+hw,lx,Math.max(sr.left+hw,sr.right-hw));}
     else{const s=(scope===document?surface:scope).getBoundingClientRect();lx=s.left+s.width/2;ly=s.bottom-12;}
   }
   for(const {el,cap,lt,x,y} of found){

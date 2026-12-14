@@ -477,7 +477,7 @@ function ckPills(){
     `<button class="ck-pill ic" data-ck="panel" aria-expanded="false" aria-label="Cockpit" data-key="agent.panel" data-tl="Cockpit" title="Cockpit (Ctrl+.)">${CK_PANEL}Cockpit<span class="bd" data-ckn="need">0</span></button>`;
   hkHints(p);p.addEventListener('click',ckClick);
   if(IN_TAURI){for(const b of p.querySelectorAll('button'))b.addEventListener('mousedown',e=>e.preventDefault());($('#tb-cc')||$('#tb-keys')).after(p);}
-  else strip.insertBefore(p,strip.querySelector('.rs'));
+  else strip.appendChild(p);
 }
 /* ---- the panel ---- */
 function ckPanel(on,now){

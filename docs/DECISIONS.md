@@ -708,6 +708,16 @@ The bar, Nova and her chips are one dock seated on the board's bottom edge (`moc
 - When one of them gets real content it fills the chip that is there (no second chip); the digest still lands with its gold dot and ping, an answer still opens its card.
 - Builder's calls: the empty news card is the answer card's size (410 px wide, as tall as its line) and grows to the reader's size with its first story; the empty digest card keeps its chime switch in the footer and its title is "Digest"; the empty cards hide the Ask more and Copy buttons (there is nothing to copy or follow up).
 
+## The bar no longer floats; the dock sits left, center or right (the user, 2026-12-14)
+
+- **No floating bar:** Float the bar is gone from every way in (the bar's menu, Nova's menu on the hub, the grip drag), and with it Dock to the edge, Reset bar position and the floating bar's code (its place in `canvas-terminal-strip`, its drag and resize). Nova's chips have no floating dock either: no edges, tab, snap outline or grip; they always live in the hub's right wing. This replaces "Float the bar" in "The Nova hub (round 73 C)" above, "Floating mode is unchanged" and "(docked and floating)" in "Moving Nova while docked", and, for the bar, round 7's movable, resizable bar.
+- **A bar saved as floating comes back docked:** `float:true` in `canvas-terminal-hub` is dropped at start (saved again without it, logged `float migrated`).
+- **Dock: Left, Dock: Center, Dock: Right** in the bar's right-click menu next to Dock size (and in Nova's menu on the hub, which already had Dock size), the current one checked. Center is the default; the choice is kept in `canvas-terminal-hub` (`pos`). Left and right keep the 8 px margin the dock's max width already leaves at the board's sides.
+- **Instant:** the dock jumps to its new place with no motion of its own, as Dock size does.
+- Everything that reads the dock's place follows it: the board's reserve, fill and the layouts, Nova at rest in the hub and her rise, the cards above their chips, the key tips' legend and the cockpit's gap.
+- **Nova never moves the dock:** the three items are in `NOVA_PRESS_NEVER` (`data-mid="hub.pos.l|c|r"`), in place of Float the bar.
+- Builder's calls: the bar's grip and its resize corners are removed (they only floated or sized the floating bar); the risen Nova is centered over the hub but kept inside the board (her ball and its margin), so at the left or right she sits a little in from the hub; the key tips' legend is kept inside the surface; the cockpit's gap (12 px above the dock's top) is the same at every place; the dock's own menu (Reset layout, To-dos, Timers) opens on a right-click on the dock beside its chips, since its grip is gone; a dragged chip's landing line stands upright between the chips of the row; the old `canvas-terminal-strip` value is left in storage, unused.
+
 ## The Fleet Deck's order, folding groups and Open on top (the user, 2026-12-14)
 
 - **Order like the old tree:** below the Open section the cards are in the old tree's order (folders by name), so a group folder (`Tools`, `Work`) sits among the root's projects by its name, not after all of them. Loose files stay at the bottom. This replaces "the root's projects first, then the groups" from the first build.

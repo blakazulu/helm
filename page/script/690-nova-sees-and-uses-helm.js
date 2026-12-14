@@ -56,10 +56,10 @@ const SEE_REGIONS=[
   {id:'peek',sel:'.peek',name:el=>ndCut(el.getAttribute('aria-label')||'peek',60),short:()=>'the peek'},
   {id:'toast',sel:'#ck-notes,.toast',name:el=>el.id==='ck-notes'?'notifications':'toast',short:el=>el.id==='ck-notes'?'the notification':'the toast',
     info:el=>el.id==='ck-notes'?'':seeQ(el.textContent)},
-  /* Nova's dock, its tab and her cards (a card by its title; what a card holds is the user's: .ns-q, label only); docked,
-     the chips are the Nova hub's right wing and belong to the hub below */
-  {id:'cards',sel:'.ns-dock:not(.in-hub),.ns-tab,.ns-card',name:el=>el.matches('.ns-card')?'card '+seeQ(el.querySelector('.ns-t')?.textContent||''):"Nova's dock",
-    short:el=>el.matches('.ns-card')?'the card '+seeQ(el.querySelector('.ns-t')?.textContent||''):"Nova's dock"},
+  /* Nova's cards (a card by its title; what a card holds is the user's: .ns-q, label only); her chips are the Nova hub's
+     right wing and belong to the hub below */
+  {id:'cards',sel:'.ns-card',name:el=>'card '+seeQ(el.querySelector('.ns-t')?.textContent||''),
+    short:el=>'the card '+seeQ(el.querySelector('.ns-t')?.textContent||'')},
   {id:'window',sel:'.tile',
     name:el=>{const t=seeWin(el);if(!t)return 'window';const i=novaWinInfo(t);return 'window '+i.id+' '+i.kind+' '+seeQ(i.title)+(i.state?' '+i.state:'')+(i.front?' (front)':'')+(i.folded?' (folded)':'');},
     short:el=>{const t=seeWin(el);return t?novaWinsSay([t]):'a window';}},
@@ -245,8 +245,8 @@ const NOVA_PRESS_NEVER=[
   {sel:'[data-key="nova.talk"],[data-mid="nova.talk"]',why:'That starts or ends this talk. Say goodbye to end it.'},
   /* Settings > Nova's head switch turns Nova off */
   {sel:'[data-sw="nova"]',why:'That turns Nova off; only you do that, in Settings > Nova.'},
-  /* the Nova hub's Float the bar (round 73 C, spec ruling): only the user takes the bar out of the dock */
-  {sel:'[data-mid="hub.float"]',why:'Only you float the bar out of the Nova hub: right-click the hub and pick it yourself.'},
+  /* the Nova hub's Dock: Left, Center and Right (the user, 2026-12-14): only the user moves the dock */
+  {sel:'[data-mid^="hub.pos."]',why:'Only you move the Nova hub: right-click it and pick Dock: Left, Center or Right yourself.'},
   /* the top bar's close: Helm and every terminal in it close */
   {sel:'#tb-close',why:'That closes Helm with every terminal in it; only you close Helm.'},
   /* Settings > Nova API > Web answers: the Tavily key's Paste, Save and test, Test, Remove and its confirm (ws-site, the

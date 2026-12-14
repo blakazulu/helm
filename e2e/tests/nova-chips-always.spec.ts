@@ -22,7 +22,8 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 
 async function ready(page: Page) {
   await expect.poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&NOVA.ready&&typeof nsChip==='function'"), { timeout: 30_000 }).toBe(true);
-  await js(page, "(()=>{closePrefs(true);closeMenu(true);if(SET.nova===false){SET.nova=true;applySettings();}hubSet(false,'menu');return 1})()");
+  // the demo's Claude windows can land events in the digest's ring before a test: each test starts with none
+  await js(page, "(()=>{closePrefs(true);closeMenu(true);if(SET.nova===false){SET.nova=true;applySettings();}DG.ev=[];if(NS.chips.get('digest')?.card)nsFold('digest');nsRender();return 1})()");
 }
 /** Waits until no chip or card animation runs (the pulsing dots go on for ever). */
 const still = (page: Page) =>
@@ -31,16 +32,12 @@ const both = (page: Page) => js<boolean>(page, `${JSON.stringify(ALWAYS)}.every(
 
 const chips: [string, Body][] = [
   [
-    'at start the To-dos, Time, Answer, News and Digest chips are in the hub wing, quiet, also with nothing in them; floating they stay in the dock',
+    'at start the To-dos, Time, Answer, News and Digest chips are in the hub wing, quiet, also with nothing in them',
     async (page, errors) => {
       await ready(page);
       expect(await both(page)).toBe(true);
       expect(await js<boolean>(page, `${JSON.stringify(ALWAYS)}.every(k=>!NS.chips.get(k).btn.classList.contains('new')&&!NS.chips.get(k).unseen)`)).toBe(true);
       expect(await js<boolean>(page, `nsInHub()&&${JSON.stringify(ALWAYS)}.every(k=>HUB.wingR.contains(NS.chips.get(k).btn))`)).toBe(true);
-      await js(page, "hubSet(true,'menu')");
-      expect(await both(page)).toBe(true);
-      expect(await js<boolean>(page, "!nsInHub()&&NS.el.parentElement===surface&&!NS.el.classList.contains('ns-none')")).toBe(true);
-      await js(page, "hubSet(false,'menu')");
       expect(errors).toEqual([]);
     },
   ],
@@ -49,6 +46,8 @@ const chips: [string, Body][] = [
     async (page, errors) => {
       await ready(page);
       for (const k of ALWAYS) {
+        // the demo's Claude window asks for permission, which lands in the digest's ring: empty it right before
+        if (k === 'digest') await js(page, 'DG.ev=[];nsRender();1');
         await page.locator(`#hub .ns-chip[data-kind="${k}"]`).click();
         await expect.poll(() => js<boolean>(page, `!!NS.chips.get('${k}').card`)).toBe(true);
         await still(page);

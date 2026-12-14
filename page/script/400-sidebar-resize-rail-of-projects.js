@@ -65,7 +65,7 @@ function sideTick(now){
 }
 function sideKick(){if(!swRaf){swLast=performance.now();swRaf=requestAnimationFrame(sideTick);}}
 /* the width has come to rest: one refit of the board (scrollbars, filled windows, terminals), the bar back on it */
-function sideSettled(){if(!side.moving)return;side.moving=false;clampAll();if(!strip.hidden)placeStrip();saveLayout();watchSoon();if(ONB)onbPlace();}
+function sideSettled(){if(!side.moving)return;side.moving=false;clampAll();saveLayout();watchSoon();if(ONB)onbPlace();}
 /* windows that would end past the board's new right edge are pulled in by their own springs, from where they are */
 function pullTiles(to){
   if(NARROW.matches)return;

@@ -6,7 +6,7 @@ import { expect, test } from '../fixtures';
  * talks) or a drag on the risen Nova during a talk puts her on the board where she is dropped, exactly as "Show Nova on
  * the board" with that place saved (canvas-terminal-nova). Hiding her (Ctrl+Shift+Y, the switch, her menu) or dropping
  * her onto the dock rests her in the hub again with the gather flight, and showing her flies her to the saved place
- * every time. Floating mode is unchanged. Both worlds.
+ * every time. Both worlds.
  */
 
 type World = 'app' | 'demo';
@@ -18,7 +18,7 @@ const state = (page: Page) => js<string>(page, 'NOVA.fly?"fly":novaHubState()');
 /** Docked, Nova on and resting in the hub, nothing open over the board. */
 async function inHub(page: Page) {
   await expect.poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&NOVA.ready&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 }).toBe(true);
-  await js(page, "(()=>{closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();NOVA.saying=false;novaTalkEdge();novaMic(false);if(SET.nova===false){SET.nova=true;applySettings();}hubSet(false,'menu');novaShow(false);novaSetState('resting');return 1})()");
+  await js(page, "(()=>{closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();NOVA.saying=false;novaTalkEdge();novaMic(false);if(SET.nova===false){SET.nova=true;applySettings();}novaShow(false);novaSetState('resting');return 1})()");
   await expect.poll(() => state(page), { timeout: 8_000 }).toBe('hub');
 }
 /** A point on the page at a share of the board's width and height. */
@@ -189,21 +189,6 @@ const drag: [string, Body][] = [
       expect(await state(page)).toBe('board');
       expect(await at(page)).toEqual(p);
       await expect.poll(() => saved(page)).toMatchObject({ x: Math.round(p.x), y: Math.round(p.y), shown: true });
-      expect(errors).toEqual([]);
-    },
-  ],
-  [
-    'floating mode is unchanged: a drag moves the board Nova and a drop at the bottom middle keeps her on the board',
-    async (page, errors) => {
-      await inHub(page);
-      await js(page, "hubSet(true,'menu')");
-      await js(page, 'novaShow(true)');
-      await expect.poll(() => state(page), { timeout: 5_000 }).toBe('board');
-      const to = await onBoard(page, 0.5, 0.97);
-      await dragNova(page, to);
-      expect(await state(page)).toBe('board');
-      expect(await js<boolean>(page, 'SET.novaShow!==false&&!NOVA.el.hidden')).toBe(true);
-      await js(page, "hubSet(false,'menu')");
       expect(errors).toEqual([]);
     },
   ],

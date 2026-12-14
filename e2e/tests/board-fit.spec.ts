@@ -294,18 +294,16 @@ test.describe('board fit in the demo', { tag: ['@demo', '@board'] }, () => {
 });
 
 test.describe('the bar in the demo', { tag: ['@demo', '@windows'] }, () => {
-  test('a floating bar nobody moved sits in the middle of the window, with the sidebar open or folded', async ({ preview }) => {
+  test('the bar (the Nova hub at its default place) sits in the middle of the board, with the sidebar open or folded', async ({ preview }) => {
     const { page } = preview;
-    // the floating bar (Float the bar); the docked hub is centered on the board (nova-hub.spec.ts)
-    await page.evaluate(() => (globalThis as any).eval("hubSet(true,'menu')"));
-    // 0 in the middle of the window; a bar too wide for that stops 8 px from the board's left edge
+    // the bar never floats (the user, 2026-12-14): at Dock: Center the hub is centered on the board (nova-hub-position.spec.ts)
     const off = () =>
       page.evaluate(() => {
-        const s = document.querySelector('#strip')!.getBoundingClientRect();
-        const b = document.querySelector('#surface')!.getBoundingClientRect();
-        return Math.min(Math.abs((s.left + s.right) / 2 - innerWidth / 2), Math.abs(s.left - b.left - 8));
+        const s = document.querySelector('#hub')!.getBoundingClientRect();
+        const b = document.querySelector('#board')!.getBoundingClientRect();
+        return Math.abs((s.left + s.right) / 2 - (b.left + b.right) / 2);
       });
-    await expect(page.locator('#strip')).toBeVisible();
+    await expect(page.locator('#hub')).toBeVisible();
     await expect.poll(off).toBeLessThan(1.5);
     await page.evaluate(() => (globalThis as any).eval('setCollapsed(true)'));
     await expect.poll(off).toBeLessThan(1.5);

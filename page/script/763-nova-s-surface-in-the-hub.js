@@ -1,33 +1,29 @@
 /* ==================== Nova's surface in the hub (round 73 C) ====================
-   Docked (hubOn), the dock of chips (NS.el) is a flex child of the hub's right wing (HUB.wingR): one slim row in the
-   user's order (NS.S.order) with the "N hidden" tray at its end, no grip, no tab, no snap outline. The edge it sits at
-   is 'hub' (nsEdge), its cards open above it (side 'above'): a card nobody pinned, moved or keeps live opens straight
-   above its chip, its bottom NS_HUB_UP px over the dock's top, and closes the other such card (the user's answer to
-   question 9). Hiding the chips collapses the right wing with the FLIP glide and leaves no tab; Ctrl+Shift+, (or
-   Nova's menu) brings them back. NS.S.edge stays the floating mode's: floating, the dock goes back to its saved edge
-   with its tab and snap outline as before. */
+   The dock of chips (NS.el) is a flex child of the hub's right wing (HUB.wingR) whenever Nova is on (the bar never
+   floats, the user, 2026-12-14): one slim row in the user's order (NS.S.order) with the "N hidden" tray at its end. Its
+   cards open above it (side 'above'): a card nobody pinned, moved or keeps live opens straight above its chip, its
+   bottom NS_HUB_UP px over the dock's top, and closes the other such card (the user's answer to question 9), at every
+   Dock place (left, center, right: it reads the chip where it is). Hiding the chips collapses the right wing with the
+   FLIP glide and leaves no tab; Ctrl+Shift+, (or Nova's menu) brings them back. With Nova off the dock waits in the
+   surface out of view (ns-off). */
 const NS_HUB_UP=38;
 /* hubApply (315) runs before NS exists: it moves the chips only once this part has run */
 HUB.ns=true;
 const nsInHub=()=>!!NS.el&&SET.nova!==false&&hubOn()&&!!HUB.wingR;
-/* the edge the dock sits at now: 'hub' while it is in the hub, else the saved one */
-const nsEdge=()=>nsInHub()?'hub':NS.S.edge;
 /* moves the dock into the right wing or back to the surface; from hubApply, nsMount and nsApply */
 function nsHubSync(){
   if(!NS.el)return;
   const inHub=nsInHub(),d=NS.el;
   if(inHub&&d.parentNode!==HUB.wingR){
-    NS.dockAnim?.cancel();NS.dockAnim=null;
     HUB.wingR.appendChild(d);d.classList.add('in-hub');d.style.left=d.style.top='';
     log.info('hub','chips in');
   }else if(!inHub&&d.parentNode===HUB.wingR){
-    surface.insertBefore(d,NS.tab);d.classList.remove('in-hub');
+    surface.append(d);d.classList.remove('in-hub');
     log.info('hub','chips out');
   }else if(!inHub)return;
   for(const c of NS.chips.values())c.btn.classList.toggle('sm',inHub);
   NS.tray.classList.toggle('sm',inHub);
   HUB.wingR.classList.toggle('gone',inHub&&NS.S.hidden);HUB.el.classList.toggle('r-gone',inHub&&NS.S.hidden);
-  d.classList.toggle('gone',!inHub&&NS.S.hidden);
   nsPlaceDock();nsLayout();hubFitSoon();
 }
 /* a card's place straight above its chip, in board px: centered on the chip, its bottom NS_HUB_UP px over the dock's
@@ -46,7 +42,7 @@ function nsHubHide(on){
   if(on)for(const c of nsOpenCards())if(!nsPinned(c.kind))nsFold(c.kind);
   const el=HUB.el,w0=el.getBoundingClientRect().width;
   HUB.wingR.classList.toggle('gone',on);el.classList.toggle('r-gone',on);NS.el.classList.remove('gone');
-  nsPlaceDock();nsLayout();hubFit();nsPlaceTab();
+  nsPlaceDock();nsLayout();hubFit();
   const w1=el.getBoundingClientRect().width;
   if(RM.matches||Math.abs(w0-w1)<.5)return;
   const o={duration:NS_SP.dur,easing:NS_SP.easing};

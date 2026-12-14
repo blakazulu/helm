@@ -22,8 +22,8 @@ const landed = (page: Page) => js<boolean>(page, '!NOVA.fly&&!document.querySele
 
 async function shown(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
-  // the bar floats here: hidden means into NOVA AI (docked, a hidden Nova rests in the hub: nova-hub.spec.ts)
-  await js(page, "closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();SET.nova=true;if(!HUB.float)hubSet(true,'menu');SET.novaCaps=true;novaShow(true);novaSetState('resting');true");
+  // the bar never floats (the user, 2026-12-14): a hide gathers into the hub, where a hidden Nova rests (nova-hub.spec.ts)
+  await js(page, "closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();SET.nova=true;SET.novaCaps=true;novaShow(true);novaSetState('resting');true");
   await expect(page.locator('#nova')).toBeVisible();
   await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
 }
@@ -37,11 +37,12 @@ async function putBack(page: Page) {
   await expect(page.locator('#nova')).toBeHidden();
 }
 
-bodies.push(['a hide gathers the dots into NOVA AI on a temporary canvas, rings the button, then nothing runs; a show is the reverse', async (page, errors) => {
+bodies.push(['a hide gathers the dots into the hub on a temporary canvas, rings it, then she rests there; a show is the reverse', async (page, errors) => {
   await shown(page);
+  // the bar never floats (the user, 2026-12-14): the gather lands in the hub (novaRingEl), where she rests
   await js(
     page,
-    "window.__land=0;window.__mo=new MutationObserver(()=>{if(NOVA.btn.classList.contains('land'))__land++});__mo.observe(NOVA.btn,{attributes:true,attributeFilter:['class']});true",
+    "window.__land=0;window.__ring=novaRingEl();window.__mo=new MutationObserver(()=>{if(__ring.classList.contains('land'))__land++});__mo.observe(__ring,{attributes:true,attributeFilter:['class']});true",
   );
   try {
     await js(page, 'novaShow(false);true');
@@ -58,10 +59,9 @@ bodies.push(['a hide gathers the dots into NOVA AI on a temporary canvas, rings 
     await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
     expect(Date.now() - t0).toBeGreaterThan(700);
     await expect.poll(() => js<number>(page, '__land')).toBeGreaterThan(0);
-    await expect.poll(() => js(page, 'NOVA.raf||NOVA.tm')).toBe(0);
-    const f = await js<number>(page, 'NOVA.frames');
-    await page.waitForTimeout(400);
-    expect(await js<number>(page, 'NOVA.frames')).toBe(f);
+    // at rest in the hub: her canvases in the hub button, #nova hidden
+    await expect.poll(() => js<string>(page, 'novaHubState()')).toBe('hub');
+    expect(await js<boolean>(page, 'NOVA.cv.parentNode===HUB.core&&NOVA.el.hidden')).toBe(true);
     // the log names the flight, never what is on screen
     expect(await js<boolean>(page, '/flight/.test(log.text())')).toBe(true);
     // showing flies out of the button: Nova is there at once, its own canvases wait for the dots
@@ -331,7 +331,7 @@ test.describe('NOVA AI and the gather (demo)', { tag: ['@demo', '@nova'] }, () =
   test.afterEach(async ({ preview }) => putBack(preview.page));
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 
-  test('a click on NOVA AI plays the demo talk with Nova hidden, its captions under the button, and stops it', async ({ preview }) => {
+  test('a click on NOVA AI plays the demo talk with Nova at rest in the hub: she rises with her captions, and it stops', async ({ preview }) => {
     const { page } = preview;
     await shown(page);
     await js(page, 'novaShow(false);true');
@@ -339,13 +339,10 @@ test.describe('NOVA AI and the gather (demo)', { tag: ['@demo', '@nova'] }, () =
     await page.locator('#nova-ai').click();
     await expect(page.locator('#nova-ai.on')).toBeVisible();
     await expect(page.locator('#nova-ai')).toHaveAttribute('aria-pressed', 'true');
-    expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
-    // the script steps with Nova hidden (the loop runs, nothing is drawn) and the words show under the button
-    await expect(page.locator('.nova-capdock .nova-cap.on .nova-you:not(.off)')).toContainText('Hey Nova', { timeout: 10_000 });
-    // the swarm never turns red: there is none on screen, and shown again it keeps its colors
-    await js(page, 'novaShow(true);true');
-    await expect(page.locator('#nova .nova-cap')).toHaveCount(1);
-    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+    // the bar never floats (the user, 2026-12-14): a talk rises her out of the hub (nova-hub-rise.spec.ts)
+    await expect.poll(() => js<string>(page, 'NOVA.fly?"fly":novaHubState()'), { timeout: 5_000 }).toBe('risen');
+    await expect(page.locator('#nova .nova-cap.on .nova-you:not(.off)')).toContainText('Hey Nova', { timeout: 10_000 });
+    // the swarm never turns red: it keeps its colors
     expect(await js<boolean>(page, "!NOVA.el.classList.contains('on')&&getComputedStyle(NOVA.el).filter==='none'")).toBe(true);
     await page.locator('#nova-ai').click();
     await expect(page.locator('#nova-ai.on')).toHaveCount(0);

@@ -1,18 +1,23 @@
 /* ==================== the Nova hub (round 73 C, mockups/round73/c-nova-hub.html) ====================
    The bar, Nova and her chips as one dock seated on the board's bottom edge, centered on the board: the windows on
    the left wing (today's #strip, moved in, so every bar function keeps its element), Nova in the middle (the hub
-   button), her chips on the right wing. "Float the bar" (HUB.float) puts #strip back into #surface with today's
-   whole layout: placeStrip, fitStrip, canvas-terminal-strip. The dock reserves its height at the board's bottom
-   (hubReserve): fill, the layouts and the clamps end at its top. Placement is computed on a change (a
-   ResizeObserver on the dock and the surface, renderStrip, applySettings), never per frame.
+   button), her chips on the right wing. The bar never floats (the user, 2026-12-14): the dock sits at the left, the
+   center (the default) or the right of the board's bottom edge (HUB.pos, Dock: Left / Center / Right in the bar's
+   menu); a saved float:true from before is docked. The dock reserves its height at the board's bottom (hubReserve):
+   fill, the layouts and the clamps end at its top. Placement is computed on a change (a ResizeObserver on the dock
+   and the surface, renderStrip, applySettings), never per frame.
    HUB is a var: renderStrip, applySettings and the board read it before this part runs. */
-var HUB={dragged:false,float:false,size:'m',noted:false,el:null,core:null,wingL:null,wingR:null,h:0,raf:0,ro:null};
+var HUB={dragged:false,pos:'c',size:'m',noted:false,el:null,core:null,wingL:null,wingR:null,h:0,raf:0,ro:null};
 var HUB_KEY='canvas-terminal-hub';
+/* Dock: Left, Center, Right; the dock keeps its 8 px margin from the board's side (as its max-width) */
+var HUB_POS={l:'Left',c:'Center',r:'Right'};
 function hubLoad(){
   const s=store.get(HUB_KEY);
-  HUB.float=!!(s&&s.float);HUB.size=s&&['s','m','l'].includes(s.size)?s.size:'m';HUB.noted=!!(s&&s.noted);
+  HUB.pos=s&&Object.hasOwn(HUB_POS,s.pos)?s.pos:'c';HUB.size=s&&['s','m','l'].includes(s.size)?s.size:'m';HUB.noted=!!(s&&s.noted);
+  /* the floating bar is gone: a saved float:true is docked (and saved without it) */
+  if(s&&s.float){hubSave();log.info('hub','float migrated',{op:'dock'});}
 }
-function hubSave(){store.set(HUB_KEY,{float:HUB.float,size:HUB.size,noted:HUB.noted});}
+function hubSave(){store.set(HUB_KEY,{pos:HUB.pos,size:HUB.size,noted:HUB.noted});}
 function hubMount(){
   if(HUB.el)return HUB.el;
   const el=document.createElement('div');el.id='hub';el.className='hubdock';el.hidden=true;
@@ -21,6 +26,9 @@ function hubMount(){
     '<button class="hub" type="button" data-key="nova.talk" data-tl="Talk to Nova" aria-pressed="false"><span class="hl" aria-hidden="true">NOVA</span></button>';
   board.after(el);
   HUB.el=el;HUB.wingL=el.querySelector('.wing.l');HUB.wingR=el.querySelector('.wing.r');HUB.core=el.querySelector('.hub');
+  /* the windows wing is today's #strip, moved in once (every bar function keeps its element) */
+  HUB.wingL.appendChild(strip);strip.classList.add('in-hub');
+  hubPosApply();
   const b=HUB.core;
   /* a click leaves the keyboard focus where it was (the terminal), as NOVA AI does */
   b.addEventListener('mousedown',e=>e.preventDefault());
@@ -35,9 +43,9 @@ function hubMount(){
 /* the hub button's name says its key as bound */
 function hubLabel(){const b=HUB&&HUB.core;if(!b)return;const k=typeof hkSub==='function'?hkSub('nova.talk'):'';
   const n='Nova. Click to talk'+(k?' ('+k+')':'');b.setAttribute('aria-label',n);b.title=n;}
-/* docked mode is on and the dock shows: there is a window to list, or Nova to sit in the middle */
-function hubOn(){return !!HUB&&!!HUB.el&&!HUB.float&&!HUB.el.hidden;}
-/* board px the dock takes at the board's bottom (0 when floating or not shown) */
+/* the dock shows: there is a window to list, or Nova to sit in the middle */
+function hubOn(){return !!HUB&&!!HUB.el&&!HUB.el.hidden;}
+/* board px the dock takes at the board's bottom (0 while it is not shown) */
 /* shown but not fitted yet (its first fit waits for a frame): its height as drawn, so the first window of a run (made
    in the same frame) already ends above it */
 function hubReserve(){return hubOn()?HUB.h||HUB.el.offsetHeight:0;}
@@ -51,18 +59,15 @@ function hubPt(){
   if(!hubOn()||HUB.core.hidden)return null;const r=HUB.core.getBoundingClientRect();
   return r.width?{x:r.left+r.width/2,y:r.top+r.height/2}:null;
 }
-/* where #strip lives and whether the dock shows; cheap, called from renderStrip, applySettings and hubSet */
+/* whether the dock shows and Nova's part of it; cheap, called from renderStrip and applySettings */
 function hubApply(){
   if(!HUB||!HUB.el)return;
-  const docked=!HUB.float,nova=SET.nova!==false;
-  if(docked){if(strip.parentNode!==HUB.wingL){HUB.wingL.appendChild(strip);strip.classList.add('in-hub');
-      strip.classList.remove('placed','moving');strip.style.left=strip.style.top=strip.style.width=strip.style.height='';strip.style.removeProperty('--cx');}}
-  else if(strip.parentNode!==surface){surface.insertBefore(strip,$('#toast'));strip.classList.remove('in-hub');}
+  const nova=SET.nova!==false;
   if(HUB.core.hidden===nova)HUB.core.hidden=!nova;
   HUB.el.classList.toggle('no-nova',!nova);
-  const show=docked&&(nova||!strip.hidden);
+  const show=nova||!strip.hidden;
   if(HUB.el.hidden===show){HUB.el.hidden=!show;hubFitSoon();}
-  /* Nova rests in the hub only while it is docked (605); her chips sit in the right wing then (763) */
+  /* Nova rests in the hub while the dock shows (605); her chips sit in the right wing then (763) */
   novaHubSync();
   if(HUB.ns)nsHubSync();
 }
@@ -77,19 +82,22 @@ function hubFit(){
   if(hubOn())hubWing();
   const h=hubOn()?HUB.el.offsetHeight:0;
   /* on #app (the cockpit sits outside the surface): --hubh, the dock's height; --hubgap, where the cockpit and What
-     Nova did end (12 px above the dock; 0 when floating, their old place) */
+     Nova did end (12 px above the dock's top at every Dock place; 0 while the dock is not shown) */
   if(h!==HUB.h){HUB.h=h;const a=$('#app');a.style.setProperty('--hubh',h+'px');a.style.setProperty('--hubgap',h?h+12+'px':'0px');if(tiles.length)clampAll();}
 }
-/* docked or floating; how: 'menu', 'grip' or 'start' */
-function hubSet(float,how){
-  float=!!float;if(float===HUB.float&&how!=='start')return;
-  HUB.float=float;hubSave();hubApply();
-  if(float){hubWingClear();strip.style.removeProperty('--ss');placeStrip();}
-  else fitStrip();
-  hubFit();clampAll();
-  log.info('hub',float?'float':'dock',{op:float?'float':'dock',how});
+/* the dock's place on the board's bottom edge: its class (none for the center) */
+function hubPosApply(){if(!HUB.el)return;HUB.el.classList.toggle('pos-l',HUB.pos==='l');HUB.el.classList.toggle('pos-r',HUB.pos==='r');}
+/* Dock: Left, Center or Right (p: 'l', 'c', 'r'; how: 'menu'). An instant move, as Dock size is (no motion of its own);
+   whatever stands on the dock follows: Nova at rest in the hub moves with it, the cards above their chips and the
+   risen Nova are placed again (hubPt, hubRect and novaBtnPt read the dock where it is) */
+function hubPosSet(p,how){
+  if(!Object.hasOwn(HUB_POS,p)||p===HUB.pos)return;
+  HUB.pos=p;hubSave();hubPosApply();hubFit();
+  if(typeof nsClampAll==='function')nsClampAll();
+  if(typeof novaHubPosMoved==='function')novaHubPosMoved();
+  log.info('hub','pos',{op:'pos',pos:p,how});
 }
-/* ---- the windows wing: its tools, how it fits, Dock size, the grip ---- */
+/* ---- the windows wing: its tools, how it fits, Dock size ---- */
 /* Dock size: the wings' --ss (Small, Normal, Large) */
 var HUB_SS={s:.85,m:1,l:1.15};
 function hubSize(sz){if(!HUB_SS[sz])return;HUB.size=sz;hubSave();hubFit();log.info('hub','size',{op:'size'});}
@@ -101,7 +109,7 @@ function hubWingClear(){
   for(const b of strip.querySelectorAll('.items button'))if(b._over){b.hidden=false;b._over=false;}
   HUB.overList=[];if(HUB.over)HUB.over.hidden=true;
 }
-/* fits the windows wing into its room: first the buttons get smaller (--ss down in 0.9 steps to 0.75, as fitStrip),
+/* fits the windows wing into its room: first the buttons get smaller (--ss down in 0.9 steps to 0.75),
    then they show the glyph and the number only (the full name in the tooltip), then the last ones go behind "+N".
    Runs on a change only (renderStrip, the ResizeObserver, applySettings); the bar's order (hkOrder) never changes */
 function hubWing(){
@@ -141,21 +149,11 @@ function hubTools(){
   $('#files-btn').after(lay);
   const sep=document.createElement('span');sep.className='hub-sep';sep.setAttribute('aria-hidden','true');strip.querySelector('.items').after(sep);
 }
-/* the grip: dragged up past 24 px it floats the bar, which then sits under the pointer */
-function hubGripDown(e){
-  const h=e.currentTarget;e.preventDefault();try{h.setPointerCapture(e.pointerId);}catch{}
-  const sy=e.clientY;
-  const end=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',end);h.removeEventListener('pointercancel',end);};
-  const mv=ev=>{if(sy-ev.clientY<=24)return;end();
-    const sr=surface.getBoundingClientRect();store.set(STRIP_KEY,{x:Math.round(ev.clientX-sr.left-10),y:Math.round(ev.clientY-sr.top-16),w:0,h:0});hubSet(true,'grip');};
-  h.addEventListener('pointermove',mv);h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end);
-}
 /* the first start after the update: docked once, and one toast for people who used Helm before (new users start
    with the dock and need no news of it) */
 function hubNote(){
   if(HUB.noted)return;HUB.noted=true;hubSave();
-  if(!HUB.float&&ONB_OLD)toast('The bar, Nova and her chips are now one dock at the bottom. Right-click it to float the bar.',7000);
+  if(ONB_OLD)toast('The bar, Nova and her chips are now one dock at the bottom. Right-click it to move it left, center or right.',7000);
 }
 hubLoad();hubMount();hubTools();hubApply();
-strip.querySelector('.handle').addEventListener('pointerdown',e=>{if(e.button===0&&strip.classList.contains('in-hub'))hubGripDown(e);});
 setTimeout(hubNote,1500);

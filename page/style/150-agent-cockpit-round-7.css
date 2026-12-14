@@ -246,10 +246,6 @@
 /* the pills: in the app's top bar; elsewhere at the end of the bar (there is no top bar there) */
 .ck-pills{display:flex;align-items:center;gap:6px}
 html:not(.tauri) .ck-pills .bd{display:none}
-/* the bar sizes itself to its buttons plus the pills (until it is moved or resized by hand); centered with left:50%,
-   its own width would otherwise be capped at half the board */
-html:not(.tauri) .strip:not(.placed){width:max-content;flex-wrap:wrap;justify-content:flex-end}
-html:not(.tauri) .strip:not(.placed) .items{flex:1 1 auto}
 html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(--ss))}
 .tauri .ck-pills{--k2:var(--k)}
 .ck-pills .ck-pill{display:flex;align-items:center;gap:7px;height:calc(24px*var(--k2));padding:0 10px;border:0;border-radius:999px;background:rgba(255,255,255,.07);color:var(--dim);font-size:calc(12px*var(--k2));cursor:pointer;white-space:nowrap;

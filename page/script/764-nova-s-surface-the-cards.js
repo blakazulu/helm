@@ -5,7 +5,7 @@
    a live kind with something in it and a kind whose chip is always there (def.always: pad, time, answer, news, digest), whose Close only folds. A card moved or resized stays exactly there (S.geo, in
    board pixels; nsKeepGeo); the others sit beside the dock in lanes (nsLayout), flowing around the cards the user
    placed and Nova's ball and captions. Every card stays inside the board: a saved one bigger than the board is shrunk
-   to fit (Review Focus 1). A press outside the cards, the dock, the tab and menus, Esc at the end of Helm's chain
+   to fit (Review Focus 1). A press outside the cards, the dock and menus, Esc at the end of Helm's chain
    (nsEscEnd) and the end of a talk (nsTalkEnded) fold or close what is not pinned (a card the user is in stays,
    NS.held, until the user leaves it). A drag writes one translate per
    frame (nsTrack). Logs fixed words and kind keys only. */
@@ -85,15 +85,14 @@ function nsCardPaint(c,body=true){
   const x=el.querySelector('.x'),xl=nsKeeps(c.kind)?'Back to the dock':'Close';x.title=xl;x.setAttribute('aria-label',xl);
   if(body)def.body?.(el.querySelector('.ns-body'));
 }
-/* what a card grows from and folds into: its chip, the tray while the chip hides, the tab while the dock hides */
-/* in the hub (763) with the chips hidden: the hub button stands for them (no tab) */
-function nsAnchorEl(c){return NS.S.hidden?(nsInHub()?HUB.core:NS.tab):nsHidden(c.kind)?NS.tray:c.btn;}
+/* what a card grows from and folds into: its chip, the tray while the chip hides; with the chips hidden the hub button
+   stands for them (763) */
+function nsAnchorEl(c){return NS.S.hidden?HUB.core:nsHidden(c.kind)?NS.tray:c.btn;}
 /* a box in board pixels from layout values (where it will be once the dock settles, not the frame a spring is on) */
 function nsAnchorBox(c){
   const e=nsAnchorEl(c);
   /* in the hub (763): where the chip is in the wing */
-  if(nsInHub()&&e!==NS.tab)return nsRel(e);
-  if(e===NS.tab)return{l:e.offsetLeft,t:e.offsetTop,r:e.offsetLeft+e.offsetWidth,b:e.offsetTop+e.offsetHeight,w:e.offsetWidth,h:e.offsetHeight};
+  if(nsInHub())return nsRel(e);
   const db=NS.db,l=db.l+e.offsetLeft,t=db.t+e.offsetTop;return{l,t,r:l+e.offsetWidth,b:t+e.offsetHeight,w:e.offsetWidth,h:e.offsetHeight};
 }
 /* the transform that puts a card at its anchor, scaled to s */
@@ -129,7 +128,7 @@ function nsOpen(kind,o={}){
   if(!c)return;
   /* opened again while its Close was shrinking the chip: the chip stays, whole */
   if(c.closing){c.closing=0;c.shrink?.cancel();c.shrink=null;}
-  c.btn.classList.remove('new');c.unseen=false;nsTabSync();
+  c.btn.classList.remove('new');c.unseen=false;
   if(c.card){nsFront(c.card);if(o.fresh)nsFresh(c.card);if(o.focus)c.card.focus({preventScroll:true});return;}
   /* in the hub (763, question 9): a loose card closes the other loose one */
   if(nsInHub()&&nsLoose(kind))for(const x of nsOpenCards())if(x.kind!==kind&&nsLoose(x.kind))nsFold(x.kind);
@@ -184,7 +183,7 @@ function nsClose(kind){
     if(NS.chips.get(kind)!==c||c.closing!==tok)return;
     const go=()=>{
       if(NS.chips.get(kind)!==c||c.closing!==tok)return;
-      c.shrink=null;nsFlip(()=>{NS.chips.delete(kind);c.btn.remove();nsRender();});nsTabSync();
+      c.shrink=null;nsFlip(()=>{NS.chips.delete(kind);c.btn.remove();nsRender();});
       log.info('nova','surface',{what:'closed',kind:nsKindLog(kind)});
     };
     if(RM.matches||nsHidden(kind)||NS.S.hidden||!c.btn.isConnected){go();return;}
@@ -234,8 +233,8 @@ function nsPack(ps,lo,hi){
   let b=hi;for(let i=ps.length-1;i>=0;i--){const p=ps[i];if(p.a+p.s>b)p.a=b-p.s;b=p.a-10;}
   for(const p of ps)p.a=Math.max(lo,p.a);
 }
-/* the cards' layout, then the hide hint keeps clear of their title bars (it moves or goes) */
-function nsLayout(){nsLayoutCards();nsHintKeep();}
+/* the cards' layout */
+function nsLayout(){nsLayoutCards();}
 function nsLayoutCards(){
   if(!NS.el||!NS.layer)return;
   const open=nsOpenCards();if(!open.length)return;
@@ -259,7 +258,7 @@ function nsLayoutCards(){
     nsSetPos(c,x,y);obst.push({l:x,t:y,r:x+el.offsetWidth,b:y+el.offsetHeight});
   }
   if(!auto.length)return;
-  const db=NS.S.hidden&&!nsInHub()?nsAnchorBox({kind:'',btn:NS.tab}):{l:NS.db.l,t:NS.db.t,r:NS.db.l+NS.db.w,b:NS.db.t+NS.db.h};
+  const db={l:NS.db.l,t:NS.db.t,r:NS.db.l+NS.db.w,b:NS.db.t+NS.db.h};
   /* in the hub (763): the first lane's cards end NS_HUB_UP px over the dock's top (nsAboveChip) */
   const hubUp=nsInHub()?(hubRect()?.t??h)-NS_HUB_UP:null;
   /* across: the side the cards open on, lane after lane away from the dock; along: the dock's length */
@@ -384,7 +383,7 @@ function nsWire(){
 /* a press (the main button) anywhere else folds the open cards that are not pinned; a right-click (a menu) does not */
 document.addEventListener('pointerdown',e=>{
   if(e.button!==0||!NS.layer||!nsOpenCards().some(c=>!nsPinned(c.kind)))return;
-  if(e.target.closest?.('.ns-card,.ns-dock,.ns-tab,.menu,#nova .nova-hit'))return;
+  if(e.target.closest?.('.ns-card,.ns-dock,.menu,#nova .nova-hit'))return;
   nsFoldLoose();
 },true);
 /* the end of Helm's Esc chain: nothing before took the Esc and neither a terminal, the editor nor a text field (nor a

@@ -4,7 +4,7 @@ function arrange(mode,only){
   board.scrollLeft=board.scrollTop=0;board.classList.remove('scroll');
   if(mode==='focus'&&front)ts.sort((a,b)=>(a===front?-1:b===front?1:0));
   const W=board.clientWidth,H=board.clientHeight,m=12,g=10,n=ts.length;
-  const sr=strip.hidden||hubOn()?null:stripRect(),bottomFree=hubOn()?hubReserve()+m:sr&&sr.y>H*.6?H-sr.y+8:m;
+  const bottomFree=hubOn()?hubReserve()+m:m;
   const AX=m,AY=m,AW=W-2*m,AH=Math.max(200,H-m-bottomFree);let rects;
   if(mode==='cols')rects=ts.map((_,i)=>{const w=(AW-(n-1)*g)/n;return{x:AX+i*(w+g),y:AY,w,h:AH};});
   else if(mode==='rows')rects=ts.map((_,i)=>{const h=(AH-(n-1)*g)/n;return{x:AX,y:AY+i*(h+g),w:AW,h};});

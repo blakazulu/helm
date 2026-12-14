@@ -955,7 +955,7 @@ bodies.push(["while Nova's dock is hidden the tab glows (docked: the Nova hub's 
     await js(page, 'NS.skew+=11000;true');
     await notify(page, i, 'failed');
     await told(page);
-    expect(await js<boolean>(page, '(nsInHub()?HUB.core:NS.tab).classList.contains(\'qglow\')')).toBe(true);
+    expect(await js<boolean>(page, 'HUB.core.classList.contains(\'qglow\')')).toBe(true);
     expect(await js<boolean>(page, "NS.chips.get('digest').btn.classList.contains('qglow')")).toBe(false);
     expect(await glowing(page, '#nova-ai')).toBe(true);
   } finally {
@@ -1469,9 +1469,9 @@ demoBodies.push(["the demo's night: four invented events, the chip landed quietl
     expect(await js<number>(page, 'DG.ev.length')).toBe(0);
     await js(page, 'globalThis.__nc=nsChime;globalThis.__chimes=0;nsChime=()=>{__chimes++;};dgDemoSeed();true');
     const r = await js<any>(page, `(()=>{const c=NS.chips.get('digest');return {kinds:DG.ev.map(e=>e.k),names:DG.ev.every(e=>!!e.name&&e.wid==null),
-      fromOk:DG.ev.every(e=>e.at>DG.from&&e.at<nsClock()),isNew:c.btn.classList.contains('new'),unseen:c.unseen,tab:!!NS.tab?.classList.contains('new'),
+      fromOk:DG.ev.every(e=>e.at>DG.from&&e.at<nsClock()),isNew:c.btn.classList.contains('new'),unseen:c.unseen,
       batch:DG.batch.length,q:DG.q.length,said:dgShow().said};})()`);
-    expect(r).toEqual({ kinds: ['ask', 'done', 'fail', 'done'], names: true, fromOk: true, isNew: false, unseen: false, tab: false, batch: 0, q: 0,
+    expect(r).toEqual({ kinds: ['ask', 'done', 'fail', 'done'], names: true, fromOk: true, isNew: false, unseen: false, batch: 0, q: 0,
       // its question has no window (the night's sessions are closed): no longer waiting
       said: '4 new: 2 finished, 1 failed, 1 question no longer waiting.' });
     expect(await js<number>(page, '__chimes')).toBe(0);

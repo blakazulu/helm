@@ -6,7 +6,7 @@ import { expect, test } from '../fixtures';
  * wing, one slim row in the user's order with the "N hidden" tray at its end. A chip opens its card straight above
  * it, its bottom 38 px over the dock's top; a card nobody pinned, moved or keeps live closes the other such card
  * (the user's answer to question 9). Hiding the chips collapses the right wing with the FLIP glide and shows no tab;
- * Ctrl+Shift+, brings them back. Floating, the dock goes back to its saved edge with its tab as before. The risen
+ * Ctrl+Shift+, brings them back. The bar never floats (the user, 2026-12-14), so there is no other dock. The risen
  * Nova and her captions never sit under a card the lanes placed.
  */
 
@@ -18,15 +18,15 @@ const KIND = (label: string) =>
   `{title:'Test',icon:'',color:'var(--gold)',w:300,label:()=>${JSON.stringify(label)},tip:()=>'Test tip',meta:()=>'m',` +
   `body:b=>{b.textContent='body'},line:'a test kind',params:{type:'object',properties:{}},act:()=>({ok:true,said:'ok'}),nd:()=>'Test'}`;
 const KINDS = ['__a', '__b', '__c', '__d'];
-/** These tests are about the wing's machinery with kinds of their own: the To-dos and Time chips, which are always in
- * the dock (nova-chips-always.spec.ts), are taken out of it for them, so the wing's width is the test kinds' own. */
+/** These tests are about the wing's machinery with kinds of their own: the always-present chips (To-dos, Time, Answer,
+ * News, Digest: nova-chips-always.spec.ts), are taken out of it for them, so the wing's width is the test kinds' own. */
 const NO_ALWAYS = `for(const [k,d] of Object.entries(NS_KINDS))if(d.always&&NS.chips.has(k)){const c=NS.chips.get(k);c.card?.remove();c.btn.remove();NS.chips.delete(k);}
     NS.S.order=NS.S.order.filter(k=>!NS_KINDS[k]?.always);NS.S.hide=NS.S.hide.filter(k=>!NS_KINDS[k]?.always);if(NS.el)nsRender();`;
 
 /** Docked with Nova resting in the hub, the test kinds registered and their chips made (asked, so no gold dot). */
 async function docked(page: Page, kinds = KINDS) {
   await expect.poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&NOVA.ready&&typeof nsChip==='function'"), { timeout: 30_000 }).toBe(true);
-  await js(page, "(()=>{closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();NOVA.saying=false;novaTalkEdge();novaMic(false);if(SET.nova===false){SET.nova=true;applySettings();}hubSet(false,'menu');novaShow(false);novaSetState('resting');return 1})()");
+  await js(page, "(()=>{closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();NOVA.saying=false;novaTalkEdge();novaMic(false);if(SET.nova===false){SET.nova=true;applySettings();}novaShow(false);novaSetState('resting');return 1})()");
   await expect.poll(() => js<string>(page, 'NOVA.fly?"fly":novaHubState()'), { timeout: 8_000 }).toBe('hub');
   await js(page, `(()=>{${NO_ALWAYS}${kinds.map((k) => `nsReg(${JSON.stringify(k)},${KIND(k.slice(2).toUpperCase())});nsChip(${JSON.stringify(k)},{asked:true});`).join('')}return 1})()`);
   await still(page);
@@ -36,7 +36,7 @@ async function clean(page: Page) {
   await js(page, `(()=>{for(const k of Object.keys(NS_KINDS))if(k.startsWith('__')){const c=NS.chips.get(k);c?.card?.remove();c?.btn.remove();NS.chips.delete(k);delete NS_KINDS[k];}
     NS.layer?.querySelectorAll('.ns-card').forEach(e=>e.remove());${NO_ALWAYS}
     clearTimeout(NS.saveT);NS.saveT=0;NS.S=NS_DEF();localStorage.removeItem(NS_KEY);nsRender();HUB.wingR.classList.remove('gone');HUB.el.classList.remove('r-gone');
-    NS.dockAnim?.cancel();NS.dockAnim=null;if(NS.el){NS.el.classList.remove('gone','moving','drag');nsPlaceDock();}nsHintHide();closeMenu(true);return true;})()`);
+    if(NS.el){NS.el.classList.remove('drag');nsPlaceDock();}closeMenu(true);return true;})()`);
 }
 /** Waits until nothing in the hub or the cards moves (the pulsing dots go on for ever). */
 const still = (page: Page) =>
@@ -61,12 +61,12 @@ const bodies: [string, Body][] = [
         // a new order shows at once, in the wing
         await js(page, "(()=>{NS.S.order=['__d','__c','__b','__a',...NS.S.order.filter(k=>!k.startsWith('__'))];nsRender();return 1})()");
         expect(await wingOrder(page)).toEqual(['__d', '__c', '__b', '__a']);
-        // the dock's own glass, grip and tab are not drawn in the hub; the chips are on the dock's row
-        const g = await js<{ grip: string; tab: boolean; bg: string; edge: string; side: string; mid: number }>(
+        // the dock's own glass is not drawn in the hub (no grip, no tab exist); the chips are on the dock's row
+        const g = await js<{ grip: number; tab: number; bg: string; edge: string; side: string; mid: number }>(
           page,
-          "(()=>{const h=HUB.el.getBoundingClientRect(),c=NS.chips.get('__a').btn.getBoundingClientRect();return{grip:getComputedStyle(NS.el.querySelector('.ns-grip')).display,tab:NS.tab.classList.contains('on'),bg:getComputedStyle(NS.el).backgroundColor,edge:NS.el.dataset.edge,side:NS.el.dataset.side,mid:Math.abs((c.top+c.height/2)-(h.top+h.height/2))}})()",
+          "(()=>{const h=HUB.el.getBoundingClientRect(),c=NS.chips.get('__a').btn.getBoundingClientRect();return{grip:document.querySelectorAll('.ns-grip').length,tab:document.querySelectorAll('.ns-tab').length,bg:getComputedStyle(NS.el).backgroundColor,edge:NS.el.dataset.edge,side:NS.el.dataset.side,mid:Math.abs((c.top+c.height/2)-(h.top+h.height/2))}})()",
         );
-        expect(g).toMatchObject({ grip: 'none', tab: false, bg: 'rgba(0, 0, 0, 0)', edge: 'hub', side: 'above' });
+        expect(g).toMatchObject({ grip: 0, tab: 0, bg: 'rgba(0, 0, 0, 0)', edge: 'hub', side: 'above' });
         expect(g.mid).toBeLessThanOrEqual(1);
       } finally {
         await clean(page);
@@ -138,7 +138,6 @@ const bodies: [string, Body][] = [
         // nothing jumps: right after the change the hub is where it was
         expect(Math.abs(g.core1 - g.core0)).toBeLessThanOrEqual(1);
         expect(await js<number>(page, 'HUB.wingR.offsetWidth')).toBe(0);
-        expect(await js<boolean>(page, "NS.tab.classList.contains('on')||NS.hint.classList.contains('on')")).toBe(false);
         // the loose card folded with the chips
         await expect.poll(() => open(page)).toEqual([]);
         await still(page);
@@ -146,7 +145,6 @@ const bodies: [string, Body][] = [
         await expect.poll(() => js<boolean>(page, 'NS.S.hidden')).toBe(false);
         await still(page);
         expect(await js<number>(page, 'HUB.wingR.offsetWidth')).toBe(w0);
-        expect(await js<boolean>(page, "NS.tab.classList.contains('on')")).toBe(false);
       } finally {
         await clean(page);
       }
@@ -184,34 +182,6 @@ const bodies: [string, Body][] = [
         await js(page, "nsShowChip('__c');closeMenu(true);1");
         await expect.poll(() => js<boolean>(page, 'NS.tray.hidden')).toBe(true);
         expect((await wingOrder(page)).sort()).toEqual(['__a', '__b', '__c']);
-      } finally {
-        await clean(page);
-      }
-      expect(errors).toEqual([]);
-    },
-  ],
-  [
-    'floating mode: the dock goes back to its saved edge with its tab and snap outline as today',
-    async (page, errors) => {
-      await docked(page, ['__a', '__b']);
-      try {
-        await js(page, "hubSet(true,'menu');1");
-        const f = await js<{ inSurface: boolean; inHub: boolean; sm: number; edge: string; right: number; grip: string }>(
-          page,
-          "(()=>{const r=NS.el.getBoundingClientRect(),b=board.getBoundingClientRect();return{inSurface:NS.el.parentElement===surface,inHub:NS.el.classList.contains('in-hub'),sm:document.querySelectorAll('.ns-chip.sm').length,edge:NS.el.dataset.edge,right:b.right-r.right,grip:getComputedStyle(NS.el.querySelector('.ns-grip')).display}})()",
-        );
-        expect(f).toMatchObject({ inSurface: true, inHub: false, sm: 0, edge: 'right' });
-        expect(f.grip).not.toBe('none');
-        expect(f.right).toBeLessThan(20);
-        // the snap outline is the floating dock's own, still in the page
-        expect(await js<boolean>(page, 'NS.snap.isConnected&&NS.snap.parentElement===surface')).toBe(true);
-        // hidden while floating: the gold tab as before
-        await js(page, "nsSetHidden(true,'menu');1");
-        expect(await js<boolean>(page, "NS.tab.classList.contains('on')")).toBe(true);
-        await js(page, "nsSetHidden(false,'menu');1");
-        // docked again: back in the wing, and the saved edge is untouched
-        await js(page, "hubSet(false,'menu');1");
-        expect(await js<boolean>(page, "NS.el.parentElement===HUB.wingR&&NS.S.edge==='right'&&HUB.wingR.querySelectorAll('.ns-chip.sm').length===NS.chips.size")).toBe(true);
       } finally {
         await clean(page);
       }
