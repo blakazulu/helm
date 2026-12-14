@@ -29,12 +29,14 @@ async function nested(page: Page) {
   expect(await groups(page)).toEqual(['group · 2']);
   // keys and Select all only reach cards that are shown
   expect(await js(page, `visRows().map(r=>baseName(r.dataset.path))`)).toEqual(['inner-proj']);
-  // one more level of grouping
+  // a project one level deeper is the card of the group's folder that holds it (sub), its name a deeper folder
   await box.fill('deepest');
-  await expect.poll(() => cards(page)).toEqual(['deepest-proj']);
+  await expect.poll(() => deeper(page)).toEqual(['sub/deepest-proj']);
+  await box.fill('sub');
+  await expect.poll(() => cards(page)).toEqual(['sub']);
   // the group's name shows all its cards (in the order the group's folders were listed)
   await box.fill('group');
-  await expect.poll(async () => (await cards(page)).sort()).toEqual(['deepest-proj', 'inner-proj']);
+  await expect.poll(async () => (await cards(page)).sort()).toEqual(['inner-proj', 'sub']);
   // a folder inside a project is listed as a row that steps there
   await box.fill('hidden-src');
   await expect.poll(() => deeper(page)).toEqual(['inner-proj/hidden-src']);
