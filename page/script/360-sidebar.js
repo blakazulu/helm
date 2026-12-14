@@ -104,7 +104,7 @@ function entryLi(en){
     const li=document.createElement('li'),row=document.createElement('div');
     row.className='row '+(en.dir?'dir':'file');row.draggable=true;row.tabIndex=0;row.dataset.path=en.path;
     row.style.setProperty('--c',en.dir?hashColor(en.name):fileColor(en.name));
-    row.innerHTML='<span class="caret">▸</span><span class="ic">'+fileIcon(en.name,en.dir)+'</span><span class="nm"></span><span class="br"></span><span class="badge"></span>';row.querySelector('.nm').textContent=en.name;row.title=en.path;
+    row.innerHTML='<span class="caret">▸</span><span class="ic">'+fileIcon(en.name,en.dir)+'</span><span class="nm"></span><span class="br"></span><span class="badge"></span>';row.querySelector('.nm').textContent=en.name;row.dataset.tip=en.path;
     /* a selected row drags the whole selection (x-canvas-paths); an unselected one becomes the selection first,
        as in Explorer. x-canvas-path stays the row itself, for drops that take one item (board, Claude). */
     row.addEventListener('dragstart',e=>{if(!isSel(en.path))selectRow(en.path);
@@ -170,7 +170,7 @@ function sideFollow(t){
     sideReveal(p,'follow').catch(()=>{});},150);
 }
 function followPaint(){const b=$('#follow-btn');if(!b)return;const on=followOn();b.setAttribute('aria-pressed',String(on));
-  b.title=on?'Sidebar follows the focused window (click to turn off)':'Sidebar does not follow the focused window (click to turn on)';}
+  b.dataset.tip=on?'Sidebar follows the focused window (click to turn off)':'Sidebar does not follow the focused window (click to turn on)';}
 $('#follow-btn').addEventListener('click',()=>{SET.follow=!followOn();store.set('canvas-terminal-settings',SET);followPaint();if(followOn())sideFollow(front);});
 followPaint();
 /* A picture on the clipboard (a screenshot) pasted into a Claude window: Rust saves it as a PNG in Helm's temp folder
@@ -202,12 +202,12 @@ function picPaint(t){
   picLook(t);
   if(!t.pics?.length){if(ps){ps.remove();t.picEl=null;t.onFit();}return;}
   if(!ps){ps=document.createElement('div');ps.className='pic-ps';
-    ps.innerHTML=`<span class="pic-ths"></span><span class="sp"></span><button class="mini" data-pic="again" title="Put the newest picture in the prompt again">Paste again</button><button class="mini" data-pic="clear" title="Take the pictures off this strip">Clear</button>`;
+    ps.innerHTML=`<span class="pic-ths"></span><span class="sp"></span><button class="mini" data-pic="again" data-tip="Put the newest picture in the prompt again">Paste again</button><button class="mini" data-pic="clear" data-tip="Take the pictures off this strip">Clear</button>`;
     ps.addEventListener('click',e=>picClick(t,e));
     t.term.element.closest('.term').after(ps);t.picEl=ps;t.onFit();}
   const box=ps.querySelector('.pic-ths'),have=new Map([...box.children].map(b=>[b.dataset.p,b]));
   for(const x of t.pics){let b=have.get(x.path);have.delete(x.path);
-    if(!b){b=document.createElement('button');b.className='pic-th';b.dataset.p=x.path;b.title=baseName(x.path);b.setAttribute('aria-label','See '+baseName(x.path));box.appendChild(b);picThumb(t,b,x.path);picHover(t,b,()=>x.path);}
+    if(!b){b=document.createElement('button');b.className='pic-th';b.dataset.p=x.path;b.dataset.tip=baseName(x.path);b.setAttribute('aria-label','See '+baseName(x.path));box.appendChild(b);picThumb(t,b,x.path);picHover(t,b,()=>x.path);}
     b.classList.toggle('sent',x.sent);
     const n=picNum(t,x.path);let e=b.querySelector('.n');if(!n)e?.remove();else{if(!e){e=document.createElement('span');e.className='n';b.appendChild(e);}e.textContent=n;}}
   for(const b of have.values())b.remove();
@@ -548,7 +548,7 @@ function renderMenu(m,ctx){
   /* mid: the item's id (data-mid), which use_helm's approval tables name */
   const item=(g,label,color,fn,sub,mid)=>{const b=document.createElement('button');b.className='mi';b.setAttribute('role','menuitem');b.style.setProperty('--c',color);if(mid)b.dataset.mid=mid;
     b.innerHTML='<span class="g"></span><span class="nm"></span>'+(sub?'<span class="sub"></span>':'');if(String(g).startsWith('<svg'))b.querySelector('.g').innerHTML=g;else b.querySelector('.g').textContent=g;b.querySelector('.nm').textContent=label;
-    if(sub){b.querySelector('.sub').textContent=sub;b.title=sub;}
+    if(sub){b.querySelector('.sub').textContent=sub;b.dataset.tip=sub;}
     /* fn.keep: the item opens a sub-menu beside it and the menu stays (the window's git menu) */
     if(fn.keep)b.dataset.keep='1';
     /* fn.path: the file the item acts on, for use_helm's approval key (never shown, never logged) */
@@ -562,7 +562,7 @@ function renderMenu(m,ctx){
   /* the default shell is marked; Settings > Shells changes it (the administrator switch is in Settings too) */
   for(const sh of SHELLS){const b=document.createElement('button');b.className='mi';b.setAttribute('role','menuitem');b.style.setProperty('--c',shellColor(sh));
     b.innerHTML='<span class="g"></span><span class="nm"></span>';b.querySelector('.g').textContent=sh.g;b.querySelector('.nm').textContent=sh.name;
-    if(sh.id===def.id)b.insertAdjacentHTML('beforeend','<span class="def on" title="New terminals use this shell. Change it in Settings, under Shells">Default</span>');
+    if(sh.id===def.id)b.insertAdjacentHTML('beforeend','<span class="def on" data-tip="New terminals use this shell. Change it in Settings, under Shells">Default</span>');
     b.onclick=()=>{closeMenu();ctx.open(sh);};
     m.appendChild(b);}
   if(ctx.after){m.insertAdjacentHTML('beforeend','<hr>');ctx.after.forEach(x=>x==='-'?m.insertAdjacentHTML('beforeend','<hr>'):item(...x));}

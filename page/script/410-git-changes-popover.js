@@ -23,7 +23,7 @@ function gitHTML(r){
   const rel=p=>p.slice(r.top.length+1).replace(/\\/g,'/');
   const body=files.length
     ?`<div class="g-sec">${files.length} changed file${files.length>1?'s':''}</div><div class="g-list">${files.slice(0,MAX).map(f=>{const rp=rel(f.path),n=baseName(f.path),d=rp.includes('/')?rp.slice(0,rp.lastIndexOf('/')):'';
-      return `<div class="g-row ${cls(f.st)}" data-path="${esc(f.path)}" title="${esc(rp)}"><span class="ic">${fileIcon(n,false)}</span><span class="nm">${esc(n)}</span><span class="dir"><bdi>${esc(d)}</bdi></span><span class="st ${cls(f.st)}">${letter(f.st)}</span></div>`;}).join('')}</div>${files.length>MAX?`<div class="g-more">+${files.length-MAX} more</div>`:''}`
+      return `<div class="g-row ${cls(f.st)}" data-path="${esc(f.path)}" data-tip="${esc(rp)}"><span class="ic">${fileIcon(n,false)}</span><span class="nm">${esc(n)}</span><span class="dir"><bdi>${esc(d)}</bdi></span><span class="st ${cls(f.st)}">${letter(f.st)}</span></div>`;}).join('')}</div>${files.length>MAX?`<div class="g-more">+${files.length-MAX} more</div>`:''}`
     :`<div class="g-clean"><b>No changes</b><span class="cm"></span><span class="tm"></span></div>`;
   /* Ship, per project (the cockpit's sheet opens at it) */
   const c=convFor(r.top),br=c?.br.length?c.br:[r.branch||''];

@@ -428,7 +428,7 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
     await expect(page.locator('.prefs [data-nv-st=need]')).toBeVisible();
     const play = voice(page, 'kore').locator('[data-act=nova-play]');
     await expect(play).toBeDisabled();
-    await expect(play).toHaveAttribute('title', 'Samples need a Google AI key');
+    await expect(play).toHaveAttribute('data-tip', 'Samples need a Google AI key');
     await expect(page.locator('.prefs [data-act=nova-hear]')).toBeDisabled();
     await voice(page, 'kore').locator('.pick').click();
     expect(await js(page, 'novaChanged()')).toEqual(['voice']);
@@ -964,8 +964,8 @@ boardBodies.push(['NOVA AI sits in the middle of the top bar (the demo: the top 
   await expect(btn).toHaveAttribute('aria-pressed', 'false');
   expect(await btn.evaluate((e) => getComputedStyle(e).pointerEvents)).not.toBe('none');
   expect(await js<string>(page, "NOVA.btn.dataset.tip||NOVA.btn.dataset.tl||''")).toMatch(/Talk to Nova/);
-  // its tooltip names the talk key (the app: the top bar's tip reads data-kbd; the demo: the title)
-  const tipKeys = () => js<string>(page, "NOVA.btn.hasAttribute('data-tip')?NOVA.btn.dataset.kbd:NOVA.btn.title");
+  // its tooltip names the talk key (the app: the top bar's tip reads data-kbd; the demo: data-tip, the sentence with its keys)
+  const tipKeys = () => js<string>(page, "NOVA.btn.dataset.kbd||NOVA.btn.dataset.tip");
   expect(await tipKeys()).toContain('Ctrl+Shift+Q');
   // ...the keys now: a changed Talk to Nova shortcut shows its new keys there
   await js(page, "hkSet('nova.talk','Ctrl+Shift+KeyJ');true");

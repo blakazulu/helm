@@ -466,7 +466,7 @@ function padRow(i,n){
   const m=padEl('div','ns-pd-m'),tx=padEl('span','ns-pd-tx',i.t);tx.setAttribute('dir','auto');
   const meta=padEl('span','ns-pd-meta'),dw=padDueWord(i.due);
   const due=padEl('button','ns-pd-due'+(i.due?(dw.cls?' '+dw.cls:''):' none'),dw.text);due.type='button';due.dataset.pd='due';
-  due.title='Change the date';due.setAttribute('aria-label','Due date of to-do '+n);
+  due.dataset.tip='Change the date';due.setAttribute('aria-label','Due date of to-do '+n);
   meta.append(due);
   if(i.nova){const f=padEl('span','ns-pd-from');f.innerHTML=PAD_IC.mic;f.append('From Nova');meta.append(f);}
   if(w){
@@ -479,7 +479,7 @@ function padRow(i,n){
   m.append(tx,meta);li.append(cb,m);
   /* no Send while the to-do sits in that Claude's input or Claude works on it (a second Send would paste it twice) */
   if(!i.done&&cs!=='working'&&cs!=='input'){
-    const s=padEl('button','ns-pd-send');s.type='button';s.dataset.pd='send';s.title='Send to Claude';s.setAttribute('aria-label','Send to-do '+n+' to Claude');
+    const s=padEl('button','ns-pd-send');s.type='button';s.dataset.pd='send';s.dataset.tip='Send to Claude';s.setAttribute('aria-label','Send to-do '+n+' to Claude');
     s.innerHTML=PAD_IC.cli;s.append(padEl('span',null,'Send to Claude'));li.append(s);
   }
   return li;

@@ -237,7 +237,7 @@ function cloneWzStep(step,first=false){
     cloneWzStp(['cur']);
     body.innerHTML=`<div class="field" data-f="repo"><input data-in="repo" spellcheck="false" autocomplete="off" placeholder="owner/repo, a GitHub link or a gh repo clone line" aria-label="Repository to clone"><span class="st"></span></div><div data-info="repo"></div>`;
     ft.innerHTML=`<span class="hint">Into&nbsp;<span class="mono"></span></span><button class="btn quiet" data-act="close">Cancel</button><button class="btn" data-act="next" disabled>Next <span class="kb">Enter</span></button>`;
-    const into=ft.querySelector('.mono');into.textContent=cloneWhere(d.dest);into.title=into.textContent;
+    const into=ft.querySelector('.mono');into.textContent=cloneWhere(d.dest);into.dataset.tip=into.textContent;
     const inp=body.querySelector('input');inp.value=d.text||'';
     inp.focus({preventScroll:true});inp.setSelectionRange(inp.value.length,inp.value.length);
     cloneWzRead();
@@ -440,9 +440,9 @@ const cloneCardEl=()=>$('#clone-card')||(()=>{const d=document.createElement('di
   d.setAttribute('role','dialog');d.setAttribute('aria-label','Clones');d.addEventListener('click',cloneCardClick);document.body.appendChild(d);return d;})();
 function cloneListHtml(){
   return [...CLONES.values()].filter(c=>c.id!==WZ.id).map(c=>{const nm=esc(cloneFull(c)),w=esc(c.path);
-    if(c.state==='running')return `<div class="it" data-id="${c.id}" title="${w}"><h5><b>Cloning ${nm}</b><span data-pct="${c.id}"></span></h5><div class="cbar lg"><i data-bar="${c.id}"></i></div><div class="meta"><span data-phase="${c.id}"></span><span data-speed="${c.id}"></span></div><div class="acts"><button class="btn ghosty" data-act="cancel" data-id="${c.id}">Cancel</button><button class="btn ghosty" data-act="open" data-id="${c.id}">Open the dialog</button></div></div>`;
-    if(c.state==='done')return `<div class="it" data-id="${c.id}" title="${w}"><h5><b>Cloned ${nm}</b></h5><div class="acts l"><button class="btn" data-act="open" data-id="${c.id}">What next...</button><button class="btn ghosty" data-act="drop" data-id="${c.id}">Do nothing</button></div></div>`;
-    return `<div class="it" data-id="${c.id}" title="${w}"><h5><b>Could not clone ${nm}</b></h5><p>${esc(c.error)}</p><div class="acts l"><button class="btn ghosty" data-act="open" data-id="${c.id}">Open the dialog</button><button class="btn ghosty" data-act="drop" data-id="${c.id}">Close</button></div></div>`;}).join('');
+    if(c.state==='running')return `<div class="it" data-id="${c.id}" data-tip="${w}"><h5><b>Cloning ${nm}</b><span data-pct="${c.id}"></span></h5><div class="cbar lg"><i data-bar="${c.id}"></i></div><div class="meta"><span data-phase="${c.id}"></span><span data-speed="${c.id}"></span></div><div class="acts"><button class="btn ghosty" data-act="cancel" data-id="${c.id}">Cancel</button><button class="btn ghosty" data-act="open" data-id="${c.id}">Open the dialog</button></div></div>`;
+    if(c.state==='done')return `<div class="it" data-id="${c.id}" data-tip="${w}"><h5><b>Cloned ${nm}</b></h5><div class="acts l"><button class="btn" data-act="open" data-id="${c.id}">What next...</button><button class="btn ghosty" data-act="drop" data-id="${c.id}">Do nothing</button></div></div>`;
+    return `<div class="it" data-id="${c.id}" data-tip="${w}"><h5><b>Could not clone ${nm}</b></h5><p>${esc(c.error)}</p><div class="acts l"><button class="btn ghosty" data-act="open" data-id="${c.id}">Open the dialog</button><button class="btn ghosty" data-act="drop" data-id="${c.id}">Close</button></div></div>`;}).join('');
 }
 function cloneCardDraw(){
   const el=cloneCardEl();
@@ -482,7 +482,7 @@ function cloneBtnDraw(){
   b.querySelector('.ring').style.setProperty('--p',avg);
   b.querySelector('.t').textContent=run.length>1?'Cloning '+run.length+' repos '+avg+'%':run.length?'Cloning '+run[0].name+' '+run[0].pct+'%':done.length?'Cloned '+done[0].name+(done.length>1?' +'+(done.length-1):''):'Clone failed';
   b.classList.toggle('fin',!run.length&&!!done.length);b.classList.toggle('bad',!run.length&&!done.length);
-  b.title=run.length?'Clones running: click for their status':'Click to choose what to do next';
+  b.dataset.tip=run.length?'Clones running: click for their status':'Click to choose what to do next';
 }
 $('#clone-btn').addEventListener('click',e=>{
   e.stopPropagation();

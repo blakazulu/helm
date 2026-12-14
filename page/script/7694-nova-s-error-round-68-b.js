@@ -292,11 +292,11 @@ function erBody(b){
   }
   const ft=erEl('div','ns-lk-ft');
   const sd=erEl('button','ns-lk-b ns-lk-send'+(x.sent?' sent':''));sd.type='button';sd.dataset.er='send';sd.setAttribute('aria-label',x.sent?'Pasted in Claude':'Send to Claude');
-  if(x.sent){sd.setAttribute('aria-disabled','true');sd.title='Pasted. Read or fill the card again to send it once more';}
+  if(x.sent){sd.setAttribute('aria-disabled','true');sd.dataset.tip='Pasted. Read or fill the card again to send it once more';}
   sd.innerHTML=x.sent?ER_BI.ok:ER_BI.cli;sd.append(erEl('span','',x.sent?'Pasted in Claude':'Send to Claude'));
   const cp=erEl('button','ns-lk-b');cp.type='button';cp.dataset.er='copy';cp.setAttribute('aria-label','Copy');cp.innerHTML=ER_BI.copy;cp.append(erEl('span','','Copy'));
   ft.append(sd,cp);
-  const pv=erEl('span','ns-lk-priv','Read on request: only the ');pv.append(erEl('bdi','',x.name,true),' window');pv.title='Screen text goes to Google only when you ask';
+  const pv=erEl('span','ns-lk-priv','Read on request: only the ');pv.append(erEl('bdi','',x.name,true),' window');pv.dataset.tip='Screen text goes to Google only when you ask';
   R.append(ft,pv);
   const grid=erEl('div','ns-lb');grid.append(L,R);lk.append(grid);
   b.replaceChildren(lk);

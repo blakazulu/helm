@@ -86,8 +86,8 @@ const SNAP = `(t=>t&&({n:svPreviews().length,mockDir:t.pv.mockDir,mock:t.pv.mock
   nostrip:t.body.classList.contains('nostrip'),filled:!!t.saved&&t.w===board.clientWidth-16&&t.h===board.clientHeight-16,front:front===t,
   head:t.body.querySelector('.wv-mh code')?.textContent??null,chooser:t.body.querySelector('.wv-rc')?.textContent??null,
   tabs:[...t.body.querySelectorAll('.wv-tabs [aria-pressed=true]')].map(b=>b.dataset.wvt),
-  shown:[...t.body.querySelectorAll('.sv-mk')].filter(m=>!m.closest('[hidden]')).map(m=>m.title),
-  cur:t.body.querySelector('.sv-mk.cur')?.title??null,send:!!t.body.querySelector('.wv-send [data-wv=send]'),
+  shown:[...t.body.querySelectorAll('.sv-mk')].filter(m=>!m.closest('[hidden]')).map(m=>m.dataset.tip),
+  cur:t.body.querySelector('.sv-mk.cur')?.dataset.tip??null,send:!!t.body.querySelector('.wv-send [data-wv=send]'),
   url:t.body.querySelector('.wv-url input').value,title:t.el.querySelector('.bar b').textContent,color:t.color}))(svPreviews()[0])`;
 type Snap = { mock: string; rd: string; cur: string | null; chooser: string | null; front: boolean; mockDir: string; head: string | null };
 const STALE = `SVP.tab='server';SVP.strip=false;svSave();1`;

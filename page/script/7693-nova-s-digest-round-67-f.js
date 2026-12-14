@@ -310,7 +310,7 @@ function dgRowEl(e,i){
 function dgRowsEl(k){
   const ev=dgShown(),rows=k==='all'?ev:ev.filter(e=>e.k===k),kd=DG_KD[k];
   const ph=padEl('div','ns-dg-ph');ph.style.setProperty('--dc',k==='all'?'var(--text)':kd.c);
-  const x=padEl('button','ns-dg-ib');x.type='button';x.dataset.dg='close';x.title='Close the rows';x.setAttribute('aria-label','Close the rows');x.innerHTML=NS_IC.x;
+  const x=padEl('button','ns-dg-ib');x.type='button';x.dataset.dg='close';x.dataset.tip='Close the rows';x.setAttribute('aria-label','Close the rows');x.innerHTML=NS_IC.x;
   ph.append(padEl('b',null,k==='all'?'Everything':kd.l),padEl('span',null,rows.length+(rows.length===1?' row':' rows')),x);
   const ul=padEl('ul','ns-dg-rl');ul.append(...rows.map((e,i)=>dgRowEl(e,i+1)));
   return [ph,ul];
@@ -366,7 +366,7 @@ function dgFillRows(xi,k){
 function dgFoot(b){
   b.querySelector('.ns-dg-ft span').textContent=dgFootText();
   const bell=b.querySelector('.ns-dg-bell'),on=SET.novaChime!==false;
-  bell.classList.toggle('on',on);bell.title=on?'Chime on':'Chime off';bell.setAttribute('aria-pressed',String(on));
+  bell.classList.toggle('on',on);bell.dataset.tip=on?'Chime on':'Chime off';bell.setAttribute('aria-pressed',String(on));
   bell.innerHTML=on?TIME_IC.bell:DG_IC.bellOff;
 }
 /* the control that had the keys has them again after a repaint: a tile by its kind, a row by its event, else the

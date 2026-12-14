@@ -86,7 +86,7 @@ bodies.push(['Fold all: every window folds, again every one unfolds; the bar men
 
 bodies.push(['Claude sessions: the key opens the list, again closes it; on the rail when the sidebar is folded', async (page, errors) => {
   await ready(page);
-  expect(await js<string>(page, "document.getElementById('claude-drop').title")).toBe(
+  expect(await js<string>(page, "document.getElementById('claude-drop').dataset.tip")).toBe(
     'Claude: recent sessions and folders (Ctrl+Shift+L). Drop a folder to start Claude Code there',
   );
   expect(await js(page, "document.getElementById('rail-claude').getAttribute('aria-keyshortcuts')")).toBe('Control+Shift+L');
@@ -109,7 +109,7 @@ bodies.push(['Claude sessions: the key opens the list, again closes it; on the r
   await js(page, 'setCollapsed(false)');
   // a rebind follows to the tooltip
   await js(page, "hkSet('claude.list','Ctrl+Shift+F9')");
-  expect(await js<string>(page, "document.getElementById('claude-drop').title")).toContain('(Ctrl+Shift+F9)');
+  expect(await js<string>(page, "document.getElementById('claude-drop').dataset.tip")).toContain('(Ctrl+Shift+F9)');
   await js(page, "hkSet('claude.list',null)");
   expect(real(errors)).toEqual([]);
 }]);
@@ -118,7 +118,7 @@ bodies.push(["git menu: the front window's menu opens; no repository or no windo
   await ready(page);
   await termIn(page, d.git);
   await expect.poll(() => js<boolean>(page, '!!window.__t.wg&&!window.__t.wg.hidden'), { timeout: 20_000 }).toBe(true);
-  expect(await js<string>(page, 'window.__t.wg.title')).toMatch(/\(Ctrl\+Shift\+K\)$/);
+  expect(await js<string>(page, 'window.__t.wg.dataset.tip')).toMatch(/\(Ctrl\+Shift\+K\)$/);
   await board(page);
   await page.keyboard.press('Control+Shift+KeyK');
   await expect.poll(() => js<string>(page, "menu?.dataset.from||''")).toBe(await js<string>(page, "'wg:'+window.__t.aid"));
@@ -151,14 +151,14 @@ bodies.push(["mockups: the front window's project mockups open in a preview wind
   await noFront(page, 'Control+Shift+KeyO');
   // the Claude window's mockup button shows the keys
   await js(page, `openAgent(${JSON.stringify(d.mock)})`);
-  await expect.poll(() => js<string>(page, "document.querySelector('section.tile .ck-mock')?.title||''")).toBe("Open this project's mockups (Ctrl+Shift+O)");
+  await expect.poll(() => js<string>(page, "document.querySelector('section.tile .ck-mock')?.dataset.tip||''")).toBe("Open this project's mockups (Ctrl+Shift+O)");
   expect(real(errors)).toEqual([]);
 }]);
 
 bodies.push(['Ship and the dev servers: Ship opens, the cockpit shows its Servers tab', async (page, errors) => {
   await ready(page);
-  expect(await js<string>(page, "document.querySelector('[data-ck=open-ship]').title")).toBe('Ship: push each project by its convention (Ctrl+Shift+S)');
-  expect(await js<string>(page, "document.querySelector('.ck-tabs [data-v=servers]').title")).toBe('Servers (Ctrl+Shift+P)');
+  expect(await js<string>(page, "document.querySelector('[data-ck=open-ship]').dataset.tip")).toBe('Ship: push each project by its convention (Ctrl+Shift+S)');
+  expect(await js<string>(page, "document.querySelector('.ck-tabs [data-v=servers]').dataset.tip")).toBe('Servers (Ctrl+Shift+P)');
   await js(page, "tiles.find(t=>t.term&&t.state!=='dead').term.focus()");
   await page.keyboard.press('Control+Shift+KeyS');
   await expect(page.locator('.prefs.ck-ship')).toHaveCount(1);
@@ -206,7 +206,7 @@ bodies.push(['talk to Claude: dictation in the front Claude window; Nova live, a
   );
   const mic = page.locator('.tile .mic');
   await expect(mic).toHaveAttribute('data-st', 'idle');
-  await expect.poll(() => js<string>(page, '__mic.t.mic.b.title')).toBe('Talk to Claude (Ctrl+Shift+U)');
+  await expect.poll(() => js<string>(page, '__mic.t.mic.b.dataset.tip')).toBe('Talk to Claude (Ctrl+Shift+U)');
   await board(page);
   await page.keyboard.press('Control+Shift+KeyU');
   await expect(mic).toHaveAttribute('data-st', 'wait');
@@ -250,7 +250,7 @@ bodies.push(['talk to Nova: talks as a click on NOVA AI does, and a hidden Nova 
     await page.keyboard.press('Control+Shift+KeyQ');
     await expect.poll(() => js<number>(page, 'window.__talk')).toBe(3);
     // the sphere says both keys
-    expect(await js<string>(page, 'NOVA.hit.title')).toBe('Nova: click or Ctrl+Shift+Q to talk, drag to move, scroll to resize. Ctrl+Shift+Y shows or hides it');
+    expect(await js<string>(page, 'NOVA.hit.dataset.tip')).toBe('Nova: click or Ctrl+Shift+Q to talk, drag to move, scroll to resize. Ctrl+Shift+Y shows or hides it');
     // Nova turned off
     await js(page, 'SET.nova=false');
     await board(page);

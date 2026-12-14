@@ -184,7 +184,7 @@ function ansFill(b,x){
   /* Back: only while an earlier answer is kept */
   let back=qrow.querySelector('.ns-an-back');
   if(ANS.at>0&&x){
-    if(!back){back=ansEl('button','ns-an-back');back.type='button';back.dataset.an='back';back.title='Back to the earlier answer';
+    if(!back){back=ansEl('button','ns-an-back');back.type='button';back.dataset.an='back';back.dataset.tip='Back to the earlier answer';
       back.setAttribute('aria-label','Back to the earlier answer');back.innerHTML=NS_IC.fold;qrow.prepend(back);}
   }else back?.remove();
   b.querySelector('.ns-an-qt').textContent=x?x.q:'';
@@ -233,7 +233,7 @@ function ansSrc(x,s,i){
   li.append(ansEl('span','ns-an-n',String(k)),sb);
   if(s.uri){
     const o=ansEl('button','ns-an-o');o.type='button';o.dataset.an='open';o.dataset.n=String(k);
-    o.setAttribute('aria-label','Open source '+k);o.title=s.domain?'Opens '+s.domain+' in your browser':'Opens the source in your browser';
+    o.setAttribute('aria-label','Open source '+k);o.dataset.tip=s.domain?'Opens '+s.domain+' in your browser':'Opens the source in your browser';
     o.append('Open source');o.insertAdjacentHTML('beforeend',ANS_IC.open);li.append(o);
   }
   return li;

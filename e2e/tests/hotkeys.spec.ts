@@ -410,7 +410,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await row(page, 'win.new').locator('.hk-k').click();
   await page.keyboard.press('Control+Shift+KeyW');
   expect(await caps(page, 'win.new')).toBe('Ctrl+Shift+W');
-  expect(await js(page, "document.getElementById('new-btn').title")).toContain('Ctrl+Shift+W opens the default');
+  expect(await js(page, "document.getElementById('new-btn').dataset.tip")).toContain('Ctrl+Shift+W opens the default');
   // the search finds the new keys
   await page.locator('.prefs [data-keyq]').fill('ctrl+shift+f7');
   expect(await page.locator('.prefs .hk').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key))).toEqual(['win.claude']);
@@ -490,7 +490,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   expect(await caps(page, 'win.new')).toBe('Ctrl+Shift+T');
   await expect(page.locator('.prefs .hk-k.mod')).toHaveCount(0);
   expect(await js(page, "store.get('canvas-terminal-keys')")).toEqual({});
-  expect(await js(page, "document.getElementById('new-btn').title")).toContain('Ctrl+Shift+T opens the default');
+  expect(await js(page, "document.getElementById('new-btn').dataset.tip")).toContain('Ctrl+Shift+T opens the default');
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
   await board(page);

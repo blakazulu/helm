@@ -2,7 +2,7 @@
 function wkDrawer(t){
   if(t.wkD)return t.wkD;
   const el=document.createElement('div');el.className='wk-d'+(WK.sm?' sm':'');el.inert=true;el.setAttribute('role','group');el.setAttribute('aria-label','Running under this Claude');
-  el.innerHTML=`<button class="wk-hd" aria-expanded="${!WK.sm}" title="Show more or less about each one"><span class="ar">▾</span>Running<em></em></button><div class="wk-g"></div>`;
+  el.innerHTML=`<button class="wk-hd" aria-expanded="${!WK.sm}" data-tip="Show more or less about each one"><span class="ar">▾</span>Running<em></em></button><div class="wk-g"></div>`;
   const hd=el.querySelector('.wk-hd');
   hd.onclick=()=>{WK.sm=!WK.sm;store.set('canvas-terminal-work-fold',WK.sm);for(const o of ckAgents())if(o.wkD){o.wkD.el.classList.toggle('sm',WK.sm);o.wkD.el.querySelector('.wk-hd').setAttribute('aria-expanded',String(!WK.sm));}};
   el.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();wkToggle(t,false,true);}});
@@ -64,9 +64,9 @@ function wkPace(t,x){
 function wkCard(t,x){
   const el=document.createElement('div'),stop=x.stop?`<button class="wk-s" aria-label="Stop ${esc(x.title)}">Stop</button>`:'';
   if(x.kind){const [word,c]=wkMach(x.kind);el.className='wk-a o';el.style.setProperty('--c',c);
-    el.innerHTML=`<span class="wk-ic">${wkMachine(x.kind)}</span><div class="l1"><b title="${esc(x.title)}">${esc(x.title)}</b><span class="tm"></span>${stop}</div><div class="l2"><span>${esc(word)}</span><span class="x" title="${esc(x.detail)}">${esc(x.detail)}</span></div>`;}
+    el.innerHTML=`<span class="wk-ic">${wkMachine(x.kind)}</span><div class="l1"><b data-tip="${esc(x.title)}">${esc(x.title)}</b><span class="tm"></span>${stop}</div><div class="l2"><span>${esc(word)}</span><span class="x" data-tip="${esc(x.detail)}">${esc(x.detail)}</span></div>`;}
   else{const [hard,h]=WK_HARD[x.ef]||['',wkLook(x.type).body];el.className='wk-a';el.style.setProperty('--c',wkLook(x.type).body);el.style.setProperty('--h',h);
-    el.innerHTML=`<span class="wk-w"></span><div class="l1"><b title="${esc(x.title)}">${esc(x.title)}</b>${stop}</div><div class="l2"><span>${esc(x.type)}</span><span class="x"></span></div>
+    el.innerHTML=`<span class="wk-w"></span><div class="l1"><b data-tip="${esc(x.title)}">${esc(x.title)}</b>${stop}</div><div class="l2"><span>${esc(x.type)}</span><span class="x"></span></div>
       <div class="l3"><span class="s">${x.n==null?'':`<i>${hard}</i> <span class="n">${x.n}</span><span class="es"></span> steps`}</span><span class="r"><span class="cx"></span> <span class="tm"></span></span></div>
       <div class="wk-l${x.est?'':' pace'}"><span class="ln"><i></i></span>${WK_FLAG}<span class="walk"><span class="turn"><span class="wk-ic">${wkCrab(x.type)}</span></span></span></div>`;
     x.walk=el.querySelector('.walk');}
@@ -99,7 +99,7 @@ function wkFace(t,x,pop){
 }
 function wkUpdate(t,x,d){
   const more=d.n!=null&&x.n!=null&&d.n>x.n,first=!x.est&&d.est;Object.assign(x,d);
-  if(x.kind){const q=x.el.querySelector('.l2 .x');if(q.textContent!==x.detail){q.textContent=x.detail;q.title=x.detail;}}
+  if(x.kind){const q=x.el.querySelector('.l2 .x');if(q.textContent!==x.detail){q.textContent=x.detail;q.dataset.tip=x.detail;}}
   else{wkText(t,x);if(first){x.pace?.forEach(a=>a.cancel());x.pace=null;}
     if(x.n!=null)wkRoll(t,x.el.querySelector('.n'),x.n);
     if(more){wkProgress(x);if(!t.wkOpen)wkHop(t,wkChipOf(t,x),4);
@@ -319,7 +319,7 @@ function ckCycle(instant){
   const w=ckWaiting();if(!w.length){CK.cyc=-1;toast('Nothing is waiting on you');ckCounts();return;}
   CK.cyc=(CK.cyc+1)%w.length;ckFocus(w[CK.cyc],instant);ckCounts();
 }
-function ckMute(t){const a=ckOf(t);a.muted=!a.muted;const b=t.el.querySelector('.ck-bell');b?.setAttribute('aria-pressed',String(a.muted));if(b)b.title=a.muted?'Notifications are off for this window (click to turn on)':'Mute notifications for this window';
+function ckMute(t){const a=ckOf(t);a.muted=!a.muted;const b=t.el.querySelector('.ck-bell');b?.setAttribute('aria-pressed',String(a.muted));if(b)b.dataset.tip=a.muted?'Notifications are off for this window (click to turn on)':'Mute notifications for this window';
   toast((a.muted?'Muted ':'Unmuted ')+t.label);ckPaint();}
 function ckEnd(t){
   if(t.state==='dead')return;
@@ -355,7 +355,7 @@ const CK_PANEL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 function ckWindow(t){
   const a=ckOf(t),bar=t.el.querySelector('.bar');
   const tag=document.createElement('span');tag.className='ck-tag';tag.textContent='NEEDS YOU';bar.querySelector('.path').before(tag);
-  const bell=document.createElement('button');bell.className='ck-bell';bell.type='button';bell.innerHTML=CK_BELL;bell.setAttribute('aria-pressed','false');bell.title='Mute notifications for this window';bell.setAttribute('aria-label','Mute notifications for this window');
+  const bell=document.createElement('button');bell.className='ck-bell';bell.type='button';bell.innerHTML=CK_BELL;bell.setAttribute('aria-pressed','false');bell.dataset.tip='Mute notifications for this window';bell.setAttribute('aria-label','Mute notifications for this window');
   bell.addEventListener('pointerdown',e=>e.stopPropagation());bell.addEventListener('click',e=>{e.stopPropagation();ckMute(t);});
   const mk=document.createElement('button');mk.className='ck-mock';mk.type='button';mk.innerHTML=CK_MOCK;mk.dataset.key='win.mockups';mk.dataset.tl='Open this project\'s mockups';hkHint(mk);mk.setAttribute('aria-label','Open this project\'s mockups');
   mk.addEventListener('pointerdown',e=>e.stopPropagation());mk.addEventListener('click',e=>{e.stopPropagation();ckMockups(t);});bar.appendChild(mk);bar.appendChild(bell);
@@ -387,7 +387,7 @@ function ckAskHTML(t,where){
   const name=ckName(t),picks=a.picks||[];let body='';
   if(k.cmd)body+=`<div class="ck-cmd">${esc((k.head&&!/^bash/i.test(k.head)?k.head+': ':'')+k.cmd)}</div>`;
   /* keys: agent.answer */
-  if(k.opts?.length)body+=`<div class="ck-opts">${k.opts.map(o=>`<button class="ck-opt${/^no\b/i.test(o.label)?' no':''}${k.menu&&+o.k===k.sel?' sel':''}" data-ck="answer"${off} data-opt="${esc(o.k)}"${k.menu?'':` data-text="${esc(o.k)}"`} title="${esc(o.label)}"><kbd>${esc(o.k)}</kbd><span>${esc(o.label)}</span></button>`).join('')}</div>`;
+  if(k.opts?.length)body+=`<div class="ck-opts">${k.opts.map(o=>`<button class="ck-opt${/^no\b/i.test(o.label)?' no':''}${k.menu&&+o.k===k.sel?' sel':''}" data-ck="answer"${off} data-opt="${esc(o.k)}"${k.menu?'':` data-text="${esc(o.k)}"`} data-tip="${esc(o.label)}"><kbd>${esc(o.k)}</kbd><span>${esc(o.label)}</span></button>`).join('')}</div>`;
   if(k.kind==='multi')body+=`<div class="ck-mq">${k.items.map((q,i)=>`<div class="ck-mq-row"><span class="n">${i+1}</span><span class="t">${esc(q)}</span><span class="ck-seg"><button data-ck="pick" data-i="${i}" data-v="yes" aria-pressed="${picks[i]==='yes'}">yes</button><button data-ck="pick" data-i="${i}" data-v="no" aria-pressed="${picks[i]==='no'}">no</button></span></div>`).join('')}</div>`;
   if(k.kind==='work')body+=wkAskHTML(k,picks,off)+`<input class="ck-note-in" data-ck-note type="text" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="${k.items.length>1||k.items.some(it=>it.step||it.opts.length)?'Add a note (optional)':'Type your answer'}" value="${esc(a.note||'')}"${off}>`;
   let quick='';
@@ -396,7 +396,7 @@ function ckAskHTML(t,where){
   else if(k.kind==='permission'){const y=k.opts?.find(o=>/^yes\b/i.test(o.label));if(y)quick=`<button class="ck-qk pri" data-ck="answer"${off} data-opt="${esc(y.k)}">yes</button>`;}
   else if(!k.menu&&k.kind!=='hook')quick=['yes','continue','do it'].map((x,i)=>`<button class="ck-qk${(k.yesno?i===0:i===2&&!k.opts.length)?' pri':''}" data-ck="answer"${off} data-text="${x}">${x}</button>`).join('');
   /* a wait known only from the hooks (no menu or question on screen): nothing to answer from here, only Show */
-  const side=where==='panel'?`<button class="ck-qk ck-ghost" data-ck="focus" aria-label="Show this window">Show</button>`:k.kind==='hook'?`<button class="ck-qk" data-ck="show-term" aria-label="Show the terminal" title="Show the terminal to answer there">Show</button>`:`<button class="ck-qk ck-ghost" data-ck="tray-off" aria-label="Hide this question" title="Hide this until the next question">Hide</button>`;
+  const side=where==='panel'?`<button class="ck-qk ck-ghost" data-ck="focus" aria-label="Show this window">Show</button>`:k.kind==='hook'?`<button class="ck-qk" data-ck="show-term" aria-label="Show the terminal" data-tip="Show the terminal to answer there">Show</button>`:`<button class="ck-qk ck-ghost" data-ck="tray-off" aria-label="Hide this question" data-tip="Hide this until the next question">Hide</button>`;
   return `<div class="ck-ask" data-key="${esc(a.askKey||'')}"><div class="ck-ask-h">${projChip(name,t.cwd)}<b>${esc(name)}</b><span class="ck-kind">${esc(CK_KIND[k.kind]||'Question')}</span><span class="ck-ago" data-ck-w="${a.since}">waiting ${ckAgo(a.since)}</span></div>`+
     `${k.kind==='work'&&k.items.length===1?'':`<div class="ck-q">${esc(k.q||'')}</div>`}${body}<div class="ck-quick">${quick}<span class="sp"></span>${side}</div></div>`;
 }
@@ -405,7 +405,7 @@ function ckStripHTML(t){
   const tk=st==='waiting'?(a.ask?.q||'Needs you'):st==='failed'?(a.err||a.last||'Failed'):(a.todo?.cur&&(!a.task||/^\w+$/.test(a.task))?a.todo.cur:a.task)||(st==='starting'?'Starting Claude Code':st==='ended'?'Claude Code ended':st==='done'?'Finished':st==='idle'?'Ready for a prompt':'Working');
   const p=a.todo?a.todo.done/a.todo.total:st==='done'?1:0;
   const ln=(a.todo?a.todo.done+'/'+a.todo.total+(a.last?' · ':''):'')+(a.last?'● '+a.last:'');
-  const lb=st==='waiting'&&a.trayOff&&a.ask?`<button type="button" class="ck-lb ${st} btn" data-ck="show-tray" title="Show the question again">${CK_LABEL[st].toUpperCase()}</button>`:`<span class="ck-lb ${st}">${CK_LABEL[st].toUpperCase()}</span>`;
+  const lb=st==='waiting'&&a.trayOff&&a.ask?`<button type="button" class="ck-lb ${st} btn" data-ck="show-tray" data-tip="Show the question again">${CK_LABEL[st].toUpperCase()}</button>`:`<span class="ck-lb ${st}">${CK_LABEL[st].toUpperCase()}</span>`;
   return `<div class="r1">${lb}<span class="tk">${esc(tk)}</span>${ckTimeHTML(a)}<span class="ck-cx">${t.sl?'':ckRing(a.ctx)}</span></div><div class="pb" style="--p:${p.toFixed(3)}"><i></i></div><div class="ln">${esc(ln)||'&nbsp;'}</div>`;
 }
 let ckRaf=0;
@@ -471,10 +471,10 @@ function ckCounts(){
 function ckPills(){
   const p=document.createElement('div');p.className='ck-pills';p.id='ck-pills';
   /* keys: agent.next */
-  p.innerHTML=`<button class="ck-pill need zero" id="ck-need" data-ck="cycle" data-key="agent.next" data-tl="Nothing is waiting on you" title="Nothing is waiting on you"><span class="state waiting"></span>Needs you <b data-ckn="need">0</b><span class="of"></span></button>`+
-    `<button class="ck-pill" data-ck="open-run" title="Running agents, commands and servers">Running <b data-ckn="run">0</b></button>`+
-    `<button class="ck-pill" data-ck="open-ship" data-key="ship.open" data-tl="Ship: push each project by its convention" title="Ship: push each project by its convention">${CK_SHIP}Ship <b data-ckn="ship">0</b></button>`+
-    `<button class="ck-pill ic" data-ck="panel" aria-expanded="false" aria-label="Cockpit" data-key="agent.panel" data-tl="Cockpit" title="Cockpit (Ctrl+.)">${CK_PANEL}Cockpit<span class="bd" data-ckn="need">0</span></button>`;
+  p.innerHTML=`<button class="ck-pill need zero" id="ck-need" data-ck="cycle" data-key="agent.next" data-tl="Nothing is waiting on you" data-tip="Nothing is waiting on you"><span class="state waiting"></span>Needs you <b data-ckn="need">0</b><span class="of"></span></button>`+
+    `<button class="ck-pill" data-ck="open-run" data-tip="Running agents, commands and servers">Running <b data-ckn="run">0</b></button>`+
+    `<button class="ck-pill" data-ck="open-ship" data-key="ship.open" data-tl="Ship: push each project by its convention" data-tip="Ship: push each project by its convention">${CK_SHIP}Ship <b data-ckn="ship">0</b></button>`+
+    `<button class="ck-pill ic" data-ck="panel" aria-expanded="false" aria-label="Cockpit" data-key="agent.panel" data-tl="Cockpit" data-tip="Cockpit (Ctrl+.)">${CK_PANEL}Cockpit<span class="bd" data-ckn="need">0</span></button>`;
   hkHints(p);p.addEventListener('click',ckClick);
   if(IN_TAURI){for(const b of p.querySelectorAll('button'))b.addEventListener('mousedown',e=>e.preventDefault());($('#tb-cc')||$('#tb-keys')).after(p);}
   else strip.appendChild(p);
@@ -517,8 +517,8 @@ function ckRenderRun(){
   const row=it=>{const t=it.t;
     if(it.s)return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic sa">◆</span><div class="m"><b>${esc(it.s.name+': '+it.s.desc)}</b><small>subagent of Claude · ${esc(ckName(t))}</small></div></div>`;
     if(t.kind==='agent'){const a=t.ag,w=a.st==='waiting';
-      return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic ag">✻</span><div class="m"><b>Claude · ${esc(ckName(t))}</b><small class="${w?'w':''}">${esc(w?'Needs you: '+(a.ask?.q||''):CK_LABEL[a.st]+(a.task&&a.st==='working'?': '+a.task:a.todo?' '+a.todo.done+'/'+a.todo.total:''))}</small></div><span class="ck-cx">${ckRing(a.ctx)}</span><span class="el">${ckTimeHTML(a)}</span><button class="ck-stop" data-ck="stop" title="Stop (Ctrl+C)" aria-label="Stop"><i></i></button></div>`;}
-    return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic ${it.dev?'sv':''}">${it.dev?'●':'&gt;_'}</span><div class="m"><b>${it.dev?'Dev server':'Long command'}</b><small>${esc(baseName(t.cwd)+(it.dev?' · '+it.dev:' · busy'))}</small></div><span class="el">${it.dev?'':`<span class="ck-tm" data-ck-t0="${t.busySince}">${ckFmt((Date.now()-t.busySince)/1000)}</span>`}</span><button class="ck-stop" data-ck="stop" title="Stop (Ctrl+C)" aria-label="Stop"><i></i></button></div>`;};
+      return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic ag">✻</span><div class="m"><b>Claude · ${esc(ckName(t))}</b><small class="${w?'w':''}">${esc(w?'Needs you: '+(a.ask?.q||''):CK_LABEL[a.st]+(a.task&&a.st==='working'?': '+a.task:a.todo?' '+a.todo.done+'/'+a.todo.total:''))}</small></div><span class="ck-cx">${ckRing(a.ctx)}</span><span class="el">${ckTimeHTML(a)}</span><button class="ck-stop" data-ck="stop" data-tip="Stop (Ctrl+C)" aria-label="Stop"><i></i></button></div>`;}
+    return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic ${it.dev?'sv':''}">${it.dev?'●':'&gt;_'}</span><div class="m"><b>${it.dev?'Dev server':'Long command'}</b><small>${esc(baseName(t.cwd)+(it.dev?' · '+it.dev:' · busy'))}</small></div><span class="el">${it.dev?'':`<span class="ck-tm" data-ck-t0="${t.busySince}">${ckFmt((Date.now()-t.busySince)/1000)}</span>`}</span><button class="ck-stop" data-ck="stop" data-tip="Stop (Ctrl+C)" aria-label="Stop"><i></i></button></div>`;};
   [ag,subs,cmds].forEach((its,i)=>{ckSync(box.querySelector(`[data-rg="${i}"]`),its,row,it=>it.t.kind==='agent'&&!it.s?[it.t.ag.st,it.t.ag.task,it.t.ag.ask?.q,it.t.ag.ctx].join():it.dev||'');box.querySelector(`[data-rn="${i}"]`).textContent=its.length;});
 }
 /* ---- the hover card over an agent's bar button ---- */

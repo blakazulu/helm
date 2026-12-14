@@ -218,7 +218,7 @@ function openShip(which){
   if(!SH.el){
     SH.back=document.activeElement;
     const sc=document.createElement('div');sc.className='pf-scrim';const el=document.createElement('div');el.className='prefs ck-ship';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Ship');
-    el.innerHTML=`<nav class="pf-nav" aria-label="Projects"><div class="pf-lights"><button class="x" data-sh="close" title="Close (Esc)" aria-label="Close Ship"></button><span></span><span></span></div><div class="ck-shnav"></div></nav><div class="pf-main"><div class="pf-head"></div><div class="pf-body"></div><div class="toast" role="status"></div></div>`;
+    el.innerHTML=`<nav class="pf-nav" aria-label="Projects"><div class="pf-lights"><button class="x" data-sh="close" data-tip="Close (Esc)" aria-label="Close Ship"></button><span></span><span></span></div><div class="ck-shnav"></div></nav><div class="pf-main"><div class="pf-head"></div><div class="pf-body"></div><div class="toast" role="status"></div></div>`;
     sc.addEventListener('click',()=>closeShip());el.addEventListener('click',shipClick);el.addEventListener('input',shipInput);
     document.body.append(sc,el);SH.el=el;SH.scrim=sc;$('#app').inert=true;
     requestAnimationFrame(()=>{sc.classList.add('on');el.classList.add('on');});
@@ -233,7 +233,7 @@ function closeShip(now){
 function shipFilesHTML(top){
   const r=REPOS.get(FS.norm(top));if(!r)return '';const files=repoChanges(r).sort((a,b)=>NAME_CMP.compare(a.path,b.path));if(!files.length)return '';
   const rel=p=>p.slice(r.top.length+1).replace(/\\/g,'/');
-  return `<div class="pf-card-t">${files.length} changed file${files.length>1?'s':''} (all of them go into the commit)</div><div class="ck-files">${files.slice(0,200).map(f=>`<div class="g-row ${f.st==='U'?'Q':f.st}" title="${esc(rel(f.path))}"><span class="ic">${fileIcon(baseName(f.path),false)}</span><span class="nm">${esc(baseName(f.path))}</span><span class="dir"><bdi>${esc(rel(f.path).includes('/')?rel(f.path).slice(0,rel(f.path).lastIndexOf('/')):'')}</bdi></span><span class="st ${f.st==='U'?'Q':f.st}">${f.st==='U'?'?':f.st}</span></div>`).join('')}${files.length>200?`<div class="g-more">+${files.length-200} more</div>`:''}</div>`;
+  return `<div class="pf-card-t">${files.length} changed file${files.length>1?'s':''} (all of them go into the commit)</div><div class="ck-files">${files.slice(0,200).map(f=>`<div class="g-row ${f.st==='U'?'Q':f.st}" data-tip="${esc(rel(f.path))}"><span class="ic">${fileIcon(baseName(f.path),false)}</span><span class="nm">${esc(baseName(f.path))}</span><span class="dir"><bdi>${esc(rel(f.path).includes('/')?rel(f.path).slice(0,rel(f.path).lastIndexOf('/')):'')}</bdi></span><span class="st ${f.st==='U'?'Q':f.st}">${f.st==='U'?'?':f.st}</span></div>`).join('')}${files.length>200?`<div class="g-more">+${files.length-200} more</div>`:''}</div>`;
 }
 const SHIP_IC={ok:'<svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg>',fail:'<svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg>',warn:'!'};
 function shipStepsHTML(s){

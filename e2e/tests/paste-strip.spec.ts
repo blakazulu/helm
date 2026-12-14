@@ -27,7 +27,7 @@ test.describe('pasted pictures strip', { tag: ['@demo', '@clipboard', '@cockpit'
     const strip = win.locator('.pic-ps');
     await expect(strip).toHaveCount(1);
     await expect(strip.locator('.pic-th')).toHaveCount(2);
-    expect(await strip.locator('.pic-th').evaluateAll((b) => b.map((x) => (x as HTMLElement).title))).toEqual(['loader.gif', 'hero-dusk.webp']);
+    expect(await strip.locator('.pic-th').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.tip))).toEqual(['loader.gif', 'hero-dusk.webp']);
     // the thumbnails show the pictures themselves
     await expect(strip.locator('.pic-th img')).toHaveCount(2);
     // it has its own row right under the terminal, and the terminal ends above it
@@ -42,7 +42,7 @@ test.describe('pasted pictures strip', { tag: ['@demo', '@clipboard', '@cockpit'
 
     // the same picture again moves to the end, unsent
     await js(page, `picAdd(${A},${JSON.stringify(gif)})`);
-    expect(await strip.locator('.pic-th').evaluateAll((b) => b.map((x) => (x as HTMLElement).title))).toEqual(['hero-dusk.webp', 'loader.gif']);
+    expect(await strip.locator('.pic-th').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.tip))).toEqual(['hero-dusk.webp', 'loader.gif']);
     await expect(strip.locator('.pic-th.sent')).toHaveCount(1);
 
     // a click peeks at it
@@ -116,7 +116,7 @@ test.describe('pasted pictures strip', { tag: ['@demo', '@clipboard', '@cockpit'
     await expect(card).toHaveCount(1);
     await expect(card.locator('b')).toHaveText('Image 7');
     await expect(card.locator('span')).toHaveText(/^\d+ x \d+$/);
-    await expect(win.locator('.pic-th.hot')).toHaveAttribute('title', 'hero-dusk.webp');
+    await expect(win.locator('.pic-th.hot')).toHaveAttribute('data-tip', 'hero-dusk.webp');
     await labels.nth(1).dispatchEvent('pointerleave');
     await expect(card).toHaveCount(0);
     await expect(win.locator('.hot')).toHaveCount(0);

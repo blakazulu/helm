@@ -408,7 +408,7 @@ function plWire(b){
 function plRow(x,s,i){
   const li=plEl('li','ns-ps '+(s.st==='pend'?'':s.st));li.dataset.i=i;
   const n=plBtn('tog',s.st==='drop'?'Put step '+(i+1)+' back':'Leave step '+(i+1)+' out','',false,'ps');n.className='ns-ps-n';n.dataset.i=i;
-  if(x.state==='review'){n.title=s.st==='drop'?'Put this step back':'Leave this step out';n.setAttribute('aria-pressed',String(s.st!=='drop'));}
+  if(x.state==='review'){n.dataset.tip=s.st==='drop'?'Put this step back':'Leave this step out';n.setAttribute('aria-pressed',String(s.st!=='drop'));}
   else{n.tabIndex=-1;n.setAttribute('aria-disabled','true');}
   if(s.st==='done')n.innerHTML=PL_IC.check;else if(s.st==='run')n.innerHTML='<span class="ns-spin" aria-hidden="true"></span>';else n.textContent=String(i+1);
   const m=plEl('div','ns-ps-m'),w=ndWords(s.tool,s.args);

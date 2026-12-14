@@ -101,9 +101,9 @@ function buildTopbar(){
     /* round 43 A: NOVA AI in the middle (novaBtnMount binds it; hidden while Nova is off); its tip shows nova.talk's
        keys now (hkHint keeps them current after a change) */
     `<button id="nova-ai" aria-pressed="false" aria-label="NOVA AI: talk to Nova" data-key="nova.talk" data-tip="Talk to Nova" data-kbd="${esc(hkSub('nova.talk'))}"><i aria-hidden="true"></i><span>NOVA AI</span></button><div class="tb-ctl">`+
-    `<button id="tb-min" tabindex="-1" title="Minimize" aria-label="Minimize">${FRAME_ICONS.min}</button>`+
-    `<button id="tb-max" tabindex="-1" title="Maximize" aria-label="Maximize">${FRAME_ICONS.max}</button>`+
-    `<button id="tb-close" class="x" tabindex="-1" title="Close" aria-label="Close">${FRAME_ICONS.close}</button></div>`;
+    `<button id="tb-min" tabindex="-1" data-tip="Minimize" aria-label="Minimize">${FRAME_ICONS.min}</button>`+
+    `<button id="tb-max" tabindex="-1" data-tip="Maximize" aria-label="Maximize">${FRAME_ICONS.max}</button>`+
+    `<button id="tb-close" class="x" tabindex="-1" data-tip="Close" aria-label="Close">${FRAME_ICONS.close}</button></div>`;
   document.body.appendChild(bar);hkHints(bar);
   const win=window.__TAURI__.window.getCurrentWindow();
   const act=(what,fn)=>()=>fn().catch(e=>log.error('window',what+' failed',{reason:e?.message??String(e)}));
@@ -118,22 +118,11 @@ function buildTopbar(){
   bar.querySelector('#tb-cc').onclick=()=>ccToggle();
   capBind(bar.querySelector('#tb-brand'));
   tbIcon();watchDpr();
-  /* their tooltip with the key: after 500 ms the first time, at once while moving from one to the other, and at once on keyboard focus */
-  const tip=document.createElement('div');tip.className='tip';tip.setAttribute('aria-hidden','true');document.body.appendChild(tip);
-  let tt=0,warm=-1e9;
-  for(const b of bar.querySelectorAll('.tb-btn,#nova-ai')){
-    const show=()=>{const r=b.getBoundingClientRect();tip.innerHTML=esc(b.dataset.tip)+b.dataset.kbd.split('+').map(k=>'<kbd>'+esc(k)+'</kbd>').join('');
-      tip.style.left=r.left+'px';tip.style.top=(r.bottom+6)+'px';tip.classList.add('on');};
-    b.addEventListener('pointerenter',()=>{clearTimeout(tt);if(performance.now()-warm<400)show();else tt=setTimeout(show,500);});
-    b.addEventListener('pointerleave',()=>{clearTimeout(tt);warm=performance.now();tip.classList.remove('on');});
-    b.addEventListener('pointerdown',()=>{clearTimeout(tt);tip.classList.remove('on');});
-    b.addEventListener('focus',()=>{if(b.matches(':focus-visible')){clearTimeout(tt);show();}});
-    b.addEventListener('blur',()=>{clearTimeout(tt);tip.classList.remove('on');});
-  }
+  /* their tooltips (data-tip, the keys from data-key) are the page's one tooltip (075) */
   /* maximize or restore icon, kept in step with the window (button, double-click, Win+Up, snapping) */
   const mx=bar.querySelector('#tb-max');
   const sync=()=>win.isMaximized().then(m=>{const st=FULL.on?'full':String(m);if(mx.dataset.max===st)return;mx.dataset.max=st;
-    mx.innerHTML=FULL.on||m?FRAME_ICONS.restore:FRAME_ICONS.max;mx.title=FULL.on?'Leave full screen (F11)':m?'Restore':'Maximize';mx.setAttribute('aria-label',mx.title);}).catch(()=>{});
+    mx.innerHTML=FULL.on||m?FRAME_ICONS.restore:FRAME_ICONS.max;mx.dataset.tip=FULL.on?'Leave full screen (F11)':m?'Restore':'Maximize';mx.setAttribute('aria-label',mx.dataset.tip);}).catch(()=>{});
   FRAME.maxSync=sync;
   /* the window is asked, so the page follows a full screen it did not start itself (the page loaded again in it) */
   const fsync=()=>win.isFullscreen().then(f=>{if(!FULL.busy)fullApply(f);}).catch(()=>{});

@@ -42,7 +42,7 @@ function hubMount(){
 }
 /* the hub button's name says its key as bound */
 function hubLabel(){const b=HUB&&HUB.core;if(!b)return;const k=typeof hkSub==='function'?hkSub('nova.talk'):'';
-  const n='Nova. Click to talk'+(k?' ('+k+')':'');b.setAttribute('aria-label',n);b.title=n;}
+  const n='Nova. Click to talk'+(k?' ('+k+')':'');b.setAttribute('aria-label',n);b.dataset.tip=n;}
 /* the dock shows: there is a window to list, or Nova to sit in the middle */
 function hubOn(){return !!HUB&&!!HUB.el&&!HUB.el.hidden;}
 /* board px the dock takes at the board's bottom (0 while it is not shown) */
@@ -122,7 +122,7 @@ function hubWing(){
   if(need()<=max+.5)return;
   const btns=[...strip.querySelectorAll('.items button')],over=hubOverBtn();over.hidden=false;
   for(let i=btns.length-1;i>=0&&need()>max+.5;i--){const b=btns[i];b.hidden=true;b._over=true;HUB.overList.unshift(b._tile);over.textContent='+'+HUB.overList.length;}
-  over.setAttribute('aria-label',HUB.overList.length+' more windows');over.title=over.getAttribute('aria-label');
+  over.setAttribute('aria-label',HUB.overList.length+' more windows');over.dataset.tip=over.getAttribute('aria-label');
 }
 /* "+N": the windows the wing has no room for, as a menu (each row as its button) */
 function hubOverBtn(){
@@ -143,7 +143,7 @@ function hubLayouts(b){
 }
 function hubTools(){
   const lay=document.createElement('button');lay.className='files-btn lay-btn';lay.type='button';lay.setAttribute('aria-haspopup','menu');
-  lay.title='Layouts';lay.setAttribute('aria-label','Layouts');
+  lay.dataset.tip='Layouts';lay.setAttribute('aria-label','Layouts');
   lay.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="5" height="5" rx="1"/><rect x="9" y="2.5" width="5" height="5" rx="1"/><rect x="2" y="9.5" width="5" height="4" rx="1"/><rect x="9" y="9.5" width="5" height="4" rx="1"/></svg>';
   lay.addEventListener('click',e=>{e.stopPropagation();hubLayouts(lay);});
   $('#files-btn').after(lay);

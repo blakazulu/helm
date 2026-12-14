@@ -453,8 +453,8 @@ bodies.push(['the card names nothing in its labels and its body is quiet to see_
     await shows(page, i, working, 'working');
     await openCard(page);
     await expect(card(page).locator('.ns-tk-o li')).toHaveCount(2);
-    const labels = await js<string[]>(page, `[...document.querySelectorAll('.ns-card[data-kind=task] [aria-label],.ns-card[data-kind=task] [title],.ns-chip[data-kind=task],.ns-chip[data-kind=task] .ns-tip')]
-      .flatMap(e=>[e.getAttribute('aria-label')||'',e.getAttribute('title')||'',e.classList.contains('ns-tip')?e.textContent:''])`);
+    const labels = await js<string[]>(page, `[...document.querySelectorAll('.ns-card[data-kind=task] [aria-label],.ns-card[data-kind=task] [data-tip],.ns-chip[data-kind=task],.ns-chip[data-kind=task] .ns-tip')]
+      .flatMap(e=>[e.getAttribute('aria-label')||'',e.getAttribute('data-tip')||'',e.classList.contains('ns-tip')?e.textContent:''])`);
     expect(labels.length).toBeGreaterThan(5);
     for (const l of labels) expect(l).not.toContain('SECRETWORDS');
     expect(await js<string>(page, 'NS_KINDS.task.tip()')).not.toContain('SECRETWORDS');
@@ -643,16 +643,16 @@ bodies.push(["the card's bell turns the chime off and the digest's follows", asy
     await handOff(page, i, 'Run the tests');
     await openCard(page);
     const bell = card(page).locator('[data-tk="bell"]');
-    await expect(bell).toHaveAttribute('title', 'Chime on');
+    await expect(bell).toHaveAttribute('data-tip', 'Chime on');
     await bell.click();
     expect(await js<boolean>(page, 'SET.novaChime')).toBe(false);
-    await expect(bell).toHaveAttribute('title', 'Chime off');
+    await expect(bell).toHaveAttribute('data-tip', 'Chime off');
     // the digest's bell follows, and the key repaints an open task card
     await js(page, "nsOpen('digest');true");
-    await expect(page.locator('.ns-card[data-kind="digest"] .ns-dg-bell')).toHaveAttribute('title', 'Chime off');
+    await expect(page.locator('.ns-card[data-kind="digest"] .ns-dg-bell')).toHaveAttribute('data-tip', 'Chime off');
     await js(page, "nsChimeKey();true");
     expect(await js<boolean>(page, 'SET.novaChime')).toBe(true);
-    await expect(card(page).locator('[data-tk="bell"]')).toHaveAttribute('title', 'Chime on');
+    await expect(card(page).locator('[data-tk="bell"]')).toHaveAttribute('data-tip', 'Chime on');
   } finally {
     await js(page, "SET.novaChime=true;store.set('canvas-terminal-settings',SET);pfSync();true");
     await noClaude(page);

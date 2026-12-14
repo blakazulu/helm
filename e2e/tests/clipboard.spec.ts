@@ -401,7 +401,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     // and it shows in the window's strip of pictures, as a thumbnail of the saved file
     await expect(agent.locator('.pic-ps .pic-th')).toHaveCount(1);
     await expect(agent.locator('.pic-ps .pic-th img')).toHaveCount(1);
-    expect(await agent.locator('.pic-ps .pic-th').getAttribute('title')).toBe(pasted()[0]);
+    expect(await agent.locator('.pic-ps .pic-th').getAttribute('data-tip')).toBe(pasted()[0]);
     await page.keyboard.press('Escape');
 
     // a plain terminal gets nothing of it

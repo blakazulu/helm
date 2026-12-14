@@ -121,7 +121,7 @@ function cleanDocHtml(html){
     const e=document.createElement(tag.toLowerCase());
     for(const a of ['colspan','rowspan'])if(/^\d{1,3}$/.test(n.getAttribute(a)||''))e.setAttribute(a,n.getAttribute(a));
     if(tag==='IMG'){const s=n.getAttribute('src')||'';if(!/^data:image\/(png|jpe?g|gif|webp|bmp);base64,[a-z0-9+/=\s]+$/i.test(s))continue;e.src=s;e.alt=(n.getAttribute('alt')||'').slice(0,300);e.loading='lazy';e.decoding='async';}
-    if(tag==='A'){const hr=n.getAttribute('href')||'';if(/^#[\w.:-]{1,200}$/.test(hr))e.setAttribute('href','#doc-'+hr.slice(1));else if(hr)e.title=hr.slice(0,300);}
+    if(tag==='A'){const hr=n.getAttribute('href')||'';if(/^#[\w.:-]{1,200}$/.test(hr))e.setAttribute('href','#doc-'+hr.slice(1));else if(hr)e.dataset.tip=hr.slice(0,300);}
     if(n.id&&/^[\w.:-]{1,200}$/.test(n.id))e.id='doc-'+n.id;
     walk(n,e,depth+1);to.append(e);}};
   walk(src.body,out,0);return out;
@@ -285,7 +285,7 @@ function sheetViewer(host,book){
     if(s.sort){const c=s.sort.c,d=s.sort.dir,n=sheetNum(h.cols[c].t);r=r.slice().sort((a,b)=>{const x=a[c],y=b[c];if(x==null&&y==null)return a.i-b.i;if(x==null)return 1;if(y==null)return -1;return (n?x-y:String(x).localeCompare(String(y),undefined,{numeric:true}))*d||a.i-b.i;});}
     return s.view=r;}
   const rowsHTML=(rows,a,b,fresh)=>{const cols=sh().cols;let h='';for(let i=a;i<b;i++){const r=rows[i];h+=`<tr${fresh?' class="fresh"':''}><td class="rn">${r.i+2}</td>`;
-    for(let c=0;c<cols.length;c++){const t=cols[c].t,x=sheetFmt(r[c],t);h+=`<td class="${sheetNum(t)?'n':''}${c===0?' f':''}"${x.length>14?` title="${esc(x.length>400?x.slice(0,400)+'...':x)}"`:''}>${esc(x)}</td>`;}h+='</tr>';}return h;};
+    for(let c=0;c<cols.length;c++){const t=cols[c].t,x=sheetFmt(r[c],t);h+=`<td class="${sheetNum(t)?'n':''}${c===0?' f':''}"${x.length>14?` data-tip="${esc(x.length>400?x.slice(0,400)+'...':x)}"`:''}>${esc(x)}</td>`;}h+='</tr>';}return h;};
   function moreHTML(){const s=S(),n=view().length,all=sh().rows.length;
     const part=(host.partial?` <span class="part">(first ${fmtSize(host.bytes.length)} of ${fmtSize(host.size)})</span>`:'')+colsNote();
     if(s.shown<n)return `<div class="more"><span>Showing <b>${nf(s.shown)}</b> of <b>${nf(n)}</b> rows${n<all?' (filtered)':''}${part}</span><button class="mini" data-more>Load ${nf(Math.min(PAGE_ROWS,n-s.shown))} more</button></div>`;
@@ -294,7 +294,7 @@ function sheetViewer(host,book){
   const tw=()=>56+S().widths.reduce((a,b)=>a+b,0);
   function render(){const h=sh(),s=S(),rows=view();
     grid.innerHTML=`<table class="sheet" style="width:${tw()}px"><colgroup><col style="width:56px">${h.cols.map((c,i)=>`<col style="width:${s.widths[i]}px"${s.sel===i?' class="sel"':''}>`).join('')}</colgroup>
-      <thead><tr><th class="rn">1</th>${h.cols.map((c,i)=>`<th data-c="${i}" class="${sheetNum(c.t)?'n':''}${i===0?' f':''}" title="Sort by ${esc(c.n)}" aria-sort="${s.sort&&s.sort.c===i?(s.sort.dir>0?'ascending':'descending'):'none'}"><span class="hn">${esc(c.n)}</span><span class="so">${pic('sortUp')}</span><span class="rz" data-rz="${i}" title="Drag to resize, double-click to fit"></span></th>`).join('')}</tr></thead>
+      <thead><tr><th class="rn">1</th>${h.cols.map((c,i)=>`<th data-c="${i}" class="${sheetNum(c.t)?'n':''}${i===0?' f':''}" data-tip="Sort by ${esc(c.n)}" aria-sort="${s.sort&&s.sort.c===i?(s.sort.dir>0?'ascending':'descending'):'none'}"><span class="hn">${esc(c.n)}</span><span class="so">${pic('sortUp')}</span><span class="rz" data-rz="${i}" data-tip="Drag to resize, double-click to fit"></span></th>`).join('')}</tr></thead>
       <tbody>${rowsHTML(rows,0,Math.min(s.shown,rows.length))}</tbody></table>${moreHTML()}`;
     grid.setAttribute('aria-label',h.name+', '+nf(rows.length)+' rows');
     if(tabsEl)tabsEl.innerHTML=book.sheets.map((x,i)=>`<button role="tab" aria-pressed="${i===si}" aria-selected="${i===si}" data-s="${i}">${esc(x.name)}</button>`).join('')+`<span class="rc">${nf(sh().rows.length)} rows</span>`;}
@@ -340,7 +340,7 @@ function sheetViewer(host,book){
 
 /* ---- controls in the window's bar ---- */
 function pageBox(v){const w=pvDiv('tg');w.setAttribute('role','group');w.setAttribute('aria-label','Pages');
-  w.innerHTML=`<button class="ib" data-a="p" title="Previous page" aria-label="Previous page">${pic('u')}</button><span class="pgno"><input aria-label="Page number" inputmode="numeric" spellcheck="false"><span>/ ${v.pages}</span></span><button class="ib" data-a="n" title="Next page" aria-label="Next page">${pic('d')}</button>`;
+  w.innerHTML=`<button class="ib" data-a="p" data-tip="Previous page" aria-label="Previous page">${pic('u')}</button><span class="pgno"><input aria-label="Page number" inputmode="numeric" spellcheck="false"><span>/ ${v.pages}</span></span><button class="ib" data-a="n" data-tip="Next page" aria-label="Next page">${pic('d')}</button>`;
   const inp=w.querySelector('input'),p=w.querySelector('[data-a=p]'),n=w.querySelector('[data-a=n]');
   const upd=()=>{if(document.activeElement!==inp)inp.value=v.page+1;p.disabled=v.page===0;n.disabled=v.page===v.pages-1;};
   p.onclick=()=>v.goto(v.page-1);n.onclick=()=>v.goto(v.page+1);
@@ -349,14 +349,14 @@ function pageBox(v){const w=pvDiv('tg');w.setAttribute('role','group');w.setAttr
   inp.addEventListener('focus',()=>inp.select());inp.addEventListener('blur',()=>{inp.value=v.page+1;});
   v.ev.on(k=>{if(k==='page')upd();});upd();return w;}
 function zoomBox(v){const w=pvDiv('tg');w.setAttribute('role','group');w.setAttribute('aria-label','Zoom');
-  w.innerHTML=`<button class="ib" data-a="o" title="Zoom out" aria-label="Zoom out">${pic('minus')}</button><button class="zl"></button><button class="ib" data-a="i" title="Zoom in" aria-label="Zoom in">${pic('plus')}</button>`;
+  w.innerHTML=`<button class="ib" data-a="o" data-tip="Zoom out" aria-label="Zoom out">${pic('minus')}</button><button class="zl"></button><button class="ib" data-a="i" data-tip="Zoom in" aria-label="Zoom in">${pic('plus')}</button>`;
   const zl=w.querySelector('.zl'),fitName=v.type==='pdf'?'fit':'auto';
-  const upd=()=>{zl.textContent=Math.round(v.zoom*100)+'%';zl.title=v.mode===fitName?'Actual size':(v.type==='pdf'?'Fit width':'Fit window');zl.setAttribute('aria-label','Zoom '+zl.textContent+'. '+zl.title);};
+  const upd=()=>{zl.textContent=Math.round(v.zoom*100)+'%';zl.dataset.tip=v.mode===fitName?'Actual size':(v.type==='pdf'?'Fit width':'Fit window');zl.setAttribute('aria-label','Zoom '+zl.textContent+'. '+zl.dataset.tip);};
   w.querySelector('[data-a=o]').onclick=()=>v.zoomBy(-1);w.querySelector('[data-a=i]').onclick=()=>v.zoomBy(1);
   zl.onclick=()=>v.setZoom(v.mode===fitName?1:fitName);
   v.ev.on(k=>{if(k==='zoom')upd();});upd();return w;}
 function segOf(items,cur,onPick,label){const s=pvDiv('seg');s.setAttribute('role','group');if(label)s.setAttribute('aria-label',label);
-  const r=c=>{s.innerHTML='';items.forEach(([val,txt,title])=>{const b=document.createElement('button');b.textContent=txt;if(title)b.title=title;b.dataset.v=val;b.setAttribute('aria-pressed',String(val===c));b.onclick=()=>{r(val);onPick(val);};s.append(b);});};
+  const r=c=>{s.innerHTML='';items.forEach(([val,txt,title])=>{const b=document.createElement('button');b.textContent=txt;if(title)b.dataset.tip=title;b.dataset.v=val;b.setAttribute('aria-pressed',String(val===c));b.onclick=()=>{r(val);onPick(val);};s.append(b);});};
   r(cur);s.set=r;return s;}
 
 /* ---- the Inspector: one panel per type ---- */
@@ -424,7 +424,7 @@ function inspPanel(host,v){
       <div class="is-h">Sandbox</div><button class="sw" role="switch" aria-checked="${v.scripts}" data-sw>Run scripts<span class="switch" aria-hidden="true"></span></button>
       <div class="is-fixed">Network<span>blocked</span></div><div class="is-fixed">Cookies and storage<span>blocked</span></div><div class="is-fixed">Forms and pop-ups<span>blocked</span></div>
       <div class="is-sum">${v.files?`Files in its folder (CSS, images, fonts, media${v.scripts?', scripts':''}) load. Nothing loads from the internet, so web fonts and CDN styles do not.`:'Files next to it (CSS, images, scripts) do not load here, so the page may look unstyled.'}</div>
-      <div class="is-h">Page</div><dl class="kv">${v.title?`<dt>Title</dt><dd title="${esc(v.title)}">${esc(v.title)}</dd>`:''}<dt>Lines</dt><dd>${nf(v.lines)}</dd><dt>Size</dt><dd>${fmtSize(host.size)}</dd></dl>`;
+      <div class="is-h">Page</div><dl class="kv">${v.title?`<dt>Title</dt><dd data-tip="${esc(v.title)}">${esc(v.title)}</dd>`:''}<dt>Lines</dt><dd>${nf(v.lines)}</dd><dt>Size</dt><dd>${fmtSize(host.size)}</dd></dl>`;
       if(had!=null)P.querySelector(had==='sw'?'[data-sw]':`[data-w="${had}"]`)?.focus();};
     P.addEventListener('click',e=>{const d=e.target.closest('[data-w]');if(d)v.setDevice(+d.dataset.w);if(e.target.closest('[data-sw]'))v.setScripts(!v.scripts);});
     v.ev.on(k=>{if(k==='device'||k==='scripts')draw();});draw();

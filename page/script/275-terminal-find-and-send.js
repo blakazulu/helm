@@ -95,10 +95,10 @@ function tfBuild(t){
     `<button type="button" class="tf-ib" data-tf="prev" aria-label="Previous match"${hkAttrs('tf.prev','Previous match')}>${TF_IC.prev}</button>`+
     `<button type="button" class="tf-ib" data-tf="next" aria-label="Next match"${hkAttrs('tf.next','Next match')}>${TF_IC.next}</button>`+
     `<span class="tf-sep"></span>`+
-    `<button type="button" class="tf-eb" data-tf="err" title="Jump to the next error line (F8, Shift+F8 back)">${TF_IC.err}<span></span></button>`+
+    `<button type="button" class="tf-eb" data-tf="err" data-tip="Jump to the next error line (F8, Shift+F8 back)">${TF_IC.err}<span></span></button>`+
     `<div class="tf-acts">`+
-    `<button type="button" class="tf-act tf-claude" data-tf="send" disabled title="Press Enter in this terminal first: Send takes the output since your last Enter">${TF_IC.send}<span>Send output to Claude</span></button>`+
-    `<button type="button" class="tf-act tf-ghost" data-tf="copy" disabled title="Press Enter in this terminal first: Copy takes the output since your last Enter">${TF_IC.copy}<span>Copy output</span></button>`+
+    `<button type="button" class="tf-act tf-claude" data-tf="send" disabled data-tip="Press Enter in this terminal first: Send takes the output since your last Enter">${TF_IC.send}<span>Send output to Claude</span></button>`+
+    `<button type="button" class="tf-act tf-ghost" data-tf="copy" disabled data-tip="Press Enter in this terminal first: Copy takes the output since your last Enter">${TF_IC.copy}<span>Copy output</span></button>`+
     `<button type="button" class="tf-ib" data-tf="close" aria-label="Close find"${hkAttrs('tf.close','Close')}>${TF_IC.close}</button></div>`;
   t.body.querySelector(':scope>.term').after(el);f.el=el;f.inp=el.querySelector('.tf-q');f.cnt=el.querySelector('.tf-cnt');
   /* the error ticks: a thin layer over the terminal's own scrollbar */
@@ -227,7 +227,7 @@ function tfTicks(t){
   /* at most TF_TICKS, spread evenly over the error lines when there are more (a tick is a few pixels: more add nothing) */
   const ks=m<=TF_TICKS?e.map((_,k)=>k):Array.from({length:TF_TICKS},(_,j)=>Math.round(j*(m-1)/(TF_TICKS-1)));
   f.tk.replaceChildren(...ks.map(k=>{const i=document.createElement('i');i.dataset.k=k;i.style.top=((e[k]+.5)/n*100).toFixed(3)+'%';
-    i.title='Error line '+(k+1)+' of '+m;return i;}));
+    i.dataset.tip='Error line '+(k+1)+' of '+m;return i;}));
   f.tk.hidden=!f.errs.length;
 }
 function tfErrLabel(t){
@@ -284,7 +284,7 @@ function tfSync(t){
   const ok=tfCan(t),alt=t.term.buffer.active.type!=='normal';
   for(const k of ['send','copy']){const b=f.el.querySelector('[data-tf='+k+']');if(!b)continue;
     const tip=ok?TF_TIP[k][0]:alt?'A full-screen program is up: '+TF_TIP[k][1]+' works once it closes':'Press Enter in this terminal first: '+TF_TIP[k][1]+' takes the output since your last Enter';
-    if(b.disabled===ok)b.disabled=!ok;if(b.title!==tip)b.title=tip;}
+    if(b.disabled===ok)b.disabled=!ok;if(b.dataset.tip!==tip)b.dataset.tip=tip;}
 }
 /* the Claude windows a terminal's output goes to: its project's, newest first; outside any project, every one */
 const tfLive=o=>o.kind==='agent'&&tiles.includes(o)&&o.state!=='dead'&&o.ag?.st!=='ended'&&!o.el.classList.contains('closing');

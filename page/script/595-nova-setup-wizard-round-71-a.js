@@ -205,7 +205,7 @@ const nwzPrefs=()=>({...novaPrefs()});
 const nwzPName=id=>(NWZ_PERSONAS.find(p=>p[0]===id)||NWZ_PERSONAS[0])[1];
 function nwzVoice(){
   const p=nwzPrefs(),pr=NWZ_PERSONAS.find(x=>x[0]===p.persona)||NWZ_PERSONAS[0];
-  const rows=NWZ_VOICES.map(([id,n,g,d],i)=>`<div class="vrow" role="button" tabindex="0" aria-pressed="${p.voice===id}" data-nv-v="${id}"><button class="pl" data-act="nova-play" title="Play a sample" aria-label="Play ${n}">${NWZ_IC.play}<span class="bars"><i></i><i></i><i></i></span></button><span><span class="nm">${n}</span>${i===0?' <span class="pill blue">Default</span>':''}<span class="ds">${d}</span></span><span class="g">${g}</span></div>`).join('');
+  const rows=NWZ_VOICES.map(([id,n,g,d],i)=>`<div class="vrow" role="button" tabindex="0" aria-pressed="${p.voice===id}" data-nv-v="${id}"><button class="pl" data-act="nova-play" data-tip="Play a sample" aria-label="Play ${n}">${NWZ_IC.play}<span class="bars"><i></i><i></i><i></i></span></button><span><span class="nm">${n}</span>${i===0?' <span class="pill blue">Default</span>':''}<span class="ds">${d}</span></span><span class="g">${g}</span></div>`).join('');
   return `<div class="two"><div class="col"><h5>Voice</h5><div data-nwz="vl">${rows}</div><p class="note">All 30 of Google's voices are in Settings &gt; Nova.</p></div>
    <div class="col"><h5>Personality</h5><div class="pers">${NWZ_PERSONAS.map(([id,n,d])=>`<button aria-pressed="${p.persona===id}" data-nwz-p="${id}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>
    <div class="hum">Humor <span class="nwz-seg">${NOVA_HUMOR.map((h,i)=>`<button aria-pressed="${i===p.humor}" data-nwz-h="${i}">${h}</button>`).join('')}</span></div></div></div>

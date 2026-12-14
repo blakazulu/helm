@@ -58,7 +58,7 @@ test.describe("a Claude session's window comes back where it was (demo)", { tag:
     await expect(page.locator('#cpop')).not.toHaveClass(/\bon\b/);
     await page.locator('#claude-drop').click();
     await expect(page.locator('#cpop')).toHaveClass(/\bon\b/);
-    await page.locator(`#cpop .cp-row[data-k=s][title$="${id}"]`).click();
+    await page.locator(`#cpop .cp-row[data-k=s][data-tip$="${id}"]`).click();
     await expect(page.locator('section.tile')).toHaveCount(n + 1);
     return win(id);
   }

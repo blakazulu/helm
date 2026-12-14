@@ -25,8 +25,8 @@ function nsCardEl(c){
   el.className='ns-card';el.dataset.kind=c.kind;el.setAttribute('role','region');el.tabIndex=-1;
   el.style.setProperty('--kc',def.color||'var(--gold)');
   el.innerHTML=`<header class="ns-h"><span class="ns-ic">${def.icon||''}</span><span class="ns-t" dir="auto"></span><span class="ns-m ns-meta" dir="auto"></span>`+
-    `<span class="ns-tools"><button class="pin" type="button" title="Pin: keep it after the talk" aria-label="Pin: keep it after the talk" aria-pressed="false">${NS_IC.pin}</button>`+
-    `<button class="fold" type="button" title="Back to the dock" aria-label="Back to the dock">${NS_IC.fold}</button>`+
+    `<span class="ns-tools"><button class="pin" type="button" data-tip="Pin: keep it after the talk" aria-label="Pin: keep it after the talk" aria-pressed="false">${NS_IC.pin}</button>`+
+    `<button class="fold" type="button" data-tip="Back to the dock" aria-label="Back to the dock">${NS_IC.fold}</button>`+
     `<button class="x" type="button">${NS_IC.x}</button></span></header>`+
     '<div class="ns-bw"><div class="ns-bi"><div class="ns-b ns-body"></div></div></div>'+
     NS_RZ.map(d=>`<i class="ns-rz" data-rz="${d}" aria-hidden="true"></i>`).join('');
@@ -81,8 +81,8 @@ function nsCardPaint(c,body=true){
   el.setAttribute('aria-label',m?`${t}, ${m}`:t);
   const pin=nsPinned(c.kind);el.classList.toggle('pinned',pin);
   const pb=el.querySelector('.pin');pb.setAttribute('aria-pressed',String(pin));
-  const lab=pin?'Unpin':'Pin: keep it after the talk';pb.title=lab;pb.setAttribute('aria-label',lab);
-  const x=el.querySelector('.x'),xl=nsKeeps(c.kind)?'Back to the dock':'Close';x.title=xl;x.setAttribute('aria-label',xl);
+  const lab=pin?'Unpin':'Pin: keep it after the talk';pb.dataset.tip=lab;pb.setAttribute('aria-label',lab);
+  const x=el.querySelector('.x'),xl=nsKeeps(c.kind)?'Back to the dock':'Close';x.dataset.tip=xl;x.setAttribute('aria-label',xl);
   if(body)def.body?.(el.querySelector('.ns-body'));
 }
 /* what a card grows from and folds into: its chip, the tray while the chip hides; with the chips hidden the hub button

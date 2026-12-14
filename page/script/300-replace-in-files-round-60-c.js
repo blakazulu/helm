@@ -204,7 +204,7 @@ function rpHunks(f,applied){
     return `<div class="sp-rhk"><div class="sp-rhh">lines ${a}${b>a?' to '+b:''} · ${rpS(n,'change','changes')}</div>`+h.map(r=>{
       if(!r.m)return `<div class="sp-rw"><div class="l"><span class="n">${r.n}</span><span class="c">${esc(r.t)}</span></div><div class="g"></div><div class="r"><span class="n">${r.n}</span><span class="c">${esc(r.t)}</span></div></div>`;
       const on=f.on.has(r.n),[L,R]=rpSides(r),k=r.m.length;
-      return `<div class="sp-rw ch${on?'':' off'}" data-n="${r.n}"><div class="l"><span class="n">${r.n}</span><span class="c">${L}</span></div><div class="g">${applied?'':rpCb(on,'Change line '+r.n+(k>1?' ('+k+' matches)':''))}${k>1?`<span class="mc" title="${k} matches on this line">×${k}</span>`:''}</div><div class="r"><span class="n">${r.n}</span><span class="c">${R}</span></div></div>`;}).join('')+'</div>';}).join('');}
+      return `<div class="sp-rw ch${on?'':' off'}" data-n="${r.n}"><div class="l"><span class="n">${r.n}</span><span class="c">${L}</span></div><div class="g">${applied?'':rpCb(on,'Change line '+r.n+(k>1?' ('+k+' matches)':''))}${k>1?`<span class="mc" data-tip="${k} matches on this line">×${k}</span>`:''}</div><div class="r"><span class="n">${r.n}</span><span class="c">${R}</span></div></div>`;}).join('')+'</div>';}).join('');}
 function rpPane(f,applied){const o=rpOn(f),name=rpNameOf(f.path);
   if(applied&&f.st&&f.st!=='done'&&f.st!=='none'&&f.st!=='skip')return rpLockPane(f,f.st);
   return `<div class="sp-rph"><span class="ic">${fileIcon(name,false)}</span><b>${esc(name)}</b><span class="pp">${esc(rpDirOf(f.rel))}</span><span class="acts">`+

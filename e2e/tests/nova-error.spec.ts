@@ -454,7 +454,7 @@ bodies.push(["the split card shows the excerpt left and Nova's words right", asy
     await expect(r.locator('[data-er=send]')).toHaveText('Send to Claude');
     await expect(r.locator('[data-er=copy]')).toHaveText('Copy');
     await expect(r.locator('.ns-lk-priv')).toHaveText(`Read on request: only the ${name} window`);
-    expect(await js<string>(page, `document.querySelector('${CARD} .ns-lk-priv').title`)).toBe('Screen text goes to Google only when you ask');
+    expect(await js<string>(page, `document.querySelector('${CARD} .ns-lk-priv').dataset.tip`)).toBe('Screen text goes to Google only when you ask');
     // two columns at the card's 660 px, one under 520 px (the container query)
     expect(await js<number>(page, `document.querySelector('${CARD}').offsetWidth`)).toBeGreaterThan(600);
     expect(await cols(page)).toBe(2);

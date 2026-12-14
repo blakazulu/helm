@@ -29,9 +29,9 @@ async function ready(page: Page) {
   await expect.poll(() => js<number>(page, 'hkOrder().length')).toBeGreaterThanOrEqual(2);
 }
 const board = (page: Page) => js(page, 'document.activeElement?.blur()');
-/** The first terminal's light, as `title|aria-keyshortcuts`. */
+/** The first terminal's light, as `tip|aria-keyshortcuts` (data-tip: the sentence with its keys). */
 const light = (page: Page, cls: string) =>
-  js<string>(page, `(t=>{const b=t.el.querySelector('.${cls}');return b.title+'|'+(b.getAttribute('aria-keyshortcuts')||'')})(tiles.find(t=>t.kind==='term'))`);
+  js<string>(page, `(t=>{const b=t.el.querySelector('.${cls}');return b.dataset.tip+'|'+(b.getAttribute('aria-keyshortcuts')||'')})(tiles.find(t=>t.kind==='term'))`);
 /** Opens the bar's menu on the button of the front window (`front`) or of one that is not in front, reads each item's
  *  right column, then closes it. The menu's window is only the one the keys act on when it is the front one. */
 async function barMenu(page: Page, which: 'front' | 'other' = 'front') {
@@ -108,7 +108,7 @@ bodies.push(['hints show the keys', async (page, errors, w) => {
   // a bar window button ends with its own Window 1 to 9 keys
   const bar = await js<{ title: string; key: string; n: number }[]>(
     page,
-    "[...strip.querySelectorAll('.items button')].map(b=>({title:b.title,key:b.dataset.key||'',n:hkOrder().indexOf(b._tile)+1})).filter(x=>x.key)",
+    "[...strip.querySelectorAll('.items button')].map(b=>({title:b.dataset.tip||'',key:b.dataset.key||'',n:hkOrder().indexOf(b._tile)+1})).filter(x=>x.key)",
   );
   expect(bar.length).toBeGreaterThan(0);
   for (const b of bar) {
@@ -123,27 +123,27 @@ bodies.push(['hints show the keys', async (page, errors, w) => {
     expect(tb).toEqual(['Ctrl+,', 'Ctrl+/', 'Ctrl+Shift+M']);
     expect(await js(page, "document.getElementById('tb-set').getAttribute('aria-keyshortcuts')")).toBe('Control+Comma');
   } else {
-    expect(await js(page, "document.getElementById('set-btn').title")).toBe('Settings (Ctrl+,)');
-    expect(await js(page, "document.getElementById('keys-btn').title")).toBe('Keyboard shortcuts (Ctrl+/)');
-    expect(await js(page, "document.getElementById('cc-btn').title")).toBe('Control center: machine, Android, scheduled jobs, watches (Ctrl+Shift+M)');
+    expect(await js(page, "document.getElementById('set-btn').dataset.tip")).toBe('Settings (Ctrl+,)');
+    expect(await js(page, "document.getElementById('keys-btn').dataset.tip")).toBe('Keyboard shortcuts (Ctrl+/)');
+    expect(await js(page, "document.getElementById('cc-btn').dataset.tip")).toBe('Control center: machine, Android, scheduled jobs, watches (Ctrl+Shift+M)');
   }
-  expect(await js(page, "document.getElementById('side-btn').title")).toBe('Collapse to rail (Ctrl+B)');
-  expect(await js(page, "document.getElementById('rail-show').title")).toBe('Show sidebar (Ctrl+B)');
-  expect(await js(page, "document.getElementById('new-btn').title")).toBe('New terminal: pick a shell (Ctrl+Shift+T opens the default)');
-  expect(await js(page, "document.getElementById('drift-btn').title")).toBe('Drift: a game behind the windows (Ctrl+Shift+G)');
-  expect(await js(page, "document.querySelector('.ck-pill.ic').title")).toBe('Cockpit (Ctrl+.)');
-  expect(await js(page, "document.querySelector('#ck-panel [data-ck=panel]').title")).toBe('Hide (Ctrl+.)');
+  expect(await js(page, "document.getElementById('side-btn').dataset.tip")).toBe('Collapse to rail (Ctrl+B)');
+  expect(await js(page, "document.getElementById('rail-show').dataset.tip")).toBe('Show sidebar (Ctrl+B)');
+  expect(await js(page, "document.getElementById('new-btn').dataset.tip")).toBe('New terminal: pick a shell (Ctrl+Shift+T opens the default)');
+  expect(await js(page, "document.getElementById('drift-btn').dataset.tip")).toBe('Drift: a game behind the windows (Ctrl+Shift+G)');
+  expect(await js(page, "document.querySelector('.ck-pill.ic').dataset.tip")).toBe('Cockpit (Ctrl+.)');
+  expect(await js(page, "document.querySelector('#ck-panel [data-ck=panel]').dataset.tip")).toBe('Hide (Ctrl+.)');
   // the cockpit's Needs you tab: agent.inbox (Ctrl+Shift+.)
-  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').title")).toBe('Needs you (Ctrl+Shift+.)');
+  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').dataset.tip")).toBe('Needs you (Ctrl+Shift+.)');
   expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').getAttribute('aria-keyshortcuts')")).toBe('Control+Shift+Period');
-  expect(await js<string>(page, "document.getElementById('ck-need').title")).toMatch(
+  expect(await js<string>(page, "document.getElementById('ck-need').dataset.tip")).toMatch(
     /^(Nothing is waiting on you \(Ctrl\+J\)|\d+ waiting on you\. Click or press Ctrl\+J for the next one)$/,
   );
 
   // the Settings sheet's own rows are never taken for controls: the keys list keeps its rows as drawn
   await openKeys(page);
   expect(await row(page, 'win.close').locator('.keys kbd').allTextContents().then((t) => t.join('+'))).toBe('Ctrl+Shift+X');
-  expect(await js(page, "document.querySelector('.prefs .hk[data-key]').title")).toBe('');
+  expect(await js(page, "document.querySelector('.prefs .hk[data-key]').dataset.tip||''")).toBe('');
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
 
@@ -174,7 +174,7 @@ bodies.push(['hints follow a rebind', async (page, errors) => {
   expect((await barMenu(page))['Close']).toBe('Ctrl+Shift+W');
   // a window made after the change gets the new keys at once
   await js(page, 'newTerm()');
-  expect(await js<string>(page, "tiles.filter(t=>t.kind==='term').at(-1).el.querySelector('.l-close').title")).toBe('Close (Ctrl+Shift+W)');
+  expect(await js<string>(page, "tiles.filter(t=>t.kind==='term').at(-1).el.querySelector('.l-close').dataset.tip")).toBe('Close (Ctrl+Shift+W)');
 
   // the Needs you tab follows agent.inbox
   await openKeys(page);
@@ -182,7 +182,7 @@ bodies.push(['hints follow a rebind', async (page, errors) => {
   await page.keyboard.press('Control+Shift+F7');
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
-  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').title")).toBe('Needs you (Ctrl+Shift+F7)');
+  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').dataset.tip")).toBe('Needs you (Ctrl+Shift+F7)');
 
   // another change: New terminal (the sentence template) and Window 1 to 9 (the digit)
   await openKeys(page);
@@ -194,9 +194,9 @@ bodies.push(['hints follow a rebind', async (page, errors) => {
   await expect(row(page, 'win.jump').locator('.keys kbd')).toHaveText(['Alt', 'Shift', '1-9']);
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
-  expect(await js(page, "document.getElementById('new-btn').title")).toBe('New terminal: pick a shell (Ctrl+Shift+F8 opens the default)');
+  expect(await js(page, "document.getElementById('new-btn').dataset.tip")).toBe('New terminal: pick a shell (Ctrl+Shift+F8 opens the default)');
   expect(await js(page, "document.getElementById('new-btn').getAttribute('aria-keyshortcuts')")).toBe('Control+Shift+F8');
-  const first = await js<string>(page, "[...strip.querySelectorAll('.items button')].find(b=>b.dataset.key==='win.jump'&&b.title).title");
+  const first = await js<string>(page, "[...strip.querySelectorAll('.items button')].find(b=>b.dataset.key==='win.jump'&&b.dataset.tip).dataset.tip");
   expect(first).toMatch(/\(Alt\+Shift\+[1-9]\)$/);
 
   // Reset all: the defaults are back everywhere
@@ -207,7 +207,7 @@ bodies.push(['hints follow a rebind', async (page, errors) => {
   await board(page);
   expect(await light(page, 'l-close')).toBe('Close (Ctrl+Shift+X)|Control+Shift+X');
   expect((await barMenu(page))['Close']).toBe('Ctrl+Shift+X');
-  expect(await js(page, "document.getElementById('new-btn').title")).toBe('New terminal: pick a shell (Ctrl+Shift+T opens the default)');
+  expect(await js(page, "document.getElementById('new-btn').dataset.tip")).toBe('New terminal: pick a shell (Ctrl+Shift+T opens the default)');
   expect(errors).toEqual([]);
 }]);
 

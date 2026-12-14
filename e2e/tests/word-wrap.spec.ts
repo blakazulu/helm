@@ -113,7 +113,7 @@ bodies.push(['the button turns wrap off and on for every open file, keeps the pl
   const btnOf = (name: string) => page.locator(`section.tile[aria-label="${name}"] .fv-wrap button`);
   await expect(btn).toHaveCount(2);
   await expect(btn.first()).toHaveAttribute('aria-pressed', 'true');
-  await expect(btn.first()).toHaveAttribute('title', 'Word wrap (Alt+Z)');
+  await expect(btn.first()).toHaveAttribute('data-tip', 'Word wrap (Alt+Z)');
   await expect(btn.first()).toHaveAttribute('aria-label', 'Word wrap');
   await expect(btn.first()).toHaveAttribute('aria-keyshortcuts', 'Alt+Z');
   // the same look as its neighbours: an icon button in a group, like the Inspector's

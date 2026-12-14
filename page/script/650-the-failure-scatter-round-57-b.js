@@ -615,8 +615,8 @@ function ndWords(name,a){
   return{label:ndCut(String(name||'tool').replace(/_/g,' '),60),arg:''};
 }
 /* ---- the panel ---- */
-const ND_NUDGE=`<span class="rs nudge" title="She answered without acting; Helm reminded her once to call the tool">${ND_IC.nudge}Nudged to act</span>`;
-const ND_UNDO_BTN=`<button class="undo" aria-disabled="true" tabindex="-1" title="Undo comes with &quot;Undo that&quot; (on the roadmap). Shown here so you can see where it goes">${ND_IC.undo}Undo <em>later</em></button>`;
+const ND_NUDGE=`<span class="rs nudge" data-tip="She answered without acting; Helm reminded her once to call the tool">${ND_IC.nudge}Nudged to act</span>`;
+const ND_UNDO_BTN=`<button class="undo" aria-disabled="true" tabindex="-1" data-tip="Undo comes with &quot;Undo that&quot; (on the roadmap). Shown here so you can see where it goes">${ND_IC.undo}Undo <em>later</em></button>`;
 const ndChip=(st,txt)=>`<span class="rs ${st}">${ND_IC[st]||''}${esc(txt??ND_RS[st])}</span>`;
 function ndRow(i,anim){
   const cls=anim?' new':'';
@@ -635,7 +635,7 @@ function ndOpen(){
   if(ND.el){ND.el.focus({preventScroll:true});return;}
   const host=document.getElementById('surface');if(!host)return;
   const p=document.createElement('aside');p.className='nd pre';p.tabIndex=-1;p.setAttribute('role','dialog');p.setAttribute('aria-label','What Nova did');
-  p.innerHTML=`<div class="nd-h"><h2>What Nova did</h2><button class="x" aria-label="Close" title="Close (Esc)" data-nd-a="x">${ND_IC.x}</button></div>`+
+  p.innerHTML=`<div class="nd-h"><h2>What Nova did</h2><button class="x" aria-label="Close" data-tip="Close (Esc)" data-nd-a="x">${ND_IC.x}</button></div>`+
     '<div class="nd-sw"><div class="nd-seg" role="tablist" aria-label="Talk"></div><span class="nd-sum"></span></div>'+
     '<div class="nd-b" tabindex="0" aria-label="Turns"></div>'+
     `<div class="nd-f"><span class="mem">${ND_IC.mem}Kept in memory only: never written to disk or the log, and gone when Helm closes.</span>`+
@@ -692,7 +692,7 @@ function ndDraw(anim){
 function ndHead(){
   const p=ND.el;if(!p)return;
   const T=ND.talks[ND.cur],turns=ndTurns(T),tl=turns.flatMap(u=>u.tools),fail=tl.filter(x=>x.st==='fail').length,ask=tl.filter(x=>x.st==='ask').length;
-  const seg=ND.talks.map((t,i)=>`<button role="tab" aria-selected="${i===ND.cur}" data-nd-t="${i}">${t.live?'<span class="live" title="Still on"></span>':''}${i?'Last talk':'This talk'} <span class="n">${ndClock(t.start)}</span></button>`).join('');
+  const seg=ND.talks.map((t,i)=>`<button role="tab" aria-selected="${i===ND.cur}" data-nd-t="${i}">${t.live?'<span class="live" data-tip="Still on"></span>':''}${i?'Last talk':'This talk'} <span class="n">${ndClock(t.start)}</span></button>`).join('');
   const sum=T&&T.items.length?`${turns.length} turn${turns.length===1?'':'s'}${fail?`, <b>${fail} failed</b>`:''}${ask?`, <i>${ask} asked approval</i>`:''}`:'';
   const empty=!T||!T.items.length,sig=seg+'|'+sum+'|'+empty;if(sig===ND.head)return;ND.head=sig;
   p.querySelector('.nd-seg').innerHTML=seg;p.querySelector('.nd-sum').innerHTML=sum;

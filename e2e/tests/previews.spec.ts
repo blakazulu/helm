@@ -113,7 +113,7 @@ async function checkPdf(w: World) {
   // zoom
   const zl = peek.locator('.zl');
   await zl.click();
-  await expect(zl).toHaveAttribute('title', 'Actual size');
+  await expect(zl).toHaveAttribute('data-tip', 'Actual size');
   await zl.click();
   await expect(zl).toHaveText('100%');
   await peek.locator('[aria-label="Zoom in"]').click();

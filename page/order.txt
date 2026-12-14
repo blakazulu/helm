@@ -48,6 +48,7 @@ script/040-demo-world.js
 script/050-settings-fonts-and-size.js
 script/060-keyboard-shortcuts-one-table.js
 script/070-hold-ctrl-key-tips-round-39-b.js
+script/075-one-tooltip-for-every-control.js
 script/080-settings-sheet.js
 script/090-keys-app-sections.js
 script/100-settings-nova-google-ai-keys-round-44-a.js

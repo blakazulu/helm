@@ -28,8 +28,8 @@ function novaKeysHTML(){
   if(!l.length)return '<div class="pf-row nova-none"><div class="lb"><span class="nv-knone">No keys yet. A free key from AI Studio is all Nova needs.</span></div></div>';
   return l.map((k,i)=>NOVA.confirm===k.id?
     `<div class="pf-row nv-krow confirm" data-nova-id="${esc(k.id)}"><div class="lb">Remove "${esc(k.label)}"?<small>Helm removes it from Nova and from Windows Credential Manager.</small></div><button class="mini" data-act="nova-rm-no">Cancel</button><button class="mini warn" data-act="nova-rm-yes" data-id="${esc(k.id)}">Remove</button></div>`:
-    `<div class="pf-row nv-krow" data-nova-id="${esc(k.id)}"><div class="lb">${esc(k.label)}<span class="nv-pos">${i===0?'used first':'backup'}</span>${k.missing?`<span class="nova-miss" title="${esc(NOVA_MISSING)}">missing</span>`:k.unreadable?'<span class="nova-miss" data-nova-unread>unreadable</span>':''}<small>${k.missing?'Not in Windows Credential Manager':k.unreadable?esc(NOVA_UNREADABLE):'<span class="nv-ks">...'+esc(k.last4)+'</span><span class="nv-srch'+(k.search===false?' no':'')+'" data-nova-search>'+esc(novaSearchFact(k))+'</span>'}</small><small class="nova-st" data-nova-st role="status"></small></div>`+
-    `<button class="mini nv-ord" data-act="nova-up" data-id="${esc(k.id)}" aria-label="Move ${esc(k.label)} up" title="Use first"${i===0?' disabled':''}>&#8593;</button><button class="mini" data-act="nova-test" data-id="${esc(k.id)}">Test</button><button class="mini" data-act="nova-rm" data-id="${esc(k.id)}">Remove</button></div>`).join('');
+    `<div class="pf-row nv-krow" data-nova-id="${esc(k.id)}"><div class="lb">${esc(k.label)}<span class="nv-pos">${i===0?'used first':'backup'}</span>${k.missing?`<span class="nova-miss" data-tip="${esc(NOVA_MISSING)}">missing</span>`:k.unreadable?'<span class="nova-miss" data-nova-unread>unreadable</span>':''}<small>${k.missing?'Not in Windows Credential Manager':k.unreadable?esc(NOVA_UNREADABLE):'<span class="nv-ks">...'+esc(k.last4)+'</span><span class="nv-srch'+(k.search===false?' no':'')+'" data-nova-search>'+esc(novaSearchFact(k))+'</span>'}</small><small class="nova-st" data-nova-st role="status"></small></div>`+
+    `<button class="mini nv-ord" data-act="nova-up" data-id="${esc(k.id)}" aria-label="Move ${esc(k.label)} up" data-tip="Use first"${i===0?' disabled':''}>&#8593;</button><button class="mini" data-act="nova-test" data-id="${esc(k.id)}">Test</button><button class="mini" data-act="nova-rm" data-id="${esc(k.id)}">Remove</button></div>`).join('');
 }
 /* the Google AI key actions that act only on the user's own click (pfClick; NOVA_PRESS_NEVER names the same buttons) */
 const NOVA_KEY_ACTS=['nova-save','nova-test','nova-up','nova-rm','nova-rm-yes'];
@@ -515,7 +515,7 @@ async function novaUnappliedOk(){
 }
 /* ---- painting: everything follows the draft in place (the list keeps its scroll, the text area its caret) ---- */
 function novaVoicesHTML(){
-  return novaVoiceList().filter(v=>NOVA.g==='all'||v.gender===NOVA.g).map(v=>`<div class="nv-v" data-nv-v="${esc(v.id)}"><button class="nv-play" data-act="nova-play" aria-label="Play ${esc(v.name)}" title="Play ${esc(v.name)}">${NOVA_PLAY}</button><button class="pick" aria-pressed="false"><span class="nm">${esc(v.name)}</span><span data-nv-mk></span><small title="${esc(novaDesc(v.description))}">${esc(novaDesc(v.description))}</small></button><span class="nv-lv" aria-hidden="true"><i></i><i></i><i></i></span><span class="nv-tag ${esc(v.gender)}">${esc(v.gender)}</span><span class="nv-pg"></span></div>`).join('')
+  return novaVoiceList().filter(v=>NOVA.g==='all'||v.gender===NOVA.g).map(v=>`<div class="nv-v" data-nv-v="${esc(v.id)}"><button class="nv-play" data-act="nova-play" aria-label="Play ${esc(v.name)}" data-tip="Play ${esc(v.name)}">${NOVA_PLAY}</button><button class="pick" aria-pressed="false"><span class="nm">${esc(v.name)}</span><span data-nv-mk></span><small data-tip="${esc(novaDesc(v.description))}">${esc(novaDesc(v.description))}</small></button><span class="nv-lv" aria-hidden="true"><i></i><i></i><i></i></span><span class="nv-tag ${esc(v.gender)}">${esc(v.gender)}</span><span class="nv-pg"></span></div>`).join('')
     ||'<p class="nv-q">No voices of this kind.</p>';
 }
 const novaFoldHTML=(id,title,body,o={})=>`<section class="nv-fg${o.open?' open':''}" data-nv-fold="${id}"><button class="nv-fh" aria-expanded="${!!o.open}" data-nv-fh="${id}">${NOVA_CHEV}<span class="ft">${title}</span>${o.dot===false?'':`<span class="nv-dotc" data-nv-dot="${id}"></span>`}<span class="fs${o.hideOpen?' hide-open':''}" data-nv-sum="${id}"></span>${o.hint?`<span class="hint">${o.hint}</span>`:''}</button><div class="nv-fb">${body}</div></section>`;
@@ -523,7 +523,7 @@ const novaSwRow=(k,sw,label,sub,hk)=>`<div class="pf-row${sub?' top':''}" data-n
 function novaPageHTML(){
   const p=novaPrefs(),ok=novaReady();
   const voice=`<div class="nv-vh"><div class="nv-chips" role="group" aria-label="Voices to show">${NOVA_GENDERS.map(g=>`<button class="nv-chip" data-nv-g="${g}" aria-pressed="${NOVA.g===g}">${novaCap(g)}</button>`).join('')}</div></div><div class="nv-list" data-nv="list">${novaVoicesHTML()}</div>`;
-  const persona=`<div data-nv="personas"><div class="nv-plist">${NOVA_PERSONAS.map(x=>`<button class="nv-p" data-nv-p="${x.id}" aria-pressed="false" title="${esc(x.d)}"><b>${esc(x.name)}</b><span data-nv-mk></span><small>${esc(x.d)}</small></button>`).join('')}</div>`+
+  const persona=`<div data-nv="personas"><div class="nv-plist">${NOVA_PERSONAS.map(x=>`<button class="nv-p" data-nv-p="${x.id}" aria-pressed="false" data-tip="${esc(x.d)}"><b>${esc(x.name)}</b><span data-nv-mk></span><small>${esc(x.d)}</small></button>`).join('')}</div>`+
     `<div class="nv-custom" hidden><textarea data-nv-custom${ok?'':' disabled'} rows="2" maxlength="${NOVA_CUSTOM_MAX}" aria-label="How Nova should talk" placeholder="For example: Talk like a sarcastic movie antihero. Short sentences, lots of jabs at me, still get the work done." spellcheck="false">${esc(novaDraft().custom)}</textarea></div>`+
     `<div class="nv-hum"><span class="hl">Humor</span><div class="nv-chips" role="group" aria-label="Humor">${NOVA_HUMOR.map((h,i)=>`<button class="nv-chip" data-nv-h="${i}" aria-pressed="false">${h}</button>`).join('')}</div></div></div>`;
   const listen=`<div class="pf-card">${novaWakeHTML()}<div class="pf-row" data-nv-row="mic"><div class="lb">Microphone<span data-nv-mk></span></div><select data-nv-dev="mic" aria-label="Microphone"${ok?'':' disabled'}>${novaDevOpts('mic')}</select></div>`+
@@ -585,12 +585,12 @@ function novaPaint(){
   /* until the saved prefs are read nothing shows as picked, and the columns take no clicks */
   for(const r of el.querySelectorAll('[data-nv-v]')){const id=r.dataset.nvV,use=ok&&u.voice===id,pick=ok&&d.voice===id&&!use;
     r.classList.toggle('use',use);r.classList.toggle('pick',pick);novaMark(r,use,pick);r.querySelector('.pick').setAttribute('aria-pressed',String(ok&&d.voice===id));
-    const pb=r.querySelector('.nv-play');pb.disabled=!key;pb.title=key?'Play '+novaVName(id):'Samples need a Google AI key';}
+    const pb=r.querySelector('.nv-play');pb.disabled=!key;pb.dataset.tip=key?'Play '+novaVName(id):'Samples need a Google AI key';}
   for(const b of el.querySelectorAll('[data-nv-p]')){const id=b.dataset.nvP,use=ok&&u.persona===id,pick=ok&&d.persona===id&&!use;
     b.classList.toggle('use',use);b.classList.toggle('pick',pick);novaMark(b,use,pick);b.setAttribute('aria-pressed',String(ok&&d.persona===id));}
   for(const b of el.querySelectorAll('[data-nv-h]')){const i=+b.dataset.nvH,diff=d.humor!==u.humor;
     b.setAttribute('aria-pressed',String(ok&&d.humor===i));b.classList.toggle('draft',ok&&diff&&d.humor===i);b.classList.toggle('use',ok&&diff&&u.humor===i);
-    b.title=u.humor===i?'In use':diff&&d.humor===i?'Not applied yet':'';}
+    b.dataset.tip=u.humor===i?'In use':diff&&d.humor===i?'Not applied yet':'';}
   const cols=el.querySelector('[data-nv=cols]');if(cols){cols.classList.toggle('wait',!ok);cols.setAttribute('aria-busy',String(NOVA.prefsState==='reading'));}
   const ta=el.querySelector('[data-nv-custom]');if(ta){ta.disabled=!ok;if(ta.value!==d.custom&&document.activeElement!==ta)ta.value=d.custom;}
   const er=el.querySelector('[data-nv=err]');if(er)er.hidden=NOVA.prefsState!=='failed';
@@ -599,7 +599,7 @@ function novaPaint(){
   const cu=el.querySelector('.nv-custom');if(cu)cu.hidden=d.persona!=='custom';
   const who=el.querySelector('[data-nv=who]');
   if(who)who.textContent=!ok?(NOVA.prefsState==='failed'?'':"Reading Nova's settings..."):`${novaVName(d.voice)}, ${novaPName(d.persona)}, humor ${NOVA_HUMOR[d.humor].toLowerCase()}`+(ch.some(k=>NOVA_STYLE.includes(k))?' (not applied yet)':'');
-  for(const h of el.querySelectorAll('[data-act=nova-hear]')){h.disabled=!key;h.title=key?'Plays the voice and personality picked here, applied or not':'Samples need a Google AI key';}
+  for(const h of el.querySelectorAll('[data-act=nova-hear]')){h.disabled=!key;h.dataset.tip=key?'Plays the voice and personality picked here, applied or not':'Samples need a Google AI key';}
   /* the switches and pickers of the lower groups show the draft */
   for(const b of el.querySelectorAll('[data-nv-row] [data-sw]')){const k={novaShow:'show',novaCaps:'caps',novaWake:'wake',novaChime:'chime',novaDnd:'dnd',novaQuiet:'quiet'}[b.dataset.sw];if(k)b.setAttribute('aria-checked',String(!!d[k]));}
   for(const r of el.querySelectorAll('[data-nv-row]')){const k=r.dataset.nvRow,c=ok&&ch.includes(k);novaMark(r,false,c);}
@@ -629,7 +629,7 @@ function novaNavDot(){
   const n=PF.el?.querySelector('.pf-it[data-sec=nova] .nd');if(!n)return;
   const draft=novaChanged().length>0,need=Array.isArray(NOVA.keys)&&!NOVA.keys.length;
   n.classList.toggle('draft',draft);n.classList.toggle('on',!draft&&need);
-  n.title=draft?'Changes not applied':need?'Needs a Google AI key':'';
+  n.dataset.tip=draft?'Changes not applied':need?'Needs a Google AI key':'';
 }
 /* a group opens or folds; the lower three one at a time. novaFoldGo: open it, scroll it into view and focus its header (the
    keys, Web answers and today's use are Nova API's, round 69 E: novaApiOpen) */

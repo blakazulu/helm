@@ -3,7 +3,7 @@ const views=new Set();
 function fileView(path,opts={}){
   let ext=extOf(path),md=ext==='md',pk=pvKind(path);
   const el=document.createElement('div');el.className='fv';el.tabIndex=-1;
-  el.innerHTML=`<div class="fv-bar"><div class="seg"></div><span class="fv-tools"></span><span class="fv-stat"></span><span class="tg fv-insp" hidden><button class="ib insp-tog" title="Inspector (Ctrl+I)" aria-label="Inspector" aria-pressed="false">${pic('panel')}</button></span><button class="mini fv-save" title="Save (Ctrl+S)" disabled hidden>Save</button>${opts.pin?`<button class="mini pri fv-pin"${hkAttrs('file.pin','Pin to board')}>Pin to board</button>`:''}</div><div class="fv-body"><div class="msg">Loading…</div></div>`;
+  el.innerHTML=`<div class="fv-bar"><div class="seg"></div><span class="fv-tools"></span><span class="fv-stat"></span><span class="tg fv-insp" hidden><button class="ib insp-tog" data-tip="Inspector (Ctrl+I)" aria-label="Inspector" aria-pressed="false">${pic('panel')}</button></span><button class="mini fv-save" data-tip="Save (Ctrl+S)" disabled hidden>Save</button>${opts.pin?`<button class="mini pri fv-pin"${hkAttrs('file.pin','Pin to board')}>Pin to board</button>`:''}</div><div class="fv-body"><div class="msg">Loading…</div></div>`;
   const v={path,el,tab:null,dirty:false,draft:opts.draft??null,kind:null,text:'',orig:null,eol:'\n',onDirty:()=>{},line:opts.line||0,find:opts.find||null};
   const seg=el.querySelector('.seg'),body=el.querySelector('.fv-body'),stat=el.querySelector('.fv-stat'),saveBtn=el.querySelector('.fv-save');
   const tools=el.querySelector('.fv-tools'),inspWrap=el.querySelector('.fv-insp'),inspBtn=inspWrap.firstChild;
@@ -45,10 +45,10 @@ function fileView(path,opts={}){
   function renderSeg(){seg.innerHTML='';for(const n of tabs()){const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',String(n===v.tab));b.onclick=()=>show(n);
     b.dataset.key='file.view';b.dataset.keyN=TAB_N[n];b.dataset.tl=n;hkHint(b);seg.appendChild(b);}}
   function updStat(){
-    if(v.tab==='Preview'&&pk&&(v.kind==='doc'||v.kind==='text')){stat.classList.remove('ro');stat.textContent=v.pv?v.pv.stat():'';stat.title=stat.textContent;return;}
+    if(v.tab==='Preview'&&pk&&(v.kind==='doc'||v.kind==='text')){stat.classList.remove('ro');stat.textContent=v.pv?v.pv.stat():'';stat.dataset.tip=stat.textContent;return;}
     if(v.kind!=='text'){stat.textContent='';return;}
-    stat.classList.toggle('ro',!!v.lossy);stat.title='';
-    if(v.lossy){stat.textContent='Not UTF-8: open it in its app to edit';stat.title='This file is not UTF-8 text, so Helm shows it read-only: saving it here would change its characters.';return;}
+    stat.classList.toggle('ro',!!v.lossy);stat.dataset.tip='';
+    if(v.lossy){stat.textContent='Not UTF-8: open it in its app to edit';stat.dataset.tip='This file is not UTF-8 text, so Helm shows it read-only: saving it here would change its characters.';return;}
     const o=chgOf(path),st=o?({M:'modified',U:'new file',A:'added',D:'deleted'}[o.st]):'';
     stat.textContent=cur().split('\n').length+' lines'+(st?'  ·  '+st:'')+(v.dirty?'  ·  unsaved':'');}
   function message(text,withOpen){const w=document.createElement('div');w.className='msg';w.innerHTML='<span></span>';w.firstChild.textContent=text;

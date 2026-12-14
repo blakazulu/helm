@@ -123,7 +123,7 @@ const wing: [string, Body][] = [
       await reset(page);
       const lay = page.locator('#hub .lay-btn');
       await expect(lay).toBeVisible();
-      expect(await lay.getAttribute('title')).toMatch(/^Layouts/);
+      expect(await lay.getAttribute('data-tip')).toMatch(/^Layouts/);
       await lay.click();
       const menu = page.locator('.menu.on');
       await expect(menu).toBeVisible();
@@ -132,7 +132,7 @@ const wing: [string, Body][] = [
       expect(up.mb).toBeLessThanOrEqual(up.lt);
       await js(page, 'closeMenu(true)');
       // Drift: the icon only in the wing, its name in the tooltip
-      const d = await js<{ text: string; title: string; w: number }>(page, "(()=>{const b=document.querySelector('#hub #drift-btn');return{text:getComputedStyle(b).fontSize,title:b.title,w:b.getBoundingClientRect().width}})()");
+      const d = await js<{ text: string; title: string; w: number }>(page, "(()=>{const b=document.querySelector('#hub #drift-btn');return{text:getComputedStyle(b).fontSize,title:b.dataset.tip,w:b.getBoundingClientRect().width}})()");
       expect(d.text).toBe('0px');
       expect(d.title).toMatch(/^Drift/);
       await page.locator('#hub #drift-btn').click();

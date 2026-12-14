@@ -17,7 +17,7 @@ async function body(page: Page, errors: string[], world: 'app' | 'demo') {
   // the label is the pill's own text (the count badge is a separate span), next to its icon
   expect(await js<string>(page, "[...document.querySelector('.ck-pill[data-ck=panel]').childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim()")).toBe('Cockpit');
   expect(await js<number>(page, "document.querySelectorAll('.ck-pill[data-ck=panel] > svg').length")).toBe(1);
-  expect(await pill.getAttribute('title')).toBe('Cockpit (Ctrl+.)');
+  expect(await pill.getAttribute('data-tip')).toBe('Cockpit (Ctrl+.)');
   expect(await pill.getAttribute('aria-label')).toBe('Cockpit');
   // wider than an icon alone, and styled like the labelled pills beside it
   const look = (sel: string) =>

@@ -44,7 +44,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   t.elevated=sess.elevated??isElevated();
   const tag=document.createElement('span');tag.className='sh';tag.textContent=sh.name;tag.style.color=SHELL_C[shellBase(sh.id)]||'';
   t.el.querySelector('.bar b').after(tag);
-  if(t.elevated){const a=document.createElement('span');a.className='adm';a.textContent='ADMIN';a.title='Running as administrator';tag.after(a);}
+  if(t.elevated){const a=document.createElement('span');a.className='adm';a.textContent='ADMIN';a.dataset.tip='Running as administrator';tag.after(a);}
   wgChip(t);capWin(t);if(!agent)tfBarBtn(t);
   sess.onState(s=>setState(t,s));
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */

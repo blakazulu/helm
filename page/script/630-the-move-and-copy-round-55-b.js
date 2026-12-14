@@ -103,7 +103,7 @@ function novaMoveStart(J){
       r=a.k==='row'?{left:a.r.left+14,top:a.r.top,width:a.r.width-14,height:a.r.height}
         :{left:tr.left+8,top:a.k==='edge'&&!a.up?tr.bottom-rh:tr.top,width:tr.width-16,height:rh};}
     el.classList.remove('sel','over','glow','nova-mvhl','nova-mvon','nova-mvsrc');
-    el.removeAttribute('tabindex');el.removeAttribute('title');el.draggable=false;el.setAttribute('aria-hidden','true');
+    el.removeAttribute('tabindex');el.removeAttribute('title');el.removeAttribute('data-tip');el.draggable=false;el.setAttribute('aria-hidden','true');
     el.classList.add('nova-ghost','nova-mv');
     const ecs=x.r?getComputedStyle(x.row):cs,fc=ecs?.getPropertyValue('--fc');
     const R=rm?{left:land.l,top:land.t+land.dy*i,width:land.w,height:rh}:r;

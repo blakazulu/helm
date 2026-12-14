@@ -167,9 +167,9 @@ function newsBody(b){
     b.innerHTML=`<div class="ns-nw" tabindex="0" aria-label="News reader"><aside class="ns-nw-l"><div class="ns-nw-lh"><b>Latest</b><span class="ns-nw-un"></span></div>`+
       `<div class="ns-nw-tp" role="group" aria-label="Topics"></div><ul class="ns-nw-ul"></ul></aside>`+
       `<section class="ns-nw-p"><div class="ns-nw-sc"></div><footer class="ns-nw-ft">`+
-      `<button type="button" class="ns-nw-ib ns-nw-back" data-nw="back" title="Back to the list" aria-label="Back to the list">${NEWS_IC.back}</button>`+
-      `<button type="button" class="ns-nw-ib" data-nw="step" data-v="-1" title="Previous (K)" aria-label="Previous story">${NEWS_IC.up}</button>`+
-      `<button type="button" class="ns-nw-ib" data-nw="step" data-v="1" title="Next (J)" aria-label="Next story">${NEWS_IC.down}</button>`+
+      `<button type="button" class="ns-nw-ib ns-nw-back" data-nw="back" data-tip="Back to the list" aria-label="Back to the list">${NEWS_IC.back}</button>`+
+      `<button type="button" class="ns-nw-ib" data-nw="step" data-v="-1" data-tip="Previous (K)" aria-label="Previous story">${NEWS_IC.up}</button>`+
+      `<button type="button" class="ns-nw-ib" data-nw="step" data-v="1" data-tip="Next (J)" aria-label="Next story">${NEWS_IC.down}</button>`+
       `<span class="ns-nw-sz"><button type="button" data-nw="size" data-v="-1" aria-label="Smaller text">A</button><button type="button" data-nw="size" data-v="1" aria-label="Larger text">A</button></span>`+
       `<span class="ns-nw-pos"></span><button type="button" class="ns-nw-open" data-nw="open" aria-label="Open in browser"><span>Open in browser</span>${ANS_IC.open}</button></footer></section></div>`;
     newsWire(b);
@@ -248,7 +248,7 @@ function newsFoot(root){
   const s=newsSel(),l=newsList(),i=s?l.indexOf(s):-1,link=s?newsLink(s):null,o=root.querySelector('.ns-nw-open');
   root.querySelector('.ns-nw-pos').textContent=i>=0?(i+1)+' of '+l.length:'';
   o.disabled=!link;
-  o.title=link?(link.domain?'Opens '+link.domain+' in your browser':'Opens the story in your browser'):'No link for this story';
+  o.dataset.tip=link?(link.domain?'Opens '+link.domain+' in your browser':'Opens the story in your browser'):'No link for this story';
   for(const b of root.querySelectorAll('[data-nw=step]'))b.disabled=l.length<2;
   const [sm,lg]=root.querySelectorAll('[data-nw=size]');sm.disabled=NEWS.size<=0;lg.disabled=NEWS.size>=NEWS_SIZES.length-1;
 }

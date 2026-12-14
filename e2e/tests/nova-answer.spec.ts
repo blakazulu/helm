@@ -560,7 +560,7 @@ cardBodies.push(['Open source opens only its own link, quietly', async (page, er
       // the source without a link has no Open button
       expect(n).toBe(1);
       await expect(opens.first()).toHaveAttribute('aria-label', 'Open source 1');
-      await expect(opens.first()).toHaveAttribute('title', 'Opens one.example in your browser');
+      await expect(opens.first()).toHaveAttribute('data-tip', 'Opens one.example in your browser');
     }
     if (n) {
       await opens.first().click();

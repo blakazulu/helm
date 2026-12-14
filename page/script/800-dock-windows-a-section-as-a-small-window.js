@@ -20,7 +20,7 @@ function dockOut(sec,restore){
   const t=makeWindow({kind:'dock',title:d.title,sub:dockSub(sec),color:d.c,x:s.x??Math.max(0,def[0]),y:s.y??Math.max(0,def[1]),w,h});
   t.sec=sec;t.label=d.title;
   t.body.innerHTML=`<div class="mx dk-body" data-dock="${sec}"></div>`;
-  const pb=document.createElement('button');pb.className='dk-pin';pb.type='button';pb.title='Pin to a corner';pb.setAttribute('aria-label','Pin '+d.title+' to a corner');pb.setAttribute('aria-haspopup','menu');pb.innerHTML=mxIc('pin');
+  const pb=document.createElement('button');pb.className='dk-pin';pb.type='button';pb.dataset.tip='Pin to a corner';pb.setAttribute('aria-label','Pin '+d.title+' to a corner');pb.setAttribute('aria-haspopup','menu');pb.innerHTML=mxIc('pin');
   pb.addEventListener('pointerdown',e=>e.stopPropagation());pb.addEventListener('click',e=>{e.stopPropagation();pinMenu(t,pb);});
   t.el.querySelector('.bar').appendChild(pb);t.pinBtn=pb;
   /* dragging a pinned window unpins it */
@@ -35,7 +35,7 @@ function dockOut(sec,restore){
   mxSync();return t;
 }
 /* the dock windows' title bars say what is inside (6 scheduled, adb 35.0.2, 3 watches) */
-function dockSubs(){for(const [sec,t] of Object.entries(DK.t)){const b=t.el.querySelector('.path bdi'),v=dockSub(sec);if(b&&b.textContent!==v){b.textContent=v;b.parentElement.title=v;}}}
+function dockSubs(){for(const [sec,t] of Object.entries(DK.t)){const b=t.el.querySelector('.path bdi'),v=dockSub(sec);if(b&&b.textContent!==v){b.textContent=v;b.parentElement.dataset.tip=v;}}}
 function dockPaint(sec){
   const t=DK.t[sec];if(!t)return;const box=t.body.querySelector('.dk-body');
   box.innerHTML={machine:()=>mcMachineHTML('dock'),android:()=>adHTML('dock'),jobs:()=>jbHTML('dock'),watches:()=>wtHTML('dock')}[sec]();
@@ -58,7 +58,7 @@ function dockPins(instant){
 function pinMenu(t,btn){
   const ex=$('.pinpop');if(ex){const same=ex._t===t;pinClose();if(same)return;}
   const pop=document.createElement('div');pop.className='pinpop mx';pop.setAttribute('role','menu');pop.setAttribute('aria-label','Pin to a corner');pop._t=t;
-  pop.innerHTML=`<div class="pp-t">Pin to a corner</div><div class="pp-g">${Object.keys(DK_CORNERS).map(c=>`<button data-mx="pin-to" data-corner="${c}" role="menuitemradio" aria-checked="${t.corner===c}" aria-pressed="${t.corner===c}" aria-label="${DK_CORNERS[c]}" title="${DK_CORNERS[c][0].toUpperCase()+DK_CORNERS[c].slice(1)}"></button>`).join('')}</div><button class="mini" data-mx="pin-to" data-corner="" ${t.corner?'':'disabled'}>Unpin</button>`;
+  pop.innerHTML=`<div class="pp-t">Pin to a corner</div><div class="pp-g">${Object.keys(DK_CORNERS).map(c=>`<button data-mx="pin-to" data-corner="${c}" role="menuitemradio" aria-checked="${t.corner===c}" aria-pressed="${t.corner===c}" aria-label="${DK_CORNERS[c]}" data-tip="${DK_CORNERS[c][0].toUpperCase()+DK_CORNERS[c].slice(1)}"></button>`).join('')}</div><button class="mini" data-mx="pin-to" data-corner="" ${t.corner?'':'disabled'}>Unpin</button>`;
   document.body.appendChild(pop);const r=btn.getBoundingClientRect();
   pop.style.left=clamp(8,r.right-pop.offsetWidth,innerWidth-pop.offsetWidth-8)+'px';pop.style.top=Math.min(r.bottom+6,innerHeight-pop.offsetHeight-8)+'px';
   btn.setAttribute('aria-expanded','true');requestAnimationFrame(()=>pop.classList.add('on'));pop.querySelector('.pp-g button')?.focus({preventScroll:true});

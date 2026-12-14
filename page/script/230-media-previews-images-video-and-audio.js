@@ -24,7 +24,7 @@ const IMG_MAX=48*1048576;
 const waveCap=p=>extOf(p)==='wav'?96*1048576:16*1048576;
 const fmtT=(t,dec=0)=>{t=Math.max(0,t||0);const m=Math.floor(t/60),s=t-m*60;return m+':'+(dec?s.toFixed(dec).padStart(3+dec,'0'):String(Math.floor(s)).padStart(2,'0'));};
 function dataUrl(bytes,mime){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(fr.error||new Error('could not read'));fr.readAsDataURL(new Blob([bytes],{type:mime}));});}
-const ibtn=(icon,label,cls='ib')=>{const b=document.createElement('button');b.className=cls;b.innerHTML=pic(icon);b.title=label;b.setAttribute('aria-label',label);return b;};
+const ibtn=(icon,label,cls='ib')=>{const b=document.createElement('button');b.className=cls;b.innerHTML=pic(icon);b.dataset.tip=label;b.setAttribute('aria-label',label);return b;};
 const csep=()=>pvDiv('csep');
 
 /* ---- what an image file says about itself (dimensions come from the decoder) ---- */
@@ -144,7 +144,7 @@ async function imageViewer(host){
   const ro=new ResizeObserver(()=>{if(mode==='fit')fit(false);else settle();});ro.observe(root);
   /* the floating capsule: zoom, fit, actual size, backdrop */
   const cap=pvDiv('cap'),zo=ibtn('minus','Zoom out (-)'),zi=ibtn('plus','Zoom in (+)'),zl=document.createElement('button'),fb=ibtn('fit','Fit (F)'),one=document.createElement('button');
-  zl.className='zl';zl.title='Fit (F)';one.className='txt';one.textContent='1:1';one.title='Actual size (A)';one.setAttribute('aria-label','Actual size');
+  zl.className='zl';zl.dataset.tip='Fit (F)';one.className='txt';one.textContent='1:1';one.dataset.tip='Actual size (A)';one.setAttribute('aria-label','Actual size');
   const BG=[['checker','Checkerboard backdrop'],['dark','Dark backdrop'],['light','Light backdrop']].map(([k,l])=>{const b=ibtn(k,l);b.dataset.bg=k;b.onclick=()=>v.setBg(k);return b;});
   zo.onclick=()=>v.zoomOut();zi.onclick=()=>v.zoomIn();zl.onclick=()=>fit();fb.onclick=()=>fit();one.onclick=()=>zoomTo(1);
   cap.append(zo,zl,zi,csep(),fb,one,csep(),...BG);view.append(cap);
@@ -190,7 +190,7 @@ function imgNavigator(v,ev){
   n.setAttribute('aria-label','Navigator: drag to move the view');
   requestAnimationFrame(build);return n;
 }
-const kvHtml=rows=>`<dl class="kv">${rows.filter(Boolean).map(([k,val])=>`<dt>${esc(k)}</dt><dd title="${esc(val)}">${esc(val)}</dd>`).join('')}</dl>`;
+const kvHtml=rows=>`<dl class="kv">${rows.filter(Boolean).map(([k,val])=>`<dt>${esc(k)}</dt><dd data-tip="${esc(val)}">${esc(val)}</dd>`).join('')}</dl>`;
 function imageInspector(v,ev,host){
   const P=document.createDocumentFragment(),nav=pvDiv('','<div class="is-h">Navigator<span class="r"></span></div>'),zr=nav.querySelector('.r');
   nav.append(imgNavigator(v,ev));ev.on(k=>{if(k==='view')zr.textContent=Math.round(v.z*100)+'%';});
@@ -364,7 +364,7 @@ async function mediaViewer(host){
   view.append(content);
   /* the floating capsule */
   const cap=pvDiv('cap'),play=ibtn('play','Play (Space)'),loop=ibtn('loop','Loop (L)'),mute=ibtn('vol','Mute (M)'),speed=document.createElement('button'),vol=document.createElement('input');
-  speed.className='txt';speed.title='Speed';speed.setAttribute('aria-label','Playback speed');
+  speed.className='txt';speed.dataset.tip='Speed';speed.setAttribute('aria-label','Playback speed');
   vol.type='range';vol.className='rg';vol.min=0;vol.max=100;vol.value=100;vol.setAttribute('aria-label','Volume');
   play.onclick=()=>p.toggle();loop.onclick=()=>p.setLoop(!p.loop);mute.onclick=()=>p.setMuted(!p.muted);speed.onclick=()=>p.setRate(RATES[(RATES.indexOf(p.rate)+1)%RATES.length]||1);
   vol.oninput=()=>p.setVolume(vol.value/100);
@@ -375,7 +375,7 @@ async function mediaViewer(host){
     cap.append(play,back,fwd,c1,tl,c2,csep(),speed,loop,mute,vol);}
   else cap.append(back,play,fwd,csep(),speed,loop,mute,vol);
   view.append(cap);const ah=autoHide(view,cap,()=>p.playing);
-  const upd={state:()=>{play.innerHTML=pic(p.playing?'pause':'play');const l=p.playing?'Pause (Space)':'Play (Space)';play.title=l;play.setAttribute('aria-label',l);if(!p.playing)ah.show();},
+  const upd={state:()=>{play.innerHTML=pic(p.playing?'pause':'play');const l=p.playing?'Pause (Space)':'Play (Space)';play.dataset.tip=l;play.setAttribute('aria-label',l);if(!p.playing)ah.show();},
     loop:()=>loop.setAttribute('aria-pressed',String(p.loop)),rate:()=>{speed.textContent=rateTxt(p.rate);speed.setAttribute('aria-pressed',String(p.rate!==1));},
     vol:()=>{const off=p.muted||p.volume===0;mute.innerHTML=pic(off?'mute':'vol');mute.setAttribute('aria-pressed',String(p.muted));const val=Math.round(p.muted?0:p.volume*100);vol.value=val;vol.style.setProperty('--p',val+'%');}};
   p.ev.on(k=>upd[k]?.());Object.values(upd).forEach(f=>f());

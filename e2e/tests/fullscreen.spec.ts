@@ -125,7 +125,7 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
       expect(b.drag).toBeNull();
       expect(await js<string>(page, 'getComputedStyle(document.body).paddingTop')).toBe('0px');
       await expect.poll(() => js<boolean>(page, 'Math.abs(innerWidth-screen.width)<=2&&Math.abs(innerHeight-screen.height)<=2'), { message: round }).toBe(true);
-      await expect(page.locator('#tb-max')).toHaveAttribute('title', 'Leave full screen (F11)');
+      await expect(page.locator('#tb-max')).toHaveAttribute('data-tip', 'Leave full screen (F11)');
       // Esc closes things in Helm and never leaves full screen
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
@@ -147,7 +147,7 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
       expect(a.vis).toBe('visible');
       expect(a.top).toBe(0);
       expect(a.drag).toBe('deep');
-      await expect(page.locator('#tb-max')).toHaveAttribute('title', maxBefore ? 'Restore' : 'Maximize');
+      await expect(page.locator('#tb-max')).toHaveAttribute('data-tip', maxBefore ? 'Restore' : 'Maximize');
       expect(await js<string>(page, 'getComputedStyle(document.body).paddingTop')).not.toBe('0px');
       // the second round starts from the other state (maximized, or restored)
       await win(page, 'toggleMaximize');

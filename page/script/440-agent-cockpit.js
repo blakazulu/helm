@@ -492,12 +492,12 @@ function slReset(at){
 const slLive=l=>l&&(!l.at||l.at*1000>Date.now())?l:null;
 function slLimit(name,l){
   l=slLive(l);if(!l)return '';const p=Math.round(l.pct);
-  return `<span class="lim${p>=80?' hot':''}" style="--lc:${slCol(p)}" title="${name==='5h'?'5-hour':'7-day'} limit: ${p}% used${l.at?', resets '+slReset(l.at):''}">${name}<span class="tr"><i style="width:${p}%"></i></span><b>${p}%</b>${l.at?`<span class="rs">${slReset(l.at)}</span>`:''}</span>`;
+  return `<span class="lim${p>=80?' hot':''}" style="--lc:${slCol(p)}" data-tip="${name==='5h'?'5-hour':'7-day'} limit: ${p}% used${l.at?', resets '+slReset(l.at):''}">${name}<span class="tr"><i style="width:${p}%"></i></span><b>${p}%</b>${l.at?`<span class="rs">${slReset(l.at)}</span>`:''}</span>`;
 }
 function slPaint(t){
   const s=t.sl;let el=t.slEl;
   if(!s&&!t.wk||!t.term){if(el){t.slRO?.disconnect();t.slRO=null;el.remove();t.slEl=t.wkChip=null;t.slH='';t.body.style.removeProperty('--rowh');t.onFit();}return;}
-  const p=s?Math.round(s.pct):0,h=[s?esc(s.model):'',s?`<span title="Context: ${p}% full" style="display:contents">${ckRing(p,slCol(p))}</span>`:'',s?.size?`${slNum(s.used)} / ${slNum(s.size)}`:'',
+  const p=s?Math.round(s.pct):0,h=[s?esc(s.model):'',s?`<span data-tip="Context: ${p}% full" style="display:contents">${ckRing(p,slCol(p))}</span>`:'',s?.size?`${slNum(s.used)} / ${slNum(s.size)}`:'',
     slLimit('5h',SL.lim?.five)+slLimit('7d',SL.lim?.seven)],sig=h.join('\u0001');
   if(el&&sig===t.slH)return;
   if(!el){el=document.createElement('div');el.className='ck-row';el.setAttribute('role','group');el.setAttribute('aria-label','Claude status');
@@ -680,13 +680,13 @@ function wkClick(t,c){
 /* ---- the row's cells ---- */
 const WK_GEAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="7.2"/><path d="M12 1.800v3M12 19.200v3M1.800 12h3M19.200 12h3M4.800 4.800l2.100 2.100M17.100 17.100l2.100 2.100M4.800 19.200l2.100-2.100M17.100 6.900l2.100-2.100"/></svg>';
 const WK_NAMES={hold:'Keep the cache warm',auto:'Auto-model'};
-const WK_CELLS='<button class="wk-c wk-hold" data-wk="hold" aria-label="Keep the cache warm" hidden></button><span class="wk-pair"><button class="wk-c wk-auto" data-wk="auto" aria-label="Auto-model" hidden></button><button class="wk-gear" data-wk="gear" aria-haspopup="dialog" aria-expanded="false" aria-label="Models auto-model may use" title="Choose the models auto-model may use in this session" hidden>'+WK_GEAR+'</button></span><button class="wk-c wk-chip" data-wk="open" aria-expanded="false" aria-label="What runs under this Claude" title="Show or hide what runs under this Claude" hidden><span class="mi"></span><span class="roll"></span></button>';
+const WK_CELLS='<button class="wk-c wk-hold" data-wk="hold" aria-label="Keep the cache warm" hidden></button><span class="wk-pair"><button class="wk-c wk-auto" data-wk="auto" aria-label="Auto-model" hidden></button><button class="wk-gear" data-wk="gear" aria-haspopup="dialog" aria-expanded="false" aria-label="Models auto-model may use" data-tip="Choose the models auto-model may use in this session" hidden>'+WK_GEAR+'</button></span><button class="wk-c wk-chip" data-wk="open" aria-expanded="false" aria-label="What runs under this Claude" data-tip="Show or hide what runs under this Claude" hidden><span class="mi"></span><span class="roll"></span></button>';
 /* when the cache goes cold: Claude Code's own time, or an hour after the last request or keep-warm ping the mod knows */
 function wkCold(t){const c=t.wk?.cache;return Math.max((t.sl?.cache||0)*1000,c?.ping?c.ping+36e5:0,!t.sl?.cache&&c?.at?c.at+36e5:0);}
 /* one cell: its look (state) and its text; a new state rolls in */
 function wkCell(t,el,state,html,title,off){
   const pend=t.wkPend?.[el.dataset.wk];el.hidden=!html;el.disabled=off||!!pend;el.classList.toggle('pend',!!pend);el.setAttribute('aria-busy',String(!!pend));
-  if(el.title!==title)el.title=title;
+  if(el.dataset.tip!==title)el.dataset.tip=title;
   const sig=state+html;if(el._h===sig)return;const turned=el._s!==undefined&&el._s!==state;el._h=sig;el._s=state;
   /* the name keeps what the button shows (its state, its count): Nova reads the name, not the pixels */
   {const d=document.createElement('div');d.innerHTML=html;const tx=seeClean(d.textContent);el.setAttribute('aria-label',WK_NAMES[el.dataset.wk]+(tx?': '+tx:''));}

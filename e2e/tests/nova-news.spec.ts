@@ -100,13 +100,13 @@ bodies.push(['news by voice: the wide reader with six stories', async (page, err
       ['[data-nw=step][data-v="1"]', 'Next story', 'Next (J)'],
     ]) {
       await expect(card.locator(sel)).toHaveAttribute('aria-label', label);
-      await expect(card.locator(sel)).toHaveAttribute('title', title);
+      await expect(card.locator(sel)).toHaveAttribute('data-tip', title);
     }
     await expect(card.locator('[data-nw=size][data-v="-1"]')).toHaveAttribute('aria-label', 'Smaller text');
     await expect(card.locator('[data-nw=size][data-v="1"]')).toHaveAttribute('aria-label', 'Larger text');
     if (w === 'app') {
       await expect(card.locator('.ns-nw-open')).toBeEnabled();
-      await expect(card.locator('.ns-nw-open')).toHaveAttribute('title', 'Opens one.example in your browser');
+      await expect(card.locator('.ns-nw-open')).toHaveAttribute('data-tip', 'Opens one.example in your browser');
     }
     // the motif is drawn from constants: no story text in it
     expect(await js<string>(page, `document.querySelector('${CARD} .ns-nw-pa').innerHTML`)).not.toContain('Headline');
@@ -203,7 +203,7 @@ bodies.push(['a story without a link cannot be opened', async (page, errors, w) 
     const card = page.locator(CARD);
     const open = card.locator('.ns-nw-open');
     await expect(open).toBeDisabled();
-    await expect(open).toHaveAttribute('title', 'No link for this story');
+    await expect(open).toHaveAttribute('data-tip', 'No link for this story');
     await expect(open).toHaveAttribute('aria-label', 'Open in browser');
     await card.locator('.ns-nw').focus();
     await page.keyboard.press('Enter');
@@ -589,7 +589,7 @@ appOnly.push(['late sources fill the open link', async (page, errors) => {
     await expect(open).toBeDisabled();
     await ground(page, { turn: 11, ...THREE });
     await expect(open).toBeEnabled();
-    await expect(open).toHaveAttribute('title', 'Opens one.example in your browser');
+    await expect(open).toHaveAttribute('data-tip', 'Opens one.example in your browser');
     await expect(page.locator(`${CARD} .ns-nw-by .ns-fv`)).toHaveText('O');
     // another turn's grounding never reaches it
     await ground(page, { turn: 12, chunks: [ch('other')], supports: [], queries: [] });
@@ -674,7 +674,7 @@ bodies.push(['a story shown a few turns after the search keeps its link', async 
     await ground(page, { turn: 4, ...THREE });
     await news(page, { topic: 'Tech', stories: [{ h: 'Later', n: 2 }] }, ctxOf(w, 7));
     await expect(page.locator(CARD + ' .ns-nw-open')).toBeEnabled();
-    await expect(page.locator(CARD + ' .ns-nw-open')).toHaveAttribute('title', 'Opens two.example in your browser');
+    await expect(page.locator(CARD + ' .ns-nw-open')).toHaveAttribute('data-tip', 'Opens two.example in your browser');
   } finally {
     await reset(page);
   }

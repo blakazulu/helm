@@ -539,7 +539,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     await expect(card.locator('.sv-foot')).toContainText(`node.exe ${p.pid}`);
     await expect(card.locator('.sv-kill')).toHaveText(`Kill port ${port}`);
     // Restart says what it runs: the command Helm started, not one read from the screen
-    await expect(card.locator('[data-sv=restart]')).toHaveAttribute('title', 'Restart: Ctrl+C, then npm run dev');
+    await expect(card.locator('[data-sv=restart]')).toHaveAttribute('data-tip', 'Restart: Ctrl+C, then npm run dev');
     // Phone: a Vite server on this PC only offers --host instead of a QR
     await card.locator('[data-sv=qr]').click();
     await expect(card.locator('.sv-qroff')).toContainText('only listens on this PC');

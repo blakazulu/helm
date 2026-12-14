@@ -49,7 +49,7 @@ function rmMarkList(x){
 }
 /* puts a project's marks on a row or a rail chip; touches the DOM only when they changed */
 function rmMarks(el,r){
-  const x=rmOf(r),list=rmMarkList(x),h=list.map(([c,t])=>`<i class="${c}" title="${esc(t)}"></i>`).join('');
+  const x=rmOf(r),list=rmMarkList(x),h=list.map(([c,t])=>`<i class="${c}" role="img" aria-label="${esc(t)}" data-tip="${esc(t)}"></i>`).join('');
   let m=el.querySelector(':scope>.rmk');
   if(!h){if(m)m.remove();el._rmk='';return;}
   if(!m){m=document.createElement('span');m.className='rmk';el.appendChild(m);}
@@ -72,7 +72,7 @@ function rmHTML(r){
   if(!rows.length)return '';
   const t=new Date(x.at),hm=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
   const acts=x.ci?.state==='fail'?`<div class="rm-acts">${x.ci.url?'<button class="mini" data-rm="logs">Open logs</button>':''}<button class="mini pri" data-rm="why">Ask Claude why</button></div>`:'';
-  return `<div class="rm-h">Remote<span class="sp"></span><button class="rm-rf" data-rm="refresh" title="Check now" aria-label="Check the remote status now">checked ${hm} ↻</button></div><div class="rm-list">${rows.join('')}</div>${acts}`;
+  return `<div class="rm-h">Remote<span class="sp"></span><button class="rm-rf" data-rm="refresh" data-tip="Check now" aria-label="Check the remote status now">checked ${hm} ↻</button></div><div class="rm-list">${rows.join('')}</div>${acts}`;
 }
 function rmOpen(url){if(!url)return;if(IN_TAURI)desktop.helm.openWeb(url).catch(e=>toast('Could not open: '+e.message));else toast('Opens in your browser in the Helm app');}
 /* the person's own ask, typed into the project's Claude window: only one ready for a prompt (idle, done or failed), the

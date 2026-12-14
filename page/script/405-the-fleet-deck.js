@@ -22,7 +22,7 @@ function deckBuild(){
   const head=document.createElement('div');head.className='deck-head';
   if(!IN_TAURI){const b=document.createElement('div');b.className='deck-brand';head.appendChild(b);}
   const pill=document.createElement('div');pill.className='root-pill';pill.tabIndex=0;pill.setAttribute('role','button');
-  pill.title='Folder shown in the sidebar. Click to change it';pill.setAttribute('aria-label','Folder shown in the sidebar. Click to change it');
+  pill.dataset.tip='Folder shown in the sidebar. Click to change it';pill.setAttribute('aria-label','Folder shown in the sidebar. Click to change it');
   pill.innerHTML=DECK_IC.folder+'<span class="rp-t"><bdi></bdi></span>';head.appendChild(pill);
   const stage=document.createElement('div');stage.className='deck-stage';
   stage.innerHTML='<div class="deck-view" id="view-deck" role="region" aria-label="Projects"><div class="deck-meta"><span class="dm-n">Projects</span></div><ul class="deck-list" id="deck-list" role="list" aria-label="Projects" tabindex="-1"></ul></div>'
@@ -185,12 +185,12 @@ function deckFold(path,fold){
   deckPaint();log.info('deck','fold',{op:fold?'fold':'unfold',n:s.size});}
 function deckCardHTML(it,r,chg,sv,w){
   const n=it.name,sub=r?.branch?'⎇ '+r.branch:it.git?'⎇':'folder';
-  const right=(sv?`<span class="sv-badge ${esc(sv.st)}" data-svk="${esc(sv.k)}" title="${sv.st==='running'?'Dev server on '+esc(svHostPort(sv.url)):'Dev server starting'}. Rest here for its card, click to preview">${esc(String(sv.port||'…'))}</span>`:'')
-    +(chg?`<span class="chg-pill" data-top="${esc(it.top)}" title="${chg} changed file${chg>1?'s':''}">${chg} chg</span>`:'');
+  const right=(sv?`<span class="sv-badge ${esc(sv.st)}" data-svk="${esc(sv.k)}" data-tip="${sv.st==='running'?'Dev server on '+esc(svHostPort(sv.url)):'Dev server starting'}. Rest here for its card, click to preview">${esc(String(sv.port||'…'))}</span>`:'')
+    +(chg?`<span class="chg-pill" data-top="${esc(it.top)}" data-tip="${chg} changed file${chg>1?'s':''}">${chg} chg</span>`:'');
   const foot=(w.wait?'<span class="mini-stat wait">✻ Needs you</span>':'')+(w.sh?`<span class="mini-stat sh"><i class="dot"></i>${w.sh} shell</span>`:'')
     +(w.cl?`<span class="mini-stat cl"><i class="dot"></i>✻ ${w.cl} Claude</span>`:'')+(!w.sh&&!w.cl&&!w.wait?'<span class="pcard-idle">Idle on board</span>':'');
   return `<div class="pcard-top"><div class="pchip" aria-hidden="true">${esc(chipCode(n))}</div><div class="pcard-title"><div class="pcard-name"><span class="nm">${esc(n)}</span></div><div class="pcard-sub">${esc(sub)}</div></div>`
-    +`<div class="pcard-right">${right}</div></div><div class="pcard-foot">${foot}<span class="pcard-actions"><button class="qa-btn cl" type="button" tabindex="-1" title="Claude in ${esc(n)}" aria-label="Claude in ${esc(n)}">✻</button><button class="qa-btn sh" type="button" tabindex="-1" title="New terminal in ${esc(n)}" aria-label="New terminal in ${esc(n)}">&gt;_</button></span></div>`;
+    +`<div class="pcard-right">${right}</div></div><div class="pcard-foot">${foot}<span class="pcard-actions"><button class="qa-btn cl" type="button" tabindex="-1" data-tip="Claude in ${esc(n)}" aria-label="Claude in ${esc(n)}">✻</button><button class="qa-btn sh" type="button" tabindex="-1" data-tip="New terminal in ${esc(n)}" aria-label="New terminal in ${esc(n)}">&gt;_</button></span></div>`;
 }
 /* patches the deck in place: each card's markup changes only when its signature does. Order (2026-12-14): the projects
    with a window open under "Open" (by name), then the root's folders in the old tree's order (a group among the projects
@@ -224,7 +224,7 @@ function deckPaint(){
       DECK.cards.set(x.key,li);}
     if(x.grp!=null){if(li.textContent!==x.grp)li.textContent=x.grp;
       if(x.fold!=null){const ex=String(!x.shut);if(li.getAttribute('aria-expanded')!==ex){li.setAttribute('aria-expanded',ex);li.classList.toggle('shut',x.shut);}
-        const t=(x.shut?'Show':'Hide')+' the projects in '+x.grp.split(' · ')[0];if(li.title!==t)li.title=t;}}
+        const t=(x.shut?'Show':'Hide')+' the projects in '+x.grp.split(' · ')[0];if(li.dataset.tip!==t)li.dataset.tip=t;}}
     else if(x.it){const row=li.firstChild,it=x.it,r=REPOS.get(FS.norm(it.top)),chg=r?repoChanges(r).length:0,sv=best.get(FS.norm(it.top)),w=wins.get(FS.norm(it.top)),pc=projColor(it.top);
       const sig=[it.name,r?.branch||'',it.git,chg,sv?sv.k+sv.st+sv.port:'',w.sh,w.cl,w.wait].join('\u0001');
       if(row._sig!==sig){row._sig=sig;row.innerHTML=deckCardHTML(it,r,chg,sv,w);row._rmk='';

@@ -67,15 +67,15 @@ function updateBadges(glow){
     const k=FS.norm(row.dataset.path),dir=row.classList.contains('dir'),o=CHG.get(k),repo=dir&&REPOS.get(k);
     const inside=dir?perDir.get(k)||0:0;
     const st=dir?(inside?(repo?String(inside):deck&&kinds.get(k)?Object.entries(kinds.get(k)).map(([L,n])=>n+' '+L).join(' '):'•'):''):o?(o.st==='A'?'U':o.st):'';if(repo)bn=Math.max(bn,st.length);
-    row.classList.toggle('repo',!!repo);const br=row.querySelector('.br');br.textContent=repo?repo.branch:'';br.title=repo?'Git project, branch '+repo.branch:'';
+    row.classList.toggle('repo',!!repo);const br=row.querySelector('.br');br.textContent=repo?repo.branch:'';br.dataset.tip=repo?'Git project, branch '+repo.branch:'';
     row.classList.toggle('chg',!dir&&!!st);row.classList.toggle('new',st==='U');row.classList.toggle('gone',st==='D');row.classList.toggle('has-chg',dir&&!!st);
-    row.querySelector('.badge').textContent=st;row.querySelector('.badge').title=repo&&inside?inside+' changed files':'';
+    row.querySelector('.badge').textContent=st;row.querySelector('.badge').dataset.tip=repo&&inside?inside+' changed files':'';
     if(gl&&(gl.has(k)||(dir&&glowDirs.has(k)))){row.classList.remove('glow');void row.offsetWidth;row.classList.add('glow');}
   });
   $('#tree').style.setProperty('--bn',bn);
   /* the deck's meta row counts the projects with changes (its tooltip says so); the tree counts files */
   const cc=$('#chg-count'),n=DECK?.on?[...REPOS.values()].filter(r=>(REAL?r.chg.size:repoChanges(r).length)>0).length:[...CHG.values()].length;cc.textContent=n?n+' changed':'';
-  cc.title=n?(DECK?.on?n+(n>1?' projects have':' project has')+' changes not committed':n+' changed files'):'';
+  cc.dataset.tip=n?(DECK?.on?n+(n>1?' projects have':' project has')+' changes not committed':n+' changed files'):'';
   renderRail();watchSoon();ckPaint();wgPaintAll();
   /* Ship starts over for a project that has something new to ship */
   try{shipSync();}catch{}

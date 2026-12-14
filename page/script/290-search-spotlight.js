@@ -25,7 +25,7 @@ const spRoot=()=>rootPath.replace(/[\\/]+$/,'')||rootPath;
 /* a path under the root, relative to it (the root's own separator) */
 const spRel=p=>{const r=spRoot();return FS.norm(p).startsWith(FS.norm(r)+FS.sep)?p.slice(r.length+1):p;};
 const spDirOf=(rel,ns)=>ns>0?rel.slice(0,ns-1):'';
-const spPj=top=>{if(!top)return '';const n=baseName(top);return `<span class="sp-pj" style="--c:${hashColor(n)}" title="${esc(top)}"><i>${esc(chipCode(n))}</i><span>${esc(n)}</span></span>`;};
+const spPj=top=>{if(!top)return '';const n=baseName(top);return `<span class="sp-pj" style="--c:${hashColor(n)}" data-tip="${esc(top)}"><i>${esc(chipCode(n))}</i><span>${esc(n)}</span></span>`;};
 const spProjOf=(path,proj)=>proj||repoFor(path)?.top||IDX.repos.filter(r=>within(path,r)).sort((a,b)=>b.length-a.length)[0]||'';
 /* s with the letters at set (offsets from off) in the teal of a fuzzy match */
 function spMarked(s,set,off){let o='',on=false;for(let i=0;i<s.length;i++){const h=set.has(i+off);if(h!==on){o+=h?'<span class="sp-fz">':'</span>';on=h;}o+=esc(s[i]);}return o+(on?'</span>':'');}
@@ -151,8 +151,8 @@ function spBuild(){
   if(SP.el)return;
   const scrim=document.createElement('div');scrim.className='sp-scrim';
   const el=document.createElement('div');el.className='spot';el.dataset.mode='names';el.setAttribute('role','dialog');el.setAttribute('aria-label','Search');
-  el.innerHTML=`<div class="sp-top">${PF_IC.search}<span class="sp-at" aria-hidden="true">@</span><button class="sp-tok" title="Back to file names (Backspace in an empty box)">In files<span>×</span></button><input class="sp-in" spellcheck="false" autocomplete="off" aria-label="Search">`+
-    `<span class="sp-tgs"><button class="sp-tg" data-t="cs" title="Match case (Alt+C)" aria-label="Match case" aria-pressed="false">Aa</button><button class="sp-tg" data-t="ww" title="Whole word (Alt+W)" aria-label="Whole word" aria-pressed="false"><span class="ww">ab</span></button><button class="sp-tg" data-t="rx" title="Regular expression (Alt+R)" aria-label="Regular expression" aria-pressed="false">.*</button></span>`+
+  el.innerHTML=`<div class="sp-top">${PF_IC.search}<span class="sp-at" aria-hidden="true">@</span><button class="sp-tok" data-tip="Back to file names (Backspace in an empty box)">In files<span>×</span></button><input class="sp-in" spellcheck="false" autocomplete="off" aria-label="Search">`+
+    `<span class="sp-tgs"><button class="sp-tg" data-t="cs" data-tip="Match case (Alt+C)" aria-label="Match case" aria-pressed="false">Aa</button><button class="sp-tg" data-t="ww" data-tip="Whole word (Alt+W)" aria-label="Whole word" aria-pressed="false"><span class="ww">ab</span></button><button class="sp-tg" data-t="rx" data-tip="Regular expression (Alt+R)" aria-label="Regular expression" aria-pressed="false">.*</button></span>`+
     `<div class="sp-seg" role="tablist"><button data-m="names" aria-pressed="true">Names</button><button data-m="content" aria-pressed="false">In files<kbd>Tab</kbd></button></div></div>`+
     `<div class="sp-flt"><label class="sp-gl rp"><span>Replace</span><input data-r="1" placeholder="replace with" spellcheck="false" autocomplete="off" aria-label="Replace with"></label><label class="sp-gl"><span>Include</span><input data-g="inc" placeholder="src/**, *.ts" spellcheck="false" autocomplete="off" aria-label="Files to include"></label><label class="sp-gl"><span>Exclude</span><input data-g="exc" placeholder="*.test.*, docs/**" spellcheck="false" autocomplete="off" aria-label="Files to exclude"></label><button class="sp-scope" aria-haspopup="menu"></button></div>`+
     `<div class="sp-body"><div class="sp-names" role="listbox" aria-label="Files"></div><div class="sp-mpv" aria-hidden="true"></div><div class="sp-split"><div class="sp-resw"><div class="sp-prog"></div><div class="sp-vs" role="listbox" aria-label="Matches"></div></div><div class="sp-pv"></div></div><div class="sp-rv"></div></div>`+
@@ -287,7 +287,7 @@ async function spNames(q,quiet){
 function spNameRow(it,i){
   const set=new Set(it.pos||[]),nm=it.rel.slice(it.name),dir=spDirOf(it.rel,it.name)||baseName(spRoot());
   const when=SP.recent&&it.t?`<span class="when">${esc(ago(it.t))}</span>`:'';
-  return `<div class="sp-nr${i===SP.sel?' sel':''}" data-i="${i}" role="option" aria-selected="${i===SP.sel}" title="${esc(it.path)}"><span class="ic">${fileIcon(nm,false)}</span><span class="tx"><b>${spMarked(nm,set,it.name)}</b><small>${spMarked(spDirOf(it.rel,it.name)?dir:'',set,0)||esc(dir)}</small></span>${when}${spPj(spProjOf(it.path,it.proj))}</div>`;}
+  return `<div class="sp-nr${i===SP.sel?' sel':''}" data-i="${i}" role="option" aria-selected="${i===SP.sel}" data-tip="${esc(it.path)}"><span class="ic">${fileIcon(nm,false)}</span><span class="tx"><b>${spMarked(nm,set,it.name)}</b><small>${spMarked(spDirOf(it.rel,it.name)?dir:'',set,0)||esc(dir)}</small></span>${when}${spPj(spProjOf(it.path,it.proj))}</div>`;}
 function spNameRender(){
   const q=SP.inp.value.trim();
   SP.nl.innerHTML=SP.items.length?(SP.recent?'<div class="sp-nh">Recent files</div>':'')+SP.items.map(spNameRow).join('')
@@ -335,7 +335,7 @@ function spSyncFilters(){
   const b=el.querySelector('.sp-scope'),sc=st.scope;
   const ic=sc.type==='project'?`<span class="sp-pj" style="--c:${hashColor(baseName(sc.path))}"><i>${esc(chipCode(baseName(sc.path)))}</i></span>`:fileIcon(sc.type==='root'?'Code':baseName(sc.path),true);
   b.innerHTML=`<span class="lb">In</span><span class="ic">${ic}</span><span class="nm"></span><span class="dn">▾</span>`;b.querySelector('.nm').textContent=spScopeLabel(sc);
-  b.classList.toggle('folder',sc.type==='folder');b.title='Search in '+spScopeDir(sc)+'. One folder: right-click it in the sidebar, then Search in this folder';}
+  b.classList.toggle('folder',sc.type==='folder');b.dataset.tip='Search in '+spScopeDir(sc)+'. One folder: right-click it in the sidebar, then Search in this folder';}
 function spProjects(){const tops=new Map();for(const r of REPOS.values())if(within(r.top,spRoot()))tops.set(FS.norm(r.top),r.top);for(const r of IDX.repos)if(within(r,spRoot()))tops.set(FS.norm(r),r);
   return [...tops.values()].sort((a,b)=>NAME_CMP.compare(baseName(a),baseName(b))).slice(0,40);}
 function spScopeMenu(btn){
@@ -378,7 +378,7 @@ function spContentCtl(){
       el.className='sp-vr f'+(collapsed.has(g.path)?' col':'')+(s?' sel':'');
       if(el._g===g)return;el._g=g;
       el.innerHTML=`<span class="cv">${SP_CHEV}</span><span class="ic">${fileIcon(name,false)}</span><span class="fn"></span><span class="fd"><bdi></bdi></span><span class="cnt">${nf(g.n)}</span>`;
-      el.querySelector('.fn').textContent=name;el.querySelector('bdi').textContent=spDirOf(g.rel,ns);el.title=g.path;}
+      el.querySelector('.fn').textContent=name;el.querySelector('bdi').textContent=spDirOf(g.rel,ns);el.dataset.tip=g.path;}
     else{el._g=null;el.className='sp-vr l'+(s?' sel':'');el.innerHTML=`<span class="ln">${r.h.n}</span><span class="lt">${spSnippet(r.h)}</span>`;}}});
   const empty=document.createElement('div');empty.className='sp-empty';SP.vs.appendChild(empty);
   const EMPTY=()=>'Type to search the contents of every text file under '+esc(spRoot())+'.<br>Try <b>TODO</b>, or a regex like <b>use\\w+Store</b> with <b>.*</b> on.';

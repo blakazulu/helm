@@ -21,7 +21,7 @@ function askChoice(title,body,buttons,host=surface,check=null,code=null){return 
   let primary=null;if(buttons.length>3)d.classList.add('wide');
   /* a fourth item true: that button takes the focus (a risky action keeps Cancel focused, so Enter cancels) */
   let first=null;
-  for(const [id,label,pri,foc] of buttons){const b=document.createElement('button');b.className='btn'+(pri?'':' ghosty');b.textContent=label;b.dataset.ans=id;if(label.length>28)b.title=label;b.onclick=()=>done(id);d.querySelector('.acts').appendChild(b);if(pri)primary=b;if(foc)first=b;}
+  for(const [id,label,pri,foc] of buttons){const b=document.createElement('button');b.className='btn'+(pri?'':' ghosty');b.textContent=label;b.dataset.ans=id;if(label.length>28)b.dataset.tip=label;b.onclick=()=>done(id);d.querySelector('.acts').appendChild(b);if(pri)primary=b;if(foc)first=b;}
   if(host===document.body){scrim.classList.add('top');d.classList.add('top');}
   else if(host!==surface){scrim.classList.add('in-win');d.classList.add('in-win');}
   host.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(first||primary)?.focus({preventScroll:true});});

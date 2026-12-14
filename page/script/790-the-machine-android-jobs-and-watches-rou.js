@@ -192,7 +192,7 @@ function mcPaint(){
   if(MC.ms){for(const el of MC.ms.querySelectorAll('[data-msv]')){const k=el.dataset.msv,v=c[k];const t=v==null?'--':msFmt[k](v);if(el.textContent!==t)el.textContent=t;}
     for(const el of MC.ms.querySelectorAll('.ms-c'))el.classList.toggle('hot',!!hot[el.dataset.k]);
     for(const cv of MC.ms.querySelectorAll('canvas'))mxChart(cv,1);
-    MC.ms.title=mcStripTitle();}
+    MC.ms.dataset.tip=mcStripTitle();}
   for(const el of document.querySelectorAll('.mx [data-mv]')){const k=el.dataset.mv;let t;
     if(k==='cap')t=MC.limit!=null?Math.round(MC.limit)+' W':'--';else{const v=c[k];t=v==null?'--':mcFmt[k](v);}
     if(el.textContent!==t)el.textContent=t;}
@@ -216,7 +216,7 @@ function msBuild(){
   el.addEventListener('click',()=>{if(CC.el){ccClose(true);mdOpen();return;}MC.drop?mdClose():mdOpen();});
   /* in the sidebar's foot (bottom left), above Drop a folder for Claude, never over a window */
   $('#side-full .side-foot').prepend(el);
-  MC.ms=el;el.title=mcStripTitle();
+  MC.ms=el;el.dataset.tip=mcStripTitle();
 }
 
 /* ---- the Machine renderers: the dropdown, the Control center and the dock window share them ---- */
@@ -224,7 +224,7 @@ function mcCards(where){
   const i=MC.info,g=i?.gpu,big=where!=='dock';
   const card=(k,sub,chart=k)=>`<div class="mc" style="--c:${MX_MET[k].c}"><div class="mc-h"><i></i>${MX_MET[k].name}<b data-mv="${k}">--</b></div>${sub!=null&&big?`<div class="mc-s">${sub}</div>`:''}<canvas data-chart="${chart}"${big?' data-big':''} aria-hidden="true"></canvas></div>`;
   const cpuName=esc(mxCpu(i?.cpuName));
-  const noTemp='<span title="Windows gives no reliable CPU temperature without an extra driver">CPU temperature not available</span>';
+  const noTemp='<span data-tip="Windows gives no reliable CPU temperature without an extra driver">CPU temperature not available</span>';
   if(!g)return card('cpu',cpuName)+card('ram',`of ${Math.round((i?.ramTotal||0)/GB)} GB`)+
     `<div class="mc nogpu"><div class="note warn">${mxIc('warn')}<span>${esc(i?.gpuNote||'No NVIDIA GPU found')}. GPU load, VRAM, temperature and power need an NVIDIA card and its driver.</span></div></div>`;
   const gname=esc(g.name.replace(/^NVIDIA (GeForce )?/,''));
@@ -241,9 +241,9 @@ function mcProcsList(n){
   return{by,list:P.list.filter(p=>p[by]>0).sort((a,b)=>b[by]-a[by]).slice(0,n),max:by==='vram'?(MC.info?.gpu?.vramTotal||GB):(MC.info?.ramTotal||GB),col:by==='vram'?MX_MET.vram.c:MX_MET.ram.c};
 }
 const mcProcSub=p=>(p.path&&MC.b?.kind==='demo'?p.path+', ':'')+'PID '+p.pid+(p.cpu>=1?', '+Math.round(p.cpu)+'% CPU':'');
-function mcProcRow(p,L){return `<div class="pr" data-pid="${p.pid}" style="--c:${L.col}"><div class="pn"><b>${esc(p.name)}</b><small${p.path?` title="${esc(p.path)}"`:''}>${esc(mcProcSub(p))}</small></div>
+function mcProcRow(p,L){return `<div class="pr" data-pid="${p.pid}" style="--c:${L.col}"><div class="pn"><b>${esc(p.name)}</b><small${p.path?` data-tip="${esc(p.path)}"`:''}>${esc(mcProcSub(p))}</small></div>
     <div class="pbar"><i style="--p:${clamp(0,p[L.by]/L.max*2.2,1).toFixed(3)}"></i></div><span class="pv">${mxSize(p[L.by])}</span>
-    <button class="kill" data-mx="kill" data-pid="${p.pid}" ${p.sys?`disabled title="${esc(p.sys)}"`:`title="End ${esc(p.name)}"`} aria-label="End ${esc(p.name)}">${mxIc('x')}</button></div>`;}
+    <button class="kill" data-mx="kill" data-pid="${p.pid}" ${p.sys?`disabled data-tip="${esc(p.sys)}"`:`title="End ${esc(p.name)}"`} aria-label="End ${esc(p.name)}">${mxIc('x')}</button></div>`;}
 function mcProcsHTML(n){
   const L=mcProcsList(n);if(!L)return `<div class="empty">Reading processes…</div>`;
   if(!L.list.length)return `<div class="empty">${L.by==='vram'?'No process is using the GPU\'s memory':'No processes'}</div>`;
@@ -263,7 +263,7 @@ function mcProcsPaint(){
       else{r.style.setProperty('--c',L.col);const sub=r.querySelector('.pn small'),st=mcProcSub(p);if(sub.textContent!==st)sub.textContent=st;
         const v=mxSize(p[L.by]),pv=r.querySelector('.pv');if(pv.textContent!==v)pv.textContent=v;
         r.querySelector('.pbar i').style.setProperty('--p',clamp(0,p[L.by]/L.max*2.2,1).toFixed(3));
-        const k=r.querySelector('.kill'),dis=!!p.sys;if(k.disabled!==dis){k.disabled=dis;k.title=p.sys||'End '+p.name;}}
+        const k=r.querySelector('.kill'),dis=!!p.sys;if(k.disabled!==dis){k.disabled=dis;k.dataset.tip=p.sys||'End '+p.name;}}
       if(ul.children[i]!==r)ul.insertBefore(r,ul.children[i]||null);});}
   for(const s of document.querySelectorAll('.mx [data-prochead]')){const h=mcProcsHead();if(s.innerHTML!==h)s.innerHTML=h;}
 }
@@ -273,7 +273,7 @@ function mcPowerHTML(style){
   const ps=g.presets||[];if(!ps.length)return `<div class="note">${mxIc('warn')}<span>This card does not report its power limits.</span></div>`;
   /* the card's floor can lift the lower presets (a 5070 Ti takes 250 to 300 W, so 60% is 250 W): the label says what it really is */
   const def=g.powerDefaultW||ps[ps.length-1],nm=i=>i===ps.length-1?'Default':i===0?'Quiet':'Balanced',pct=ps.map((w,i)=>i===ps.length-1?'100%':Math.round(w/def*100)+'%'),can=mcCanSet(),on=w=>MC.limit!=null&&Math.abs(MC.limit-w)<3;
-  let h=style==='seg'?`<div class="pw-seg"><div class="seg" role="group" aria-label="GPU power limit">${ps.map((w,i)=>`<button data-mx="power" data-w="${w}" aria-pressed="${on(w)}" ${can&&!MC.setting?'':'disabled'} title="${nm(i)}: ${w} W">${MC.setting===w?'<span class="spin"></span> ':''}${i===ps.length-1?'Default':pct[i]}<span class="n">${w} W</span></button>`).join('')}</div></div>`
+  let h=style==='seg'?`<div class="pw-seg"><div class="seg" role="group" aria-label="GPU power limit">${ps.map((w,i)=>`<button data-mx="power" data-w="${w}" aria-pressed="${on(w)}" ${can&&!MC.setting?'':'disabled'} data-tip="${nm(i)}: ${w} W">${MC.setting===w?'<span class="spin"></span> ':''}${i===ps.length-1?'Default':pct[i]}<span class="n">${w} W</span></button>`).join('')}</div></div>`
     :`<div class="pw-list">${ps.map((w,i)=>`<button class="pw-card" data-mx="power" data-w="${w}" aria-pressed="${on(w)}" ${can&&!MC.setting?'':'disabled'}><b>${pct[i]}</b><span>${nm(i)}, ${w} W</span>${MC.setting===w?'<i class="spin"></i>':on(w)?mxIc('check','ok'):'<i></i>'}</button>`).join('')}</div>`;
   if(MC.powerErr)h+=`<div class="note err pw-note" data-power-err>${mxIc('warn')}<span>${esc(MC.powerErr)}</span></div>`;
   else if(!can)h+=`<div class="note warn pw-note" data-power-err>${mxIc('shield')}<span>Helm is not running as administrator, and changing the GPU power limit needs it. Turn on Settings &gt; Administrator &gt; Start as administrator, then restart Helm.</span></div>`;
@@ -391,7 +391,7 @@ function adDevicesHTML(){
   if(!S.devices.length)return `<div class="empty">No device. Plug one in over USB with USB debugging on, or connect a saved pairing.</div>`;
   return S.devices.map(d=>{const ok=d.state==='device',b=AD.bat[d.serial];
     return `<div class="adev" data-dev="${esc(d.serial)}"><span class="ph" style="--c:${d.via==='usb'?'var(--blue)':'var(--green)'}">${mxIc(d.via==='wifi'?'wifi':'phone')}</span><div class="dn"><b>${esc(d.model||d.serial)}</b><small><code>${esc(d.serial)}</code>${ok?'':esc(d.state==='unauthorized'?'allow USB debugging on the phone':d.state)}</small></div>
-    <span class="via ${ok?esc(d.via):'bad'}">${esc(ok?d.via==='usb'?'USB':d.via==='wifi'?'Wi-Fi':'Emulator':d.state)}</span>${b!=null?`<span class="bat" title="Battery ${b}%"><i style="--b:${b/100}"></i>${b}%</span>`:''}
+    <span class="via ${ok?esc(d.via):'bad'}">${esc(ok?d.via==='usb'?'USB':d.via==='wifi'?'Wi-Fi':'Emulator':d.state)}</span>${b!=null?`<span class="bat" data-tip="Battery ${b}%"><i style="--b:${b/100}"></i>${b}%</span>`:''}
     <span class="cact">${ok?`<button class="mini" data-mx="logcat" data-dev="${esc(d.serial)}">${mxIc('term')}Logcat</button>`:''}${d.via==='wifi'?`<button class="mini" data-mx="adb-disc" data-dev="${esc(d.serial)}">Disconnect</button>`:''}</span></div>`;}).join('');
 }
 function adPairsHTML(){
@@ -402,7 +402,7 @@ function adPairsHTML(){
     else if(conn.has(host))act=`<span class="okt">${mxIc('check')}Connected</span><button class="mini" data-mx="adb-disc" data-dev="${esc(host)}">Disconnect</button>`;
     else act=`<button class="mini pri" data-mx="adb-conn" data-id="${esc(p.id)}">${mxIc('wifi')}${st?'Retry':'Connect'}</button>`;
     return `<div class="adev" data-pair="${esc(p.id)}"><span class="ph" style="--c:var(--green)">${mxIc('wifi')}</span><div class="dn"><b>${esc(p.name)}</b><small><code>${esc(host)}</code></small>${st&&st!=='busy'?`<small class="err">${esc(st)}</small>`:''}</div>
-      <span class="cact">${act}<button class="ib" data-mx="pair-rm" data-id="${esc(p.id)}" title="Forget this pairing" aria-label="Forget ${esc(p.name)}">${mxIc('x')}</button></span></div>`;}).join('');
+      <span class="cact">${act}<button class="ib" data-mx="pair-rm" data-id="${esc(p.id)}" data-tip="Forget this pairing" aria-label="Forget ${esc(p.name)}">${mxIc('x')}</button></span></div>`;}).join('');
 }
 const adPairForm=()=>`<div class="fold${AD.pairOpen?' open':''}" data-fold="pair"><div><form class="pform" data-form="pair" novalidate>
   <p class="hint">On the phone: Developer options, Wireless debugging, Pair device with pairing code. Type what it shows. Helm keeps the name, address and port, never the code.</p>
@@ -419,7 +419,7 @@ function adBuildHTML(){
   return `<div class="adev" style="padding-top:2px"><span class="ph" style="--c:var(--green)">${mxIc('hammer')}</span><div class="dn">${AD.projects.length>1?`<select class="sel" data-mxch="adb-proj" aria-label="Project">${AD.projects.map(x=>`<option value="${esc(x.top)}"${x===p?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`:`<b>${esc(p.name)}</b>`}<small><code>${esc(baseName(p.dir))}</code>${p.appId?esc(p.appId):''}</small></div></div>
   <div class="apk">${p.apk?`Latest APK <b>${esc(baseName(p.apk.path))}</b> ${mxSize(p.apk.size)}, built <span data-ago="${p.apk.mtime}">${mxAgo(p.apk.mtime)}</span>`:'No APK built yet'}</div>
   <div class="brow"><label>Install on <select class="sel" data-mxch="adb-target" ${devs.length?'':'disabled'} aria-label="Device">${devs.length?devs.map(d=>`<option value="${esc(d.serial)}"${d.serial===AD.target?' selected':''}>${esc(d.model||d.serial)} (${d.via==='usb'?'USB':'Wi-Fi'})</option>`).join(''):'<option>No device connected</option>'}</select></label>
-   <button class="mini pri" data-mx="adb-build" ${dis?'disabled':''} title="gradlew installDebug in a terminal window">${mxIc('hammer')}Build and install</button>
+   <button class="mini pri" data-mx="adb-build" ${dis?'disabled':''} data-tip="gradlew installDebug in a terminal window">${mxIc('hammer')}Build and install</button>
    <button class="mini" data-mx="adb-install" ${dis||!p.apk?'disabled':''}>${busy?'<span class="spin"></span>Installing':'Install latest'}</button>
    <button class="mini" data-mx="logcat" ${devs.length?'':'disabled'}>${mxIc('term')}Logcat</button></div>`;
 }
@@ -431,8 +431,8 @@ function adFilesHTML(){
     :`<div>${F.map((f,i)=>{const k=/\.(jpe?g|png|webp|gif|heic)$/i.test(f.path)?'img':/\.(mp4|mkv|webm|3gp|mov)$/i.test(f.path)?'vid':'doc';
       return `<label class="fr"><input type="checkbox" data-mxf="${i}"${AD.fsel.has(i)?' checked':''}><span class="ph" style="--c:${k==='img'?'var(--teal)':k==='vid'?'var(--pink)':'var(--gray)'}">${mxIc(k)}</span><span class="dn"><b>${esc(f.path.split('/').pop())}</b><small><code>${esc(f.path.slice(0,f.path.lastIndexOf('/')+1))}</code></small></span><span class="fs">${mxSize(f.size)}</span><span class="fd">${esc(f.date)}</span></label>`;}).join('')}</div>`;
   h+=`<div class="fbar"><input class="inp" data-pullpath placeholder="/sdcard/Download/report.pdf" aria-label="Path on the phone" spellcheck="false"><button class="mini" data-mx="adb-pullpath" ${AD.pulling?'disabled':''}>Pull path</button>
-    <button class="mini pri" data-mx="adb-pull" ${n&&!AD.pulling?'':'disabled'}>${AD.pulling?'<span class="spin"></span>Pulling':mxIc('down')+(n?`Pull ${n} file${n>1?'s':''}`:'Pull')}</button>${F?`<button class="ib" data-mx="adb-files" title="List again" aria-label="List the files again">${mxIc('refresh')}</button>`:''}</div>
-    <span class="dest" title="${esc(dest)}">To ${esc(dest)}</span>`;
+    <button class="mini pri" data-mx="adb-pull" ${n&&!AD.pulling?'':'disabled'}>${AD.pulling?'<span class="spin"></span>Pulling':mxIc('down')+(n?`Pull ${n} file${n>1?'s':''}`:'Pull')}</button>${F?`<button class="ib" data-mx="adb-files" data-tip="List again" aria-label="List the files again">${mxIc('refresh')}</button>`:''}</div>
+    <span class="dest" data-tip="${esc(dest)}">To ${esc(dest)}</span>`;
   return h;
 }
 const adDest=()=>{const p=adProj();return (p?p.top:rootPath).replace(/[\\/]+$/,'')+FS.sep+'device-pulls';};
@@ -569,18 +569,18 @@ function jbRowsHTML(){
     const lastTxt=j.stopped?'Stopped':j.lastResult==null?(last?'Ran':'Has not run yet'):failed?'Failed':'Succeeded';
     const logH=open?(JB.logs[j.id]==null?'<span class="hd">Reading the log…</span>':JB.logs[j.id].map(l=>`<span class="${/error|fail|exit [1-9]|in use|denied|exception/i.test(l)?'er':''}">${esc(l)}</span>`).join('\n')):'';
     return `<div class="job${!j.enabled?' paused':''}${st==='run'?' running':''}" data-job="${esc(j.id)}">
-    <span class="jst ${st}" title="${st==='bad'?'Last run failed':st==='ok'?'Last run succeeded':st==='run'?'Running':st==='none'?'Has not run yet':'Paused'}"></span>
-    <div class="jn"><b title="${esc(j.command||j.name)}">${esc(j.name)}</b><small><span class="src" style="--c:${src.c}">${src.n}</span>${esc((j.project&&j.src!=='win'?j.project+', ':'')+j.sched)}</small></div>
+    <span class="jst ${st}" data-tip="${st==='bad'?'Last run failed':st==='ok'?'Last run succeeded':st==='run'?'Running':st==='none'?'Has not run yet':'Paused'}"></span>
+    <div class="jn"><b data-tip="${esc(j.command||j.name)}">${esc(j.name)}</b><small><span class="src" style="--c:${src.c}">${src.n}</span>${esc((j.project&&j.src!=='win'?j.project+', ':'')+j.sched)}</small></div>
     <div class="jnext"><b data-jnext="${esc(j.id)}">${esc(jbNextText(j))}</b><small>${typeof n==='number'?mxAbs(n):!j.enabled?'not scheduled':''}</small></div>
     <div class="jlast ${failed?'bad':j.stopped||j.lastResult==null?'none':'ok'}"><b>${lastTxt}${last?` <span data-ago="${last}">${mxAgo(last)}</span>`:''}</b><small>${[failed?'exit '+jbCode(j.lastResult):'',last?mxAbs(last):''].filter(Boolean).join(', ')}</small></div>
-    <div class="jact"><button class="ib wl" data-mx="jb-run" data-id="${esc(j.id)}" ${claude||st==='run'||busy?'disabled':''} title="${claude?'Claude tasks run inside Claude Code':'Run now'}" aria-label="Run ${esc(j.name)} now">${mxIc('play')}<span class="lbl">Run now</span></button>
-     <button class="ib" data-mx="jb-pause" data-id="${esc(j.id)}" ${claude||busy?'disabled':''} aria-pressed="${!j.enabled}" title="${claude?'Pause Claude tasks in Claude Code':j.enabled?'Pause':'Resume'}" aria-label="${j.enabled?'Pause':'Resume'} ${esc(j.name)}">${mxIc(j.enabled?'pause':'play')}</button>
-     <button class="ib" data-mx="jb-log" data-id="${esc(j.id)}" ${j.hasLog?'':'disabled'} aria-expanded="${open}" title="${j.hasLog?'Log of the last run':'This task names no log file'}" aria-label="Log of the last run">${mxIc('log')}</button></div>
+    <div class="jact"><button class="ib wl" data-mx="jb-run" data-id="${esc(j.id)}" ${claude||st==='run'||busy?'disabled':''} data-tip="${claude?'Claude tasks run inside Claude Code':'Run now'}" aria-label="Run ${esc(j.name)} now">${mxIc('play')}<span class="lbl">Run now</span></button>
+     <button class="ib" data-mx="jb-pause" data-id="${esc(j.id)}" ${claude||busy?'disabled':''} aria-pressed="${!j.enabled}" data-tip="${claude?'Pause Claude tasks in Claude Code':j.enabled?'Pause':'Resume'}" aria-label="${j.enabled?'Pause':'Resume'} ${esc(j.name)}">${mxIc(j.enabled?'pause':'play')}</button>
+     <button class="ib" data-mx="jb-log" data-id="${esc(j.id)}" ${j.hasLog?'':'disabled'} aria-expanded="${open}" data-tip="${j.hasLog?'Log of the last run':'This task names no log file'}" aria-label="Log of the last run">${mxIc('log')}</button></div>
     <div class="jlogw${open?' open':''}"><div><pre class="jlog">${logH}</pre></div></div></div>`;}).join(''):`<div class="empty">Nothing scheduled here.</div>`;
   return `<div class="jobs">${rows}</div>`+(JB.data.notes||[]).map(n=>`<p class="note" style="margin:10px 4px 2px">${mxIc('clock')}<span>${esc(n)}</span></p>`).join('');
 }
 function jbHTML(where){
-  if(where==='dock')return `<div class="jt-h" data-jb="filter">${JB.b?jbFilterHTML():''}<span class="sp"></span><button class="ib" data-mx="jb-refresh" title="Read again" aria-label="Read the scheduled tasks again">${mxIc('refresh')}</button></div><div class="cq" data-jb="rows">${jbRowsHTML()}</div>`;
+  if(where==='dock')return `<div class="jt-h" data-jb="filter">${JB.b?jbFilterHTML():''}<span class="sp"></span><button class="ib" data-mx="jb-refresh" data-tip="Read again" aria-label="Read the scheduled tasks again">${mxIc('refresh')}</button></div><div class="cq" data-jb="rows">${jbRowsHTML()}</div>`;
   return `<div class="cc-card cq" data-jb="rows">${jbRowsHTML()}</div><p class="note" style="margin:12px 2px 0">${mxIc('clock')}<span>Your Windows scheduled tasks (not Windows' or other vendors' own), project bots among them, and Claude Code's durable cron tasks, in one list. Windows runs its tasks on its own, with Helm closed too.</span></p>`;
 }
 function jbPaint(){
@@ -677,15 +677,15 @@ function wtDiffHTML(s){
 }
 function wtInner(w,tiny){
   const s=WT.st[w.id];const first=s.out==null;const line=first?'':s.out.split('\n')[0];
-  return `${tiny?'':`<div class="wh"><b>${esc(w.name)}</b>${s.fresh?'<span class="newb">Changed</span>':''}<span class="ev">every ${w.every} min</span></div><code class="wcmd" title="${esc(w.cmd)}">${esc(w.cmd)}</code>`}
-  <div class="wout${s.roll?' roll':''}">${first?`<span class="t-f">${s.checking?'checking…':'waiting for the first check'}</span>`:`<span class="t-${wtTone(s.out,s.err)}" title="${esc(s.out.slice(0,600))}">${esc(line)}</span>`}</div>
+  return `${tiny?'':`<div class="wh"><b>${esc(w.name)}</b>${s.fresh?'<span class="newb">Changed</span>':''}<span class="ev">every ${w.every} min</span></div><code class="wcmd" data-tip="${esc(w.cmd)}">${esc(w.cmd)}</code>`}
+  <div class="wout${s.roll?' roll':''}">${first?`<span class="t-f">${s.checking?'checking…':'waiting for the first check'}</span>`:`<span class="t-${wtTone(s.out,s.err)}" data-tip="${esc(s.out.slice(0,600))}">${esc(line)}</span>`}</div>
   ${!tiny&&s.showDiff&&s.prev!=null?`<pre class="wdiff">${wtDiffHTML(s)}</pre>`:''}
   <div class="wtf"><span class="wn" data-wnext="${esc(w.id)}">${wtNext(w)}</span><span class="ws">${s.since?(s.fresh?'changed <span data-ago="'+s.since+'">'+mxAgo(s.since)+'</span>':'same since '+mxAbs(s.since)):''}</span><span class="sp"></span>
-   <button class="ib" data-mx="wt-check" data-id="${esc(w.id)}" ${s.checking?'disabled':''} title="Check now" aria-label="Check ${esc(w.name)} now">${s.checking?'<span class="spin"></span>':mxIc('refresh')}</button>
-   <button class="ib" data-mx="wt-pause" data-id="${esc(w.id)}" aria-pressed="${!!w.paused}" title="${w.paused?'Resume':'Pause'}" aria-label="${w.paused?'Resume':'Pause'} ${esc(w.name)}">${mxIc(w.paused?'play':'pause')}</button>
-   ${tiny?'':`${s.prev!=null?`<button class="ib" data-mx="wt-diff" data-id="${esc(w.id)}" aria-pressed="${!!s.showDiff}" title="What changed" aria-label="What changed in ${esc(w.name)}">${mxIc('diff')}</button>`:''}
-   <button class="ib" data-mx="wt-tile" data-id="${esc(w.id)}" aria-pressed="${!!DK.w[w.id]}" title="${DK.w[w.id]?'Remove its tile from the board':'Show as a tile on the board'}" aria-label="Tile for ${esc(w.name)}">${mxIc('popout')}</button>
-   <button class="ib" data-mx="wt-rm" data-id="${esc(w.id)}" title="Remove" aria-label="Remove ${esc(w.name)}">${mxIc('x')}</button>`}</div>`;
+   <button class="ib" data-mx="wt-check" data-id="${esc(w.id)}" ${s.checking?'disabled':''} data-tip="Check now" aria-label="Check ${esc(w.name)} now">${s.checking?'<span class="spin"></span>':mxIc('refresh')}</button>
+   <button class="ib" data-mx="wt-pause" data-id="${esc(w.id)}" aria-pressed="${!!w.paused}" data-tip="${w.paused?'Resume':'Pause'}" aria-label="${w.paused?'Resume':'Pause'} ${esc(w.name)}">${mxIc(w.paused?'play':'pause')}</button>
+   ${tiny?'':`${s.prev!=null?`<button class="ib" data-mx="wt-diff" data-id="${esc(w.id)}" aria-pressed="${!!s.showDiff}" data-tip="What changed" aria-label="What changed in ${esc(w.name)}">${mxIc('diff')}</button>`:''}
+   <button class="ib" data-mx="wt-tile" data-id="${esc(w.id)}" aria-pressed="${!!DK.w[w.id]}" data-tip="${DK.w[w.id]?'Remove its tile from the board':'Show as a tile on the board'}" aria-label="Tile for ${esc(w.name)}">${mxIc('popout')}</button>
+   <button class="ib" data-mx="wt-rm" data-id="${esc(w.id)}" data-tip="Remove" aria-label="Remove ${esc(w.name)}">${mxIc('x')}</button>`}</div>`;
 }
 const wtForm=()=>`<form class="wform" data-form="watch" novalidate>
   <label>Name<input class="inp" name="name" placeholder="vite release" autocomplete="off" spellcheck="false"></label>
@@ -727,7 +727,7 @@ function wtTile(w,pos){
   const W=board.clientWidth,H=board.clientHeight,n=Object.keys(DK.w).length,tw=Math.round(220*SET.size/16),th=Math.round(100*SET.size/16);
   const t=makeWindow({kind:'watch',title:w.name,sub:w.cmd,color:'#BF5AF2',x:pos?.x??clamp(0,16+n*(tw+10),W-tw),y:pos?.y??Math.max(0,H-th-90),w:tw,h:th});
   /* t.wid stays the window's own id (Nova's list_windows and helm_action name windows by it); DK.w maps the watch */
-  t.label=w.name;t.el.title=w.cmd;t.el.style.height='auto';
+  t.label=w.name;t.el.dataset.tip=w.cmd;t.el.style.height='auto';
   t.body.innerHTML=`<div class="mx wbody" data-watch="${esc(w.id)}">${wtInner(w,true)}</div>`;
   t.el.addEventListener('pointerdown',()=>{const s=WT.st[w.id];if(s?.fresh){s.fresh=false;wtPaint(w.id);}});
   t.onClose=()=>{delete DK.w[w.id];dockSave();wtPaint(w.id);mxTickSync();};
@@ -750,7 +750,7 @@ function ccOpen(sec,now){
   const scrim=document.createElement('div');scrim.className='pf-scrim';
   const el=document.createElement('div');el.className='prefs ccs mx';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Control center');
   const i=MC.info,g=i?.gpu;
-  el.innerHTML=`<nav class="pf-nav" aria-label="Control center sections"><div class="pf-lights"><button class="x" data-mx="cc-close" title="Close (Esc)" aria-label="Close the Control center"></button><span></span><span></span></div>`+
+  el.innerHTML=`<nav class="pf-nav" aria-label="Control center sections"><div class="pf-lights"><button class="x" data-mx="cc-close" data-tip="Close (Esc)" aria-label="Close the Control center"></button><span></span><span></span></div>`+
     `<div class="pf-card-t" style="margin:0 8px 8px;text-transform:uppercase;letter-spacing:.04em;font-size:calc(11px*var(--k));color:var(--faint);font-weight:700">Control center</div>`+
     CC_SECTIONS.map(s=>`<button class="pf-it" data-mx="cc-sec" data-sec="${s.id}" aria-current="false" style="--c:${s.c}"><span class="sq">${mxIc(s.ic)}</span>${s.name}<span class="nb" data-nb="${s.id}"></span></button>`).join('')+
     `<div class="cc-foot">${i?`<b>${esc(mxCpu(i.cpuName))}</b><br>${g?esc(g.name.replace(/^NVIDIA (GeForce )?/,''))+', '+Math.round(g.vramTotal/GB)+' GB<br>':''}${Math.round(i.ramTotal/GB)} GB memory`:'Watches run while Helm is open.'}</div></nav>`+
@@ -779,9 +779,9 @@ function ccShow(id,anim){
   const el=CC.el;if(!el)return;const sec=CC_SECTIONS.find(s=>s.id===id)||CC_SECTIONS[0];CC.cur=sec.id;
   for(const b of el.querySelectorAll('.pf-it'))b.setAttribute('aria-current',String(b.dataset.sec===sec.id));
   el.querySelector('.pf-head h2').textContent=sec.name;
-  const docked=!!DK.t[sec.id],pop=docked?'':`<button class="mini" data-mx="dock" data-sec="${sec.id}" title="Open ${sec.name} as a window on the board">${mxIc('popout')}Window</button>`;
+  const docked=!!DK.t[sec.id],pop=docked?'':`<button class="mini" data-mx="dock" data-sec="${sec.id}" data-tip="Open ${sec.name} as a window on the board">${mxIc('popout')}Window</button>`;
   const hx={machine:()=>`<span>${esc(mcHw())}</span>`,android:()=>AD.b?`<span data-adbver>${AD.state?.version?'adb '+esc(AD.state.version):''}</span><button class="mini" data-mx="pair-toggle" aria-expanded="${!!AD.pairOpen}">${mxIc('plus')}Pair new device</button>`:'',
-    jobs:()=>JB.b?`<span data-jbf>${jbFilterHTML()}</span><button class="ib" data-mx="jb-refresh" title="Read again" aria-label="Read the scheduled tasks again">${mxIc('refresh')}</button>`:'',
+    jobs:()=>JB.b?`<span data-jbf>${jbFilterHTML()}</span><button class="ib" data-mx="jb-refresh" data-tip="Read again" aria-label="Read the scheduled tasks again">${mxIc('refresh')}</button>`:'',
     watches:()=>`<button class="mini pri" data-mx="wt-form" aria-expanded="${!!WT.formOpen}">${mxIc('plus')}New watch</button>`}[sec.id]();
   el.querySelector('.pf-head .hx').innerHTML=(docked?'':hx)+pop;
   const body=el.querySelector('.pf-body');
@@ -798,8 +798,8 @@ function ccBadges(){
   if(!CC.el)return;
   const failed=(JB.data?.list||[]).filter(j=>j.enabled&&j.lastResult!=null&&j.lastResult!==0&&!j.running).length;
   const v={machine:MC.info?.gpu&&MC.cur.gpu!=null?Math.round(MC.cur.gpu)+'%':MC.cur.cpu!=null?Math.round(MC.cur.cpu)+'%':'',android:AD.b&&AD.state?String(adDevs().length):'',
-    jobs:failed?`<span class="pp r" title="${failed} failed">${failed}</span>`:JB.data?String(JB.data.list.length):'',
-    watches:fresh?`<span class="pp p" title="${fresh} changed">${fresh}</span>`:String(WT.list?.length||0)};
+    jobs:failed?`<span class="pp r" data-tip="${failed} failed">${failed}</span>`:JB.data?String(JB.data.list.length):'',
+    watches:fresh?`<span class="pp p" data-tip="${fresh} changed">${fresh}</span>`:String(WT.list?.length||0)};
   for(const n of CC.el.querySelectorAll('[data-nb]')){const h=v[n.dataset.nb]??'';if(n.innerHTML!==h)n.innerHTML=h;}
 }
 /* keys: app.control

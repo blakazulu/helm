@@ -227,7 +227,7 @@ function svMark(el,s){
   if(!n){n=document.createElement('span');el.appendChild(n);}
   d.className='sv-dot '+s.st;n.className='sv-port '+s.st;d.dataset.svk=n.dataset.svk=s.k;
   const txt=s.port?String(s.port):'…';if(n.textContent!==txt)n.textContent=txt;
-  n.title=(s.st==='running'?'Dev server on '+svHostPort(s.url):'Dev server starting')+'. Rest here for its card, click to preview';
+  n.dataset.tip=(s.st==='running'?'Dev server on '+svHostPort(s.url):'Dev server starting')+'. Rest here for its card, click to preview';
   el.classList.add('srv');
 }
 function svPaintRail(st){
@@ -238,7 +238,7 @@ function svPaintRail(st){
   for(const p of document.querySelectorAll('#tree .row>.sv-pill'))if(!want.has(p.parentElement))p.remove();
   for(const [row,s] of want){let p=row.querySelector(':scope>.sv-pill');if(!p){p=document.createElement('span');row.appendChild(p);}
     p.className='sv-pill '+s.st;p.dataset.svk=s.k;const h=`<span class="sv-dot ${s.st}" aria-hidden="true"></span>${s.port||'…'}`;if(p._h!==h){p._h=h;p.innerHTML=h;}
-    p.title=s.st==='running'?'Dev server on '+svHostPort(s.url):'Dev server starting';}
+    p.dataset.tip=s.st==='running'?'Dev server on '+svHostPort(s.url):'Dev server starting';}
 }
 
 /* ---- the server card (variant 1): rest on a dot or a port for it, like the git popover beside it ---- */
@@ -270,24 +270,24 @@ function svHead(s){
   return `<div class="sv-h">${chip}<b>${esc(s.other&&!s.top?'Port '+s.port:svName(s))}</b>${s.fw?`<span class="sv-fw">${esc(s.fw)}</span>`:s.other?`<span class="sv-fw">${esc(s.p.name)}</span>`:''}<span class="sp"></span><span class="sv-lbl ${s.other?'warn':s.st}">${label}</span></div>`;
 }
 function svActs(s,where){
-  const ib=(a,ic,title,dis)=>`<button class="ib sv-ib" data-sv="${a}" title="${title}" aria-label="${title}"${dis?' disabled':''}>${svIc(ic)}</button>`;
+  const ib=(a,ic,title,dis)=>`<button class="ib sv-ib" data-sv="${a}" data-tip="${title}" aria-label="${title}"${dis?' disabled':''}>${svIc(ic)}</button>`;
   const run=s.st==='running',term=!!s.t&&s.t.state!=='dead';
   let h=s.st==='stopped'?`<button class="mini pri" data-sv="start">${svIc('play')}Start</button>`:`<button class="mini pri" data-sv="preview"${run?'':' disabled'}>${svIc('globe')}${where==='pv'?'Show here':'Open preview'}</button>`;
   h+=ib('browser','ext','Open in your browser',!run);
   if(s.t&&!s.agent){h+=ib('restart','reload',s.cmd?'Restart: Ctrl+C, then '+esc(s.cmd):'Restart (Helm did not see the command that started it)',!term||!s.cmd);h+=ib('stop','stop','Stop (Ctrl+C, then end what holds the port after a few seconds)',s.st==='stopped'||!term);}
   h+='<span class="sp"></span>';
-  if(where!=='pv'&&run)h+=`<button class="ib sv-ib wl" data-sv="qr" aria-expanded="${(where==='card'?SV.qrCard:SV.qr).has(s.k)}" title="Open it on your phone">${svIc('qr')}Phone</button>`;
+  if(where!=='pv'&&run)h+=`<button class="ib sv-ib wl" data-sv="qr" aria-expanded="${(where==='card'?SV.qrCard:SV.qr).has(s.k)}" data-tip="Open it on your phone">${svIc('qr')}Phone</button>`;
   return `<div class="sv-acts">${h}</div>`;
 }
 function svFoot(s){
   const p=s.p,cmd=s.cmd||p?.cmd||'';
-  return `<div class="sv-foot">${p?`<span>${esc(p.name)} ${p.pid}</span>`:''}${cmd?`<code title="${esc(cmd)}">${esc(cmd)}</code>`:''}<span class="sp"></span>${s.port&&s.st!=='stopped'&&SV.b?.kill?`<button class="sv-kill" data-sv="kill" aria-label="Kill port ${s.port}">Kill port ${s.port}</button>`:''}</div>`;
+  return `<div class="sv-foot">${p?`<span>${esc(p.name)} ${p.pid}</span>`:''}${cmd?`<code data-tip="${esc(cmd)}">${esc(cmd)}</code>`:''}<span class="sp"></span>${s.port&&s.st!=='stopped'&&SV.b?.kill?`<button class="sv-kill" data-sv="kill" aria-label="Kill port ${s.port}">Kill port ${s.port}</button>`:''}</div>`;
 }
 function svOtherNote(s,short){const p=s.p,started=svTicksMs(p.started),when=started?'Started '+esc(ago(started))+'. ':'';
   if(short)return `<p class="sv-p">${when}It runs outside Helm: no Helm window owns it.</p>`;
   return `<p class="sv-p">${p.cmd?`<code>${esc(p.cmd.length>90?p.cmd.slice(0,90)+'…':p.cmd)}</code>`:esc(p.name)}${p.cwd?' in <code>'+esc(p.cwd)+'</code>':''}${started?', started '+esc(ago(started)):''}. No Helm window owns it.</p>`;}
 function svCardHTML(s){
-  const url=s.url?`<div class="sv-url"><span class="sv-dot ${s.st}" aria-hidden="true"></span><button class="sv-link" data-sv="preview" title="Open the preview">${esc(svHostPort(s.url))}</button><span class="sp"></span>${s.since&&s.st==='running'&&!s.other?`<span class="sv-up" data-ck-t0="${s.since}">${ckFmt((Date.now()-s.since)/1000)}</span>`:''}</div>`:'';
+  const url=s.url?`<div class="sv-url"><span class="sv-dot ${s.st}" aria-hidden="true"></span><button class="sv-link" data-sv="preview" data-tip="Open the preview">${esc(svHostPort(s.url))}</button><span class="sp"></span>${s.since&&s.st==='running'&&!s.other?`<span class="sv-up" data-ck-t0="${s.since}">${ckFmt((Date.now()-s.since)/1000)}</span>`:''}</div>`:'';
   return `<div class="gin sv-in" data-svk="${esc(s.k)}">${svHead(s)}${url}${s.other?svOtherNote(s):`<div class="sv-tail" data-svtail="${esc(s.k)}"></div>`}${svActs(s,'card')}<div class="sv-fold${SV.qrCard.has(s.k)?' open':''}"><div>${SV.qrCard.has(s.k)?svQrHTML(s):''}</div></div>${svFoot(s)}</div>`;
 }
 /* the phone: a QR of the LAN address, or why there is none (a Vite or Astro server listening on this PC only gets
@@ -327,8 +327,8 @@ function svTabCard(s,i){
   const lan=SV.lan&&s.st==='running'&&!s.local?svLanUrl(s,SV.lan):'';
   return `<div class="ck-card sv-card ck-li${open?' open':''}" data-svk="${esc(s.k)}"><div class="sv-row" data-sv="toggle">${s.top?projChip(baseName(s.top),s.top):''}<div class="m"><b>${esc(svName(s))}</b><small>${esc(sub)}</small></div>${s.since&&s.st==='running'?`<span class="el"><span class="ck-tm" data-ck-t0="${s.since}">${ckFmt((Date.now()-s.since)/1000)}</span></span>`:''}<span class="sv-pt ${s.st}">${s.port?':'+s.port:s.st}</span></div>
     <div class="sv-fold${open?' open':''}"><div><div class="sv-tail" data-svtail="${esc(s.k)}"></div>
-    <div class="sv-urls"><span>Local</span><button class="sv-link" data-sv="preview">${esc(s.url||'')}</button><button class="ib sv-ib" data-sv="copy" data-text="${esc(s.url||'')}" title="Copy" aria-label="Copy the local address">${CLIP_ICONS.copy}</button>
-    <span>Network</span>${lan?`<code class="sv-lan">${esc(lan)}</code><button class="ib sv-ib" data-sv="qr" aria-expanded="${SV.qr.has(s.k)}" title="QR code for a phone" aria-label="QR code for a phone">${svIc('qr')}</button>`:`<span class="sv-off">${s.local?'off, this PC only':s.st!=='running'?'-':SV.lanAt?'no network address':'finding...'}</span>${s.local&&s.t&&!s.agent&&/^(Vite|Astro)\b/.test(s.fw)?'<button class="sv-link" data-sv="host">--host</button>':s.local&&s.t&&!s.agent&&/^http\.server\b/.test(s.fw)?'<button class="sv-link" data-sv="host">--bind 0.0.0.0</button>':'<span></span>'}`}</div>
+    <div class="sv-urls"><span>Local</span><button class="sv-link" data-sv="preview">${esc(s.url||'')}</button><button class="ib sv-ib" data-sv="copy" data-text="${esc(s.url||'')}" data-tip="Copy" aria-label="Copy the local address">${CLIP_ICONS.copy}</button>
+    <span>Network</span>${lan?`<code class="sv-lan">${esc(lan)}</code><button class="ib sv-ib" data-sv="qr" aria-expanded="${SV.qr.has(s.k)}" data-tip="QR code for a phone" aria-label="QR code for a phone">${svIc('qr')}</button>`:`<span class="sv-off">${s.local?'off, this PC only':s.st!=='running'?'-':SV.lanAt?'no network address':'finding...'}</span>${s.local&&s.t&&!s.agent&&/^(Vite|Astro)\b/.test(s.fw)?'<button class="sv-link" data-sv="host">--host</button>':s.local&&s.t&&!s.agent&&/^http\.server\b/.test(s.fw)?'<button class="sv-link" data-sv="host">--bind 0.0.0.0</button>':'<span></span>'}`}</div>
     <div class="sv-fold${SV.qr.has(s.k)?' open':''}"><div>${SV.qr.has(s.k)?svQrHTML(s):''}</div></div>
     ${svActs(s,'tab')}${svFoot(s)}</div></div></div>`;
 }
@@ -469,14 +469,14 @@ function openPreview(o={}){
   t.pv={k:o.k||'',url:'',top,hist:[],hi:-1,loads:0,saveReloads:0,hmr,live:hmr?false:SVP.live,mock:null,mockDir:null,mockFiles:[],pick:null,target:null,gen:0,pid:null,down:false,
     tab:SVP.tab,strip:SVP.strip,busyT:0,saveT:0,io:null,thumbs:new Map()};
   t.body.classList.add('wv');if(!t.pv.strip)t.body.classList.add('nostrip');
-  t.body.innerHTML=`<div class="wv-nav"><button class="wv-pick" data-wv="pick" aria-haspopup="menu" title="Pick a dev server"><span class="sv-dot"></span><b></b><span class="pt"></span><span class="chev">▾</span></button>
+  t.body.innerHTML=`<div class="wv-nav"><button class="wv-pick" data-wv="pick" aria-haspopup="menu" data-tip="Pick a dev server"><span class="sv-dot"></span><b></b><span class="pt"></span><span class="chev">▾</span></button>
     <button class="ib" data-wv="back"${hkAttrs('prev.nav','Back',1)} aria-label="Back">${svIc('back')}</button><button class="ib" data-wv="fwd"${hkAttrs('prev.nav','Forward',2)} aria-label="Forward">${svIc('fwd')}</button><button class="ib" data-wv="reload"${hkAttrs('prev.reload','Reload')} aria-label="Reload">${svIc('reload')}</button>
     <label class="wv-url"><span class="sv-dot"></span><input spellcheck="false" autocomplete="off" aria-label="Address (this PC only)"></label>
-    <button class="ib" data-wv="live" aria-pressed="${t.pv.live}" title="Reload on save: the page reloads when a file in the project changes${t.pv.hmr?' (off: this server reloads the page itself)':''}" aria-label="Reload on save">${svIc('bolt')}</button>
-    <div class="seg wv-devs" role="group" aria-label="Size">${['phone','tablet','desktop'].map(d=>`<button data-wvd="${d}" aria-pressed="${SVP.dev===d}" title="${d==='phone'?'Phone, 375 px':d==='tablet'?'Tablet, 768 px':'Desktop: the whole window'}" aria-label="${d}">${svIc(d)}</button>`).join('')}</div>
-    <button class="ib" data-wv="rot" aria-pressed="${SVP.rot}" title="Rotate" aria-label="Rotate">${svIc('rotate')}</button>
-    <button class="ib" data-wv="browser" title="Open in your browser" aria-label="Open in your browser">${svIc('ext')}</button>
-    <button class="ib" data-wv="strip" aria-pressed="${t.pv.strip}" title="Show or hide the side strip (Mockups, Phone, Server)" aria-label="Side strip">${svIc('strip')}</button></div>
+    <button class="ib" data-wv="live" aria-pressed="${t.pv.live}" data-tip="Reload on save: the page reloads when a file in the project changes${t.pv.hmr?' (off: this server reloads the page itself)':''}" aria-label="Reload on save">${svIc('bolt')}</button>
+    <div class="seg wv-devs" role="group" aria-label="Size">${['phone','tablet','desktop'].map(d=>`<button data-wvd="${d}" aria-pressed="${SVP.dev===d}" data-tip="${d==='phone'?'Phone, 375 px':d==='tablet'?'Tablet, 768 px':'Desktop: the whole window'}" aria-label="${d}">${svIc(d)}</button>`).join('')}</div>
+    <button class="ib" data-wv="rot" aria-pressed="${SVP.rot}" data-tip="Rotate" aria-label="Rotate">${svIc('rotate')}</button>
+    <button class="ib" data-wv="browser" data-tip="Open in your browser" aria-label="Open in your browser">${svIc('ext')}</button>
+    <button class="ib" data-wv="strip" aria-pressed="${t.pv.strip}" data-tip="Show or hide the side strip (Mockups, Phone, Server)" aria-label="Side strip">${svIc('strip')}</button></div>
     <div class="wv-main"><div class="wv-stage"><div class="wv-load"><i></i></div><div class="wv-frame"></div><div class="wv-size"></div>
       <div class="wv-over"><div class="box"><span class="em">${svIc('globe')}</span><h4></h4><p></p><div class="sv-tail"></div><div class="acts"></div></div></div></div>
     <aside class="wv-strip" aria-label="Preview strip"><div class="seg wv-tabs" role="tablist">${['mockups','phone','server'].map(v=>`<button role="tab" data-wvt="${v}" aria-pressed="${t.pv.tab===v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div><div class="wv-sb"></div></aside></div>`;
@@ -564,7 +564,7 @@ function svPvChrome(t){
   pick.querySelector('.sv-dot').className='sv-dot '+(pv.mock?'mock':s?.st||'stopped');
   const shown=svPvShown(t),inp=b.querySelector('.wv-url input');if(document.activeElement!==inp&&inp.value!==shown)inp.value=shown;
   b.querySelector('.wv-url .sv-dot').className='sv-dot '+(pv.mock?'mock':s?.st||'stopped');
-  const sub=t.el.querySelector('.bar .path bdi'),subT=pv.mock?shown:s?.fw?s.fw+', '+svHostPort(pv.url):svHostPort(pv.url);if(sub.textContent!==subT){sub.textContent=subT;sub.parentElement.title=subT;}
+  const sub=t.el.querySelector('.bar .path bdi'),subT=pv.mock?shown:s?.fw?s.fw+', '+svHostPort(pv.url):svHostPort(pv.url);if(sub.textContent!==subT){sub.textContent=subT;sub.parentElement.dataset.tip=subT;}
   b.querySelector('[data-wv=back]').disabled=pv.hi<=0;b.querySelector('[data-wv=fwd]').disabled=pv.hi>=pv.hist.length-1;
   b.querySelector('[data-wv=browser]').disabled=!!pv.mock||!pv.url;
   /* down: its server stopped or is starting, or (the app) nothing listens on its port any more */

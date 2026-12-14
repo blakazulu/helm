@@ -157,7 +157,7 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       expect(await js<number>(page, `__tfT[${i}].el.querySelectorAll('.tf-strip').length`)).toBe(1);
       expect(await sent(page, i)).not.toContain('\x06');
       // Send and Copy are there, disabled (with a tooltip) until an Enter in this terminal
-      expect(await js<boolean[]>(page, `[...__tfT[${i}].tf.el.querySelectorAll('[data-tf=send],[data-tf=copy]')].map(b=>b.disabled&&!!b.title)`)).toEqual([true, true]);
+      expect(await js<boolean[]>(page, `[...__tfT[${i}].tf.el.querySelectorAll('[data-tf=send],[data-tf=copy]')].map(b=>b.disabled&&!!b.dataset.tip)`)).toEqual([true, true]);
       await page.keyboard.press('Escape');
       await expect.poll(async () => (await strip(page, i)).open).toBe(false);
       const c = await strip(page, i);
@@ -346,7 +346,7 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
     t('Send and Copy are disabled before any Enter and on the alternate screen', async (page) => {
       const i = await newTerm(page);
       await openFind(page, i);
-      const state = () => js<[boolean, string][]>(page, `[...__tfT[${i}].tf.el.querySelectorAll('[data-tf=send],[data-tf=copy]')].map(b=>[b.disabled,b.title])`);
+      const state = () => js<[boolean, string][]>(page, `[...__tfT[${i}].tf.el.querySelectorAll('[data-tf=send],[data-tf=copy]')].map(b=>[b.disabled,b.dataset.tip])`);
       for (const [off, tip] of await state()) {
         expect(off).toBe(true);
         expect(tip).toContain('Press Enter in this terminal first');

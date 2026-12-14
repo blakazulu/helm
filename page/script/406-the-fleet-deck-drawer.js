@@ -57,9 +57,9 @@ function deckForward(){
 function deckCrumbPaint(){
   const E=DECK.el;if(!E||!DECK.top)return;const b=E.vDrawer.querySelector('.back-btn'),c=E.vDrawer.querySelector('.crumb-path'),parts=DECK.sub?DECK.sub.split(FS.sep):[];
   b.textContent=parts.length?'← Up':'← Fleet';
-  const to=parts.length?'Up to '+(parts.length>1?parts.at(-2):baseName(DECK.top)):'Back to the projects';b.setAttribute('aria-label',to);b.title=to+' (Backspace)';
+  const to=parts.length?'Up to '+(parts.length>1?parts.at(-2):baseName(DECK.top)):'Back to the projects';b.setAttribute('aria-label',to);b.dataset.tip=to+' (Backspace)';
   c.innerHTML='<bdi>'+[baseName(DECK.top),...parts].map((n,i)=>`<span class="crumb-seg" data-i="${i}">${esc(n)}</span>`).join('<span class="crumb-sep">/</span>')+'</bdi>';
-  c.title=deckLevelPath();
+  c.dataset.tip=deckLevelPath();
 }
 /* the changed files of the project, at its root only: at most 12 chips, then "+N" for the changes popover */
 function deckStripPaint(){
@@ -70,8 +70,8 @@ function deckStripPaint(){
   const sig=files.map(f=>f.st+'\u0001'+f.path).join('|');s.hidden=false;if(s._sig===sig)return;s._sig=sig;
   const L={M:'M',A:'A',D:'D',U:'?'},C={M:'m',A:'a',D:'d',U:'q'},rel=p=>p.slice(r.top.length+1).replace(/\\/g,'/');
   s.innerHTML=`<div class="chg-strip-h"><span>Changed files</span><span>${files.length}</span></div><div class="chg-chips">`
-    +files.slice(0,DECK_STRIP_MAX).map(f=>`<button type="button" class="chg-file-chip" data-path="${esc(f.path)}" title="${esc(rel(f.path))}"><span class="n">${esc(baseName(f.path))}</span><span class="st st-${C[f.st]||'m'}">${L[f.st]||esc(f.st)}</span></button>`).join('')
-    +(files.length>DECK_STRIP_MAX?`<button type="button" class="chg-file-chip chg-more" data-top="${esc(r.top)}" title="All ${files.length} changed files">+${files.length-DECK_STRIP_MAX}</button>`:'')+'</div>';
+    +files.slice(0,DECK_STRIP_MAX).map(f=>`<button type="button" class="chg-file-chip" data-path="${esc(f.path)}" data-tip="${esc(rel(f.path))}"><span class="n">${esc(baseName(f.path))}</span><span class="st st-${C[f.st]||'m'}">${L[f.st]||esc(f.st)}</span></button>`).join('')
+    +(files.length>DECK_STRIP_MAX?`<button type="button" class="chg-file-chip chg-more" data-top="${esc(r.top)}" data-tip="All ${files.length} changed files">+${files.length-DECK_STRIP_MAX}</button>`:'')+'</div>';
 }
 /* the drawer's own controls (deckBuild calls it once, when the deck is first built) */
 function deckDrawerWire(){
@@ -200,6 +200,6 @@ async function deckFilter(){
     for(const d of found){const li=document.createElement('li');li.className='deck-tf';
       const b=document.createElement('button');b.type='button';b.className='tf-row';b.dataset.path=d.path;b.dataset.top=d.top;
       b.innerHTML='<span class="ic">'+fileIcon(baseName(d.path),true)+'</span><span class="nm"><bdi></bdi></span>';
-      b.querySelector('bdi').textContent=baseName(d.top)+'/'+deckRel(d.top,d.path).replace(/\\/g,'/');b.title=d.path;li.appendChild(b);E.list.appendChild(li);}}
+      b.querySelector('bdi').textContent=baseName(d.top)+'/'+deckRel(d.top,d.path).replace(/\\/g,'/');b.dataset.tip=d.path;li.appendChild(b);E.list.appendChild(li);}}
   if(!shown&&!found.length)E.list.insertAdjacentHTML('beforeend','<li class="note tf-none">No project or folder with that name</li>');
 }

@@ -324,10 +324,10 @@ bodies.push(['unticking a step drops the spoken approval', async (page, errors) 
     await heard(page, PHRASE);
     const tog = page.locator(`${CARD} .ns-ps`).nth(1).locator('[data-ps="tog"]');
     await expect(tog).toHaveAttribute('aria-pressed', 'true');
-    await expect(tog).toHaveAttribute('title', 'Leave this step out');
+    await expect(tog).toHaveAttribute('data-tip', 'Leave this step out');
     await tog.click();
     await expect(page.locator(`${CARD} .ns-ps`).nth(1).locator('[data-ps="tog"]')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.locator(`${CARD} .ns-ps`).nth(1).locator('[data-ps="tog"]')).toHaveAttribute('title', 'Put this step back');
+    await expect(page.locator(`${CARD} .ns-ps`).nth(1).locator('[data-ps="tog"]')).toHaveAttribute('data-tip', 'Put this step back');
     await expect(page.locator(`${CARD} .ns-ps`).nth(1).locator('small')).toHaveText('Left out');
     await expect(page.locator(OK)).toContainText('Approve 2 of 3 steps');
     expect(await js(page, 'NAP.apr')).toBeNull();

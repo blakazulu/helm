@@ -280,8 +280,8 @@ function hkApply(){
 }
 /* ---- hints: every control that has a shortcut shows its current keys ----
    A control names its shortcut with data-key="<id>" (data-key-n: the digit of Window 1 to 9) and its own words
-   with data-tl ("{k}" marks where the keys go in the sentence, else " (keys)" is added). hkHint writes the
-   tooltip (the top bar's tip reads data-kbd) and aria-keyshortcuts from the table, so a changed shortcut shows
+   with data-tl ("{k}" marks where the keys go in the sentence, else " (keys)" is added). hkHint writes data-tip
+   (the sentence with its keys as text; the tooltip, part 075, draws data-tl with caps) and aria-keyshortcuts from the table, so a changed shortcut shows
    its new keys everywhere: hkApply runs hkHints after every change, and what is built later (windows, the bar,
    menus, the top bar) calls hkHint / hkAttrs / hkSub as it is made. The Settings list's rows (.hk) and the
    cockpit's questions (.ck-ask) also carry a data-key, but no data-tl or data-tip, so they are never touched. */
@@ -313,8 +313,8 @@ function hkAria(id,n){const k=hkKeysOf(id,n);return !k.length||k.includes('1-9')
 function hkHint(el){
   const id=el.dataset.key;if(!hkItem(id))return;
   const n=el.dataset.keyN,tl=el.dataset.tl,k=hkSub(id,n);
-  if(el.hasAttribute('data-tip')){if(k&&el.dataset.kbd!==k)el.dataset.kbd=k;}
-  else if(tl!=null){const t=hkTip(id,tl,n);if(!t)el.removeAttribute('title');else if(el.title!==t)el.title=t;}
+  if(tl!=null){const t=hkTip(id,tl,n);if(!t)el.removeAttribute('data-tip');else if(el.dataset.tip!==t)el.dataset.tip=t;}
+  else if(el.hasAttribute('data-tip')){if(k&&el.dataset.kbd!==k)el.dataset.kbd=k;}
   if(el.getAttribute('aria-hidden')==='true')return;
   const a=hkAria(id,n);
   if(a){if(el.getAttribute('aria-keyshortcuts')!==a)el.setAttribute('aria-keyshortcuts',a);}else if(el.hasAttribute('aria-keyshortcuts'))el.removeAttribute('aria-keyshortcuts');
@@ -322,7 +322,7 @@ function hkHint(el){
 const hkHints=root=>(root||document).querySelectorAll('[data-key][data-tl],[data-key][data-tip]').forEach(hkHint);
 /* the same for markup built as text: data-key, data-tl, the tooltip and aria-keyshortcuts, to put inside a tag */
 const hkAttrs=(id,label,n)=>{const a=hkAria(id,n);
-  return ` data-key="${esc(id)}" data-tl="${esc(label)}"${n?` data-key-n="${n}"`:''} title="${esc(hkTip(id,label,n))}"${a?` aria-keyshortcuts="${esc(a)}"`:''}`;};
+  return ` data-key="${esc(id)}" data-tl="${esc(label)}"${n?` data-key-n="${n}"`:''} data-tip="${esc(hkTip(id,label,n))}"${a?` aria-keyshortcuts="${esc(a)}"`:''}`;};
 function hkSet(id,c){if(!c||c===hkItem(id).def)delete HKB[id];else HKB[id]=c;hkSaved();hkApply();}
 const hkSaved=()=>{if(!hkStore())toast('Could not keep the shortcuts: they last until Helm restarts');};
 hkLoad();hkApply();

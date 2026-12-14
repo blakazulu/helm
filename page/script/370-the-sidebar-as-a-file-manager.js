@@ -54,7 +54,7 @@ function armPaste(m){
   const b=[...m.querySelectorAll('.mi')].find(x=>x.querySelector('.nm')?.textContent==='Paste');if(!b)return;
   const sub=b.querySelector('.sub');b.disabled=true;
   desktop.helm.clipRead().then(c=>c.paths.length,()=>0).then(n=>{if(!b.isConnected)return;
-    const ks=hkSub('side.paste');b.disabled=!n;sub.textContent=n?itemsText(n)+(ks?', '+ks:''):'no files';b.title=n?itemsText(n)+' on the clipboard':'No files on the clipboard';});
+    const ks=hkSub('side.paste');b.disabled=!n;sub.textContent=n?itemsText(n)+(ks?', '+ks:''):'no files';b.dataset.tip=n?itemsText(n)+' on the clipboard':'No files on the clipboard';});
 }
 async function clipPut(paths,cut){
   if(!paths.length)return;
@@ -237,9 +237,9 @@ function followMove(from,to){requestAnimationFrame(()=>tiles.forEach(tileProj));
   const k=FS.norm(from),map=p=>{const q=FS.norm(p);return q===k?to:q.startsWith(k+FS.sep)?to+p.slice(from.length):null;};
   for(const t of tiles){if(t.kind!=='file')continue;const np=map(t.path);if(!np)continue;
     t.path=np;t.view.move(np);t.el.querySelector('.bar b').textContent=baseName(np)+(t.view.dirty?'  ●':'');
-    t.el.querySelector('.path bdi').textContent=np;t.el.querySelector('.path').title=np;t.el.setAttribute('aria-label',baseName(np));}
+    t.el.querySelector('.path bdi').textContent=np;t.el.querySelector('.path').dataset.tip=np;t.el.setAttribute('aria-label',baseName(np));}
   if(peek){const np=map(peek.path);if(np){peek.path=np;peek.v.move(np);peek.card.querySelector('.peek-head b').textContent=baseName(np);
-    peek.card.querySelector('.pp bdi').textContent=np;peek.card.querySelector('.pp').title=np;}}
+    peek.card.querySelector('.pp bdi').textContent=np;peek.card.querySelector('.pp').dataset.tip=np;}}
   if(selPath){const np=map(selPath);if(np)selPath=np;}
   if(selAnchor){const np=map(selAnchor);if(np)selAnchor=np;}
   for(const [kk,q] of [...SEL]){const np=map(q);if(np){SEL.delete(kk);SEL.set(FS.norm(np),np);}}

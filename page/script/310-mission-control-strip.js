@@ -7,8 +7,8 @@ function renderStrip(){
   /* open files: a dropdown at the end of the bar */
   const fb=$('#files-btn');fb.hidden=!files.length;
   if(files.length){const dirty=files.some(t=>t.view?.dirty);
-    fb.innerHTML=`<span>Files</span><span class="n">${files.length}</span>${dirty?'<span class="dirty" title="Unsaved changes"></span>':''}<span class="chev">▾</span>`;
-    fb.title=files.length+' open file'+(files.length>1?'s':'')+(dirty?', some unsaved':'');}
+    fb.innerHTML=`<span>Files</span><span class="n">${files.length}</span>${dirty?'<span class="dirty" data-tip="Unsaved changes"></span>':''}<span class="chev">▾</span>`;
+    fb.dataset.tip=files.length+' open file'+(files.length>1?'s':'')+(dirty?', some unsaved':'');}
   const busy=items.filter(t=>t.state==='busy').length;
   box.innerHTML=items.length?`<span class="sum">${busy?busy+' working':'All idle'}</span>`:'';
   const order=hkOrder();

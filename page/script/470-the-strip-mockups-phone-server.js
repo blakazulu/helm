@@ -25,7 +25,7 @@ function svPvEmpty(t){
     :`Serve <code>${esc(baseName(FS.parent(pv.mock)))}</code> to open it at an address, on this PC only.`} Needs Python.</span><button class="mini pri" data-wvs="serve">${svIc('play')}${phone?'Open on a phone':'Serve this mockup'}</button></div>`;
   h+=`<div class="sv-qroff"><b>${esc(!cmds?'Looking for what '+(name||'it')+' can run':cmds.length?'Start '+name:'Nothing to start in '+(name||'this folder'))}</b>${
     cmds&&!cmds.length?'<span>It has no dev, start, preview or serve script, and no index.html.</span>':''}${
-    (cmds||[]).slice(0,4).map((c,i)=>`<button class="mini${pv.mock||i?'':' pri'}" data-wvs="run" data-i="${i}" title="${esc(c.sub||'')}">${svIc('play')}${esc(c.label)}</button>`).join('')}<button class="mini" data-wvs="project">Another project…</button>${
+    (cmds||[]).slice(0,4).map((c,i)=>`<button class="mini${pv.mock||i?'':' pri'}" data-wvs="run" data-i="${i}" data-tip="${esc(c.sub||'')}">${svIc('play')}${esc(c.label)}</button>`).join('')}<button class="mini" data-wvs="project">Another project…</button>${
     on?`<button class="mini" data-wvs="running">Pick a running server…</button>`:''}</div>`;
   return h;
 }
@@ -157,7 +157,7 @@ function svPvRounds(t,on){
   pv.rdAc?.abort();pv.rdAc=null;if(!btn||!menu)return;
   if(!on){menu.classList.remove('open');btn.setAttribute('aria-expanded','false');return;}
   const files=pv.mockRounds||[],rds=svRdList(pv,files),cur=(rds.find(r=>r.k===pv.rd)||rds[0])?.k,pk=pv.pick?files.find(f=>f.path===pv.pick)?.rk:null;
-  menu.innerHTML=rds.map(r=>`<button role="menuitemradio" aria-checked="${r.k===cur}" data-rd="${esc(r.k)}"><span class="ck">${r.k===cur?svIc('check'):''}</span><b>${esc(r.name)}</b><span class="tg">${r.i?'':'<span class="tag">Latest</span>'}${r.k===pk?'<span class="pk" title="Your pick is in this round"></span>':''}</span><span class="meta">${esc([r.when,r.n].filter(x=>x!=='').join(', '))}</span></button>`).join('');
+  menu.innerHTML=rds.map(r=>`<button role="menuitemradio" aria-checked="${r.k===cur}" data-rd="${esc(r.k)}"><span class="ck">${r.k===cur?svIc('check'):''}</span><b>${esc(r.name)}</b><span class="tg">${r.i?'':'<span class="tag">Latest</span>'}${r.k===pk?'<span class="pk" data-tip="Your pick is in this round"></span>':''}</span><span class="meta">${esc([r.when,r.n].filter(x=>x!=='').join(', '))}</span></button>`).join('');
   /* never past the list's bottom, where the window would cut it */
   const room=Math.round(sb.querySelector('.wv-list').getBoundingClientRect().bottom-btn.getBoundingClientRect().bottom-10);
   menu.style.maxHeight=`min(calc(300px*var(--k)),${Math.max(120,room)}px)`;
@@ -179,12 +179,12 @@ function svPvMocksPaint(t,files){
   /* a line before the round, when there is more than one: which folder, when, and which one is the latest */
   files=pv.mockRounds||files;const many=files.some(f=>f.round),rds=many?svRdList(pv,files):[];
   const line=r=>`<div class="sv-rd${r.i?'':' new'}" role="heading" aria-level="3">${r.i?'':'<b>Latest</b>'}<span>${esc([r.dir,r.when,r.n+(r.n===1?' mockup':' mockups')].filter(Boolean).join(', '))}</span></div>`;
-  const mk=f=>`<button class="sv-mk" data-mk="${esc(f.path)}" aria-pressed="false" title="${esc(label(f))}"><span class="lab"><b>${esc(label(f).replace(/\.html?$/i,''))}</b><span class="ok">${svIc('check')}</span></span><span class="sv-thumb"></span></button>`;
+  const mk=f=>`<button class="sv-mk" data-mk="${esc(f.path)}" aria-pressed="false" data-tip="${esc(label(f))}"><span class="lab"><b>${esc(label(f).replace(/\.html?$/i,''))}</b><span class="ok">${svIc('check')}</span></span><span class="sv-thumb"></span></button>`;
   const groups=()=>many?rds.map(r=>`<div class="sv-rg" data-rk="${esc(r.k)}">${line(r)}${files.filter(f=>f.rk===r.k).map(mk).join('')}</div>`).join(''):files.map(mk).join('');
   const key=JSON.stringify([pv.mockDir,files.map(f=>[f.path,f.round])]);
   if(sb._key!==key){sb._key=key;pv.io?.disconnect();pv.rdAc?.abort();pv.rdAc=null;
     if(IN_TAURI)for(const id of pv.thumbs.values())if(id)desktop.helm.previewDrop(id).catch(()=>{});pv.thumbs.clear();
-    sb.innerHTML=`<div class="wv-mh">${svIc('folder')}<code title="${esc(pv.mockDir||'')}">${esc(rel||'No folder')}</code><span class="sp"></span><button class="ib" data-wv="folder" title="Choose the folder of mockups" aria-label="Choose the folder of mockups">${svIc('folder')}</button>${many?'<div class="wv-rds"><button class="wv-rc" data-wv="rounds" aria-haspopup="menu" aria-expanded="false" title="Pick a round"></button><div class="wv-rm" role="menu" aria-label="Rounds"></div></div>':''}</div>
+    sb.innerHTML=`<div class="wv-mh">${svIc('folder')}<code data-tip="${esc(pv.mockDir||'')}">${esc(rel||'No folder')}</code><span class="sp"></span><button class="ib" data-wv="folder" data-tip="Choose the folder of mockups" aria-label="Choose the folder of mockups">${svIc('folder')}</button>${many?'<div class="wv-rds"><button class="wv-rc" data-wv="rounds" aria-haspopup="menu" aria-expanded="false" data-tip="Pick a round"></button><div class="wv-rm" role="menu" aria-label="Rounds"></div></div>':''}</div>
       ${many?'<div class="wv-rnote" role="status" aria-live="polite"><i></i><span></span></div>':''}<div class="wv-list"><div class="wv-mk">${files.length?groups():MOCK_DIR.test(baseName(pv.mockDir||''))?`<div class="sv-qroff"><b>No mockups yet</b><span>HTML mockups that Claude saves in <code>${esc(rel)}</code> show up here. Or pick another folder.</span></div>`:`<div class="sv-qroff"><b>No mockups here</b><span>Pick a folder with HTML files.</span></div>`}</div>
       ${files.length?'<p class="wv-hint">Click to view it full size. Click it again to pick it.</p>':''}</div><div class="wv-send"></div>`;
     pv.io=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){pv.io.unobserve(en.target);svPvThumb(t,en.target);}},{root:sb.querySelector('.wv-list')});
@@ -199,7 +199,7 @@ function svPvMocksPaint(t,files){
   /* a pick in another round stays picked; the button names its round */
   const who=svSendTarget(t),send=sb.querySelector('.wv-send'),name=pv.pick?baseName(pv.pick):'',pf=shown&&pv.pick?files.find(f=>f.path===pv.pick):null;
   const other=pf&&pf.rk!==shown.k?' ('+svRdName(pv,pf).replace(/^Round /,'round ')+')':'';
-  const h=`<span class="who"><span class="state ${who?who.ag?.st==='working'?'busy':who.state:'dead'}"></span>${who?'To Claude in '+esc(ckName(who))+(pv.target?'':', who made them'):'No Claude window'}</span><button class="ib" data-wv="target" title="Send to another Claude window" aria-label="Send to another Claude window">▾</button>
+  const h=`<span class="who"><span class="state ${who?who.ag?.st==='working'?'busy':who.state:'dead'}"></span>${who?'To Claude in '+esc(ckName(who))+(pv.target?'':', who made them'):'No Claude window'}</span><button class="ib" data-wv="target" data-tip="Send to another Claude window" aria-label="Send to another Claude window">▾</button>
     <button class="mini cl" data-wv="send"${pv.pick&&who?'':' disabled'}>${svIc('send')}${pv.pick?'Send '+esc(name+other):'Pick one to send'}</button>`;
   if(files.length&&send&&send._h!==h){send._h=h;send.innerHTML=h;}
 }

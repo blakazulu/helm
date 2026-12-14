@@ -80,7 +80,7 @@ function novaHoleStart(rows){
     pts.push([x.r.left-20,x.r.top-20],[x.r.right+20,x.r.bottom+20]);
     if(i>=n)return;
     const g=x.row.cloneNode(true),cs=getComputedStyle(x.row);
-    g.removeAttribute('tabindex');g.removeAttribute('title');g.draggable=false;g.setAttribute('aria-hidden','true');
+    g.removeAttribute('tabindex');g.removeAttribute('title');g.removeAttribute('data-tip');g.draggable=false;g.setAttribute('aria-hidden','true');
     g.classList.add('nova-ghost');g.classList.toggle('top',top);
     Object.assign(g.style,{left:x.r.left+'px',top:x.r.top+'px',width:x.r.width+'px',height:x.r.height+'px',font:cs.font});
     const fc=cs.getPropertyValue('--fc');if(fc)g.style.setProperty('--fc',fc);

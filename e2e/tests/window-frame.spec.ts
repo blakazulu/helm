@@ -48,9 +48,9 @@ test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
     const bar = page.locator('#topbar');
     await expect(bar).toBeVisible();
     await expect(bar.locator('.tb-ctl button')).toHaveCount(3);
-    await expect(page.locator('#tb-min')).toHaveAttribute('title', 'Minimize');
-    await expect(page.locator('#tb-max')).toHaveAttribute('title', 'Maximize');
-    await expect(page.locator('#tb-close')).toHaveAttribute('title', 'Close');
+    await expect(page.locator('#tb-min')).toHaveAttribute('data-tip', 'Minimize');
+    await expect(page.locator('#tb-max')).toHaveAttribute('data-tip', 'Maximize');
+    await expect(page.locator('#tb-close')).toHaveAttribute('data-tip', 'Close');
     await expect(bar.locator('.tb-name')).toHaveText('Helm');
 
     const geo = await page.evaluate(() => {
@@ -112,10 +112,10 @@ test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
     expect(await win(page, 'isMaximized')).toBe(false);
     await dbl('#topbar .tb-sep');
     await expect.poll(() => win(page, 'isMaximized')).toBe(true);
-    await expect(page.locator('#tb-max')).toHaveAttribute('title', 'Restore');
+    await expect(page.locator('#tb-max')).toHaveAttribute('data-tip', 'Restore');
     await dbl('#topbar');
     await expect.poll(() => win(page, 'isMaximized')).toBe(false);
-    await expect(page.locator('#tb-max')).toHaveAttribute('title', 'Maximize');
+    await expect(page.locator('#tb-max')).toHaveAttribute('data-tip', 'Maximize');
     // ...but not on a button, nor on Helm's icon or name
     await dbl('#tb-max');
     await dbl('#topbar .tb-name');
@@ -127,10 +127,10 @@ test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
     const { page } = app;
     await page.locator('#tb-max').click();
     await expect.poll(() => win(page, 'isMaximized')).toBe(true);
-    await expect(page.locator('#tb-max')).toHaveAttribute('title', 'Restore');
+    await expect(page.locator('#tb-max')).toHaveAttribute('data-tip', 'Restore');
     await page.locator('#tb-max').click();
     await expect.poll(() => win(page, 'isMaximized')).toBe(false);
-    await expect(page.locator('#tb-max')).toHaveAttribute('title', 'Maximize');
+    await expect(page.locator('#tb-max')).toHaveAttribute('data-tip', 'Maximize');
     expect(app.consoleErrors).toEqual([]);
   });
 

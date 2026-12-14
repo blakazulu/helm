@@ -172,7 +172,7 @@ bodies.push(['Shift twice opens file names: recent files first, fuzzy results wi
   await focusSidebar(page);
   await shiftTwice(page);
   await expect(page.locator('.spot .sp-nh')).toHaveText(/recent files/i);
-  await expect(nameRows(page).first()).toHaveAttribute('title', recent);
+  await expect(nameRows(page).first()).toHaveAttribute('data-tip', recent);
   await expect(nameRows(page).first().locator('.when')).toHaveText('just now');
 
   // fuzzy: letters may skip; the matched ones are marked, the project chip names the git project

@@ -98,7 +98,7 @@ function seeKind(c){
   if(c.matches('#tree .row'))return 'row';
   return 'button';
 }
-/* a control's name: aria-label, else its visible text, else its title (Claude's words: the label or the bold title) */
+/* a control's name: aria-label, else its visible text, else its tip (data-tip) (Claude's words: the label or the bold title) */
 function seeName(c,kind){
   /* a sidebar row: the file or folder name (its title is the full path) */
   if(kind==='row')return ndCut(seeClean(c.querySelector('.nm')?.textContent),NOVA_SEE_NAME);
@@ -108,8 +108,9 @@ function seeName(c,kind){
   /* a menu item: its name, not the hint beside it ("Push", not "Push ↑2 to push") */
   if(!n&&c.classList.contains('mi'))n=seeClean(c.querySelector('.nm')?.textContent);
   if(!n&&!field)n=quiet?seeClean(c.querySelector('b,strong')?.textContent):seeClean(c.innerText);
-  if(!n&&!quiet)n=seeClean(c.title||c.getAttribute('placeholder'));
-  if(!n)n=seeClean(c.dataset.tip||String(c.dataset.tl||'').replace(/\s*\(?\{k\}\)?/g,''));
+  /* the tip (data-tip: what title was before the page's one tooltip; never inside Claude's words) */
+  if(!n&&!quiet)n=seeClean(c.dataset.tip||c.getAttribute('placeholder'));
+  if(!n)n=seeClean(String(c.dataset.tl||'').replace(/\s*\(?\{k\}\)?/g,''));
   if(!n&&c.dataset.key)n=seeClean(hkItem(c.dataset.key)?.d);
   if(!n&&field)n=seeClean(c.closest('.pf-row')?.querySelector('.lb')?.firstChild?.textContent);
   return ndCut(n,NOVA_SEE_NAME);
@@ -131,7 +132,7 @@ function seeCtrl(c){
   /* raw: for "did it change" only, never said */
   const raw=kind==='field'||kind==='select'||kind==='slider'?String(c.value).length+':'+String(c.value).slice(0,40):'';
   /* alt: another name a call may use (a field's placeholder, a button's title), matched, never said */
-  const alt=kind==='row'||c.closest(SEE_QUIET)?'':seeClean(c.getAttribute('placeholder')||c.title);
+  const alt=kind==='row'||c.closest(SEE_QUIET)?'':seeClean(c.getAttribute('placeholder')||c.dataset.tip);
   /* ctx: a Settings row's label beside a short button ("Show", "Reset"), said in brackets after the name */
   const name=seeName(c,kind),lb=kind!=='field'&&kind!=='select'&&kind!=='slider'&&kind!=='switch'?seeClean(c.closest('.pf-row')?.querySelector('.lb')?.firstChild?.textContent):'';
   /* key: the control's shortcut id (data-key), said after its name: helm_action runs it */

@@ -27,10 +27,10 @@ test.describe('remote status in the demo', { tag: ['@demo', '@remote', '@sidebar
     const nebula = await js<string>(page, `dfull('nebula-app')`);
     const orbit = await js<string>(page, `dfull('orbit-api')`);
     await expect(row(pixel).locator('.rmk i.fail')).toHaveCount(1, { timeout: 10_000 });
-    await expect(row(pixel).locator('.rmk i.fail')).toHaveAttribute('title', 'CI failed: e2e (webkit) failed');
+    await expect(row(pixel).locator('.rmk i.fail')).toHaveAttribute('data-tip', 'CI failed: e2e (webkit) failed');
     await expect(row(pixel).locator('.rmk i')).toHaveCount(3); // CI, live, the winget PR
     await expect(row(nebula).locator('.rmk i.run')).toHaveCount(1);
-    await expect(row(orbit).locator('.rmk i.warn')).toHaveAttribute('title', 'Changelog not updated');
+    await expect(row(orbit).locator('.rmk i.warn')).toHaveAttribute('data-tip', 'Changelog not updated');
     // the data gone: the marks go; back: they come back
     await js(page, `(()=>{const k=FS.norm(${JSON.stringify(orbit)});window.__rm=REM.by.get(k);REM.by.delete(k);rmPaint()})()`);
     await expect(row(orbit).locator('.rmk')).toHaveCount(0);

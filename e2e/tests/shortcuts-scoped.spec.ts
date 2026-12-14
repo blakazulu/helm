@@ -45,7 +45,7 @@ bodies.push(['Alt+1, Alt+2, Alt+3 pick the tab of a peek; a missing tab does not
   await expect.poll(() => js<boolean>(page, 'peek?.v.kind==="text"&&!!peek.v.tab')).toBe(true);
   await expect(page.locator('.peek .seg button').first()).toHaveText('Preview');
   // the tabs say their keys
-  expect(await js<string>(page, "[...peek.v.el.querySelectorAll('.seg button')].map(b=>b.title).join('|')")).toMatch(/^Preview \(Alt\+1\)\|Edit \(Alt\+2\)/);
+  expect(await js<string>(page, "[...peek.v.el.querySelectorAll('.seg button')].map(b=>b.dataset.tip).join('|')")).toMatch(/^Preview \(Alt\+1\)\|Edit \(Alt\+2\)/);
   await page.keyboard.press('Alt+Digit2');
   await expect.poll(() => tab(page)).toBe('Edit');
   expect(await js(page, 'document.activeElement?.tagName')).toBe('TEXTAREA');
@@ -55,7 +55,7 @@ bodies.push(['Alt+1, Alt+2, Alt+3 pick the tab of a peek; a missing tab does not
   const hasDiff = await js<boolean>(page, "peek.v.tabs().includes('Diff')");
   await page.keyboard.press('Alt+Digit3');
   await expect.poll(() => tab(page)).toBe(hasDiff ? 'Diff' : 'Preview');
-  if (hasDiff) expect(await js<string>(page, "peek.v.el.querySelector('.seg button:last-child').title")).toBe('Diff (Alt+3)');
+  if (hasDiff) expect(await js<string>(page, "peek.v.el.querySelector('.seg button:last-child').dataset.tip")).toBe('Diff (Alt+3)');
   // a terminal elsewhere has the keys: the peek does not take Alt+2
   await page.keyboard.press('Alt+Digit1');
   await inTerm(page);
@@ -86,7 +86,7 @@ bodies.push(['Ctrl+Enter pins a peek (also one opened from search, at its line);
   await board(page);
   await js(page, `openPeek(${q(f.md)})`);
   await expect.poll(() => js<boolean>(page, 'peek?.v.kind==="text"&&!!peek.v.tab')).toBe(true);
-  expect(await js<string>(page, "peek.v.el.querySelector('.fv-pin').title")).toBe('Pin to board (Ctrl+Enter)');
+  expect(await js<string>(page, "peek.v.el.querySelector('.fv-pin').dataset.tip")).toBe('Pin to board (Ctrl+Enter)');
   // with a terminal focused the peek stays
   await inTerm(page);
   await page.keyboard.press('Control+Enter');
@@ -236,7 +236,7 @@ bodies.push(['Ctrl+O opens the file in its app (the app only); a terminal keeps 
     expect(errors).toEqual([]);
     return;
   }
-  expect(await js<string>(page, "document.querySelector('.peek .open').title")).toBe('Open in its app (Ctrl+O)');
+  expect(await js<string>(page, "document.querySelector('.peek .open').dataset.tip")).toBe('Open in its app (Ctrl+O)');
   await inTerm(page);
   await page.keyboard.press('Control+KeyO');
   expect(await js<number>(page, '__op.length')).toBe(0);
@@ -259,7 +259,7 @@ bodies.push(['the preview window: F5 reloads its page only, Alt+Left and Alt+Rig
   await board(page);
   await js(page, "window.__keep='still here';window.__pvt=openPreview({top:rootPath,url:'http://localhost:5173/'});1");
   const gen = () => js<number>(page, '__pvt.pv.gen');
-  const btn = (n: string) => js<string>(page, `__pvt.body.querySelector('[data-wv=${n}]').title`);
+  const btn = (n: string) => js<string>(page, `__pvt.body.querySelector('[data-wv=${n}]').dataset.tip`);
   expect(await btn('reload')).toBe('Reload (F5)');
   expect(await btn('back')).toBe('Back (Alt+←)');
   expect(await btn('fwd')).toBe('Forward (Alt+→)');

@@ -12,7 +12,7 @@ async function openPeek(path,{tab,line,find}={}){
   const scrim=document.createElement('div');scrim.className='peek-scrim';
   const card=document.createElement('div');card.className='peek';card.setAttribute('role','dialog');card.setAttribute('aria-label','Preview of '+baseName(path));card.style.setProperty('--c',fileColor(path));
   card.innerHTML=`<div class="peek-head"><span class="ic">${fileIcon(baseName(path),false)}</span><b></b><span class="pp"><bdi></bdi></span><div class="acts">${REAL?`<button class="mini open"${hkAttrs('file.app','Open in its app')}>Open in its app</button>`:''}<button class="mini close">Close<kbd>Esc</kbd></button></div></div>`;
-  card.querySelector('b').textContent=baseName(path);card.querySelector('.pp bdi').textContent=path;card.querySelector('.pp').title=path;
+  card.querySelector('b').textContent=baseName(path);card.querySelector('.pp bdi').textContent=path;card.querySelector('.pp').dataset.tip=path;
   const v=fileView(path,{tab,line,find,pin:v=>peekPin(v)});
   card.appendChild(v.el);surface.append(scrim,card);
   requestAnimationFrame(()=>{scrim.classList.add('on');card.classList.add('on');});
@@ -31,7 +31,7 @@ function peekFind(p){
     const hits=[...new Set((p.v.find.lines||[]).map(x=>x[0]))].sort((a,b)=>a-b);
     p.hits=hits;const acts=p.card.querySelector('.acts');acts.querySelector('.pk-find')?.remove();if(!hits.length)return;
     const w=document.createElement('span');w.className='pk-find';w.style.display='contents';
-    w.innerHTML=`<span class="mc"></span><button class="mini ico" data-pk="prev" aria-label="Previous match (Shift+Enter)" title="Previous match (Shift+Enter)">${PK_UP}</button><button class="mini ico" data-pk="next" aria-label="Next match (Enter)" title="Next match (Enter)">${PK_DOWN}</button>`;
+    w.innerHTML=`<span class="mc"></span><button class="mini ico" data-pk="prev" aria-label="Previous match (Shift+Enter)" data-tip="Previous match (Shift+Enter)">${PK_UP}</button><button class="mini ico" data-pk="next" aria-label="Next match (Enter)" data-tip="Next match (Enter)">${PK_DOWN}</button>`;
     acts.prepend(w);
     const count=()=>{const i=hits.indexOf(p.v.line);w.querySelector('.mc').textContent=(i<0?'-':i+1)+' of '+nf(hits.length)+(hits.length===1?' line':' lines');};count();
     p.go=d=>{let i=hits.indexOf(p.v.line);if(i<0){i=d>0?hits.findIndex(n=>n>p.v.line):hits.length-1-[...hits].reverse().findIndex(n=>n<p.v.line);if(i<0||i>=hits.length)i=d>0?0:hits.length-1;}else i=(i+d+hits.length)%hits.length;

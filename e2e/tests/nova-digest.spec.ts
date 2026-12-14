@@ -833,7 +833,7 @@ bodies.push(['the card\'s bell turns the chime off and an open Settings draft fo
     await js(page, "dgPush({k:'ci',at:nsClock(),name:'x',ok:true,src:'remote',top:'x',answered:false},false);DG.from=nsClock()-60000;SET.novaChime=true;NOVA.edit={...(NOVA.edit||{}),chime:true};true");
     await openDigest(page);
     const bell = card(page).locator('.ns-dg-bell');
-    await expect(bell).toHaveAttribute('title', 'Chime on');
+    await expect(bell).toHaveAttribute('data-tip', 'Chime on');
     await expect(bell).toHaveAttribute('aria-label', 'Chime on or off');
     // the footer follows the three Claude choices (round 70 A): one line while they agree
     await expect(card(page).locator('.ns-dg-ft span')).toHaveText('Claude done or waiting: one choice each in Settings > Nova');
@@ -850,7 +850,7 @@ bodies.push(['the card\'s bell turns the chime off and an open Settings draft fo
     await bell.click();
     expect(await js<boolean>(page, 'SET.novaChime')).toBe(false);
     expect(await js<boolean>(page, "'chime' in (NOVA.edit||{})")).toBe(false);
-    await expect(bell).toHaveAttribute('title', 'Chime off');
+    await expect(bell).toHaveAttribute('data-tip', 'Chime off');
   } finally {
     await js(page, "SET.novaChime=true;store.set('canvas-terminal-settings',SET);pfSync();true");
     await reset(page);

@@ -877,7 +877,7 @@ test.describe('Settings > Nova, one page with Apply (demo)', { tag: ['@nova', '@
     // with no key: Play and Hear it are off, with the hint
     await js(page, 'novaPlayStop();NOVA.keys=[];novaKeysPaint();true');
     await expect(row.locator('[data-act=nova-play]')).toBeDisabled();
-    await expect(page.locator('.prefs [data-act=nova-hear]')).toHaveAttribute('title', 'Samples need a Google AI key');
+    await expect(page.locator('.prefs [data-act=nova-hear]')).toHaveAttribute('data-tip', 'Samples need a Google AI key');
     await expect(page.locator('.prefs [data-nv-st=need]')).toBeVisible();
     await js(page, 'NOVA.keys=NOVA_DEMO_KEYS();closePrefs(true);true');
     expect(preview.consoleErrors).toEqual([]);

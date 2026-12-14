@@ -172,7 +172,7 @@ bodies.push(['the arrow tab shows only while the pointer rests on the middle of 
   await expect.poll(() => tabOn(page)).toBe(true);
   await expect(tab(page)).toHaveCSS('opacity', '1');
   await expect(tab(page)).toHaveAttribute('aria-label', 'Show sidebar');
-  await expect(tab(page)).toHaveAttribute('title', 'Show sidebar (Ctrl+Shift+B)');
+  await expect(tab(page)).toHaveAttribute('data-tip', 'Show sidebar (Ctrl+Shift+B)');
   await expect.poll(async () => Math.round((await tab(page).boundingBox())!.x)).toBe(0);
   const box = (await tab(page).boundingBox())!;
   expect(box.width).toBeLessThanOrEqual(24);

@@ -200,7 +200,7 @@ function renderRail(){
     const pc=projColor(r.top);if(b.style.getPropertyValue('--c')!==pc)b.style.setProperty('--c',pc);
     const next=prev?prev.nextSibling:box.firstChild;if(b!==next)box.insertBefore(b,next);prev=b;
     const c=REAL?r.chg.size:repoChanges(r).length,title=n+(r.branch?' ('+r.branch+')':'')+(c?', '+c+' changed':'');
-    if(b.title!==title)b.title=title;
+    if(b.dataset.tip!==title)b.dataset.tip=title;
     const dot=b.querySelector('.dot');if(c&&!dot)b.insertAdjacentHTML('beforeend','<span class="dot" aria-hidden="true"></span>');else if(!c&&dot)dot.remove();
     rmMarks(b,r);}
   for(const [k,b] of railChips)if(!want.has(k)){b.remove();railChips.delete(k);}

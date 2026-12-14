@@ -469,7 +469,7 @@ function tkBody(b){
     if(o.length>6)root.append(plEl('small','ns-tk-more','and '+(o.length-6)+' more'));
   }
   const ft=plEl('div','ns-tk-ft'),on=SET.novaChime!==false;
-  const bell=tkBtn('bell','Chime on or off',on?TIME_IC.bell:DG_IC.bellOff,'ns-dg-ib'+(on?' on':''));bell.title=on?'Chime on':'Chime off';bell.setAttribute('aria-pressed',String(on));
+  const bell=tkBtn('bell','Chime on or off',on?TIME_IC.bell:DG_IC.bellOff,'ns-dg-ib'+(on?' on':''));bell.dataset.tip=on?'Chime on':'Chime off';bell.setAttribute('aria-pressed',String(on));
   ft.append(plEl('span','',TK_DONE[dgDone()]||TK_DONE.chime),bell);
   root.append(ft);
   b.replaceChildren(root);

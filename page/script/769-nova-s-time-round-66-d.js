@@ -411,7 +411,7 @@ function timeCardPaint(b){
     b.querySelector('.ns-tm-rl').replaceChildren(...rl);
   });
 }
-const timeBtn=(cls,k,label,html)=>{const e=timeEl('button',cls);e.type='button';e.dataset.tm=k;e.title=label;e.setAttribute('aria-label',label);if(html!=null)e.innerHTML=html;return e;};
+const timeBtn=(cls,k,label,html)=>{const e=timeEl('button',cls);e.type='button';e.dataset.tm=k;e.dataset.tip=label;e.setAttribute('aria-label',label);if(html!=null)e.innerHTML=html;return e;};
 const timeFrom=()=>{const f=timeEl('span','ns-pd-from');f.innerHTML=PAD_IC.mic;f.append('From Nova');return f;};
 function timeTRow(t,n){
   const run=timeRuns(t),li=timeEl('li','ns-tm-t'+(run?' run':'')+(t.up?' end':''));li.dataset.id=t.id;

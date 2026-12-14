@@ -3,7 +3,7 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   const el=document.createElement('section');t.el=el;el.className='tile k-'+kind;el.style.setProperty('--c',color);
   el.style.width=w+'px';el.style.height=h+'px';el.setAttribute('aria-label',title);
   el.innerHTML=`<div class="bar"><div class="lights"><button class="l-close" aria-label="Close">×</button><button class="l-min" aria-label="Fold">−</button><button class="l-max" aria-label="Fill board">+</button></div><b></b><span class="path"><bdi></bdi></span><span class="state"></span></div><div class="body"></div><div class="grip" aria-hidden="true"></div>${RZ_DIRS.map(d=>`<span class="wrz" data-d="${d}" aria-hidden="true"></span>`).join('')}`;
-  el.querySelector('.bar b').textContent=title;el.querySelector('.path bdi').textContent=sub;el.querySelector('.path').title=sub;
+  el.querySelector('.bar b').textContent=title;el.querySelector('.path bdi').textContent=sub;el.querySelector('.path').dataset.tip=sub;
   t.body=el.querySelector('.body');
   board.appendChild(el);tiles.push(t);
   const maxX=()=>Math.max(0,board.clientWidth-el.offsetWidth),maxY=()=>Math.max(0,boardH()-el.offsetHeight);
@@ -105,7 +105,7 @@ function stripState(t){
 function stripHint(b,t,order=hkOrder()){
   const i=order.indexOf(t)+1;b.dataset.tl=stripTitle(t);
   if(i>=1&&i<=9){b.dataset.key='win.jump';b.dataset.keyN=i;hkHint(b);}
-  else{delete b.dataset.key;delete b.dataset.keyN;b.title=b.dataset.tl;}
+  else{delete b.dataset.key;delete b.dataset.keyN;b.dataset.tip=b.dataset.tl;}
 }
 const stripTitle=t=>t.kind==='agent'?'':t.kind==='preview'?t.label+' ('+(t.pv?.mock?'mockups':svHostPort(t.pv?.url||'')||'no server')+'). Right-click for more.':t.kind==='dock'?t.label+' (Control center window). Right-click for more.':'Terminal in '+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
 /* the windows closed in this run, newest first (REOPEN_MAX): kind, folder, file, session id, preview and rect. Memory
@@ -158,7 +158,7 @@ function termProblem(t,msg){
     const anchor=t.el.querySelector('.bar .adm')||t.el.querySelector('.bar .sh')||t.el.querySelector('.bar b');anchor.after(w);
     w.querySelector('.tp-badge').addEventListener('click',e=>{e.stopPropagation();tpToggle(t);});}
   const n=t.probs.length;w.querySelector('.tp-badge span').textContent=n>1?n+' problems':'Problem';
-  w.querySelector('.tp-badge').title=tpText(t.probs[n-1]).head;
+  w.querySelector('.tp-badge').dataset.tip=tpText(t.probs[n-1]).head;
   if(w.querySelector('.tp-pop'))tpToggle(t,true);
 }
 function tpToggle(t,reopen){
