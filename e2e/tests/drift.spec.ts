@@ -7,7 +7,7 @@ import { expect, test, typeText } from '../fixtures';
  * Off costs nothing (no canvas, no loop). On: the canvas is the board's first child and covers its visible
  * area (also when the board scrolls); its loop stops while Helm is away (blur) and the round's time stands
  * still; the islands are the windows that are not folded or minimized. The bar button and Ctrl+Shift+G (also
- * from a terminal) toggle it; it folds the sidebar and unfolds it only if it folded it and nobody changed it.
+ * from a terminal) toggle it; it hides the sidebar and shows it again only if it hid it and nobody changed it.
  * Pressing the water steers without taking the focus, also over a window; double-click on the water opens
  * nothing, right-click still opens the board menu; a window over the boat pushes it out. A Claude window
  * waiting on the user pauses it (only the water dims; the windows still take clicks); Go to it jumps there;
@@ -89,30 +89,33 @@ bodies.push(['a scrolled board: the canvas covers the visible area and the islan
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['the bar button and Ctrl+Shift+G (also from a terminal) toggle it; the sidebar folds and comes back', async (page, errors) => {
+bodies.push(['the bar button and Ctrl+Shift+G (also from a terminal) toggle it; the sidebar hides completely and comes back', async (page, errors) => {
   await ready(page);
-  await js(page, 'setCollapsed(false)');
+  await js(page, 'setHidden(false);setCollapsed(false)');
   await page.locator('#drift-btn').click();
   expect(await js(page, 'DR.on')).toBe(true);
   await expect(page.locator('#drift-btn')).toHaveAttribute('aria-pressed', 'true');
-  expect(await js(page, 'SIDE.collapsed')).toBe(true);
+  // hidden, not folded to the rail (the user, 2026-12-14)
+  expect(await js(page, '[SIDE.hidden,SIDE.collapsed]')).toEqual([true, false]);
   await page.locator('#drift-btn').click();
   expect(await js(page, 'DR.on')).toBe(false);
-  expect(await js(page, 'SIDE.collapsed')).toBe(false);
+  expect(await js(page, 'SIDE.hidden')).toBe(false);
   // from a terminal; the focus stays there
   await js(page, "tiles.find(t=>t.kind==='term').term.focus()");
   await page.keyboard.press('Control+Shift+KeyG');
   expect(await js(page, 'DR.on')).toBe(true);
   expect(await js(page, "!!document.activeElement.closest('.xterm')")).toBe(true);
-  // the user unfolded it while on: stopping leaves it as it is
-  await js(page, 'setCollapsed(false)');
+  // Drift's hide is never saved
+  expect(await js(page, 'store.get(SIDE_KEY).hidden')).toBe(false);
+  // the user showed it while on: stopping leaves it as it is
+  await js(page, 'setHidden(false)');
   await page.keyboard.press('Control+Shift+KeyG');
   expect(await js(page, 'DR.on')).toBe(false);
-  expect(await js(page, 'SIDE.collapsed')).toBe(false);
-  // started already folded: stays folded
-  await js(page, 'setCollapsed(true);drStart();drStop()');
-  expect(await js(page, 'SIDE.collapsed')).toBe(true);
-  await js(page, 'setCollapsed(false)');
+  expect(await js(page, 'SIDE.hidden')).toBe(false);
+  // started already hidden: stays hidden
+  await js(page, 'setHidden(true);drStart();drStop()');
+  expect(await js(page, 'SIDE.hidden')).toBe(true);
+  await js(page, 'setHidden(false)');
   // the bar stays while on with no windows
   await js(page, 'drStart()');
   await js(page, 'for(const t of tiles.slice())closeTile(t)');

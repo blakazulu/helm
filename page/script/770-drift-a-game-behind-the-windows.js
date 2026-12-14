@@ -163,8 +163,9 @@ function drStart(){
   for(const el of [DR.hud,DR.card]){surf.appendChild(el);el.addEventListener('mousedown',e=>e.preventDefault());el.addEventListener('click',drClick);}
   DR.ro=new ResizeObserver(()=>drSize());DR.ro.observe(board);
   drSize();drReset();
-  /* the sidebar folds to the rail for the water; stopping unfolds it only if Drift folded it and nobody changed it since */
-  if(!SIDE.collapsed){DR.folded=true;DR.own=true;setCollapsed(true);DR.own=false;}else DR.folded=false;
+  /* the sidebar hides completely for the water (the user, 2026-12-14; it folded to the rail before); stopping brings it
+     back only if Drift hid it and nobody changed it since */
+  if(!SIDE.hidden){DR.folded=true;DR.own=true;setHidden(true);DR.own=false;}else DR.folded=false;
   drBtn();renderStrip();log.info('drift','on');
   drNeed();drSync();
 }
@@ -173,7 +174,7 @@ function drStop(){
   DR.on=false;cancelAnimationFrame(DR.raf);DR.raf=0;DR.steer=null;DR.paused=false;DR.why='';DR.ask=null;
   DR.ro?.disconnect();DR.ro=null;
   DR.canvas?.remove();DR.hud?.remove();DR.card?.remove();DR.canvas=DR.ctx=DR.hud=DR.card=null;
-  if(DR.folded&&SIDE.collapsed){DR.own=true;setCollapsed(false);DR.own=false;}DR.folded=false;
+  if(DR.folded&&SIDE.hidden){DR.own=true;setHidden(false);DR.own=false;}DR.folded=false;
   drBtn();renderStrip();log.info('drift','off');
 }
 const drToggle=()=>DR.on?drStop():drStart();
