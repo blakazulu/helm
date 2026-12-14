@@ -545,8 +545,8 @@ const NOVA_NOW={
   'agent.panel':()=>CK.panel?'The agent panel is open.':'The agent panel is closed.',
   'claude.list':()=>cpAnchor?'The Claude list is open.':'The Claude list is closed.',
   'app.drift':()=>DR.on?'Drift is on.':'Drift is off.',
-  /* round 43 A: hiding keeps the talk going (the captions move under the NOVA AI button) */
-  'app.nova':()=>novaVisible()?'Nova is shown.':'Nova is hidden. The talk goes on.',
+  /* round 43 A: minimizing keeps the talk going (the captions move under the NOVA AI button) */
+  'app.nova':()=>novaVisible()?'Nova is out on the board.':'Nova is minimized. The talk goes on.',
   'win.max':()=>hkLive(front)?(front.saved?'The front window fills the board.':'The front window is back to its own size.'):'',
   'file.inspector':()=>INSP.open?'The Inspector is shown.':'The Inspector is hidden.',
   'file.wrap':()=>WRAP.on?'Word wrap is on.':'Word wrap is off.',

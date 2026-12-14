@@ -226,7 +226,7 @@ bodies.push(["a right-click on Nova or on NOVA AI opens Nova's menu: talk, hide 
     const its = await menuItems(page);
     const keyOf = (id: string) => js<string>(page, `hkSub(${JSON.stringify(id)})`);
     expect(its[0]).toMatchObject({ nm: 'Start a talk', sub: await keyOf('nova.talk') });
-    expect(its[1]).toMatchObject({ nm: 'Hide Nova', sub: await keyOf('app.nova') });
+    expect(its[1]).toMatchObject({ nm: 'Minimize', sub: await keyOf('app.nova') });
     expect(its[2]).toMatchObject({ nm: 'Show what you and Nova say', sub: '✓', role: 'menuitemcheckbox', checked: 'true' });
     // the wake word shows only in the app with its model installed (the sandbox and the demo have none)
     const wake = await js<boolean>(page, 'IN_TAURI&&NWK.known&&NWK.installed');
@@ -249,15 +249,15 @@ bodies.push(["a right-click on Nova or on NOVA AI opens Nova's menu: talk, hide 
     await page.locator('#nova-ai').click({ button: 'right' });
     await expect(page.locator('.menu.on')).toBeVisible();
     expect(await js(page, 'menu.dataset.from')).toBe('nova-btn');
-    expect((await menuItems(page)).map((i) => i.nm).slice(0, 3)).toEqual(['Start a talk', 'Hide Nova', 'Show what you and Nova say']);
-    // Hide Nova hides her; on NOVA AI the item then reads Show Nova, and brings her back
-    await item(page, 'Hide Nova').click();
+    expect((await menuItems(page)).map((i) => i.nm).slice(0, 3)).toEqual(['Start a talk', 'Minimize', 'Show what you and Nova say']);
+    // Minimize rests her; on NOVA AI the item then reads Break NOVA out, and brings her back
+    await item(page, 'Minimize').click();
     expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
     await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
     await page.locator('#nova-ai').click({ button: 'right' });
     await expect(page.locator('.menu.on')).toBeVisible();
-    expect((await menuItems(page))[1].nm).toBe('Show Nova');
-    await item(page, 'Show Nova').click();
+    expect((await menuItems(page))[1].nm).toBe('Break NOVA out');
+    await item(page, 'Break NOVA out').click();
     expect(await js<boolean>(page, 'novaVisible()')).toBe(true);
     await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
     // the menu key on the focused NOVA AI opens it under the button

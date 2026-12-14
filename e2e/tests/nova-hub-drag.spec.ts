@@ -37,6 +37,8 @@ const unspyTalk = (page: Page) => js(page, '(()=>{if(window.__talkO){novaOnTalk=
 const talk = (page: Page, w: World) => js(page, w === 'demo' ? 'novaOnTalk(false,"button")' : '(()=>{NOVA.saying=true;novaTalkEdge();return 1})()');
 const endTalk = (page: Page, w: World) => js(page, w === 'demo' ? '(()=>{if(NOVA.demo)novaDemo();return 1})()' : '(()=>{NOVA.saying=false;novaTalkEdge();return 1})()');
 
+/** The open menu's item names. */
+const menuNames = (page: Page) => js<string[]>(page, "[...document.querySelectorAll('.menu.on .mi .nm')].map(e=>e.textContent)");
 /** Drags from the hub to page point `to` and releases there. */
 async function dragFromHub(page: Page, to: Pt) {
   const h = await js<Pt>(page, 'hubPt()');
@@ -55,6 +57,32 @@ async function dragNova(page: Page, to: Pt) {
 }
 
 const drag: [string, Body][] = [
+  [
+    'her menu says Break NOVA out while she rests in the hub and Minimize while she is on the board, from the hub and from Nova (the user, 2026-12-14)',
+    async (page, errors) => {
+      await inHub(page);
+      const h = await js<Pt>(page, 'hubPt()');
+      await page.mouse.click(h.x, h.y, { button: 'right' });
+      await expect(page.locator('.menu.on')).toBeVisible();
+      expect((await menuNames(page))[1]).toBe('Break NOVA out');
+      await page.locator('.menu.on .mi', { hasText: 'Break NOVA out' }).click();
+      await expect.poll(() => state(page), { timeout: 8_000 }).toBe('board');
+      // on the board: Nova's own menu and the hub's both say Minimize
+      const n = await hitPt(page);
+      await page.mouse.click(n.x, n.y, { button: 'right' });
+      await expect(page.locator('.menu.on')).toBeVisible();
+      expect((await menuNames(page))[1]).toBe('Minimize');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.menu.on')).toHaveCount(0);
+      const h2 = await js<Pt>(page, 'hubPt()');
+      await page.mouse.click(h2.x, h2.y, { button: 'right' });
+      await expect(page.locator('.menu.on')).toBeVisible();
+      expect((await menuNames(page))[1]).toBe('Minimize');
+      await page.locator('.menu.on .mi', { hasText: 'Minimize' }).click();
+      await expect.poll(() => state(page), { timeout: 8_000 }).toBe('hub');
+      expect(errors).toEqual([]);
+    },
+  ],
   [
     'a drag out of the hub puts Nova on the board where she is dropped, as Show Nova on the board, with that place saved; no talk starts',
     async (page, errors) => {
@@ -202,7 +230,7 @@ const drag: [string, Body][] = [
       const h = await hitPt(page);
       await dragNova(page, { x: h.x - 150, y: h.y - 100 });
       expect(await state(page)).toBe('board');
-      // her menu's Hide Nova
+      // her menu's Minimize
       await js(page, 'novaKey()');
       await expect.poll(() => state(page), { timeout: 8_000 }).toBe('hub');
       expect(await js<boolean>(page, "HUB.core.classList.contains('out')")).toBe(true);

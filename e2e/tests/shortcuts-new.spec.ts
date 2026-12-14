@@ -250,7 +250,7 @@ bodies.push(['talk to Nova: talks as a click on NOVA AI does, and a hidden Nova 
     await page.keyboard.press('Control+Shift+KeyQ');
     await expect.poll(() => js<number>(page, 'window.__talk')).toBe(3);
     // the sphere says both keys
-    expect(await js<string>(page, 'NOVA.hit.dataset.tip')).toBe('Nova: click or Ctrl+Shift+Q to talk, drag to move, scroll to resize. Ctrl+Shift+Y shows or hides it');
+    expect(await js<string>(page, 'NOVA.hit.dataset.tip')).toBe('Nova: click or Ctrl+Shift+Q to talk, drag to move, scroll to resize. Ctrl+Shift+Y minimizes it');
     // Nova turned off
     await js(page, 'SET.nova=false');
     await board(page);

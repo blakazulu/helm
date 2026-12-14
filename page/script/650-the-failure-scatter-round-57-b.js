@@ -267,8 +267,8 @@ function novaMount(){
   /* no canvas filter: no bloom (the dots stay as they are) */
   NOVA.blur='filter' in NOVA.tctx;
   const hit=NOVA.hit;
-  /* Nova says what a click and the wheel do, and the key that shows or hides it */
-  hit.dataset.key='nova.talk';hit.dataset.tl='Nova: click or {k} to talk, drag to move, scroll to resize. {k:app.nova} shows or hides it';hkHint(hit);
+  /* Nova says what a click and the wheel do, and the key that minimizes her (Minimize / Break NOVA out, the user, 2026-12-14) */
+  hit.dataset.key='nova.talk';hit.dataset.tl='Nova: click or {k} to talk, drag to move, scroll to resize. {k:app.nova} minimizes it';hkHint(hit);
   /* the press never moves the focus: typing stays with the terminal */
   hit.addEventListener('mousedown',e=>e.preventDefault());
   hit.addEventListener('pointerdown',e=>{
@@ -357,7 +357,7 @@ function novaShow(on){
   novaApply();
 }
 /* Nova's menu (the user, 2026-12-07): a right-click on Nova (from 'nova') or on NOVA AI (from 'btn'), or the menu key
-   or Shift+F10 on NOVA AI, opens Helm's usual menu at that spot: start or end a talk, hide or show Nova, the captions
+   or Shift+F10 on NOVA AI, opens Helm's usual menu at that spot: start or end a talk, Minimize or Break NOVA out (by her state, from every place the menu opens; the user, 2026-12-14), the captions
    and the wake word as checked items (the wake word only once its model is installed), her cards by
    hand (To-dos, Timers and reminders: nsHandItems), her dock (show or hide it, reset its layout) and Settings > Nova (its voice and
    listening; the keys and today's use are in Settings > Nova API). The key hints are nova.talk's, app.nova's and nova.dock's; the menu adds no
@@ -369,7 +369,7 @@ function novaMenu(x,y,from){
      from "End the talk", nor a second one from "Start a talk" */
   const talk=()=>{if((NOVA.live||NOVA.starting||!!NOVA.demo)===live)novaBtnClick('menu');else log.info('nova','menu talk item out of date');};
   const items=[[live?'■':'●',live?'End the talk':'Start a talk',live?'#FF5F57':C,talk,hkSub('nova.talk'),'nova.talk'],
-    ['◐',from==='btn'&&!shown?'Show Nova':'Hide Nova',G,()=>novaKey(),hkSub('app.nova')]];
+    ['◐',shown?'Minimize':'Break NOVA out',G,()=>novaKey(),hkSub('app.nova')]];
   const checks=[['❝','Show what you and Nova say',SET.novaCaps!==false,()=>{SET.novaCaps=SET.novaCaps===false;store.set('canvas-terminal-settings',SET);pfSync();novaApply();
     log.info('nova','captions',{on:SET.novaCaps!==false,from:'menu'});}]];
   /* the chime is in Settings > Nova (Tell me when it is done) and on its key, nova.chime (slice 3, ruling 8) */
