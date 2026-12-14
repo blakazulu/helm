@@ -132,8 +132,8 @@ function deckTops(){const out=new Map(),root=rootPath;
 const deckDepth=(p,under)=>FS.norm(p).slice(FS.norm(under).length).split(FS.sep).filter(Boolean).length;
 /* {groups:[{name, path, items:[{top, name, git}]}], loose:[path], list:[{it}|{g}]}: the first group (name null) holds the
    root's own folders; a folder that is no project and holds projects (3 levels at most, never a build or dot folder) is a
-   group of its own (Q1), with its projects and its own folders that are no project and hold none (as the root's own
-   folders are cards: C:\Code\Tools\qwen, 2026-12-14); loose files of the root are listed under the cards (Q2). list is
+   group of its own (Q1); its cards are its own folders (as the root's own folders are cards), a project deeper down
+   being the card of the folder that holds it (C:\Code\Tools\qwen holds runtime: the card is qwen, 2026-12-14); loose files of the root are listed under the cards (Q2). list is
    the root's folders in the old tree's order (folders by name, sortEntries): a card or a group, the group among the
    projects by its name (2026-12-14); a group's cards by name (Q3) */
 function deckProjects(){
@@ -150,9 +150,12 @@ function deckProjects(){
       /* a project inside another project is that project's business, not the group's */
       inner=inner.filter(t=>!inner.some(o=>o!==t&&within(t,o)));}
     if(inner.length){
-      const items=inner.map(t=>({top:t,name:baseName(t),git:true}));
-      for(const c of gl?.get(k)||[])if(c.dir&&!c.name.startsWith('.')&&!SP_SKIP.has(c.name.toLowerCase())&&!inner.some(t=>within(t,c.path)))
-        items.push({top:c.path,name:c.name,git:REPOS.has(FS.norm(c.path))});
+      /* a group's cards are its own folders: a project deeper down is the card of the group's folder that holds it
+         (C:\Code\Tools\qwen holds the git project runtime: the card is qwen, 2026-12-14) */
+      const items=[],seen=new Set(),add=(top,name)=>{const n=FS.norm(top);if(seen.has(n))return;seen.add(n);items.push({top,name,git:REPOS.has(n)||tops.some(t=>FS.norm(t)===n)});};
+      for(const t of inner){const seg=t.slice(e.path.length).split(/[\\/]/).filter(Boolean)[0];
+        if(seg)add(e.path.replace(/[\\/]+$/,'')+FS.sep+seg,seg);}
+      for(const c of gl?.get(k)||[])if(c.dir&&!c.name.startsWith('.')&&!SP_SKIP.has(c.name.toLowerCase()))add(c.path,c.name);
       const g={name:e.name,path:e.path,items:items.sort(byName)};groups.push(g);list.push({g});}
     else{const it={top:e.path,name:e.name,git};groups[0].items.push(it);list.push({it});}
   }

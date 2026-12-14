@@ -133,8 +133,15 @@ test.describe('the sidebar follows a window in a group folder\'s project', { tag
     w('Tools/repo/src/main.js', "console.log('repo');\n");
     gitRepo(path.join(sandbox, 'Tools', 'repo'));
     w('Tools/qwen/src/notes.txt', 'qwen\n');
+    // the user's qwen holds a git project of its own (runtime): the group's card is still qwen, never runtime
+    w('Tools/qwen/runtime/readme.md', '# runtime\n');
+    gitRepo(path.join(sandbox, 'Tools', 'qwen', 'runtime'));
     const at = (rel: string) => js<string>(page, `rootPath+FS.sep+${JSON.stringify(rel)}.split('/').join(FS.sep)`);
     await followInGroup(page, { qwen: await at('Tools/qwen'), repo: await at('Tools/repo'), repoName: 'repo', other: await at('alpha') });
+    const runtime = await at('Tools/qwen/runtime');
+    await expect.poll(() => js<boolean>(page, `REPOS.has(FS.norm(${JSON.stringify(runtime)}))||(IDX.repos||[]).some(p=>FS.norm(p)===FS.norm(${JSON.stringify(runtime)}))`), { timeout: 15_000 }).toBe(true);
+    const qwen = await at('Tools/qwen');
+    await expect.poll(() => js<boolean>(page, `deckPaint(),!!deckCard(${JSON.stringify(qwen)})&&!deckCard(${JSON.stringify(runtime)})`), { timeout: 8000 }).toBe(true);
   });
 
   test('demo: root > group > project, git and plain, at its folder and in a subfolder', { tag: '@demo' }, async ({ preview }) => {

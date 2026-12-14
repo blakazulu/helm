@@ -173,6 +173,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Double-clicking a folder in the sidebar no longer opens Claude there. Use the folder's right-click menu or drop it on Drop a folder for Claude.
 
 ### Fixed
+- A folder inside a group folder that holds a git project of its own (like Tools\qwen holding runtime) is now that folder's card in the Fleet Deck, so a window in it shows under Open and the sidebar follows it. Before, the deck showed the inner project (runtime) loose in the group and left the folder out.
 - The sidebar now follows a window in a plain folder inside a group folder (such as C:\Code\Tools\qwen, where Tools holds projects): that folder is now a card of its group, so the deck rings it and an open drawer steps into it, also from a subfolder.
 - A fast double-click on a Fleet Deck card no longer opens a changed file from the drawer's strip that slid under the pointer: the strip's chips wait out the same short guard as the rows.
 - Fleet Deck: a project made or cloned outside Helm in the sidebar folder, or in a group folder such as Work, now gets its card without a restart, and a project that went away no longer stays behind as a card.
