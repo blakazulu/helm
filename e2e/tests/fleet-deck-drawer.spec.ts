@@ -59,6 +59,16 @@ const both: [string, Body][] = [
       await expect(page.locator('#view-drawer .chg-strip')).toBeVisible();
       await expect(page.locator('#view-drawer .chg-strip .chg-file-chip')).toHaveCount(w.changes);
       for (const t of await page.locator('#view-drawer .chg-strip .chg-file-chip .st').allTextContents()) expect(t).toMatch(/^[MAD?]$/);
+      // two boxes (the user, 2026-12-14): Changed files holds M, A and D, New files the untracked (?), each with its count
+      for (const t of await page.locator('#view-drawer .chg-sec.chg .chg-file-chip .st').allTextContents()) expect(t).toMatch(/^[MAD]$/);
+      for (const t of await page.locator('#view-drawer .chg-sec.new .chg-file-chip .st').allTextContents()) expect(t).toBe('?');
+      for (const box of await page.locator('#view-drawer .chg-sec').all()) {
+        const n = Number(await box.locator('.chg-strip-h span').nth(1).textContent());
+        expect(await box.locator('.chg-file-chip:not(.chg-more)').count()).toBe(Math.min(n, 12));
+      }
+      expect(await page.locator('#view-drawer .chg-sec .chg-strip-h span:first-child').allTextContents()).toEqual(
+        (await js<string[]>(page, `(()=>{const r=REPOS.get(FS.norm(DECK.top)),f=repoChanges(r);return [f.some(x=>x.st!=='U')&&'Changed files',f.some(x=>x.st==='U')&&'New files'].filter(Boolean)})()`)),
+      );
       await expect(drawerRow(page, w.sub)).toBeVisible();
       expect(await js<string>(page, 'deckLevelPath()')).toBe(await js<string>(page, `rootPath+FS.sep+${JSON.stringify(w.proj)}`));
       expect(await js<boolean>(page, "document.querySelector('#view-deck').inert&&!document.querySelector('#view-drawer').inert")).toBe(true);

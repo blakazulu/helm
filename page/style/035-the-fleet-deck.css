@@ -100,7 +100,12 @@
 .crumb-path .crumb-seg{cursor:pointer;border-radius:4px}
 .crumb-path .crumb-seg:not(:last-child):hover{text-decoration:underline}
 .crumb-path .crumb-sep{color:var(--faint);margin:0 1px}
-.chg-strip{background:rgba(255,159,10,.08);border:1px solid rgba(255,159,10,.22);border-radius:12px;padding:8px 9px;margin-bottom:10px;flex:none}
+.chg-strip{margin-bottom:10px;flex:none}
+.chg-sec{background:rgba(255,159,10,.08);border:1px solid rgba(255,159,10,.22);border-radius:12px;padding:8px 9px}
+.chg-sec+.chg-sec{margin-top:8px}
+/* New files (untracked): the same box in the green of their "?" */
+.chg-sec.new{background:rgba(48,209,88,.07);border-color:rgba(48,209,88,.22)}
+.chg-sec.new .chg-strip-h{color:var(--green,#30D158)}
 .chg-strip[hidden]{display:none}
 .chg-strip-h{font-size:calc(10.5px*var(--q));font-weight:700;color:var(--orange,#FF9F0A);letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between}
 .chg-chips{display:flex;flex-wrap:wrap;gap:5px;max-height:calc(88px*var(--q));overflow:auto}

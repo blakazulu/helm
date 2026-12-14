@@ -61,7 +61,9 @@ function deckCrumbPaint(){
   c.innerHTML='<bdi>'+[baseName(DECK.top),...parts].map((n,i)=>`<span class="crumb-seg" data-i="${i}">${esc(n)}</span>`).join('<span class="crumb-sep">/</span>')+'</bdi>';
   c.dataset.tip=deckLevelPath();
 }
-/* the changed files of the project, at its root only: at most 12 chips, then "+N" for the changes popover */
+/* the changed files of the project, at its root only, in two boxes (the user, 2026-12-14): Changed files (edited,
+   added, deleted) and New files (untracked, never committed); each box shows only with files in it, at most 12 chips,
+   then "+N" for the changes popover */
 function deckStripPaint(){
   const s=DECK.el?.vDrawer.querySelector('.chg-strip');if(!s)return;
   const r=DECK.top&&!DECK.sub?REPOS.get(FS.norm(DECK.top)):null;
@@ -69,9 +71,10 @@ function deckStripPaint(){
   if(!files.length){s.hidden=true;s._sig='';return;}
   const sig=files.map(f=>f.st+'\u0001'+f.path).join('|');s.hidden=false;if(s._sig===sig)return;s._sig=sig;
   const L={M:'M',A:'A',D:'D',U:'?'},C={M:'m',A:'a',D:'d',U:'q'},rel=p=>p.slice(r.top.length+1).replace(/\\/g,'/');
-  s.innerHTML=`<div class="chg-strip-h"><span>Changed files</span><span>${files.length}</span></div><div class="chg-chips">`
-    +files.slice(0,DECK_STRIP_MAX).map(f=>`<button type="button" class="chg-file-chip" data-path="${esc(f.path)}" data-tip="${esc(rel(f.path))}"><span class="n">${esc(baseName(f.path))}</span><span class="st st-${C[f.st]||'m'}">${L[f.st]||esc(f.st)}</span></button>`).join('')
-    +(files.length>DECK_STRIP_MAX?`<button type="button" class="chg-file-chip chg-more" data-top="${esc(r.top)}" data-tip="All ${files.length} changed files">+${files.length-DECK_STRIP_MAX}</button>`:'')+'</div>';
+  const box=(cls,title,fs)=>!fs.length?'':`<div class="chg-sec ${cls}"><div class="chg-strip-h"><span>${title}</span><span>${fs.length}</span></div><div class="chg-chips">`
+    +fs.slice(0,DECK_STRIP_MAX).map(f=>`<button type="button" class="chg-file-chip" data-path="${esc(f.path)}" data-tip="${esc(rel(f.path))}"><span class="n">${esc(baseName(f.path))}</span><span class="st st-${C[f.st]||'m'}">${L[f.st]||esc(f.st)}</span></button>`).join('')
+    +(fs.length>DECK_STRIP_MAX?`<button type="button" class="chg-file-chip chg-more" data-top="${esc(r.top)}" data-tip="All ${files.length} changed files">+${fs.length-DECK_STRIP_MAX}</button>`:'')+'</div></div>';
+  s.innerHTML=box('chg','Changed files',files.filter(f=>f.st!=='U'))+box('new','New files',files.filter(f=>f.st==='U'));
 }
 /* the drawer's own controls (deckBuild calls it once, when the deck is first built) */
 function deckDrawerWire(){
