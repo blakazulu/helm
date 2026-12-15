@@ -37,8 +37,8 @@ const KIND = (label: string) =>
   `{title:'Test',icon:'',color:'var(--gold)',w:300,label:()=>${JSON.stringify(label)},tip:()=>'Test tip',meta:()=>'m',` +
   `body:b=>{b.textContent='body'},line:'a test kind',params:{type:'object',properties:{}},act:()=>({ok:true,said:'ok'}),nd:()=>'Test'}`;
 
-/** The tests with kinds of their own are about the dock's machinery: the always-present chips (To-dos, Time, Answer,
- * News, Digest: nova-chips-always.spec.ts) are taken out of it for them (reg, regWith, clean). */
+/** The tests with kinds of their own are about the dock's machinery: the always-present chips (To-dos, Time, Web,
+ * Digest: nova-chips-always.spec.ts) are taken out of it for them (reg, regWith, clean). */
 const NO_ALWAYS = `for(const [k,d] of Object.entries(NS_KINDS))if(d.always&&NS.chips.has(k)){const c=NS.chips.get(k);c.card?.remove();c.btn.remove();NS.chips.delete(k);}
     NS.S.order=NS.S.order.filter(k=>!NS_KINDS[k]?.always);NS.S.hide=NS.S.hide.filter(k=>!NS_KINDS[k]?.always);if(NS.el)nsRender();`;
 async function ready(page: Page) {
@@ -722,7 +722,7 @@ bodies.push(['the catalog declares show with its kinds and the time', async (pag
   try {
     const t = await js<{ name: string; description: string; parameters: any }>(page, "novaTools(true).find(t=>t.name==='show')");
     expect(t, 'show is declared').toBeTruthy();
-    const kinds = await js<string[]>(page, "Object.keys(NS_KINDS).filter(k=>!k.startsWith('__'))");
+    const kinds = await js<string[]>(page, "Object.keys(NS_KINDS).filter(k=>!k.startsWith('__')&&!NS_KINDS[k].noShow)");
     expect(t.parameters.properties.kind.enum).toEqual(kinds);
     expect(t.parameters.properties.kind.enum).toContain('zzshow');
     expect(t.parameters.properties.kind.enum).not.toContain('__t');

@@ -8,7 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- In the dock's windows bar, the summary ("All idle", "2 working") and the window buttons now sit at the left of their space (Files, Layouts and Drift stay at the right), and the window in focus is always the leftmost button. The shortcut numbers do not move: each button's tip still names its own.
 - Each project group in the Claude list folds on its header (click, or Enter or Space), and Helm remembers which. A search still counts the matches inside a folded group.
+- Nova's Answer and News cards are now one Web card: a feed of her web answers and news stories, newest first, with All, Answers and News filters, the story or answer on the right, and a dot on the Web chip while anything is unread. It opens by itself when you asked for something (a news request opens only the Web card) and keeps earlier results in the list until Helm restarts. After a web search Nova says the short version in a sentence or two and never reads the results out.
+
+### Fixed
+- Nova now opens a card first and says the short version once afterwards, instead of speaking, being cut off by the card and then saying it again.
+- Nova's Web chip always says "Web"; a notification dot shows while something in it is unread and goes away once all is read (the News chip used to say "1 new").
+- The key caps in a long tooltip (Nova's hover tip) no longer break in the middle ("Ct rl", "Shi ft").
+- Asking Nova for the news no longer opens an answer card besides the news reader, even when her first news call fails and is sent again.
+- The dock size Large no longer ends up smaller than Normal when the bar is crowded.
 
 ## [0.16.0] - 2026-12-15
 

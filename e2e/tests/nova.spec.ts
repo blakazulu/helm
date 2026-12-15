@@ -2180,19 +2180,18 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     };
     await play();
     // the web answer: its card shows the sample's three sources and the Google Search line
-    await expect(page.locator('.ns-chip[data-kind=answer]')).toHaveCount(1);
-    await expect(page.locator('.ns-chip[data-kind=news]')).toHaveCount(1);
+    await expect(page.locator('.ns-chip[data-kind=web]')).toHaveCount(1);
     expect(await js<number>(page, 'ANS.list.length')).toBe(1);
     expect(await js<number>(page, 'NEWS.list.length')).toBe(6);
     // a sample story has no uri and no link: newsLinkNow answers null for every one
     expect(await js<boolean>(page, 'NEWS.list.every(s=>!s.uri&&newsLinkNow(s)===null)')).toBe(true);
-    await js(page, 'nsOpen("answer");true');
-    const card = page.locator('.ns-card[data-kind=answer]');
+    await js(page, 'nsOpen("web");webSelect("a",ANS.list[0].id);true');
+    const card = page.locator('.ns-card[data-kind=web]');
     await expect(card.locator('.ns-an-s li')).toHaveCount(3);
     await expect(card.locator('.ns-an-g')).toContainText('Google Search');
     // the news: the sample stories have no link, so Open in browser is disabled
-    await js(page, 'nsOpen("news");true');
-    await expect(page.locator('.ns-card[data-kind=news] .ns-nw-open')).toBeDisabled();
+    await js(page, 'webSelect("n",NEWS.list[0].id);true');
+    await expect(page.locator('.ns-card[data-kind=web] .ns-nw-open')).toBeDisabled();
     // What Nova did lists both calls in the kinds' own words
     const said = await js<string[]>(page, 'ND.talks.flatMap(t=>t.items).flatMap(u=>u.tools||[]).map(x=>x.label)');
     expect(said).toContain('Web answer');

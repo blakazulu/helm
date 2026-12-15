@@ -59,7 +59,10 @@ const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
   if(t.w!=null){const r=t.x+t.w>board.clientWidth-7,b=t.y+t.h>board.clientHeight-7;
     if(r!==t.er){t.er=r;t.el.classList.toggle('er',r);}if(b!==t.eb){t.eb=b;t.el.classList.toggle('eb',b);}}};
 function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
-  strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));railCur();sideFollow(t);}
+  strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));
+  /* the window in focus moves to the bar's left end (renderStrip puts it first) */
+  if(t.kind!=='file'&&t.kind!=='watch'&&STRIP_LEAD!==t&&tiles.includes(t))renderStrip();
+  railCur();sideFollow(t);}
 function ping(t){t.el.classList.remove('ping');void t.el.offsetWidth;t.el.classList.add('ping');setTimeout(()=>t.el.classList.remove('ping'),720);}
 /* the board's height windows are laid out in: above the docked hub (hubReserve, 0 while the hub is not shown) */
 const boardH=()=>board.clientHeight-hubReserve();

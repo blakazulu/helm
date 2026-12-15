@@ -18,15 +18,20 @@ const NS_KINDS={};
 const NS={el:null,cs:null,tray:null,drop:null,layer:null,S:NS_DEF(),chips:new Map(),seq:0,z:10,noClick:0,raf:0,dirty:new Set(),saveT:0,skew:0,
   sep:null,tsep:null,db:{l:0,t:0,w:0,h:0},trayShut:0};
 /* a kind: {title, icon, color, w, h?, live?, has?, label, tip, meta, body, chip?, line, params, act, nd, maxw?, menu?, open?, init?,
-   hand?, ground?, always?} (h: an auto-placed card's height at the 16 px text size; ground(turn): web sources came for that
+   hand?, ground?, always?, alias?, noShow?} (alias: the kind whose chip and card show this kind's content; the kind itself
+   stays a target of the show tool, nsKindOf; noShow: never declared to the show tool (the web card); h: an auto-placed card's height at the 16 px text size; ground(turn): web sources came for that
    reply's turn (novaGrounding), so a card showing it can take them through nsSources; menu: the chip menu's own
    items; open: runs when its card opens; init: runs once from nsInit, after the saved layout is read, so a kind that
    brings its chip back at start lands it in the user's dock; hand: the label of the item that opens its card from
    Nova's menu and the dock's, nsHandItems; always: its chip is always in the dock, made at start (nsInit) and never
-   taken away by its card's Close or a talk's end (pad, time, answer, news and digest, the user's 2026-12-14 rulings)). Turn numbers count from 0 in every talk, so a kind that keeps a turn keeps
+   taken away by its card's Close or a talk's end (pad, time, web and digest, the user's 2026-12-14 rulings)). Turn numbers count from 0 in every talk, so a kind that keeps a turn keeps
    the talk too (NOVA.sess) and takes ground(turn) only for its own talk. A show call without args is a read: nsShowTool
    skips the schema check for it, so a kind whose params have required fields must treat {} as a read in its act */
 function nsReg(kind,def){NS_KINDS[kind]=def;}
+/* a kind with def.alias (answer and news, which Nova still shows through) has no chip or card of its own: its act runs
+   as it always did and what it shows lands on the alias kind's chip (the web). The chip, open, land and repaint calls
+   go through this first, so a caller may name either */
+function nsKindOf(kind){const a=Object.hasOwn(NS_KINDS,kind)?NS_KINDS[kind].alias:null;return typeof a==='string'&&Object.hasOwn(NS_KINDS,a)?a:kind;}
 /* the clock the surface goes by; tests move it with NS.skew */
 const nsClock=()=>Date.now()+NS.skew;
 const nsK=()=>(SET.size||16)/16;
@@ -70,7 +75,25 @@ function nsLoad(){
     }else bad=true;
   }
   if(bad)reset();
-  return d;
+  return nsMigrate(d);
+}
+/* a layout saved while Answer and News had chips of their own (the web card replaced both): each becomes the kind it is
+   an alias of. order and pinned: the first of them keeps its place and the other goes; hide: the chip is hidden only
+   when every chip that became it was hidden (hiding one of two is not hiding the web); geo: the web's own place, else
+   the News card's (the reader), else the Answer card's. A pure function over a loaded layout: returns a new one */
+function nsMigrate(d){
+  const to=k=>nsKindOf(k),uniq=a=>[...new Set(a.map(to))];
+  const folded=Object.keys(NS_KINDS).filter(k=>to(k)!==k);
+  const hide=[];
+  for(const k of d.hide){
+    const t=to(k);
+    if(t===k){if(!hide.includes(k))hide.push(k);continue;}
+    if(folded.filter(f=>to(f)===t).every(f=>d.hide.includes(f))&&!hide.includes(t))hide.push(t);
+  }
+  const geo={};
+  for(const [k,v] of Object.entries(d.geo)){if(to(k)===k)geo[k]=v;}
+  for(const k of ['news','answer']){const t=to(k);if(t!==k&&!geo[t]&&d.geo[k])geo[t]=d.geo[k];}
+  return{...d,order:uniq(d.order),pinned:uniq(d.pinned),hide,geo};
 }
 function nsWrite(){clearTimeout(NS.saveT);NS.saveT=0;store.set(NS_KEY,NS.S);}
 /* written 300 ms after the last change, and on pagehide */
@@ -91,9 +114,9 @@ function nsInit(){
     try{nsChip(k,{quiet:true});}
     catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}
   }
-  /* the chips that are always there (To-dos, Time, Answer, News, Digest: the user, 2026-12-14), quiet, also with nothing in them */
+  /* the chips that are always there (To-dos, Time, Web, Digest: the user, 2026-12-14), quiet, also with nothing in them */
   for(const [k,def] of Object.entries(NS_KINDS)){
-    if(!def.always||NS.chips.has(k))continue;
+    if(!def.always||def.alias||NS.chips.has(k))continue;
     try{nsChip(k,{quiet:true});}
     catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}
   }
@@ -178,6 +201,7 @@ function nsRender(){
    springs in and pings; one the user did not ask for gets the gold dot (and the tab pings while the dock hides).
    o.quiet (a chip brought back at start: nothing new): no gold dot, nothing unseen, no ping, the tab untouched */
 function nsChip(kind,o={}){
+  kind=nsKindOf(kind);
   const def=NS_KINDS[kind];if(!def)return null;
   nsMount();
   const S=NS.S,asked=!!o.asked,quiet=!!o.quiet;let c=NS.chips.get(kind);const fresh=!c;
@@ -226,7 +250,7 @@ function nsPlaceDock(){
 /* ---- repaints: one frame for every kind that changed (the chip's label, tip and touches; the open card's meta and
    body), then one layout of the cards ---- */
 function nsPaintSoon(kind){
-  NS.dirty.add(kind);
+  NS.dirty.add(nsKindOf(kind));
   if(NS.raf)return;
   NS.raf=requestAnimationFrame(()=>{
     NS.raf=0;const ks=[...NS.dirty];NS.dirty.clear();

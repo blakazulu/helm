@@ -1,5 +1,6 @@
 /* ==================== mission control strip ====================
    The bar of windows: the Nova hub's left wing (315), never floating (the user, 2026-12-14) */
+var STRIP_LEAD=null;
 function renderStrip(){
   watchSoon();railSoon();
   const box=strip.querySelector('.items'),items=tiles.filter(t=>t.kind!=='file'&&t.kind!=='watch'),files=tiles.filter(t=>t.kind==='file');
@@ -12,7 +13,11 @@ function renderStrip(){
   const busy=items.filter(t=>t.state==='busy').length;
   box.innerHTML=items.length?`<span class="sum">${busy?busy+' working':'All idle'}</span>`:'';
   const order=hkOrder();
-  for(const t of items){const b=document.createElement('button');b.style.setProperty('--c',t.color);if(t===front)b.className='cur';b._tile=t;
+  /* the window in focus is the leftmost button (the user, 2026-12-15); a file window or none in focus keeps the last
+     one. The key numbers (hkOrder) do not move: each button's tip still names its own */
+  if(items.includes(front))STRIP_LEAD=front;
+  const lead=items.includes(STRIP_LEAD)?STRIP_LEAD:null,shown=lead?[lead,...items.filter(t=>t!==lead)]:items;
+  for(const t of shown){const b=document.createElement('button');b.style.setProperty('--c',t.color);if(t===front)b.className='cur';b._tile=t;
     stripHint(b,t,order);
     b.innerHTML=`<span class="state ${t.state}"></span><span class="g">${t.kind==='agent'?'✻':t.kind==='dock'?'◈':t.kind==='preview'?'◐':'&gt;_'}</span><span></span>`;b.lastChild.textContent=t.label||'';
     if(t.mz)b.classList.add('mz');

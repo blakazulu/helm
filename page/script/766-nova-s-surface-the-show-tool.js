@@ -16,13 +16,17 @@ function nsNowLine(){
   const d=new Date(nsClock()),p=n=>String(n).padStart(2,'0');
   return 'Now: '+NS_DAYS[d.getDay()]+' '+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+' local.';
 }
-/* the kinds the catalog declares: registered, never a test kind */
-const nsShowKinds=()=>Object.keys(NS_KINDS).filter(k=>!k.startsWith('__'));
+/* the kinds the catalog declares: registered, never a test kind and never one with def.noShow (the web card: Nova shows
+   it through its alias kinds, answer and news, whose schemas stay as they are) */
+const nsShowKinds=()=>Object.keys(NS_KINDS).filter(k=>!k.startsWith('__')&&!NS_KINDS[k].noShow);
 async function nsShowTool(a,ctx){
-  const kind=novaStr(a.kind),def=kind&&Object.hasOwn(NS_KINDS,kind)?NS_KINDS[kind]:null;
+  const kind=novaStr(a.kind),def=kind&&Object.hasOwn(NS_KINDS,kind)&&!NS_KINDS[kind].noShow?NS_KINDS[kind]:null;
   if(!def){const ks=nsShowKinds();return{error:'No such card.'+(ks.length?' Kinds: '+ks.join(', ')+'.':''),choices:ks};}
   const schema=def.params||{type:'object',properties:{}},text=JSON.stringify(schema);
   if(novaBool(a.details)===true)return{ok:true,tool:kind,description:def.line,parameters:text};
+  /* she is showing the answer or the news herself (the call may fail its check and be sent again): no item of Helm's own
+     in the Web card for the search besides (the user, 2026-12-15: it opened the answer and the news together) */
+  if(nsKindOf(kind)==='web')wsAutoOff();
   let args=a.args;
   if(args==null||(typeof args==='string'&&!args.trim()))args={};
   else if(typeof args==='string'){try{args=JSON.parse(args);}catch{return{error:'show: args must be a JSON object.',parameters:text};}}
@@ -40,8 +44,10 @@ async function nsShowTool(a,ctx){
 }
 /* a kind whose content changed lands: its open card comes to the front with the fresh ring; else its chip lands, and
    opens its card when want (the user asked, or the kind opens by itself) and no question (dialogOpen) or the tour is on
-   screen. Also Helm's own answer card for a search Nova did not show (part 7671) */
+   screen. An answer or news lands on the web card (nsKindOf); so does the item Helm adds by itself for a search Nova
+   did not show (part 7671) */
 function nsLand(kind,want){
+  kind=nsKindOf(kind);
   const open=NS.chips.get(kind);
   if(open?.card&&!open.closing){
     /* its card is open: the user sees the change there, so the chip gets no gold dot and no ping, only the fresh ring */

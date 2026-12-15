@@ -281,7 +281,7 @@ bodies.push(["Nova's dock, its chip menu and an open card", async (page, w) => {
   }
 }]);
 
-bodies.push(['an open answer card, with sources and Ask more open', async (page, w) => {
+bodies.push(['an open web card on an answer, with sources and Ask more open', async (page, w) => {
   await ready(page, w);
   // two answers (so Back shows), the shown one with sources, a link-less source and follow-ups; Ask more open
   await js(
@@ -289,15 +289,15 @@ bodies.push(['an open answer card, with sources and Ask more open', async (page,
     `(()=>{const src=[{title:'Node.js Releases',uri:'https://nodejs.org/en/about/releases',domain:'nodejs.org'},{title:'endoflife.date',uri:'',domain:'endoflife.date'}];
       const one=(id,q)=>({id,turn:null,q,a:'Node.js 26 is the Active LTS.',more:'It became LTS in October [1][2].',next:['when does it end?','which should I use?'],at:nsClock(),
         src:src.map(s=>({...s})),sup:[{text:'It became LTS in October',src:[0,1]}],searched:['node lts']});
-      ANS.list=[one('c1','first'),one('c2','what is the current Node LTS?')];ANS.at=1;ANS.more=true;nsChip('answer',{asked:true});nsOpen('answer');return true})()`,
+      ANS.list=[one('c1','first'),one('c2','what is the current Node LTS?')];ANS.more=true;WEB.sel={k:'a',id:'c2'};WEB.f='all';WEB.reading=false;nsChip('web',{asked:true});nsOpen('web');return true})()`,
   );
   try {
-    await expect(page.locator('.ns-card[data-kind=answer] .ns-an-s li')).toHaveCount(2);
-    await expect(page.locator('.ns-card[data-kind=answer] .ns-an-back')).toHaveCount(1);
-    await expect(page.locator('.ns-card[data-kind=answer] .ns-an-more.on')).toHaveCount(1);
-    await clean(page, 'an open answer card');
+    await expect(page.locator('.ns-card[data-kind=web] .ns-an-s li')).toHaveCount(2);
+    await expect(page.locator('.ns-card[data-kind=web] .ns-wb-ul li')).toHaveCount(2);
+    await expect(page.locator('.ns-card[data-kind=web] .ns-an-more.on')).toHaveCount(1);
+    await clean(page, 'an open web card on an answer');
   } finally {
-    await js(page, "(()=>{const c=NS.chips.get('answer');c?.card?.remove();c?.btn.remove();NS.chips.delete('answer');ANS.list=[];ANS.at=-1;ANS.more=false;nsRender();return true})()");
+    await js(page, "(()=>{const c=NS.chips.get('web');c?.card?.remove();c?.btn.remove();NS.chips.delete('web');delete NS.S.geo.web;ANS.list=[];ANS.more=false;WEB.sel=null;WEB.reading=false;nsRender();return true})()");
   }
 }]);
 
@@ -309,23 +309,23 @@ bodies.push(['an open news reader, wide and narrow', async (page, w) => {
     `(()=>{const at=nsClock(),body=Array.from({length:12},(_,i)=>'Paragraph '+i+' of a long story that goes on for a while.').join(' ');
       NEWS.list=Array.from({length:30},(_,i)=>({id:'cov'+i,topic:i%2?'Tech':'Science',h:'Headline '+i,src:'Publisher '+i,dek:'Short version.',body:[body,body,body],
         n:null,turn:null,sess:null,at,seen:i<3,opened:false,link:i===0?{uri:'https://one.example/',domain:'one.example'}:null}));
-      NEWS.sel='cov0';NEWS.sec='All';NEWS.reading=false;NEWS.at=at;nsChip('news',{asked:true});nsOpen('news');return true})()`,
+      NEWS.at=at;WEB.sel={k:'n',id:'cov0'};WEB.f='all';WEB.reading=false;nsChip('web',{asked:true});nsOpen('web');return true})()`,
   );
   try {
-    const card = page.locator('.ns-card[data-kind=news]');
-    await expect(card.locator('.ns-nw-ul li')).toHaveCount(30);
-    await expect.poll(() => js<boolean>(page, "(()=>{const u=document.querySelector('.ns-nw-ul'),s=document.querySelector('.ns-nw-sc');return u.scrollHeight>u.clientHeight+4&&s.scrollHeight>s.clientHeight+4})()")).toBe(true);
+    const card = page.locator('.ns-card[data-kind=web]');
+    await expect(card.locator('.ns-wb-ul li')).toHaveCount(30);
+    await expect.poll(() => js<boolean>(page, "(()=>{const u=document.querySelector('.ns-wb-ul'),s=document.querySelector('.ns-nw-sc');return u.scrollHeight>u.clientHeight+4&&s.scrollHeight>s.clientHeight+4})()")).toBe(true);
     await clean(page, 'an open news reader');
-    expect(await js<string[]>(page, "seeScrollAreas().filter(a=>a.el.closest('.ns-nw')).map(a=>a.name).sort()")).toEqual(['News headlines', 'News story']);
+    expect(await js<string[]>(page, "seeScrollAreas().filter(a=>a.el.closest('.ns-wb')).map(a=>a.name).sort()")).toEqual(['News story', 'Web results']);
     // narrow: the list, then a story with Back to the list
-    await js(page, "nsKeepGeo('news',{w:500});nsLayout();true");
-    await expect.poll(() => js<number>(page, "document.querySelector('.ns-card[data-kind=news]').offsetWidth")).toBe(500);
+    await js(page, "nsKeepGeo('web',{w:500});nsLayout();true");
+    await expect.poll(() => js<number>(page, "document.querySelector('.ns-card[data-kind=web]').offsetWidth")).toBe(500);
     await clean(page, 'a narrow news reader (the list)');
-    await card.locator('.ns-nw-ul li').nth(1).click();
-    await expect(card.locator('.ns-nw-back')).toBeVisible();
+    await card.locator('.ns-wb-ul li').nth(1).click();
+    await expect(card.locator('.ns-wb-back')).toBeVisible();
     await clean(page, 'a narrow news reader (a story)');
   } finally {
-    await js(page, "(()=>{const c=NS.chips.get('news');c?.card?.remove();c?.btn.remove();NS.chips.delete('news');delete NS.S.geo.news;NEWS.list=[];NEWS.sel=null;NEWS.reading=false;nsRender();return true})()");
+    await js(page, "(()=>{const c=NS.chips.get('web');c?.card?.remove();c?.btn.remove();NS.chips.delete('web');delete NS.S.geo.web;NEWS.list=[];WEB.sel=null;WEB.reading=false;nsRender();return true})()");
   }
 }]);
 

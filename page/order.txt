@@ -30,6 +30,7 @@ style/260-nova-s-surface-round-65-b.css
 style/262-nova-s-pad-round-66-c.css
 style/264-nova-s-time-round-66-d.css
 style/266-nova-s-answer-round-67-b.css
+style/267-nova-s-web-card.css
 style/268-nova-s-news-reader-round-67-c.css
 style/270-nova-s-digest-round-67-f.css
 style/272-nova-s-error-round-68-b.css
@@ -134,6 +135,7 @@ script/767-nova-s-web-sources.js
 script/7671-nova-s-web-search.js
 script/768-nova-s-pad-round-66-c.js
 script/769-nova-s-time-round-66-d.js
+script/7690-nova-s-web-card.js
 script/7691-nova-s-answer-round-67-b.js
 script/7692-nova-s-news-reader-round-67-c.js
 script/7693-nova-s-digest-round-67-f.js

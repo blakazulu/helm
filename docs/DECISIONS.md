@@ -739,3 +739,12 @@ The bar, Nova and her chips are one dock seated on the board's bottom edge (`moc
 - **New words:** "Hide Nova" is now **Minimize** and "Show Nova" is **Break NOVA out**: her right-click menu, the Ctrl+Shift+Y shortcut ("Minimize Nova or break her out" in Settings > Keyboard shortcuts), the tip on Nova and what Nova says after doing it ("Nova is minimized", "Nova is out on the board").
 - **The menu follows her state from every place it opens** (NOVA AI, Nova on the board, the hub): Minimize while she is on the board, Break NOVA out while she rests in the hub. Before, a right-click on the hub while she rested there said "Hide Nova" but brought her out (a bug).
 - Settings > Nova keeps its switch "Show Nova on the board": it still reads right next to the new words (on is broken out).
+
+## Answer and News are one Web card (the user, 2026-12-15)
+
+- **One chip, one card:** Nova's Answer chip and News chip became one "Web" chip and one card, option A of round 77 (`mockups/round77/a-one-feed.html`): a feed of answers and news stories, newest first, with All, Answers and News filters and the reader on the right. `answer` and `news` stay as the names Nova shows through; they land on the Web card.
+- **It opens by itself when something was asked for:** after a web search Helm opens the card by itself (1 s after a general search, 6 s after a news search, so her own show can come first). A news request opens only the Web card, never an answer card beside it.
+- **History stays in the list until Helm restarts:** earlier answers and stories are rows in the feed (7 answers and 30 stories at most), memory only.
+- **The chip says "Web"** with a gold dot while anything in it is unread (never "N new"); the dot goes when the last one is read.
+- **Nova says a web result once, in one sentence:** she calls the tool that shows the card first, then says the short version in one or two sentences after a web search and never reads the results out (`ACT_RULES`; run the routing eval before the next installer).
+- Builder's calls: a saved dock layout that named Answer or News loads as one Web entry (hidden only when both were hidden); the one shown in the open card counts as read.

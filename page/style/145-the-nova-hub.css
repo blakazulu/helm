@@ -18,9 +18,12 @@ html.lite .hubdock{backdrop-filter:none;-webkit-backdrop-filter:none;background:
 .hubdock.no-nova .gap,.hubdock.no-nova .wing.r{display:none}
 /* the windows wing: today's bar, flat inside the dock (no glass of its own, no resize edges) */
 #strip.in-hub{position:relative;left:auto;bottom:auto;translate:none;flex-wrap:nowrap;width:auto;z-index:auto;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
-  padding:0;border-radius:0;flex:none;max-width:none;min-width:0;overflow:hidden}
+  padding:0;border-radius:0;flex:1 1 auto;max-width:none;min-width:0;overflow:hidden}
 html.lite #strip.in-hub{background:none}
-#strip.in-hub .items{flex:none;flex-wrap:nowrap;overflow:hidden;align-self:center}
+/* the summary and the window buttons sit at the left of the wing, the tools (Files, Layouts, Drift) at its right (the user, 2026-12-15) */
+#strip.in-hub .items{flex:1 1 auto;flex-wrap:nowrap;overflow:hidden;align-self:center}
+/* hubWing measures the bar at its natural width: the classes only while it measures, never painted */
+#strip.in-hub.fit,#strip.in-hub.fit .items{flex:none}
 /* the hub: Nova's round glass button rising over the dock's top edge */
 .hubdock .hub{position:absolute;left:50%;bottom:calc(7px*var(--k));width:calc(80px*var(--k));height:calc(80px*var(--k));margin-left:calc(-40px*var(--k));
   border-radius:50%;border:0;padding:0;cursor:pointer;

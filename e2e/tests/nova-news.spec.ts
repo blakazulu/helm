@@ -2,14 +2,15 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Nova's news reader (slice 2 of Nova's surface, plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md, Task 5;
- * the look mockups/round67/c-page-reader.html, round 67 C; part 7692): show {kind:'news', args:{topic, stories:[{h, src,
- * dek, body, n}]}} puts the stories first in the reader (NEWS, memory only, newest call first, 30 at most) and lands the
- * wide card: headlines on the left (Latest, N unread, topic pills, rows), the story on the right (motif, kicker,
- * headline, byline, Nova's short version, paragraphs, end line), the footer (Back when narrow, Previous, Next, text
- * size, n of m, Open in browser). Keys in the reader: J or Down, K or Up, Enter opens the story's source (source n of
- * its turn's grounding, part 767; http and https only, quietly). novaSchemaCheck's lists of objects refuse what Nova
- * sends wrong (nova-map.spec.ts checks the rule on its own).
+ * Nova's news (slice 2 of Nova's surface, plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md, Task 5; the
+ * look mockups/round67/c-page-reader.html, round 67 C; part 7692), since round 77 A the story pane of the web card
+ * (plan docs/superpowers/plans/2026-12-15-nova-web-card.md, Task 3; part 7690 owns the list, filters and Back):
+ * show {kind:'news', args:{topic, stories:[{h, src, dek, body, n}]}} puts the stories first (NEWS, memory only, newest
+ * call first, 30 at most), selects the first and lands the web card: the list on the left (Latest, N unread, filters,
+ * rows), the story pane on the right (motif, kicker, headline, byline, Nova's short version, paragraphs, end line), its
+ * footer (Previous, Next, text size, n of m, Open in browser). Keys in the card while a story is selected: J or Down,
+ * K or Up, Enter opens the story's source (source n of its turn's grounding, part 767; http and https only, quietly).
+ * novaSchemaCheck's lists of objects refuse what Nova sends wrong (nova-map.spec.ts checks the rule on its own).
  *
  * Review Focus 2 (what Nova sends that is too much: 13 stories, a 300 KB body, an empty headline; a read never returns
  * story text), 3 (Hebrew stories read right to left) and 5 (the reader at the end of a talk: held while the user is in
@@ -26,7 +27,10 @@ const bodies: [string, Body][] = [];
 const appOnly: [string, Body][] = [];
 const demoOnly: [string, Body][] = [];
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
-const CARD = '.ns-card[data-kind=news]';
+const CARD = '.ns-card[data-kind=web]';
+/** The web card's root (the keys) and the story pane in it. */
+const ROOT = '.ns-wb';
+const PANE = '.ns-wb .ns-nw-p';
 type Ans = { ok?: boolean; said?: string; error?: string };
 type Ctx = { cancelled: boolean; turn?: number; demo?: boolean };
 type Story = { h: string; src?: string; dek?: string; body?: string; n?: number };
@@ -43,11 +47,11 @@ const ch = (title: string, uri = 'https://' + title + '.example/') => ({ title, 
 /** show news through the tool, as Nova calls it (open: she was asked to show it). */
 const news = (page: Page, args: object | null, ctx: Ctx, open = true) =>
   js<Ans>(page, `novaRunTool('show',${JSON.stringify({ kind: 'news', ...(args ? { args: JSON.stringify(args) } : {}), ...(open ? { open: true } : {}) })},${JSON.stringify(ctx)})`);
-/** No stories, no chip or card, the reader's state as at start. */
+/** No stories or answers, the web card closed at once (its chip is always there), the card's state as at start. */
 async function reset(page: Page) {
-  await js(page, `(()=>{ngReset();NEWS.list=[];NEWS.sel=null;NEWS.sec='All';NEWS.size=1;NEWS.reading=false;NS.held=null;closeMenu(true);
-    delete NS.S.geo.news;NS.S.pinned=NS.S.pinned.filter(k=>k!=='news');
-    const c=NS.chips.get('news');c?.card?.remove();c?.btn.remove();NS.chips.delete('news');if(NS.el)nsRender();return true})()`);
+  await js(page, `(()=>{ngReset();NEWS.list=[];NEWS.size=1;ANS.list=[];WEB.sel=null;WEB.f='all';WEB.reading=false;NS.held=null;closeMenu(true);
+    delete NS.S.geo.web;NS.S.pinned=NS.S.pinned.filter(k=>k!=='web');
+    const c=NS.chips.get('web');if(c?.card){c.card.remove();c.card=null;nsChipOn(c,false);}if(NS.el)nsRender();nsPaintSoon('web');return true})()`);
 }
 const SIX: Story[] = Array.from({ length: 6 }, (_, i) => ({
   h: 'Headline ' + (i + 1),
@@ -57,7 +61,7 @@ const SIX: Story[] = Array.from({ length: 6 }, (_, i) => ({
   n: (i % 3) + 1,
 }));
 const THREE = { chunks: [ch('one'), ch('two'), ch('three')], supports: [], queries: ['tech news'] };
-const sel = (page: Page) => js<number>(page, 'newsList().findIndex(s=>s.id===NEWS.sel)');
+const sel = (page: Page) => js<number>(page, 'webItems().findIndex(i=>i.k===WEB.sel?.k&&i.id===WEB.sel?.id)');
 const frame = (page: Page) => js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
 
 bodies.push(['news by voice: the wide reader with six stories', async (page, errors, w) => {
@@ -77,10 +81,11 @@ bodies.push(['news by voice: the wide reader with six stories', async (page, err
     );
     expect(box.w).toBeGreaterThanOrEqual(Math.min(840 * box.k, box.bw - 16) - 1);
     expect(box.h).toBe(Math.round(Math.min(560 * box.k, box.bh - 16)));
-    // two columns: the headlines and the story
-    expect(await js<number>(page, `getComputedStyle(document.querySelector('${CARD} .ns-nw')).gridTemplateColumns.split(' ').length`)).toBe(2);
-    await expect(card.locator('.ns-nw-ul li')).toHaveCount(6);
-    await expect(card.locator('.ns-nw-ul li.on b')).toHaveText('Headline 1');
+    // two columns: the list and the story
+    expect(await js<number>(page, `getComputedStyle(document.querySelector('${CARD} ${ROOT}')).gridTemplateColumns.split(' ').length`)).toBe(2);
+    await expect(card.locator('.ns-wb-ul li')).toHaveCount(6);
+    await expect(card.locator('.ns-wb-ul li.on b')).toHaveText('Headline 1');
+    await expect(card.locator(PANE)).toBeVisible();
     await expect(card.locator('.ns-nw-in h2')).toHaveText('Headline 1');
     await expect(card.locator('.ns-nw-k')).toHaveText('Tech');
     await expect(card.locator('.ns-nw-sum p')).toHaveText('The short version 1.');
@@ -88,12 +93,17 @@ bodies.push(['news by voice: the wide reader with six stories', async (page, err
     await expect(card.locator('.ns-nw-end')).toHaveText('End of the story · Publisher 1');
     await expect(card.locator('.ns-nw-by')).toContainText('1 min read');
     await expect(card.locator('.ns-nw-pos')).toHaveText('1 of 6');
-    await expect(card.locator('.ns-nw-un')).toHaveText('5 unread');
-    await expect(card.locator('.ns-nw-src').first()).toHaveText(/Publisher 1 · \d\d:\d\d$/);
-    await expect(card.locator('.ns-meta')).toHaveText(/^Reader · 6 stories · \d\d:\d\d$/);
-    expect(await js<string>(page, "NS.chips.get('news').btn.querySelector('.ns-l').textContent")).toBe('5 new');
+    // the first story shows, so it is read; the other five are not
+    await expect(card.locator('.ns-wb-un')).toHaveText('5 unread');
+    await expect(card.locator('.ns-wb-ul li:not(.seen)')).toHaveCount(5);
+    await expect(card.locator('.ns-wb-sn').first()).toHaveText('Publisher 1');
+    await expect(card.locator('.ns-wb-sub').first()).toHaveText(/\d\d:\d\d$/);
+    await expect(card.locator('.ns-meta')).toHaveText(/^Reader · 6 stories$/);
+    expect(await js<string>(page, "NS.chips.get('web').btn.querySelector('.ns-l').textContent")).toBe('Web');
+    // unread stories show as the chip's notification dot
+    expect(await js<boolean>(page, "NS.chips.get('web').btn.classList.contains('new')")).toBe(true);
     // the chip's tip and label: fixed words and counts only
-    expect(await js<string>(page, "NS.chips.get('news').btn.getAttribute('aria-label')")).toBe('News, 5 unread');
+    expect(await js<string>(page, "NS.chips.get('web').btn.getAttribute('aria-label')")).toBe('Web, 5 unread');
     // the footer's buttons and their tips
     for (const [sel, label, title] of [
       ['[data-nw=step][data-v="-1"]', 'Previous story', 'Previous (K)'],
@@ -128,7 +138,7 @@ bodies.push(['next and previous by key', async (page, errors, w) => {
     await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
     const card = page.locator(CARD);
     await expect(card).toHaveCount(1);
-    await card.locator('.ns-nw').focus();
+    await card.locator(ROOT).focus();
     await page.keyboard.press('j');
     expect(await sel(page)).toBe(1);
     await page.keyboard.press('ArrowDown');
@@ -143,8 +153,12 @@ bodies.push(['next and previous by key', async (page, errors, w) => {
     expect(await sel(page)).toBe(5);
     await page.keyboard.press('j');
     expect(await sel(page)).toBe(0);
-    // seen stories lose their dot; the chip counts the rest
-    expect(await js<string>(page, "NS.chips.get('news').btn.querySelector('.ns-l').textContent")).toBe('2 new');
+    // the stories shown on the way (1, 2, 3 and 6) lose their dot; the chip keeps its notification dot while 4 and 5
+    // are unread
+    expect(await js<string>(page, "NS.chips.get('web').btn.querySelector('.ns-l').textContent")).toBe('Web');
+    expect(await js<boolean>(page, "NS.chips.get('web').btn.classList.contains('new')")).toBe(true);
+    await expect(card.locator('.ns-wb-un')).toHaveText('2 unread');
+    await expect(card.locator('.ns-wb-ul li:not(.seen) b')).toHaveText(['Headline 4', 'Headline 5']);
     // Enter on the Next button only moves (no link opens)
     await js(page, "window.__ol=[];window.__olReal=openLink;openLink=(u,q)=>{__ol.push([u,q])};true");
     try {
@@ -173,13 +187,13 @@ appOnly.push(['open by key', async (page, errors) => {
     await ground(page, { turn: 7, ...THREE });
     await news(page, { topic: 'Tech', stories: SIX }, { cancelled: false, turn: 7 });
     const card = page.locator(CARD);
-    await card.locator('.ns-nw').focus();
+    await card.locator(ROOT).focus();
     await page.keyboard.press('Enter');
     await expect.poll(() => js<unknown[]>(page, '__ol')).toEqual([['https://one.example/', true]]);
     await expect(card.locator('.ns-nw-rd')).toHaveText('Opened');
     expect(await js<boolean>(page, 'newsSel().opened')).toBe(true);
     // a row's Enter opens its story's source (the second story: source 2)
-    await card.locator('.ns-nw-ul li').nth(1).click();
+    await card.locator('.ns-wb-ul li').nth(1).click();
     await page.keyboard.press('Enter');
     await expect.poll(() => js<unknown[]>(page, '__ol')).toEqual([
       ['https://one.example/', true],
@@ -205,7 +219,7 @@ bodies.push(['a story without a link cannot be opened', async (page, errors, w) 
     await expect(open).toBeDisabled();
     await expect(open).toHaveAttribute('data-tip', 'No link for this story');
     await expect(open).toHaveAttribute('aria-label', 'Open in browser');
-    await card.locator('.ns-nw').focus();
+    await card.locator(ROOT).focus();
     await page.keyboard.press('Enter');
     expect(await js<unknown[]>(page, '__ol')).toEqual([]);
     expect(await js<boolean>(page, 'newsOpen()')).toBe(false);
@@ -223,21 +237,37 @@ bodies.push(['narrow: one column with a back button', async (page, errors, w) =>
     await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
     const card = page.locator(CARD);
     await expect(card).toHaveCount(1);
-    await js(page, "nsKeepGeo('news',{w:500});nsLayout();true");
+    await js(page, "nsKeepGeo('web',{w:500});nsLayout();true");
     await expect.poll(() => js<number>(page, `document.querySelector('${CARD}').offsetWidth`)).toBe(500);
-    expect(await js<number>(page, `getComputedStyle(document.querySelector('${CARD} .ns-nw')).gridTemplateColumns.split(' ').length`)).toBe(1);
-    await expect(card.locator('.ns-nw-ul')).toBeVisible();
-    await expect(card.locator('.ns-nw-p')).toBeHidden();
-    await card.locator('.ns-nw-ul li').nth(2).click();
-    await expect(card.locator('.ns-nw-p')).toBeVisible();
-    await expect(card.locator('.ns-nw-l')).toBeHidden();
+    expect(await js<number>(page, `getComputedStyle(document.querySelector('${CARD} ${ROOT}')).gridTemplateColumns.split(' ').length`)).toBe(1);
+    // what Nova showed is on screen: the first story, not the list
+    await expect(card.locator(PANE)).toBeVisible();
+    await expect(card.locator('.ns-wb-l')).toBeHidden();
+    await expect(card.locator('.ns-nw-in h2')).toHaveText('Headline 1');
+    await card.locator('.ns-wb-back').click();
+    await expect(card.locator('.ns-wb-ul')).toBeVisible();
+    await expect(card.locator(PANE)).toBeHidden();
+    await card.locator('.ns-wb-ul li').nth(2).click();
+    await expect(card.locator(PANE)).toBeVisible();
+    await expect(card.locator('.ns-wb-l')).toBeHidden();
     await expect(card.locator('.ns-nw-in h2')).toHaveText('Headline 3');
-    const back = card.locator('.ns-nw-back');
+    // one Back: the web card's (the story's footer has none of its own)
+    const back = card.locator('button[aria-label="Back to the list"]');
+    await expect(back).toHaveCount(1);
     await expect(back).toBeVisible();
-    await expect(back).toHaveAttribute('aria-label', 'Back to the list');
+    await expect(back).toHaveClass(/ns-wb-back/);
+    // the row that was clicked is hidden now: the card keeps the keys
+    expect(await js<boolean>(page, `document.querySelector('${CARD}').contains(document.activeElement)`)).toBe(true);
     await back.click();
-    await expect(card.locator('.ns-nw-l')).toBeVisible();
-    await expect(card.locator('.ns-nw-p')).toBeHidden();
+    await expect(card.locator('.ns-wb-l')).toBeVisible();
+    await expect(card.locator(PANE)).toBeHidden();
+    // a news call while the narrow card shows the list: the card shows the new first story, which counts as read
+    await news(page, { topic: 'Science', stories: [{ h: 'Narrow new one' }, { h: 'Narrow new two' }] }, ctxOf(w, 8));
+    await expect(card.locator(PANE)).toBeVisible();
+    await expect(card.locator('.ns-wb-l')).toBeHidden();
+    await expect(card.locator('.ns-nw-in h2')).toHaveText('Narrow new one');
+    await expect.poll(() => js<boolean[]>(page, "NEWS.list.slice(0,2).map(s=>s.seen)")).toEqual([true, false]);
+    await expect.poll(() => js<boolean>(page, "NS.chips.get('web').btn.classList.contains('new')===(webUnread()>0)")).toBe(true);
   } finally {
     await reset(page);
   }
@@ -253,7 +283,7 @@ appOnly.push(['what Nova sends that is too much', async (page, errors) => {
     const bad = await news(page, { stories: Array.from({ length: 13 }, (_, i) => ({ h: 'h' + i })) }, ctx);
     expect(bad.error).toBe('news: stories must be a list of at most 12.');
     expect(await js<number>(page, 'NEWS.list.length')).toBe(0);
-    expect(await js<boolean>(page, "NS.chips.has('news')")).toBe(false);
+    expect(await js<boolean>(page, "NS.chips.has('news')||!!NS.chips.get('web')?.card")).toBe(false);
     // an empty headline: refused, naming the story and the field
     expect((await news(page, { stories: [{ h: 'fine' }, { h: '' }] }, ctx)).error).toBe('news: stories 2: h is needed.');
     expect((await news(page, { stories: [{ h: '' }] }, ctx)).error).toBe('news: stories 1: h is needed.');
@@ -293,7 +323,7 @@ bodies.push(['Hebrew stories read right to left', async (page, errors, w) => {
     await news(page, { topic: 'חדשות', stories: [{ h: 'יצרני השבבים מסכימים על תקן אחד', src: 'הארץ', dek: 'חמש חברות יציעו ממשק משותף.', body: 'הפסקה הראשונה.\n\nהפסקה השנייה.' }] }, ctxOf(w));
     const card = page.locator(CARD);
     await expect(card).toHaveCount(1);
-    for (const s of ['.ns-nw-in h2', '.ns-nw-sum p', '.ns-nw-in > p', '.ns-nw-ul li b', '.ns-nw-k']) {
+    for (const s of ['.ns-nw-in h2', '.ns-nw-sum p', '.ns-nw-in > p', '.ns-wb-ul li b', '.ns-wb-sn', '.ns-nw-k']) {
       expect(await js<string[]>(page, `[...document.querySelectorAll('${CARD} ${s}')].map(e=>e.getAttribute('dir')+':'+getComputedStyle(e).direction)`), s).toEqual(
         expect.arrayContaining(['auto:rtl']),
       );
@@ -314,14 +344,15 @@ bodies.push(['no stories, no empty reader', async (page, errors, w) => {
     expect(await news(page, { topic: 'Tech', stories: [] }, ctxOf(w))).toEqual({ ok: true, said: 'No stories to show.' });
     expect(await js<boolean>(page, "NS.chips.has('news')")).toBe(false);
     await expect(page.locator(CARD)).toHaveCount(0);
-    // a read with nothing there: no chip either
+    // a read with nothing there: no card either
     expect(await news(page, null, ctxOf(w), false)).toEqual({ ok: true, said: 'No news yet.' });
     expect(await js<boolean>(page, "NS.chips.has('news')")).toBe(false);
+    await expect(page.locator(CARD)).toHaveCount(0);
     // with stories there, an empty call keeps them
     await news(page, { topic: 'Tech', stories: SIX.slice(0, 2) }, ctxOf(w));
     expect(await news(page, { stories: [] }, ctxOf(w))).toEqual({ ok: true, said: 'No stories to show.' });
     expect(await js<string[]>(page, 'NEWS.list.map(s=>s.h)')).toEqual(['Headline 1', 'Headline 2']);
-    await expect(page.locator(`${CARD} .ns-nw-ul li`)).toHaveCount(2);
+    await expect(page.locator(`${CARD} .ns-wb-ul li`)).toHaveCount(2);
   } finally {
     await reset(page);
   }
@@ -340,9 +371,9 @@ async function heldReader(page: Page, w: World) {
   await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
   const card = page.locator(CARD);
   await expect(card).toHaveCount(1);
-  await card.locator('.ns-nw').focus();
+  await card.locator(ROOT).focus();
   await js(page, 'NOVA.live=false;nsTalkEnded();true');
-  expect(await js<string | null>(page, 'NS.held')).toBe('news');
+  expect(await js<string | null>(page, 'NS.held')).toBe('web');
   return card;
 }
 
@@ -359,21 +390,21 @@ bodies.push(['the reader the user is reading stays when the talk ends', async (p
     await js(page, 'NOVA.live=true;document.activeElement.blur();true');
     await frame(page);
     await expect(card).toHaveCount(1);
-    expect(await js<string | null>(page, 'NS.held')).toBe('news');
+    expect(await js<string | null>(page, 'NS.held')).toBe('web');
     // no talk: the focus leaves and the reader goes, with no further call from the test
     await js(page, 'NOVA.live=false;true');
-    await card.locator('.ns-nw').focus();
+    await card.locator(ROOT).focus();
     await js(page, 'document.activeElement.blur();true');
     await expect(card).toHaveCount(0);
-    // the News chip is always in the dock (the user, 2026-12-14): only the card goes
-    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')&&!NS.chips.get('news').card")).toBe(true);
+    // the Web chip is always in the dock (the user, 2026-12-14): only the card goes
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('web')&&!NS.chips.get('web').card")).toBe(true);
     expect(await js<string | null>(page, 'NS.held')).toBe(null);
     // the same by a click on the board (it folds the reader: the user left it)
     await heldReader(page, w);
     await js(page, "(()=>{const b=board.getBoundingClientRect();const el=document.elementFromPoint(b.left+8,b.top+8)||board;for(const t of ['pointerdown','mousedown','pointerup','mouseup','click'])el.dispatchEvent(new (t.startsWith('pointer')?PointerEvent:MouseEvent)(t,{bubbles:true,button:0,clientX:b.left+8,clientY:b.top+8}));document.activeElement?.blur();return true})()");
     await expect(card).toHaveCount(0);
-    // the News chip is always in the dock (the user, 2026-12-14): only the card goes
-    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')&&!NS.chips.get('news').card")).toBe(true);
+    // the Web chip is always in the dock (the user, 2026-12-14): only the card goes
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('web')&&!NS.chips.get('web').card")).toBe(true);
     expect(await js<string | null>(page, 'NS.held')).toBe(null);
     // an unfocused, unpinned reader closes at once
     await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
@@ -384,8 +415,8 @@ bodies.push(['the reader the user is reading stays when the talk ends', async (p
     await js(page, 'document.activeElement?.blur();nsTalkEnded();true');
     expect(await js<string | null>(page, 'NS.held')).toBe(null);
     await expect(card).toHaveCount(0);
-    // the News chip is always in the dock (the user, 2026-12-14): only the card goes
-    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')&&!NS.chips.get('news').card")).toBe(true);
+    // the Web chip is always in the dock (the user, 2026-12-14): only the card goes
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('web')&&!NS.chips.get('web').card")).toBe(true);
     // the stories stay in memory
     expect(await js<number>(page, 'NEWS.list.length')).toBe(kept);
   } finally {
@@ -408,16 +439,16 @@ bodies.push(['a held reader is not left when Helm loses the focus or repaints', 
     await js(page, "document.activeElement.dispatchEvent(new FocusEvent('focusout',{bubbles:true,relatedTarget:null}));window.dispatchEvent(new Event('blur'));true");
     await frame(page);
     await expect(card).toHaveCount(1);
-    expect(await js<string | null>(page, 'NS.held')).toBe('news');
+    expect(await js<string | null>(page, 'NS.held')).toBe('web');
     // Helm's window loses the focus (Alt+Tab, the browser opening): the element loses it too; it stays
     await winFocus(page, false);
     await js(page, 'document.activeElement.blur();true');
     await frame(page);
     await expect(card).toHaveCount(1);
-    expect(await js<string | null>(page, 'NS.held')).toBe('news');
+    expect(await js<string | null>(page, 'NS.held')).toBe('web');
     await winFocus(page, true);
     // Open in browser: the press and the browser taking the focus leave it open
-    await js(page, "NEWS.list.find(s=>s.id===NEWS.sel).link={uri:'https://one.example/',domain:'one.example'};newsPaint(document.querySelector('" + CARD + " .ns-body'));window.__ol=[];window.__olReal=openLink;openLink=(u,q)=>{__ol.push([u,q])};true");
+    await js(page, "newsSel().link={uri:'https://one.example/',domain:'one.example'};webPaint(document.querySelector('" + CARD + " .ns-body'));window.__ol=[];window.__olReal=openLink;openLink=(u,q)=>{__ol.push([u,q])};true");
     try {
       await card.locator('.ns-nw-open').focus();
       await card.locator('.ns-nw-open').click();
@@ -426,28 +457,28 @@ bodies.push(['a held reader is not left when Helm loses the focus or repaints', 
       await js(page, 'document.activeElement.blur();true');
       await frame(page);
       await expect(card).toHaveCount(1);
-      expect(await js<string | null>(page, 'NS.held')).toBe('news');
+      expect(await js<string | null>(page, 'NS.held')).toBe('web');
       await winFocus(page, true);
     } finally {
       await js(page, 'openLink=window.__olReal;true');
     }
-    // a topic pill with the focus, repainted (the pill is replaced): the focus comes back to its topic, the reader stays
-    await js(page, "NEWS.list.push({id:'sci1',topic:'Science',h:'Science one',src:'',dek:'',body:[],n:null,turn:null,sess:null,at:nsClock(),seen:false,opened:false,link:null});newsPaint(document.querySelector('" + CARD + " .ns-body'));true");
-    const sci = card.locator('.ns-nw-tp button', { hasText: 'Science' });
-    await sci.focus();
+    // a filter pill with the focus while a story lands and the card repaints: the focus stays on it, the card stays
+    await js(page, "NEWS.list.push({id:'sci1',topic:'Science',h:'Science one',src:'',dek:'',body:[],n:null,turn:null,sess:null,at:nsClock(),seen:false,opened:false,link:null});true");
+    await card.locator('[data-wb="f"][data-v="n"]').focus();
     await js(page, "nsPaintSoon('news');true");
     await frame(page);
     await frame(page);
     await expect(card).toHaveCount(1);
-    expect(await js<string | null>(page, 'NS.held')).toBe('news');
-    expect(await js<string>(page, 'document.activeElement.textContent')).toBe('Science');
+    await expect(card.locator('.ns-wb-ul li')).toHaveCount(7);
+    expect(await js<string | null>(page, 'NS.held')).toBe('web');
+    expect(await js<string | null>(page, 'document.activeElement?.dataset?.v??null')).toBe('n');
     // real leaving: the focus moves out of the card (to a field on the board, as a terminal takes it): it closes, once
     await countEnds(page);
     try {
       await js(page, "window.__out=document.createElement('textarea');__out.setAttribute('aria-label','x');board.append(__out);__out.focus();true");
       await expect(card).toHaveCount(0);
-      // the News chip is always in the dock (the user, 2026-12-14): only the card goes
-      await expect.poll(() => js<boolean>(page, "NS.chips.has('news')&&!NS.chips.get('news').card")).toBe(true);
+      // the Web chip is always in the dock (the user, 2026-12-14): only the card goes
+      await expect.poll(() => js<boolean>(page, "NS.chips.has('web')&&!NS.chips.get('web').card")).toBe(true);
       await frame(page);
       expect(await js<number>(page, '__te')).toBe(1);
       expect(await js<string | null>(page, 'NS.held')).toBe(null);
@@ -471,7 +502,7 @@ bodies.push(['a held card folded or closed is no longer held', async (page, erro
   try {
     // closed: held cleared
     await heldReader(page, w);
-    await js(page, "nsClose('news');true");
+    await js(page, "nsClose('web');true");
     expect(await js<string | null>(page, 'NS.held')).toBe(null);
     await expect(page.locator(CARD)).toHaveCount(0);
     // folded (Esc): held cleared, and the ended talk takes its chip
@@ -479,37 +510,11 @@ bodies.push(['a held card folded or closed is no longer held', async (page, erro
     await page.keyboard.press('Escape');
     await expect(page.locator(CARD)).toHaveCount(0);
     expect(await js<string | null>(page, 'NS.held')).toBe(null);
-    // the News chip is always in the dock (the user, 2026-12-14): only the card goes
-    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')&&!NS.chips.get('news').card")).toBe(true);
+    // the Web chip is always in the dock (the user, 2026-12-14): only the card goes
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('web')&&!NS.chips.get('web').card")).toBe(true);
   } finally {
     await winFocus(page, null);
     await js(page, `NOVA.live=${live0};true`);
-    await reset(page);
-  }
-  expect(errors).toEqual([]);
-}]);
-
-bodies.push(['a topic pill picks the topic it showed', async (page, errors, w) => {
-  await ready(page);
-  await reset(page);
-  try {
-    await news(page, { topic: 'Tech', stories: SIX.slice(0, 2) }, ctxOf(w));
-    await js(page, "NEWS.list.push({id:'sci1',topic:'Science',h:'Science one',src:'',dek:'',body:[],n:null,turn:null,sess:null,at:nsClock(),seen:false,opened:false,link:null});newsPaint(document.querySelector('" + CARD + " .ns-body'));true");
-    await expect(page.locator(`${CARD} .ns-nw-tp button`)).toHaveText(['All', 'Tech', 'Science']);
-    // the pills are named by fixed words and their number, never by Nova's topic text (see_helm reads the names)
-    expect(await js<string[]>(page, `[...document.querySelectorAll('${CARD} .ns-nw-tp button')].map(b=>b.getAttribute('aria-label'))`)).toEqual([
-      'All topics',
-      'Topic 1',
-      'Topic 2',
-    ]);
-    expect(await js<string>(page, `JSON.stringify(seeScan({rows:true}).groups.flatMap(g=>g.ctrls).filter(x=>x.el.closest('${CARD}')).map(x=>x.name))`)).not.toContain('Science');
-    // a new topic lands first between the paint and the click: the Science pill still picks Science
-    const sec = await js<string>(page, `(()=>{const p=[...document.querySelectorAll('${CARD} .ns-nw-tp button')].find(b=>b.textContent==='Science');
-      NEWS.list.unshift({id:'art1',topic:'Art',h:'Art one',src:'',dek:'',body:[],n:null,turn:null,sess:null,at:nsClock(),seen:false,opened:false,link:null});
-      p.click();return NEWS.sec})()`);
-    expect(sec).toBe('Science');
-    await expect(page.locator(`${CARD} .ns-nw-ul li b`)).toHaveText(['Science one']);
-  } finally {
     await reset(page);
   }
   expect(errors).toEqual([]);
@@ -522,17 +527,20 @@ bodies.push(['narrow: Enter on the list shows the story', async (page, errors, w
   try {
     await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
     const card = page.locator(CARD);
-    await js(page, "NEWS.list.forEach(s=>{s.link={uri:'https://one.example/',domain:'one.example'}});nsKeepGeo('news',{w:500});nsLayout();true");
+    await js(page, "NEWS.list.forEach(s=>{s.link={uri:'https://one.example/',domain:'one.example'}});nsKeepGeo('web',{w:500});nsLayout();true");
     await expect.poll(() => js<number>(page, `document.querySelector('${CARD}').offsetWidth`)).toBe(500);
-    await expect(card.locator('.ns-nw-p')).toBeHidden();
-    await card.locator('.ns-nw').focus();
+    // the narrow card shows the story Nova showed; Back shows the list
+    await expect(card.locator(PANE)).toBeVisible();
+    await card.locator('.ns-wb-back').click();
+    await expect(card.locator(PANE)).toBeHidden();
+    await card.locator(ROOT).focus();
     await page.keyboard.press('Enter');
     // the selected story shows; nothing opens
-    await expect(card.locator('.ns-nw-p')).toBeVisible();
+    await expect(card.locator(PANE)).toBeVisible();
     await expect(card.locator('.ns-nw-in h2')).toHaveText('Headline 1');
     expect(await js<unknown[]>(page, '__ol')).toEqual([]);
     // on the story, Enter opens it
-    await card.locator('.ns-nw').focus();
+    await card.locator(ROOT).focus();
     await page.keyboard.press('Enter');
     expect(await js<unknown[]>(page, '__ol')).toEqual([['https://one.example/', true]]);
   } finally {
@@ -549,7 +557,7 @@ demoOnly.push(['a replay of the demo replaces its stories', async (page, errors)
     await news(page, { topic: 'Tech', stories: SIX }, { cancelled: false, demo: true });
     await news(page, { topic: 'Tech', stories: SIX }, { cancelled: false, demo: true });
     expect(await js<number>(page, 'NEWS.list.length')).toBe(6);
-    await expect(page.locator(`${CARD} .ns-nw-ul li`)).toHaveCount(6);
+    await expect(page.locator(`${CARD} .ns-wb-ul li`)).toHaveCount(6);
   } finally {
     await reset(page);
   }
@@ -607,25 +615,24 @@ appOnly.push(['late sources fill the open link', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
-appOnly.push(['topics: All and the topics present', async (page, errors) => {
+appOnly.push(['two calls: the newest call first, n of m counts the list', async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
     await news(page, { topic: 'Tech', stories: [{ h: 'Tech one' }, { h: 'Tech two' }] }, { cancelled: false, turn: 3 });
+    await js(page, 'NS.skew+=1000;true');
     await news(page, { topic: 'Science', stories: [{ h: 'Science one' }] }, { cancelled: false, turn: 4 });
     const card = page.locator(CARD);
-    await expect(card.locator('.ns-nw-tp button')).toHaveText(['All', 'Science', 'Tech']);
-    await expect(card.locator('.ns-nw-tp button.on')).toHaveText('All');
-    await expect(card.locator('.ns-nw-ul li b')).toHaveText(['Science one', 'Tech one', 'Tech two']);
-    await card.locator('.ns-nw-tp button', { hasText: 'Science' }).click();
-    await expect(card.locator('.ns-nw-ul li b')).toHaveText(['Science one']);
-    await expect(card.locator('.ns-nw-tp button.on')).toHaveText('Science');
-    await expect(card.locator('.ns-nw-tp button.on')).toHaveAttribute('aria-pressed', 'true');
-    await expect(card.locator('.ns-nw-pos')).toHaveText('1 of 1');
-    // Tech: the selection moves to its first story
-    await card.locator('.ns-nw-tp button', { hasText: 'Tech' }).click();
-    await expect(card.locator('.ns-nw-in h2')).toHaveText('Tech one');
-    await expect(card.locator('.ns-nw-pos')).toHaveText('1 of 2');
+    await expect(card.locator('.ns-wb-ul li b')).toHaveText(['Science one', 'Tech one', 'Tech two']);
+    // the newest call's first story is selected and shows
+    await expect(card.locator('.ns-nw-in h2')).toHaveText('Science one');
+    await expect(card.locator('.ns-nw-pos')).toHaveText('1 of 3');
+    await card.locator('.ns-wb-ul li').nth(2).click();
+    await expect(card.locator('.ns-nw-in h2')).toHaveText('Tech two');
+    await expect(card.locator('.ns-nw-pos')).toHaveText('3 of 3');
+    // the News filter lists the same three
+    await card.locator('[data-wb="f"][data-v="n"]').click();
+    await expect(card.locator('.ns-nw-pos')).toHaveText('3 of 3');
   } finally {
     await reset(page);
   }
@@ -638,7 +645,7 @@ bodies.push(['text size steps', async (page, errors, w) => {
   try {
     await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
     const card = page.locator(CARD);
-    const fs = () => js<string>(page, `document.querySelector('${CARD} .ns-nw').style.getPropertyValue('--fs')`);
+    const fs = () => js<string>(page, `document.querySelector('${CARD} ${PANE}').style.getPropertyValue('--fs')`);
     expect(await fs()).toBe('1');
     const larger = card.locator('[data-nw=size][data-v="1"]');
     await larger.click();
@@ -695,13 +702,13 @@ bodies.push(['news she shows opens by itself, without being asked to open it', a
   }
 }]);
 
-test.describe("Nova's news reader (app)", { tag: ['@app', '@novasurface'] }, () => {
+test.describe("Nova's news in the web card (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
   for (const [name, body] of appOnly) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
 
-test.describe("Nova's news reader (demo)", { tag: ['@demo', '@novasurface'] }, () => {
+test.describe("Nova's news in the web card (demo)", { tag: ['@demo', '@novasurface'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
   for (const [name, body] of demoOnly) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

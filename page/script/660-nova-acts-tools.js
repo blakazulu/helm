@@ -21,10 +21,10 @@ const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(
 const NOVA_SKIP={'side.clone':'a clone needs a repo typed or picked in the clone dialog; it is not a Nova tool yet',
   'clone.next':'Enter inside the clone dialog, which only you fill in','clone.close':'Esc inside the clone dialog','nova.talk':'Nova is already talking; saying goodbye ends the talk',
   'nova.custom':'a key in the box for your own words in Settings (it applies the draft); Nova changes her style with nova_settings',
-  'nova.ask':'typed words to Nova herself, from the answer card',
-  'nova.next':"keys of the news reader; use_helm presses its Next story button",
-  'nova.prev':"keys of the news reader; use_helm presses its Previous story button",
-  'nova.open':"keys of the news reader; use_helm presses its Open in browser button",
+  'nova.ask':"typed words to Nova herself, from the Web card's answer block",
+  'nova.next':"keys of the Web card's stories; use_helm presses its Next story button",
+  'nova.prev':"keys of the Web card's stories; use_helm presses its Previous story button",
+  'nova.open':"keys of the Web card's stories; use_helm presses its Open in browser button",
   'nova.tiles':"arrow keys between the digest's tiles; use_helm presses a tile",
   'nova.keysave':'a key in the field the user pastes a key into; Nova never handles key secrets',
   'nova.hush':'only you stop her voice: Esc while she speaks; saying stop does the same',
@@ -457,7 +457,7 @@ function novaVerdict(toks,words,verbs=[]){
   return rest.length&&rest.every(x=>novaVerbHit(x,verbs))?'yes':null;
 }
 /* Nova's voice: speaking from the 'speaking' state until 'listening' or 'resting' ('working' and 'thinking' keep it).
-   Back to listening also ends her reply after a web search: its answer card opens unless she showed it (wsAutoState) */
+   Back to listening also ends her reply after a web search: its results open in the Web card unless she showed them (wsAutoState) */
 function novaSpoke(s){
   if(s==='speaking')NAP.talking=true;
   else if((s==='listening'||s==='resting')&&NAP.talking){NAP.talking=false;NAP.talkEnd=performance.now();}

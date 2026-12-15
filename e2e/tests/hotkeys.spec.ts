@@ -119,8 +119,10 @@ bodies.push(['window keys from the board: new Claude, fold, fill, next, previous
   await expect.poll(() => frontAt(page)).toBe(0);
   await page.keyboard.press('Control+Shift+Tab');
   await expect.poll(() => frontAt(page)).toBe(n - 1);
-  // the bar's buttons are that order, and the front one is marked
-  expect(await js(page, "[...strip.querySelectorAll('.items button')].map(b=>hkOrder().indexOf(b._tile))")).toEqual([...Array(n).keys()]);
+  // the bar's buttons are those windows with the front one first (the others in that order), and the front one is marked
+  expect(await js(page, "[...strip.querySelectorAll('.items button')].map(b=>hkOrder().indexOf(b._tile))")).toEqual(
+    await js(page, "[front,...hkOrder().filter(t=>t!==front)].map(t=>hkOrder().indexOf(t))"),
+  );
   expect(await js(page, "strip.querySelector('.items button.cur')._tile===front")).toBe(true);
 
   // Ctrl+Shift+1 to 9 jump; a number with no window says so

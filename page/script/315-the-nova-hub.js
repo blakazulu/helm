@@ -109,14 +109,21 @@ function hubWingClear(){
   for(const b of strip.querySelectorAll('.items button'))if(b._over){b.hidden=false;b._over=false;}
   HUB.overList=[];if(HUB.over)HUB.over.hidden=true;
 }
-/* fits the windows wing into its room: first the buttons get smaller (--ss down in 0.9 steps to 0.75),
+/* the steps --ss takes down when the wing is crowded: one ladder for every Dock size, so Large never ends below Normal */
+var HUB_SS_STEPS=[1.15,1,.9,.81,.75];
+/* fits the windows wing into its room: first the buttons get smaller (--ss down HUB_SS_STEPS to 0.75),
    then they show the glyph and the number only (the full name in the tooltip), then the last ones go behind "+N".
    Runs on a change only (renderStrip, the ResizeObserver, applySettings); the bar's order (hkOrder) never changes */
 function hubWing(){
+  /* measured at its natural width (the bar fills its wing and keeps the windows at the left); never painted so */
+  strip.classList.add('fit');
+  try{hubWingRun();}finally{strip.classList.remove('fit');}
+}
+function hubWingRun(){
   hubWingClear();
   const max=hubWingMax(),need=()=>strip.offsetWidth;
   let ss=HUB_SS[HUB.size]||1;strip.style.setProperty('--ss',ss.toFixed(3));
-  for(let i=0;i<14&&need()>max+.5&&ss>.75;i++){ss=Math.max(.75,ss*.9);strip.style.setProperty('--ss',ss.toFixed(3));}
+  for(let i=0;i<14&&need()>max+.5&&ss>.75;i++){ss=Math.max(.75,HUB_SS_STEPS.find(v=>v<ss-.001)??.75);strip.style.setProperty('--ss',ss.toFixed(3));}
   if(need()<=max+.5)return;
   strip.classList.add('short');
   if(need()<=max+.5)return;

@@ -2,18 +2,19 @@
    docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Answer page"). The mockup's .an* rules as .ns-an*,
    its .fv as .ns-fv, .r66-add as the pad's .ns-add, r64's .lnk and .btn as .ns-an-o and .ns-an-b, its flash as
    .ns-an-s li.fl. Box sizes the mockup scaled with the text keep var(--k), its plain pixels take var(--s); text sizes
-   var(--k). Text from Nova or the web reads in its own direction (dir="auto", unicode-bidi:plaintext). ---- */
-.ns-card[data-kind=answer]{--ok:#5fe08a;--ok-bg:rgba(48,209,88,.13)}
-.ns-an{padding-top:calc(10px*var(--s))}
+   var(--k). Text from Nova or the web reads in its own direction (dir="auto", unicode-bidi:plaintext). Since round 77 A
+   the answer block is the web card's reader while an answer is selected (part 7690's pane host): the answer scrolls
+   (.ns-an-sc), Ask more and the footer stay under it (.ns-an-bt, as the story pane's footer). ---- */
+.ns-an{--ok:#5fe08a;--ok-bg:rgba(48,209,88,.13);min-width:0;min-height:0;display:flex;flex-direction:column}
+.ns-an-sc{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.ns-an-in{max-width:calc(620px*var(--s));margin:0 auto;padding:calc(14px*var(--s)) calc(18px*var(--s)) calc(14px*var(--s))}
+.ns-an-bt{flex:none;padding:0 calc(14px*var(--s)) calc(10px*var(--s));border-top:.5px solid var(--hair);background:rgba(0,0,0,.12)}
 .ns-an [hidden]{display:none}
 .ns-an-q{display:flex;align-items:center;gap:calc(7px*var(--s));min-width:0;font-size:calc(11px*var(--k));color:var(--dim)}
 .ns-an-you{display:inline-flex;align-items:center;gap:calc(4px*var(--s));color:var(--blue);font-weight:600;white-space:nowrap;flex:none}
 .ns-an-you svg{width:calc(10px*var(--s));height:calc(10px*var(--s))}
 .ns-an-qt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);unicode-bidi:plaintext}
 .ns-an-tm{margin-left:auto;font:calc(10px*var(--k)) var(--mono);color:var(--faint);flex:none}
-.ns-an-back{width:calc(20px*var(--k));height:calc(20px*var(--k));border:0;padding:0;border-radius:6px;background:rgba(255,255,255,.06);color:var(--dim);display:grid;place-items:center;flex:none;transition:background-color 120ms ease-out,color 120ms ease-out}
-.ns-an-back:hover{background:rgba(255,255,255,.13);color:var(--text)}
-.ns-an-back svg{width:calc(11px*var(--s));height:calc(11px*var(--s));transform:rotate(90deg)}
 .ns-an-main{margin:calc(9px*var(--s)) calc(-4px*var(--s)) 0;padding:calc(10px*var(--s)) calc(12px*var(--s));border-radius:13px;background:linear-gradient(160deg,rgba(10,132,255,.16),rgba(10,132,255,.04) 70%);box-shadow:inset 0 0 0 .5px rgba(10,132,255,.3)}
 .ns-an-a{margin:0;font-size:calc(23px*var(--k));line-height:1.12;font-weight:750;letter-spacing:-.022em;text-wrap:balance;user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
 .ns-an-m{margin:calc(7px*var(--s)) 0 0;font-size:calc(11.5px*var(--k));line-height:1.55;color:rgba(235,235,245,.74);user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
@@ -53,6 +54,7 @@
 .ns-an-sug button:active{transform:scale(.96)}
 .ns-an-mi .ns-add{margin-bottom:calc(2px*var(--s))}
 .ns-an-ft{display:flex;align-items:center;gap:calc(5px*var(--s));margin-top:calc(10px*var(--s))}
+@container (max-width:540px){.ns-an-in{padding:calc(12px*var(--s)) calc(14px*var(--s))}}
 .ns-an-b{display:inline-flex;align-items:center;gap:calc(5px*var(--s));height:calc(22px*var(--k));padding:0 calc(9px*var(--s));border-radius:7px;border:0;background:rgba(255,255,255,.08);color:var(--text);font:600 calc(11px*var(--k)) var(--ui);white-space:nowrap;flex:none;transition:background-color 120ms ease-out}
 .ns-an-b:hover{background:rgba(255,255,255,.14)}
 .ns-an-b:active{transform:scale(.97)}

@@ -19,12 +19,17 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
  * follow-up at the wrong moment: no talk, busy, queued then sent or dropped, the demo, never an approval).
  *
  * Task 4, the answer card (round 67 B, part 7691): show {kind:'answer', args:{q, a, more, next}} keeps the answer (ANS,
- * the shown one and up to six earlier, memory only) with the sources of its turn (the app: nsSources(ctx.turn) and
- * later ones through ansGround; the demo: Task 6's DEMO_ANSWER) and draws the mockup's card: the question, the short
- * answer, the longer text with citation buttons ([k] of a source that exists), "N sources agree" or "N sources", the
- * Google Search line (queries as text), the sources with what they back up and Open source; Back, Ask more (Nova's
- * follow-ups and the field nova.ask, into the talk) and Copy. A read answers counts only. Review Focus 1 (late
- * sources), 2 (too much from Nova, citations without a source, reads never carry text) and 3 (Hebrew).
+ * up to ANS_KEEP, memory only) with the sources of its turn (the app: nsSources(ctx.turn) and later ones through
+ * ansGround; the demo: Task 6's DEMO_ANSWER) and draws the mockup's answer: the question, the short answer, the longer
+ * text with citation buttons ([k] of a source that exists), "N sources agree" or "N sources", the Google Search line
+ * (queries as text), the sources with what they back up and Open source; Ask more (Nova's follow-ups and the field
+ * nova.ask, into the talk) and Copy. A read answers counts only. Review Focus 1 (late sources), 2 (too much from Nova,
+ * citations without a source, reads never carry text) and 3 (Hebrew).
+ *
+ * Since the web card (plan docs/superpowers/plans/2026-12-15-nova-web-card.md, Task 4): the answer has no chip or card
+ * of its own (alias 'web'). It is a row of the web card's list and, while selected (WEB.sel), shows in the answer block
+ * (.ns-wb .ns-an, WEB_PANES.a), made once so the follow-up field survives a story selected in between and a fold. The
+ * list is the history (the old Back and ANS.at are gone): a new answer is selected and shown; another row shows another.
  */
 
 type World = 'app' | 'demo';
@@ -304,20 +309,25 @@ appOnly.push(['typed words: each outcome says why, the field keeps them until th
 /* ---- Task 4: the answer card ---- */
 const cardBodies: [string, Body][] = [];
 const cardApp: [string, Body][] = [];
-const CARD = '.ns-card[data-kind=answer]';
+/** The web card; the answer block is its .ns-an (the .ns-an-* classes are the block's only). */
+const CARD = '.ns-card[data-kind=web]';
+const BLOCK = CARD + ' .ns-wb .ns-an';
 type Ans = { ok?: boolean; said?: string; error?: string };
 type Ctx = { cancelled: boolean; turn?: number; demo?: boolean };
 const ctxOf = (w: World, turn = 7): Ctx => (w === 'demo' ? { cancelled: false, demo: true } : { cancelled: false, turn });
 /** show answer through the tool, as Nova calls it (open: she was asked to show it). */
 const answer = (page: Page, args: object | null, ctx: Ctx, open = true) =>
   js<Ans>(page, `novaRunTool('show',${JSON.stringify({ kind: 'answer', ...(args ? { args: JSON.stringify(args) } : {}), ...(open ? { open: true } : {}) })},${JSON.stringify(ctx)})`);
-/** No answers, no chip or card (also one still folding), no sources. */
+/** No answers or stories, no selection, the web card closed at once (its chip is always there), no sources. */
 async function cardReset(page: Page) {
-  await js(page, `(()=>{ngReset();ANS.list=[];ANS.at=-1;ANS.more=false;ANS.asking.clear();closeMenu(true);
+  await js(page, `(()=>{ngReset();ANS.list=[];ANS.more=false;ANS.asking.clear();NEWS.list=[];WEB.sel=null;WEB.f='all';WEB.reading=false;NS.held=null;closeMenu(true);
     const f=ANS.field?.querySelector('input');if(f){f.value='';f.classList.remove('sending');f.readOnly=false;f.removeAttribute('aria-busy');}
-    const c=NS.chips.get('answer');c?.card?.remove();c?.btn.remove();NS.chips.delete('answer');
-    document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();return true})()`);
+    delete NS.S.geo.web;NS.S.pinned=NS.S.pinned.filter(k=>k!=='web');
+    const c=NS.chips.get('web');if(c?.card){c.card.remove();c.card=null;nsChipOn(c,false);}
+    document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();nsPaintSoon('web');return true})()`);
 }
+/** The rows of the web card's list, newest first. */
+const rowsOf = (page: Page) => page.locator(`${CARD} .ns-wb-ul li`);
 const NODE = {
   q: 'what is the current Node LTS?',
   a: 'Node.js 26 is the Active LTS.',
@@ -343,6 +353,10 @@ cardBodies.push(['an answer by voice: the card from the mockup', async (page, er
     const card = page.locator(CARD);
     await expect(card).toHaveCount(1);
     expect(await js<boolean>(page, `document.querySelector('${CARD} .ns-body').classList.contains('ns-q')`)).toBe(true);
+    // the answer block sits in the web card's reader, shown, and is the one block there is
+    await expect(page.locator(BLOCK)).toBeVisible();
+    expect(await js<number>(page, "document.querySelectorAll('.ns-an').length")).toBe(1);
+    expect(await js<boolean>(page, `document.querySelector('${BLOCK}')===ANS.block`)).toBe(true);
     await expect(card.locator('.ns-an-qt')).toHaveText(NODE.q);
     await expect(card.locator('.ns-an-a')).toHaveText(NODE.a);
     await expect(card.locator('.ns-an-tm')).toHaveText(/^\d\d:\d\d$/);
@@ -352,15 +366,21 @@ cardBodies.push(['an answer by voice: the card from the mockup', async (page, er
     if (w === 'app') {
       await expect(card.locator('.ns-an-ag')).toHaveText(/^2 sources agree\s*Searched \d\d:\d\d$/);
       expect(await js<string[]>(page, `[...document.querySelectorAll('${CARD} .ns-an-d')].map(e=>e.textContent)`)).toEqual(['nodejs.org', 'github.com', 'endoflife.date']);
-      await expect(card.locator('.ns-meta')).toHaveText('Web · 3 sources');
       // the first support citing a source is what its row backs up
       await expect(card.locator('.ns-an-s li').first().locator('.ns-an-bk')).toHaveText('Backs up: "It became LTS in October 2026"');
       await expect(card.locator('.ns-an-s li').nth(2).locator('.ns-an-bk')).toHaveCount(0);
       await expect(card.locator('.ns-an-note')).toHaveText('Answers can be wrong. Check the sources.');
     }
-    // the chip's tip: the short answer (the plan's ruling 4); the label fixed
-    expect(await js<string>(page, "NS.chips.get('answer').btn.getAttribute('aria-label')")).toBe('Answer: ' + NODE.a);
-    expect(await js<string>(page, "NS.chips.get('answer').btn.querySelector('.ns-l').textContent")).toBe('Answer');
+    // it lands on the web chip and is the list's one row, selected and (shown in the open card) read
+    expect(await js<boolean>(page, "NS.chips.has('web')&&!NS.chips.has('answer')")).toBe(true);
+    expect(await js<string>(page, "NS.chips.get('web').btn.querySelector('.ns-l').textContent")).toBe('Web');
+    await expect.poll(() => js<string>(page, "NS.chips.get('web').btn.getAttribute('aria-label')")).toBe('Web, all read');
+    await expect(card.locator('.ns-meta')).toHaveText('Reader · 1 answer');
+    await expect(rowsOf(page)).toHaveCount(1);
+    await expect(rowsOf(page).first()).toHaveAttribute('data-wb-k', 'a');
+    await expect(rowsOf(page).first()).toHaveClass(/\bon\b/);
+    await expect(rowsOf(page).first().locator('b')).toHaveText(NODE.q);
+    expect(await js<boolean>(page, "WEB.sel?.k==='a'&&WEB.sel.id===ANS.list.at(-1).id&&ANS.list.at(-1).seen===true&&ansShown()===ANS.list.at(-1)")).toBe(true);
     // the log: counts only
     const l = await js<any[]>(page, "log.entries().filter(e=>e.area==='nova'&&e.msg==='answer').map(e=>e.data)");
     expect(l.at(-1)).toEqual({ op: 'shown', sources: n });
@@ -393,7 +413,6 @@ cardApp.push(['an answer without sources', async (page, errors) => {
     await expect(card.locator('.ns-an-g')).toBeHidden();
     await expect(card.locator('.ns-an-s')).toBeHidden();
     await expect(card.locator('.ns-an-s li')).toHaveCount(0);
-    await expect(card.locator('.ns-meta')).toHaveText("Nova's answer");
     await expect(card.locator('.ns-an-note')).toHaveText('Answers can be wrong.');
     // the text without its markers, and without the space a removed marker left before punctuation
     await expect(card.locator('.ns-an-m')).toHaveText('It became LTS in October 2026. Node 24 gets fixes until April 2028.');
@@ -428,15 +447,14 @@ cardApp.push(['the Google Search line shows the queries as text', async (page, e
   expect(errors).toEqual([]);
 }]);
 
-cardApp.push(['late sources reach the open card and the history', async (page, errors) => {
+cardApp.push(['late sources reach the open card and the list', async (page, errors) => {
   await ready(page);
   await cardReset(page);
   try {
     await answer(page, { q: 'eight', a: 'Turn 8.' }, { cancelled: false, turn: 8 });
     const card = page.locator(CARD);
-    await expect(card.locator('.ns-meta')).toHaveText("Nova's answer");
+    await expect(card.locator('.ns-an-s')).toBeHidden();
     await ground(page, { turn: 8, chunks: [ch('a'), ch('b')], supports: [], queries: [] });
-    await expect(card.locator('.ns-meta')).toHaveText('Web · 2 sources');
     await expect(card.locator('.ns-an-s li')).toHaveCount(2);
     // a later turn's answer without sources of its own shows turn 8's (Nova often shows turns after she searched),
     // and turn 8's third source reaches both it and turn 8's answer in the history
@@ -454,38 +472,51 @@ cardApp.push(['late sources reach the open card and the history', async (page, e
     await js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
     await expect(card.locator('.ns-an-a')).toHaveText('Turn 10.');
     await expect(card.locator('.ns-an-s li')).toHaveCount(1);
-    await card.locator('.ns-an-back').click();
+    // the earlier answers are rows of the list, newest first: each shows with its sources
+    await expect(rowsOf(page)).toHaveCount(3);
+    await rowsOf(page).nth(1).click();
     await expect(card.locator('.ns-an-a')).toHaveText('Turn 9.');
     await expect(card.locator('.ns-an-s li')).toHaveCount(4);
-    await card.locator('.ns-an-back').click();
+    await rowsOf(page).nth(2).click();
     await expect(card.locator('.ns-an-a')).toHaveText('Turn 8.');
     await expect(card.locator('.ns-an-s li')).toHaveCount(4);
-    await expect(card.locator('.ns-meta')).toHaveText('Web · 4 sources');
   } finally {
     await cardReset(page);
   }
   expect(errors).toEqual([]);
 }]);
 
-cardApp.push(['back through up to six earlier answers', async (page, errors) => {
+cardApp.push(['the list keeps up to seven answers, newest first; each row shows its answer', async (page, errors) => {
   await ready(page);
   await cardReset(page);
   try {
-    for (let i = 1; i <= 8; i++) await answer(page, { q: 'question ' + i, a: 'Answer ' + i + '.' }, { cancelled: false, turn: 10 + i });
+    for (let i = 1; i <= 8; i++) {
+      await answer(page, { q: 'question ' + i, a: 'Answer ' + i + '.' }, { cancelled: false, turn: 10 + i });
+      await js(page, 'NS.skew+=1000;true');
+    }
     expect(await js<number>(page, 'ANS.list.length')).toBe(7);
     const card = page.locator(CARD);
     await expect(card.locator('.ns-an-a')).toHaveText('Answer 8.');
+    await expect(rowsOf(page)).toHaveCount(7);
+    expect(await js<string[]>(page, `[...document.querySelectorAll('${CARD} .ns-wb-ul li b')].map(b=>b.textContent)`)).toEqual(
+      [8, 7, 6, 5, 4, 3, 2].map((i) => 'question ' + i),
+    );
     for (let i = 7; i >= 2; i--) {
-      await card.locator('.ns-an-back').click();
+      await rowsOf(page).nth(8 - i).click();
       await expect(card.locator('.ns-an-a')).toHaveText('Answer ' + i + '.');
+      expect(await js<string>(page, 'ansShown().a')).toBe('Answer ' + i + '.');
     }
-    // the oldest kept: no way further back
+    // no Back of the answer's own: the list is the history
     await expect(card.locator('.ns-an-back')).toHaveCount(0);
-    // a new answer goes last and is shown
+    // a new answer goes first in the list, is selected and shown (the oldest leaves)
     await answer(page, { q: 'question 9', a: 'Answer 9.' }, { cancelled: false, turn: 19 });
     await expect(card.locator('.ns-an-a')).toHaveText('Answer 9.');
+    await expect(rowsOf(page).first().locator('b')).toHaveText('question 9');
+    await expect(rowsOf(page).first()).toHaveClass(/\bon\b/);
+    await expect(rowsOf(page)).toHaveCount(7);
     expect(await js<string[]>(page, 'ANS.list.map(x=>x.a)')).toEqual(['Answer 3.', 'Answer 4.', 'Answer 5.', 'Answer 6.', 'Answer 7.', 'Answer 8.', 'Answer 9.']);
   } finally {
+    await js(page, 'NS.skew=0;true');
     await cardReset(page);
   }
   expect(errors).toEqual([]);
@@ -612,7 +643,7 @@ cardBodies.push(['a follow-up from the card', async (page, errors, w) => {
     // the field's Esc folds the card
     await page.keyboard.press('Escape');
     await expect(page.locator(CARD)).toHaveCount(0);
-    expect(await js<boolean>(page, "NS.chips.has('answer')")).toBe(true);
+    expect(await js<boolean>(page, "NS.chips.has('web')")).toBe(true);
   } finally {
     await js(page, 'nsTypeToNova=window.__ttn;true');
     await cardReset(page);
@@ -680,7 +711,7 @@ cardApp.push(['an answer from an earlier talk keeps its own sources', async (pag
     expect(await js<string[]>(page, 'ANS.list[0].searched')).toEqual(['node lts']);
     // the talk's end closed the card (not pinned); opened again, it still shows the old answer's sources
     await expect(page.locator(CARD)).toHaveCount(0);
-    await js(page, "nsOpen('answer');true");
+    await js(page, "nsOpen('web');true");
     await expect(page.locator(`${CARD} .ns-an-s li`)).toHaveCount(3);
     // the control: an answer of the new talk's turn 7 takes them
     await answer(page, { q: 'new', a: 'New.' }, { cancelled: false, turn: 7 });
@@ -704,9 +735,9 @@ cardBodies.push(['typed words and a pill survive a fold, and a pill sends once',
     await field.focus();
     await typeText(page, 'not sent yet');
     // fold and reopen: the same field, its words, Ask more still open
-    await js(page, "window.__f0=ANS.field.querySelector('input');nsFold('answer');true");
+    await js(page, "window.__f0=ANS.field.querySelector('input');nsFold('web');true");
     await expect(page.locator(CARD)).toHaveCount(0);
-    await js(page, "nsOpen('answer');true");
+    await js(page, "nsOpen('web');true");
     await expect(page.locator(`${CARD} .ns-add input`)).toHaveValue('not sent yet');
     expect(await js<boolean>(page, `document.querySelector('${CARD} .ns-add input')===window.__f0`)).toBe(true);
     expect(await js<boolean>(page, `document.querySelector('${CARD} .ns-an-mi').inert`)).toBe(false);
@@ -794,7 +825,7 @@ cardApp.push(['a pill stays off until its queued line went or is gone', async (p
     // queued: off after Rust's answer and after a repaint, and a second click sends nothing
     await pill.click();
     await expect.poll(() => js<number>(page, '__calls')).toBe(1);
-    await js(page, "nsPaintSoon('answer');true");
+    await js(page, "nsPaintSoon('web');true");
     await frame();
     await expect(pill).toBeDisabled();
     await pill.click({ force: true });
@@ -846,9 +877,9 @@ cardApp.push(['a line still with Rust survives a fold, and dropped puts it back 
     await page.keyboard.press('Enter');
     await expect(field).toHaveClass(/\bsending\b/);
     // fold, then reopen: still sending, and the field's busy guard holds
-    await js(page, "nsFold('answer');true");
+    await js(page, "nsFold('web');true");
     await expect(page.locator(CARD)).toHaveCount(0);
-    await js(page, "nsOpen('answer');true");
+    await js(page, "nsOpen('web');true");
     const f2 = page.locator(`${CARD} .ns-add input`);
     await expect(f2).toHaveClass(/\bsending\b/);
     expect(await js<string>(page, `nsTypeField(document.querySelector('${CARD} .ns-add input'))`)).toBe('busy');
@@ -881,9 +912,79 @@ cardBodies.push(['every control of an open answer card with follow-ups has a nam
       'Suggested follow-up 1',
       'Suggested follow-up 2',
     ]);
+    // the whole web card: the answer block and the list's filters
     expect(await js<string[]>(page, `seeScan({rows:true}).bare.filter(b=>b.el.closest('${CARD}')).map(b=>b.el.outerHTML.slice(0,80))`)).toEqual([]);
     expect(await js<string>(page, `JSON.stringify(seeScan({rows:true}).groups.flatMap(g=>g.ctrls).filter(x=>x.el.closest('${CARD}')).map(x=>x.name))`)).not.toContain('follow-up?');
   } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(["Nova's show answer replaces the auto item Helm made for its turn", async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    // a story first (newsAct drops this talk's newest auto item, so it goes in before the auto one)
+    await js(page, `newsAct({topic:'Tech',stories:[{h:'A story'}]},${JSON.stringify(ctxOf(w))});nsPaintSoon('web');true`);
+    // Helm's own item for a search Nova did not show (part 7671's wsAutoFire): selected, so it shows
+    await ground(page, { turn: 7, ...THREE });
+    expect(await js<number>(page, "ansAuto('node lts',7)")).toBe(3);
+    await js(page, "nsLand('answer',true);true");
+    const card = page.locator(CARD);
+    await expect(card.locator('.ns-an-a')).toHaveText('3 results from the web');
+    await expect(rowsOf(page)).toHaveCount(2);
+    const autoId = await js<string>(page, 'ANS.list.at(-1).id');
+    expect(await js<boolean>(page, `ANS.list.at(-1).auto===true&&WEB.sel?.id===${JSON.stringify(autoId)}`)).toBe(true);
+    // then Nova shows her own answer for the turn: the auto item gives way to it, and the selection moves to hers
+    // (never left on the item that went)
+    await js(page, 'NS.skew+=1000;true');
+    // (its turn's: the demo's call names the turn too)
+    expect((await answer(page, NODE, { ...ctxOf(w), turn: 7 })).said).toBe('Shown.');
+    expect(await js<string[]>(page, "ANS.list.map(x=>x.auto?'auto':x.a)")).toEqual([NODE.a]);
+    expect(await js<boolean>(page, "WEB.sel?.k==='a'&&WEB.sel.id===ANS.list[0].id&&ansShown()===ANS.list[0]")).toBe(true);
+    await expect(card.locator('.ns-an-a')).toHaveText(NODE.a);
+    await expect(rowsOf(page)).toHaveCount(2);
+    await expect(card.locator(`.ns-wb-ul li[data-id="${autoId}"]`)).toHaveCount(0);
+    await expect(rowsOf(page).first()).toHaveAttribute('data-wb-k', 'a');
+    await expect(rowsOf(page).first()).toHaveClass(/\bon\b/);
+  } finally {
+    await js(page, 'NS.skew=0;true');
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(['an auto item of an earlier search stays when a later turn shows news or an answer', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    const at = (turn: number) => ({ ...ctxOf(w), turn });
+    // Helm's own item for the search of turn 7
+    await ground(page, { turn: 7, ...THREE });
+    expect(await js<number>(page, "ansAuto('node lts',7)")).toBe(3);
+    const autoId = await js<string>(page, 'ANS.list.at(-1).id');
+    // a later search (turn 9, sources of its own) and Nova's news for it: the turn 7 item stays
+    await ground(page, { turn: 9, chunks: [{ title: 'nine', uri: 'https://nine.example/' }], supports: [], queries: ['later'] });
+    await js(page, 'NS.skew+=1000;true');
+    await js(page, `newsAct({topic:'Tech',stories:[{h:'Later story'}]},${JSON.stringify(at(9))});true`);
+    expect(await js<boolean>(page, `ANS.list.some(x=>x.id===${JSON.stringify(autoId)})`)).toBe(true);
+    // Nova's answer for turn 9 leaves it too
+    await js(page, 'NS.skew+=1000;true');
+    await js(page, `ansAct({q:'Later?',a:'Later.'},${JSON.stringify(at(9))});true`);
+    expect(await js<boolean>(page, `ANS.list.some(x=>x.id===${JSON.stringify(autoId)})`)).toBe(true);
+    // a show with no turn known takes nothing away either
+    await ground(page, { turn: 11, ...THREE });
+    expect(await js<number>(page, "ansAuto('again',11)")).toBe(3);
+    const auto2 = await js<string>(page, 'ANS.list.at(-1).id');
+    await js(page, `newsAct({topic:'Tech',stories:[{h:'No turn'}]},${JSON.stringify(w === 'demo' ? { cancelled: false, demo: true } : { cancelled: false })});true`);
+    expect(await js<boolean>(page, `ANS.list.some(x=>x.id===${JSON.stringify(auto2)})`)).toBe(true);
+    // a news call two turns after that search (no sources of its own: it takes turn 11's) replaces it
+    await js(page, `newsAct({topic:'Tech',stories:[{h:'Its own'}]},${JSON.stringify(at(13))});true`);
+    expect(await js<boolean>(page, `ANS.list.some(x=>x.id===${JSON.stringify(auto2)})`)).toBe(false);
+    expect(await js<boolean>(page, `ANS.list.some(x=>x.id===${JSON.stringify(autoId)})`)).toBe(true);
+  } finally {
+    await js(page, 'NS.skew=0;true');
     await cardReset(page);
   }
   expect(errors).toEqual([]);
@@ -902,6 +1003,7 @@ cardBodies.push(['no answer yet shows nothing', async (page, errors, w) => {
   const r = await answer(page, null, ctxOf(w), false);
   expect(r).toEqual({ ok: true, said: 'No answer yet.' });
   expect(await js<boolean>(page, "NS.chips.has('answer')")).toBe(false);
+  expect(await js<number>(page, 'webItems().length')).toBe(0);
   expect(errors).toEqual([]);
 }]);
 
@@ -942,6 +1044,7 @@ test.describe("Nova's answer card (demo)", { tag: ['@demo', '@novasurface'] }, (
     expect((await answer(page, NODE, { cancelled: false })).error).toBe(await js<string>(page, 'NOVA_APP_ONLY'));
     expect(await js<number>(page, 'ANS.list.length')).toBe(0);
     expect(await js<boolean>(page, "NS.chips.has('answer')")).toBe(false);
+    expect(await js<unknown>(page, 'WEB.sel')).toBe(null);
     expect(preview.consoleErrors).toEqual([]);
   });
   test('a replay of the demo replaces its answer', async ({ preview }) => {
@@ -952,7 +1055,8 @@ test.describe("Nova's answer card (demo)", { tag: ['@demo', '@novasurface'] }, (
       await answer(page, NODE, { cancelled: false, demo: true });
       await answer(page, NODE, { cancelled: false, demo: true });
       expect(await js<number>(page, 'ANS.list.length')).toBe(1);
-      await expect(page.locator(`${CARD} .ns-an-back`)).toHaveCount(0);
+      await expect(rowsOf(page)).toHaveCount(1);
+      expect(await js<boolean>(page, 'WEB.sel?.id===ANS.list[0].id')).toBe(true);
     } finally {
       await cardReset(page);
     }

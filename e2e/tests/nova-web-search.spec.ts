@@ -17,6 +17,13 @@ import { expect, logFiles, sandboxLogs, test } from '../fixtures';
  *
  * The app's Rust allows 6 searches a minute: the app tests send 5 that reach the sandbox's Tavily (one ok search, kept
  * for the tests after it, and the four failing keys); two per turn stubs the Rust call (the cap is the page's).
+ *
+ * Since the web card (plan docs/superpowers/plans/2026-12-15-nova-web-card.md, Tasks 4 and 5): the answer and the news have
+ * no chip or card of their own (alias 'web'); an answer or a story is a row of the web card's list (.ns-wb-ul), and the
+ * answer block (.ns-wb .ns-an) shows the selected answer. Helm's own item for a search Nova did not show is an answer
+ * item (auto: true) that the card selects and opens 1 s (WS_AUTO_SOON) after the results, or when her reply ends;
+ * tests set WS.autoMs (the hook) large to hold it back and small to wait for it. Nova's show of an answer or of news
+ * disarms it, also when the call fails its check and is sent again, and drops an item that fired before.
  */
 
 type World = 'app' | 'demo';
@@ -32,7 +39,9 @@ const search = (page: Page, args: object, ctx: Ctx) =>
   js<Answer>(page, `novaRunTool('helm_tool',${JSON.stringify({ tool: 'web_search', args: JSON.stringify(args) })},${JSON.stringify(ctx)})`);
 const sources = (page: Page, turn: number) =>
   js<{ src: { title: string; uri: string; domain: string }[]; searched: string[]; via?: string }>(page, `nsSources(${turn})`);
-const CARD = '.ns-card[data-kind=answer]';
+/** The web card; the answer block is its .ns-an (the .ns-an-* classes are the block's only). */
+const CARD = '.ns-card[data-kind=web]';
+const rowsOf = (page: Page) => page.locator(`${CARD} .ns-wb-ul li`);
 const HOSTS = ['weather.example', 'news.example', 'docs.example', 'forum.example', 'example.org', 'example.net', 'example.com'];
 const QUERY = 'weather in tel aviv today';
 const SAY = (page: Page) => js<Record<string, string>>(page, 'WS_SAY');
@@ -44,11 +53,12 @@ async function ready(page: Page) {
 const keyOn = (page: Page, key: string) => js(page, `desktop.helm.novaSearchKeySave(${JSON.stringify(key)}).then(()=>true)`);
 const keyOff = (page: Page) => js(page, 'desktop.helm.novaSearchKeyRemove().then(()=>true,()=>true)');
 const webUse = (page: Page) => js<number>(page, 'desktop.helm.novaUsage().then(r=>r.web?.searches??0)');
-/** No answers, no answer chip or card. */
+/** No answers or stories, no selection, the web card closed at once (its chip is always there), no sources. */
 async function cardReset(page: Page) {
-  await js(page, `(()=>{ANS.list=[];ANS.at=-1;ANS.more=false;ANS.asking.clear();closeMenu(true);
-    const c=NS.chips.get('answer');c?.card?.remove();c?.btn.remove();NS.chips.delete('answer');
-    document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();return true})()`);
+  await js(page, `(()=>{ANS.list=[];ANS.more=false;ANS.asking.clear();NEWS.list=[];WEB.sel=null;WEB.f='all';WEB.reading=false;NS.held=null;closeMenu(true);
+    delete NS.S.geo.web;NS.S.pinned=NS.S.pinned.filter(k=>k!=='web');
+    const c=NS.chips.get('web');if(c?.card){c.card.remove();c.card=null;nsChipOn(c,false);}
+    document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();nsPaintSoon('web');return true})()`);
 }
 /**
  * The one ok search of a world, kept on the page (window.__wsOk: the answer, the turn and its sources) so the tests
@@ -130,7 +140,8 @@ const HITS = [
 const GQ = 'coolest gadgets of the year';
 /** a live talk: NOVA.live on (both worlds), the app's Rust search stubbed with HITS (the demo answers DEMO_WEB.general: 3) */
 async function liveOn(page: Page, w: World) {
-  await js(page, "window.__autoMs=WS.autoMs;NOVA.live=true;true");
+  // the wait is held back (a minute) unless a test sets WS.autoMs small; the default is read first
+  await js(page, "window.__autoMs=WS.autoMs;WS.autoMs=60000;NOVA.live=true;true");
   if (w === 'app') await js(page, `window.__wsReal=desktop.helm.novaWebSearch;desktop.helm.novaWebSearch=(q)=>Promise.resolve({hits:${JSON.stringify(HITS)},credits:1,query:q});true`);
 }
 async function liveOff(page: Page, w: World) {
@@ -139,7 +150,7 @@ async function liveOff(page: Page, w: World) {
 }
 /** Rust's state event as a reply turn ends */
 const turnEnds = (page: Page) => js(page, "novaEvent(NOVA.sess,{t:'state',s:'listening'});true");
-const newsReset = (page: Page) => js(page, `(()=>{NEWS.list=[];NEWS.sel=null;const c=NS.chips.get('news');c?.card?.remove();c?.btn.remove();NS.chips.delete('news');if(NS.el)nsRender();return true})()`);
+const newsReset = cardReset;
 
 bodies.push(['a card shown turns after the search keeps its sources', async (page, errors, w) => {
   await ready(page);
@@ -154,7 +165,7 @@ bodies.push(['a card shown turns after the search keeps its sources', async (pag
     await showAnswer(page, w, turn + 3);
     await expect(page.locator(`${CARD} .ns-an-s li`)).toHaveCount(s.src.length);
     await expect(page.locator(`${CARD} .ns-an-o`)).toHaveCount(s.src.filter((x) => x.uri).length);
-    expect(await js<string>(page, "NS_KINDS.answer.meta()")).toBe('Web · ' + s.src.length + ' sources');
+    expect(await js<number>(page, 'ansShown().src.length')).toBe(s.src.length);
     // a turn with sources of its own keeps them
     await js(page, `ngTake(${turn + 4},[{title:'Own',uri:'https://own.example/',snippet:'s',date:''}],'own words');true`);
     await showAnswer(page, w, turn + 4);
@@ -172,16 +183,21 @@ bodies.push(['a card shown turns after the search keeps its sources', async (pag
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['a search Nova does not show opens the answer card when her reply ends', async (page, errors, w) => {
+bodies.push(['a search Nova does not show opens the Web card when her reply ends', async (page, errors, w) => {
   await ready(page);
   await cardReset(page);
   await liveOn(page, w);
   try {
     expect((await search(page, { query: GQ }, ctxOf(w, 60))).ok).toBe(true);
-    // nothing opens while her reply after the search goes on
+    // nothing opens while her reply after the search goes on (the wait is held back)
     expect(await js<number>(page, 'ANS.list.length')).toBe(0);
     await turnEnds(page);
     await expect(page.locator(CARD)).toBeVisible();
+    // one row, the search's results as an answer item, selected there
+    await expect(rowsOf(page)).toHaveCount(1);
+    await expect(rowsOf(page).first()).toHaveAttribute('data-wb-k', 'a');
+    await expect(rowsOf(page).first()).toHaveClass(/\bon\b/);
+    expect(await js<string>(page, 'WEB.sel.k+":"+(WEB.sel.id===ANS.list.at(-1).id)')).toBe('a:true');
     await expect(page.locator(`${CARD} .ns-an-qt`)).toHaveText(GQ);
     await expect(page.locator(`${CARD} .ns-an-a`)).toHaveText('3 results from the web');
     await expect(page.locator(`${CARD} .ns-an-s li`)).toHaveCount(3);
@@ -192,9 +208,11 @@ bodies.push(['a search Nova does not show opens the answer card when her reply e
     // a second turn end opens nothing more
     await turnEnds(page);
     expect(await js<number>(page, 'ANS.list.length')).toBe(1);
-    // Nova's own show later in the talk takes the card's place, with the same sources
+    await expect(rowsOf(page)).toHaveCount(1);
+    // Nova's own show later in the talk takes the item's place, with the same sources
     await js(page, `novaRunTool('show',${JSON.stringify({ kind: 'answer', open: true, args: JSON.stringify({ q: 'gadgets?', a: 'Here they are [1].' }) })},${JSON.stringify(ctxOf(w, 62))})`);
     expect(await js<number>(page, 'ANS.list.length')).toBe(1);
+    await expect(rowsOf(page)).toHaveCount(1);
     await expect(page.locator(`${CARD} .ns-an-a`)).toHaveText('Here they are [1].');
     await expect(page.locator(`${CARD} .ns-an-s li`)).toHaveCount(3);
     expect(await js<boolean>(page, '!!ansShown()?.auto')).toBe(false);
@@ -221,6 +239,7 @@ bodies.push(['a search Nova shows herself opens no second card', async (page, er
     await js(page, `novaRunTool('show',${JSON.stringify({ kind: 'news', args: JSON.stringify({ topic: 'Tech', stories: [{ h: 'A story', n: 1 }] }) })},${JSON.stringify(ctxOf(w, 64))})`);
     await turnEnds(page);
     expect(await js<number>(page, 'ANS.list.length')).toBe(0);
+    expect(await js<number>(page, 'NEWS.list.length')).toBe(1);
     // no talk: a search never opens anything by itself (the talk ended, or a test calls the tool)
     await js(page, 'NOVA.live=false;true');
     expect((await search(page, { query: GQ }, ctxOf(w, 65))).ok).toBe(true);
@@ -235,25 +254,137 @@ bodies.push(['a search Nova shows herself opens no second card', async (page, er
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['a silent Nova: the card opens after a wait; a question on screen keeps it to the chip', async (page, errors, w) => {
+bodies.push(['a silent Nova: the Web card opens 1 s after the results; a question on screen keeps it to the chip', async (page, errors, w) => {
   await ready(page);
   await cardReset(page);
   await liveOn(page, w);
   try {
+    // the wait is one second unless a test sets the hook
+    expect(await js<number[]>(page, '[WS_AUTO_SOON,window.__autoMs]')).toEqual([1000, 1000]);
     // no turn end comes at all (Gemini went quiet after the results): the wait opens it
     await js(page, 'WS.autoMs=300;true');
     expect((await search(page, { query: GQ }, ctxOf(w, 66))).ok).toBe(true);
     await expect(page.locator(CARD)).toBeVisible();
+    await expect(rowsOf(page)).toHaveCount(1);
+    await expect(rowsOf(page).first()).toHaveClass(/\bon\b/);
     await expect(page.locator(`${CARD} .ns-an-s li`)).toHaveCount(3);
-    // a question on screen: the chip lands, the card stays shut
+    expect(await js<number>(page, 'ANS.list.length')).toBe(1);
+    // she speaks when it comes due: it waits (re-armed) and fires as soon as her reply ends
+    await cardReset(page);
+    await js(page, "novaSetState('speaking');true");
+    expect((await search(page, { query: GQ }, ctxOf(w, 68))).ok).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'WS.auto!==null')).toBe(true);
+    await js(page, 'WS.autoMs=60000;true');
+    await turnEnds(page);
+    await expect(page.locator(CARD)).toBeVisible();
+    expect(await js<number>(page, 'ANS.list.length')).toBe(1);
+    // a question on screen: the chip lands, the item is kept, the card stays shut
     await cardReset(page);
     await js(page, 'WS.autoMs=60000;dialogOpen=true;true');
     expect((await search(page, { query: GQ }, ctxOf(w, 67))).ok).toBe(true);
     await turnEnds(page);
     await expect.poll(() => js<number>(page, 'ANS.list.length')).toBe(1);
-    expect(await js<boolean>(page, "NS.chips.has('answer')&&!NS.chips.get('answer').card")).toBe(true);
+    expect(await js<boolean>(page, "NS.chips.has('web')&&!NS.chips.get('web').card")).toBe(true);
   } finally {
     await js(page, 'dialogOpen=false;true');
+    await liveOff(page, w);
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a news search waits longer than a general one before the Web card opens by itself', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  await liveOn(page, w);
+  try {
+    // the hook as the page has it by default: the general wait for a general search, the news wait for news
+    await js(page, 'WS.autoMs=window.__autoMs;true');
+    expect(await js<number[]>(page, '[WS_AUTO_SOON,WS_AUTO_NEWS]')).toEqual([1000, 6000]);
+    expect((await search(page, { query: GQ, topic: 'news' }, ctxOf(w, 120))).ok).toBe(true);
+    expect(await js<number>(page, 'WS.auto.ms')).toBe(6000);
+    // nothing opened or kept yet: the wait runs for 6 s
+    expect(await js<number>(page, 'ANS.list.length')).toBe(0);
+    // her reply ending still opens it at once
+    await turnEnds(page);
+    await expect.poll(() => js<number>(page, 'ANS.list.length')).toBe(1);
+    await cardReset(page);
+    // a general search waits the general wait, and opens by itself
+    expect((await search(page, { query: GQ }, ctxOf(w, 121))).ok).toBe(true);
+    expect(await js<number>(page, 'WS.auto.ms')).toBe(1000);
+    await expect(page.locator(CARD)).toBeVisible({ timeout: 8000 });
+    expect(await js<number>(page, 'ANS.list.length')).toBe(1);
+    // the hook set by a test is the wait of both kinds
+    await cardReset(page);
+    await js(page, 'WS.autoMs=300;true');
+    expect((await search(page, { query: GQ, topic: 'news' }, ctxOf(w, 122))).ok).toBe(true);
+    expect(await js<number>(page, 'WS.auto.ms')).toBe(300);
+    await expect(page.locator(CARD)).toBeVisible();
+  } finally {
+    await liveOff(page, w);
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/** a show call for the news with two stories (n: the source number of the call's turn) */
+const showNews = (page: Page, w: World, turn: number, stories: object[] = [{ h: 'A story', n: 1 }, { h: 'Another story', n: 2 }]) =>
+  js<Answer>(page, `novaRunTool('show',${JSON.stringify({ kind: 'news', args: JSON.stringify({ topic: 'Tech', stories }) })},${JSON.stringify(ctxOf(w, turn))})`);
+
+bodies.push(['a news request opens only the Web card, with no auto answer item', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  await liveOn(page, w);
+  try {
+    // a news search arms like any search; Nova shows the news herself, so Helm adds nothing of its own
+    expect((await search(page, { query: GQ, topic: 'news' }, ctxOf(w, 100))).ok).toBe(true);
+    expect(await js<boolean>(page, 'WS.auto!==null')).toBe(true);
+    expect((await showNews(page, w, 100)).ok).toBe(true);
+    expect(await js<boolean>(page, 'WS.auto===null')).toBe(true);
+    await turnEnds(page);
+    await expect(page.locator(CARD)).toBeVisible();
+    // the stories are the list: no answer item, one card, no card of the old kinds
+    await expect(rowsOf(page)).toHaveCount(2);
+    for (const i of [0, 1]) await expect(rowsOf(page).nth(i)).toHaveAttribute('data-wb-k', 'n');
+    expect(await js<number>(page, 'ANS.list.length')).toBe(0);
+    expect(await js<number>(page, 'NEWS.list.length')).toBe(2);
+    expect(await js<number>(page, "document.querySelectorAll('.ns-card').length")).toBe(1);
+  } finally {
+    await liveOff(page, w);
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a failed show news call then a good one leaves one set of stories and no auto item', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  await liveOn(page, w);
+  try {
+    expect((await search(page, { query: GQ, topic: 'news' }, ctxOf(w, 110))).ok).toBe(true);
+    expect(await js<boolean>(page, 'WS.auto!==null')).toBe(true);
+    // a story without a headline fails the schema check: the call answers an error, runs nothing, and still disarms
+    const bad = await showNews(page, w, 110, [{ n: 1 }]);
+    expect(bad.error).toBeTruthy();
+    expect(await js<boolean>(page, 'WS.auto===null')).toBe(true);
+    expect(await js<number>(page, 'NEWS.list.length')).toBe(0);
+    expect((await showNews(page, w, 110)).ok).toBe(true);
+    await turnEnds(page);
+    await expect(rowsOf(page)).toHaveCount(2);
+    expect(await js<number>(page, 'ANS.list.length')).toBe(0);
+    expect(await js<number>(page, 'NEWS.list.length')).toBe(2);
+    // the same when Helm's item came first (her call was late): her stories take its place
+    await cardReset(page);
+    expect((await search(page, { query: GQ, topic: 'news' }, ctxOf(w, 111))).ok).toBe(true);
+    await turnEnds(page);
+    expect(await js<number>(page, 'ANS.list.length')).toBe(1);
+    expect((await showNews(page, w, 111, [{ n: 1 }])).error).toBeTruthy();
+    expect((await showNews(page, w, 111)).ok).toBe(true);
+    expect(await js<number>(page, 'ANS.list.length')).toBe(0);
+    expect(await js<number>(page, 'NEWS.list.length')).toBe(2);
+    await expect(rowsOf(page)).toHaveCount(2);
+    for (const i of [0, 1]) await expect(rowsOf(page).nth(i)).toHaveAttribute('data-wb-k', 'n');
+  } finally {
     await liveOff(page, w);
     await cardReset(page);
   }
@@ -304,9 +435,9 @@ bodies.push(['a grounded answer still says Google Search', async (page, errors, 
     await expect.poll(() => cardLine(page)).toEqual(['B:Tavily', 'SPAN:tavily words']);
     await showAnswer(page, w, 47);
     await expect.poll(() => cardLine(page)).toEqual(['B:Google Search', 'SPAN:google words']);
-    // each kept answer keeps its own search's name (the demo keeps only its last answer)
+    // each kept answer keeps its own search's name: its row shows it again (the demo keeps only its last answer)
     if (w === 'app') {
-      await page.locator(`${CARD} .ns-an-back`).click();
+      await rowsOf(page).nth(1).click();
       await expect(page.locator(`${CARD} .ns-an-g b`)).toHaveText('Tavily');
       await expect.poll(() => cardLine(page)).toEqual(['B:Tavily', 'SPAN:tavily words']);
     }

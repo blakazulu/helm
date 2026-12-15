@@ -160,7 +160,7 @@ const wing: [string, Body][] = [
           const vis=[...strip.querySelectorAll('.items button')].filter(x=>!x.hidden);
           return{ss:+getComputedStyle(strip).getPropertyValue('--ss'),short:strip.classList.contains('short'),n:HUB.overList.length,text:HUB.over.textContent,
             hub:h.left+h.width/2,board:b.left+board.clientWidth/2,wingR:Math.max(...vis.map(x=>x.getBoundingClientRect().right),w.left),hubL:h.left,
-            order:[...strip.querySelectorAll('.items button')].every((x,i)=>hkOrder()[i]===x._tile)}})()`,
+            order:[...strip.querySelectorAll('.items button')].every((x,i)=>[STRIP_LEAD,...hkOrder().filter(t=>t!==STRIP_LEAD)][i]===x._tile)}})()`,
       );
       expect(g.ss).toBeLessThanOrEqual(0.76);
       expect(g.short).toBe(true);
@@ -201,13 +201,15 @@ const wing: [string, Body][] = [
       expect(names).not.toContain('Dock to the edge');
       expect(names).not.toContain('Reset bar position');
       await page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: /^Dock size: Large$/ }) }).click();
-      // larger than Normal: 1.15, or as close as the wing's room allows (the overflow's shrink)
-      await expect.poll(ssOf).toBeGreaterThan(ssM);
+      // never smaller than Normal: 1.15, or as close as the wing's room allows (the overflow's shrink walks one ladder for
+      // every size, so a crowded wing may land Large on Normal's step)
+      await expect.poll(async () => (await js<{ size?: string } | null>(page, "store.get('canvas-terminal-hub')"))?.size).toBe('l');
+      expect(await ssOf()).toBeGreaterThanOrEqual(ssM);
       expect(await ssOf()).toBeLessThanOrEqual(1.15);
       // 1.15 unless the wing has no room for it (the windows earlier tests left on the board): then the overflow's shrink
       // holds it below
       if (w === 'app' && (await ssOf()) !== 1.15)
-        expect(await js<boolean>(page, "(()=>{const o=strip.style.getPropertyValue('--ss');strip.style.setProperty('--ss','1.150');const full=strip.offsetWidth>hubWingMax()+.5;strip.style.setProperty('--ss',o);return full})()")).toBe(true);
+        expect(await js<boolean>(page, "(()=>{const o=strip.style.getPropertyValue('--ss');strip.style.setProperty('--ss','1.150');strip.classList.add('fit');const full=strip.offsetWidth>hubWingMax()+.5;strip.classList.remove('fit');strip.style.setProperty('--ss',o);return full})()")).toBe(true);
       expect(await js<{ size: string }>(page, "store.get('canvas-terminal-hub')")).toMatchObject({ size: 'l' });
       await js(page, "hubSize('m')");
       if (w === 'demo' && vp) await page.setViewportSize(vp);

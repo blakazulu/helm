@@ -18,11 +18,11 @@ const WS_PER_TURN=2,WS_ANSWER=3000,WS_TIMES=['day','week','month','year'],WS_WAI
    key change), check (the month's credits from the last ok check {used, limit, at}), checkAt (when the last check was
    answered: the group's open checks again only after WS_CHECK_EVERY), msg/cls (the group's message), busy (a key action
    on its way), confirm (Remove asks), demoGoogle (the demo's Google lane: on, refused, unknown). auto: the search
-   whose answer card Helm opens by itself unless Nova shows it ({sess, turn, q, timer}, wsAutoArm); autoMs: how long a
-   silent Nova gets before it opens. All memory only */
-const WS_AUTO_MS=7000,WS_AUTO_AGAIN=1500;
+   whose results Helm opens in the Web card by itself unless Nova shows them ({sess, turn, q, topic, ms, timer}, wsAutoArm); autoMs:
+   how long after the results it opens (WS_AUTO_SOON; a test hook, see wsAutoMsFor). All memory only */
+const WS_AUTO_SOON=1000,WS_AUTO_NEWS=6000,WS_AUTO_AGAIN=1500;
 const WS={turns:new Map(),key:null,demoKey:{has:true,last4:'k3Qf',state:'ok'},
-  view:null,tstate:'',check:null,checkAt:0,msg:'',cls:'',busy:false,confirm:false,demoGoogle:'refused',auto:null,autoMs:WS_AUTO_MS};
+  view:null,tstate:'',check:null,checkAt:0,msg:'',cls:'',busy:false,confirm:false,demoGoogle:'refused',auto:null,autoMs:WS_AUTO_SOON};
 const WS_SAY={
   ENOKEY:'No web search key. The user can add a free Tavily key in Settings > Nova API.',
   EGROUNDED:'Google Search is on in this talk. Answer with it, not web_search.',
@@ -223,27 +223,37 @@ async function wsRun(a,ctx){
     }finally{clearTimeout(timer);}
   }
   ngTake(ctx?.turn,hits,q);
-  if(hits.length)wsAutoArm(ctx?.turn,q);
+  if(hits.length)wsAutoArm(ctx?.turn,q,topic);
   return wsAnswer(hits);
 }
 
-/* ---- the answer card Helm opens by itself (the user, 2026-12-13: "when I search I want it to open it") ----
+/* ---- the Web card Helm opens by itself (the user, 2026-12-13: "when I search I want it to open it"; 2026-12-15: as soon
+   as the results are in) ----
    Nova often answers a search without calling show, or says nothing at all, and then nothing opens. A search with
-   results in a live talk arms one wait (WS.auto: the talk, the turn, the query as Rust checked it). It fires when her
-   reply after the search ends (Rust's state event back to listening, novaSpoke, part 660) or, when no such event comes
-   (Gemini went quiet after the results), WS.autoMs after the search once she neither speaks nor runs a call. A show of
-   answer or news meanwhile disarms it (ansAct, newsAct: wsAutoOff), and so does the talk's end (ngReset). Firing waits
-   for Nova's queued calls (NOVA_TQ), then opens the answer card with the search's results (ansAuto, part 7691) through
-   nsLand: opened unless a question or the tour is on screen, else only its chip. The links are only Tavily's results
-   (ngTake); nothing in Nova's words or the web text decides it. Logs: the answer line {op, why, sources}, counts only */
-function wsAutoArm(turn,q){
+   results in a live talk (news searches too) arms one wait (WS.auto: the talk, the turn, the query as Rust checked it).
+   It fires wsAutoMsFor(topic) after the results arrive: WS_AUTO_SOON (1 s) for a general search, WS_AUTO_NEWS (6 s) for
+   a news search, since for the news her show call follows the results by a few seconds (in the app Rust is in thinking
+   then, which the check below does not hold) and the card must open once, with her stories, not as an answer item that
+   turns into the reader. WS.autoMs is the test hook: changed from WS_AUTO_SOON it is the wait of both kinds. It fires
+   once she neither speaks nor runs a call (while she does, the wait re-arms WS_AUTO_AGAIN) and at once when her reply
+   ends (Rust's state event back to listening, novaSpoke, part 660). A show of answer or news meanwhile disarms it (the show
+   tool before it checks its arguments, so a call that fails and is sent again counts; ansAct and newsAct too), and so
+   does the talk's end (ngReset). Firing waits for Nova's queued calls (NOVA_TQ), then adds the search's results to the Web
+   card as an answer item (ansAuto, part 7691), selected there, through nsLand: the card opens (the user asked, in a live
+   talk) unless a question or the tour is on screen, else only its chip. Nova's own show later takes the auto item's place.
+   The links are only Tavily's results (ngTake); nothing in Nova's words or the web text decides it. Logs: {op:'auto',
+   why, sources}, counts and fixed words only */
+/* the wait for a search of this topic: the hook when a test set it, else the news wait for news, else the general one */
+const wsAutoMsFor=topic=>WS.autoMs!==WS_AUTO_SOON?WS.autoMs:topic==='news'?WS_AUTO_NEWS:WS_AUTO_SOON;
+function wsAutoArm(turn,q,topic){
   if(!NOVA.live||!Number.isInteger(turn)||!nsSources(turn).src.length)return;
   /* the card Helm already opened for this turn takes the new results through its ground hook (ansGround) */
   const last=ANS.list.at(-1);
   if(last?.auto&&last.sess===NOVA.sess&&last.turn===turn)return;
   wsAutoOff();
-  const p={sess:NOVA.sess,turn,q:typeof q==='string'?q:'',timer:0};
-  p.timer=setTimeout(()=>wsAutoFire(p,'wait'),WS.autoMs);
+  const p={sess:NOVA.sess,turn,q:typeof q==='string'?q:'',topic:topic==='news'?'news':'general',ms:0,timer:0};
+  p.ms=wsAutoMsFor(p.topic);
+  p.timer=setTimeout(()=>wsAutoFire(p,'wait'),p.ms);
   WS.auto=p;
 }
 function wsAutoOff(){
@@ -265,8 +275,8 @@ async function wsAutoFire(p,why){
   wsAutoOff();
   const n=ansAuto(p.q,p.turn);
   if(!n)return;
-  log.info('nova','answer',{op:'auto',why,sources:n});
-  nsLand('answer',true);
+  log.info('nova','web',{op:'auto',why,sources:n});
+  nsLand('web',true);
 }
 /* the key's state for Settings and the onboarding: {has, state} (state ok, refused, limit, unknown or unreadable);
    Rust's nova_search_key in the app (never the key or its last four here), WS.demoKey in the demo */
