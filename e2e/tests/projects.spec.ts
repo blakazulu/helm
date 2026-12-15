@@ -195,6 +195,24 @@ test.describe('project colors and the Claude lists (demo)', { tag: ['@demo', '@r
     expect(consoleErrors).toEqual([]);
   });
 
+  test('the Claude list groups sessions by project, newest group first, newest session first inside', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    await page.locator('#claude-drop').click();
+    const cp = page.locator('#cpop');
+    await expect(cp).toHaveClass(/\bon\b/);
+    await expect(cp.locator('.cp-g')).toHaveCount(3);
+    // the demo's sessions: nebula-app (12 min, 48 min in src, yesterday), orbit-api (2 h), pixel-notes (3 h)
+    expect(await cp.locator('.cp-g b').allTextContents()).toEqual(['nebula-app', 'orbit-api', 'pixel-notes']);
+    expect(await cp.locator('.cp-g .cp-gn').allTextContents()).toEqual(['3', '1', '1']);
+    const order = await cp.locator('#cp-l-s > *').evaluateAll((els) => els.map((e) => (e.classList.contains('cp-g') ? 'g' : 'r') + (e as HTMLElement).dataset.g));
+    expect(order).toEqual(['g0', 'r0', 'r0', 'r0', 'g1', 'r1', 'g2', 'r2']);
+    // a search that matches one project hides the other headers
+    await cp.locator('input').fill('flicker');
+    await expect(cp.locator('.cp-g:not([hidden])')).toHaveCount(1);
+    expect(consoleErrors).toEqual([]);
+  });
+
   test('the Claude lists fold on their headers, remembered, with match counts while searching', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
