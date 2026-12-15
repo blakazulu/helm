@@ -195,6 +195,23 @@ test.describe('project colors and the Claude lists (demo)', { tag: ['@demo', '@r
     expect(consoleErrors).toEqual([]);
   });
 
+  test('resting on a project card shows its status card: branch, changes, CI, the live site, PRs and the changelog', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    const card = page.locator('#deck-list .pcard', { hasText: 'pixel-notes' });
+    await card.hover();
+    const gp = page.locator('#gpop');
+    await expect(gp).toHaveClass(/\bon\b/);
+    await expect(gp.locator('.g-head b')).toHaveText('pixel-notes');
+    await expect(gp.locator('.rm-row')).toContainText(['CI failed', 'Live on Netlify (build skipped)', 'winget PR #2841']);
+    // moving to the next card slides it there; leaving the sidebar closes it
+    await page.locator('#deck-list .pcard', { hasText: 'orbit-api' }).hover();
+    await expect(gp.locator('.g-head b')).toHaveText('orbit-api');
+    await page.mouse.move(700, 300);
+    await expect(gp).not.toHaveClass(/\bon\b/);
+    expect(consoleErrors).toEqual([]);
+  });
+
   test('the Claude list groups sessions by project, newest group first, newest session first inside', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);

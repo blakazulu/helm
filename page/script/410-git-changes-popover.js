@@ -1,7 +1,7 @@
 /* ---- git changes popover: right of the sidebar (or the rail, or the peek), its nub pointing at the project.
    A chip shows it after 120 ms, a project row after 300 ms; moving to another project slides it there. ---- */
 let gA=null,gPending=null,gT=0,gH=0;
-const gitTarget=t=>t?.closest?.('#rail .chip,#tree .row.repo,#deck-list .chg-pill,.chg-more')||null;
+const gitTarget=t=>t?.closest?.('#rail .chip,#tree .row.repo,#deck-list .pcard,#deck-list .chg-pill,.chg-more')||null;
 const anchorTop=a=>a.dataset.top||a.dataset.path;
 const DEMO_SYNC={'nebula-app':{upstream:'origin/main',ahead:2,behind:0},'orbit-api':{upstream:'origin/dev',ahead:0,behind:3},'pixel-notes':{upstream:'origin/main',ahead:0,behind:0}};
 const DEMO_LAST={'nebula-app':{hash:'a41c9e2',subject:'feat: orbit view for the dashboard',when:'2 hours ago'},'orbit-api':{hash:'7d03f1b',subject:'fix: health check timeout',when:'yesterday'},'pixel-notes':{hash:'e19b7a0',subject:'chore: tidy the note list',when:'3 days ago'}};
@@ -55,12 +55,12 @@ function hideGit(){
 app.addEventListener('pointerover',e=>{
   /* a dev server's dot or port on the chip or row has its own card (round 11) */
   if(e.target.closest?.('[data-svk]'))return;
-  const a=gitTarget(e.target);if(!a||cpAnchor||side.dragging||menu||dialogOpen)return;
+  const a=gitTarget(e.target);if(!a||cpAnchor||sideBusy()||menu||dialogOpen)return;
   if(a.closest('#rail')&&!SIDE.collapsed)return;
   clearTimeout(gH);if(gA===a||gPending===a)return;
   clearTimeout(gT);
   if(gA)showGit(a);   /* already open: swap the content and slide, no close and reopen */
-  else{gPending=a;gT=setTimeout(()=>{if(a.isConnected)showGit(a);},a.classList.contains('chip')?120:300);}
+  else{gPending=a;gT=setTimeout(()=>{if(a.isConnected&&!sideBusy())showGit(a);},a.classList.contains('chip')?120:300);}
 });
 app.addEventListener('pointerout',e=>{
   const a=gitTarget(e.target);if(!a||a.contains(e.relatedTarget))return;
