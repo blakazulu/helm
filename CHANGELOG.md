@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Each project group in the Claude list folds on its header (click, or Enter or Space), and Helm remembers which. A search still counts the matches inside a folded group.
+
 ## [0.16.0] - 2026-12-15
 
 ### Added

@@ -87,8 +87,9 @@
 .cp-h .cp-n{margin-left:auto;font:600 calc(10.5px*var(--k)) var(--mono);color:var(--dim);padding:0 6px;border-radius:999px;background:rgba(255,255,255,.08)}
 .cp-h .cp-n:empty{display:none}
 .cp-in>.cp-row{animation:cpIn 200ms var(--out) both}
+.cp-row.cp-rin{animation:cpIn 200ms var(--out) both}
 @keyframes cpIn{from{opacity:0;translate:0 -4px}}
-@media (prefers-reduced-motion:reduce){.cp-in>.cp-row{animation-name:cpFade}}
+@media (prefers-reduced-motion:reduce){.cp-in>.cp-row,.cp-row.cp-rin{animation-name:cpFade}}
 .cp-h .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @keyframes cpFade{from{opacity:0}}
 /* a project's row: a dot in its color (the rail chip's) */
@@ -117,7 +118,11 @@
 .cp-row.act{background:rgba(255,255,255,.09)}
 .cp-row:active{transform:scale(.99)}
 .cp-row[hidden],.cp-h[hidden],.cp-g[hidden],.cp-empty[hidden]{display:none}
-.cp-g{display:flex;align-items:center;gap:6px;padding:8px 8px 2px;font-size:calc(10.5px*var(--k));color:var(--faint);letter-spacing:.02em}
+.cp-g{display:flex;align-items:center;gap:6px;padding:8px 8px 2px;font-size:calc(10.5px*var(--k));color:var(--faint);letter-spacing:.02em;cursor:pointer;border-radius:7px;transition:color 120ms ease-out}
+@media (hover:hover) and (pointer:fine){.cp-g:hover{color:var(--dim)}}
+.cp-g:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.cp-g svg{width:9px;height:9px;flex:none;transition:transform 220ms var(--out)}
+.cp-g[aria-expanded=false] svg{transform:rotate(-90deg)}
 .cp-g b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cp-g .cp-gn{font:600 calc(10px*var(--k)) var(--mono);color:var(--dim)}
 .cp-row .chip{width:calc(26px*var(--s));height:calc(26px*var(--s));border-radius:8px;font-size:calc(9px*var(--s));cursor:inherit}

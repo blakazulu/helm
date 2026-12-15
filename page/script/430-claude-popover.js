@@ -28,13 +28,13 @@ function cpSetAct(i){const r=cpRows();cpAct=r.length?clamp(0,i,r.length-1):-1;cp
 function cpRender(d){
   cpData=d;const list=cpEl.querySelector('.cp-list');
   /* sessions grouped by project (the group's newest session decides its place), each group newest first */
-  const row=(s,i,g)=>{const n=baseName(s.cwd);return `<div class="cp-row" role="option" data-k="s" data-i="${i}" data-g="${g}" data-q="${esc((n+' '+(s.title||'')+' '+s.prompt).toLowerCase())}" data-tip="${esc(s.cwd)}: claude --resume ${esc(s.id)}">${projChip(n,s.cwd)}<span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(s.modifiedMs))}</span></span><span class="cp-sub"><span class="pr">${esc(s.title||s.prompt)}</span><span class="n">${s.messages}${s.more?'+':''} message${s.messages===1&&!s.more?'':'s'}</span></span></span></div>`;};
+  const row=(s,i,g)=>{const n=baseName(s.cwd);return `<div class="cp-row" role="option" data-k="s" data-i="${i}" data-g="${g}" data-fk="${esc(FS.norm(projOf(s.cwd)?.top||s.cwd))}" data-q="${esc((n+' '+(s.title||'')+' '+s.prompt).toLowerCase())}" data-tip="${esc(s.cwd)}: claude --resume ${esc(s.id)}">${projChip(n,s.cwd)}<span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(s.modifiedMs))}</span></span><span class="cp-sub"><span class="pr">${esc(s.title||s.prompt)}</span><span class="n">${s.messages}${s.more?'+':''} message${s.messages===1&&!s.more?'':'s'}</span></span></span></div>`;};
   const groups=new Map();
   d.sessions.forEach((s,i)=>{const top=projOf(s.cwd)?.top||s.cwd,k=FS.norm(top);let g=groups.get(k);if(!g)groups.set(k,g={top,items:[],t:0});g.items.push([s,i]);g.t=Math.max(g.t,s.modifiedMs);});
   const gl=[...groups.values()].sort((a,b)=>b.t-a.t);
   const dupe=new Set(gl.map(g=>baseName(g.top)).filter((n,i,a)=>a.indexOf(n)!==i));
   const sess=gl.map((g,gi)=>{const n=baseName(g.top);g.items.sort((a,b)=>b[0].modifiedMs-a[0].modifiedMs);
-    return `<div class="cp-g" role="presentation" data-g="${gi}" data-tip="${esc(g.top)}"><b>${esc(dupe.has(n)?pathTail(g.top):n)}</b><span class="cp-gn">${g.items.length}</span></div>`+g.items.map(([s,i])=>row(s,i,gi)).join('');}).join('');
+    const fk=FS.norm(g.top);return `<div class="cp-g" role="button" tabindex="0" data-g="${gi}" data-fk="${esc(fk)}" data-n="${g.items.length}" aria-expanded="${!CPG.has(fk)}" data-tip="${esc(g.top)}">${CP_CHEV}<b>${esc(dupe.has(n)?pathTail(g.top):n)}</b><span class="cp-gn">${g.items.length}</span></div>`+g.items.map(([s,i])=>row(s,i,gi)).join('');}).join('');
   const fold=d.folders.map((f,i)=>{const n=baseName(f.path);return `<div class="cp-row" role="option" data-k="f" data-i="${i}" data-q="${esc((n+' '+f.path).toLowerCase())}" data-tip="${esc(f.path)}"><span class="ic"${projOf(f.path)?` style="--fc:${pathColor(f.path)}"`:''}>${fileIcon(n,true)}</span><span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(f.modifiedMs))}</span></span><span class="cp-sub"><span class="pt"><bdi>${esc(pathTail(f.path))}</bdi></span></span></span></div>`;}).join('');
   /* each list is its own listbox, its header a button outside it that folds it */
   const sec=(k,t,rows)=>`<div class="cp-sec" data-k="${k}"><button type="button" class="cp-h" data-k="${k}" id="cp-h-${k}" aria-expanded="${!CPF[k]}" aria-controls="cp-l-${k}">${CP_CHEV}<span>${t}</span><span class="cp-n"></span></button><div class="cp-lb" role="listbox" id="cp-l-${k}" aria-labelledby="cp-h-${k}">${rows}</div></div>`;
@@ -49,13 +49,19 @@ function cpFold(k){CPF[k]=!CPF[k];store.set(CPF_KEY,{s:CPF.s,f:CPF.f});const h=c
   cpFilter(true);
   /* the opened rows fade in: the class goes on their list, one restart for all of them */
   const lb=cpEl.querySelector(`#cp-l-${k}`);if(lb&&!CPF[k]){lb.classList.remove('cp-in');void lb.offsetWidth;lb.classList.add('cp-in');}}
+/* each project group folds on its header (remembered per project, the newest 60) */
+const CPG_KEY='canvas-terminal-claude-gfold',CPG=new Set((()=>{const v=store.get(CPG_KEY);return Array.isArray(v)?v.filter(x=>typeof x==='string').slice(-60):[];})());
+function cpGFold(h){const k=h.dataset.fk;if(CPG.has(k))CPG.delete(k);else CPG.add(k);store.set(CPG_KEY,[...CPG].slice(-60));
+  h.setAttribute('aria-expanded',String(!CPG.has(k)));cpFilter(true);
+  if(!CPG.has(k)){const rs=[...cpEl.querySelectorAll(`.cp-row[data-k="s"][data-fk="${CSS.escape(k)}"]`)];rs.forEach(r=>r.classList.remove('cp-rin'));void cpEl.offsetWidth;rs.forEach(r=>r.classList.add('cp-rin'));}}
 function cpFilter(keep){
-  const q=cpInput.value.trim().toLowerCase();let any=false;const was=keep===true?cpRows()[cpAct]:null;
+  const q=cpInput.value.trim().toLowerCase();let any=false;const gm={};const was=keep===true?cpRows()[cpAct]:null;
   for(const sec of ['s','f']){let n=0,all=0;
-    cpEl.querySelectorAll(`.cp-row[data-k="${sec}"]`).forEach(r=>{all++;const ok=!q||r.dataset.q.includes(q);r.hidden=!ok||CPF[sec];if(ok)n++;});
+    cpEl.querySelectorAll(`.cp-row[data-k="${sec}"]`).forEach(r=>{all++;const ok=!q||r.dataset.q.includes(q);const gf=sec==='s'&&CPG.has(r.dataset.fk);r.hidden=!ok||CPF[sec]||gf;if(ok){n++;if(sec==='s')gm[r.dataset.g]=(gm[r.dataset.g]||0)+1;}});
     const h=cpEl.querySelector(`.cp-h[data-k="${sec}"]`);if(h){h.hidden=!all||(q&&!n);const c=CPF[sec]&&q&&n?n:0,cn=h.querySelector('.cp-n');
       cn.innerHTML=c?`${c}<span class="sr"> match${c>1?'es':''}</span>`:'';}any=any||n>0;}
-  cpEl.querySelectorAll('.cp-g').forEach(g=>{g.hidden=!cpEl.querySelector(`.cp-row[data-k="s"][data-g="${g.dataset.g}"]:not([hidden])`);});
+  /* a group header shows while any of its sessions match; folded and searching it says how many match */
+  cpEl.querySelectorAll('.cp-g').forEach(g=>{const m=gm[g.dataset.g]||0,cn=g.querySelector('.cp-gn');g.hidden=!m;cn.textContent=q&&CPG.has(g.dataset.fk)?m:g.dataset.n;});
   const em=cpEl.querySelector('.cp-empty');if(em){em.hidden=any;em.textContent=q?'No sessions or folders match':'No recent Claude sessions yet';}
   /* after a fold the active row stays the same row when it is still shown */
   if(keep!==true)cpSetAct(0);else{const i=was?cpRows().indexOf(was):-1;cpSetAct(i>=0?i:0);}
@@ -115,12 +121,13 @@ cpInput.addEventListener('input',cpFilter);
 cpEl.addEventListener('keydown',e=>{
   if(e.key==='ArrowDown'){e.preventDefault();cpSetAct(cpAct+1);}
   else if(e.key==='ArrowUp'){e.preventDefault();cpSetAct(cpAct-1);}
+  else if((e.key==='Enter'||e.key===' ')&&e.target.closest?.('.cp-g')){e.preventDefault();cpGFold(e.target.closest('.cp-g'));}
   else if(e.key==='Enter'&&!e.target.closest?.('.cp-h')){e.preventDefault();cpChoose(cpRows()[cpAct]);}
 });
 cpEl.addEventListener('pointermove',e=>{const r=e.target.closest('.cp-row');if(r&&!r.classList.contains('act'))cpSetAct(cpRows().indexOf(r));});
 /* a header click keeps the focus in the search field */
-cpEl.addEventListener('pointerdown',e=>{if(e.target.closest('.cp-h'))e.preventDefault();});
-cpEl.addEventListener('click',e=>{const h=e.target.closest('.cp-h');if(h){cpFold(h.dataset.k);return;}cpChoose(e.target.closest('.cp-row'));});
+cpEl.addEventListener('pointerdown',e=>{if(e.target.closest('.cp-h,.cp-g'))e.preventDefault();});
+cpEl.addEventListener('click',e=>{const h=e.target.closest('.cp-h');if(h){cpFold(h.dataset.k);return;}const gh=e.target.closest('.cp-g');if(gh){cpGFold(gh);return;}cpChoose(e.target.closest('.cp-row'));});
 document.addEventListener('pointerdown',e=>{if(cpAnchor&&!cpEl.contains(e.target)&&!cpAnchor.contains(e.target))closeCPop();},true);
 /* the rail's Settings button (the demo) */
 $('#rail-set').addEventListener('click',()=>togglePrefs('settings'));

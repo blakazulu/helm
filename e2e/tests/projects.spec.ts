@@ -230,6 +230,36 @@ test.describe('project colors and the Claude lists (demo)', { tag: ['@demo', '@r
     expect(consoleErrors).toEqual([]);
   });
 
+  test('a project group in the Claude list folds on its header, remembered; a search counts the matches in a folded one', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    await page.evaluate(() => localStorage.removeItem('canvas-terminal-claude-gfold'));
+    await page.locator('#claude-drop').click();
+    const cp = page.locator('#cpop');
+    await expect(cp).toHaveClass(/\bon\b/);
+    const nebula = cp.locator('.cp-g', { hasText: 'nebula-app' });
+    await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(5);
+    await nebula.click();
+    await expect(nebula).toHaveAttribute('aria-expanded', 'false');
+    await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(2);
+    // a search matching a folded group's session shows the count, not the rows
+    await cp.locator('input').fill('paste');
+    await expect(nebula.locator('.cp-gn')).toHaveText('2');
+    await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(0);
+    await cp.locator('input').fill('');
+    await expect(nebula.locator('.cp-gn')).toHaveText('3');
+    // Enter on the header folds it back; the fold is remembered over a reload
+    await nebula.focus();
+    await page.keyboard.press('Enter');
+    await expect(nebula).toHaveAttribute('aria-expanded', 'true');
+    await nebula.click();
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    await page.locator('#claude-drop').click();
+    await expect(cp.locator('.cp-g', { hasText: 'nebula-app' })).toHaveAttribute('aria-expanded', 'false');
+    expect(consoleErrors).toEqual([]);
+  });
+
   test('the Claude lists fold on their headers, remembered, with match counts while searching', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
