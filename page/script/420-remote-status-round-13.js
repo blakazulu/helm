@@ -56,23 +56,27 @@ function rmMarks(el,r){
   if(el._rmk!==h||!m.innerHTML){el._rmk=h;m.innerHTML=h;}
   m.classList.toggle('stale',Date.now()-(x.okAt||x.at||0)>RM_STALE);
 }
-/* the Remote section: one row per item (a click opens its page), the failing check's step and first error, Open logs and
-   Ask Claude why for a failed CI run, and a refresh */
+/* the status tiles (the user picked mockups/status-card/c-status-tiles.html, 2026-12-15): one tile per check, its state as
+   a big word and its age; only a failed CI tile grows its step, first error and Open logs / Ask Claude why. A click on a
+   tile opens its page; a refresh sits under the grid */
 const rmAgo=at=>{const m=Math.max(0,Math.round((Date.now()-at)/60000));return m<1?'now':m<60?m+'m ago':Math.round(m/60)+'h ago';};
 function rmHTML(r){
   const x=rmOf(r);if(!x)return '';
-  const rows=[],G={ok:'✓',fail:'✗',run:'◌',warn:'!'},row=(st,t,d,url)=>`<div class="rm-row"${url?` data-url="${esc(url)}"`:''}><span class="s ${st}">${G[st]}</span><span class="t">${esc(t)}</span><span class="d">${esc(d)}</span></div>`;
-  const cls=st=>st==='ok'?'ok':st==='fail'?'fail':'run';
-  if(x.ci){rows.push(row(cls(x.ci.state),x.ci.state==='fail'?'CI failed':x.ci.state==='ok'?'CI passed':'CI running',x.ci.state==='fail'?x.ci.summary.replace(/ failed.*$/,'')+' · '+rmAgo(x.ci.at):x.ci.summary,x.ci.url));
-    if(x.ci.state==='fail'&&(x.ci.detail||x.ci.note))rows.push(`<div class="rm-why">${esc([x.ci.detail,x.ci.note].filter(Boolean).join(': '))}</div>`);}
-  if(x.deploy)rows.push(row(cls(x.deploy.state),x.deploy.summary||'Live on Netlify',x.deploy.state==='running'?'started '+rmAgo(x.deploy.at):rmAgo(x.deploy.at),x.deploy.url));
-  for(const p of x.prs||[]){const st=p.state==='merged'?'ok':p.state==='closed'||p.checks==='fail'?'fail':p.checks==='ok'?'ok':'run';
-    rows.push(row(st,`${p.label} PR #${p.number}`,p.state==='open'?(p.checks==='fail'?'checks failing':p.checks==='ok'?'checks passed':'checks running'):p.state,p.url));}
-  if(x.release){const rl=x.release;rows.push(rl.problem?row('warn',rl.problem==='missing'?'No CHANGELOG.md':'Changelog not updated',rl.problem==='missing'?'every project keeps one':'not in what ships',''):row('ok',rl.version?'v'+rl.version:'Changelog',rl.unreleased?rl.unreleased+' under Unreleased':'changelog ok',''));}
-  if(!rows.length)return '';
+  const cls=st=>st==='ok'?'ok':st==='fail'?'fail':'run',W={ci:{ok:'Passed',fail:'Failed',run:'Running'},dep:{ok:'Live',fail:'Failed',run:'Deploying'}};
+  const tile=(st,k,word,sub,o={})=>`<div class="rm-tile ${st}${o.wide?' wide':''}"${o.url?` data-url="${esc(o.url)}"`:''}><div class="rm-tl"><span class="k">${esc(k)}</span><span class="sp"></span>${o.at?`<span class="d">${esc(o.at)}</span>`:''}</div><div class="rm-tv"><b>${esc(word)}</b>${sub?`<span class="sub" data-tip="${esc(sub)}">${esc(sub)}</span>`:''}</div>${o.more||''}</div>`;
+  const top=[],mid=[],end=[];
+  if(x.ci){const st=cls(x.ci.state),fail=st==='fail';
+    const why=fail&&(x.ci.detail||x.ci.note)?`<div class="rm-why">${esc([x.ci.detail,x.ci.note].filter(Boolean).join(': '))}</div>`:'';
+    const acts=fail?`<div class="rm-acts">${x.ci.url?'<button class="mini" data-rm="logs">Open logs</button>':''}<button class="mini pri" data-rm="why">Ask Claude why</button></div>`:'';
+    top.push(tile(st,'CI',W.ci[st],fail?x.ci.summary.replace(/ failed.*$/,''):x.ci.summary,{wide:true,url:x.ci.url,at:x.ci.at?rmAgo(x.ci.at):'',more:why+acts}));}
+  if(x.deploy){const st=cls(x.deploy.state);mid.push(tile(st,'SITE',W.dep[st],x.deploy.summary||'Live on Netlify',{url:x.deploy.url,at:x.deploy.at?(st==='run'?'started ':'')+rmAgo(x.deploy.at):''}));}
+  for(const p of (x.prs||[]).slice(0,4)){const st=p.state==='merged'?'ok':p.state==='closed'||p.checks==='fail'?'fail':p.checks==='ok'?'ok':'run';
+    mid.push(tile(st,'PR #'+p.number,p.state==='merged'?'Merged':p.state==='closed'?'Closed':p.checks==='fail'?'Checks failing':p.checks==='ok'?'Checks passed':'Running',p.label,{url:p.url,at:p.at?rmAgo(p.at):''}));}
+  if(mid.length%2)mid[mid.length-1]=mid[mid.length-1].replace('class="rm-tile ','class="rm-tile wide ');
+  if(x.release){const rl=x.release;end.push(rl.problem?tile('warn','RELEASE',rl.problem==='missing'?'No CHANGELOG.md':'Changelog not updated',rl.problem==='missing'?'every project keeps one':'not in what ships',{wide:true}):tile('ok','RELEASE',rl.version?'v'+rl.version:'Changelog',rl.unreleased?rl.unreleased+' under Unreleased':'changelog ok',{wide:true}));}
+  const all=[...top,...mid,...end];if(!all.length)return '';
   const t=new Date(x.at),hm=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
-  const acts=x.ci?.state==='fail'?`<div class="rm-acts">${x.ci.url?'<button class="mini" data-rm="logs">Open logs</button>':''}<button class="mini pri" data-rm="why">Ask Claude why</button></div>`:'';
-  return `<div class="rm-h">Remote<span class="sp"></span><button class="rm-rf" data-rm="refresh" data-tip="Check now" aria-label="Check the remote status now">checked ${hm} ↻</button></div><div class="rm-list">${rows.join('')}</div>${acts}`;
+  return `<div class="rm-grid">${all.join('')}</div><div class="rm-foot"><button class="rm-rf" data-rm="refresh" data-tip="Check now" aria-label="Check the remote status now">checked ${hm} ↻</button></div>`;
 }
 function rmOpen(url){if(!url)return;if(IN_TAURI)desktop.helm.openWeb(url).catch(e=>toast('Could not open: '+e.message));else toast('Opens in your browser in the Helm app');}
 /* the person's own ask, typed into the project's Claude window: only one ready for a prompt (idle, done or failed), the

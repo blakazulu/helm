@@ -28,7 +28,7 @@ function gitHTML(r){
   /* Ship, per project (the cockpit's sheet opens at it) */
   const c=convFor(r.top),br=c?.br.length?c.br:[r.branch||''];
   const ship=files.length||r.ahead?`<div class="g-ship"><span>${esc(br.filter(Boolean).join(' then '))}</span><span class="sp"></span><button class="mini pri" data-ship="${esc(r.top)}">Ship</button></div>`:'';
-  return `<div class="gin"><div class="g-head">${projChip(name,r.top)}<b>${esc(name)}</b>${r.branch?`<span class="br">${esc(r.branch)}</span>`:''}</div><div class="g-sync">${sync}</div>${body}${ship}${rmHTML(r)}</div>`;
+  return `<div class="gin"><div class="g-head">${projChip(name,r.top)}<b>${esc(name)}</b>${r.branch?`<span class="br">${esc(r.branch)}</span>`:''}</div>${rmHTML(r)}<div class="g-sync">${sync}</div>${body}${ship}</div>`;
 }
 function placeGit(a,fresh){
   const host=a.closest('.rpeek')||sideEl,hr=host.getBoundingClientRect(),ar=a.getBoundingClientRect(),rr=app.getBoundingClientRect();
@@ -72,7 +72,7 @@ gpEl.addEventListener('pointerleave',e=>{if(gitTarget(e.relatedTarget))return;cl
 gpEl.addEventListener('click',e=>{
   const rb=e.target.closest('[data-rm]'),rr=REPOS.get(FS.norm(gpEl.dataset.top||''));
   if(rb&&rr){const k=rb.dataset.rm;if(k==='refresh'){rb.textContent='checking…';rmPoll(true,rr.top);}else if(k==='logs')rmOpen(rmOf(rr)?.ci?.url);else if(k==='why'){hideGit();rp.hide();rmAskWhy(rr);}return;}
-  const ru=e.target.closest('.rm-row[data-url]');if(ru){rmOpen(ru.dataset.url);return;}
+  const ru=e.target.closest('.rm-tile[data-url]');if(ru){rmOpen(ru.dataset.url);return;}
   const sb=e.target.closest('[data-ship]');if(sb){const top=sb.dataset.ship;hideGit();rp.hide();openShip(top);return;}
   const row=e.target.closest('.g-row');
   if(row){const p=row.dataset.path;row.classList.remove('pulse');void row.offsetWidth;row.classList.add('pulse');hideGit();rp.hide();openPeek(p,{tab:'Diff'});return;}

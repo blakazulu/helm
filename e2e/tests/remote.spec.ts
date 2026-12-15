@@ -55,10 +55,10 @@ test.describe('remote status in the demo', { tag: ['@demo', '@remote', '@sidebar
     await js(page, `openAgent(${JSON.stringify(pixel)},{cmd:'claude'})`);
     await js(page, `showGit(document.querySelector('#deck-list .pcard[data-path="${pixel}"]'))`);
     const pop = page.locator('#gpop');
-    await expect(pop.locator('.rm-h')).toContainText('Remote');
-    await expect(pop.locator('.rm-row', { hasText: 'CI failed' })).toBeVisible();
+    await expect(pop.locator('.rm-grid')).toBeVisible();
+    await expect(pop.locator('.rm-tile.fail', { hasText: 'CI' }).filter({ hasText: 'Failed' })).toBeVisible();
     await expect(pop.locator('.rm-why')).toContainText('Locator not found');
-    await expect(pop.locator('.rm-row', { hasText: 'winget PR #2841' })).toBeVisible();
+    await expect(pop.locator('.rm-tile', { hasText: 'PR #2841' }).filter({ hasText: 'winget' })).toBeVisible();
     await expect(pop.getByRole('button', { name: 'Open logs' })).toBeVisible();
     const agentOf = `tiles.find(t=>t.kind==='agent'&&t.cwd===${JSON.stringify(pixel)})`;
     const screen = () => js<string>(page, `ckLines(${agentOf},60).join(' ')`);
@@ -76,7 +76,7 @@ test.describe('remote status in the demo', { tag: ['@demo', '@remote', '@sidebar
     expect((await screen()).split('CI failed on pixel-notes').length - 1).toBe(1);
     // a project whose changelog is behind
     await js(page, `showGit(document.querySelector('#deck-list .pcard[data-path="${orbit}"]'))`);
-    await expect(pop.locator('.rm-row', { hasText: 'Changelog not updated' })).toBeVisible();
+    await expect(pop.locator('.rm-tile.warn', { hasText: 'Changelog not updated' })).toBeVisible();
     await expect(pop.getByRole('button', { name: 'Ask Claude why' })).toHaveCount(0);
   });
   test('a push is noticed only on the same branch; the Netlify row says what is live; Refresh during a check runs after it', async ({ preview }) => {
@@ -92,7 +92,7 @@ test.describe('remote status in the demo', { tag: ['@demo', '@remote', '@sidebar
     // the deploy's own words, not a fixed "Live on Netlify"
     await expect.poll(() => rm(page, 'pixel-notes', '.deploy?.summary'), { timeout: 10_000 }).toBe('Live on Netlify (build skipped)');
     await js(page, `showGit(document.querySelector('#deck-list .pcard[data-path="${pixel}"]'))`);
-    await expect(page.locator('#gpop .rm-row', { hasText: 'Live on Netlify (build skipped)' })).toBeVisible();
+    await expect(page.locator('#gpop .rm-tile', { hasText: 'Live on Netlify (build skipped)' })).toBeVisible();
     // Refresh while a check runs: it says so, and runs once that check ends
     const polls = await js<number>(page, `REM.polls`);
     await js(page, `REM.busy=true`);

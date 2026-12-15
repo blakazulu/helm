@@ -195,7 +195,7 @@ test.describe('project colors and the Claude lists (demo)', { tag: ['@demo', '@r
     expect(consoleErrors).toEqual([]);
   });
 
-  test('resting on a project card shows its status card: branch, changes, CI, the live site, PRs and the changelog', async ({ preview }) => {
+  test('resting on a project card shows its status card: CI, the live site, PRs and the changelog as tiles, then the changes', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     const card = page.locator('#deck-list .pcard', { hasText: 'pixel-notes' });
@@ -203,7 +203,7 @@ test.describe('project colors and the Claude lists (demo)', { tag: ['@demo', '@r
     const gp = page.locator('#gpop');
     await expect(gp).toHaveClass(/\bon\b/);
     await expect(gp.locator('.g-head b')).toHaveText('pixel-notes');
-    await expect(gp.locator('.rm-row')).toContainText(['CI failed', 'Live on Netlify (build skipped)', 'winget PR #2841']);
+    await expect(gp.locator('.rm-tile')).toContainText([/CI.*Failed/s, /SITE.*Live.*Live on Netlify \(build skipped\)/s, /PR #2841.*Running.*winget/s, /RELEASE.*v1\.3\.0/s]);
     // moving to the next card slides it there; leaving the sidebar closes it
     await page.locator('#deck-list .pcard', { hasText: 'orbit-api' }).hover();
     await expect(gp.locator('.g-head b')).toHaveText('orbit-api');
