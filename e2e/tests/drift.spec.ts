@@ -123,7 +123,9 @@ bodies.push(['the bar button and Ctrl+Shift+G (also from a terminal) toggle it; 
   await expect(page.locator('#strip')).toBeVisible();
   await expect(page.locator('#drift-btn')).toBeVisible();
   await page.locator('#drift-btn').click();
-  await expect(page.locator('#strip')).toBeHidden();
+  // stopped with nothing open: the bar stays as the empty dock's Drift pill (round 78 C)
+  await expect(page.locator('#strip')).toBeVisible();
+  await expect(page.locator('#strip')).toHaveClass(/\bempty\b/);
   expect(errors).toEqual([]);
 }]);
 

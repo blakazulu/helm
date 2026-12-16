@@ -20,16 +20,18 @@ function nsNowLine(){
    it through its alias kinds, answer and news, whose schemas stay as they are) */
 const nsShowKinds=()=>Object.keys(NS_KINDS).filter(k=>!k.startsWith('__')&&!NS_KINDS[k].noShow);
 async function nsShowTool(a,ctx){
-  const kind=novaStr(a.kind),def=kind&&Object.hasOwn(NS_KINDS,kind)&&!NS_KINDS[kind].noShow?NS_KINDS[kind]:null;
+  /* no kind, but the args are named after one ({news:[...]}, 2026-12-16): that kind */
+  let kind=novaStr(a.kind);
+  if(!kind){const m=nsArgsMend(a.args,''),ks=m?Object.keys(m).filter(k=>nsShowKinds().includes(k)):[];if(ks.length===1)kind=ks[0];}
+  const def=kind&&Object.hasOwn(NS_KINDS,kind)&&!NS_KINDS[kind].noShow?NS_KINDS[kind]:null;
   if(!def){const ks=nsShowKinds();return{error:'No such card.'+(ks.length?' Kinds: '+ks.join(', ')+'.':''),choices:ks};}
   const schema=def.params||{type:'object',properties:{}},text=JSON.stringify(schema);
   if(novaBool(a.details)===true)return{ok:true,tool:kind,description:def.line,parameters:text};
   /* she is showing the answer or the news herself (the call may fail its check and be sent again): no item of Helm's own
      in the Web card for the search besides (the user, 2026-12-15: it opened the answer and the news together) */
   if(nsKindOf(kind)==='web')wsAutoOff();
-  let args=a.args;
-  if(args==null||(typeof args==='string'&&!args.trim()))args={};
-  else if(typeof args==='string'){try{args=JSON.parse(args);}catch{return{error:'show: args must be a JSON object.',parameters:text};}}
+  let args=nsArgsMend(a.args,kind);
+  if(args===undefined)return{error:'show: args must be a JSON object.',parameters:text};
   /* a call without args is a read: its required fields are for calls that set something (one sent as null still asks) */
   const read=!!args&&typeof args==='object'&&!Array.isArray(args)&&!Object.keys(args).length;
   /* fields sent as null count as left out, so a kind never sees null */
@@ -41,6 +43,26 @@ async function nsShowTool(a,ctx){
   /* an answer and the news are what a search was for: they open by themselves (def.opens) */
   nsLand(kind,novaBool(a.open)===true||def.opens===true&&!read);
   return r;
+}
+/* args as Gemini sends them, mended where the intent is plain (2026-12-16: a news call failed twice, so she spoke
+   three times): nothing or blank is {}; a string is parsed, also inside a code fence, with trailing commas, or encoded
+   twice; an object wrapped in the kind's own name ({news:{...}} for kind news) is unwrapped, and a list under it
+   ({news:[...]}) goes to the kind's one list field (news: stories), the other fields kept. undefined: not an object
+   after all that */
+function nsArgsMend(v,kind){
+  if(v==null||(typeof v==='string'&&!v.trim()))return {};
+  for(let i=0;i<2&&typeof v==='string';i++){
+    const t=v.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').replace(/,\s*([}\]])/g,'$1');
+    try{v=JSON.parse(t);}catch{return undefined;}}
+  if(!v||typeof v!=='object'||Array.isArray(v))return undefined;
+  const ks=Object.keys(v);
+  if(ks.length===1&&(ks[0]===kind||ks[0]===nsKindOf(kind))&&v[ks[0]]&&typeof v[ks[0]]==='object'&&!Array.isArray(v[ks[0]])
+    &&!Object.hasOwn(NS_KINDS[kind]?.params?.properties||{},ks[0]))v=v[ks[0]];
+  const props=NS_KINDS[kind]?.params?.properties||{},lists=Object.keys(props).filter(k=>props[k]?.type==='array');
+  const w=Object.hasOwn(v,kind)?kind:Object.hasOwn(v,nsKindOf(kind))?nsKindOf(kind):null;
+  if(kind&&w&&Array.isArray(v[w])&&!Object.hasOwn(props,w)&&lists.length===1&&!Object.hasOwn(v,lists[0])){
+    const o={...v};o[lists[0]]=o[w];delete o[w];v=o;}
+  return v;
 }
 /* a kind whose content changed lands: its open card comes to the front with the fresh ring; else its chip lands, and
    opens its card when want (the user asked, or the kind opens by itself) and no question (dialogOpen) or the tour is on

@@ -838,6 +838,37 @@ bodies.push(['a call called off while it waits in the queue never runs', async (
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['the same call again in the same turn is answered, not run twice; a success says it is done', async (page, errors, w) => {
+  await ready(page, w);
+  await js(page, `(()=>{window.__hits=[];window.__ans=[];window.__ta=novaToolAnswer;novaToolAnswer=(id,r)=>{__ans.push([id,r])};
+    NOVA_TOOLS.__hit={decl:{name:'__hit'},run:a=>{__hits.push(a.x);return a.x==='bad'?{error:'no'}:{ok:true}}};
+    NOVA_TOOLS.use_helm_was=NOVA_TOOLS.use_helm;NOVA_TOOLS.use_helm={decl:{name:'use_helm'},run:()=>{__hits.push('use');return{ok:true}}};
+    NOVA_LAST_RUN=null;return true})()`);
+  try {
+    await js(page, `(()=>{novaToolCall({id:'r1',name:'__hit',args:{x:'a',y:1},turn:4});
+      novaToolCall({id:'r2',name:'__hit',args:{y:1,x:'a'},turn:4});
+      novaToolCall({id:'r3',name:'__hit',args:{x:'a',y:1},turn:5});
+      novaToolCall({id:'r4',name:'__hit',args:{x:'bad'},turn:5});novaToolCall({id:'r5',name:'__hit',args:{x:'bad'},turn:5});
+      novaToolCall({id:'r6',name:'use_helm',args:{action:'scroll'},turn:5});novaToolCall({id:'r7',name:'use_helm',args:{action:'scroll'},turn:5});
+      novaToolCall({id:'r8',name:'__hit',args:{x:'c'}});novaToolCall({id:'r9',name:'__hit',args:{x:'c'}});
+      return NOVA_TQ.then(()=>true)})()`);
+    // r2 repeats r1 (same args in any order, same turn): not run; a new turn, an error and a step run again;
+    // without a turn (not from a live session) nothing is held back
+    expect(await js<string[]>(page, '__hits')).toEqual(['a', 'a', 'bad', 'bad', 'use', 'use', 'c', 'c']);
+    const ans = await js<[string, Record<string, unknown>][]>(page, '__ans');
+    expect(ans.map(a => a[0])).toEqual(['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8', 'r9']);
+    expect(ans[0][1].ok).toBe(true);
+    expect(String(ans[0][1].done)).toContain('Do not call it again');
+    expect(ans[0][1].repeated).toBeUndefined();
+    expect(ans[1][1].repeated).toBe(true);
+    expect(String(ans[1][1].done)).toContain('not run again');
+    expect(ans[3][1]).toEqual({ error: 'no' });
+  } finally {
+    await js(page, 'novaToolAnswer=window.__ta;delete NOVA_TOOLS.__hit;NOVA_TOOLS.use_helm=NOVA_TOOLS.use_helm_was;delete NOVA_TOOLS.use_helm_was;NOVA_LAST_RUN=null;NOVA_CALLS.clear();true');
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['the 30 s budget: a call is stamped when it comes, and its waits end in time', async (page, errors, w) => {
   await ready(page, w);
   // novaLeft: at most the wait asked for, never past 27 s from the call's start
@@ -1008,7 +1039,7 @@ test.describe('Nova acts (app)', { tag: ['@app', '@nova', '@hotkeys'] }, () => {
       await ev({ t: 'heard', text: 'I approve stopping', done: false });
       await ev({ t: 'heard', text: 'I approve stopping the command', done: true });
       await call('c4');
-      expect(await answer('c4')).toEqual({ ok: true });
+      expect(await answer('c4')).toEqual({ ok: true, done: 'Done: helm_action term.ctrlc finished. Do not call it again for this request.' });
       expect(await sent()).toBe(1);
       // a caption that comes after the call (the transcript lags): the call waits for it, up to 3 s
       await call('c5');
@@ -1018,7 +1049,7 @@ test.describe('Nova acts (app)', { tag: ['@app', '@nova', '@hotkeys'] }, () => {
       await page.waitForTimeout(500);
       await ev({ t: 'heard', text: 'I approve stopping', done: false });
       await ev({ t: 'heard', text: 'I approve stopping the command, no problem', done: true });
-      expect(await answer('c6')).toEqual({ ok: true });
+      expect(await answer('c6')).toEqual({ ok: true, done: 'Done: helm_action term.ctrlc finished. Do not call it again for this request.' });
       expect(await sent()).toBe(2);
       // the log never has a phrase or a caption
       expect(await js<boolean>(page, "log.text().includes('I approve')")).toBe(false);
@@ -1399,7 +1430,8 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
       expect(await js<boolean>(page, `tiles.some(t=>t.kind==='agent'&&FS.norm(t.cwd)===FS.norm(${JSON.stringify(orion)}))`)).toBe(true);
     } finally {
       await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))closeTile(t);true");
-      fs.rmSync(path.join(sandbox, 'team'), { recursive: true, force: true });
+      // the closed window's process may still hold its folder for a moment (EPERM): try again until it lets go
+      await expect.poll(() => { try { fs.rmSync(path.join(sandbox, 'team'), { recursive: true, force: true }); return true; } catch { return false; } }, { timeout: 15_000 }).toBe(true);
     }
     expect(app.consoleErrors).toEqual([]);
   });

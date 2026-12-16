@@ -81,6 +81,7 @@
     "nova_session/": { "tags": ["@nova"] },
     "nova_eval.rs": { "tags": ["@nova"] },
     "nova_text.rs": { "tags": ["@nova"] },
+    "nova_trace.rs": { "tags": ["@nova"] },
     "nova_plan.rs": { "tags": ["@novasurface", "@nova"] },
     "nova_samples.rs": { "tags": ["@nova", "@settings"] },
     "nova_usage.rs": { "tags": ["@nova", "@settings"] },

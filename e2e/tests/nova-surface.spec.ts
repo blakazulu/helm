@@ -773,7 +773,7 @@ bodies.push(['bad args answer the field and the schema and run nothing', async (
       ['{"what":"c"}', /^__s: what must be one of a, b\.$/],
       ['{"what":"a","n":9}', /^__s: n must be a number from 1 to 5\.$/],
       ['{"what":"a","x":1}', /^__s: x is not one of its arguments\.$/],
-      ['[1]', /^__s: args must be a JSON object\.$/],
+      ['[1]', /^show: args must be a JSON object\.$/],
     ] as const) {
       const r = await show(page, { kind: '__s', args });
       expect(r.error, args).toMatch(want);
@@ -785,6 +785,29 @@ bodies.push(['bad args answer the field and the schema and run nothing', async (
     const ok = await show(page, { kind: '__s', args: '{"what":"b","n":null}' });
     expect(ok).toEqual({ ok: true, said: 'Ran b.' });
     expect(await showRuns(page)).toBe(1);
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['args with a plain intent are mended: a code fence, trailing commas, encoded twice, wrapped in the kind', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withShowKind(page, async () => {
+    // 2026-12-16: two news calls failed on their form, and every failed answer made Nova speak again
+    for (const args of ['```json\n{"what":"a"}\n```', '{"what":"a",}', JSON.stringify('{"what":"a"}'), '{"__s":{"what":"a"}}', { __s: { what: 'a' } }]) {
+      const r = await show(page, { kind: '__s', args: args as never });
+      expect(r, JSON.stringify(args)).toEqual({ ok: true, said: 'Ran a.' });
+    }
+    expect(await showRuns(page)).toBe(5);
+    // the news list under the kind's name goes to stories (the other fields kept); one there already is left alone
+    expect(await js<unknown>(page, `nsArgsMend('{"news":[{"h":"x"}],"topic":"t"}','news')`)).toEqual({ topic: 't', stories: [{ h: 'x' }] });
+    expect(await js<unknown>(page, `nsArgsMend('{"stories":[{"h":"a"}],"news":[{"h":"b"}]}','news')`)).toEqual({ stories: [{ h: 'a' }], news: [{ h: 'b' }] });
+    // a call with no kind whose args are named after one is that kind (test kinds are never declared, so a real one)
+    expect(await js<string>(page, `(()=>{const m=nsArgsMend('{"news":[{"h":"x"}]}','');return Object.keys(m).filter(k=>nsShowKinds().includes(k)).join()})()`)).toBe('news');
+    // an argument error tells her to fix the call before she speaks (what goes to Rust)
+    expect(await js<unknown>(page, "novaDoneNote('show',{},{error:'e',parameters:'{}'}).fix")).toBe(
+      'Only the arguments were wrong. Send the corrected call now and say nothing to the user until it worked.');
+    expect(await js<unknown>(page, "novaDoneNote('show',{},{error:'e'}).fix")).toBeUndefined();
   });
   expect(errors).toEqual([]);
 }]);

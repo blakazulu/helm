@@ -238,6 +238,7 @@ pub(super) fn prepare_in(
         rung: 0,
         voiced: false,
         peak: PlayPeak::default(),
+        tmic: (0, 0.0, 0.0),
         backoff: None,
         resuming: false,
         fresh_tried: false,
@@ -307,6 +308,7 @@ pub(super) fn prepare_in(
         }
         s.emit(NovaEvent::State { s: "resting" });
         s.emit(NovaEvent::Ended { reason });
+        crate::nova_trace::line("end", reason);
         tracing::info!(
             area = "nova",
             reason,

@@ -654,6 +654,39 @@ function novaResult(r){
 /* one 'tool' event of the live session: run it, then answer unless Rust called it off meanwhile. Calls run one at a
    time (NOVA_TQ), so one call's toast tap never catches another call's toast; a call called off while it waits never runs */
 let NOVA_TQ=Promise.resolve();
+/* The same call again (2026-12-16): Gemini sometimes repeats a call it just made (a few in a row, or after the nudge),
+   and an action then happens twice. A call that repeats the last call run (same name and arguments, same turn, within
+   NOVA_REPEAT_MS) after its plain success is not run again: it gets that answer with repeated:true. Never for a step
+   the user may want twice (a direction or a count, use_helm's presses and scrolls, media steps), and never after an
+   error, choices, an approval request or a queued task. Memory only; the log gets the fixed tool name. */
+const NOVA_REPEAT_MS=20000,NOVA_REPEAT_STEPS=new Set(['seek','speed','frame','next','previous']);
+let NOVA_LAST_RUN=null;
+const novaStable=v=>Array.isArray(v)?v.map(novaStable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,novaStable(v[k])])):v;
+function novaRepeatKey(name,args){
+  const a=args&&typeof args==='object'&&!Array.isArray(args)?args:{};
+  if(name==='use_helm')return null;
+  if(name==='media'&&NOVA_REPEAT_STEPS.has(a.action))return null;
+  if(name==='helm_action'&&(a.n!=null||a.direction!=null||NOVA_ACTS[a.id]?.dir))return null;
+  try{return name+'\n'+JSON.stringify(novaStable(a));}catch{return null;}
+}
+function novaRepeatOf(m,ctx,key){
+  const l=NOVA_LAST_RUN;
+  /* only calls from a live session's turn (Rust always sends it), in the same talk */
+  if(!key||!l||ctx.turn==null||l.key!==key||l.turn!==ctx.turn||l.sess!==NOVA.sess||ctx.t0-l.at>NOVA_REPEAT_MS)return null;
+  const r=l.r;
+  if(!r||r.ok!==true||r.queued||r.needs_approval)return null;
+  return {...r,repeated:true,done:'This exact call already ran a moment ago and it worked. It was not run again. Do not call it again for this request.'};
+}
+/* what Gemini reads beside a success, so it never takes a bare ok for "not done yet" and calls again; beside a call
+   refused for its arguments (an error with the schema, parameters), to send it again fixed before saying anything:
+   every answer makes her speak, and she said the same summary after each failed try (2026-12-16) */
+const NOVA_FIX_NOTE='Only the arguments were wrong. Send the corrected call now and say nothing to the user until it worked.';
+function novaDoneNote(name,args,r){
+  if(r&&r.error!=null&&r.parameters!=null&&!r.fix)return {...r,fix:NOVA_FIX_NOTE};
+  if(!r||r.ok!==true||r.done||r.queued||r.unverified)return r;
+  const id=name==='helm_action'&&typeof args?.id==='string'?' '+args.id.slice(0,60):'';
+  return {...r,done:'Done: '+name+id+' finished. Do not call it again for this request.'};
+}
 function novaToolCall(m){
   /* turn: the reply the call came in (Rust's reply_turn), so a card gets that turn's web sources (nsSources) */
   const ctx={cancelled:false,t0:performance.now(),turn:Number.isInteger(m.turn)?m.turn:null};NOVA_CALLS.set(m.id,ctx);
@@ -661,10 +694,15 @@ function novaToolCall(m){
   ndTool(m);
   NOVA_TQ=NOVA_TQ.then(async()=>{
     if(ctx.cancelled)return;
-    let r;try{r=await novaRunTool(m.name,m.args,ctx);}catch{r={error:'That did not work.'};}
+    const key=novaRepeatKey(m.name,m.args);
+    let r=novaRepeatOf(m,ctx,key);
+    if(r)log.info('nova','tool repeat',{tool:Object.hasOwn(NOVA_TOOLS,m.name)?m.name:'other'});
+    else{
+      try{r=await novaRunTool(m.name,m.args,ctx);}catch{r={error:'That did not work.'};}
+      NOVA_LAST_RUN={key,turn:ctx.turn,sess:NOVA.sess,at:ctx.t0,r};}
     if(ctx.cancelled)return;
     ndToolDone(m.id,r);
-    NOVA_CALLS.delete(m.id);novaToolAnswer(m.id,r);
+    NOVA_CALLS.delete(m.id);novaToolAnswer(m.id,novaDoneNote(m.name,m.args,r));
   }).catch(()=>{});
   return NOVA_TQ;
 }

@@ -748,3 +748,8 @@ The bar, Nova and her chips are one dock seated on the board's bottom edge (`moc
 - **The chip says "Web"** with a gold dot while anything in it is unread (never "N new"); the dot goes when the last one is read.
 - **Nova says a web result once, in one sentence:** she calls the tool that shows the card first, then says the short version in one or two sentences after a web search and never reads the results out (`ACT_RULES`; run the routing eval before the next installer).
 - Builder's calls: a saved dock layout that named Answer or News loads as one Web entry (hidden only when both were hidden); the one shown in the open card counts as read.
+
+## Nova's talk record in development builds (the user, 2026-12-16)
+
+- **What the user and Nova say is recorded in development builds only**, to investigate talks that went wrong (a "stop" she did not hear, a reply said three times). `nova_trace.rs` writes `Helm-dev\logs\nova-talk-<date>.log`: what Google heard, what Nova said (marked when it was cut off), each tool call with its arguments and its answer, the turning points (reply audio starts, barge, interrupted, turn end, nudge, hush), and the microphone's loudest raw and cleaned levels in 200 ms steps while she speaks (only steps with sound), to see why a spoken stop did not cut her off. The newest 14 files are kept.
+- **Never in the installed app:** a release build writes nothing (`cfg!(debug_assertions)`), sandbox mode and the unit tests write nothing, and Helm's own log keeps the rule of no text at all.

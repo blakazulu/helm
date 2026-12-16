@@ -423,6 +423,21 @@ pub const AEC_READY_DB: f64 = 10.0;
 /// from the last talk); under `AEC_LOST_DB` while playing it starts over.
 pub const AEC_READY_MS: u32 = 1_000;
 pub const AEC_LOST_DB: f64 = 6.0;
+/// The canceller also counts as working once it is seen at work (2026-12-16: its ERLE estimate
+/// needed 7 s of playback while it took Nova's voice to silence from her first second): this much
+/// playback where the microphone hears her (`SEEN_RAW` or more) and the cleaned level is near
+/// silence (`SEEN_CLEAN` or less). A frame where she comes through the canceller (`SEEN_LEFT` or
+/// more cleaned, with no voice on its way to a barge) starts the count over, or once the mode is
+/// on takes its length off; the mode goes off when the count is 0. It is capped at `SEEN_MAX`,
+/// so a canceller that stops working loses the mode within a few seconds.
+pub const AEC_SEEN_MS: u32 = 600;
+/// ...counted only after this much playback in the talk: a fresh canceller's first second can be
+/// near silence before it leaks Nova's voice while it adapts (the tests' rooms show it).
+pub const SEEN_AFTER_MS: u32 = 1_500;
+const SEEN_RAW: f32 = 0.4;
+const SEEN_CLEAN: f32 = 0.1;
+const SEEN_LEFT: f32 = 0.3;
+const SEEN_MAX: u32 = 3_000;
 
 /// One microphone frame as the session hears it (`Ear::clean`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -438,18 +453,22 @@ pub struct Sound {
 /// The microphone's way into a session: the echo canceller (when the speaker hands over what it
 /// played), then the barge gate. Until the canceller works (`AEC_READY_DB` for `AEC_READY_MS`)
 /// the gate hears the raw level with the strict bar, as without a canceller, so Nova never cuts
-/// herself short while it learns the room; then it hears the cleaned level with the low bar.
+/// herself short while it learns the room; then it hears the cleaned level with the low bar. The
+/// canceller also counts as working once it is seen taking her voice to silence (`AEC_SEEN_MS`).
 pub struct Ear {
     pub gate: BargeGate,
     echo: Option<Echo>,
     played: Vec<f32>,
     ready_ms: u32,
+    seen_ms: u32,
+    /// Playback heard so far in the talk (for `SEEN_AFTER_MS`).
+    played_ms: u32,
 }
 
 impl Ear {
     /// `echo`: a canceller kept from the last talk (it knows the room), or `None` for a new one.
     pub fn new(echo: Option<Echo>) -> Ear {
-        Ear { gate: BargeGate::new(), echo, played: Vec::new(), ready_ms: 0 }
+        Ear { gate: BargeGate::new(), echo, played: Vec::new(), ready_ms: 0, seen_ms: 0, played_ms: 0 }
     }
 
     /// The canceller, to keep for the next talk.
@@ -483,8 +502,10 @@ impl Ear {
         echo.far(rate, far);
         echo.near(f);
         let erle = echo.erle();
+        let clean = level(f);
+        self.seen(raw, clean, playing, dt_ms);
         self.ready(erle, playing, dt_ms);
-        Sound { raw, level: level(f), playing }
+        Sound { raw, level: clean, playing }
     }
 
     /// The canceller's readiness from its ERLE while playing; it turns the gate's AEC mode on
@@ -502,10 +523,36 @@ impl Ear {
                 _ => self.ready_ms = 0,
             }
         }
-        let on = self.ready_ms >= AEC_READY_MS;
+        // seen at work: on at `AEC_SEEN_MS`, off again only once the leaks took the count to 0
+        let seen = if self.gate.aec() { self.seen_ms > 0 } else { self.seen_ms >= AEC_SEEN_MS };
+        let on = self.ready_ms >= AEC_READY_MS || seen;
         if on != self.gate.aec() {
             tracing::info!(area = "nova", on, erle = erle.map(|d| d.round() as i64).unwrap_or(0), "nova echo canceller");
             self.gate.set_aec(on);
+        }
+    }
+
+    /// The canceller seen at work while Nova plays (`AEC_SEEN_MS`): frames where the microphone
+    /// hears her and the cleaned level is near silence count up, frames where she comes through
+    /// count down. Frozen like `ready` while a voice builds up to a barge (the user's own words
+    /// come through the canceller, as they should).
+    fn seen(&mut self, raw: f32, clean: f32, playing: bool, dt_ms: u32) {
+        if !playing {
+            return;
+        }
+        if self.played_ms < SEEN_AFTER_MS {
+            self.played_ms += dt_ms;
+            return;
+        }
+        if raw < SEEN_RAW || self.gate.voicing() {
+            return;
+        }
+        if clean <= SEEN_CLEAN {
+            self.seen_ms = (self.seen_ms + dt_ms).min(SEEN_MAX);
+        } else if clean >= SEEN_LEFT {
+            // before the mode is on one leak starts the proof over; once on, leaks count down
+            // (a short one never cuts Nova off: the gate needs `BARGE_MS_AEC` over its bar)
+            self.seen_ms = if self.gate.aec() { self.seen_ms.saturating_sub(dt_ms) } else { 0 };
         }
     }
 
@@ -1686,6 +1733,96 @@ mod tests {
                 assert!(b[0] >= o && ms <= 320, "voice {seed} at {rate}: {ms} ms after it began");
             }
         }
+    }
+
+    /// One frame through the ear as `clean_with` runs it: seen, ready (no ERLE yet), the gate.
+    fn step(ear: &mut Ear, raw: f32, clean: f32) -> Gate {
+        ear.seen(raw, clean, true, 40);
+        ear.ready(None, true, 40);
+        ear.gate(Sound { raw, level: clean, playing: true }, 40)
+    }
+
+    #[test]
+    fn a_canceller_seen_at_work_lets_a_stop_through_before_its_erle_counts() {
+        // the 2026-12-16 talk record: Nova's echo 0.5 to 0.6 in the microphone, 0.00 after the
+        // canceller from her first second; its ERLE counted as ready only after 7 s, so the user's
+        // "stop" (0.78 raw, 0.77 cleaned) never cut her off
+        let mut ear = Ear::new(None);
+        for _ in 0..SEEN_AFTER_MS.div_ceil(40) {
+            assert_eq!(step(&mut ear, 0.55, 0.0), Gate::Hold);
+        }
+        assert!(!ear.aec(), "never in the warm-up");
+        for _ in 0..(AEC_SEEN_MS / 40) {
+            assert_eq!(step(&mut ear, 0.55, 0.0), Gate::Hold);
+        }
+        assert!(ear.aec(), "seen at work");
+        // the gate learns the cleaned echo, then the user talks over her
+        for _ in 0..(LEARN_MS / 40 + 1) {
+            step(&mut ear, 0.55, 0.0);
+        }
+        let mut at = None;
+        for f in 0..8 {
+            if step(&mut ear, 0.78, 0.77) == Gate::Barge {
+                at = Some((f + 1) * 40);
+                break;
+            }
+        }
+        let ms = at.expect("the stop cuts her off");
+        assert!(ms <= 200, "{ms} ms");
+    }
+
+    #[test]
+    fn a_canceller_that_leaks_is_never_seen_at_work() {
+        let mut ear = Ear::new(None);
+        for _ in 0..SEEN_AFTER_MS.div_ceil(40) {
+            step(&mut ear, 0.6, 0.0);
+        }
+        // quiet stretches shorter than AEC_SEEN_MS between leaks of her voice: the proof starts over
+        for _ in 0..10 {
+            for _ in 0..(AEC_SEEN_MS / 40 - 2) {
+                step(&mut ear, 0.6, 0.05);
+            }
+            step(&mut ear, 0.6, 0.45);
+            assert!(!ear.aec());
+        }
+        // a stretch at the edge (0.1 to 0.3) neither proves nor disproves anything
+        for _ in 0..50 {
+            step(&mut ear, 0.6, 0.15);
+        }
+        assert!(!ear.aec());
+        // her quiet voice (under SEEN_RAW) says nothing either
+        for _ in 0..50 {
+            step(&mut ear, 0.2, 0.0);
+        }
+        assert!(!ear.aec());
+    }
+
+    #[test]
+    fn once_seen_short_leaks_keep_the_mode_and_a_lasting_leak_ends_it() {
+        let mut ear = Ear::new(None);
+        for _ in 0..((SEEN_AFTER_MS + SEEN_MAX) / 40) {
+            step(&mut ear, 0.6, 0.0);
+        }
+        assert!(ear.aec());
+        // two short leaks (80 ms each, under BARGE_MS_AEC): never a barge, the mode stays
+        for _ in 0..2 {
+            assert_ne!(step(&mut ear, 0.6, 0.4), Gate::Barge);
+            assert_ne!(step(&mut ear, 0.6, 0.4), Gate::Barge);
+            for _ in 0..10 {
+                step(&mut ear, 0.6, 0.0);
+            }
+        }
+        assert!(ear.aec());
+        // the canceller stops working: leaks spaced so none builds up to a barge drain the count
+        let mut steps = 0;
+        while ear.aec() && steps < 2_000 {
+            step(&mut ear, 0.6, 0.35);
+            for _ in 0..6 {
+                step(&mut ear, 0.6, 0.2);
+            }
+            steps += 1;
+        }
+        assert!(!ear.aec(), "the mode ends");
     }
 
     #[test]

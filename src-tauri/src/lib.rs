@@ -32,6 +32,7 @@ mod nova_live;
 mod nova_plan;
 mod nova_session;
 mod nova_text;
+mod nova_trace;
 mod nova_usage;
 mod nova_wake;
 mod nova_web;

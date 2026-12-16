@@ -1116,6 +1116,40 @@ async fn a_reply_to_only_stop_is_not_spoken() {
     r.end().await;
 }
 
+/// A tool call in a reply to only "stop" never runs (2026-12-16 talk record: after "Stop." the
+/// cut reply still called show and would have opened the news card). It is answered at once.
+#[tokio::test(start_paused = true)]
+async fn a_call_in_a_reply_to_only_stop_never_runs() {
+    let mut r = rig_tools();
+    let (mut c, _) = r.live().await;
+    c.msg(ServerMsg::Audio(vec![500; 24_000])).await;
+    r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+    sleep_ms(300).await;
+    c.msg(ServerMsg::Heard("stop.".into())).await;
+    r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+    while c.out.try_recv().is_ok() {}
+    c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
+    sleep_ms(50).await;
+    assert!(!r.seen.iter().any(|e| matches!(e, NovaEvent::Tool { .. })), "the page never runs it");
+    let mut answered = false;
+    while let Ok(t) = c.out.try_recv() {
+        let v: Value = serde_json::from_str(&t).unwrap();
+        if let Some(f) = v["toolResponse"]["functionResponses"].as_array() {
+            answered = f.iter().any(|x| x["id"] == "g1" && x["response"]["error"].as_str().is_some_and(|e| e.contains("stop")));
+        }
+    }
+    assert!(answered, "answered with why it did not run");
+    // the next question's calls run again
+    c.msg(ServerMsg::TurnComplete).await;
+    r.mic(voice(0.6));
+    sleep_ms(50).await;
+    c.msg(ServerMsg::Heard("arrange the windows".into())).await;
+    c.msg(ServerMsg::ToolCalls(vec![call("g2")])).await;
+    let _ = tool_event(&mut r).await;
+    r.nova.stop();
+    r.end().await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_late_stop_transcript_still_cuts_the_reply() {
     let mut r = rig(vec![]);
@@ -1285,6 +1319,17 @@ fn the_guard_nudges_once_per_user_turn() {
     g.call();
     g.words();
     assert_eq!(g.turn_end("open a terminal", false, false), None);
+    // the call came before the user's words (Gemini's transcript often lags): it still counts
+    g.call();
+    g.words();
+    assert_eq!(g.turn_end("open a terminal", false, false), None, "a call before the words acted on the turn");
+    // a call in a turn without the user's words (a nudge's answer) is not carried to the next turn
+    g.words();
+    assert_eq!(g.turn_end("open a terminal", false, false), Some("command"));
+    assert!(g.call(), "the nudge's rescue");
+    assert_eq!(g.turn_end("", false, false), None);
+    g.words();
+    assert_eq!(g.turn_end("open a terminal", false, false), Some("command"), "the rescue is not this turn's call");
     // a wake's first turn that Nova left unanswered (not said to her): never; answered: yes
     let mut w = MissGuard::default();
     w.words();
@@ -1588,6 +1633,26 @@ async fn goodbye_tool_ends_after_playback() {
     r.spk().playing = false;
     assert_eq!(r.end().await, "goodbye");
     assert!(!r.mic_open());
+}
+
+/// Gemini sent the call before the user's words (the transcript lags): the turn was acted on,
+/// so no nudge, and the tool is never called a second time.
+#[tokio::test(start_paused = true)]
+async fn a_call_before_the_words_is_never_nudged() {
+    let mut r = rig_tools();
+    let (mut c, _) = r.live().await;
+    r.mic(voice(0.6));
+    sleep_ms(50).await;
+    c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
+    let id = tool_event(&mut r).await;
+    c.msg(ServerMsg::Heard("arrange the windows in a grid".into())).await;
+    assert!(r.nova.tool_result(id, json!({ "ok": true })));
+    sleep_ms(50).await;
+    c.msg(ServerMsg::Audio(vec![500; 480])).await;
+    c.msg(ServerMsg::Said("Done.".into())).await;
+    c.msg(ServerMsg::TurnComplete).await;
+    sleep_ms(100).await;
+    assert!(texts_sent(&mut c).is_empty(), "no nudge");
 }
 
 fn call(id: &str) -> ToolCall {

@@ -246,6 +246,9 @@ pub(crate) struct MissGuard {
     open: bool,
     /// A tool was called since they began.
     called: bool,
+    /// A tool was called before the user's words of the turn came: Gemini often sends the call
+    /// before the transcript, and those words still belong to the turn the call answers.
+    early: bool,
     /// This user turn was nudged already (once per user turn).
     nudged: bool,
     /// A call came after the nudge (counted once).
@@ -263,7 +266,7 @@ impl MissGuard {
     pub fn words(&mut self) {
         if !self.open {
             self.open = true;
-            self.called = false;
+            self.called = std::mem::take(&mut self.early);
             self.nudged = false;
             self.rescued = false;
             self.spoke = false;
@@ -274,6 +277,9 @@ impl MissGuard {
     /// Any tool call. True for the first call after a nudge (the nudge rescued the turn).
     pub fn call(&mut self) -> bool {
         self.called = true;
+        if !self.open {
+            self.early = true;
+        }
         let rescued = self.nudged && !self.rescued;
         self.rescued |= rescued;
         rescued
@@ -282,6 +288,9 @@ impl MissGuard {
     /// Google Search grounded the reply: the turn was acted on (no nudge), never a rescue.
     pub fn searched(&mut self) {
         self.called = true;
+        if !self.open {
+            self.early = true;
+        }
     }
 
     /// A reply begins to play.
@@ -304,6 +313,8 @@ impl MissGuard {
         let said = std::mem::take(&mut self.said);
         let spoke = std::mem::take(&mut self.spoke);
         if !self.open {
+            // a call in a turn without the user's words (the nudge's own answer) is no early call
+            self.early = false;
             return None;
         }
         self.open = false;

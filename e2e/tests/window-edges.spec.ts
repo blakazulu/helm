@@ -189,14 +189,16 @@ bodies.push(['the orange light minimizes into the bar; the bar button brings the
   await expect.poll(() => js(page, `linkPaths.has(tiles[${i}])`)).toBe(true);
   const before = await rect(page, i);
   const gpu = await js<boolean>(page, `!!tiles[${i}].gpu`);
-  const btn = page.locator('#strip .items button').filter({ has: page.locator('span') }).nth(await js<number>(page, `[...strip.querySelectorAll('.items button')].findIndex(b=>b._tile===tiles[${i}])`));
+  // its bar button, found again each time (the window in focus is the leftmost button, so the order moves)
+  const btn = async () => page.locator('#strip .items button').nth(await js<number>(page, `[...strip.querySelectorAll('.items button')].findIndex(b=>b._tile===tiles[${i}])`));
+  const btnCls = () => js<string>(page, `[...strip.querySelectorAll('.items button')].find(b=>b._tile===tiles[${i}])?.className||''`);
   await page.locator('section.tile').nth(i).locator('.l-min').click();
   // it animates down into its button, then is not drawn at all
   expect(await js(page, `tiles[${i}].mz&&tiles[${i}].el.getAnimations().filter(a=>a.constructor===Animation).some(a=>a.effect.getKeyframes().some(k=>k.transform))`)).toBe(true);
   await expect.poll(() => js(page, `getComputedStyle(tiles[${i}].el).display`)).toBe('none');
   expect(await js(page, `tiles[${i}].gpu`)).toBe(null);
   expect(await js(page, `linkPaths.has(tiles[${i}])`)).toBe(false);
-  await expect(btn).toHaveClass(/\bmz\b/);
+  await expect.poll(btnCls).toMatch(/\bmz\b/);
   expect(await js(page, `front!==tiles[${i}]`)).toBe(true);
   // its shell keeps running and its output is kept
   await js(page, `tiles[${i}].sess.write(${JSON.stringify(w === 'app' ? 'echo mzcheck123\r' : 'mzcheck123\r')})`);
@@ -207,19 +209,19 @@ bodies.push(['the orange light minimizes into the bar; the bar button brings the
   await page.waitForTimeout(700);
   expect(await js(page, `(t=>[Math.round(t.x),Math.round(t.y),t.w,t.h,t.mz])(tiles[${i}])`)).toEqual([before.x, before.y, before.w, before.h, true]);
   // the bar button brings it back, animated, to the same place and size
-  await btn.click();
+  await (await btn()).click();
   expect(await js(page, `!tiles[${i}].mz&&getComputedStyle(tiles[${i}].el).display!=='none'&&tiles[${i}].el.getAnimations().filter(a=>a.constructor===Animation).length>0`)).toBe(true);
   await expect.poll(() => js(page, `tiles[${i}].el.getAnimations().filter(a=>a.constructor===Animation).length`)).toBe(0);
   expect(await rect(page, i)).toEqual(before);
   expect(await js(page, `!!tiles[${i}].gpu`)).toBe(gpu);
   expect(await js(page, `front===tiles[${i}]`)).toBe(true);
-  await expect(btn).not.toHaveClass(/\bmz\b/);
+  await expect.poll(btnCls).not.toMatch(/\bmz\b/);
   await expect.poll(() => js(page, `linkPaths.has(tiles[${i}])`)).toBe(true);
   expect(await bufferHas(page, i, 'mzcheck123')).toBe(true);
   // clicked again half way down: it turns around from where it is
   await page.locator('section.tile').nth(i).locator('.l-min').click();
   await page.waitForTimeout(90);
-  await btn.click();
+  await (await btn()).click();
   await expect.poll(() => js(page, `tiles[${i}].el.getAnimations().filter(a=>a.constructor===Animation).length`)).toBe(0);
   expect(await js(page, `!tiles[${i}].mz&&getComputedStyle(tiles[${i}].el).display`)).toBe('flex');
   expect(await rect(page, i)).toEqual(before);

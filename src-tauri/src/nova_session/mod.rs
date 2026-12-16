@@ -224,6 +224,7 @@ fn round2(v: f32) -> f64 {
 /// it heard the cleaned microphone.
 pub(crate) fn log_barge(raw: f32, clean: f32, echo: f32, aec: bool) {
     tracing::info!(area = "nova", level = round2(raw), clean = round2(clean), echo = round2(echo), aec, "nova barge");
+    crate::nova_trace::line("barge", &format!("level={} clean={} echo={} aec={aec}", round2(raw), round2(clean), round2(echo)));
 }
 
 
@@ -560,6 +561,9 @@ struct Session {
     /// The user's voice went to Gemini since the last reply began (the latency log).
     voiced: bool,
     peak: PlayPeak,
+    /// The dev talk record's microphone while Nova speaks (`nova_trace`): ms gathered and the
+    /// loudest raw and cleaned levels, in 200 ms steps.
+    tmic: (u32, f32, f32),
     /// The wait before the next connect (a reconnect's backoff).
     backoff: Option<Duration>,
     /// The current connect resumes with a handle.
@@ -738,6 +742,7 @@ impl Session {
                 first = false;
                 let talk = matches!(self.mode, Mode::Talk);
                 tracing::info!(area = "nova", rung, keys = self.env.keys.len(), talk, "nova session start");
+                crate::nova_trace::line("start", &format!("talk={talk} wake={} model={}", self.wake, nova_ladder::model_id(rung)));
             }
             let Some(secret) = (self.env.secret)(&key) else {
                 tracing::warn!(area = "nova", rung, "nova key not readable");
@@ -1023,6 +1028,7 @@ impl Session {
             ms = p.at.elapsed().as_millis() as u64,
             "nova tool"
         );
+        crate::nova_trace::line("result", &format!("{} {}{result}", p.name, if timed_out { "(timed out) " } else { "" }));
         self.send(link, nova_live::tool_response(&p.call_id, &p.name, result));
         self.answered_at = Some(Instant::now());
         self.stall_arm(None);
@@ -1289,6 +1295,9 @@ impl Session {
                     self.voiced = false;
                     log_latency(self.last_voice);
                 }
+                if !self.in_turn {
+                    crate::nova_trace::line("reply audio", "starts");
+                }
                 self.spk.push(&pcm);
                 self.last_play = now;
                 self.in_turn = true;
@@ -1309,6 +1318,7 @@ impl Session {
                 self.set_state("speaking");
             }
             ServerMsg::Heard(t) => {
+                crate::nova_trace::line("heard", &t);
                 self.last_heard = now;
                 self.addressed = true;
                 // the words of the user's turn; a late piece (it often comes after the reply began)
@@ -1368,6 +1378,10 @@ impl Session {
                 self.caption(Who::Heard, false);
             }
             ServerMsg::Said(t) => {
+                crate::nova_trace::line(
+                    "said",
+                    &format!("{t}{}", if self.muted || self.hushed { "  [dropped: cut off]" } else if self.holding { "  [dropped: hold]" } else { "" }),
+                );
                 self.sync_hold();
                 // a reply the hold drops is never shown
                 if !self.muted && !self.hushed && !self.holding {
@@ -1377,6 +1391,7 @@ impl Session {
                 }
             }
             ServerMsg::Interrupted => {
+                crate::nova_trace::line("interrupted", "Gemini stopped the reply");
                 self.diag.interrupted += 1;
                 self.turn_end = Some(now);
                 self.spk.flush();
@@ -1389,6 +1404,7 @@ impl Session {
                 self.set_state("listening");
             }
             ServerMsg::TurnComplete => {
+                crate::nova_trace::line("turn end", "");
                 self.bye_commit(now);
                 self.nudge_maybe(now, link);
                 self.usage_turn();
@@ -1425,6 +1441,7 @@ impl Session {
                     self.diag.rescued += 1;
                 }
                 for c in calls {
+                    crate::nova_trace::line("call", &format!("{} {}", c.name, c.args));
                     if c.id.is_empty() {
                         tracing::warn!(area = "nova", "nova tool call without id");
                         continue;
@@ -1434,6 +1451,11 @@ impl Session {
                             self.goodbye_at = Some(now);
                         }
                         json!({ "ok": true })
+                    } else if self.hushed {
+                        // a call in a reply to only "stop" (2026-12-16): the user stopped her, so
+                        // nothing of that reply runs; she is told why
+                        tracing::info!(area = "nova", "nova tool call after a stop");
+                        json!({ "error": "The user said stop, so this was not run. Do nothing more until the user asks again." })
                     } else if self.declared.contains(&c.name) && matches!(self.mode, Mode::Talk) {
                         // the page runs it and answers through `nova_tool_result`
                         let id = (self.nova.calls.fetch_add(1, Ordering::Relaxed) + 1).to_string();
@@ -1592,6 +1614,7 @@ impl Session {
         if let Some(why) = self.guard.turn_end(&heard, self.wake, blocked) {
             self.diag.nudged += 1;
             tracing::info!(area = "nova", why, "nova nudge");
+            crate::nova_trace::line("nudge", why);
             self.send(link, nova_live::text_message(NUDGE_TEXT));
             self.stall_arm(None);
             self.emit(NovaEvent::Nudged);
@@ -1600,6 +1623,7 @@ impl Session {
 
     /// A reply to only "stop": dropped like a mute, with the same lapse (`MUTE_GAP`).
     fn hush(&mut self, now: Instant) {
+        crate::nova_trace::line("hush", "a reply to only \"stop\" is cut");
         self.hushed = true;
         self.mute_from = now;
         self.mute_last = None;
@@ -1607,6 +1631,7 @@ impl Session {
 
     /// The rest of the reply playing is dropped until Gemini says it stopped (or `MUTE_GAP`).
     fn mute(&mut self, now: Instant) {
+        crate::nova_trace::line("mute", "the rest of the reply is dropped");
         self.muted = true;
         self.mute_from = now;
         self.mute_last = None;
@@ -1723,6 +1748,22 @@ impl Session {
         }
         let playing = snd.playing;
         self.peak.see(snd.raw, lv, playing);
+        if playing && crate::nova_trace::on() {
+            let t = &mut self.tmic;
+            t.0 += dt;
+            t.1 = t.1.max(snd.raw);
+            t.2 = t.2.max(lv);
+            if t.0 >= 200 {
+                // only steps with sound worth a look: the user may be talking over her
+                if t.2 >= 0.2 || t.1 >= 0.5 {
+                    crate::nova_trace::line(
+                        "mic",
+                        &format!("while she speaks: raw={} clean={} canceller={} echo={}", round2(t.1), round2(t.2), self.ear.aec(), round2(self.ear.gate.echo())),
+                    );
+                }
+                *t = (0, 0.0, 0.0);
+            }
+        }
         if !self.live {
             self.diag.early += 1;
             // words said while the first connect is made, or while a restyle reconnects, are kept
@@ -1944,6 +1985,7 @@ impl Session {
     fn text_send(&mut self, link: &Link, text: String) {
         let now = Instant::now();
         // framed, so it is never taken for Helm's own notes (`TYPED_RULE`)
+        crate::nova_trace::line("typed", &text);
         self.send(link, nova_live::text_message(&format!("{TYPED_PREFIX}{text}")));
         self.guard.words();
         self.typed_words.push_str(&text);

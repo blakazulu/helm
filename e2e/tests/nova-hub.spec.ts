@@ -90,17 +90,17 @@ const frame: [string, Body][] = [
     },
   ],
   [
-    'Nova off and no windows: no dock and no reserve; Nova off with windows: the wing alone, docked',
+    'Nova off and no windows: the dock keeps only the Drift pill; Nova off with windows: the wing alone, docked',
     async (page, errors) => {
       await ready(page);
       await reset(page);
       await js(page, 'SET.nova=false;applySettings()');
       await expect.poll(() => js<boolean>(page, 'HUB.core.hidden')).toBe(true);
       expect(await js<boolean>(page, 'hubOn()')).toBe(true);
-      // no windows: renderStrip hides the bar, the dock goes
+      // no windows: the bar is the empty dock's Drift pill (round 78 C), so the dock stays
       await js(page, "for(const t of tiles)t.el.style.display='none';window.__keep=tiles.splice(0);renderStrip()");
-      expect(await js<boolean>(page, 'hubOn()')).toBe(false);
-      expect(await js<number>(page, 'hubReserve()')).toBe(0);
+      expect(await js<boolean>(page, 'hubOn()&&strip.classList.contains("empty")&&!strip.hidden')).toBe(true);
+      expect(await js<number>(page, 'hubReserve()')).toBeGreaterThan(0);
       await js(page, "tiles.push(...window.__keep);for(const t of tiles)t.el.style.display='';renderStrip()");
       await js(page, 'SET.nova=true;applySettings()');
       await expect.poll(() => js<boolean>(page, 'hubOn()&&!HUB.core.hidden')).toBe(true);
