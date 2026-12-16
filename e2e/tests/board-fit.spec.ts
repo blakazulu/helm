@@ -294,14 +294,16 @@ test.describe('board fit in the demo', { tag: ['@demo', '@board'] }, () => {
 });
 
 test.describe('the bar in the demo', { tag: ['@demo', '@windows'] }, () => {
-  test('the bar (the Nova hub at its default place) sits in the middle of the board, with the sidebar open or folded', async ({ preview }) => {
+  test('the bar (the Nova hub at its default place) sits in the middle of the window, inside the board, with the sidebar open or folded', async ({ preview }) => {
     const { page } = preview;
-    // the bar never floats (the user, 2026-12-14): at Dock: Center the hub is centered on the board (nova-hub-position.spec.ts)
+    // the bar never floats (the user, 2026-12-14): at Dock: Center the hub is centered on the window, kept 8 px inside
+    // the board (the user, 2026-12-16; nova-hub-position.spec.ts)
     const off = () =>
       page.evaluate(() => {
         const s = document.querySelector('#hub')!.getBoundingClientRect();
         const b = document.querySelector('#board')!.getBoundingClientRect();
-        return Math.abs((s.left + s.right) / 2 - (b.left + b.right) / 2);
+        const lo = b.left + 8 + s.width / 2, hi = b.right - 8 - s.width / 2;
+        return Math.abs((s.left + s.right) / 2 - (lo > hi ? (b.left + b.right) / 2 : Math.min(hi, Math.max(lo, innerWidth / 2))));
       });
     await expect(page.locator('#hub')).toBeVisible();
     await expect.poll(off).toBeLessThan(1.5);

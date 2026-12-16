@@ -196,6 +196,8 @@ function nsRender(){
   NS.tray.querySelector('.ns-l').textContent=`${hid.length} hidden`;
   NS.tray.classList.toggle('new',hid.some(c=>c.unseen));
   NS.el.classList.toggle('ns-none',!NS.chips.size);
+  /* the set of chips changed: the hub fits its wings again once a frame (memChipFit, 76951) */
+  hubFitSoon();
 }
 /* a kind's chip: made or refreshed; a new kind goes in after the live group; asked for, a hidden chip comes back. It
    springs in and pings; one the user did not ask for gets the gold dot (and the tab pings while the dock hides).

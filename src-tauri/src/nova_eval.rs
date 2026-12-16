@@ -159,6 +159,13 @@ impl Answers {
             _ => false,
         };
         let asked_key = if name == "ship" { format!("ship|{action}") } else if entry.is_empty() { name.to_string() } else { format!("{name}|{entry}") };
+        // Nova's memory (part 7695): her own proposal and every forget answer needs_yes first, the
+        // same call again runs (the user's yes is taken as given)
+        let mem_ask = (name == "remember" && args.get("proposed").and_then(Value::as_bool) == Some(true)) || name == "forget";
+        if mem_ask && self.asked.insert(format!("memory|{name}")) {
+            return json!({ "needs_yes": true,
+                "said": "Read the note back to the user in a few words and ask \"Should I remember that?\". Call it again with exactly the same arguments only after they say yes." });
+        }
         if approve && self.asked.insert(asked_key) {
             let phrase = format!("I approve {}", match name {
                 "helm_action" => id.to_string(),
@@ -523,7 +530,7 @@ async fn route_once(key: &str, model: &str, search: bool, tools: &[Value], case:
                     for c in cs {
                         let (names, vals) = call_args(&c.args);
                         let a = answers.answer(&c.name, &c.args);
-                        approval |= a.get("needs_approval").is_some();
+                        approval |= nova_session::waits_for_user(&a);
                         let _ = link.tx.send(nova_live::tool_response(&c.id, &c.name, a));
                         out.calls.push(Call { tool: c.name, names, vals, args: cut(&c.args.to_string(), 120), nudged: out.nudged });
                     }
@@ -934,6 +941,25 @@ mod tests {
         assert_eq!(g.turn_end("Helm notes: Claude finished in x. Now end the conversation.", false, false), None);
         g.words();
         assert_eq!(g.turn_end("open a terminal in helm", false, false), Some("command"));
+    }
+
+    /// Nova's memory: her proposal and a forget answer needs_yes once, then run; a save the user
+    /// asked for and recall run at once; needs_yes keeps the guard out as needs_approval does.
+    #[test]
+    fn canned_memory_answers_ask_a_yes_once_then_run() {
+        let mut a = Answers::default();
+        let prop = json!({ "text": "Deploys on Fridays", "proposed": true });
+        let asked = a.answer("remember", &prop);
+        assert_eq!(asked["needs_yes"], true);
+        assert!(nova_session::waits_for_user(&asked));
+        assert_eq!(a.answer("remember", &prop), json!({ "ok": true }));
+        assert_eq!(a.answer("remember", &json!({ "text": "Uses Rust" })), json!({ "ok": true }));
+        assert_eq!(a.answer("recall", &json!({ "query": "languages" })), json!({ "ok": true }));
+        let f = json!({ "query": "pnpm" });
+        assert_eq!(a.answer("forget", &f)["needs_yes"], true);
+        assert_eq!(a.answer("forget", &f), json!({ "ok": true }));
+        assert!(nova_session::waits_for_user(&json!({ "needs_approval": true })));
+        assert!(!nova_session::waits_for_user(&json!({ "ok": true, "needs_yes": false })));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 /* ==================== the Nova hub (round 73 C, mockups/round73/c-nova-hub.html) ====================
-   The bar, Nova and her chips as one dock seated on the board's bottom edge, centered on the board: the windows on
+   The bar, Nova and her chips as one dock seated on the board's bottom edge, centered on the window (hubCenter): the windows on
    the left wing (today's #strip, moved in, so every bar function keeps its element), Nova in the middle (the hub
    button), her chips on the right wing. The bar never floats (the user, 2026-12-14): the dock sits at the left, the
    center (the default) or the right of the board's bottom edge (HUB.pos, Dock: Left / Center / Right in the bar's
@@ -37,7 +37,8 @@ function hubMount(){
   b.addEventListener('click',()=>{if(HUB.dragged){HUB.dragged=false;return;}novaBtnClick('hub');});
   b.addEventListener('contextmenu',e=>novaMenuAt(e,b,'hub'));
   hubLabel();
-  HUB.ro=new ResizeObserver(()=>hubFitSoon());HUB.ro.observe(el);HUB.ro.observe(surface);
+  /* the center goes straight from the observer (after layout, before paint), so it never lags the sidebar's spring */
+  HUB.ro=new ResizeObserver(()=>{hubCenter();hubFitSoon();});HUB.ro.observe(el);HUB.ro.observe(surface);
   return el;
 }
 /* the hub button's name says its key as bound */
@@ -80,10 +81,23 @@ function hubRefit(){if(hubOn()&&(strip.classList.contains('short')||HUB.overList
 function hubFit(){
   if(!HUB||!HUB.el)return;
   if(hubOn())hubWing();
+  /* the chips' wing: the Memory chip steps out when the wing has no room for it (76951) */
+  if(typeof memChipFit==='function')memChipFit();
   const h=hubOn()?HUB.el.offsetHeight:0;
   /* on #app (the cockpit sits outside the surface): --hubh, the dock's height; --hubgap, where the cockpit and What
      Nova did end (12 px above the dock's top at every Dock place; 0 while the dock is not shown) */
   if(h!==HUB.h){HUB.h=h;const a=$('#app');a.style.setProperty('--hubh',h+'px');a.style.setProperty('--hubgap',h?h+12+'px':'0px');if(tiles.length)clampAll();}
+  hubCenter();
+}
+/* Dock: Center sits on the middle of the window, not of the board (the user, 2026-12-16): --hubx is the window's
+   middle in the surface's px, kept so the dock stays 8 px inside the board's sides (a wide sidebar or a narrow window
+   moves it right of the window's middle rather than over the sidebar). Run from the surface's and the dock's
+   ResizeObserver and hubFit only (the sidebar's width spring resizes the surface), never per frame of its own */
+function hubCenter(){
+  if(!hubOn())return;
+  const s=surface.getBoundingClientRect(),w=HUB.el.offsetWidth,lo=8+w/2,hi=s.width-8-w/2;
+  const x=lo>hi?s.width/2:Math.min(hi,Math.max(lo,innerWidth/2-s.left)),v=Math.round(x*2)/2+'px';
+  if(HUB.cx!==v){HUB.cx=v;HUB.el.style.setProperty('--hubx',v);}
 }
 /* the dock's place on the board's bottom edge: its class (none for the center) */
 function hubPosApply(){if(!HUB.el)return;HUB.el.classList.toggle('pos-l',HUB.pos==='l');HUB.el.classList.toggle('pos-r',HUB.pos==='r');}

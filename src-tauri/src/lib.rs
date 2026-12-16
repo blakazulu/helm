@@ -27,6 +27,7 @@ mod nova_audio;
 mod nova_eval;
 mod nova_ladder;
 mod nova_link;
+mod nova_memory;
 mod nova_samples;
 mod nova_live;
 mod nova_plan;
@@ -537,6 +538,17 @@ pub fn run() {
             commands::clip_write,
             commands::clip_image_save,
             commands::remote_status,
+            commands::memory_profile,
+            commands::memory_profile_set,
+            commands::memory_profile_section,
+            commands::memory_recall,
+            commands::memory_remember,
+            commands::memory_edit,
+            commands::memory_forget,
+            commands::memory_list,
+            commands::memory_dir_get,
+            commands::memory_dir_set,
+            commands::memory_open_dir,
             commands::nova_keys,
             commands::nova_key_add,
             commands::nova_key_remove,

@@ -74,8 +74,10 @@ function novaCapHome(){
   if(c.parentNode!==home){home.appendChild(c);
     /* under NOVA AI the dock's own CSS places them; back in Nova they are fitted to the board again */
     c.style.left=c.style.top='';NOVA.capPos='';if(home===NOVA.el)novaCapFit(true);}
+  /* the thinking pill goes with them (652) */
+  ntkHome();
 }
-function novaSetState(s){if(!NOVA_STATES.includes(s))return;NOVA.state=s;novaSync();}
+function novaSetState(s){if(!NOVA_STATES.includes(s))return;NOVA.state=s;novaSync();ntkState(s);}
 function novaLevel(v){NOVA.lvIn=clamp(0,+v||0,1);}
 /* a usable key: its secret is there and readable */
 const novaUsable=keys=>Array.isArray(keys)&&keys.some(k=>k&&k.missing===false&&!k.unreadable);
@@ -133,6 +135,8 @@ async function novaOnTalk(wake,via){
     log.info('nova','session start',{wake});
     /* the tool catalog goes with the start: Nova acts through it (Rust checks it and declares it in the setup) */
     /* wake: the phrase started it, never a click (Rust then plays the chime and ends the talk soon when nobody speaks to Nova) */
+    /* Nova's memory: the switch as it is now (a change applies from the next talk); off declares no memory tools */
+    await memFresh();
     try{await desktop.helm.novaStart(m=>novaEvent(id,m),novaTools(),wake);}
     catch(e){
       const code=novaCode(e);
@@ -204,6 +208,8 @@ function novaEnded(reason){
   for(const c of NOVA_CALLS.values())c.cancelled=true;NOVA_CALLS.clear();
   /* an approval Nova waited for goes with the talk (also after a goodbye, reason bye) */
   NAP.apr=null;NAP.cap=null;
+  /* so does Nova's memory question and the talk's last heard turn (part 7695) */
+  memEnded();
   NOVA.live=false;NOVA.stopWanted=false;NOVA.wakeWait=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
   /* What Nova did: the talk's last line (its calls still running are called off) */
   ndEnd(reason);
@@ -248,7 +254,7 @@ function novaEscOn(tg){
   el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true,composed:true}));
 }
 function novaDemo(){
-  if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');ndEnd('stopped');}
+  if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';ntkState('resting');novaCaption('');ndEnd('stopped');}
   else{NOVA.demo={i:-1,end:0};ND.demoN++;novaCapHide();log.info('nova','demo conversation');}
   novaBtnPaint();novaSync();
 }
@@ -520,6 +526,7 @@ function ndToolDone(call,r){
   for(const T of ND.talks)for(const u of T.items){
     if(u.ev)continue;const x=u.tools.find(y=>y.call===call&&y.st==='run');if(!x)continue;
     if(!r||typeof r!=='object'){x.st='fail';x.why='Called off';}
+    else if(r.needs_yes){x.st='ask';x.why='Waiting for your yes';}
     else if(r.needs_approval){x.st='ask';x.why=r.phrase?`Waiting for you to say "${ndCut(r.phrase,ND_WHY)}"`:'Waiting for your approval';}
     else if(r.error!=null){x.st='fail';x.why=ndCut(r.error,ND_WHY)||'It did not work';}
     /* done, but Helm could not see it take effect (novaResult's unverified) */
@@ -602,6 +609,10 @@ function ndWords(name,a){
       if(has)try{w=String(def.nd?.(x)??'');}catch{w='';}
       return{label:w?ndCut(w,80):'Showed the '+nsTitle(def).toLowerCase(),arg:''};}
     case 'see_helm':return{label:'Look at Helm',arg:s(a.where)};
+    /* Nova's memory (part 7695): What Nova did is memory only */
+    case 'recall':return{label:'Check my notes',arg:s(a.query)};
+    case 'remember':return{label:a.section?'Change the profile':'Save a note',arg:s(a.section||a.title||a.text)};
+    case 'forget':return{label:'Forget a note',arg:s(a.id||a.query)};
     case 'use_helm':return{label:{press:'Press',type:'Type into',pick:'Pick in',toggle:'Switch',scroll:'Scroll',menu:'Right-click'}[String(a.action??'').toLowerCase()]||'Use Helm',
       arg:s([a.name||a.ref,a.where?'in '+a.where:''].filter(Boolean).join(' ')+(a.text!=null&&a.text!==''?': '+a.text:a.option?': '+a.option:a.on!=null?(a.on===true||a.on==='true'?': on':': off'):
         a.item!=null&&a.item!==''?': '+[a.item].flat().join(' > '):''))};

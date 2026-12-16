@@ -53,11 +53,12 @@ function nsArgsMend(v,kind){
   if(v==null||(typeof v==='string'&&!v.trim()))return {};
   for(let i=0;i<2&&typeof v==='string';i++){
     const t=v.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').replace(/,\s*([}\]])/g,'$1');
-    try{v=JSON.parse(t);}catch{return undefined;}}
+    try{v=JSON.parse(t);}catch{v=novaJsonLoose(t);if(v===undefined)return undefined;}}
   if(!v||typeof v!=='object'||Array.isArray(v))return undefined;
-  const ks=Object.keys(v);
-  if(ks.length===1&&(ks[0]===kind||ks[0]===nsKindOf(kind))&&v[ks[0]]&&typeof v[ks[0]]==='object'&&!Array.isArray(v[ks[0]])
-    &&!Object.hasOwn(NS_KINDS[kind]?.params?.properties||{},ks[0]))v=v[ks[0]];
+  /* {news:{stories}} (with other args beside it too, 2026-12-16: {news:{stories},topic}): the wrapper's fields join the rest */
+  const wk=[kind,nsKindOf(kind)].find(k=>k&&Object.hasOwn(v,k));
+  if(wk&&v[wk]&&typeof v[wk]==='object'&&!Array.isArray(v[wk])&&!Object.hasOwn(NS_KINDS[kind]?.params?.properties||{},wk)){
+    const o={...v};delete o[wk];v={...o,...v[wk]};}
   const props=NS_KINDS[kind]?.params?.properties||{},lists=Object.keys(props).filter(k=>props[k]?.type==='array');
   const w=Object.hasOwn(v,kind)?kind:Object.hasOwn(v,nsKindOf(kind))?nsKindOf(kind):null;
   if(kind&&w&&Array.isArray(v[w])&&!Object.hasOwn(props,w)&&lists.length===1&&!Object.hasOwn(v,lists[0])){

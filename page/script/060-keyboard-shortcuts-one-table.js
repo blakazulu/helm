@@ -20,7 +20,7 @@ const KEYS=[
   {id:'nova.chime',def:'Ctrl+Shift+Semicolon',d:"Nova's chime on or off",s:'For every event set to Chime or Speak in Settings > Nova. Works from a terminal too'},
   {id:'nova.custom',k:['Ctrl','Enter'],d:"Apply your changes to Nova",s:'In Settings > Nova, in the box for your own words (Enter is a new line there). The Apply button does the same',app:true},
   {id:'nova.keysave',k:['Enter'],d:'Save and test a Google AI key',s:'In Settings > Nova API, in a key field. Save and test does the same',app:true},
-  {id:'nova.cardadd',k:['Enter'],d:"Add a line to Nova's pad or time card",s:"In a Nova card's field: a to-do, a timer or reminder, or the pad's file name"},
+  {id:'nova.cardadd',k:['Enter'],d:"Add a line to Nova's pad or time card",s:"In a Nova card's field: a to-do, a timer or reminder, the pad's file name, or a note or profile sticker on the Memory card (Shift+Enter is a new line there)"},
   {id:'nova.ask',k:['Enter'],d:'Ask Nova a follow-up',s:"In the Web card's answer block, in its Ask a follow-up field. Typed words go into the talk"},
   {id:'nova.next',k:['J','|','↓'],d:'Next story',s:"In the Web card's stories, while it has the keys"},
   {id:'nova.prev',k:['K','|','↑'],d:'Previous story',s:"In the Web card's stories, while it has the keys"},

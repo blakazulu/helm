@@ -353,7 +353,8 @@ function novaWinInfo(t){
 }
 /* the catalog for nova_start: one declaration per tool */
 /* all: with the app-only actions also outside the app (the tests measure the app's catalog in the demo too) */
-function novaTools(all){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl==='function'?t.decl(all):t.decl);}
+/* a decl that is null leaves its tool out (Nova's memory while it is off, part 7695) */
+function novaTools(all){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl==='function'?t.decl(all):t.decl).filter(Boolean);}
 
 /* ---- spoken approval (the user, 2026-12-07: "if an action requires user approval - ask for it specifically") ----
    Only three actions need it (the user, 2026-12-08): delete (files delete), paste into a terminal and Ctrl+C in a
@@ -476,6 +477,8 @@ function novaHeard(text,done){
     if(v==='yes'&&c.clean&&c.after>a.at){a.ok=true;a.no=false;a.by=c;}
     else if(v==='no'){a.ok=false;a.by=null;a.no=true;}
     else if(a.by===c&&v!=='yes'){a.ok=false;a.by=null;}}
+  /* Nova's memory (part 7695): the talk's last heard turn (a remember word) and a yes or a no to her memory question */
+  memHeard(text,done);
   if(done)NAP.cap=null;
 }
 /* the approval gate: null when the user approved this action (the approval is used up), else the answer. o: {tool,
@@ -618,14 +621,20 @@ async function novaRunTool(name,args,ctx={cancelled:false}){
    a search, a listing or one still waiting for the user's approval. One the user typed in stays theirs */
 const NOVA_SP_KEEP=new Set(['search_files','project_status','list_windows','list_projects','claude_status','nova_usage','see_helm']);
 function novaSearchDone(name,r){
-  if(!NOVA.spMine||NOVA_SP_KEEP.has(name)||r.needs_approval)return;
+  if(!NOVA.spMine||NOVA_SP_KEEP.has(name)||r.needs_approval||r.needs_yes)return;
   NOVA.spMine=false;if(SP.open&&!SP.mention)spClose(false,true);
 }
 /* an answer, small enough to be spoken: lists cut to 10 with their count */
 const NOVA_PLAN_MAX=24000,NOVA_RESULTS_MAX=3200,NOVA_TASK_ID=/^t\d{1,9}$/;
+const NOVA_NOTES_MAX=12400;
+function novaNotesCut(v){let p=String(v);const end='\n</untrusted>';
+  if(!(p.startsWith('<untrusted what="')&&p.endsWith(end)&&p.split('<untrusted').length===2&&p.split('</untrusted').length===2))p=novaUntrusted(p,'notes');
+  return p.length<=NOVA_NOTES_MAX?p:p.slice(0,NOVA_NOTES_MAX-end.length)+end;}
 function novaResult(r){
   if(!r||typeof r!=='object')return{ok:true};
   if(r.needs_approval&&r.error==null)return{needs_approval:true,phrase:String(r.phrase??'').slice(0,160),said:String(r.said??'').slice(0,600)};
+  /* Nova's memory question (part 7695): a yes it waits for, with the note it is about (untrusted) */
+  if(r.needs_yes&&r.error==null){const o={needs_yes:true,said:String(r.said??'').slice(0,600)};if(r.notes!=null)o.notes=novaNotesCut(r.notes);return o;}
   /* parameters: a helm_tool entry's schema text, with its details and with an error in its args */
   if(r.error!=null){const o={error:String(r.error).slice(0,400)};if(Array.isArray(r.choices))o.choices=r.choices.slice(0,10).map(String);
     if(r.parameters!=null)o.parameters=String(r.parameters).slice(0,1500);if(NOVA_TASK_ID.test(r.task??''))o.task=String(r.task);return o;}
@@ -644,6 +653,8 @@ function novaResult(r){
   if(r.results!=null){let p=String(r.results);const end='\n</untrusted>';
     if(!(p.startsWith('<untrusted what="')&&p.endsWith(end)&&p.split('<untrusted').length===2&&p.split('</untrusted').length===2))p=novaUntrusted(p,'web results');
     o.results=p.length<=NOVA_RESULTS_MAX?p:p.endsWith(end)?p.slice(0,NOVA_RESULTS_MAX-end.length)+end:p.slice(0,NOVA_RESULTS_MAX);}
+  /* recall's notes (part 7695): one untrusted block, cut with its closing tag kept */
+  if(r.notes!=null)o.notes=novaNotesCut(r.notes);
   if(r.tool!=null)o.tool=String(r.tool).slice(0,64);if(r.description!=null)o.description=String(r.description).slice(0,600);
   if(r.parameters!=null)o.parameters=String(r.parameters).slice(0,1500);
   /* see_helm's outline (NOVA_SEE_CHARS, a little over at most) */
@@ -690,8 +701,8 @@ function novaDoneNote(name,args,r){
 function novaToolCall(m){
   /* turn: the reply the call came in (Rust's reply_turn), so a card gets that turn's web sources (nsSources) */
   const ctx={cancelled:false,t0:performance.now(),turn:Number.isInteger(m.turn)?m.turn:null};NOVA_CALLS.set(m.id,ctx);
-  /* What Nova did (memory only): the call in plain words, then its result */
-  ndTool(m);
+  /* What Nova did (memory only): the call in plain words, then its result; the thinking pill names the step (652) */
+  ndTool(m);ntkStep(m.name,m.args);
   NOVA_TQ=NOVA_TQ.then(async()=>{
     if(ctx.cancelled)return;
     const key=novaRepeatKey(m.name,m.args);

@@ -240,6 +240,12 @@ pub fn mic_paused(away: bool, wake: bool, seen_focus: bool) -> bool {
 /// for the user's approval, and the guard keeps out of it (the page's `NOVA_APPROVE_MS`).
 pub(crate) const APPROVE_WAIT: Duration = Duration::from_secs(120);
 
+/// A tool answer that waits for the user: a spoken approval (`needs_approval`) or a yes to Nova's
+/// memory question (`needs_yes`). The eval keeps out the guard by the same rule.
+pub(crate) fn waits_for_user(result: &serde_json::Value) -> bool {
+    ["needs_approval", "needs_yes"].iter().any(|k| result.get(*k).and_then(serde_json::Value::as_bool) == Some(true))
+}
+
 
 /// A hush's answer: whether there was a voice to cut.
 pub(crate) type Hush = oneshot::Sender<bool>;
@@ -274,6 +280,9 @@ pub(crate) async fn text_next(rx: &mut Option<TypedRx>) -> Option<Typed> {
 }
 
 /// The first sound of a reply: ms since the user's last voice frame.
+/// The page's declared tool that holds the map of Helm's rarer tools (part 710).
+const MAP_TOOL: &str = "helm_tool";
+
 pub(crate) fn log_latency(last_voice: Instant) {
     tracing::info!(area = "nova", ms = last_voice.elapsed().as_millis() as u64, "nova reply latency");
 }
@@ -441,6 +450,8 @@ struct Session {
     pending: HashMap<String, Pending>,
     /// The size of the page's tool declarations (the `nova setup` log).
     tools_bytes: usize,
+    /// The memory text's size at the last connect, in characters (the `nova setup` log; never its text).
+    memory_chars: usize,
     env: Env,
     mode: Mode,
     ui: Ui,
@@ -564,6 +575,10 @@ struct Session {
     /// The dev talk record's microphone while Nova speaks (`nova_trace`): ms gathered and the
     /// loudest raw and cleaned levels, in 200 ms steps.
     tmic: (u32, f32, f32),
+    /// The talk record's count of a reply's audio (samples, chunks) Gemini sent, for its turn end line.
+    taud: (u64, u32),
+    /// The talk record's hashes of this turn's audio chunks (a chunk sent twice) and its repeats (samples, chunks), and the last chunk's time (gaps).
+    tdup: (std::collections::HashSet<u64>, u64, u32, Option<Instant>),
     /// The wait before the next connect (a reconnect's backoff).
     backoff: Option<Duration>,
     /// The current connect resumes with a handle.
@@ -637,6 +652,14 @@ impl Session {
             self.broken = true;
             tracing::warn!(area = "nova", "nova link send failed");
         }
+    }
+
+    /// The reply audio counted since the last turn end, as `<ms> ms in <n> chunks`, and the count reset.
+    fn taud_take(&mut self) -> String {
+        let (n, c) = std::mem::take(&mut self.taud);
+        let (_, dn, dc, _) = std::mem::take(&mut self.tdup);
+        let ms = |n: u64| n * 1000 / u64::from(crate::nova_audio::SPEAKER_RATE);
+        format!("{} ms in {c} chunks, repeated {} ms in {dc} chunks", ms(n), ms(dn))
     }
 
     fn set_state(&mut self, s: &'static str) {
@@ -824,6 +847,13 @@ impl Session {
             self.set_searching(false);
             self.rung = rung;
             self.connect_at = Instant::now();
+            // what Nova knows of the user, read again at each connect of a talk (it may have
+            // changed in this talk): off the async threads, as it reads the vault's files, and
+            // started now so a slow drive overlaps the connect
+            let mut reading = matches!(self.mode, Mode::Talk).then(|| {
+                let read = self.env.memory.clone();
+                tokio::task::spawn_blocking(move || read())
+            });
             let mut connecting = self.env.connect.connect(secret);
             let linked = loop {
                 tokio::select! {
@@ -841,6 +871,18 @@ impl Session {
                         continue;
                     }
                     Step::End(r) => return r,
+                },
+            };
+            // the read, if it is not done yet: a stop meanwhile ends the talk at once (the read
+            // finishes on its own thread and is dropped)
+            let notes = match reading.take() {
+                None => String::new(),
+                Some(mut h) => loop {
+                    tokio::select! {
+                        r = &mut h => break r.unwrap_or_default(),
+                        _ = stopped(&mut self.stop) => return "stopped",
+                        t = text_next(&mut self.text_rx) => self.on_typed(t, None),
+                    }
                 },
             };
             // Google Search only in a talk with the page's tools (no `show`, no card for the
@@ -863,6 +905,8 @@ impl Session {
                         names.push(WEB_SEARCH);
                     }
                     let mut system = talk_system(&self.env.prefs, &names, self.wake, &self.env.langs);
+                    self.memory_chars = notes.chars().count();
+                    system.push_str(&memory_text(&notes));
                     // a fresh connect in the middle of the talk (a restyle, a refused resume): the
                     // last lines go with it, so the talk goes on
                     if self.handle.is_none() && self.was_live {
@@ -1053,8 +1097,9 @@ impl Session {
             tracing::info!(area = "nova", "nova tool result dropped");
             return;
         };
-        // the talk now waits for the user's spoken approval: the missed-action guard keeps out
-        if result.get("needs_approval").and_then(serde_json::Value::as_bool) == Some(true) {
+        // the talk now waits for the user's spoken approval or their yes to a memory question (needs_yes, part
+        // 7695): the missed-action guard keeps out
+        if waits_for_user(&result) {
             self.approval_at = Some(Instant::now());
         }
         let result = if !result.is_object() {
@@ -1172,6 +1217,7 @@ impl Session {
                     resumed = self.resuming,
                     tools = self.declared.len(),
                     tools_bytes = self.tools_bytes,
+                    memory_chars = self.memory_chars,
                     "nova setup"
                 );
                 // the try without Search worked: Search is what Google refused on this key and rung
@@ -1298,6 +1344,27 @@ impl Session {
                 if !self.in_turn {
                     crate::nova_trace::line("reply audio", "starts");
                 }
+                if crate::nova_trace::on() {
+                    self.taud.0 += pcm.len() as u64;
+                    self.taud.1 += 1;
+                    let h = {
+                        use std::hash::{Hash, Hasher};
+                        let mut s = std::collections::hash_map::DefaultHasher::new();
+                        pcm.hash(&mut s);
+                        s.finish()
+                    };
+                    if !self.tdup.0.insert(h) {
+                        self.tdup.1 += pcm.len() as u64;
+                        self.tdup.2 += 1;
+                    }
+                    if let Some(t) = self.tdup.3 {
+                        let gap = now.saturating_duration_since(t).as_millis();
+                        if gap >= 1200 {
+                            crate::nova_trace::line("audio gap", &format!("{gap} ms, then more audio ({} so far)", self.taud.1));
+                        }
+                    }
+                    self.tdup.3 = Some(now);
+                }
                 self.spk.push(&pcm);
                 self.last_play = now;
                 self.in_turn = true;
@@ -1391,7 +1458,7 @@ impl Session {
                 }
             }
             ServerMsg::Interrupted => {
-                crate::nova_trace::line("interrupted", "Gemini stopped the reply");
+                crate::nova_trace::line("interrupted", &format!("Gemini stopped the reply; audio {}", self.taud_take()));
                 self.diag.interrupted += 1;
                 self.turn_end = Some(now);
                 self.spk.flush();
@@ -1404,7 +1471,7 @@ impl Session {
                 self.set_state("listening");
             }
             ServerMsg::TurnComplete => {
-                crate::nova_trace::line("turn end", "");
+                crate::nova_trace::line("turn end", &format!("audio {}", self.taud_take()));
                 self.bye_commit(now);
                 self.nudge_maybe(now, link);
                 self.usage_turn();
@@ -1427,7 +1494,11 @@ impl Session {
                 if matches!(self.mode, Mode::Sample { .. }) {
                     self.sample_done = true;
                 }
-                if self.spk.playing() {
+                if !self.pending.is_empty() {
+                    // the turn that only called tools ends while they run: still working (the
+                    // page's thinking pill), `calls_settled` moves on once they are answered
+                    self.set_state("working");
+                } else if self.spk.playing() {
                     self.draining = true;
                 } else {
                     self.set_state("listening");
@@ -1456,13 +1527,24 @@ impl Session {
                         // nothing of that reply runs; she is told why
                         tracing::info!(area = "nova", "nova tool call after a stop");
                         json!({ "error": "The user said stop, so this was not run. Do nothing more until the user asks again." })
-                    } else if self.declared.contains(&c.name) && matches!(self.mode, Mode::Talk) {
-                        // the page runs it and answers through `nova_tool_result`
+                    } else if matches!(self.mode, Mode::Talk)
+                        && (self.declared.contains(&c.name) || self.declared.contains(MAP_TOOL))
+                    {
+                        // the page runs it and answers through `nova_tool_result`. A name that is not
+                        // declared is often one of helm_tool's map entries called on its own
+                        // (2026-12-16: `web_search`): it goes to the page as helm_tool with that name,
+                        // which runs the entry or answers what the map has
+                        let (name, args) = if self.declared.contains(&c.name) {
+                            (c.name.clone(), c.args)
+                        } else {
+                            tracing::info!(area = "nova", "nova call routed through the map");
+                            (MAP_TOOL.to_string(), json!({ "tool": c.name, "args": c.args }))
+                        };
                         let id = (self.nova.calls.fetch_add(1, Ordering::Relaxed) + 1).to_string();
-                        self.pending.insert(id.clone(), Pending { call_id: c.id, name: c.name.clone(), at: now });
+                        self.pending.insert(id.clone(), Pending { call_id: c.id, name: c.name, at: now });
                         self.heard_at = None;
                         let turn = self.reply_turn();
-                        self.emit(NovaEvent::Tool { id, name: c.name, args: c.args, turn });
+                        self.emit(NovaEvent::Tool { id, name, args, turn });
                         self.set_state("working");
                         continue;
                     } else {
@@ -2232,6 +2314,7 @@ fn app_env(sandbox: bool) -> Env {
         tools: Vec::new(),
         wake: None,
         langs: Vec::new(),
+        memory: Arc::new(String::new),
     }
 }
 
@@ -2249,6 +2332,8 @@ pub fn start_talk(
     env.tools = tools;
     env.wake = wake;
     env.langs = nova::keyboard_languages();
+    // memory off: no vault, no text (a folder chosen mid-talk counts from the next connect)
+    env.memory = Arc::new(|| crate::nova_memory::Vault::current().map(|v| v.for_talk()).unwrap_or_default());
     let (mic, spk): (Box<dyn Mic>, Box<dyn Speaker>) = if sandbox {
         (Box::new(sandbox_mic()), Box::new(nova_audio::FakeSpeaker::draining()))
     } else {

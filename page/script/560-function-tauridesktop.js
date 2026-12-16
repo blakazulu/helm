@@ -129,6 +129,19 @@ function tauriDesktop(){
          opening the folder of the model files */
       novaWakeWatch:onEvent=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_wake_watch',{onEvent:ch});},
       novaWakeGet:()=>call('nova_wake_get'),novaWakeSet:on=>call('nova_wake_set',{on}),novaWakeFetch:()=>call('nova_wake_fetch'),novaWakeHold:on=>call('nova_wake_hold',{on}),novaWakeFolder:()=>call('nova_wake_folder'),
+      /* Nova's memory (nova_memory.rs; Rust owns the vault folder, the page never gets a path to write): the profile's
+         text, its whole Save, one section (Name, Work, Projects, Preferences, Interests; empty text removes it), recall
+         ([Note], best first, at most 8), remember / edit (a Note {id,title,text,tags,created,edited,source}), forget (to
+         the Recycle Bin), every note newest first, {dir,on,asked} and its change (dirSet({dir,on,asked}): a field left
+         out stays; a blank dir is the default folder), opening the folder. Every call but dirGet/dirSet/openDir fails
+         with 'memory: off' while memory is off. The demo's twin is demoMemory (part 040). */
+      memory:{profile:()=>call('memory_profile'),profileSet:text=>call('memory_profile_set',{text}),
+        section:(section,text)=>call('memory_profile_section',{section,text}),recall:query=>call('memory_recall',{query}),
+        remember:(title,text,tags,source)=>call('memory_remember',{title,text,tags:tags||[],source}),
+        edit:(id,text,tags)=>call('memory_edit',{id,text,tags:tags||[]}),forget:id=>call('memory_forget',{id}),
+        list:()=>call('memory_list'),dirGet:()=>call('memory_dir_get'),
+        dirSet:({dir,on,asked}={})=>call('memory_dir_set',{dir:dir??null,on:on??null,asked:asked??null}),
+        openDir:()=>call('memory_open_dir')},
       notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
       /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
          watcher; events "ready" and "changed"), its queries, and search in files streamed over a Channel */

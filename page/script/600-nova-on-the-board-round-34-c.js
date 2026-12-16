@@ -462,15 +462,15 @@ function novaTick(now,dt){
   NOVA.last=now;NOVA.frames++;
   const D=NOVA.demo;
   if(D&&now>=D.end){
-    if(++D.i>=NOVA_DEMO.length){NOVA.demo=null;NOVA.state='resting';novaCapFade();novaBtnPaint();ndEnd('demo');}
+    if(++D.i>=NOVA_DEMO.length){NOVA.demo=null;NOVA.state='resting';ntkState('resting');novaCapFade();novaBtnPaint();ndEnd('demo');}
     else{const s=NOVA_DEMO[D.i];D.end=now+s.d;NOVA.state=s.s;
       /* your new words start a turn: Nova's answer and a notice from the last one go */
       if(s.w==='You')novaTurn();
       if(s.c)novaCaption(s.c,s.w);
       /* the step's tool args may be made when the step runs (a date); run:true calls the tool for real, in the demo too */
       const st=s.tool&&typeof s.tool.args==='function'?{...s,tool:{...s.tool,args:s.tool.args()}}:s;
-      /* What Nova did fills from the script too */
-      ndDemo(st);
+      /* What Nova did fills from the script too, and the thinking pill (652) its step and state */
+      ndDemo(st);if(st.tool)ntkStep(st.tool.name,st.tool.args);ntkState(s.s);
       /* demo:true: the kinds take away what an earlier play of the script added, so a replay never piles up */
       if(st.tool?.run)novaRunTool(st.tool.name,st.tool.args,{cancelled:false,demo:true}).catch(()=>{});
       /* round 53 C: the script's send to Claude plays the send when that Claude window is open */
@@ -604,11 +604,14 @@ function novaCapFit(measure){
   const top=NOVA.risen?Math.max(e,Math.min(below,H-e-h)):below+h<=H-e?below:above>=e?above:Math.max(e,H-e-h);
   const cx=W<w+2*e?W/2:clamp(e+w/2,NOVA.x,W-e-w/2);
   const pos=(cx-NOVA.x+S/2).toFixed(1)+'px|'+(top-NOVA.y+S/2).toFixed(1)+'px';
-  if(pos===NOVA.capPos)return;NOVA.capPos=pos;
+  /* the thinking pill above the ball (and above the captions when they sit over her) moves with them (652) */
+  if(pos===NOVA.capPos){ntkFit();return;}NOVA.capPos=pos;
   const [l,t]=pos.split('|');c.style.left=l;c.style.top=t;
+  ntkFit();
 }
 /* a new turn (your words after Nova's answer): the answer and any notice go */
-function novaTurn(){if(!NOVA.cap)return;NOVA.capSay.classList.add('off');NOVA.capNtc.classList.add('off');}
+/* a new user turn; Nova's memory (part 7695, memTurn) spends the last turn's remember word and lapses an old question */
+function novaTurn(){memTurn();if(!NOVA.cap)return;NOVA.capSay.classList.add('off');NOVA.capNtc.classList.add('off');}
 function novaCapHide(){
   clearTimeout(NOVA.capT);NOVA.capT=0;const c=NOVA.cap;if(!c)return;
   c.classList.remove('on');for(const l of c.children)l.classList.add('off');

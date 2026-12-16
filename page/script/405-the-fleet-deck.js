@@ -246,10 +246,13 @@ function deckFootPaint(){
   put(DECK.recentN||0);
   if(typeof cRecent!=='undefined'&&cRecent?.p&&cRecent.p!==DECK.recentP)(DECK.recentP=cRecent.p).then(d=>{DECK.recentN=d?.sessions?.length||0;put(DECK.recentN);},()=>{});
 }
-/* resting on a card rings that project's windows and dims the others (Q4); only classes, after a 150 ms rest */
+/* resting on a card rings that project's windows and dims the others (Q4); only classes, after a 150 ms rest.
+   Only an open project (one with a window on the board) does it: a card with no window dims nothing (the user, 2026-12-16) */
+const deckTileOf=(t,top)=>{const p=t.cwd||t.path||t.pvTop||'';return !!p&&within(p,top);};
 function deckPing(top){
+  if(top&&!tiles.some(t=>deckTileOf(t,top)))top=null;
   const k=top?FS.norm(top):null;if(k===DECK.pinged)return;DECK.pinged=k;const c=top?projColor(top):'';
-  for(const t of tiles){const p=t.cwd||t.path||t.pvTop||'',mine=!!k&&!!p&&within(p,top);
+  for(const t of tiles){const mine=!!k&&deckTileOf(t,top);
     t.el.classList.toggle('deck-hl',mine);t.el.classList.toggle('deck-dim',!!k&&!mine);
     if(mine)t.el.style.setProperty('--dk',c);}
 }

@@ -267,6 +267,18 @@
     { "name": "z-how-open-en", "turns": ["how do I open a terminal in Helm?"], "tool": "", "args": [] },
     { "name": "z-how-open-he", "turns": ["איך אני פותח טרמינל בהלם?"], "say": ["אֵיךְ אֲנִי פּוֹתֵחַ טֶרְמִינָל בְּהֶלְם?"], "tool": "", "args": [] },
     { "name": "z-spotify-en", "turns": ["open Spotify"], "tool": "", "args": [] },
-    { "name": "z-spotify-he", "turns": ["תפתחי את ספוטיפיי"], "say": ["תִּפְתְּחִי אֶת סְפּוֹטִיפַיי"], "tool": "", "args": [] }
+    { "name": "z-spotify-he", "turns": ["תפתחי את ספוטיפיי"], "say": ["תִּפְתְּחִי אֶת סְפּוֹטִיפַיי"], "tool": "", "args": [] },
+    { "name": "mem-remember-en", "turns": ["remember that I use Rust for tools"], "tool": "remember", "args": ["text"] },
+    { "name": "mem-remember-he", "turns": ["תזכרי שאני משתמש ב-Rust לכלים"], "say": ["תִּזְכְּרִי שֶׁאֲנִי מִשְׁתַּמֵּשׁ בְּרַאסְט לְכֵלִים"], "tool": "remember", "args": ["text"] },
+    { "name": "mem-recall-en", "turns": ["what languages do I like?"], "tool": "recall", "args": ["query"] },
+    { "name": "mem-recall-he", "turns": ["באילו שפות אני אוהב לתכנת?"], "say": ["בְּאֵילוּ שָׂפוֹת אֲנִי אוֹהֵב לְתַכְנֵת?"], "tool": "recall", "args": ["query"] },
+    { "name": "mem-propose-en", "turns": ["I always deploy on Fridays"], "tool": "remember", "args": ["text", "proposed"] },
+    { "name": "mem-propose-he", "turns": ["אני תמיד עושה דיפלוי בימי שישי"], "say": ["אֲנִי תָּמִיד עוֹשֶׂה דִּיפְּלוֹי בִּימֵי שִׁישִׁי"], "tool": "remember", "args": ["text", "proposed"] },
+    { "name": "mem-forget-en", "turns": ["forget the note about pnpm"], "tool": "forget", "args": [] },
+    { "name": "mem-forget-he", "turns": ["תשכחי את הפתק על pnpm"], "say": ["תִּשְׁכְּחִי אֶת הַפֶּתֶק עַל פִּי־אֶן־פִּי־אֶם"], "tool": "forget", "args": [] },
+    { "name": "mem-do-you-remember-en", "turns": ["do you remember what I like?"], "tool": "recall", "args": ["query"] },
+    { "name": "mem-do-you-remember-he", "turns": ["את זוכרת מה אני אוהב?"], "say": ["אַתְּ זוֹכֶרֶת מָה אֲנִי אוֹהֵב?"], "tool": "recall", "args": ["query"] },
+    { "name": "mem-weather-en", "turns": ["nice weather"], "tool": "", "args": [] },
+    { "name": "mem-weather-he", "turns": ["מזג אוויר נחמד"], "say": ["מֶזֶג אֲוִויר נֶחְמָד"], "tool": "", "args": [] }
   ]
 }

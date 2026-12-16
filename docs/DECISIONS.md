@@ -660,7 +660,7 @@ The spec (`docs/superpowers/specs/2026-12-13-fleet-deck-nova-hub-design.md`) end
 5. The head's search button opens the folder filter (cards, then deeper folders); Shift twice keeps opening Spotlight's file names.
 6. The collapse-to-rail button is a fourth 30 px round button at the head's left end (Ctrl+B and the menu still work).
 7. Follow focused window: in the deck view a subtle ring on the window's card (scrolled into view); with a drawer open, the drawer steps to the window's folder, with today's 4 s guard.
-8. The docked hub is centered on the board (the floating bar keeps the whole-window rule).
+8. The docked hub is centered on the board (the floating bar keeps the whole-window rule). Changed 2026-12-16: centered on the window, see "Dock centering and the sidebar hover fade".
 9. One unpinned, unmoved card at a time above its chip; pinned, moved and live cards stay open.
 10. Fill, the layouts and the clamps end at the dock's top; a window can still be dragged lower.
 11. In docked mode the cockpit and What Nova did end 12 px above the dock.
@@ -674,7 +674,7 @@ The spec (`docs/superpowers/specs/2026-12-13-fleet-deck-nova-hub-design.md`) end
 
 The sidebar is the user's own mock (`sidebar-mock/fleet-deck.html`, `fleet-deck-spec.md`; spec Part 1), with the answers above (questions 1 to 7 and 14 to 16).
 
-- **The deck:** one card per project under the sidebar's folder (project color wash, monogram chip, name, branch or "folder", changed files, dev server, remote marks, its shells and Claude windows, an amber "Needs you", Claude and terminal buttons on hover). A folder that only groups projects (`Work`) is a section of cards; loose files of the root sit under the cards. A dot folder is never a card. Resting 150 ms on a card rings that project's windows and dims the others (question 4).
+- **The deck:** one card per project under the sidebar's folder (project color wash, monogram chip, name, branch or "folder", changed files, dev server, remote marks, its shells and Claude windows, an amber "Needs you", Claude and terminal buttons on hover). A folder that only groups projects (`Work`) is a section of cards; loose files of the root sit under the cards. A dot folder is never a card. Resting 150 ms on a card rings that project's windows and dims the others (question 4); since 2026-12-16 only for a project with a window open.
 - **The drawer:** a click on a card slides into that project, one folder level at a time in `#tree` ("← Fleet" or "← Up", the path, a click on a part of the path jumps there). The changed files strip shows at the project's root only (12 chips, then "+N" for the changes popover). Folders show their change summary ("2 M", "1 ?").
 - **Back and Forward:** Backspace and Alt+Left (sidebar focused) or the mouse back button over the sidebar go back; Alt+Right or the forward button go forward. **The mouse buttons never navigate Helm's page** (cancelled everywhere; a same-URL history entry catches the browser's own back). Clicks within 300 ms of a step do nothing, so a fast double-click never opens what slid under the pointer. A double-click on a folder does nothing extra (Claude in a folder was removed by the user).
 - **What changed from earlier rulings:** the sidebar's root is shown as the Fleet Deck, not a tree (ruling 2); outside the app the machine strip sits above the Claude dock (ruling 10); the demo's "Helm", Settings, Keyboard shortcuts and Control center sit in the deck head before the root pill (ruling 11). The sidebar keeps its width (250 default) and radius: "What does not change" won over the mock's 286 px.
@@ -753,3 +753,18 @@ The bar, Nova and her chips are one dock seated on the board's bottom edge (`moc
 
 - **What the user and Nova say is recorded in development builds only**, to investigate talks that went wrong (a "stop" she did not hear, a reply said three times). `nova_trace.rs` writes `Helm-dev\logs\nova-talk-<date>.log`: what Google heard, what Nova said (marked when it was cut off), each tool call with its arguments and its answer, the turning points (reply audio starts, barge, interrupted, turn end, nudge, hush), and the microphone's loudest raw and cleaned levels in 200 ms steps while she speaks (only steps with sound), to see why a spoken stop did not cut her off. The newest 14 files are kept.
 - **Never in the installed app:** a release build writes nothing (`cfg!(debug_assertions)`), sandbox mode and the unit tests write nothing, and Helm's own log keeps the rule of no text at all.
+
+## Nova says what she is doing while you wait (the user, 2026-12-16)
+
+After a request the gap until Nova speaks looked like she was stuck: her color changed, nothing else. The user picked round 79 C (`mockups/round79/c-step-line.html`) over a thought bubble (A) and an orbit with a counter (B): a glass pill above her ball names the step she is on, "Thinking", then each tool as it runs ("Searching the web", "Opening the Web card"), with the seconds after 8 s, and goes the moment her voice starts. When Nova is minimized there is still something to see (the user): the pill sits under NOVA AI with the captions and her dock button spins. The words are a fixed table per tool, never her text or yours.
+
+## Nova's Memory card (the user, 2026-12-16)
+
+The user picked round 80 D (`mockups/round80/d-tabs-stickers.html`): B's card with Notes and About you tabs, the gold proposal band and the notes table, with the profile shown as C's sticker grid (one colored sticker per field, click to edit). The "About you" form at setup follows the same look. A (one scrolling card) and C (stickers and tiles) were not picked.
+
+The About you form shows by itself once, right after the first Google AI key is saved and works (the builder's call within the user's "once at setup"): it waits while Settings, the setup wizard or anything else covers the board, never shows with memory or Nova off, and Save or Skip marks it done for good (`nova_memory.asked`); the card's Tell Nova about you opens it any time. One memory question at a time (the controller's ruling, 2026-12-16): while Nova's question to keep or forget a note is up, another is refused until it is answered or lapses, and only a heard yes or the card's Keep (the user's own click) settles it.
+
+## Dock centering and the sidebar hover fade (the user, 2026-12-16)
+
+- Dock: Center sits on the middle of the whole window, not of the board (`hubCenter`, `--hubx`). When that would put it over the sidebar or past the board's right edge, it is kept 8 px inside the board. Dock: Left and Right still sit against the board's sides.
+- Resting on a sidebar project card rings its windows and dims the others only for an open project (one with a window on the board). A card with no window dims and rings nothing. The fade itself looks as before.

@@ -78,6 +78,28 @@ const both: [string, Body][] = [
     },
   ],
   [
+    'resting on a card of a project with no window open dims nothing and rings nothing (only open projects do it)',
+    async (page) => {
+      await deckReady(page);
+      const items = await js<string[]>(page, 'deckProjects().groups.flatMap(g=>g.items.map(i=>i.top))');
+      const a = items[0];
+      await termIn(page, a);
+      // a project none of the board's windows belongs to
+      const idle = await js<string | null>(page, `${JSON.stringify(items)}.find(p=>!tiles.some(t=>{const q=t.cwd||t.path||t.pvTop||'';return q&&within(q,p);}))||null`);
+      test.skip(!idle, 'every project has a window open');
+      await card(page, await js<string>(page, `baseName(${JSON.stringify(idle)})`)).hover();
+      // past the 150 ms rest: still nothing ringed or dimmed, every window at full opacity
+      await page.waitForTimeout(400);
+      expect(await js<number>(page, "document.querySelectorAll('.tile.deck-hl,.tile.deck-dim').length")).toBe(0);
+      await expect.poll(() => js<boolean>(page, "tiles.filter(t=>!t.mz).every(t=>getComputedStyle(t.el).opacity==='1')")).toBe(true);
+      // an open project's card still does it
+      await card(page, await js<string>(page, `baseName(${JSON.stringify(a)})`)).hover();
+      await expect.poll(() => js<number>(page, "document.querySelectorAll('.tile.deck-hl').length")).toBeGreaterThan(0);
+      await page.mouse.move(900, 400);
+      await expect.poll(() => js<number>(page, "document.querySelectorAll('.tile.deck-hl,.tile.deck-dim').length")).toBe(0);
+    },
+  ],
+  [
     'the card\'s Claude and terminal buttons open a window in the project',
     async (page) => {
       await deckReady(page);

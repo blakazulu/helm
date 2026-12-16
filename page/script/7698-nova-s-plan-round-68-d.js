@@ -28,7 +28,8 @@
    request, a title, a step or a result. */
 const PL={x:null,seq:0,q:Promise.resolve(),stepMs:60000};
 const PL_STEPS=8;
-const PL_OUT=new Set(['show','end_conversation','see_helm','use_helm']);
+/* Nova's memory (part 7695) is never a plan's step: a note is kept or forgotten only in the talk, by the user's words */
+const PL_OUT=new Set(['show','end_conversation','see_helm','use_helm','recall','remember','forget']);
 /* helm_tool entries a plan never uses: a plan acts in Helm, so a web search never leaves through one (W15) */
 const PL_MAP_OUT=new Set(['web_search']);
 const PL_IC={check:nsSv('<path d="M3.5 8.5l3 3 6-6.5" stroke-width="2.2"/>'),ok:nsSv('<path d="M3.5 8.5l3 3 6-6.5"/>'),

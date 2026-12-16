@@ -596,6 +596,10 @@ bodies.push(['a search called without the tool name still searches; other namele
     for (const [a, turn] of [[{ args: JSON.stringify({ query: 'open models' }) }, 80], [{ query: 'open models' }, 81]] as const) {
       expect((await call(a, turn)).said).toMatch(/^Found \d+ results/);
     }
+    // args Nova cut off (2026-12-16: '{"query":"latest RAM price trends', the rest said aloud) are closed and still search
+    expect((await call({ args: '{"query":"latest RAM price trends' }, 84)).said).toMatch(/^Found \d+ results/);
+    expect((await call({ tool: 'web_search', args: '{"query":"dagger repo","details":fal' }, 85)).error).toMatch(/^web_search: /);
+    expect(await js(page, `[novaJsonLoose('{"a":[1,2'),novaJsonLoose('{"a":"x\\\\'),novaJsonLoose('{"a":1,'),novaJsonLoose('not json')]`)).toEqual([{ a: [1, 2] }, { a: 'x' }, { a: 1 }, null]);
     expect((await call({ args: '{"q":"x"}' }, 82)).error).toBe('helm_tool: no tool named, so nothing ran. Say which one in the field tool, for example web_search.');
     // with nothing at all it is still the list
     expect((await call({}, 83)).items?.length).toBeGreaterThan(0);

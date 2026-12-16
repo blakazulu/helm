@@ -128,7 +128,7 @@ fn not_a_root(path: &str) -> Result<(), String> {
 }
 
 /// MoveFileExW without MOVEFILE_REPLACE_EXISTING (std's rename would replace).
-fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     use windows::Win32::Storage::FileSystem::{MOVE_FILE_FLAGS, MoveFileExW};
     use windows::core::HSTRING;
     let (a, b) = (

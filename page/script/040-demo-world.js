@@ -154,6 +154,63 @@ const DEMO_WEB={
   news:[{title:'Runtime 26 becomes the long-term support line',uri:'https://news.example.org/runtime-26-lts',snippet:'The project moved version 26 to long-term support this week; version 24 keeps getting fixes until 2028.',date:'2026-12-10'},
     {title:'Faster startup lands in the next minor release',uri:'https://weekly.example.net/startup',snippet:'A snapshot of the standard library cuts cold start by about a third on small scripts.',date:'2026-12-08'},
     {title:'Package registry adds signed builds for every upload',uri:'https://registry.example.com/blog/signed',snippet:'Every new package version now carries a build record that tools can check before install.',date:'2026-12-05'}]};
+/* Nova's demo memory (invented sample data, demo only): the vault's profile and notes, kept in memory (no files). demoMemory is
+   desktop.helm.memory's twin (nova_memory.rs; same calls, answers, limits and error words), so page tests behave alike;
+   memoryApi() picks the one in use */
+const DEMO_MEM={on:true,asked:false,dir:'',
+  profile:'## Name\nSam\n\n## Interests\nGPUs, Rust',
+  notes:[{id:'2026-12-14 Prefers pnpm.md',title:'Prefers pnpm',text:'Sam uses pnpm, not npm, in every project.',tags:['tools'],created:'2026-12-14T10:12:00',edited:null,source:'asked'},
+    {id:'2026-12-12 nebula-app deploys on Fridays.md',title:'nebula-app deploys on Fridays',text:'nebula-app goes to staging every Friday afternoon; production waits for Monday.',tags:['nebula-app','deploy'],created:'2026-12-12T16:40:00',edited:null,source:'proposed'},
+    {id:'2026-12-09 Short answers.md',title:'Short answers',text:'Sam likes the short answer first, the details only when asked.',tags:['style'],created:'2026-12-09T09:05:00',edited:null,source:'asked'}]};
+const MEM_SECTIONS=['Name','Work','Projects','Preferences','Interests'],MEM_DIR='C:\\Users\\sam\\Documents\\Helm\\Memory';
+const memLen=s=>[...s].length,memLines=s=>String(s??'').replace(/\r\n?/g,'\n');
+/* Rust's is_format: invisible format characters (soft hyphen, direction marks, zero-width space, BOM...) */
+const MEM_FMT=/[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890\u0891\u08E2\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB]|\u{E0001}/gu;
+const memTitle=t=>{const c=[...String(t??'').replace(/[\p{Cc}<>:"/\\|?*]/gu,'').replace(MEM_FMT,'').split(/\s+/).filter(Boolean).join(' ')].slice(0,60).join('').trim().replace(/[. ]+$/,'');return c||'Note';};
+const memTags=tags=>{const out=[];for(const t of Array.isArray(tags)?tags:[]){const g=[...String(t).replace(/[\p{Cc},[\]{}"'#:]/gu,'').replace(MEM_FMT,'').split(/\s+/).filter(Boolean).join(' ')].slice(0,40).join('').trim();
+  if(g&&!out.some(o=>o.toLowerCase()===g.toLowerCase()))out.push(g);if(out.length===10)break;}return out;};
+const memText=t=>{t=memLines(t).trim();if(!t)throw new Error('note: empty');if(memLen(t)>1000)throw new Error('note: too long (at most 1,000 characters)');return t;};
+const memNow=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0'),day=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;return[day,`${day}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`];};
+const memOn=()=>{if(!DEMO_MEM.on)throw new Error('memory: off');};
+/* id_ok: a plain .md file name in Notes (no folders, no names Windows forbids) */
+const memId=id=>{id=String(id??'');if(!/^[^.\\/:*?"<>|\p{Cc}][^\\/:*?"<>|\p{Cc}]*\.md$/iu.test(id)||/[. ]$/.test(id.slice(0,-3)))throw new Error('note: bad id');return id;};
+const memCopy=n=>({...n,tags:[...n.tags]});
+const memNewest=(a,b)=>b.created.localeCompare(a.created)||b.id.localeCompare(a.id);
+/* with_section: the section replaced (empty text takes it out), the known ones in order, hand-made ones after */
+function memWithSection(profile,name,body){let pre='';const secs=[];
+  for(const line of profile.split('\n')){if(line.startsWith('## ')){secs.push([line.slice(3).trim(),'']);continue;}
+    if(secs.length)secs[secs.length-1][1]+=line+'\n';else pre+=line+'\n';}
+  const keep=secs.filter(([h])=>h.toLowerCase()!==name.toLowerCase());if(body)keep.push([name,body]);
+  const rank=h=>{const i=MEM_SECTIONS.findIndex(s=>s.toLowerCase()===h.toLowerCase());return i<0?MEM_SECTIONS.length:i;};
+  keep.sort((a,b)=>rank(a[0])-rank(b[0]));
+  const parts=pre.trim()?[pre.trim()]:[];for(const[h,b]of keep){const t=b.trim();parts.push(t?`## ${h}\n${t}`:`## ${h}`);}
+  return parts.join('\n\n');}
+const demoMemory={
+  async profile(){memOn();return DEMO_MEM.profile?DEMO_MEM.profile+'\n':'';},
+  async profileSet(text){memOn();const t=memLines(text).trim();if(memLen(t)>2000)throw new Error('profile: too long');DEMO_MEM.profile=t;},
+  async section(section,text){memOn();const name=MEM_SECTIONS.find(s=>s.toLowerCase()===String(section??'').trim().toLowerCase());
+    if(!name)throw new Error('profile: unknown section (Name, Work, Projects, Preferences or Interests)');
+    const body=memLines(text).split('\n').map(l=>l.startsWith('## ')?'#'+l:l).join('\n').trim();
+    const out=memWithSection(DEMO_MEM.profile,name,body);if(memLen(out)>2000)throw new Error('profile: too long, shorten it');DEMO_MEM.profile=out;},
+  async recall(query){memOn();let words=[];for(const w of String(query??'').split(/\s+/)){const x=w.replace(/^[^\p{L}\p{N}+#]+|[^\p{L}\p{N}+#]+$/gu,'').toLowerCase();if(x&&!words.includes(x))words.push(x);}
+    if(words.some(w=>memLen(w)>1))words=words.filter(w=>memLen(w)>1);words=words.slice(0,12);
+    if(!words.length)throw new Error('recall: say what to look for');
+    return DEMO_MEM.notes.map(n=>{const hay=(n.title+'\n'+n.tags.join(' ')+'\n'+n.text).toLowerCase();return[words.filter(w=>hay.includes(w)).length,n];})
+      .filter(([k])=>k>0).sort((a,b)=>b[0]-a[0]||memNewest(a[1],b[1])).slice(0,8).map(([,n])=>memCopy(n));},
+  async remember(title,text,tags,source){memOn();text=memText(text);if(source!=='asked'&&source!=='proposed')throw new Error('note: source must be asked or proposed');
+    if(DEMO_MEM.notes.length>=1000)throw new Error('memory: full (at most 1,000 notes); ask the user to forget some first');
+    const[day,created]=memNow(),base=memTitle(title);let t=base;for(let i=2;DEMO_MEM.notes.some(n=>n.id===`${day} ${t}.md`);i++)t=`${base} ${i}`;
+    const n={id:`${day} ${t}.md`,title:t,text,tags:memTags(tags),created,edited:null,source};DEMO_MEM.notes.push(n);return memCopy(n);},
+  async edit(id,text,tags){memOn();memId(id);text=memText(text);const n=DEMO_MEM.notes.find(x=>x.id===id);if(!n)throw new Error('note: not found, or not readable');
+    n.text=text;n.tags=memTags(tags);n.edited=memNow()[1];return memCopy(n);},
+  async forget(id){memOn();memId(id);const i=DEMO_MEM.notes.findIndex(x=>x.id===id);if(i<0)throw new Error('note: not found');DEMO_MEM.notes.splice(i,1);},
+  async list(){memOn();return DEMO_MEM.notes.slice().sort(memNewest).map(memCopy);},
+  async dirGet(){return{dir:DEMO_MEM.dir||MEM_DIR,on:DEMO_MEM.on,asked:DEMO_MEM.asked};},
+  /* Rust's is_absolute on Windows: a drive path (C:\ or C:/) or a UNC path (\\server\share) only */
+  async dirSet({dir,on,asked}={}){if(dir!=null){const d=String(dir).trim();if(d&&!/^([A-Za-z]:[\\/]|[\\/]{2}[^\\/])/.test(d))throw new Error('memory: not a folder');DEMO_MEM.dir=d;}
+    if(on!=null)DEMO_MEM.on=!!on;if(asked!=null)DEMO_MEM.asked=!!asked;return this.dirGet();},
+  async openDir(){toast('The demo has no folder.');}};
+const memoryApi=()=>IN_TAURI&&desktop?desktop.helm.memory:demoMemory;
 const DEMO_NEWS=[
   {h:'Chip makers agree on one standard for on-device AI',src:'The Ledger',
    dek:'Five of the largest chip makers will ship a common interface for running models on laptops and phones from next year, so apps no longer need one build per vendor.',

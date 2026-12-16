@@ -17,6 +17,7 @@ style/140-mission-control-strip.css
 style/145-the-nova-hub.css
 style/150-agent-cockpit-round-7.css
 style/160-nova-on-the-board-round-34-c.css
+style/161-nova-s-thinking-pill-round-79-c.css
 style/170-gate-banner-toast.css
 style/180-scrollbars-one-quiet-look-everywhere.css
 style/190-media-previews-images-video-and-audio.css
@@ -32,6 +33,7 @@ style/264-nova-s-time-round-66-d.css
 style/266-nova-s-answer-round-67-b.css
 style/267-nova-s-web-card.css
 style/268-nova-s-news-reader-round-67-c.css
+style/269-nova-s-memory-card.css
 style/270-nova-s-digest-round-67-f.css
 style/272-nova-s-error-round-68-b.css
 style/276-nova-s-claude-round-68-c.css
@@ -115,6 +117,7 @@ script/620-the-pointing-thread-and-the-send-to-clau.js
 script/630-the-move-and-copy-round-55-b.js
 script/640-the-search-ripple-round-56-b.js
 script/650-the-failure-scatter-round-57-b.js
+script/652-nova-s-thinking-pill-round-79-c.js
 script/660-nova-acts-tools.js
 script/670-nova-acts-the-claude-tools.js
 script/680-nova-acts-search-and-files.js
@@ -140,6 +143,8 @@ script/7691-nova-s-answer-round-67-b.js
 script/7692-nova-s-news-reader-round-67-c.js
 script/7693-nova-s-digest-round-67-f.js
 script/7694-nova-s-error-round-68-b.js
+script/7695-nova-s-memory.js
+script/76951-nova-s-memory-card.js
 script/7696-nova-s-claude-round-68-c.js
 script/7697-nova-s-approvals-on-cards.js
 script/7698-nova-s-plan-round-68-d.js

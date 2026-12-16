@@ -61,6 +61,10 @@ impl Sandbox {
     pub fn webview_dir(&self) -> PathBuf {
         self.data_dir().join("webview")
     }
+    /// Nova's memory vault in sandbox mode, never the user's Documents.
+    pub fn memory_dir(&self) -> PathBuf {
+        self.data_dir().join("memory")
+    }
 }
 
 /// Sandbox mode from the two variables. A missing root falls back to
@@ -181,6 +185,11 @@ pub fn app_data_dir() -> PathBuf {
         std::env::var_os("LOCALAPPDATA").as_deref(),
         cfg!(debug_assertions),
     )
+}
+
+/// Nova's memory vault in sandbox mode (`<sandbox>\.helm-e2e\memory`); `None` outside it.
+pub fn memory_dir() -> Option<PathBuf> {
+    sandbox().map(Sandbox::memory_dir)
 }
 
 /// True when the tests ask to play a declined UAC prompt (sandbox mode only).
@@ -652,6 +661,7 @@ mod tests {
         assert_eq!(sb.data_dir(), Path::new(r"C:\sb\.helm-e2e"));
         assert_eq!(sb.logs_dir(), Path::new(r"C:\sb\.helm-e2e\logs"));
         assert_eq!(sb.webview_dir(), Path::new(r"C:\sb\.helm-e2e\webview"));
+        assert_eq!(sb.memory_dir(), Path::new(r"C:\sb\.helm-e2e\memory"));
     }
 
     #[test]

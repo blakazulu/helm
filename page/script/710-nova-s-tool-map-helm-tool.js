@@ -11,6 +11,21 @@
    main? (the argument What Nova did shows)}. Entries answer in the shapes of every tool. The log: the entry's name
    (NOVA_MAP's own keys, else other), list, details or run, ok and ms; never arguments. */
 const NOVA_MAP={};
+/* JSON text Nova cut off (2026-12-16: the live model often ends an args string early, '{"query":"latest RAM prices',
+   and says the rest aloud): parsed as it is, else with its open string, objects and arrays closed (a dangling ',' or
+   ':' dropped); undefined when even that is not JSON */
+function novaJsonLoose(s){
+  if(typeof s!=='string')return undefined;
+  const t=s.trim();try{return JSON.parse(t);}catch{}
+  if(t[0]!=='{'&&t[0]!=='[')return undefined;
+  const st=[];let q=false,esc=false;
+  for(const ch of t){
+    if(q){if(esc)esc=false;else if(ch==='\\')esc=true;else if(ch==='"')q=false;continue;}
+    if(ch==='"')q=true;else if(ch==='{')st.push('}');else if(ch==='[')st.push(']');
+    else if(ch==='}'||ch===']'){if(st.pop()!==ch)return undefined;}}
+  let m=q?(esc?t.slice(0,-1):t)+'"':t;m=m.replace(/[,:]\s*$/,'');
+  try{return JSON.parse(m+st.reverse().join(''));}catch{return undefined;}
+}
 /* the head reads whole with the map empty too: "Map:" only when lines follow */
 const NOVA_MAP_HEAD="More of Helm's tools, one line each. To use one, call with tool and details:true to get what it does and its arguments, then with tool and args.";
 const novaMapSchema=e=>JSON.stringify(e.decl?.parameters||{type:'object',properties:{}});
@@ -58,7 +73,7 @@ async function novaMapEntry(k,a,details,ctx){
   if(details)return{ok:true,tool:k,description:e.decl?.description||e.line,parameters:text};
   let args=a.args;
   if(args==null||(typeof args==='string'&&!args.trim()))args={};
-  else if(typeof args==='string'){try{args=JSON.parse(args);}catch{args=null;}}
+  else if(typeof args==='string'){const v=novaJsonLoose(args);args=v===undefined?null:v;}
   /* fields sent as null count as left out (a missing required one is still named), so entries never see null */
   if(args&&typeof args==='object'&&!Array.isArray(args))args=Object.fromEntries(Object.entries(args).filter(([,v])=>v!=null));
   const bad=novaSchemaCheck(k,schema,args);if(bad)return{error:bad,parameters:text};
@@ -68,7 +83,7 @@ async function novaMapEntry(k,a,details,ctx){
 /* Nova often leaves "tool" out of a web search (she then got the list back, again and again, and said nothing was
    found): a call that carries a search query is that search */
 function novaMapNameless(a){
-  let args=a.args;if(typeof args==='string'&&args.trim()){try{args=JSON.parse(args);}catch{}}
+  let args=a.args;if(typeof args==='string'&&args.trim()){const v=novaJsonLoose(args);if(v!==undefined)args=v;}
   const q=novaStr(a.query)||novaStr(args?.query);
   if(q)return{...a,tool:'web_search',args:typeof a.query==='string'&&a.args==null?{query:a.query,topic:a.topic,time:a.time}:args};
   return a;

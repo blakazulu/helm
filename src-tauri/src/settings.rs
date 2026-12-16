@@ -44,6 +44,26 @@ pub struct AppSettings {
     /// (nova.rs `key_search`; round 71 A). Never a key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub nova_key_search: BTreeMap<String, bool>,
+    /// Nova's memory (nova_memory.rs): on or off, and the vault folder.
+    pub nova_memory: MemorySettings,
+}
+
+/// Nova's memory. A missing field means its default: on, in the default folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MemorySettings {
+    /// Off: no profile in talks, no memory tools; the files stay.
+    pub on: bool,
+    /// The vault folder the user chose; `None` = `Documents\Helm\Memory` (nova_memory.rs).
+    pub dir: Option<String>,
+    /// The "About you" form was shown once (saved or skipped), so it never shows by itself again.
+    pub asked: bool,
+}
+
+impl Default for MemorySettings {
+    fn default() -> Self {
+        MemorySettings { on: true, dir: None, asked: false }
+    }
 }
 
 /// The wake word. A missing field means its default. Only `on` has a control in Settings; the
@@ -135,6 +155,7 @@ impl Default for AppSettings {
             nova_wake: NovaWake::default(),
             nova_search_key: None,
             nova_key_search: BTreeMap::new(),
+            nova_memory: MemorySettings::default(),
         }
     }
 }
@@ -464,6 +485,25 @@ mod tests {
         })
         .unwrap();
         assert!(load_from(&f).nova_wake.is_on());
+    }
+
+    #[test]
+    fn nova_memory_is_on_by_default_and_round_trips() {
+        assert_eq!(AppSettings::default().nova_memory, MemorySettings { on: true, dir: None, asked: false });
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        // a file from before the field, and one that names only the folder
+        std::fs::write(&f, r#"{ "start_admin": false }"#).unwrap();
+        assert_eq!(load_from(&f).nova_memory, MemorySettings::default());
+        std::fs::write(&f, r#"{ "nova_memory": { "dir": "D:\\Notes" } }"#).unwrap();
+        assert_eq!(load_from(&f).nova_memory, MemorySettings { on: true, dir: Some(r"D:\Notes".into()), asked: false });
+        update_at(&f, |s| {
+            s.nova_memory.on = false;
+            Ok(())
+        })
+        .unwrap();
+        let back = load_from(&f).nova_memory;
+        assert_eq!(back, MemorySettings { on: false, dir: Some(r"D:\Notes".into()), asked: false });
     }
 
     #[test]

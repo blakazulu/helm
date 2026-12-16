@@ -24,11 +24,16 @@ async function reset(page: Page) {
   await js(page, "(()=>{closeMenu(true);if(SET.nova===false){SET.nova=true;applySettings();}if(HUB.pos!=='c')hubPosSet('c','menu');return 1})()");
   await expect.poll(() => js<boolean>(page, 'hubOn()')).toBe(true);
 }
-const rect = (page: Page) => js<{ l: number; t: number; w: number; h: number; bw: number; bh: number }>(page, '({...hubRect(),bw:board.clientWidth,bh:board.clientHeight})');
+const rect = (page: Page) => js<{ l: number; t: number; w: number; h: number; bw: number; bh: number; mid: number }>(page, '({...hubRect(),bw:board.clientWidth,bh:board.clientHeight,mid:innerWidth/2-board.getBoundingClientRect().left})');
+/** Dock: Center's middle in board px: the window's middle, kept so the dock stays 8 px inside the board (the user, 2026-12-16) */
+const midFor = (r: { w: number; bw: number; mid: number }) => {
+  const lo = 8 + r.w / 2, hi = r.bw - 8 - r.w / 2;
+  return lo > hi ? r.bw / 2 : Math.min(hi, Math.max(lo, r.mid));
+};
 
 const frame: [string, Body][] = [
   [
-    'docked by default: #strip sits inside #hub, the dock touches the board\'s bottom edge and is centered on the board',
+    'docked by default: #strip sits inside #hub, the dock touches the board\'s bottom edge and is centered on the window (inside the board)',
     async (page, errors) => {
       await ready(page);
       await reset(page);
@@ -36,7 +41,7 @@ const frame: [string, Body][] = [
       await expect(page.locator('#hub')).toBeVisible();
       const r = await rect(page);
       expect(Math.abs(r.t + r.h - r.bh)).toBeLessThanOrEqual(1);
-      expect(Math.abs(r.l + r.w / 2 - r.bw / 2)).toBeLessThanOrEqual(1);
+      expect(Math.abs(r.l + r.w / 2 - midFor(r))).toBeLessThanOrEqual(1);
       expect(await js<number>(page, 'hubReserve()')).toBe(Math.round(r.h));
       // the hub button sits in the middle and rises over the dock's top edge
       const hb = await js<{ cx: number; top: number; dockTop: number; label: string }>(
@@ -159,7 +164,7 @@ const wing: [string, Body][] = [
         `(()=>{const h=HUB.core.getBoundingClientRect(),b=board.getBoundingClientRect(),w=strip.getBoundingClientRect();
           const vis=[...strip.querySelectorAll('.items button')].filter(x=>!x.hidden);
           return{ss:+getComputedStyle(strip).getPropertyValue('--ss'),short:strip.classList.contains('short'),n:HUB.overList.length,text:HUB.over.textContent,
-            hub:h.left+h.width/2,board:b.left+board.clientWidth/2,wingR:Math.max(...vis.map(x=>x.getBoundingClientRect().right),w.left),hubL:h.left,
+            hub:h.left+h.width/2,board:(()=>{const d=HUB.el.getBoundingClientRect(),lo=b.left+8+d.width/2,hi=b.left+board.clientWidth-8-d.width/2;return lo>hi?b.left+board.clientWidth/2:Math.min(hi,Math.max(lo,innerWidth/2));})(),wingR:Math.max(...vis.map(x=>x.getBoundingClientRect().right),w.left),hubL:h.left,
             order:[...strip.querySelectorAll('.items button')].every((x,i)=>[STRIP_LEAD,...hkOrder().filter(t=>t!==STRIP_LEAD)][i]===x._tile)}})()`,
       );
       expect(g.ss).toBeLessThanOrEqual(0.76);

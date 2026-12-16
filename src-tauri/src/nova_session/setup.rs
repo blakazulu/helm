@@ -56,7 +56,13 @@ pub struct Env {
     /// The languages Nova expects (`nova::keyboard_languages`, read at a talk's start; empty: no
     /// language rule, as in a sample).
     pub langs: Vec<String>,
+    /// What Nova knows of the user (`nova_memory::Vault::for_talk`; empty: nothing, or memory
+    /// off). Read at each connect of a talk, fresh or restyle; never logged, only its size.
+    pub memory: MemoryFn,
 }
+
+/// Reads the memory text for a talk's system instruction.
+pub type MemoryFn = Arc<dyn Fn() -> String + Send + Sync>;
 
 
 /// Keeps a finished caption line for a fresh connect mid-talk: one line, at most
@@ -92,6 +98,16 @@ pub(super) fn context_text(recent: &VecDeque<(&'static str, String)>) -> String 
         s.push_str(&format!(" {who}: {quoted}"));
     }
     s
+}
+
+/// The memory for the system text (empty when there is none): `MEMORY_FRAME`, then the notes as
+/// one JSON string (its quotes, backslashes and line breaks escaped, so the notes can never end
+/// the frame or read as rules).
+pub fn memory_text(notes: &str) -> String {
+    if notes.is_empty() {
+        return String::new();
+    }
+    format!(" {MEMORY_FRAME}\n{}", serde_json::to_string(notes).unwrap_or_default())
 }
 
 /// Claims the slot, picks a key, opens the speaker and the microphone, and returns the
@@ -170,6 +186,7 @@ pub(super) fn prepare_in(
         declared,
         pending: HashMap::new(),
         tools_bytes: serde_json::to_string(&env.tools).map(|s| s.len()).unwrap_or(0),
+        memory_chars: 0,
         env,
         mode,
         ui: Ui::new(sink),
@@ -239,6 +256,8 @@ pub(super) fn prepare_in(
         voiced: false,
         peak: PlayPeak::default(),
         tmic: (0, 0.0, 0.0),
+        taud: (0, 0),
+        tdup: Default::default(),
         backoff: None,
         resuming: false,
         fresh_tried: false,

@@ -91,7 +91,8 @@ async function novaAddTested(label,key,testing,o={}){
   const k=await novaAddKey(label,key,o.paste);
   testing?.();
   const r=await novaTestKey(k.id,o.checking);
-  if(r.reason!=='invalid')return {k,...r,removed:false};
+  /* a key kept: Nova can talk, so the About you form may show (once; part 76951) */
+  if(r.reason!=='invalid'){memAboutSoon();return {k,...r,removed:false};}
   try{await desktop.helm.novaKeyRemove(k.id);return {k,...r,removed:true,txt:NOVA_REFUSED};}
   catch(e){log.warn('nova','refused key not removed',{reason:e?.message??String(e)});return {k,...r,removed:false,txt:'Google refused this key, and it could not be removed: '+novaErr(e)};}
 }
@@ -106,6 +107,7 @@ async function novaAddTestedDemo(label,key,testing,o){
   const k={id:'demo-'+Date.now(),label:name,last4:key.trim().slice(-4),missing:false,search:/search/i.test(key)};
   NOVA.keys=[...(NOVA.keys||[]),k];
   o.checking?.();await ckSleep(350);
+  memAboutSoon();
   return {k,ok:true,reason:'ok',txt:'Works',removed:false,search:k.search?'yes':'no'};
 }
 /* Save and test (from the button or Enter in the key field); `from`: the element inside the add row it belongs to */
@@ -549,7 +551,7 @@ function novaPageHTML(){
     `<span class="nv-who" data-nv="who"></span><button class="nv-hear" data-act="nova-hear"><span class="nv-play">${NOVA_PLAY}</span><span class="hl">Hear it</span><span class="nv-pg"></span></button></div></div>`+
     `<p class="nv-err" data-nv="err" role="status" hidden>Could not read Nova's settings, so nothing here can change yet. <button class="mini" data-act="nova-reread">Try again</button></p>`+
     `<div class="nv-vp${ok?'':' wait'}" data-nv="cols">${novaFoldHTML('voice','Voice',voice,{open:true,hideOpen:true,hint:'how Nova sounds'})}${novaFoldHTML('persona','Personality',persona,{open:true,hideOpen:true,hint:'how Nova talks'})}</div>`+
-    `<div class="nv-low">${novaFoldHTML('listen','Listening',listen,{open:low('listen')})}${novaFoldHTML('board','On the board',board,{open:low('board')})}${novaFoldHTML('tell','Tell me when it is done',tell,{open:low('tell')})}</div></div>`;
+    `<div class="nv-low">${novaFoldHTML('listen','Listening',listen,{open:low('listen')})}${novaFoldHTML('board','On the board',board,{open:low('board')})}${novaFoldHTML('tell','Tell me when it is done',tell,{open:low('tell')})}${novaFoldHTML('memory','Memory',memSetHTML(),{open:low('memory'),dot:false})}</div></div>`;
 }
 /* the state strip: needs a key (with the add row), talking, off, or ready; its facts open their group in Settings > Nova API */
 function novaStripHTML(){
@@ -782,6 +784,8 @@ function novaSet(ch){
 }
 /* a click on the Nova page; true when it was the page's */
 function novaStudioClick(t,e){
+  /* the Memory group (part 76951) */
+  if(t.closest('[data-nv-fold=memory] .nv-fb')&&memSetClick(t,e))return true;
   const pl=t.closest('[data-act=nova-play]');if(pl){if(!pl.disabled)novaPlay('v:'+(pl.closest('[data-nv-v]')?.dataset.nvV||novaDraft().voice));return true;}
   const hr=t.closest('[data-act=nova-hear]');if(hr){if(!hr.disabled)novaPlay('hear');return true;}
   if(t.closest('[data-act=nova-reread]')){novaPrefsRead();return true;}

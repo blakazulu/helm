@@ -801,6 +801,8 @@ bodies.push(['args with a plain intent are mended: a code fence, trailing commas
     expect(await showRuns(page)).toBe(5);
     // the news list under the kind's name goes to stories (the other fields kept); one there already is left alone
     expect(await js<unknown>(page, `nsArgsMend('{"news":[{"h":"x"}],"topic":"t"}','news')`)).toEqual({ topic: 't', stories: [{ h: 'x' }] });
+    // the kind's object wrapped around the args with another field beside it: one level, the fields together
+    expect(await js<unknown>(page, `nsArgsMend('{"news":{"stories":[{"h":"x"}]},"topic":"t"}','news')`)).toEqual({ topic: 't', stories: [{ h: 'x' }] });
     expect(await js<unknown>(page, `nsArgsMend('{"stories":[{"h":"a"}],"news":[{"h":"b"}]}','news')`)).toEqual({ stories: [{ h: 'a' }], news: [{ h: 'b' }] });
     // a call with no kind whose args are named after one is that kind (test kinds are never declared, so a real one)
     expect(await js<string>(page, `(()=>{const m=nsArgsMend('{"news":[{"h":"x"}]}','');return Object.keys(m).filter(k=>nsShowKinds().includes(k)).join()})()`)).toBe('news');

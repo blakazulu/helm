@@ -1,0 +1,135 @@
+/* ---- Nova's Memory card and the About you form (round 80 D, mockups/round80/d-tabs-stickers.html, the user's pick;
+   part 76951). The tabs Notes and About you in the card's header, the gold band of the memory question (Keep, Skip),
+   the notes table with search and tag pills, the profile as colored stickers, the footer with the count, the profile's
+   fill and Open folder; the form is the round's two-column sheet. Boxes take var(--s) (1 at Helm's 16 px), text
+   var(--k) at the size that renders the mockup's pixels at 16 px (x .8125). Text from the vault reads in its own
+   direction (dir="auto", unicode-bidi:plaintext). No motion of its own beyond the mockup's hovers: the card opens and
+   folds with nsOpen and nsFold. ---- */
+.ns-card[data-kind=memory] .ns-bi{display:flex;flex-direction:column;overflow:hidden}
+.ns-card[data-kind=memory] .ns-b{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;user-select:none}
+.nmc{flex:1;min-height:0;display:flex;flex-direction:column}
+.nmc [hidden]{display:none!important}
+/* the header's tabs (D's .seg) and folder button */
+.nmc-seg{display:flex;gap:2px;padding:2px;border-radius:9px;background:rgba(255,255,255,.05);margin-left:calc(6px*var(--s));flex:none}
+.nmc-seg.nmc-gone{display:none}
+.nmc-seg button{border:0;background:none;color:var(--dim);height:calc(22px*var(--s));padding:0 calc(10px*var(--s));border-radius:7px;font:600 calc(8.94px*var(--k)) var(--ui);display:flex;align-items:center;gap:calc(6px*var(--s));cursor:default;transition:background-color 120ms ease-out,color 120ms ease-out}
+.nmc-seg button:hover{color:var(--text)}
+.nmc-seg button[aria-selected=true]{background:rgba(255,255,255,.12);color:var(--text)}
+.nmc-seg button:focus-visible{outline:0;box-shadow:inset 0 0 0 1px rgba(100,210,255,.55)}
+.nmc-seg .n{font:600 calc(7.72px*var(--k)) var(--mono);color:var(--faint)}
+/* buttons */
+.nmc-btn{height:calc(26px*var(--s));padding:0 calc(11px*var(--s));border:0;border-radius:8px;background:rgba(255,255,255,.08);color:var(--text);font:600 calc(9.34px*var(--k)) var(--ui);white-space:nowrap;display:inline-flex;align-items:center;gap:calc(6px*var(--s));flex:none;cursor:default;transition:background-color 120ms ease-out}
+.nmc-btn:hover{background:rgba(255,255,255,.13)}
+.nmc-btn:active{transform:scale(.97)}
+.nmc-btn svg{width:calc(12px*var(--s));height:calc(12px*var(--s))}
+.nmc-btn.nmc-gold{background:rgba(255,200,60,.18);color:var(--gold)}
+.nmc-btn.nmc-gold:hover{background:rgba(255,200,60,.27)}
+.nmc-btn.nmc-solid{background:var(--gold);color:#1a1408}
+.nmc-btn.nmc-solid:hover{background:#ffd466}
+.nmc-btn.nmc-ghost{background:none;color:var(--dim)}
+.nmc-btn.nmc-ghost:hover{background:rgba(255,255,255,.07);color:var(--text)}
+.nmc-btn:focus-visible,.nmc-lk:focus-visible,.nmc-ib:focus-visible{outline:0;box-shadow:0 0 0 2px rgba(100,210,255,.6)}
+.nmc-quiet{margin:0;color:var(--dim);font:400 calc(9.75px*var(--k))/1.45 var(--ui)}
+/* the gold band (Nova asks), and the gray one (memory is off) */
+.nmc-band{display:flex;align-items:center;gap:calc(10px*var(--s));padding:calc(9px*var(--s)) calc(12px*var(--s));flex:none;border-top:.5px solid var(--hair)}
+.nmc-band.q{background:linear-gradient(90deg,rgba(255,200,60,.16),rgba(255,200,60,.05) 70%,rgba(255,200,60,.02));box-shadow:inset 3px 0 0 var(--gold)}
+.nmc-band.off{background:rgba(255,255,255,.04);box-shadow:inset 3px 0 0 var(--gray)}
+.nmc-band .k{font:700 calc(7.72px*var(--k)) var(--ui);letter-spacing:.12em;text-transform:uppercase;color:var(--gold);flex:none}
+.nmc-band .w{flex:1;min-width:0;font:500 calc(9.75px*var(--k))/1.4 var(--ui);overflow-wrap:anywhere}
+.nmc-band.off .w{color:var(--dim)}
+.nmc-band .nmc-qt{unicode-bidi:plaintext;color:var(--text);font-weight:600}
+.nmc-band .nmc-btn{height:calc(24px*var(--s))}
+.nmc-offp{border-top:.5px solid var(--hair)}
+.nmc-offp>.nmc-band{border-top:0}
+.nmc-offp>.nmc-quiet{padding:calc(12px*var(--s));font-size:calc(9.34px*var(--k))}
+/* the notes */
+.nmc-pane{flex:1;min-height:0;display:flex;flex-direction:column;border-top:.5px solid var(--hair)}
+.nmc-tbar{display:flex;align-items:center;gap:calc(8px*var(--s));padding:calc(10px*var(--s)) calc(12px*var(--s)) calc(8px*var(--s));flex:none}
+.nmc-srch{display:flex;align-items:center;gap:calc(7px*var(--s));width:calc(200px*var(--s));flex:none;height:calc(28px*var(--s));padding:0 calc(9px*var(--s));border-radius:8px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08);color:var(--faint);transition:box-shadow 140ms ease-out}
+.nmc-srch:focus-within{box-shadow:inset 0 0 0 1px rgba(100,210,255,.55)}
+.nmc-srch svg{width:calc(13px*var(--s));height:calc(13px*var(--s))}
+.nmc-srch input{flex:1;min-width:0;border:0;background:none;outline:0;font:400 calc(9.34px*var(--k)) var(--ui);color:var(--text);user-select:text}
+.nmc-srch input::placeholder{color:var(--faint)}
+.nmc-pills{display:flex;gap:calc(4px*var(--s));overflow:hidden;min-width:0}
+.nmc-pills button{height:calc(24px*var(--s));padding:0 calc(9px*var(--s));border:0;border-radius:999px;background:rgba(255,255,255,.06);color:var(--dim);font:500 calc(8.53px*var(--k)) var(--ui);white-space:nowrap;flex:none;cursor:default;transition:background-color 120ms ease-out,color 120ms ease-out}
+.nmc-pills button:hover{background:rgba(255,255,255,.1);color:var(--text)}
+.nmc-pills button.on{background:rgba(255,255,255,.16);color:var(--text)}
+.nmc-pills button:focus-visible{outline:0;box-shadow:inset 0 0 0 1px rgba(100,210,255,.55)}
+.nmc-th{display:grid;grid-template-columns:calc(52px*var(--s)) 1fr auto;gap:calc(10px*var(--s));padding:0 calc(18px*var(--s)) calc(4px*var(--s));font:700 calc(7.72px*var(--k)) var(--ui);letter-spacing:.1em;text-transform:uppercase;color:var(--faint);flex:none}
+.nmc-tbl{flex:1;min-height:0;overflow:auto;padding:0 calc(6px*var(--s)) calc(6px*var(--s))}
+.nmc-tr{display:grid;grid-template-columns:calc(52px*var(--s)) 1fr auto calc(52px*var(--s));gap:calc(10px*var(--s));align-items:center;padding:calc(8px*var(--s)) calc(6px*var(--s));border-radius:9px;transition:background-color 120ms ease-out}
+.nmc-tr:hover,.nmc-tr.editing{background:rgba(255,255,255,.05)}
+.nmc-date{font:500 calc(8.13px*var(--k)) var(--mono);color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
+.nmc-tx{font-size:calc(9.75px*var(--k));line-height:1.45;min-width:0;overflow-wrap:anywhere;unicode-bidi:plaintext;user-select:text}
+.nmc-tgs{display:flex;gap:calc(4px*var(--s));justify-content:flex-end;flex-wrap:wrap}
+.nmc-tg{display:inline-flex;align-items:center;height:calc(17px*var(--s));padding:0 calc(6px*var(--s));border-radius:5px;background:rgba(100,210,255,.12);color:var(--teal);font:600 calc(7.72px*var(--k)) var(--ui);white-space:nowrap;unicode-bidi:plaintext}
+.nmc-ia{display:flex;gap:2px;justify-content:flex-end}
+.nmc-ib{width:calc(24px*var(--s));height:calc(24px*var(--s));padding:0;border:0;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:calc(6px*var(--s));background:none;color:var(--faint);font:600 calc(9.34px*var(--k)) var(--ui);cursor:default;transition:background-color 120ms ease-out,color 120ms ease-out}
+.nmc-ib svg{width:calc(12px*var(--s));height:calc(12px*var(--s))}
+.nmc-ib span{display:none}
+.nmc-ib:hover{background:rgba(255,255,255,.08);color:var(--text)}
+.nmc-ib[data-mc=forget]:hover{color:#ff6b61}
+.nmc-tr.editing .nmc-ib[data-mc=save]{width:auto;padding:0 calc(8px*var(--s));color:var(--teal)}
+.nmc-tr.editing .nmc-ib[data-mc=save] span{display:inline}
+.nmc-tr.editing .nmc-ia{min-width:calc(120px*var(--s))}
+.nmc-tr.editing .nmc-tgs{display:none}
+.nmc-tr.editing{grid-template-columns:calc(52px*var(--s)) 1fr auto}
+.nmc-empty{padding:calc(14px*var(--s)) calc(12px*var(--s));display:flex;flex-direction:column;gap:calc(10px*var(--s));align-items:flex-start}
+.nmc-none{margin:calc(10px*var(--s)) calc(12px*var(--s));color:var(--faint);font-size:calc(9.34px*var(--k))}
+/* a field in place (a note or a sticker being edited) */
+textarea.nmc-ed{display:block;width:100%;min-width:0;margin:-2px -4px;padding:2px 4px;border:0;border-radius:5px;resize:none;overflow:hidden;outline:0;color:var(--text);font:inherit;line-height:inherit;
+  background:rgba(0,0,0,.2);box-shadow:0 0 0 1px rgba(100,210,255,.55),0 0 0 4px rgba(100,210,255,.1);unicode-bidi:plaintext;user-select:text}
+/* About you: the stickers */
+.nmc-prof{flex:1;min-height:0;overflow:auto;padding:calc(12px*var(--s)) calc(12px*var(--s)) calc(14px*var(--s));display:flex;flex-direction:column;gap:calc(10px*var(--s))}
+.nmc-sh{display:flex;align-items:center;justify-content:space-between;font:700 calc(8.13px*var(--k)) var(--ui);letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:0 2px}
+.nmc-sh span{letter-spacing:0;text-transform:none;font-weight:500}
+.nmc-stk{display:grid;grid-template-columns:1fr 1fr 1fr;gap:calc(8px*var(--s))}
+.nmc-st{--c:var(--gold);position:relative;min-width:0;padding:calc(9px*var(--s)) calc(11px*var(--s)) calc(10px*var(--s));border-radius:11px;outline:0;cursor:text;background:color-mix(in srgb,var(--c) 8%,rgba(255,255,255,.02));
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 26%,transparent),inset 0 2px 0 color-mix(in srgb,var(--c) 55%,transparent);transition:background-color 140ms ease-out}
+.nmc-st:hover{background:color-mix(in srgb,var(--c) 13%,rgba(255,255,255,.02))}
+.nmc-st:focus-visible{box-shadow:inset 0 0 0 1px rgba(100,210,255,.6),inset 0 2px 0 color-mix(in srgb,var(--c) 55%,transparent)}
+.nmc-st .k{display:flex;align-items:center;gap:calc(5px*var(--s));font:700 calc(7.72px*var(--k)) var(--ui);letter-spacing:.1em;text-transform:uppercase;color:var(--c);margin-bottom:calc(4px*var(--s))}
+.nmc-st .k svg{width:calc(11px*var(--s));height:calc(11px*var(--s));margin-left:auto;opacity:0;transition:opacity 120ms ease-out;color:var(--dim)}
+.nmc-st:hover .k svg{opacity:1}
+.nmc-st .v,.nmc-st textarea.nmc-ed{font-size:calc(9.34px*var(--k));line-height:1.45;color:var(--text);overflow-wrap:anywhere;white-space:pre-wrap;unicode-bidi:plaintext}
+.nmc-st .v.ph{color:var(--faint);font-style:italic}
+.nmc-st.name .v,.nmc-st.name textarea.nmc-ed{font:700 calc(16.25px*var(--k))/1.2 var(--ui);letter-spacing:-.01em}
+.nmc-st.name .v.ph{font:italic 400 calc(9.34px*var(--k))/1.45 var(--ui);letter-spacing:0}
+.nmc-st.wide{grid-column:span 2}
+.nmc-st.full{grid-column:1/-1}
+.nmc-pnote{margin:2px 2px 0;font-size:calc(8.53px*var(--k));color:var(--faint)}
+/* the footer */
+.nmc-ft{display:flex;align-items:center;gap:calc(10px*var(--s));padding:calc(8px*var(--s)) calc(12px*var(--s));border-top:.5px solid var(--hair);font-size:calc(8.53px*var(--k));color:var(--faint);flex:none}
+.nmc-meter{display:flex;align-items:center;gap:calc(8px*var(--s))}
+.nmc-meter i{display:block;width:calc(80px*var(--s));height:4px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
+.nmc-meter b{display:block;height:100%;width:0;background:var(--gold);border-radius:2px}
+.nmc-lk{margin-left:auto;border:0;background:none;padding:0;color:var(--dim);font:500 calc(8.94px*var(--k)) var(--ui);display:inline-flex;align-items:center;gap:calc(5px*var(--s));cursor:default;transition:color 120ms ease-out}
+.nmc-lk:hover{color:var(--text)}
+.nmc-lk svg{width:calc(12px*var(--s));height:calc(12px*var(--s))}
+/* ---- the About you form: on the board above the cards, at the top centre ---- */
+.nmf{--gold:#FFC83C;position:absolute;z-index:34;left:50%;top:calc(40px*var(--s));transform:translateX(-50%);width:calc(410px*var(--s));max-width:calc(100% - 24px);overflow:hidden;border-radius:14px;
+  background:rgba(32,32,40,.86);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 18px 46px rgba(0,0,0,.5);font:400 calc(10.56px*var(--k))/1.45 var(--ui);color:var(--text)}
+.nmf-h{display:flex;gap:calc(12px*var(--s));align-items:center;padding:calc(16px*var(--s)) calc(16px*var(--s)) calc(14px*var(--s));background:radial-gradient(260px 120px at 0% 0%,rgba(255,200,60,.12),transparent 70%)}
+.nmf-orb{width:calc(38px*var(--s));height:calc(38px*var(--s));border-radius:50%;flex:none;background:radial-gradient(circle at 40% 35%,#fff3c4,#FFC83C 40%,rgba(255,145,0,.5) 70%,transparent 72%);box-shadow:0 0 18px rgba(255,200,60,.45)}
+.nmf-h h2{margin:0;font:700 calc(11.78px*var(--k))/1.3 var(--ui);letter-spacing:-.01em}
+.nmf-h p{margin:2px 0 0;font-size:calc(8.94px*var(--k));color:var(--dim)}
+.nmf-grid{display:grid;grid-template-columns:1fr 1fr;gap:calc(12px*var(--s));padding:calc(14px*var(--s)) calc(16px*var(--s)) calc(16px*var(--s));border-top:.5px solid var(--hair)}
+.nmf-grid .full{grid-column:1/-1}
+.nmf-fld{display:flex;flex-direction:column;gap:calc(5px*var(--s));min-width:0}
+.nmf-fld>span{font:600 calc(8.53px*var(--k)) var(--ui);color:var(--dim)}
+.nmf-fld>span em{font-style:normal;font-weight:400;color:var(--faint);margin-left:4px}
+.nmf-in{width:100%;min-width:0;height:calc(30px*var(--s));padding:0 calc(10px*var(--s));border:0;border-radius:8px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);color:var(--text);
+  font:400 calc(9.75px*var(--k)) var(--ui);outline:0;unicode-bidi:plaintext;transition:box-shadow 140ms ease-out,background-color 140ms ease-out}
+textarea.nmf-in{height:auto;padding:calc(8px*var(--s)) calc(10px*var(--s));resize:none;line-height:1.5}
+.nmf-in::placeholder{color:var(--faint)}
+.nmf-in:focus{box-shadow:inset 0 0 0 1px rgba(100,210,255,.55);background:rgba(255,255,255,.08)}
+.nmf-cnt{font:500 calc(8.13px*var(--k)) var(--mono);color:var(--faint);text-align:right;margin-top:-2px}
+.nmf-b{display:flex;align-items:center;gap:calc(8px*var(--s));padding:calc(10px*var(--s)) calc(16px*var(--s));border-top:.5px solid var(--hair);background:rgba(0,0,0,.14)}
+.nmf-b small{font-size:calc(8.53px*var(--k));color:var(--faint);flex:1}
+.nmf-b small.bad{color:var(--orange)}
+html.lite .nmf{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(32,32,40)}
+@media (prefers-reduced-motion:reduce){.nmc-seg button,.nmc-btn,.nmc-pills button,.nmc-tr,.nmc-ib,.nmc-st,.nmc-st .k svg,.nmc-lk,.nmc-srch,.nmf-in{transition:none}}
+/* the Memory chip steps out of the hub when its wing has no room (memChipFit) */
+.ns-dock .ns-chip.mem-fit{display:none}
+.nmf-cnt.bad{color:var(--orange)}

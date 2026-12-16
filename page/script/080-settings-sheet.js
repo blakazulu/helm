@@ -30,7 +30,7 @@ const PF_SECTIONS=[
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
- {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text wake word hey nova hands free background listening apply sample samples chime done finished tell do not disturb quiet hours'},
+ {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text wake word hey nova hands free background listening apply sample samples chime done finished tell do not disturb quiet hours memory remember notes profile about you folder'},
  {id:'novaapi',name:'Nova API',c:'#5E5CE6',ic:'key',k:'nova api google ai key keys gemini free paid credential manager studio usage used today limit limits quota tokens minutes tavily web search answers internet browse'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
  {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
@@ -199,7 +199,7 @@ function pfShow(id,anim){
   if(id==='agents'){pfHooks();amRead();}
   /* a shell installed since Helm started shows up here (pfShells repaints the list when it changed) */
   if(id==='shells')shellsDetect();
-  if(id==='nova'){novaStudioLoad();novaListScroll();if(NOVA.fold)requestAnimationFrame(()=>{if(PF.el&&PF.cur==='nova'&&NOVA.fold)novaFoldGo(NOVA.fold);});}
+  if(id==='nova'){novaStudioLoad();mcdLoad();novaListScroll();if(NOVA.fold)requestAnimationFrame(()=>{if(PF.el&&PF.cur==='nova'&&NOVA.fold)novaFoldGo(NOVA.fold);});}
   if(id==='novaapi')novaApiPaint();
   novaNavDot();
   pfButtons();

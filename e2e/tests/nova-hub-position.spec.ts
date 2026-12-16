@@ -27,9 +27,9 @@ async function ready(page: Page) {
 }
 /** The dock and the board in page px. */
 const boxes = (page: Page) =>
-  js<{ d: Box; b: Box; core: { x: number; y: number } }>(
+  js<{ d: Box; b: Box; core: { x: number; y: number }; W: number }>(
     page,
-    "(()=>{const d=HUB.el.getBoundingClientRect(),b=board.getBoundingClientRect(),c=HUB.core.getBoundingClientRect();return{d:{l:d.left,r:d.right,t:d.top,b:d.bottom},b:{l:b.left,r:b.right,t:b.top,b:b.bottom},core:{x:c.left+c.width/2,y:c.top+c.height/2}}})()",
+    "(()=>{const d=HUB.el.getBoundingClientRect(),b=board.getBoundingClientRect(),c=HUB.core.getBoundingClientRect();return{d:{l:d.left,r:d.right,t:d.top,b:d.bottom},b:{l:b.left,r:b.right,t:b.top,b:b.bottom},core:{x:c.left+c.width/2,y:c.top+c.height/2},W:innerWidth}})()",
   );
 /** Picks a Dock place from the bar's menu, as the user does. */
 async function pick(page: Page, p: 'l' | 'c' | 'r') {
@@ -38,11 +38,17 @@ async function pick(page: Page, p: 'l' | 'c' | 'r') {
   await page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: new RegExp(`^Dock: ${NAME[p]}$`) }) }).click();
   await expect.poll(() => js<string>(page, 'HUB.pos')).toBe(p);
 }
-/** Where the dock should be for place p: its left edge, right edge or middle against the board's. */
-function placed(p: 'l' | 'c' | 'r', d: Box, b: Box) {
+/** Where the dock should be for place p: its left or right edge against the board's, or (Center) its middle on the
+ *  window's middle, kept 8 px inside the board's sides (the user, 2026-12-16). */
+function placed(p: 'l' | 'c' | 'r', d: Box, b: Box, W: number) {
   if (p === 'l') return Math.abs(d.l - (b.l + 8));
   if (p === 'r') return Math.abs(b.r - 8 - d.r);
-  return Math.abs((d.l + d.r) / 2 - (b.l + b.r) / 2);
+  return Math.abs((d.l + d.r) / 2 - centerFor(d, b, W));
+}
+/** The middle the Center dock aims for: the window's middle, clamped so the dock stays inside the board. */
+function centerFor(d: Box, b: Box, W: number) {
+  const w = d.r - d.l, lo = b.l + 8 + w / 2, hi = b.r - 8 - w / 2;
+  return lo > hi ? (b.l + b.r) / 2 : Math.min(hi, Math.max(lo, W / 2));
 }
 
 const pos: [string, Body][] = [
@@ -65,8 +71,8 @@ const pos: [string, Body][] = [
           await pick(page, p);
           // no motion of its own: in place in the same frame, with no animation on the dock
           expect(await js<number>(page, 'HUB.el.getAnimations().length')).toBe(0);
-          const { d, b } = await boxes(page);
-          expect(placed(p, d, b), `Dock: ${NAME[p]}`).toBeLessThanOrEqual(1);
+          const { d, b, W } = await boxes(page);
+          expect(placed(p, d, b, W), `Dock: ${NAME[p]}`).toBeLessThanOrEqual(1);
           // still on the board's bottom edge
           expect(Math.abs(d.b - b.b)).toBeLessThanOrEqual(1);
           expect(await js<{ pos: string }>(page, "store.get('canvas-terminal-hub')")).toMatchObject({ pos: p });
@@ -210,6 +216,44 @@ const pos: [string, Body][] = [
     },
   ],
   [
+    "Dock: Center sits on the window's middle, not the board's: with the sidebar open, wider and folded to the rail, Nova on or off, kept inside the board",
+    async (page, errors) => {
+      await ready(page);
+      const w0 = await js<number>(page, 'SIDE.w');
+      const settle = () => expect.poll(() => js<boolean>(page, 'side.moving||SW.on'), { timeout: 5_000 }).toBe(false);
+      try {
+        for (const nova of [false, true]) {
+          await js(page, `SET.nova=${nova};applySettings();1`);
+          for (const step of ['open', 'wide', 'rail'] as const) {
+            if (step === 'open') await js(page, 'SIDE.collapsed&&setCollapsed(false);SIDE.w=250;sideAim(slotFor());1');
+            if (step === 'wide') await js(page, 'SIDE.w=420;sideAim(slotFor());1');
+            if (step === 'rail') await js(page, 'setCollapsed(true);1');
+            await settle();
+            await expect.poll(async () => { const { d, b, W } = await boxes(page); return placed('c', d, b, W); }, { message: `${step}, Nova ${nova}` }).toBeLessThanOrEqual(1);
+            const { d, b, W, core } = await boxes(page);
+            // inside the board, never over the sidebar
+            expect(d.l, step).toBeGreaterThanOrEqual(b.l + 7);
+            expect(d.r, step).toBeLessThanOrEqual(b.r - 7);
+            // the Nova-off dock is narrow enough to sit exactly on the window's middle
+            if (!nova) expect(Math.abs((d.l + d.r) / 2 - W / 2), step).toBeLessThanOrEqual(1);
+            // the hub button stays in the dock's middle
+            if (nova) expect(Math.abs(core.x - (d.l + d.r) / 2), step).toBeLessThanOrEqual(1);
+          }
+        }
+        // Left and Right keep their places against the board's sides
+        for (const p of ['l', 'r'] as const) {
+          await js(page, `hubPosSet('${p}','menu');1`);
+          const { d, b, W } = await boxes(page);
+          expect(placed(p, d, b, W), p).toBeLessThanOrEqual(1);
+        }
+      } finally {
+        await js(page, `hubPosSet('c','menu');if(SET.nova===false){SET.nova=true;applySettings();}SIDE.collapsed&&setCollapsed(false);SIDE.w=${w0};sideAim(slotFor());1`);
+        await settle();
+      }
+      expect(errors).toEqual([]);
+    },
+  ],
+  [
     'the place survives a reload; a saved floating bar comes back docked; a bad place is the center',
     async (page, errors) => {
       await ready(page);
@@ -220,7 +264,7 @@ const pos: [string, Body][] = [
         await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof HUB==="object"&&hubOn()'), { timeout: 30_000 }).toBe(true);
         expect(await js<string>(page, 'HUB.pos')).toBe('r');
         const r = await boxes(page);
-        expect(placed('r', r.d, r.b)).toBeLessThanOrEqual(1);
+        expect(placed('r', r.d, r.b, r.W)).toBeLessThanOrEqual(1);
         // the floating bar of an earlier version: docked, at its place, and saved without float
         await js(page, "store.set('canvas-terminal-hub',{float:true,pos:'l',size:'m',noted:true});store.set('canvas-terminal-strip',{x:40,y:60,w:0,h:0});1");
         await page.reload({ waitUntil: 'load' });
@@ -228,7 +272,7 @@ const pos: [string, Body][] = [
         expect(await js<boolean>(page, 'strip.parentElement===HUB.wingL&&strip.classList.contains("in-hub")')).toBe(true);
         expect(await js<object>(page, "store.get('canvas-terminal-hub')")).toEqual({ pos: 'l', size: 'm', noted: true });
         const l = await boxes(page);
-        expect(placed('l', l.d, l.b)).toBeLessThanOrEqual(1);
+        expect(placed('l', l.d, l.b, l.W)).toBeLessThanOrEqual(1);
         expect(await js<boolean>(page, "log.entries().some(e=>e.area==='hub'&&e.msg==='float migrated')")).toBe(true);
         // an old floating bar with no place, or a place that is not one: the center
         await js(page, "store.set('canvas-terminal-hub',{float:true,pos:'x',size:'m',noted:true});1");
@@ -236,7 +280,7 @@ const pos: [string, Body][] = [
         await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof HUB==="object"&&hubOn()'), { timeout: 30_000 }).toBe(true);
         expect(await js<string>(page, 'HUB.pos')).toBe('c');
         const c = await boxes(page);
-        expect(placed('c', c.d, c.b)).toBeLessThanOrEqual(1);
+        expect(placed('c', c.d, c.b, c.W)).toBeLessThanOrEqual(1);
       } finally {
         await js(page, "store.set('canvas-terminal-hub',{pos:'c',size:'m',noted:true});store.set('canvas-terminal-strip',null);1");
       }

@@ -1,0 +1,35 @@
+/* Nova's thinking pill (round 79 C, mockups/round79/c-step-line.html): above her ball while she thinks or a tool of hers runs,
+   with the step it is on; under NOVA AI with the captions while she is hidden, her button then spinning (.nova-thinking).
+   Amber while thinking, violet while a tool runs (her own state colors). Reduced motion: no spin, no shimmer */
+.nova-think{position:absolute;left:0;top:0;z-index:3;display:flex;align-items:center;gap:calc(8px*var(--k));height:calc(28px*var(--k));
+  padding:0 calc(13px*var(--k)) 0 calc(10px*var(--k));border-radius:calc(14px*var(--k));white-space:nowrap;pointer-events:none;
+  background:rgba(30,30,40,.84);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 0 0 1px rgba(255,145,0,.26),0 10px 30px rgba(0,0,0,.45);
+  opacity:0;transform:translate(-50%,6px) scale(.94);transition:opacity 160ms var(--out),transform 280ms var(--spring),box-shadow 300ms ease-out}
+.nova-think.on{opacity:1;transform:translate(-50%,0)}
+.nova-think.work{box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 0 0 1px rgba(124,77,255,.4),0 10px 30px rgba(0,0,0,.45)}
+/* under NOVA AI: in the captions' column, above them */
+.nova-capdock .nova-think{position:relative;left:auto;top:auto;width:max-content;margin:0 auto calc(6px*var(--k));transform:translateY(-4px) scale(.94)}
+.nova-capdock .nova-think.on{transform:none}
+.nova-think .sn{width:calc(12px*var(--k));height:calc(12px*var(--k));flex:none;border-radius:50%;background:conic-gradient(from 0deg,rgba(255,145,0,0),#FF9100);
+  -webkit-mask:radial-gradient(circle,transparent 58%,#000 62%);mask:radial-gradient(circle,transparent 58%,#000 62%);animation:ntk-spin .8s linear infinite}
+.nova-think.work .sn{background:conic-gradient(from 0deg,rgba(124,77,255,0),#9C7BFF)}
+.nova-think .tx{font-size:calc(12px*var(--k));font-weight:500;color:transparent;
+  background:linear-gradient(90deg,var(--dim) 0%,var(--dim) 40%,#fff 50%,var(--dim) 60%,var(--dim) 100%);background-size:250% 100%;
+  -webkit-background-clip:text;background-clip:text;animation:ntk-sh 1.8s linear infinite}
+.nova-think .tx.sw{animation:ntk-sh 1.8s linear infinite,ntk-sw 220ms var(--out)}
+.nova-think .sec{font:600 calc(11px*var(--k)) var(--mono);color:var(--faint)}
+.nova-think .sec:empty{display:none}
+@keyframes ntk-spin{to{transform:rotate(360deg)}}
+@keyframes ntk-sh{from{background-position:100% 0}to{background-position:-150% 0}}
+@keyframes ntk-sw{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* her button while the pill is under NOVA AI: a small spinner at its top right */
+.hubdock .hub.nova-thinking::after,#nova-ai.nova-thinking::after{content:"";position:absolute;right:calc(-2px*var(--k));top:calc(-2px*var(--k));
+  width:calc(14px*var(--k));height:calc(14px*var(--k));border-radius:50%;pointer-events:none;
+  background:conic-gradient(from 0deg,rgba(255,145,0,0),#FF9100);-webkit-mask:radial-gradient(circle,transparent 50%,#000 56%);mask:radial-gradient(circle,transparent 50%,#000 56%);
+  animation:ntk-spin .8s linear infinite}
+html.lite .nova-think{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(30,30,40,.96)}
+@media (prefers-reduced-motion:reduce){
+  .nova-think,.nova-think .sn,.nova-think .tx,.hubdock .hub.nova-thinking::after,#nova-ai.nova-thinking::after{animation:none;transition:opacity 160ms var(--out)}
+  .nova-think .tx{color:var(--dim);background:none}
+}

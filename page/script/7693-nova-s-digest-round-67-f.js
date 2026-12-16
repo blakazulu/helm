@@ -737,14 +737,14 @@ function dgQueue(item){
   }catch(err){log.warn('nova','told failed',{reason:err?.message??String(err)});return null;}
 }
 /* Nova may take a line now. A talk: listening, not starting, not speaking, no tool call in flight (NOVA_CALLS), no
-   approval waiting (novaAprOpen: of this talk, not refused, not lapsed), no wake's first turn still open
+   approval waiting (novaAprOpen: of this talk, not refused, not lapsed), no memory question up (memOpen, part 7695), no wake's first turn still open
    (NOVA.wakeWait) and the user quiet for DG_QUIET_USER.
    The demo's talk: not speaking. Outside a talk: no sample playing (and in the app no talk starting) and no Claude
    window dictating (novaDictating: the microphone would write the said line into Claude's prompt); a held item waits
    for the next pump, at most DG_Q_TTL */
 function dgReady(){
   if(!IN_TAURI)return NOVA.demo?NOVA.state!=='speaking':!NOVA.play?.st&&!novaDictating();
-  if(NOVA.live)return NOVA.state==='listening'&&!NOVA.starting&&!novaSpeaking()&&!NOVA_CALLS.size&&!novaAprOpen()&&!NOVA.wakeWait&&
+  if(NOVA.live)return NOVA.state==='listening'&&!NOVA.starting&&!novaSpeaking()&&!NOVA_CALLS.size&&!novaAprOpen()&&!memOpen()&&!NOVA.wakeWait&&
     nsClock()-(NOVA.heardAt||0)>=DG_QUIET_USER;
   return !NOVA.play?.st&&!NOVA.starting&&!novaDictating();
 }

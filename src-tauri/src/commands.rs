@@ -26,6 +26,7 @@ use crate::logging::{
     self, LogEntry, OkLevel, timed, timed_maybe_missing, timed_names, timed_slow, timed_with,
 };
 use crate::nova;
+use crate::nova_memory;
 use crate::nova_samples;
 use crate::nova_session;
 use crate::nova_wake;
@@ -2240,6 +2241,159 @@ pub async fn nova_prefs_set(
                 wake.apply(wake_busy(&session), true);
             }
             Ok(p)
+        })
+    })
+    .await?
+}
+
+// ---- Nova's memory (nova_memory.rs) ---------------------------------------------------
+//
+// The vault's notes and profile for the Memory card, the "About you" form and Nova's memory
+// tools. Logged as area "memory" with the op, the outcome, counts or sizes and the time: never
+// a note's text, title, tags, a query, a folder or a file name (the vault's errors name none).
+
+/// The vault in use; an error while memory is off.
+fn vault() -> Result<nova_memory::Vault, String> {
+    nova_memory::Vault::current().ok_or_else(|| "memory: off".to_string())
+}
+
+/// The profile's text (`About you.md`; empty when there is none).
+#[tauri::command]
+pub async fn memory_profile() -> Result<String, String> {
+    blocking(move || {
+        timed_with("memory", "profile", OkLevel::Info, |kv| {
+            let t = vault()?.profile()?;
+            kv.num("chars", t.chars().count());
+            Ok(t)
+        })
+    })
+    .await?
+}
+
+/// The card's whole-profile Save (at most `PROFILE_MAX` characters).
+#[tauri::command]
+pub async fn memory_profile_set(text: String) -> Result<(), String> {
+    blocking(move || {
+        timed_with("memory", "profile set", OkLevel::Info, |kv| {
+            kv.num("chars", text.chars().count());
+            vault()?.profile_set(&text)
+        })
+    })
+    .await?
+}
+
+/// Replaces one profile section (`SECTIONS`; empty text removes it).
+#[tauri::command]
+pub async fn memory_profile_section(section: String, text: String) -> Result<(), String> {
+    blocking(move || {
+        timed_with("memory", "profile section", OkLevel::Info, |kv| {
+            kv.num("chars", text.chars().count());
+            vault()?.profile_section(&section, &text)
+        })
+    })
+    .await?
+}
+
+/// The notes that match the query's words, best first (at most `RECALL_MAX`).
+#[tauri::command]
+pub async fn memory_recall(query: String) -> Result<Vec<nova_memory::Note>, String> {
+    blocking(move || {
+        timed_with("memory", "recall", OkLevel::Info, |kv| {
+            let notes = vault()?.recall(&query)?;
+            kv.num("count", notes.len());
+            Ok(notes)
+        })
+    })
+    .await?
+}
+
+/// Keeps a new note (`source`: `asked` or `proposed`).
+#[tauri::command]
+pub async fn memory_remember(title: String, text: String, tags: Vec<String>, source: String) -> Result<nova_memory::Note, String> {
+    blocking(move || {
+        timed_with("memory", "remember", OkLevel::Info, |kv| {
+            kv.num("chars", text.chars().count()).num("tags", tags.len());
+            vault()?.remember(&title, &text, &tags, &source)
+        })
+    })
+    .await?
+}
+
+/// The card's Edit: the same file, new text and tags, `created` kept.
+#[tauri::command]
+pub async fn memory_edit(id: String, text: String, tags: Vec<String>) -> Result<nova_memory::Note, String> {
+    blocking(move || {
+        timed_with("memory", "edit", OkLevel::Info, |kv| {
+            kv.num("chars", text.chars().count()).num("tags", tags.len());
+            vault()?.edit(&id, &text, &tags)
+        })
+    })
+    .await?
+}
+
+/// Forget: the note goes to the Recycle Bin (after the page asked).
+#[tauri::command]
+pub async fn memory_forget(window: tauri::WebviewWindow, id: String) -> Result<(), String> {
+    // Helm's window owns any prompt Windows shows (0: none known).
+    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    blocking(move || timed_with("memory", "forget", OkLevel::Info, |_kv| vault()?.forget(&id, owner))).await?
+}
+
+/// Every note, newest first (the Memory card).
+#[tauri::command]
+pub async fn memory_list() -> Result<Vec<nova_memory::Note>, String> {
+    blocking(move || {
+        timed_with("memory", "list", OkLevel::Info, |kv| {
+            let notes = vault()?.list()?;
+            kv.num("count", notes.len());
+            Ok(notes)
+        })
+    })
+    .await?
+}
+
+/// Settings > Nova: the vault folder (also while memory is off), the switch, and whether the
+/// "About you" form was shown.
+#[tauri::command]
+pub async fn memory_dir_get() -> Result<nova_memory::DirInfo, String> {
+    blocking(move || {
+        timed_with("memory", "dir get", OkLevel::Debug, |kv| {
+            let d = nova_memory::dir_info(&settings::load().nova_memory);
+            kv.num("on", d.on).num("asked", d.asked);
+            Ok(d)
+        })
+    })
+    .await?
+}
+
+/// Settings > Nova's Change folder, the switch, and marking the "About you" form shown
+/// (`None`: unchanged; a blank folder: the default again). Answers what is saved now.
+#[tauri::command]
+pub async fn memory_dir_set(dir: Option<String>, on: Option<bool>, asked: Option<bool>) -> Result<nova_memory::DirInfo, String> {
+    blocking(move || {
+        timed_with("memory", "dir set", OkLevel::Info, |kv| {
+            let flag = |v: Option<bool>| v.map_or("-", |b| if b { "true" } else { "false" });
+            kv.num("dir", dir.is_some()).num("on", flag(on)).num("asked", flag(asked));
+            nova_memory::dir_set(dir, on, asked)
+        })
+    })
+    .await?
+}
+
+/// Opens the vault folder in Explorer (made when missing; sandbox mode opens nothing).
+#[tauri::command]
+pub async fn memory_open_dir() -> Result<(), String> {
+    blocking(move || {
+        timed_with("memory", "open dir", OkLevel::Info, |_kv| {
+            let dir = nova_memory::dir_info(&settings::load().nova_memory).dir;
+            if dir.is_empty() {
+                return Err("memory: no folder".into());
+            }
+            std::fs::create_dir_all(&dir).map_err(|_| "memory: could not create the folder".to_string())?;
+            if e2e::active() {
+                return Ok(());
+            }
+            os::open_path(&dir).map_err(|_| "memory: could not open the folder".to_string())
         })
     })
     .await?

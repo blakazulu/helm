@@ -85,9 +85,9 @@ function nsCardPaint(c,body=true){
   const x=el.querySelector('.x'),xl=nsKeeps(c.kind)?'Back to the dock':'Close';x.dataset.tip=xl;x.setAttribute('aria-label',xl);
   if(body)def.body?.(el.querySelector('.ns-body'));
 }
-/* what a card grows from and folds into: its chip, the tray while the chip hides; with the chips hidden the hub button
-   stands for them (763) */
-function nsAnchorEl(c){return NS.S.hidden?HUB.core:nsHidden(c.kind)?NS.tray:c.btn;}
+/* what a card grows from and folds into: its chip, the tray while the chip hides; with the chips hidden, or the chip
+   stepped out for room (memChipFit), the hub button stands for them (763) */
+function nsAnchorEl(c){return NS.S.hidden||c.btn.classList.contains('mem-fit')?HUB.core:nsHidden(c.kind)?NS.tray:c.btn;}
 /* a box in board pixels from layout values (where it will be once the dock settles, not the frame a spring is on) */
 function nsAnchorBox(c){
   const e=nsAnchorEl(c);
@@ -381,10 +381,11 @@ function nsWire(){
     else if(e.target.closest('.ns-tools .pin'))nsPin(c.kind);
   });
 }
-/* a press (the main button) anywhere else folds the open cards that are not pinned; a right-click (a menu) does not */
+/* a press (the main button) anywhere else folds the open cards that are not pinned; a right-click (a menu) does not, nor
+   a press on Helm's question (a card's Forget asks with askChoice, and its card stays open for the answer) */
 document.addEventListener('pointerdown',e=>{
   if(e.button!==0||!NS.layer||!nsOpenCards().some(c=>!nsPinned(c.kind)))return;
-  if(e.target.closest?.('.ns-card,.ns-dock,.menu,#nova .nova-hit'))return;
+  if(e.target.closest?.('.ns-card,.ns-dock,.menu,#nova .nova-hit,.dlg,.dlg-scrim'))return;
   nsFoldLoose();
 },true);
 /* the end of Helm's Esc chain: nothing before took the Esc and neither a terminal, the editor nor a text field (nor a
