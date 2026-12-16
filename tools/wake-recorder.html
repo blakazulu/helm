@@ -1,0 +1,2390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hey Nova — Wake Word Take Recorder</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #131722;
+    --panel-2: #191f2e;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #eef1f7;
+    --muted: #8b95a8;
+    --subtle: #5d677a;
+    --accent: #f0b44c;
+    --accent-soft: rgba(240, 180, 76, 0.14);
+    --rec: #ef4444;
+    --rec-soft: rgba(239, 68, 68, 0.16);
+    --ok: #22c55e;
+    --ok-soft: rgba(34, 197, 94, 0.14);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.15);
+    --blue: #60a5fa;
+    --radius: 14px;
+    --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(19, 23, 34, 0.85);
+    backdrop-filter: blur(12px);
+    flex-shrink: 0;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .orb {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 14px var(--accent);
+    flex-shrink: 0;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .path-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 999px;
+    max-width: 440px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .path-pill .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+    flex-shrink: 0;
+  }
+  .path-pill.offline .dot { background: var(--warn); }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+
+  .progress-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .progress-bar {
+    width: 140px;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--ok));
+    border-radius: 999px;
+    transition: width 0.25s ease;
+  }
+  .progress-label {
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .progress-label strong { color: var(--text); }
+
+  /* Standalone warning banner */
+  .banner {
+    display: none;
+    padding: 10px 22px;
+    background: var(--warn-soft);
+    border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+    color: #fde68a;
+    font-size: 13px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .banner.show { display: flex; }
+  .banner code {
+    font-family: var(--mono);
+    background: rgba(0, 0, 0, 0.35);
+    padding: 2px 7px;
+    border-radius: 5px;
+    color: #fff;
+  }
+
+  /* Main layout */
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 390px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  @media (max-width: 980px) {
+    body { overflow: auto; }
+    main { grid-template-columns: 1fr; }
+    .sidebar { border-left: none; border-top: 1px solid var(--border); max-height: none; }
+  }
+
+  /* Stage (left) */
+  .stage {
+    padding: 22px 26px 26px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .mic-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+  }
+
+  .mic-bar label {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .mic-select {
+    flex: 1;
+    min-width: 200px;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 13px;
+    font-family: var(--sans);
+    outline: none;
+  }
+  .mic-select:focus { border-color: var(--accent); }
+
+  .format-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    padding: 5px 9px;
+    border-radius: 7px;
+    white-space: nowrap;
+  }
+
+  .live-meter-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 110px;
+  }
+  .live-meter {
+    width: 84px;
+    height: 8px;
+    background: rgba(255, 255, 255, 0.07);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .live-meter-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--ok);
+    transition: width 0.05s linear;
+  }
+  .live-meter-fill.hot { background: var(--warn); }
+  .live-meter-fill.clip { background: var(--rec); }
+
+  /* Prompt Card */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 24px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    position: relative;
+  }
+
+  .card.recording {
+    border-color: rgba(239, 68, 68, 0.55);
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.2), 0 16px 40px rgba(0, 0, 0, 0.4);
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .cat-badges {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .badge {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid rgba(240, 180, 76, 0.28);
+  }
+  .badge.dist {
+    background: rgba(96, 165, 250, 0.14);
+    color: #93c5fd;
+    border-color: rgba(96, 165, 250, 0.28);
+  }
+  .badge.saved {
+    background: var(--ok-soft);
+    color: #86efac;
+    border-color: rgba(34, 197, 94, 0.3);
+  }
+  .badge.other {
+    background: rgba(192, 132, 252, 0.14);
+    color: #d8b4fe;
+    border-color: rgba(192, 132, 252, 0.3);
+  }
+
+  .take-counter {
+    font-size: 13px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .prompt-box {
+    text-align: center;
+    padding: 14px 12px 6px;
+  }
+
+  .phrase {
+    font-size: clamp(36px, 5vw, 54px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+    margin: 0 0 10px;
+    color: #fff;
+  }
+
+  .instruction {
+    font-size: 16px;
+    color: #cbd5e1;
+    margin: 0 0 10px;
+  }
+
+  .tip-line {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 0;
+  }
+
+  .filename-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .filename-row code {
+    color: #e2e8f0;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 7px;
+  }
+
+  /* Live waveform + cue */
+  .scope-wrap {
+    background: #090b10;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .scope-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .cue-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .cue-pill .pulse {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--subtle);
+  }
+  .cue-pill.leadin { color: #fcd34d; }
+  .cue-pill.leadin .pulse { background: var(--warn); animation: blink 0.7s infinite; }
+  .cue-pill.speak { color: #86efac; }
+  .cue-pill.speak .pulse { background: var(--ok); box-shadow: 0 0 10px var(--ok); animation: blink 0.9s infinite; }
+  .cue-pill.saving { color: #93c5fd; }
+  .cue-pill.saving .pulse { background: var(--blue); }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  .timer {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  canvas#wave {
+    width: 100%;
+    height: 92px;
+    display: block;
+    border-radius: 6px;
+  }
+
+  .leadin-track {
+    height: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .leadin-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--warn);
+    transition: width 0.05s linear, background-color 0.2s ease;
+  }
+  .leadin-fill.ready { background: var(--ok); }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .nav-group, .opt-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  button {
+    font-family: var(--sans);
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background: var(--panel-2);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 9px 14px;
+    font-size: 13.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
+  }
+  button:hover:not(:disabled) {
+    background: #232a3d;
+    border-color: rgba(255, 255, 255, 0.25);
+  }
+  button:active:not(:disabled) { transform: scale(0.985); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-rec {
+    background: var(--rec);
+    border-color: #f87171;
+    color: #fff;
+    padding: 13px 28px;
+    font-size: 15.5px;
+    font-weight: 600;
+    border-radius: 999px;
+    min-width: 210px;
+    justify-content: center;
+    box-shadow: 0 6px 22px rgba(239, 68, 68, 0.3);
+  }
+  .btn-rec:hover:not(:disabled) {
+    background: #dc2626;
+    border-color: #fca5a5;
+  }
+  .btn-rec.active {
+    background: #1f2937;
+    border-color: var(--rec);
+    color: #fecaca;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
+  }
+  .btn-rec.active:hover:not(:disabled) {
+    background: #2b1a1d;
+  }
+
+  .rec-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .btn-rec.active .rec-dot {
+    border-radius: 2px;
+    background: var(--rec);
+  }
+
+  kbd {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: inherit;
+  }
+
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle input { accent-color: var(--accent); cursor: pointer; }
+
+  /* Saved / Last Review Card */
+  .review-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .review-box.empty {
+    color: var(--muted);
+    font-size: 13px;
+    justify-content: center;
+  }
+  .review-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .review-title {
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .review-title code {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+  .review-sub {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .lvl-tag {
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+  }
+  .lvl-tag.ok { background: var(--ok-soft); color: #86efac; }
+  .lvl-tag.warn { background: var(--warn-soft); color: #fde68a; }
+  .lvl-tag.bad { background: var(--rec-soft); color: #fca5a5; }
+
+  .review-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn-sm {
+    padding: 6px 11px;
+    font-size: 12.5px;
+    border-radius: 8px;
+  }
+  .btn-danger:hover:not(:disabled) {
+    border-color: rgba(239, 68, 68, 0.5);
+    color: #fca5a5;
+  }
+
+  /* Right Sidebar Checklist */
+  .sidebar {
+    border-left: 1px solid var(--border);
+    background: #0e1119;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .sidebar-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .sidebar-head h2 {
+    margin: 0;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+
+  .take-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 10px 18px;
+  }
+
+  .group {
+    margin-bottom: 14px;
+  }
+  .group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .group-count {
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .group-count.done { color: var(--ok); }
+
+  .take-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    padding: 8px 10px;
+    margin-bottom: 3px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text);
+    font-size: 12.5px;
+  }
+  .take-item:hover {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: var(--border);
+  }
+  .take-item.active {
+    background: var(--accent-soft);
+    border-color: rgba(240, 180, 76, 0.45);
+  }
+
+  .status-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 1.5px solid var(--subtle);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    flex-shrink: 0;
+    color: transparent;
+  }
+  .take-item.saved .status-dot {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #052e16;
+    font-weight: 800;
+  }
+
+  .take-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .take-name {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .take-sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+  .take-dur {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .add-other-btn {
+    width: 100%;
+    justify-content: center;
+    margin-top: 4px;
+    border-style: dashed;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 7px 10px;
+  }
+
+  .sidebar-foot {
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+    background: rgba(19, 23, 34, 0.7);
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .foot-label {
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .eval-cmd {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: #cbd5e1;
+    background: #090b10;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 9px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 18px;
+    left: 24px;
+    background: #1a2233;
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    padding: 10px 15px;
+    border-radius: 10px;
+    font-size: 13px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.ok { border-color: rgba(34, 197, 94, 0.5); }
+  .toast.err { border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
+
+  /* Mode switch (Wake word / Commands) */
+  .is-hidden { display: none !important; }
+  .mode-tabs {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+  .mode-tab {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 5px 13px;
+    font-size: 12.5px;
+    border-radius: 999px;
+  }
+  .mode-tab:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); border-color: transparent; }
+  .mode-tab.active,
+  .mode-tab.active:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+
+  /* Commands mode */
+  .cmd-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .cmd-top {
+    padding: 16px 26px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .cmd-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .cmd-keys {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .cmd-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 26px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .cmd-empty {
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+    padding: 40px 12px;
+  }
+  .cmd-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    cursor: pointer;
+  }
+  .cmd-row:hover { border-color: var(--border-strong); }
+  .cmd-row.active {
+    background: #171c29;
+    border-color: rgba(240, 180, 76, 0.45);
+  }
+  .cmd-row.recording {
+    border-color: rgba(239, 68, 68, 0.55);
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.2);
+  }
+  .cmd-row.saved .status-dot {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #052e16;
+    font-weight: 800;
+  }
+  .cmd-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .cmd-meta {
+    display: flex;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--subtle);
+  }
+  .cmd-prev {
+    font-size: 14px;
+    color: var(--subtle);
+  }
+  .cmd-text {
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #fff;
+  }
+  .cmd-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .cmd-dur, .cmd-timer {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    min-width: 38px;
+    text-align: right;
+  }
+  .cmd-timer { color: #fecaca; }
+  .btn-rec-sm {
+    background: var(--rec);
+    border-color: #f87171;
+    color: #fff;
+  }
+  .btn-rec-sm:hover:not(:disabled) { background: #dc2626; border-color: #fca5a5; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="orb"></span>
+    <h1>Hey Nova — Take Recorder</h1>
+    <div id="pathPill" class="path-pill" title="Target folder">
+      <span class="dot"></span>
+      <span id="pathText">Connecting to local recorder...</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="mode-tabs" role="tablist">
+      <button id="modeWakeBtn" class="mode-tab active" type="button" role="tab">Wake word</button>
+      <button id="modeCmdBtn" class="mode-tab" type="button" role="tab">Commands</button>
+    </div>
+    <div id="wakeProgress" class="progress-wrap">
+      <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+      <span class="progress-label"><strong id="doneCount">0</strong> / <span id="totalCount">29</span> core takes</span>
+    </div>
+    <div id="cmdProgress" class="progress-wrap is-hidden">
+      <div class="progress-bar"><div id="cmdProgressFill" class="progress-fill"></div></div>
+      <span class="progress-label"><strong id="cmdDoneCount">0</strong> of <span id="cmdTotalCount">0</span> recorded</span>
+    </div>
+  </div>
+</header>
+
+<div id="offlineBanner" class="banner">
+  <div>
+    <strong>Direct folder save is inactive.</strong> Run <code>node tools/wake-recorder.mjs</code> and open its <code>http://127.0.0.1:...</code> link so takes save straight to <code>C:\Users\&lt;user&gt;\Documents\HeyNovaTests\positives\</code>. Otherwise takes will download via your browser.
+  </div>
+</div>
+
+<main id="wakeMain">
+  <section id="stage" class="stage">
+    <div id="micBar" class="mic-bar">
+      <label for="micSelect">Mic</label>
+      <select id="micSelect" class="mic-select">
+        <option value="">Default microphone (click Enable Mic to list)</option>
+      </select>
+      <button id="enableMicBtn" class="btn-sm" type="button">Enable Mic</button>
+      <div class="live-meter-wrap" title="Live microphone input level">
+        <div class="live-meter"><div id="liveMeterFill" class="live-meter-fill"></div></div>
+      </div>
+      <span class="format-badge">16 kHz · Mono · 16-bit WAV · Raw</span>
+    </div>
+
+    <div id="stageCard" class="card">
+      <div class="card-top">
+        <div id="catBadges" class="cat-badges"></div>
+        <span id="takeCounter" class="take-counter">Take 1 of 29</span>
+      </div>
+
+      <div class="prompt-box">
+        <h2 id="phraseText" class="phrase">"Hey Nova"</h2>
+        <p id="instructionText" class="instruction">Close (30–50 cm, normal seat) · Normal volume</p>
+        <p id="tipText" class="tip-line">Wait for the 1s quiet lead-in, say it once naturally, pause ~1s, then stop.</p>
+      </div>
+
+      <div class="filename-row">
+        <span>Saves as</span>
+        <code id="fileNameCode">hey_nova_01_close_normal.wav</code>
+      </div>
+
+      <div class="scope-wrap">
+        <div class="scope-top">
+          <div id="cuePill" class="cue-pill">
+            <span class="pulse"></span>
+            <span id="cueText">Ready — click Record or press Space</span>
+          </div>
+          <span id="timerText" class="timer">0.0s</span>
+        </div>
+        <canvas id="wave" width="900" height="184"></canvas>
+        <div class="leadin-track"><div id="leadinFill" class="leadin-fill"></div></div>
+      </div>
+
+      <div class="controls">
+        <div class="nav-group">
+          <button id="prevBtn" type="button" title="Previous take (Left arrow)">← Prev</button>
+          <button id="nextBtn" type="button" title="Next take (Right arrow)">Next →</button>
+        </div>
+
+        <button id="recBtn" class="btn-rec" type="button">
+          <span class="rec-dot"></span>
+          <span id="recBtnLabel">Record</span>
+          <kbd>Space</kbd>
+        </button>
+
+        <div class="opt-group">
+          <label class="toggle" title="Move to the next unrecorded take after saving">
+            <input id="autoAdvance" type="checkbox" checked />
+            Auto-advance
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div id="reviewBox" class="review-box empty">
+      No saved audio yet for this take. Click Record (or press Space) to begin.
+    </div>
+  </section>
+
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      <h2>"Hey Nova" Takes</h2>
+      <button id="jumpNextBtn" class="btn-sm" type="button">Next unrecorded</button>
+    </div>
+    <div id="takeList" class="take-list"></div>
+    <div class="sidebar-foot">
+      <div class="foot-label">
+        <span>Eval command (run in WSL after recording)</span>
+        <button id="copyEvalBtn" class="btn-sm" type="button">Copy</button>
+      </div>
+      <div id="evalCmd" class="eval-cmd">wsl -d Ubuntu-24.04 -u root -- bash -lc "cd /home/&lt;user&gt;/wakeword &amp;&amp; .venv/bin/python -I tools/eval_recordings.py /mnt/c/Users/&lt;user&gt;/Documents/HeyNovaTests"</div>
+    </div>
+  </aside>
+</main>
+
+<div id="cmdView" class="cmd-view is-hidden">
+  <div class="cmd-top">
+    <div id="cmdMicSlot"></div>
+    <div class="cmd-tools">
+      <div class="cmd-keys">
+        <span><kbd>Space</kbd> record / stop</span>
+        <span><kbd>Enter</kbd> next not recorded</span>
+        <span><kbd>Up</kbd> <kbd>Down</kbd> move</span>
+        <span><kbd>P</kbd> play</span>
+      </div>
+      <div class="opt-group">
+        <label class="toggle" title="Also list the English cases (-en)">
+          <input id="cmdEnglish" type="checkbox" />
+          Include English
+        </label>
+        <button id="cmdNextBtn" class="btn-sm" type="button">Next not recorded <kbd>Enter</kbd></button>
+      </div>
+    </div>
+  </div>
+  <div id="cmdList" class="cmd-list"></div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(() => {
+  const TARGET_RATE = 16000;
+  const LEAD_IN_SEC = 1.0;
+
+  // Build the exact 29 core takes from section 1 of the guide, plus optional _other takes.
+  function buildDefaultTakes() {
+    const list = [];
+    let n = 1;
+    const pad = (x) => String(x).padStart(2, '0');
+    const add = (groupId, groupLabel, phrase, phraseSlug, distSlug, distLabel, volSlug, volLabel, tip, optional = false) => {
+      const idx = pad(n++);
+      const suffix = optional ? '_other' : '';
+      const name = `${phraseSlug}_${idx}_${distSlug}_${volSlug}${suffix}.wav`;
+      list.push({
+        id: name,
+        name,
+        groupId,
+        groupLabel,
+        phrase,
+        distLabel,
+        volLabel,
+        tip,
+        optional,
+      });
+    };
+
+    for (let i = 0; i < 6; i++) {
+      add('close_normal', 'Close (30–50 cm) · Normal', 'Hey Nova', 'hey_nova', 'close', 'Close (30–50 cm)', 'normal', 'Normal voice',
+        'Sit normally at your desk. Say it the way you will really say it to Helm.');
+    }
+    for (let i = 0; i < 4; i++) {
+      add('close_quiet', 'Close · Quiet (mumble)', 'Hey Nova', 'hey_nova', 'close', 'Close (30–50 cm)', 'quiet', 'Quiet (almost a mumble)',
+        'Keep it soft and low-effort, almost a mumble.');
+    }
+    for (let i = 0; i < 4; i++) {
+      add('1m_normal', "Arm's length (~1 m) · Normal", 'Hey Nova', 'hey_nova', '1m', "Arm's length (~1 m)", 'normal', 'Normal voice',
+        'Lean back about 1 meter from the microphone and speak normally.');
+    }
+    for (let i = 0; i < 4; i++) {
+      add('3m_loud', 'Across the room (2–3 m) · Raised', 'Hey Nova', 'hey_nova', '3m', 'Across the room (2–3 m)', 'loud', 'Normal / slightly raised',
+        'Stand or sit 2–3 meters away. Speak normally or slightly raised.');
+    }
+    for (let i = 0; i < 3; i++) {
+      add('close_tv', 'Close · With TV or music on', 'Hey Nova', 'hey_nova', 'close', 'Close (30–50 cm)', 'tv', 'Normal (TV / music on)',
+        'Play TV, YouTube, or music in the background at normal room volume.');
+    }
+    for (let i = 0; i < 3; i++) {
+      add('close_fast', 'Close · Fast & lazy ("heynova")', 'heynova', 'hey_nova', 'close', 'Close (30–50 cm)', 'fast', 'Fast & lazy',
+        'Run the two words together quickly: "heynova".');
+    }
+    for (let i = 0; i < 2; i++) {
+      add('close_pause', 'Close · With a pause ("Hey... Nova")', 'Hey... Nova', 'hey_nova', 'close', 'Close (30–50 cm)', 'pause', 'With a short pause',
+        'Leave a brief beat between the two words: "Hey... Nova".');
+    }
+    // 3 "Hi Nova" takes (spec: 2-4, any distance/volume)
+    add('hi_nova', '"Hi Nova" (2–4 takes)', 'Hi Nova', 'hi_nova', 'close', 'Close (30–50 cm)', 'normal', 'Normal voice',
+      'Say "Hi Nova" naturally at normal desk distance.');
+    add('hi_nova', '"Hi Nova" (2–4 takes)', 'Hi Nova', 'hi_nova', '1m', "Arm's length (~1 m)", 'normal', 'Normal voice',
+      'Say "Hi Nova" from about 1 meter away.');
+    add('hi_nova', '"Hi Nova" (2–4 takes)', 'Hi Nova', 'hi_nova', 'close', 'Close (30–50 cm)', 'quiet', 'Quiet voice',
+      'Say "Hi Nova" softly at close range.');
+
+    // Optional: 3 starter slots for another person at home
+    add('other', 'Optional · Another person (_other)', 'Hey Nova', 'hey_nova', 'close', 'Close (30–50 cm)', 'normal', 'Other voice · normal',
+      'Have someone else at home say "Hey Nova" naturally.', true);
+    add('other', 'Optional · Another person (_other)', 'Hey Nova', 'hey_nova', 'close', 'Close (30–50 cm)', 'normal', 'Other voice · normal',
+      'Another natural take in their voice.', true);
+    add('other', 'Optional · Another person (_other)', 'Hey Nova', 'hey_nova', '1m', "Arm's length (~1 m)", 'normal', 'Other voice · ~1 m',
+      'Have them say "Hey Nova" from about arm\'s length.', true);
+
+    return list;
+  }
+
+  const state = {
+    takes: buildDefaultTakes(),
+    saved: new Map(), // name -> { size, durationSec, peakDb, blobUrl? }
+    activeIdx: 0,
+    lastSavedName: null,
+    serverOnline: false,
+    outDir: 'C:\\Users\\<user>\\Documents\\HeyNovaTests\\positives',
+    micReady: false,
+    recording: false,
+    saving: false,
+    stream: null,
+    audioCtx: null,
+    sourceNode: null,
+    captureNode: null,
+    analyser: null,
+    chunks: [],
+    recStartMs: 0,
+    rafId: 0,
+    waveHistory: new Float32Array(220),
+    playingAudio: null,
+    mode: 'wake', // 'wake' | 'commands'
+  };
+
+  // DOM refs
+  const $ = (id) => document.getElementById(id);
+  const elPathPill = $('pathPill');
+  const elPathText = $('pathText');
+  const elOfflineBanner = $('offlineBanner');
+  const elProgressFill = $('progressFill');
+  const elDoneCount = $('doneCount');
+  const elTotalCount = $('totalCount');
+  const elMicSelect = $('micSelect');
+  const elEnableMicBtn = $('enableMicBtn');
+  const elLiveMeterFill = $('liveMeterFill');
+  const elStageCard = $('stageCard');
+  const elCatBadges = $('catBadges');
+  const elTakeCounter = $('takeCounter');
+  const elPhraseText = $('phraseText');
+  const elInstructionText = $('instructionText');
+  const elTipText = $('tipText');
+  const elFileNameCode = $('fileNameCode');
+  const elCuePill = $('cuePill');
+  const elCueText = $('cueText');
+  const elTimerText = $('timerText');
+  const elWaveCanvas = $('wave');
+  const elLeadinFill = $('leadinFill');
+  const elPrevBtn = $('prevBtn');
+  const elNextBtn = $('nextBtn');
+  const elRecBtn = $('recBtn');
+  const elRecBtnLabel = $('recBtnLabel');
+  const elAutoAdvance = $('autoAdvance');
+  const elReviewBox = $('reviewBox');
+  const elTakeList = $('takeList');
+  const elJumpNextBtn = $('jumpNextBtn');
+  const elCopyEvalBtn = $('copyEvalBtn');
+  const elEvalCmd = $('evalCmd');
+  const elToast = $('toast');
+
+  const waveCtx = elWaveCanvas.getContext('2d');
+  let toastTimer = 0;
+
+  function showToast(msg, kind = '') {
+    clearTimeout(toastTimer);
+    elToast.textContent = msg;
+    elToast.className = 'toast show' + (kind ? ' ' + kind : '');
+    toastTimer = setTimeout(() => elToast.classList.remove('show'), 2800);
+  }
+
+  function coreTakes() {
+    return state.takes.filter((t) => !t.optional);
+  }
+
+  function nextUnrecordedIndex(fromIdx = 0) {
+    for (let i = fromIdx; i < state.takes.length; i++) {
+      if (!state.takes[i].optional && !state.saved.has(state.takes[i].name)) return i;
+    }
+    for (let i = 0; i < fromIdx; i++) {
+      if (!state.takes[i].optional && !state.saved.has(state.takes[i].name)) return i;
+    }
+    return -1;
+  }
+
+  // ---- Server sync ----
+  async function loadServerStatus() {
+    if (location.protocol === 'file:') {
+      markOffline();
+      return;
+    }
+    try {
+      const res = await fetch('/api/status', { cache: 'no-store' });
+      if (!res.ok) throw new Error('status ' + res.status);
+      const data = await res.json();
+      state.serverOnline = true;
+      state.outDir = data.dir || state.outDir;
+      elPathPill.classList.remove('offline');
+      elPathText.textContent = state.outDir;
+      elPathPill.title = state.outDir;
+      elOfflineBanner.classList.remove('show');
+
+      state.saved.clear();
+      const known = new Set(state.takes.map((t) => t.name));
+      for (const f of data.files || []) {
+        state.saved.set(f.name, { size: f.size, durationSec: f.durationSec });
+        if (!known.has(f.name) && f.name.endsWith('_other.wav')) {
+          state.takes.push({
+            id: f.name,
+            name: f.name,
+            groupId: 'other',
+            groupLabel: 'Optional · Another person (_other)',
+            phrase: f.name.startsWith('hi_nova') ? 'Hi Nova' : 'Hey Nova',
+            distLabel: 'Custom',
+            volLabel: 'Other voice',
+            tip: 'Existing take found on disk.',
+            optional: true,
+          });
+          known.add(f.name);
+        }
+      }
+
+      const firstTodo = nextUnrecordedIndex(0);
+      if (firstTodo !== -1) state.activeIdx = firstTodo;
+      renderAll();
+    } catch {
+      markOffline();
+    }
+  }
+
+  function markOffline() {
+    state.serverOnline = false;
+    elPathPill.classList.add('offline');
+    elPathText.textContent = 'Browser download mode (server not running)';
+    elOfflineBanner.classList.add('show');
+    renderAll();
+  }
+
+  // ---- Microphone & Web Audio ----
+  async function initMic(deviceId = null) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('Microphone API unavailable (use http://127.0.0.1)', 'err');
+      return false;
+    }
+
+    stopMic();
+
+    const savedId = deviceId ?? localStorage.getItem('heynova_mic_id') ?? '';
+    const constraints = {
+      audio: {
+        deviceId: savedId ? { ideal: savedId } : undefined,
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 1,
+      },
+      video: false,
+    };
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      state.stream = stream;
+      state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (state.audioCtx.state === 'suspended') await state.audioCtx.resume();
+
+      state.sourceNode = state.audioCtx.createMediaStreamSource(stream);
+      state.analyser = state.audioCtx.createAnalyser();
+      state.analyser.fftSize = 1024;
+      state.sourceNode.connect(state.analyser);
+
+      // Attach lossless PCM capture node (AudioWorklet with ScriptProcessor fallback)
+      const attached = await attachWorkletCapture();
+      if (!attached) attachScriptCapture();
+
+      state.micReady = true;
+      elEnableMicBtn.textContent = 'Mic Ready';
+      elEnableMicBtn.disabled = true;
+
+      const activeTrack = stream.getAudioTracks()[0];
+      const activeDeviceId = activeTrack?.getSettings?.().deviceId || savedId;
+      await refreshMicList(activeDeviceId);
+      if (activeDeviceId) localStorage.setItem('heynova_mic_id', activeDeviceId);
+
+      startMeterLoop();
+      return true;
+    } catch (err) {
+      showToast('Mic error: ' + (err?.message || err), 'err');
+      return false;
+    }
+  }
+
+  async function attachWorkletCapture() {
+    try {
+      if (!state.audioCtx.audioWorklet) return false;
+      const code = `
+        class PcmCapture extends AudioWorkletProcessor {
+          process(inputs) {
+            const input = inputs[0];
+            if (input && input.length > 0 && input[0].length > 0) {
+              const ch0 = input[0];
+              const out = new Float32Array(ch0.length);
+              if (input.length > 1 && input[1].length === ch0.length) {
+                const ch1 = input[1];
+                let e1 = 0;
+                for (let i = 0; i < ch1.length; i++) e1 += ch1[i] * ch1[i];
+                if (e1 > 1e-10) {
+                  for (let i = 0; i < ch0.length; i++) out[i] = (ch0[i] + ch1[i]) * 0.5;
+                } else {
+                  out.set(ch0);
+                }
+              } else {
+                out.set(ch0);
+              }
+              this.port.postMessage(out, [out.buffer]);
+            }
+            return true;
+          }
+        }
+        registerProcessor('pcm-capture', PcmCapture);
+      `;
+      const blobUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+      await state.audioCtx.audioWorklet.addModule(blobUrl);
+      URL.revokeObjectURL(blobUrl);
+
+      const node = new AudioWorkletNode(state.audioCtx, 'pcm-capture', {
+        numberOfInputs: 1,
+        numberOfOutputs: 0,
+      });
+      node.port.onmessage = (ev) => {
+        if (state.recording && ev.data) {
+          state.chunks.push(ev.data);
+        }
+      };
+      state.sourceNode.connect(node);
+      state.captureNode = node;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function attachScriptCapture() {
+    const node = state.audioCtx.createScriptProcessor(2048, 1, 1);
+    const silentGain = state.audioCtx.createGain();
+    silentGain.gain.value = 0;
+    node.onaudioprocess = (ev) => {
+      if (!state.recording) return;
+      const ch0 = ev.inputBuffer.getChannelData(0);
+      state.chunks.push(new Float32Array(ch0));
+    };
+    state.sourceNode.connect(node);
+    node.connect(silentGain);
+    silentGain.connect(state.audioCtx.destination);
+    state.captureNode = node;
+  }
+
+  function stopMic() {
+    cancelAnimationFrame(state.rafId);
+    if (state.captureNode) {
+      try { state.captureNode.disconnect(); } catch {}
+      state.captureNode = null;
+    }
+    if (state.sourceNode) {
+      try { state.sourceNode.disconnect(); } catch {}
+      state.sourceNode = null;
+    }
+    if (state.audioCtx) {
+      try { state.audioCtx.close(); } catch {}
+      state.audioCtx = null;
+    }
+    if (state.stream) {
+      for (const t of state.stream.getTracks()) t.stop();
+      state.stream = null;
+    }
+    state.micReady = false;
+  }
+
+  async function refreshMicList(selectedId = '') {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const mics = devices.filter((d) => d.kind === 'audioinput');
+      elMicSelect.innerHTML = '';
+      if (mics.length === 0) {
+        elMicSelect.innerHTML = '<option value="">No microphones found</option>';
+        return;
+      }
+      for (const m of mics) {
+        const opt = document.createElement('option');
+        opt.value = m.deviceId;
+        opt.textContent = m.label || `Microphone (${m.deviceId.slice(0, 8)})`;
+        if (m.deviceId === selectedId) opt.selected = true;
+        elMicSelect.appendChild(opt);
+      }
+    } catch {}
+  }
+
+  // ---- WAV encoding (exact 16 kHz, mono, 16-bit signed PCM) ----
+  async function resampleTo16k(chunks, inputRate) {
+    let total = 0;
+    for (const c of chunks) total += c.length;
+    const raw = new Float32Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      raw.set(c, offset);
+      offset += c.length;
+    }
+    if (total === 0) return new Float32Array(0);
+    if (inputRate === TARGET_RATE) return raw;
+
+    const targetLen = Math.max(1, Math.round((raw.length * TARGET_RATE) / inputRate));
+    const offline = new OfflineAudioContext(1, targetLen, TARGET_RATE);
+    const buffer = offline.createBuffer(1, raw.length, inputRate);
+    buffer.copyToChannel(raw, 0);
+    const src = offline.createBufferSource();
+    src.buffer = buffer;
+    src.connect(offline.destination);
+    src.start(0);
+    const rendered = await offline.startRendering();
+    return rendered.getChannelData(0);
+  }
+
+  function encodeWav16kMono(samples) {
+    const dataBytes = samples.length * 2;
+    const buf = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(buf);
+    const writeStr = (off, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + dataBytes, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);           // PCM chunk size
+    view.setUint16(20, 1, true);            // PCM format
+    view.setUint16(22, 1, true);            // mono
+    view.setUint32(24, TARGET_RATE, true);  // 16000 Hz
+    view.setUint32(28, TARGET_RATE * 2, true); // byteRate
+    view.setUint16(32, 2, true);            // blockAlign
+    view.setUint16(34, 16, true);           // 16-bit
+    writeStr(36, 'data');
+    view.setUint32(40, dataBytes, true);
+
+    let peak = 0;
+    let off = 44;
+    for (let i = 0; i < samples.length; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      const a = Math.abs(s);
+      if (a > peak) peak = a;
+      const pcm = s < 0 ? Math.max(-32768, Math.round(s * 32768)) : Math.min(32767, Math.round(s * 32767));
+      view.setInt16(off, pcm, true);
+      off += 2;
+    }
+
+    const peakDb = peak > 1e-6 ? 20 * Math.log10(peak) : -120;
+    return { bytes: new Uint8Array(buf), peakDb, durationSec: samples.length / TARGET_RATE };
+  }
+
+  // ---- Recording lifecycle ----
+  async function startRecording() {
+    if (state.recording || state.saving) return;
+    stopPlayback();
+
+    if (!state.micReady) {
+      const ok = await initMic(elMicSelect.value || null);
+      if (!ok) return;
+    } else if (state.audioCtx && state.audioCtx.state === 'suspended') {
+      await state.audioCtx.resume();
+    }
+
+    state.chunks = [];
+    state.waveHistory.fill(0);
+    state.recording = true;
+    state.recStartMs = performance.now();
+
+    elStageCard.classList.add('recording');
+    elRecBtn.classList.add('active');
+    elRecBtnLabel.textContent = 'Stop & Save';
+    elPrevBtn.disabled = true;
+    elNextBtn.disabled = true;
+    elMicSelect.disabled = true;
+    updateCue(0);
+  }
+
+  async function stopAndSave() {
+    if (!state.recording) return;
+    state.recording = false;
+    state.saving = true;
+
+    const take = state.takes[state.activeIdx];
+    const inputRate = state.audioCtx?.sampleRate || 48000;
+    const captured = state.chunks;
+    state.chunks = [];
+
+    elStageCard.classList.remove('recording');
+    elRecBtn.classList.remove('active');
+    elRecBtnLabel.textContent = 'Saving...';
+    elRecBtn.disabled = true;
+    elCuePill.className = 'cue-pill saving';
+    elCueText.textContent = 'Resampling to 16 kHz mono WAV & saving...';
+
+    try {
+      const samples16k = await resampleTo16k(captured, inputRate);
+      if (samples16k.length < TARGET_RATE * 0.3) {
+        throw new Error('Recording too short (< 0.3s)');
+      }
+
+      const { bytes, peakDb, durationSec } = encodeWav16kMono(samples16k);
+      const blob = new Blob([bytes], { type: 'audio/wav' });
+      const prevMeta = state.saved.get(take.name);
+      if (prevMeta?.blobUrl) URL.revokeObjectURL(prevMeta.blobUrl);
+      const blobUrl = URL.createObjectURL(blob);
+
+      if (state.serverOnline) {
+        const res = await fetch('/api/save?name=' + encodeURIComponent(take.name), {
+          method: 'POST',
+          headers: { 'Content-Type': 'audio/wav' },
+          body: bytes,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Save failed');
+        state.saved.set(take.name, {
+          size: data.size,
+          durationSec: data.durationSec,
+          peakDb,
+          blobUrl,
+        });
+        showToast(`Saved ${take.name} (${data.durationSec.toFixed(1)}s)`, 'ok');
+      } else {
+        // Standalone fallback: download file with exact target filename
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = take.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        state.saved.set(take.name, {
+          size: bytes.length,
+          durationSec: Math.round(durationSec * 100) / 100,
+          peakDb,
+          blobUrl,
+        });
+        showToast(`Downloaded ${take.name} (${durationSec.toFixed(1)}s)`, 'ok');
+      }
+
+      state.lastSavedName = take.name;
+
+      if (elAutoAdvance.checked) {
+        const nextIdx = nextUnrecordedIndex(state.activeIdx + 1);
+        if (nextIdx !== -1) state.activeIdx = nextIdx;
+      }
+    } catch (err) {
+      showToast(err?.message || 'Failed to save take', 'err');
+    } finally {
+      state.saving = false;
+      elRecBtn.disabled = false;
+      elRecBtnLabel.textContent = 'Record';
+      elPrevBtn.disabled = false;
+      elNextBtn.disabled = false;
+      elMicSelect.disabled = false;
+      elLeadinFill.style.width = '0%';
+      elLeadinFill.classList.remove('ready');
+      elCuePill.className = 'cue-pill';
+      elCueText.textContent = 'Ready — click Record or press Space';
+      elTimerText.textContent = '0.0s';
+      renderAll();
+    }
+  }
+
+  function updateCue(elapsedSec) {
+    elTimerText.textContent = elapsedSec.toFixed(1) + 's';
+    const pct = Math.min(100, (elapsedSec / LEAD_IN_SEC) * 100);
+    elLeadinFill.style.width = pct + '%';
+    const take = state.takes[state.activeIdx];
+
+    if (elapsedSec < LEAD_IN_SEC) {
+      elLeadinFill.classList.remove('ready');
+      elCuePill.className = 'cue-pill leadin';
+      elCueText.textContent = `Stay quiet (1s lead-in)... ${(LEAD_IN_SEC - elapsedSec).toFixed(1)}s`;
+    } else {
+      elLeadinFill.classList.add('ready');
+      elCuePill.className = 'cue-pill speak';
+      elCueText.textContent = `Say "${take.phrase}" now — then wait ~1s and Stop`;
+    }
+  }
+
+  // ---- Meter & Waveform Canvas ----
+  function startMeterLoop() {
+    cancelAnimationFrame(state.rafId);
+    const timeData = new Float32Array(state.analyser.fftSize);
+
+    const tick = () => {
+      state.rafId = requestAnimationFrame(tick);
+      if (!state.analyser) return;
+
+      state.analyser.getFloatTimeDomainData(timeData);
+      let peak = 0;
+      for (let i = 0; i < timeData.length; i++) {
+        const a = Math.abs(timeData[i]);
+        if (a > peak) peak = a;
+      }
+
+      // Update top live meter
+      const db = peak > 1e-5 ? 20 * Math.log10(peak) : -60;
+      const pct = Math.max(0, Math.min(100, ((db + 55) / 55) * 100));
+      elLiveMeterFill.style.width = pct + '%';
+      elLiveMeterFill.className = 'live-meter-fill' + (peak >= 0.96 ? ' clip' : peak >= 0.65 ? ' hot' : '');
+
+      if (state.recording && state.mode === 'commands') {
+        const elTimer = document.getElementById('cmdTimer');
+        if (elTimer) elTimer.textContent = ((performance.now() - state.recStartMs) / 1000).toFixed(1) + 's';
+      } else if (state.recording) {
+        const elapsed = (performance.now() - state.recStartMs) / 1000;
+        updateCue(elapsed);
+        // Shift history left and append current peak
+        state.waveHistory.copyWithin(0, 1);
+        state.waveHistory[state.waveHistory.length - 1] = peak;
+        drawWave(true, elapsed >= LEAD_IN_SEC);
+      } else {
+        drawLiveIdle(timeData);
+      }
+    };
+    tick();
+  }
+
+  function drawWave(isRecording, pastLeadIn) {
+    const w = elWaveCanvas.width;
+    const h = elWaveCanvas.height;
+    const mid = h / 2;
+    waveCtx.clearRect(0, 0, w, h);
+
+    // Center line
+    waveCtx.strokeStyle = 'rgba(255,255,255,0.07)';
+    waveCtx.lineWidth = 1;
+    waveCtx.beginPath();
+    waveCtx.moveTo(0, mid);
+    waveCtx.lineTo(w, mid);
+    waveCtx.stroke();
+
+    const hist = state.waveHistory;
+    const barW = w / hist.length;
+    waveCtx.fillStyle = pastLeadIn ? '#22c55e' : '#f59e0b';
+    for (let i = 0; i < hist.length; i++) {
+      const amp = Math.min(1, hist[i] * 1.4);
+      const bh = Math.max(2, amp * (h - 14));
+      waveCtx.fillRect(i * barW, mid - bh / 2, Math.max(1.5, barW - 1), bh);
+    }
+  }
+
+  function drawLiveIdle(timeData) {
+    const w = elWaveCanvas.width;
+    const h = elWaveCanvas.height;
+    const mid = h / 2;
+    waveCtx.clearRect(0, 0, w, h);
+
+    waveCtx.strokeStyle = 'rgba(255,255,255,0.06)';
+    waveCtx.lineWidth = 1;
+    waveCtx.beginPath();
+    waveCtx.moveTo(0, mid);
+    waveCtx.lineTo(w, mid);
+    waveCtx.stroke();
+
+    waveCtx.strokeStyle = 'rgba(240, 180, 76, 0.55)';
+    waveCtx.lineWidth = 2;
+    waveCtx.beginPath();
+    const step = w / timeData.length;
+    for (let i = 0; i < timeData.length; i++) {
+      const y = mid + timeData[i] * (h * 0.44);
+      if (i === 0) waveCtx.moveTo(0, y);
+      else waveCtx.lineTo(i * step, y);
+    }
+    waveCtx.stroke();
+  }
+
+  function drawEmptyWave() {
+    const w = elWaveCanvas.width;
+    const h = elWaveCanvas.height;
+    waveCtx.clearRect(0, 0, w, h);
+    waveCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+    waveCtx.lineWidth = 1;
+    waveCtx.beginPath();
+    waveCtx.moveTo(0, h / 2);
+    waveCtx.lineTo(w, h / 2);
+    waveCtx.stroke();
+  }
+
+  // ---- Playback & Delete ----
+  function stopPlayback() {
+    if (state.playingAudio) {
+      state.playingAudio.pause();
+      state.playingAudio = null;
+    }
+  }
+
+  function playTake(name) {
+    stopPlayback();
+    const meta = state.saved.get(name);
+    if (!meta) return;
+    const url = meta.blobUrl || `/api/file?name=${encodeURIComponent(name)}&t=${Date.now()}`;
+    const audio = new Audio(url);
+    state.playingAudio = audio;
+    audio.play().catch((err) => showToast('Playback error: ' + err.message, 'err'));
+  }
+
+  async function deleteTake(name) {
+    stopPlayback();
+    if (state.serverOnline) {
+      try {
+        const res = await fetch('/api/file?name=' + encodeURIComponent(name), { method: 'DELETE' });
+        if (!res.ok) throw new Error('Delete failed');
+      } catch (err) {
+        showToast(err.message, 'err');
+        return;
+      }
+    }
+    const meta = state.saved.get(name);
+    if (meta?.blobUrl) URL.revokeObjectURL(meta.blobUrl);
+    state.saved.delete(name);
+    if (state.lastSavedName === name) state.lastSavedName = null;
+    showToast(`Deleted ${name}`);
+    renderAll();
+  }
+
+  // ---- Add extra _other take ----
+  function addOtherTake() {
+    let maxNum = 0;
+    for (const t of state.takes) {
+      const m = t.name.match(/_(\d+)_/);
+      if (m) maxNum = Math.max(maxNum, Number(m[1]));
+    }
+    const next = String(maxNum + 1).padStart(2, '0');
+    const name = `hey_nova_${next}_close_normal_other.wav`;
+    state.takes.push({
+      id: name,
+      name,
+      groupId: 'other',
+      groupLabel: 'Optional · Another person (_other)',
+      phrase: 'Hey Nova',
+      distLabel: 'Close (30–50 cm)',
+      volLabel: 'Other voice · normal',
+      tip: 'Have someone else at home say "Hey Nova" naturally.',
+      optional: true,
+    });
+    state.activeIdx = state.takes.length - 1;
+    renderAll();
+  }
+
+  // ---- Rendering ----
+  function renderAll() {
+    renderHeader();
+    renderStage();
+    renderReview();
+    renderSidebar();
+  }
+
+  function renderHeader() {
+    const core = coreTakes();
+    const done = core.filter((t) => state.saved.has(t.name)).length;
+    elDoneCount.textContent = String(done);
+    elTotalCount.textContent = String(core.length);
+    elProgressFill.style.width = core.length ? `${(done / core.length) * 100}%` : '0%';
+  }
+
+  function renderStage() {
+    const take = state.takes[state.activeIdx];
+    const isSaved = state.saved.has(take.name);
+
+    elCatBadges.innerHTML = '';
+    const b1 = document.createElement('span');
+    b1.className = 'badge dist';
+    b1.textContent = take.distLabel;
+    elCatBadges.appendChild(b1);
+
+    const b2 = document.createElement('span');
+    b2.className = 'badge' + (take.optional ? ' other' : '');
+    b2.textContent = take.volLabel;
+    elCatBadges.appendChild(b2);
+
+    if (isSaved) {
+      const b3 = document.createElement('span');
+      b3.className = 'badge saved';
+      b3.textContent = '✓ Saved';
+      elCatBadges.appendChild(b3);
+    }
+
+    elTakeCounter.textContent = take.optional
+      ? `Optional take · #${state.activeIdx + 1}`
+      : `Take ${state.activeIdx + 1} of ${coreTakes().length}`;
+    elPhraseText.textContent = `"${take.phrase}"`;
+    elInstructionText.textContent = `${take.distLabel} · ${take.volLabel}`;
+    elTipText.textContent = `${take.tip} Leave ~1s quiet before and after.`;
+    elFileNameCode.textContent = take.name;
+
+    if (!state.recording && !state.saving) {
+      elRecBtnLabel.textContent = isSaved ? 'Re-record' : 'Record';
+    }
+    elPrevBtn.disabled = state.recording || state.activeIdx === 0;
+    elNextBtn.disabled = state.recording || state.activeIdx === state.takes.length - 1;
+  }
+
+  function renderReview() {
+    const current = state.takes[state.activeIdx];
+    const showName = state.saved.has(current.name)
+      ? current.name
+      : (state.lastSavedName && state.saved.has(state.lastSavedName) ? state.lastSavedName : null);
+
+    if (!showName) {
+      elReviewBox.className = 'review-box empty';
+      elReviewBox.textContent = 'No saved audio yet. Click Record (or press Space) to capture your first take.';
+      return;
+    }
+
+    const meta = state.saved.get(showName);
+    const isCurrent = showName === current.name;
+    let lvlHtml = '';
+    if (typeof meta.peakDb === 'number') {
+      const dbStr = `${meta.peakDb.toFixed(1)} dBFS`;
+      if (meta.peakDb >= -0.5) {
+        lvlHtml = `<span class="lvl-tag bad">Clipped (${dbStr})</span>`;
+      } else if (meta.peakDb < -38) {
+        lvlHtml = `<span class="lvl-tag warn">Very quiet (${dbStr})</span>`;
+      } else {
+        lvlHtml = `<span class="lvl-tag ok">Good level (${dbStr})</span>`;
+      }
+    }
+
+    elReviewBox.className = 'review-box';
+    elReviewBox.innerHTML = `
+      <div class="review-meta">
+        <div class="review-title">
+          <span>${isCurrent ? 'Saved for this take:' : 'Just saved:'}</span>
+          <code>${showName}</code>
+          ${lvlHtml}
+        </div>
+        <div class="review-sub">
+          <span>${meta.durationSec ? meta.durationSec.toFixed(2) + 's' : ''}</span>
+          <span>16 kHz · Mono · 16-bit WAV</span>
+          <span>${(meta.size / 1024).toFixed(1)} KB</span>
+        </div>
+      </div>
+      <div class="review-actions">
+        <button id="playReviewBtn" class="btn-sm" type="button">▶ Play <kbd>P</kbd></button>
+        ${!isCurrent ? '<button id="redoReviewBtn" class="btn-sm" type="button">↺ Redo <kbd>R</kbd></button>' : ''}
+        <button id="delReviewBtn" class="btn-sm btn-danger" type="button">Delete</button>
+      </div>
+    `;
+
+    $('playReviewBtn').onclick = () => playTake(showName);
+    const redoBtn = $('redoReviewBtn');
+    if (redoBtn) {
+      redoBtn.onclick = () => {
+        const idx = state.takes.findIndex((t) => t.name === showName);
+        if (idx !== -1) {
+          state.activeIdx = idx;
+          renderAll();
+        }
+      };
+    }
+    $('delReviewBtn').onclick = () => deleteTake(showName);
+  }
+
+  function renderSidebar() {
+    elTakeList.innerHTML = '';
+    const groups = [];
+    const byId = new Map();
+    for (let i = 0; i < state.takes.length; i++) {
+      const t = state.takes[i];
+      if (!byId.has(t.groupId)) {
+        const g = { id: t.groupId, label: t.groupLabel, optional: t.optional, items: [] };
+        byId.set(t.groupId, g);
+        groups.push(g);
+      }
+      byId.get(t.groupId).items.push({ take: t, idx: i });
+    }
+
+    for (const g of groups) {
+      const wrap = document.createElement('div');
+      wrap.className = 'group';
+
+      const doneInGroup = g.items.filter((x) => state.saved.has(x.take.name)).length;
+      const head = document.createElement('div');
+      head.className = 'group-head';
+      head.innerHTML = `
+        <span>${g.label}</span>
+        <span class="group-count ${doneInGroup === g.items.length && !g.optional ? 'done' : ''}">${doneInGroup}/${g.items.length}</span>
+      `;
+      wrap.appendChild(head);
+
+      for (const { take, idx } of g.items) {
+        const meta = state.saved.get(take.name);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'take-item' + (idx === state.activeIdx ? ' active' : '') + (meta ? ' saved' : '');
+        btn.innerHTML = `
+          <span class="status-dot">${meta ? '✓' : ''}</span>
+          <div class="take-info">
+            <div class="take-name">${take.name}</div>
+            <div class="take-sub">"${take.phrase}" · ${take.distLabel}</div>
+          </div>
+          <span class="take-dur">${meta ? meta.durationSec.toFixed(1) + 's' : ''}</span>
+        `;
+        btn.onclick = () => {
+          if (state.recording || state.saving) return;
+          state.activeIdx = idx;
+          renderAll();
+        };
+        wrap.appendChild(btn);
+      }
+
+      if (g.id === 'other') {
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'add-other-btn';
+        addBtn.textContent = '+ Add another _other take';
+        addBtn.onclick = addOtherTake;
+        wrap.appendChild(addBtn);
+      }
+
+      elTakeList.appendChild(wrap);
+    }
+
+    const activeEl = elTakeList.querySelector('.take-item.active');
+    if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+  }
+
+  // ---- Commands mode: every turn of Nova's routing eval as <case>.<turn>.wav ----
+  const CMD_SERVER_HINT = 'Commands mode needs the local server: run node tools/wake-recorder.mjs and open its http://127.0.0.1 link.';
+  const cmd = {
+    cases: [],
+    rows: [], // { caseName, turn, turnCount, text, earlier, file }
+    saved: new Map(), // file -> { size, durationSec, peakDb? }
+    activeIdx: 0,
+    showEnglish: false,
+    dir: '',
+    online: false,
+    error: '',
+    starting: false,
+  };
+
+  const elWakeMain = $('wakeMain');
+  const elStage = $('stage');
+  const elMicBar = $('micBar');
+  const elWakeProgress = $('wakeProgress');
+  const elCmdProgress = $('cmdProgress');
+  const elCmdProgressFill = $('cmdProgressFill');
+  const elCmdDoneCount = $('cmdDoneCount');
+  const elCmdTotalCount = $('cmdTotalCount');
+  const elModeWakeBtn = $('modeWakeBtn');
+  const elModeCmdBtn = $('modeCmdBtn');
+  const elCmdView = $('cmdView');
+  const elCmdMicSlot = $('cmdMicSlot');
+  const elCmdEnglish = $('cmdEnglish');
+  const elCmdNextBtn = $('cmdNextBtn');
+  const elCmdList = $('cmdList');
+
+  function mk(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function buildCmdRows() {
+    const rows = [];
+    for (const c of cmd.cases) {
+      const isHe = c.name.endsWith('-he');
+      const isEn = c.name.endsWith('-en');
+      if (!isHe && !(isEn && cmd.showEnglish)) continue;
+      c.turns.forEach((text, i) => {
+        rows.push({
+          caseName: c.name,
+          turn: i,
+          turnCount: c.turns.length,
+          text,
+          earlier: c.turns.slice(0, i),
+          file: `${c.name}.${i}.wav`,
+        });
+      });
+    }
+    cmd.rows = rows;
+  }
+
+  function nextCmdUnrecorded(fromIdx = 0) {
+    const n = cmd.rows.length;
+    for (let k = 0; k < n; k++) {
+      const i = (fromIdx + k) % n;
+      if (!cmd.saved.has(cmd.rows[i].file)) return i;
+    }
+    return -1;
+  }
+
+  async function loadCommands() {
+    if (location.protocol === 'file:') {
+      cmd.error = CMD_SERVER_HINT;
+      renderCommands();
+      return;
+    }
+    try {
+      const [casesRes, statusRes] = await Promise.all([
+        fetch('/api/cases', { cache: 'no-store' }),
+        fetch('/api/commands/status', { cache: 'no-store' }),
+      ]);
+      const casesData = await casesRes.json();
+      const status = await statusRes.json();
+      if (!casesRes.ok || !casesData.ok) throw new Error(casesData.error || 'Could not load the eval cases');
+      if (!statusRes.ok || !status.ok) throw new Error(status.error || 'Could not list the commands folder');
+      // ?only=a,b in the address shows just those cases (for re-recording a few takes)
+      const only = (new URLSearchParams(location.search).get('only') || '').split(',').map((x) => x.trim()).filter(Boolean);
+      cmd.cases = (casesData.cases || []).filter((c) => !only.length || only.includes(c.name));
+      cmd.dir = status.dir || '';
+      cmd.online = true;
+      cmd.error = '';
+      cmd.saved.clear();
+      for (const f of status.files || []) cmd.saved.set(f.name, { size: f.size, durationSec: f.durationSec });
+      buildCmdRows();
+      const first = nextCmdUnrecorded(0);
+      cmd.activeIdx = first === -1 ? 0 : first;
+    } catch (err) {
+      cmd.online = false;
+      cmd.error = err instanceof TypeError || err instanceof SyntaxError ? CMD_SERVER_HINT : (err?.message || CMD_SERVER_HINT);
+    }
+    renderCommands();
+    renderPathPill();
+  }
+
+  function renderPathPill() {
+    if (state.mode === 'commands') {
+      elPathPill.classList.toggle('offline', !cmd.online);
+      elPathText.textContent = cmd.online ? cmd.dir : 'Server not running';
+      elPathPill.title = cmd.online ? cmd.dir : 'Target folder';
+    } else {
+      elPathPill.classList.toggle('offline', !state.serverOnline);
+      elPathText.textContent = state.serverOnline ? state.outDir : 'Browser download mode (server not running)';
+      elPathPill.title = state.serverOnline ? state.outDir : 'Target folder';
+    }
+  }
+
+  function setMode(mode) {
+    if (state.recording || state.saving || cmd.starting || mode === state.mode) return;
+    stopPlayback();
+    state.mode = mode;
+    localStorage.setItem('heynova_mode', mode);
+    const isCmd = mode === 'commands';
+    elModeWakeBtn.classList.toggle('active', !isCmd);
+    elModeCmdBtn.classList.toggle('active', isCmd);
+    elWakeMain.classList.toggle('is-hidden', isCmd);
+    elCmdView.classList.toggle('is-hidden', !isCmd);
+    elWakeProgress.classList.toggle('is-hidden', isCmd);
+    elCmdProgress.classList.toggle('is-hidden', !isCmd);
+    // One mic bar (device picker + live level meter), moved to whichever mode is showing.
+    if (isCmd) elCmdMicSlot.appendChild(elMicBar);
+    else elStage.insertBefore(elMicBar, elStage.firstChild);
+    renderPathPill();
+    if (isCmd) renderCommands();
+  }
+
+  function renderCommands() {
+    const busy = state.recording || state.saving || cmd.starting;
+    const done = cmd.rows.filter((r) => cmd.saved.has(r.file)).length;
+    elCmdDoneCount.textContent = String(done);
+    elCmdTotalCount.textContent = String(cmd.rows.length);
+    elCmdProgressFill.style.width = cmd.rows.length ? `${(done / cmd.rows.length) * 100}%` : '0%';
+    elCmdNextBtn.disabled = busy || !cmd.rows.length;
+    elCmdEnglish.disabled = busy || !cmd.online;
+
+    elCmdList.innerHTML = '';
+    if (cmd.error || !cmd.rows.length) {
+      elCmdList.appendChild(mk('div', 'cmd-empty', cmd.error || 'No eval cases found.'));
+      return;
+    }
+    cmd.rows.forEach((row, idx) => elCmdList.appendChild(renderCmdRow(row, idx, busy)));
+    const activeEl = elCmdList.querySelector('.cmd-row.active');
+    if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+  }
+
+  function renderCmdRow(row, idx, busy) {
+    const meta = cmd.saved.get(row.file);
+    const isActive = idx === cmd.activeIdx;
+    const isRec = isActive && state.recording;
+    const el = mk('div', 'cmd-row' + (isActive ? ' active' : '') + (isRec ? ' recording' : '') + (meta ? ' saved' : ''));
+
+    el.appendChild(mk('span', 'status-dot', meta ? '✓' : ''));
+
+    const body = mk('div', 'cmd-body');
+    const metaLine = mk('div', 'cmd-meta');
+    metaLine.appendChild(mk('span', '', row.caseName));
+    if (row.turnCount > 1) metaLine.appendChild(mk('span', '', `turn ${row.turn + 1} of ${row.turnCount}`));
+    body.appendChild(metaLine);
+    for (const prev of row.earlier) {
+      const p = mk('div', 'cmd-prev', prev);
+      p.dir = 'auto';
+      body.appendChild(p);
+    }
+    const text = mk('div', 'cmd-text', row.text);
+    text.dir = 'auto';
+    body.appendChild(text);
+    el.appendChild(body);
+
+    const actions = mk('div', 'cmd-actions');
+    const button = (label, cls, onClick, disabled) => {
+      const b = mk('button', 'btn-sm' + (cls ? ' ' + cls : ''), label);
+      b.type = 'button';
+      b.disabled = !!disabled;
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        b.blur();
+        onClick();
+      };
+      actions.appendChild(b);
+    };
+
+    if (isRec) {
+      const t = mk('span', 'cmd-timer', '0.0s');
+      t.id = 'cmdTimer';
+      actions.appendChild(t);
+      button('Stop', 'btn-rec-sm', cmdStopAndSave, false);
+    } else if (isActive && (state.saving || cmd.starting)) {
+      button(cmd.starting ? 'Starting...' : 'Saving...', '', () => {}, true);
+    } else {
+      if (meta) {
+        if (typeof meta.peakDb === 'number' && (meta.peakDb >= -0.5 || meta.peakDb < -38)) {
+          const bad = meta.peakDb >= -0.5;
+          actions.appendChild(mk('span', 'lvl-tag ' + (bad ? 'bad' : 'warn'), bad ? 'Clipped' : 'Very quiet'));
+        }
+        actions.appendChild(mk('span', 'cmd-dur', meta.durationSec ? meta.durationSec.toFixed(1) + 's' : ''));
+        button('Play', '', () => {
+          cmd.activeIdx = idx;
+          renderCommands();
+          playCmd(row.file);
+        }, busy);
+        button('Re-record', '', () => {
+          cmd.activeIdx = idx;
+          cmdStart();
+        }, busy);
+      } else {
+        button('Record', 'btn-rec-sm', () => {
+          cmd.activeIdx = idx;
+          cmdStart();
+        }, busy);
+      }
+    }
+    el.appendChild(actions);
+
+    el.onclick = () => {
+      if (state.recording || state.saving || cmd.starting || idx === cmd.activeIdx) return;
+      cmd.activeIdx = idx;
+      renderCommands();
+    };
+    return el;
+  }
+
+  function playCmd(file) {
+    stopPlayback();
+    if (!cmd.saved.has(file)) return;
+    const audio = new Audio(`/api/commands/file?name=${encodeURIComponent(file)}&t=${Date.now()}`);
+    state.playingAudio = audio;
+    audio.play().catch((err) => showToast('Playback error: ' + err.message, 'err'));
+  }
+
+  async function cmdStart() {
+    if (state.recording || state.saving || cmd.starting || !cmd.rows.length || !cmd.online) return;
+    stopPlayback();
+    if (!state.micReady || (state.audioCtx && state.audioCtx.state === 'suspended')) {
+      cmd.starting = true;
+      renderCommands();
+      try {
+        if (!state.micReady) {
+          const ok = await initMic(elMicSelect.value || null);
+          if (!ok) return;
+        } else {
+          await state.audioCtx.resume();
+        }
+      } finally {
+        cmd.starting = false;
+        renderCommands();
+      }
+    }
+
+    state.chunks = [];
+    state.recording = true;
+    state.recStartMs = performance.now();
+    elMicSelect.disabled = true;
+    renderCommands();
+  }
+
+  async function cmdStopAndSave() {
+    if (!state.recording) return;
+    state.recording = false;
+    state.saving = true;
+
+    const row = cmd.rows[cmd.activeIdx];
+    const inputRate = state.audioCtx?.sampleRate || 48000;
+    const captured = state.chunks;
+    state.chunks = [];
+    renderCommands();
+
+    try {
+      const samples16k = await resampleTo16k(captured, inputRate);
+      if (samples16k.length < TARGET_RATE * 0.3) {
+        throw new Error('Recording too short (< 0.3s)');
+      }
+      const { bytes, peakDb } = encodeWav16kMono(samples16k);
+      const res = await fetch('/api/commands/save?name=' + encodeURIComponent(row.file), {
+        method: 'POST',
+        headers: { 'Content-Type': 'audio/wav' },
+        body: bytes,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Save failed');
+      cmd.saved.set(row.file, { size: data.size, durationSec: data.durationSec, peakDb });
+      showToast(`Saved ${row.file} (${data.durationSec.toFixed(1)}s)`, 'ok');
+    } catch (err) {
+      showToast(err?.message || 'Failed to save take', 'err');
+    } finally {
+      state.saving = false;
+      elMicSelect.disabled = false;
+      renderCommands();
+    }
+  }
+
+  function cmdJumpNext() {
+    if (state.recording || state.saving || cmd.starting || !cmd.rows.length) return;
+    const idx = nextCmdUnrecorded(cmd.activeIdx + 1);
+    if (idx === -1) {
+      showToast(`All ${cmd.rows.length} command turns are recorded`, 'ok');
+      return;
+    }
+    cmd.activeIdx = idx;
+    renderCommands();
+  }
+
+  function handleCmdKey(e) {
+    const busy = state.recording || state.saving || cmd.starting;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (state.recording) cmdStopAndSave();
+      else cmdStart();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      cmdJumpNext();
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !busy && cmd.rows.length) {
+      e.preventDefault();
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      cmd.activeIdx = Math.max(0, Math.min(cmd.rows.length - 1, cmd.activeIdx + step));
+      renderCommands();
+    } else if ((e.key === 'p' || e.key === 'P') && !busy && !e.ctrlKey && !e.metaKey) {
+      const row = cmd.rows[cmd.activeIdx];
+      if (row && cmd.saved.has(row.file)) playCmd(row.file);
+    }
+  }
+
+  elModeWakeBtn.onclick = () => {
+    elModeWakeBtn.blur();
+    setMode('wake');
+  };
+  elModeCmdBtn.onclick = () => {
+    elModeCmdBtn.blur();
+    setMode('commands');
+  };
+  elCmdNextBtn.onclick = () => {
+    elCmdNextBtn.blur();
+    cmdJumpNext();
+  };
+  elCmdEnglish.onchange = () => {
+    const current = cmd.rows[cmd.activeIdx]?.file;
+    cmd.showEnglish = elCmdEnglish.checked;
+    buildCmdRows();
+    const idx = cmd.rows.findIndex((r) => r.file === current);
+    cmd.activeIdx = idx === -1 ? 0 : idx;
+    elCmdEnglish.blur();
+    renderCommands();
+  };
+
+  // ---- Event wiring ----
+  elEnableMicBtn.onclick = () => initMic(elMicSelect.value || null);
+  elMicSelect.onchange = () => {
+    localStorage.setItem('heynova_mic_id', elMicSelect.value);
+    if (state.micReady) initMic(elMicSelect.value);
+  };
+
+  elRecBtn.onclick = () => {
+    if (state.recording) stopAndSave();
+    else startRecording();
+  };
+
+  elPrevBtn.onclick = () => {
+    if (!state.recording && state.activeIdx > 0) {
+      state.activeIdx--;
+      renderAll();
+    }
+  };
+  elNextBtn.onclick = () => {
+    if (!state.recording && state.activeIdx < state.takes.length - 1) {
+      state.activeIdx++;
+      renderAll();
+    }
+  };
+
+  elJumpNextBtn.onclick = () => {
+    if (state.recording) return;
+    const idx = nextUnrecordedIndex(state.activeIdx + 1);
+    if (idx !== -1) {
+      state.activeIdx = idx;
+      renderAll();
+    } else {
+      showToast('All 29 core takes are recorded!', 'ok');
+    }
+  };
+
+  elCopyEvalBtn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(elEvalCmd.textContent);
+      showToast('Copied WSL eval command', 'ok');
+    } catch {
+      showToast('Could not copy to clipboard', 'err');
+    }
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+      return;
+    }
+    if (state.mode === 'commands') {
+      handleCmdKey(e);
+      return;
+    }
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (state.recording) stopAndSave();
+      else startRecording();
+    } else if (e.key === 'ArrowLeft' && !state.recording && state.activeIdx > 0) {
+      e.preventDefault();
+      state.activeIdx--;
+      renderAll();
+    } else if (e.key === 'ArrowRight' && !state.recording && state.activeIdx < state.takes.length - 1) {
+      e.preventDefault();
+      state.activeIdx++;
+      renderAll();
+    } else if ((e.key === 'p' || e.key === 'P') && !state.recording) {
+      const current = state.takes[state.activeIdx];
+      const target = state.saved.has(current.name) ? current.name : state.lastSavedName;
+      if (target) playTake(target);
+    } else if ((e.key === 'r' || e.key === 'R') && !state.recording) {
+      if (state.lastSavedName) {
+        const idx = state.takes.findIndex((t) => t.name === state.lastSavedName);
+        if (idx !== -1) {
+          state.activeIdx = idx;
+          renderAll();
+        }
+      }
+    }
+  });
+
+  // Init
+  drawEmptyWave();
+  loadServerStatus().then(loadCommands).then(() => {
+    if (localStorage.getItem('heynova_mode') === 'commands') setMode('commands');
+  });
+})();
+</script>
+</body>
+</html>

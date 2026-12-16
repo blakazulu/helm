@@ -15,3 +15,8 @@ src-tauri/tests/fixtures/wake/models/
 
 # Design mockups (local only, reference for the current round)
 mockups/
+
+# Local working files (agent notes, side mockups, scratch pages)
+.superpowers/
+sidebar-mock/
+models.html

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A wake-word take recorder for development (`tools/wake-recorder.mjs` and its page): records "Hey Nova" takes and the routing eval's spoken turns as WAV files for testing.
 - With no window open, the board now says "Nothing is open", names the shortcut for a new terminal, and points at Drift with its shortcut (the bar's left side shows a Drift play pill: "Play Drift, Click to play").
 
 ### Changed
