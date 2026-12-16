@@ -12,6 +12,13 @@
 //!   [`active`] first.
 //!
 //! Without `HELM_E2E=1` nothing here changes Helm's behavior.
+//!
+//! A debug build outside sandbox mode (`cargo tauri dev`) keeps its own data
+//! too: `%LOCALAPPDATA%\Helm-dev` (settings, logs, agents, wake files) with its
+//! WebView2 profile in `webview\`, so a dev window never shares a profile or a
+//! WebView2 browser process with the installed Helm. The first dev start copies
+//! the installed Helm's settings, window place, wake files and localStorage
+//! once ([`prepare`]), so it opens on the user's projects.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -150,23 +157,30 @@ pub fn wake_slow() -> std::time::Duration {
     std::time::Duration::from_millis(ms.min(2000))
 }
 
-/// `%LOCALAPPDATA%\Helm` (temp folder if LOCALAPPDATA is not set), or the
-/// sandbox's data folder.
-fn data_dir_for(sandbox: Option<&Sandbox>, local_app_data: Option<&OsStr>) -> PathBuf {
+/// The data folder of a debug build outside sandbox mode.
+const DEV_FOLDER: &str = "Helm-dev";
+
+/// `%LOCALAPPDATA%\Helm` (`Helm-dev` for a debug build; temp folder if
+/// LOCALAPPDATA is not set), or the sandbox's data folder.
+fn data_dir_for(sandbox: Option<&Sandbox>, local_app_data: Option<&OsStr>, debug: bool) -> PathBuf {
     match sandbox {
         Some(s) => s.data_dir(),
         None => local_app_data
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
-            .join("Helm"),
+            .join(if debug { DEV_FOLDER } else { "Helm" }),
     }
 }
 
 /// Where Helm keeps its own files (settings file, logs folder). The one place
-/// that decides between the user's folder and the sandbox; `settings.rs`
-/// stores its file here.
+/// that decides between the user's folder, the dev folder and the sandbox;
+/// `settings.rs` stores its file here.
 pub fn app_data_dir() -> PathBuf {
-    data_dir_for(sandbox(), std::env::var_os("LOCALAPPDATA").as_deref())
+    data_dir_for(
+        sandbox(),
+        std::env::var_os("LOCALAPPDATA").as_deref(),
+        cfg!(debug_assertions),
+    )
 }
 
 /// True when the tests ask to play a declined UAC prompt (sandbox mode only).
@@ -174,9 +188,14 @@ pub fn simulate_admin_declined() -> bool {
     active() && std::env::var_os(ENV_ADMIN_DECLINED).is_some_and(|v| v == "1")
 }
 
-/// The log folder: `%LOCALAPPDATA%\Helm\logs`, or the sandbox's.
+/// The log folder: `%LOCALAPPDATA%\Helm\logs` (`Helm-dev\logs` for a debug
+/// build), or the sandbox's.
 pub fn logs_dir() -> PathBuf {
-    sandbox().map_or_else(logging::default_dir, Sandbox::logs_dir)
+    match sandbox() {
+        Some(s) => s.logs_dir(),
+        None if cfg!(debug_assertions) => app_data_dir().join("logs"),
+        None => logging::default_dir(),
+    }
 }
 
 /// Gets the process ready for sandbox mode, if it is on: creates the data
@@ -186,12 +205,102 @@ pub fn logs_dir() -> PathBuf {
 /// Sets a process environment variable, so it must run before any other
 /// thread starts (first thing in `run`).
 pub unsafe fn prepare() -> Option<&'static Sandbox> {
-    let sb = sandbox()?;
+    let Some(sb) = sandbox() else {
+        if cfg!(debug_assertions) {
+            // SAFETY: passed on from the caller.
+            unsafe { prepare_dev() };
+        }
+        return None;
+    };
     // A failure shows up as a missing log folder; the logger reports it.
     let _ = std::fs::create_dir_all(sb.webview_dir());
     // SAFETY: the caller guarantees no other thread runs yet.
     unsafe { std::env::set_var(ENV_WEBVIEW_DATA, sb.webview_dir()) };
     Some(sb)
+}
+
+/// What the first dev start copied from the installed Helm, for the log
+/// (written before the log starts, so it is logged later by [`log_dev_seed`]).
+static DEV_SEED: OnceLock<SeedCount> = OnceLock::new();
+
+/// Files the dev seed copied, and the ones it could not.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SeedCount {
+    pub copied: usize,
+    pub failed: usize,
+}
+
+/// A debug build outside sandbox mode: its own WebView2 profile under
+/// `Helm-dev`, unless `WEBVIEW2_USER_DATA_FOLDER` already names one. The
+/// first start copies the installed Helm's state.
+///
+/// # Safety
+/// Sets a process environment variable: no other thread may run yet.
+unsafe fn prepare_dev() {
+    let dev = app_data_dir();
+    let first = !dev.exists();
+    let webview = dev.join("webview");
+    if std::env::var_os(ENV_WEBVIEW_DATA).is_some_and(|v| !v.is_empty()) {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&webview);
+    // SAFETY: the caller guarantees no other thread runs yet.
+    unsafe { std::env::set_var(ENV_WEBVIEW_DATA, &webview) };
+    if let (true, Some(lad)) = (first, std::env::var_os("LOCALAPPDATA")) {
+        let lad = PathBuf::from(lad);
+        let _ = DEV_SEED.set(seed_dev(&lad.join("Helm"), &lad.join("com.helm.app"), &dev));
+    }
+}
+
+/// Copies the installed Helm's state into a new dev folder: the settings file,
+/// the window place, the wake model files and the WebView2 profile's
+/// localStorage (the page's settings and projects). Best effort: a file that
+/// cannot be copied (the installed Helm holds it) is counted and skipped.
+fn seed_dev(installed: &Path, installed_webview: &Path, dev: &Path) -> SeedCount {
+    let mut n = SeedCount::default();
+    let mut copy = |from: &Path, to: &Path| {
+        if !from.is_file() {
+            return;
+        }
+        let ok = to.parent().is_some_and(|p| std::fs::create_dir_all(p).is_ok())
+            && std::fs::copy(from, to).is_ok();
+        if ok { n.copied += 1 } else { n.failed += 1 }
+    };
+    for f in ["settings.json", "window.json"] {
+        copy(&installed.join(f), &dev.join(f));
+    }
+    // Top-level files only: `wake\heard` holds recordings, never copied.
+    for (from, to, skip) in [
+        (installed.join("wake"), dev.join("wake"), &[][..]),
+        (
+            installed_webview.join(r"EBWebView\Default\Local Storage\leveldb"),
+            dev.join(r"webview\EBWebView\Default\Local Storage\leveldb"),
+            // leveldb's lock belongs to the running Helm
+            &["LOCK"][..],
+        ),
+    ] {
+        let Ok(rd) = std::fs::read_dir(&from) else { continue };
+        for e in rd.flatten() {
+            let name = e.file_name();
+            if skip.iter().any(|s| name == OsStr::new(s)) {
+                continue;
+            }
+            copy(&e.path(), &to.join(&name));
+        }
+    }
+    n
+}
+
+/// Logs what the first dev start copied (counts only), once the log is up.
+pub fn log_dev_seed() {
+    if let Some(n) = DEV_SEED.get() {
+        tracing::info!(
+            area = "app",
+            copied = n.copied,
+            failed = n.failed,
+            "dev data folder made from the installed Helm"
+        );
+    }
 }
 
 /// Helm's own folders, which the file watcher must never report: Helm's data
@@ -204,8 +313,9 @@ fn own_dirs_for(
     local_app_data: Option<&OsStr>,
     webview_env: Option<&OsStr>,
     identifier: &str,
+    debug: bool,
 ) -> Vec<PathBuf> {
-    let mut dirs = vec![data_dir_for(sandbox, local_app_data)];
+    let mut dirs = vec![data_dir_for(sandbox, local_app_data, debug)];
     if let Some(s) = sandbox {
         dirs.push(s.logs_dir());
         dirs.push(s.webview_dir());
@@ -230,6 +340,7 @@ pub fn own_dirs(identifier: &str) -> Vec<PathBuf> {
         std::env::var_os("LOCALAPPDATA").as_deref(),
         std::env::var_os(ENV_WEBVIEW_DATA).as_deref(),
         identifier,
+        cfg!(debug_assertions),
     );
     dirs.push(logs_dir());
     dirs.extend(logging::dir());
@@ -477,16 +588,24 @@ mod tests {
     fn own_dirs_cover_helm_data_and_the_webview_profile() {
         let lad = Some(OsStr::new(r"C:\Users\me\AppData\Local"));
         assert_eq!(
-            own_dirs_for(None, lad, None, "com.helm.app"),
+            own_dirs_for(None, lad, None, "com.helm.app", false),
             vec![
                 PathBuf::from(r"C:\Users\me\AppData\Local\Helm"),
                 PathBuf::from(r"C:\Users\me\AppData\Local\com.helm.app"),
             ]
         );
+        let dev_wv = OsStr::new(r"C:\Users\me\AppData\Local\Helm-dev\webview");
+        assert_eq!(
+            own_dirs_for(None, lad, Some(dev_wv), "com.helm.app", true),
+            vec![
+                PathBuf::from(r"C:\Users\me\AppData\Local\Helm-dev"),
+                PathBuf::from(r"C:\Users\me\AppData\Local\Helm-dev\webview"),
+            ]
+        );
         let sb = vars(Some("1"), Some(r"C:\sb")).unwrap();
         let wv = sb.webview_dir();
         assert_eq!(
-            own_dirs_for(Some(&sb), lad, Some(wv.as_os_str()), "com.helm.app"),
+            own_dirs_for(Some(&sb), lad, Some(wv.as_os_str()), "com.helm.app", true),
             vec![
                 PathBuf::from(r"C:\sb\.helm-e2e"),
                 PathBuf::from(r"C:\sb\.helm-e2e\logs"),
@@ -494,6 +613,28 @@ mod tests {
                 PathBuf::from(r"C:\sb\.helm-e2e\webview"),
             ]
         );
+    }
+
+    #[test]
+    fn dev_seed_copies_state_but_not_locks_or_recordings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (inst, wv, dev) = (tmp.path().join("Helm"), tmp.path().join("com.helm.app"), tmp.path().join("Helm-dev"));
+        let ls = wv.join(r"EBWebView\Default\Local Storage\leveldb");
+        for d in [inst.join(r"wake\heard"), ls.clone()] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        for f in [inst.join("settings.json"), inst.join(r"wake\a.onnx"), inst.join(r"wake\heard\x.wav"), ls.join("000003.log"), ls.join("LOCK")] {
+            std::fs::write(f, "x").unwrap();
+        }
+        let n = seed_dev(&inst, &wv, &dev);
+        assert_eq!(n, SeedCount { copied: 3, failed: 0 });
+        assert!(dev.join("settings.json").is_file());
+        assert!(dev.join(r"wake\a.onnx").is_file());
+        assert!(!dev.join(r"wake\heard").exists());
+        let dls = dev.join(r"webview\EBWebView\Default\Local Storage\leveldb");
+        assert!(dls.join("000003.log").is_file());
+        assert!(!dls.join("LOCK").exists());
+        assert!(!dev.join("window.json").exists());
     }
 
     #[test]
@@ -535,10 +676,14 @@ mod tests {
     fn data_folder_is_the_sandbox_or_local_app_data() {
         let sb = vars(Some("1"), Some(r"C:\sb")).unwrap();
         let lad = Some(OsStr::new(r"C:\Users\u\AppData\Local"));
-        assert_eq!(data_dir_for(Some(&sb), lad), Path::new(r"C:\sb\.helm-e2e"));
+        assert_eq!(data_dir_for(Some(&sb), lad, true), Path::new(r"C:\sb\.helm-e2e"));
         assert_eq!(
-            data_dir_for(None, lad),
+            data_dir_for(None, lad, false),
             Path::new(r"C:\Users\u\AppData\Local\Helm")
+        );
+        assert_eq!(
+            data_dir_for(None, lad, true),
+            Path::new(r"C:\Users\u\AppData\Local\Helm-dev")
         );
     }
 

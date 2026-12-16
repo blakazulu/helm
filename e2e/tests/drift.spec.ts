@@ -191,6 +191,23 @@ bodies.push(['the best score is kept (and survives a reload in the demo)', async
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['an empty board says nothing is open and names the Drift key; any window or Drift hides it', async (page, errors) => {
+  await ready(page);
+  await js(page, 'for(const t of [...tiles])closeTile(t,true);true');
+  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
+  const note = page.locator('.board-empty');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('Nothing is open');
+  await expect(note).toContainText('Drift');
+  await js(page, 'drToggle();true');
+  await expect(note).toBeHidden();
+  await js(page, 'drStop();true');
+  await expect(note).toBeVisible();
+  await js(page, 'newTerm();true');
+  await expect(note).toBeHidden();
+  expect(errors).toEqual([]);
+}]);
+
 test.describe('Drift in the app', { tag: ['@app', '@drift'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
   test('typing still reaches the terminal while Drift runs', async ({ app }) => {

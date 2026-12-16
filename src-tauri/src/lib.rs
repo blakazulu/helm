@@ -327,6 +327,7 @@ pub fn run() {
     let sandbox = unsafe { e2e::prepare() };
     // The log comes next, so everything after it (panics included) is recorded.
     let _log = logging::init(&e2e::logs_dir(), false);
+    e2e::log_dev_seed();
     if let Some(sb) = sandbox {
         tracing::info!(
             area = "app",

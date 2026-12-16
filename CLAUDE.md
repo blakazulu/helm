@@ -35,6 +35,8 @@ cargo tauri build   # release + per-user NSIS installer: target\release\bundle\n
 cargo test; cargo clippy
 ```
 
+**Never stop Helm by name** (`taskkill /IM helm.exe`, `Stop-Process -Name helm`, `pkill helm`): the user's installed Helm is also `helm.exe`, and it hosts this very session's terminal. To end a dev build, stop only that exe by its path: `Get-Process helm | ? Path -like '*\target\*' | Stop-Process -Force`. A dev build keeps its own data and WebView2 profile in `%LOCALAPPDATA%\Helm-dev` (copied once from the installed Helm on its first start; delete the folder to copy it fresh).
+
 Never run the installer or the release app on the user's behalf (it changes their system and shows a UAC prompt); hand them the installer path.
 
 End-to-end tests (Playwright, Node 24, in `e2e/`; first time: `npm install` and `npx playwright install chromium` there). Run them only as the testing routine below says:

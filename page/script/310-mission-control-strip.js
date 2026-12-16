@@ -2,9 +2,11 @@
    The bar of windows: the Nova hub's left wing (315), never floating (the user, 2026-12-14) */
 var STRIP_LEAD=null;
 function renderStrip(){
-  watchSoon();railSoon();
+  watchSoon();railSoon();ebPaint();
   const box=strip.querySelector('.items'),items=tiles.filter(t=>t.kind!=='file'&&t.kind!=='watch'),files=tiles.filter(t=>t.kind==='file');
-  strip.hidden=!items.length&&!files.length&&!DR?.on&&!cloneBtnOn();hubApply();if(strip.hidden){box.innerHTML='';return;}
+  /* nothing open and no Drift: the bar shows only a big Drift button (Click to play) instead of hiding */
+  const idle=!items.length&&!files.length&&!DR?.on&&!cloneBtnOn();
+  strip.hidden=false;strip.classList.toggle('empty',idle);hubApply();if(idle){box.innerHTML='';hubFit();return;}
   /* open files: a dropdown at the end of the bar */
   const fb=$('#files-btn');fb.hidden=!files.length;
   if(files.length){const dirty=files.some(t=>t.view?.dirty);

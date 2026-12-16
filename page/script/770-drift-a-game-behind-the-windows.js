@@ -191,3 +191,23 @@ $('#drift-btn').addEventListener('click',drToggle);
 board.addEventListener('scroll',()=>{if(DR.on&&DR.paused)requestAnimationFrame(()=>{if(DR.on){drScroll();drDraw(performance.now()/1000);}});},{passive:true});
 addEventListener('focus',drSync);addEventListener('blur',drSync);document.addEventListener('visibilitychange',drSync);
 
+
+/* The empty board: when no window is open (and Drift is off) a quiet note says so and points at Drift. Painted from
+   renderStrip, which runs on every window change; one element, text only, never per frame. The strip (and its Drift
+   button) is hidden while nothing is open, so the note names the key. */
+var EB={el:null,sig:''};
+function ebPaint(){
+  if(!EB)return; /* renderStrip can run before this part's var is set */
+  const empty=!tiles.length&&!DR?.on;
+  if(!empty){if(EB.el)EB.el.hidden=true;return;}
+  if(!EB.el){EB.el=document.createElement('div');EB.el.className='board-empty';EB.el.setAttribute('aria-hidden','true');$('#surface').appendChild(EB.el);}
+  const cap=id=>{const k=hkKeysOf(id);return k.length?k.join('+'):'';};
+  const nw=cap('win.new'),dr=cap('app.drift'),
+    sig=nw+'|'+dr;
+  if(sig!==EB.sig){EB.sig=sig;
+    EB.el.innerHTML='<b>Nothing is open</b>'+(nw?`<span>${esc(nw)} opens a terminal, or right-click the board</span>`:'<span>Right-click the board to open a terminal</span>')
+      +(dr?`<span class="dr">Bored? ${esc(dr)} starts Drift, a game behind the windows</span>`:'');}
+  EB.el.hidden=false;
+}
+/* Helm can start with nothing open: renderStrip already ran before this part, so paint the empty board and bar once more */
+setTimeout(()=>{ebPaint();renderStrip();},0);

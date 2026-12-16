@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- With no window open, the board now says "Nothing is open", names the shortcut for a new terminal, and points at Drift with its shortcut (the bar's left side shows a Drift play pill: "Play Drift, Click to play").
+
 ### Changed
 - In the dock's windows bar, the summary ("All idle", "2 working") and the window buttons now sit at the left of their space (Files, Layouts and Drift stay at the right), and the window in focus is always the leftmost button. The shortcut numbers do not move: each button's tip still names its own.
 - Each project group in the Claude list folds on its header (click, or Enter or Space), and Helm remembers which. A search still counts the matches inside a folded group.
@@ -18,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The key caps in a long tooltip (Nova's hover tip) no longer break in the middle ("Ct rl", "Shi ft").
 - Asking Nova for the news no longer opens an answer card besides the news reader, even when her first news call fails and is sent again.
 - The dock size Large no longer ends up smaller than Normal when the bar is crowded.
+- A development build of Helm now keeps its own settings, logs and browser data (in `Helm-dev`), so running one next to the installed Helm can no longer affect it. Its first start copies the installed Helm's settings and projects.
 
 ## [0.16.0] - 2026-12-15
 
