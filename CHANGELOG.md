@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-17
+
 ### Added
 - Your profile has a "Where you live" sticker and field.
 - Asking Nova to check her notes now also reads your profile, and she is told not to guess facts about you.
@@ -14,35 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - While Nova works on a request, a small pill above her says what she is doing: "Thinking", then each step as it runs ("Searching the web", "Opening the Web card"), with the seconds once it takes longer than 8 seconds. It goes as soon as she starts to speak. With Nova minimized it shows under NOVA AI and her dock button spins.
 - A wake-word take recorder for development (`tools/wake-recorder.mjs` and its page): records "Hey Nova" takes and the routing eval's spoken turns as WAV files for testing.
 - With no window open, the board now says "Nothing is open", names the shortcut for a new terminal, and points at Drift with its shortcut (the bar's left side shows a Drift play pill: "Play Drift, Click to play").
-
-### Changed
-- The profile stickers on the Memory card are bigger, two to a row.
-- The dock at the bottom (Dock: Center) now sits in the middle of Helm's window instead of the middle of the board, so it no longer shifts when the sidebar opens, widens or folds. When the sidebar is wide or the window narrow, it stays inside the board instead of running under the sidebar. Hiding or showing Nova's chips then glides the dock to its new place instead of making Nova's button jump.
-- Resting on a project card in the sidebar dims the other windows only when that project has windows open. A project or folder with nothing open no longer fades the board.
-- A click on one of Helm's questions (a dialog such as "Forget this note?") no longer folds Nova's open cards.
-- Development builds of Helm keep a record of each Nova talk (what was heard, what she said, her tool calls and answers) in `Helm-dev\logs\nova-talk-<date>.log`, to investigate talks that go wrong. The installed app never writes it.
-- In the dock's windows bar, the summary ("All idle", "2 working") and the window buttons now sit at the left of their space (Files, Layouts and Drift stay at the right), and the window in focus is always the leftmost button. The shortcut numbers do not move: each button's tip still names its own.
-- Each project group in the Claude list folds on its header (click, or Enter or Space), and Helm remembers which. A search still counts the matches inside a folded group.
-- Nova's Answer and News cards are now one Web card: a feed of her web answers and news stories, newest first, with All, Answers and News filters, the story or answer on the right, and a dot on the Web chip while anything is unread. It opens by itself when you asked for something (a news request opens only the Web card) and keeps earlier results in the list until Helm restarts. After a web search Nova says the short version in a sentence or two and never reads the results out.
-
-### Fixed
-- Clicking inside a mockup, an HTML preview or a dev page now brings its window to the front; before, only its title bar or edges did.
-- Ctrl+Tab and Ctrl+Shift+Tab (or your own keys for Next and Previous window) now work while the keys are inside a mockup, or an HTML preview with scripts running. A dev server's page, and a preview with scripts off, still keep their keys: click the title bar first there.
-- Nova no longer answers twice when a web search goes wrong. She often cut a search request off halfway (and said the rest aloud, like ",tool:web_search}"), or asked for the search by a name Helm did not know; each of those failed, she answered the failure, then answered again after trying once more. Cut-off requests are now completed and run, and the search by its own name runs too.
-- Saying "stop" over Nova now cuts her off within the first seconds of a reply too. Helm used to wait until its echo canceller's own estimate counted as ready, which took up to 7 seconds, though it was already taking her voice out of the microphone; now it also trusts the canceller once it sees it working (after 1.5 seconds of her voice), and stays strict in a room where her voice still leaks through.
-- After you tell Nova "stop", nothing more of that reply runs: a card she was about to open stays closed.
-- Nova no longer repeats her answer after a card call that failed on its form: Helm now accepts the common slips (the card's fields wrapped in its name, the news list under "news" instead of "stories", a call that names no card but whose fields are named after one, a code fence, a trailing comma, text encoded twice), the search result now spells out the news card's fields,, and when a call does fail on its arguments she is told to fix it and send it again before saying anything.
-- Nova no longer does the same thing twice. When she acted before Helm had the words of your request, Helm thought she had done nothing and told her to try again, so she did it a second time. A call that repeats the one she just made, in the same request, now gets the first answer instead of running again (steps you may want twice, like next, previous or scrolling, still run). Each finished action now also tells her it is done, so she does not call it again.
-- Nova now opens a card first and says the short version once afterwards, instead of speaking, being cut off by the card and then saying it again.
-- Nova's Web chip always says "Web"; a notification dot shows while something in it is unread and goes away once all is read (the News chip used to say "1 new").
-- The key caps in a long tooltip (Nova's hover tip) no longer break in the middle ("Ct rl", "Shi ft").
-- Asking Nova for the news no longer opens an answer card besides the news reader, even when her first news call fails and is sent again.
-- The dock size Large no longer ends up smaller than Normal when the bar is crowded.
-- A development build of Helm now keeps its own settings, logs and browser data (in `Helm-dev`), so running one next to the installed Helm can no longer affect it. Its first start copies the installed Helm's settings and projects.
-
-## [0.16.0] - 2026-12-15
-
-### Added
 - The bar, Nova and her chips are now one dock on the bottom edge of the board, the Nova hub: your windows on its left wing, Nova's button in the middle, her chips (in your order, slim, with a tray for hidden ones at the end) in the right wing. The bar never floats. Right-click the bar (or Nova in the dock) for Dock size (Small, Normal, Large) and Dock: Left, Center or Right, which moves the whole dock, Nova and her cards to that end; Helm remembers both. Fill, the layouts and new windows end above the dock, and a board that scrolls leaves room under the lowest window. When the wing runs out of room its buttons get smaller, then show only an icon and number, then the last ones go behind a "+N" menu. A Layouts button sits in the wing. The cockpit and What Nova did end 12 px above the hub, and holding Ctrl shows the key tips' legend above it. A chip opens its card straight above it, and opening another card that is not pinned, moved or live closes the first. Ctrl+Shift+, hides or shows the chips with a glide. The first start after the update says so once.
 - Minimized, Nova rests small in the hub: a click talks, a right-click opens her menu, Ctrl+Shift+Y flies her between the board and the hub, and while the microphone is on the hub shows a red ring and the word NOVA. While she talks she rises out of the hub to her full size just above it, captions under her, and 1.5 seconds after the talk ends she settles back (with reduced motion she fades in place). You can drag her out of the hub (or off her risen place) and drop her anywhere on the board; that place is kept and she flies back to it when you break her out.
 - The Answer, News and Digest chips, and the To-dos and Timers chips, are always in Nova's dock, also when empty. With nothing in them the label is just their name and the card says so ("No answer yet. Ask Nova a question.", "No news yet. Ask Nova for the news.", "Nothing new while you were away."); a click on To-dos or Timers opens the card so you can add the first item. The card's Close only closes the card, and you can still move the chips or hide them into the tray.
@@ -89,6 +62,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The demo's talk with Nova goes on to show an invented to-do and ten-minute timer, a linter error explained on the Error card, What Claude did in nebula-app, a plan ("Get nebula-app ready for review"), a command ("Run git status in orbit-api") you approve, the 5-hour limit, a task sent to the demo's Claude, and the digest of an invented night.
 
 ### Changed
+- The profile stickers on the Memory card are bigger, two to a row.
+- The dock at the bottom (Dock: Center) now sits in the middle of Helm's window instead of the middle of the board, so it no longer shifts when the sidebar opens, widens or folds. When the sidebar is wide or the window narrow, it stays inside the board instead of running under the sidebar. Hiding or showing Nova's chips then glides the dock to its new place instead of making Nova's button jump.
+- Resting on a project card in the sidebar dims the other windows only when that project has windows open. A project or folder with nothing open no longer fades the board.
+- A click on one of Helm's questions (a dialog such as "Forget this note?") no longer folds Nova's open cards.
+- Development builds of Helm keep a record of each Nova talk (what was heard, what she said, her tool calls and answers) in `Helm-dev\logs\nova-talk-<date>.log`, to investigate talks that go wrong. The installed app never writes it.
+- In the dock's windows bar, the summary ("All idle", "2 working") and the window buttons now sit at the left of their space (Files, Layouts and Drift stay at the right), and the window in focus is always the leftmost button. The shortcut numbers do not move: each button's tip still names its own.
+- Each project group in the Claude list folds on its header (click, or Enter or Space), and Helm remembers which. A search still counts the matches inside a folded group.
+- Nova's Answer and News cards are now one Web card: a feed of her web answers and news stories, newest first, with All, Answers and News filters, the story or answer on the right, and a dot on the Web chip while anything is unread. It opens by itself when you asked for something (a news request opens only the Web card) and keeps earlier results in the list until Helm restarts. After a web search Nova says the short version in a sentence or two and never reads the results out.
 - The project status card (rest the pointer on a project card) is redesigned to lead with status: tiles for CI (failed ones show the step, the first error, Open logs and Ask Claude why), the live Netlify site, each PR and the release, then the changed files with Ship. Click a tile to open its page.
 - The Claude list (Drop a folder for Claude) groups recent sessions by project: the project used last comes first and the newest session first inside each. A project with a few sessions shows its name and a count; a search hides groups with no match.
 - A project's drawer shows its changes in two boxes: Changed files (edited, added or deleted) and, in green, New files (files git has never stored). Each box shows only when it has files.
@@ -114,6 +95,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Double-clicking a folder in the sidebar no longer opens Claude there. Use the folder's right-click menu or drop it on Drop a folder for Claude.
 
 ### Fixed
+- Clicking inside a mockup, an HTML preview or a dev page now brings its window to the front; before, only its title bar or edges did.
+- Ctrl+Tab and Ctrl+Shift+Tab (or your own keys for Next and Previous window) now work while the keys are inside a mockup, or an HTML preview with scripts running. A dev server's page, and a preview with scripts off, still keep their keys: click the title bar first there.
+- Nova no longer answers twice when a web search goes wrong. She often cut a search request off halfway (and said the rest aloud, like ",tool:web_search}"), or asked for the search by a name Helm did not know; each of those failed, she answered the failure, then answered again after trying once more. Cut-off requests are now completed and run, and the search by its own name runs too.
+- Saying "stop" over Nova now cuts her off within the first seconds of a reply too. Helm used to wait until its echo canceller's own estimate counted as ready, which took up to 7 seconds, though it was already taking her voice out of the microphone; now it also trusts the canceller once it sees it working (after 1.5 seconds of her voice), and stays strict in a room where her voice still leaks through.
+- After you tell Nova "stop", nothing more of that reply runs: a card she was about to open stays closed.
+- Nova no longer repeats her answer after a card call that failed on its form: Helm now accepts the common slips (the card's fields wrapped in its name, the news list under "news" instead of "stories", a call that names no card but whose fields are named after one, a code fence, a trailing comma, text encoded twice), the search result now spells out the news card's fields,, and when a call does fail on its arguments she is told to fix it and send it again before saying anything.
+- Nova no longer does the same thing twice. When she acted before Helm had the words of your request, Helm thought she had done nothing and told her to try again, so she did it a second time. A call that repeats the one she just made, in the same request, now gets the first answer instead of running again (steps you may want twice, like next, previous or scrolling, still run). Each finished action now also tells her it is done, so she does not call it again.
+- Nova now opens a card first and says the short version once afterwards, instead of speaking, being cut off by the card and then saying it again.
+- Nova's Web chip always says "Web"; a notification dot shows while something in it is unread and goes away once all is read (the News chip used to say "1 new").
+- The key caps in a long tooltip (Nova's hover tip) no longer break in the middle ("Ct rl", "Shi ft").
+- Asking Nova for the news no longer opens an answer card besides the news reader, even when her first news call fails and is sent again.
+- The dock size Large no longer ends up smaller than Normal when the bar is crowded.
+- A development build of Helm now keeps its own settings, logs and browser data (in `Helm-dev`), so running one next to the installed Helm can no longer affect it. Its first start copies the installed Helm's settings and projects.
 - Resting the pointer on a project card in the sidebar shows its status card again (branch, changed files, CI, the live Netlify site, PRs, changelog, with Ship and Ask Claude why).
 - Right-clicking Nova while she rests in the dock now says Break NOVA out instead of Hide Nova. Minimizing her during a talk no longer leaves the dock's circle empty: she rests there inside its red ring.
 - A folder inside a group folder that holds a git project of its own (like Tools\qwen) is now that folder's card in the Fleet Deck, so a window in it shows under Open and the sidebar follows it, also from a subfolder. A project made or cloned outside Helm gets its card without a restart, and a project that went away no longer stays as a card.
