@@ -5,6 +5,7 @@
 - Agents: see which Claude Code agent is working, waiting or done, and answer its questions with one click. Helm checks the question again before it types anything.
 - Mockups: when Claude makes design mockups, Helm lists them all next to a full-size view. Pick one, and Helm tells the Claude that made them.
 - Dev servers: see which projects have a server running and on which port, preview it at phone, tablet or desktop size, or scan a QR code to open it on a phone on the same Wi-Fi.
+- Nova: a voice assistant that arranges windows, sends instructions to Claude, runs commands and searches the web, in English or Hebrew. It needs your own free Google AI key (and a free Tavily key for web search); what you say in a talk goes to Google. What you ask it to remember is kept as Markdown files on your PC.
 - Drift: a small boat game behind the windows. It pauses when Claude needs you.
 
 Helm is built with Rust and Tauri 2. It is not affiliated with Anthropic.
