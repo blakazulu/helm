@@ -130,7 +130,7 @@ function tauriDesktop(){
       novaWakeWatch:onEvent=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_wake_watch',{onEvent:ch});},
       novaWakeGet:()=>call('nova_wake_get'),novaWakeSet:on=>call('nova_wake_set',{on}),novaWakeFetch:()=>call('nova_wake_fetch'),novaWakeHold:on=>call('nova_wake_hold',{on}),novaWakeFolder:()=>call('nova_wake_folder'),
       /* Nova's memory (nova_memory.rs; Rust owns the vault folder, the page never gets a path to write): the profile's
-         text, its whole Save, one section (Name, Work, Projects, Preferences, Interests; empty text removes it), recall
+         text, its whole Save, one section (Name, Location, Work, Projects, Preferences, Interests; empty text removes it), recall
          ([Note], best first, at most 8), remember / edit (a Note {id,title,text,tags,created,edited,source}), forget (to
          the Recycle Bin), every note newest first, {dir,on,asked} and its change (dirSet({dir,on,asked}): a field left
          out stays; a blank dir is the default folder), opening the folder. Every call but dirGet/dirSet/openDir fails

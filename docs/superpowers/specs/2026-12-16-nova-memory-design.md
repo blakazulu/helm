@@ -61,7 +61,7 @@ Obsidian ... It needs to know me."
 - **Place:** `Documents\Helm\Memory` (made on first use). Settings > Nova shows the folder, with Open folder and
   Change folder. Sandbox mode uses a folder in the sandbox.
 - **Files (Obsidian-compatible Markdown):**
-  - `About you.md`: the profile. Short sections (Name, Work, Projects, Preferences, Interests). Nova adds to it with
+  - `About you.md`: the profile. Short sections (Name, Location, Work, Projects, Preferences, Interests). Nova adds to it with
     `remember` (kind `profile`); the user can edit it.
   - `Notes/<date> <short title>.md`: one note per memory, with front matter (`created`, `tags`, `source: asked` or
     `source: proposed`) and one to five lines of text.

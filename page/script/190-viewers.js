@@ -180,12 +180,13 @@ function pvSrcdoc(text,scripts,files){
   const o=files?' '+PV_ORIGINS:'';
   const csp=`default-src 'none'; img-src data: blob:${o}; media-src data: blob:${o}; font-src data:${o}; style-src 'unsafe-inline'${o}; script-src ${scripts?"'unsafe-inline'"+o:"'none'"}; form-action 'none'; base-uri 'none'`;
   /* with scripts on, Ctrl+I inside the page still toggles the Inspector: one fixed message to the parent, which
-     takes it only from this frame and only toggles the panel (PV_CTRL_I) */
-  const relay=scripts?`<script>addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='KeyI'||e.key==='i'||e.key==='I')){e.preventDefault();parent.postMessage('${PV_CTRL_I}','*');}},true);<\/script>`:'';
+     takes it only from this frame and only toggles the panel (PV_CTRL_I). Keys with Ctrl or Alt go up too, for
+     Next and Previous window (PV_KEY) */
+  const relay=scripts?`<script>addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='KeyI'||e.key==='i'||e.key==='I')){e.preventDefault();parent.postMessage('${PV_CTRL_I}','*');}else if((e.ctrlKey||e.altKey)&&!e.metaKey){if(e.code==='Tab')e.preventDefault();parent.postMessage({t:'${PV_KEY}',code:e.code,ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey},'*');}},true);<\/script>`:'';
   const meta=`<meta http-equiv="Content-Security-Policy" content="${csp}">`+relay,m=/^\uFEFF?\s*<!doctype[^>]*>/i.exec(text);
   return m?text.slice(0,m[0].length)+meta+text.slice(m[0].length):meta+text;
 }
-const DEVICES=[[375,'Phone'],[768,'Tablet'],[1280,'Laptop'],[0,'Fill']],PV_CTRL_I='helm-preview:ctrl-i';
+const DEVICES=[[375,'Phone'],[768,'Tablet'],[1280,'Laptop'],[0,'Fill']],PV_CTRL_I='helm-preview:ctrl-i',PV_KEY='helm-preview:key';
 function htmlViewer(host){
   const ev=pvEmitter(),el=pvDiv('htv'),text=host.text;
   el.innerHTML=`<div class="hstage"><div class="hdev"></div></div>`;
@@ -460,6 +461,15 @@ function pvKey(e){
 }
 addEventListener('message',e=>{if(e.data!==PV_CTRL_I||!e.source)return;
   for(const x of views)if(x.pv?.type==='html'&&x.pv.frameWin===e.source){setInsp(!INSP.open,null);return;}});
+/* A frame (a mockup, an HTML preview, a dev page) keeps its clicks and keys to itself. A click into one is seen as
+   the page losing the focus to it, so its window comes to the front; with scripts on, the frame's relay sends the
+   keys pressed with Ctrl or Alt, and only Next and Previous window act on them, only from the frame with the focus */
+addEventListener('blur',()=>setTimeout(()=>{const a=document.activeElement;if(a?.tagName!=='IFRAME')return;
+  const el=a.closest('section.tile'),t=el&&tiles.find(x=>x.el===el);if(t&&hkLive(t))bringToFront(t);},0));
+addEventListener('message',e=>{const d=e.data,a=document.activeElement;
+  if(d?.t!==PV_KEY||a?.tagName!=='IFRAME'||e.source!==a.contentWindow||dialogOpen||PF.el||SH.el||CC.el)return;
+  const c=hkOfEvent({ctrlKey:!!d.ctrl,altKey:!!d.alt,shiftKey:!!d.shift,metaKey:false,code:String(d.code),key:''});
+  const id=['win.next','win.prev'].find(x=>hkGet(x)===c);if(id)HK_RUN[id]();});
 /* Escape in a preview's field with text clears the field (its own handler) instead of closing the peek */
 /* keys: file.clear */
 const pvEscape=e=>e.key==='Escape'&&!!document.activeElement?.matches?.('.fv input')&&!!document.activeElement.value;

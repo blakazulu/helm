@@ -33,8 +33,8 @@ const MC_IC={
   trash:nsSv('<path d="M2.7 4.7h10.6M6.7 7.3v4M9.3 7.3v4M4 4.7l.7 8.6h6.6l.7-8.6M6 4.7v-2h4v2"/>'),
   check:nsSv('<path d="m3.3 8 3.4 3.4 6-6.7"/>'),
   user:nsSv('<circle cx="8" cy="5.3" r="2.7"/><path d="M2.7 14a5.3 5.3 0 0 1 10.6 0"/>')};
-/* the stickers: each section's color and place in the grid (D: Name and Work, Projects and Preferences, Interests) */
-const MC_SEC={Name:{c:'#FFC83C',cls:'name'},Work:{c:'#64D2FF',cls:'wide'},Projects:{c:'#30D158',cls:''},Preferences:{c:'#FF9F0A',cls:'wide'},Interests:{c:'#FF375F',cls:'full'}};
+/* the stickers: each section's color and place in the grid (two to a row) */
+const MC_SEC={Name:{c:'#FFC83C',cls:'name'},Location:{c:'#BF5AF2',label:'Where you live'},Work:{c:'#64D2FF'},Projects:{c:'#30D158'},Preferences:{c:'#FF9F0A'},Interests:{c:'#FF375F'}};
 const MC_PROFILE_MAX=2000,MC_PILLS=5;
 /* on, dir, asked: what dirGet said; notes and profile: the vault as last read; read: read once; tab, f (tag filter, lower
    case, '' all), q (search): the card's view; edit: the note being edited (id); stk: the sticker being edited */
@@ -202,8 +202,8 @@ function mcdStickers(root){
   box._sig=sig;
   box.replaceChildren(...MEM_SECTIONS.map(k=>{
     const m=MC_SEC[k],st=mcdEl('div','nmc-st'+(m.cls?' '+m.cls:''));st.style.setProperty('--c',m.c);st.dataset.sec=k;
-    st.tabIndex=0;st.setAttribute('role','button');st.setAttribute('aria-label','Edit '+k);
-    const kk=mcdEl('div','k',k);kk.insertAdjacentHTML('beforeend',MC_IC.edit);
+    st.tabIndex=0;st.setAttribute('role','button');st.setAttribute('aria-label','Edit '+(m.label||k));
+    const kk=mcdEl('div','k',m.label||k);kk.insertAdjacentHTML('beforeend',MC_IC.edit);
     const v=mcdEl('div','v'+(sec[k]?'':' ph'),sec[k]||'Click to add');v.setAttribute('dir','auto');
     st.append(kk,v);return st;}));
 }
@@ -371,7 +371,7 @@ const MF_WAIT=2000,MF_TRIES=300;
 /* Anything else: at most MF_NOTES notes at once, each at most MF_NOTE_MAX characters (Rust's NOTE_MAX); a longer one
    is refused with its count, never cut */
 const MF_NOTES=20,MF_NOTE_MAX=1000;
-const MF_FIELDS=[['Name','Your name',''],['Work','What you do',''],['Projects','What you work on',''],['Interests','What you like',''],['Preferences','Short answers, metric units','full']];
+const MF_FIELDS=[['Name','Your name',''],['Location','City, country','','Where you live'],['Work','What you do',''],['Projects','What you work on',''],['Interests','What you like',''],['Preferences','Short answers, metric units','']];
 /* after a Google AI key was saved and works (novaAddTested): the form, once, when nothing covers the board */
 function memAboutSoon(){clearTimeout(MFM.t);MFM.tries=0;MFM.t=setTimeout(()=>memAboutAfterKey(),0);}
 async function memAboutAfterKey(){
@@ -392,7 +392,7 @@ async function memAboutOpen(o={}){
   if(MFM.el)return true;
   const sec=mcdSections(profile),f=mcdEl('form','nmf ns-q');f.setAttribute('role','dialog');f.setAttribute('aria-label','About you');f.noValidate=true;
   f.innerHTML=`<div class="nmf-h"><span class="nmf-orb" aria-hidden="true"></span><div><h2>Want Nova to know anything about you?</h2><p>All optional. Nova reads it at the start of each talk.</p></div></div>`+
-    `<div class="nmf-grid">`+MF_FIELDS.map(([k,ph,cls])=>`<label class="nmf-fld${cls?' full':''}"><span>${k}</span><input class="nmf-in" data-mf-sec="${k}" placeholder="${esc(ph)}" dir="auto" spellcheck="false" autocomplete="off"></label>`).join('')+
+    `<div class="nmf-grid">`+MF_FIELDS.map(([k,ph,cls,label])=>`<label class="nmf-fld${cls?' full':''}"><span>${label||k}</span><input class="nmf-in" data-mf-sec="${k}" placeholder="${esc(ph)}" dir="auto" spellcheck="false" autocomplete="off"></label>`).join('')+
     `<label class="nmf-fld full"><span>Anything else<em>one note per line</em></span><textarea class="nmf-in" data-mf-else rows="4" dir="auto"></textarea></label>`+
     `<div class="nmf-cnt full" data-mf-cnt>No notes</div></div>`+
     `<div class="nmf-b"><small data-mf-msg>Edit it any time on the Memory card.</small><button type="button" class="nmc-btn nmc-ghost" data-mf="skip">Skip</button><button type="button" class="nmc-btn nmc-solid" data-mf="save">Save</button></div>`;

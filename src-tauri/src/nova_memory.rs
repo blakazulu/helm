@@ -39,7 +39,7 @@ pub const NOTES_MAX: usize = 1000;
 /// Notes one `recall` answers.
 pub const RECALL_MAX: usize = 8;
 /// The profile's sections, in their order.
-pub const SECTIONS: [&str; 5] = ["Name", "Work", "Projects", "Preferences", "Interests"];
+pub const SECTIONS: [&str; 6] = ["Name", "Location", "Work", "Projects", "Preferences", "Interests"];
 
 pub const PROFILE_FILE: &str = "About you.md";
 pub const NOTES_DIR: &str = "Notes";
@@ -135,7 +135,7 @@ impl Vault {
         let name = SECTIONS
             .iter()
             .find(|s| s.eq_ignore_ascii_case(section.trim()))
-            .ok_or("profile: unknown section (Name, Work, Projects, Preferences or Interests)")?;
+            .ok_or("profile: unknown section (Name, Location, Work, Projects, Preferences or Interests)")?;
         let body = demote_headings(&unix_lines(text));
         let _g = WRITE.lock().unwrap_or_else(|p| p.into_inner());
         let out = with_section(&self.profile()?, name, body.trim());

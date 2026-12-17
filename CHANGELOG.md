@@ -8,12 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Your profile has a "Where you live" sticker and field.
+- Asking Nova to check her notes now also reads your profile, and she is told not to guess facts about you.
 - Nova remembers: a short profile about you and notes, as plain Markdown files in a folder on your PC. Say "remember that ..." and she keeps a note at once; when she notices something lasting she asks first, and a typed line never counts as a yes. Ask what she knows and she checks her notes; ask her to forget one and she asks first, then moves it to the Recycle Bin. The new Memory chip opens a card with your notes (newest first, search, tags, edit, forget) and your profile as stickers you click to edit; her questions show there with Keep and Skip. When the dock is too full, the chip steps out and Settings > Nova > Memory has Open card. Right after your Google AI key first works, Helm asks once what Nova should know about you (all optional, up to 20 notes at once). Settings > Nova > Memory turns it on or off and picks the folder; the profile and the notes she recalls go to Google with the talk. Nova keeps nothing on her own without your yes.
 - While Nova works on a request, a small pill above her says what she is doing: "Thinking", then each step as it runs ("Searching the web", "Opening the Web card"), with the seconds once it takes longer than 8 seconds. It goes as soon as she starts to speak. With Nova minimized it shows under NOVA AI and her dock button spins.
 - A wake-word take recorder for development (`tools/wake-recorder.mjs` and its page): records "Hey Nova" takes and the routing eval's spoken turns as WAV files for testing.
 - With no window open, the board now says "Nothing is open", names the shortcut for a new terminal, and points at Drift with its shortcut (the bar's left side shows a Drift play pill: "Play Drift, Click to play").
 
 ### Changed
+- The profile stickers on the Memory card are bigger, two to a row.
 - The dock at the bottom (Dock: Center) now sits in the middle of Helm's window instead of the middle of the board, so it no longer shifts when the sidebar opens, widens or folds. When the sidebar is wide or the window narrow, it stays inside the board instead of running under the sidebar. Hiding or showing Nova's chips then glides the dock to its new place instead of making Nova's button jump.
 - Resting on a project card in the sidebar dims the other windows only when that project has windows open. A project or folder with nothing open no longer fades the board.
 - A click on one of Helm's questions (a dialog such as "Forget this note?") no longer folds Nova's open cards.
@@ -23,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nova's Answer and News cards are now one Web card: a feed of her web answers and news stories, newest first, with All, Answers and News filters, the story or answer on the right, and a dot on the Web chip while anything is unread. It opens by itself when you asked for something (a news request opens only the Web card) and keeps earlier results in the list until Helm restarts. After a web search Nova says the short version in a sentence or two and never reads the results out.
 
 ### Fixed
+- Clicking inside a mockup, an HTML preview or a dev page now brings its window to the front; before, only its title bar or edges did.
+- Ctrl+Tab and Ctrl+Shift+Tab (or your own keys for Next and Previous window) now work while the keys are inside a mockup, or an HTML preview with scripts running. A dev server's page, and a preview with scripts off, still keep their keys: click the title bar first there.
 - Nova no longer answers twice when a web search goes wrong. She often cut a search request off halfway (and said the rest aloud, like ",tool:web_search}"), or asked for the search by a name Helm did not know; each of those failed, she answered the failure, then answered again after trying once more. Cut-off requests are now completed and run, and the search by its own name runs too.
 - Saying "stop" over Nova now cuts her off within the first seconds of a reply too. Helm used to wait until its echo canceller's own estimate counted as ready, which took up to 7 seconds, though it was already taking her voice out of the microphone; now it also trusts the canceller once it sees it working (after 1.5 seconds of her voice), and stays strict in a room where her voice still leaks through.
 - After you tell Nova "stop", nothing more of that reply runs: a card she was about to open stays closed.

@@ -162,7 +162,7 @@ const DEMO_MEM={on:true,asked:false,dir:'',
   notes:[{id:'2026-12-14 Prefers pnpm.md',title:'Prefers pnpm',text:'Sam uses pnpm, not npm, in every project.',tags:['tools'],created:'2026-12-14T10:12:00',edited:null,source:'asked'},
     {id:'2026-12-12 nebula-app deploys on Fridays.md',title:'nebula-app deploys on Fridays',text:'nebula-app goes to staging every Friday afternoon; production waits for Monday.',tags:['nebula-app','deploy'],created:'2026-12-12T16:40:00',edited:null,source:'proposed'},
     {id:'2026-12-09 Short answers.md',title:'Short answers',text:'Sam likes the short answer first, the details only when asked.',tags:['style'],created:'2026-12-09T09:05:00',edited:null,source:'asked'}]};
-const MEM_SECTIONS=['Name','Work','Projects','Preferences','Interests'],MEM_DIR='C:\\Users\\sam\\Documents\\Helm\\Memory';
+const MEM_SECTIONS=['Name','Location','Work','Projects','Preferences','Interests'],MEM_DIR='C:\\Users\\sam\\Documents\\Helm\\Memory';
 const memLen=s=>[...s].length,memLines=s=>String(s??'').replace(/\r\n?/g,'\n');
 /* Rust's is_format: invisible format characters (soft hyphen, direction marks, zero-width space, BOM...) */
 const MEM_FMT=/[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890\u0891\u08E2\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB]|\u{E0001}/gu;
@@ -191,7 +191,7 @@ const demoMemory={
   async profile(){memOn();return DEMO_MEM.profile?DEMO_MEM.profile+'\n':'';},
   async profileSet(text){memOn();const t=memLines(text).trim();if(memLen(t)>2000)throw new Error('profile: too long');DEMO_MEM.profile=t;},
   async section(section,text){memOn();const name=MEM_SECTIONS.find(s=>s.toLowerCase()===String(section??'').trim().toLowerCase());
-    if(!name)throw new Error('profile: unknown section (Name, Work, Projects, Preferences or Interests)');
+    if(!name)throw new Error('profile: unknown section (Name, Location, Work, Projects, Preferences or Interests)');
     const body=memLines(text).split('\n').map(l=>l.startsWith('## ')?'#'+l:l).join('\n').trim();
     const out=memWithSection(DEMO_MEM.profile,name,body);if(memLen(out)>2000)throw new Error('profile: too long, shorten it');DEMO_MEM.profile=out;},
   async recall(query){memOn();let words=[];for(const w of String(query??'').split(/\s+/)){const x=w.replace(/^[^\p{L}\p{N}+#]+|[^\p{L}\p{N}+#]+$/gu,'').toLowerCase();if(x&&!words.includes(x))words.push(x);}

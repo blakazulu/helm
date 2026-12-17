@@ -58,7 +58,10 @@ const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
   /* a window at the board's right or bottom edge keeps its resize zones inside (they would widen the scroll area) */
   if(t.w!=null){const r=t.x+t.w>board.clientWidth-7,b=t.y+t.h>board.clientHeight-7;
     if(r!==t.er){t.er=r;t.el.classList.toggle('er',r);}if(b!==t.eb){t.eb=b;t.el.classList.toggle('eb',b);}}};
-function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
+function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;
+  /* the focus leaves another window's frame, so the next click into that frame is seen again (190's blur) */
+  const fa=document.activeElement;if(fa?.tagName==='IFRAME'&&fa.closest('section.tile')&&!t.el.contains(fa))fa.blur();
+  t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
   strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));
   /* the window in focus moves to the bar's left end (renderStrip puts it first) */
   if(t.kind!=='file'&&t.kind!=='watch'&&STRIP_LEAD!==t&&tiles.includes(t))renderStrip();

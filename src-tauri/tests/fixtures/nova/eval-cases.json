@@ -278,6 +278,8 @@
     { "name": "mem-forget-he", "turns": ["תשכחי את הפתק על pnpm"], "say": ["תִּשְׁכְּחִי אֶת הַפֶּתֶק עַל פִּי־אֶן־פִּי־אֶם"], "tool": "forget", "args": [] },
     { "name": "mem-do-you-remember-en", "turns": ["do you remember what I like?"], "tool": "recall", "args": ["query"] },
     { "name": "mem-do-you-remember-he", "turns": ["את זוכרת מה אני אוהב?"], "say": ["אַתְּ זוֹכֶרֶת מָה אֲנִי אוֹהֵב?"], "tool": "recall", "args": ["query"] },
+    { "name": "mem-where-en", "turns": ["do you remember where I live?"], "tool": "recall", "args": ["query"] },
+    { "name": "mem-where-he", "turns": ["את זוכרת איפה אני גר?"], "say": ["אַתְּ זוֹכֶרֶת אֵיפֹה אֲנִי גָּר?"], "tool": "recall", "args": ["query"] },
     { "name": "mem-weather-en", "turns": ["nice weather"], "tool": "", "args": [] },
     { "name": "mem-weather-he", "turns": ["מזג אוויר נחמד"], "say": ["מֶזֶג אֲוִויר נֶחְמָד"], "tool": "", "args": [] }
   ]

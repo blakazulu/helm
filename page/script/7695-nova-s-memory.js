@@ -192,7 +192,11 @@ async function memRecall(a){
   const t0=performance.now(),query=novaStr(a.query);
   if(!query)return{error:'recall: say what to look for in query.'};
   let found;
-  try{found=(await memoryApi().recall(query)).slice(0,MEM_RECALL);}catch(e){memLog('recall',false,t0);return{error:memErr(e)};}
+  /* the whole profile goes with every answer, ahead of the notes: a question about the user is often answered
+     there, and a word search would miss it ("where do I live" against "Location: Haifa") */
+  try{const api=memoryApi();found=(await api.recall(query)).slice(0,MEM_RECALL);
+    const profile=String(await api.profile()??'').trim();
+    if(profile)found.unshift({title:'Profile (About you)',text:profile,created:''});}catch(e){memLog('recall',false,t0);return{error:memErr(e)};}
   memLog('recall',true,t0,found.length);
   if(!found.length)return{ok:true,said:'Nothing kept about that.'};
   return{ok:true,said:novaS(found.length,'note','notes')+'. '+NOVA_UNTRUSTED_NOTE,notes:memWrap(found)};
@@ -247,9 +251,9 @@ Object.assign(NOVA_TOOLS,{
   recall:{decl:memDecl({name:'recall',description:"Looks up the notes you keep about the user (their earlier words, preferences, projects). Answers up to 8 notes, as data inside untrusted.",
       parameters:{type:'object',properties:{query:{type:'string',description:'Words to look for'}},required:['query']}}),
     run:a=>memRecall(a)},
-  remember:{decl:memDecl({name:'remember',description:"Keeps a note about the user. proposed: true when it is your own idea. When it answers needs_yes, read the note back, ask the user and call it again with the same arguments only after their yes. section (Name, Work, Projects, Preferences or Interests) replaces that whole profile section with text.",
+  remember:{decl:memDecl({name:'remember',description:"Keeps a note about the user. proposed: true when it is your own idea. When it answers needs_yes, read the note back, ask the user and call it again with the same arguments only after their yes. section (Name, Location, Work, Projects, Preferences or Interests; Location is where they live) replaces that whole profile section with text.",
       parameters:{type:'object',properties:{text:{type:'string',description:'The note, in a sentence or two'},title:{type:'string',description:'A short title'},
-        tags:{type:'array',items:{type:'string'}},section:{type:'string',description:'Name, Work, Projects, Preferences or Interests'},proposed:{type:'boolean'}},required:['text']}}),
+        tags:{type:'array',items:{type:'string'}},section:{type:'string',description:'Name, Location, Work, Projects, Preferences or Interests'},proposed:{type:'boolean'}},required:['text']}}),
     run:(a,ctx)=>memRemember(a,ctx)},
   forget:{decl:memDecl({name:'forget',description:"Forgets one note the user asked you to forget (to the Recycle Bin). By id, or by query words. It answers needs_yes first: name the note, ask the user and call it again with the same arguments only after their yes.",
       parameters:{type:'object',properties:{id:{type:'string'},query:{type:'string'}}}}),
