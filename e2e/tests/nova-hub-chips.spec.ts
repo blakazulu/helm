@@ -38,9 +38,9 @@ async function clean(page: Page) {
     clearTimeout(NS.saveT);NS.saveT=0;NS.S=NS_DEF();localStorage.removeItem(NS_KEY);nsRender();HUB.wingR.classList.remove('gone');HUB.el.classList.remove('r-gone');
     if(NS.el){NS.el.classList.remove('drag');nsPlaceDock();}closeMenu(true);return true;})()`);
 }
-/** Waits until nothing in the hub or the cards moves (the pulsing dots go on for ever). */
+/** Waits until nothing in the hub or the cards moves (the pulsing dots go on for ever). 15 s: under a full run's load the chips' spring-ins and the hub's glide took over 5 s to finish. */
 const still = (page: Page) =>
-  expect.poll(() => js<number>(page, "document.getAnimations().filter(a=>a.effect?.getTiming?.().iterations!==Infinity&&a.effect?.target?.closest?.('#hub,.ns-card')).length"), { timeout: 5_000 }).toBe(0);
+  expect.poll(() => js<number>(page, "document.getAnimations().filter(a=>a.effect?.getTiming?.().iterations!==Infinity&&a.effect?.target?.closest?.('#hub,.ns-card')).length"), { timeout: 15_000 }).toBe(0);
 /** The kinds in the hub's wing, in the order it shows them. */
 const wingOrder = (page: Page) => js<string[]>(page, "[...HUB.wingR.querySelectorAll('.ns-cs .ns-chip')].map(b=>b.dataset.kind).filter(k=>k.startsWith('__'))");
 /** A card against its chip: the centers' difference and its bottom against the dock's top less 38 px. */

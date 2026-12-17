@@ -175,7 +175,9 @@ const memOn=()=>{if(!DEMO_MEM.on)throw new Error('memory: off');};
 /* id_ok: a plain .md file name in Notes (no folders, no names Windows forbids) */
 const memId=id=>{id=String(id??'');if(!/^[^.\\/:*?"<>|\p{Cc}][^\\/:*?"<>|\p{Cc}]*\.md$/iu.test(id)||/[. ]$/.test(id.slice(0,-3)))throw new Error('note: bad id');return id;};
 const memCopy=n=>({...n,tags:[...n.tags]});
-const memNewest=(a,b)=>b.created.localeCompare(a.created)||b.id.localeCompare(a.id);
+/* newest first: created (whole seconds), then the order saved (Rust: the file's modified time), then the name */
+const MEM_SEQ=new WeakMap();let memSeq=0;
+const memNewest=(a,b)=>b.created.localeCompare(a.created)||(MEM_SEQ.get(b)??0)-(MEM_SEQ.get(a)??0)||b.id.localeCompare(a.id);
 /* with_section: the section replaced (empty text takes it out), the known ones in order, hand-made ones after */
 function memWithSection(profile,name,body){let pre='';const secs=[];
   for(const line of profile.split('\n')){if(line.startsWith('## ')){secs.push([line.slice(3).trim(),'']);continue;}
@@ -200,7 +202,7 @@ const demoMemory={
   async remember(title,text,tags,source){memOn();text=memText(text);if(source!=='asked'&&source!=='proposed')throw new Error('note: source must be asked or proposed');
     if(DEMO_MEM.notes.length>=1000)throw new Error('memory: full (at most 1,000 notes); ask the user to forget some first');
     const[day,created]=memNow(),base=memTitle(title);let t=base;for(let i=2;DEMO_MEM.notes.some(n=>n.id===`${day} ${t}.md`);i++)t=`${base} ${i}`;
-    const n={id:`${day} ${t}.md`,title:t,text,tags:memTags(tags),created,edited:null,source};DEMO_MEM.notes.push(n);return memCopy(n);},
+    const n={id:`${day} ${t}.md`,title:t,text,tags:memTags(tags),created,edited:null,source};MEM_SEQ.set(n,++memSeq);DEMO_MEM.notes.push(n);return memCopy(n);},
   async edit(id,text,tags){memOn();memId(id);text=memText(text);const n=DEMO_MEM.notes.find(x=>x.id===id);if(!n)throw new Error('note: not found, or not readable');
     n.text=text;n.tags=memTags(tags);n.edited=memNow()[1];return memCopy(n);},
   async forget(id){memOn();memId(id);const i=DEMO_MEM.notes.findIndex(x=>x.id===id);if(i<0)throw new Error('note: not found');DEMO_MEM.notes.splice(i,1);},

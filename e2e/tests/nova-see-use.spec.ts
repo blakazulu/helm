@@ -238,6 +238,9 @@ test.describe('Nova sees and uses Helm (demo)', { tag: ['@demo', '@nova', '@dial
   test("a file's Run in its menu asks first, keyed on that file; approved, it runs", async ({ preview }) => {
     const { page } = preview;
     await ready(page);
+    // the sidebar does not follow the new terminal (150 ms after it opens, follow would step the drawer from scripts to
+    // nebula-app, so under load seed.js was gone by the right-click below); this test is about the menu, not follow
+    await js(page, 'SET.follow=false;true');
     expect((await run(page, 'see_helm', { folder: 'nebula-app/scripts' })).outline).toMatch(/\[b\d+ file seed\.js\]/);
     const terms = () => js<number>(page, 'tiles.length');
     const n = await terms();
@@ -254,6 +257,8 @@ test.describe('Nova sees and uses Helm (demo)', { tag: ['@demo', '@nova', '@dial
     // the user's own click on the item runs at once, as ever
     await js(page, "(()=>{const r=[...document.querySelectorAll('#tree .row')].find(r=>r.dataset.path?.endsWith('/seed.js'));r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:200,clientY:200}));return true})()");
     await expect.poll(() => js<boolean>(page, "!!menu&&!!menu.querySelector('[data-mid=\"file.run\"]')")).toBe(true);
+    // Nova's menu from the run above may still be on its way out: click in the one menu left
+    await expect(page.locator('.menu.on')).toHaveCount(1);
     await page.locator('.menu.on [data-mid="file.run"]').click();
     await expect.poll(terms).toBe(n + 2);
     expect(await js<boolean>(page, '!NAP.apr')).toBe(true);

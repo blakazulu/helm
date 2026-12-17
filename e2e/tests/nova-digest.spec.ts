@@ -1101,10 +1101,12 @@ bodies.push(['CI and deploys: Nothing by default, set to Chime they chime, glow 
     expect(await lineOn(page)).toBe(false);
     expect(await js<string>(page, 'DG.ev[0]?.k')).toBe('ci');
     await js(page, "SET.novaTellCi='chime';true");
+    // the glow is noted as it starts: its class goes after 2.6 s, which a full run's load could pass before the check
+    await js(page, "globalThis.__gl=[];if(!globalThis.__dgGlow)globalThis.__dgGlow=dgGlow;dgGlow=el=>{__gl.push(el?.id||'');__dgGlow(el)};true");
     await end('fail');
     await told(page);
     expect(await chimes(page)).toBe(1);
-    expect(await glowing(page, '#nova-ai')).toBe(true);
+    expect(await js<string[]>(page, '__gl')).toContain('nova-ai');
     expect(await lineText(page)).toBe('dagi: CI failing');
     expect(await js<string>(page, "(()=>{const l=dgLine([{k:'deploy',ok:true,src:'remote',top:'a',name:'a'},{k:'deploy',ok:false,src:'remote',top:'b',name:'b'}]);return (l.w?l.w+': ':'')+l.t;})()")).toBe('2 deploys ended');
     expect(await js<string>(page, "(()=>{const l=dgLine([{k:'ci',ok:true,src:'remote',top:'a',name:'a'},{k:'deploy',ok:false,src:'remote',top:'b',name:'b'}]);return (l.w?l.w+': ':'')+l.t;})()")).toBe('2 CI and deploy changes');

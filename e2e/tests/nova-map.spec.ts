@@ -120,7 +120,10 @@ bodies.push(['bad args answer a clear error with the schema', async (page, error
       else expect(r.error).toMatch(want);
       expect(JSON.parse(r.parameters!).properties.what.enum).toEqual(['a', 'b']);
     };
-    await bad('{', '__test: args must be a JSON object.');
+    // args cut off are closed first (novaJsonLoose): a lone '{' is {}, so the missing field is named
+    await bad('{', '__test: what is needed.');
+    await bad('not json', '__test: args must be a JSON object.');
+    await bad('{"what":', '__test: args must be a JSON object.');
     await bad('[1]', '__test: args must be a JSON object.');
     await bad('5', '__test: args must be a JSON object.');
     await bad('{"what":"c"}', '__test: what must be one of a, b.');

@@ -97,7 +97,8 @@ const relBox = (page: Page, sel: string) =>
   js<{ l: number; t: number; w: number; h: number }>(page, `(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(),b=board.getBoundingClientRect();
     return {l:r.left-b.left,t:r.top-b.top,w:r.width,h:r.height};})()`);
 /** The kinds in the dock, in the order it shows them. */
-const dockOrder = (page: Page) => js<string[]>(page, "[...document.querySelectorAll('.ns-cs .ns-chip')].map(b=>b.dataset.kind)");
+/** The chips' kinds in the order they show; a chip stepped out for room (the Memory chip's mem-fit) does not show. */
+const dockOrder = (page: Page) => js<string[]>(page, "[...document.querySelectorAll('.ns-cs .ns-chip:not(.mem-fit)')].map(b=>b.dataset.kind)");
 /** Waits until the dock stands still (its own glides and the moving scale done). */
 // the dock and the hub around it (a chip made or taken away glides the hub to its new width)
 const dockStill = (page: Page) =>
@@ -570,18 +571,21 @@ bodies.push(['a chip dragged along the dock lands where the line showed and stay
   try {
     for (const k of ['__a', '__b', '__c']) await regWith(page, k);
     await js(page, "for(const k of ['__a','__b','__c'])nsChip(k,{asked:true,by:'nova'});true");
+    // only the three test chips: an always chip that came back after clean (a late timer under load) is taken out again
+    await js(page, `(()=>{${NO_ALWAYS}return 1})()`);
     await dockStill(page);
     const before = await dockOrder(page);
+    expect([...before].sort()).toEqual(['__a', '__b', '__c']);
     const first = before[0];
     // right past the last chip's middle (the chips are one row in the hub's wing; their order on screen, not the DOM's)
-    const dx = await js<number>(page, `(()=>{const cs=[...document.querySelectorAll('.ns-cs .ns-chip')].map(b=>b.getBoundingClientRect()).sort((a,b)=>a.left-b.left);return cs[2].left+cs[2].width/2-(cs[0].left+cs[0].width/2)+8;})()`);
+    const dx = await js<number>(page, `(()=>{const cs=[...document.querySelectorAll('.ns-cs .ns-chip:not(.mem-fit)')].map(b=>b.getBoundingClientRect()).sort((a,b)=>a.left-b.left);return cs[2].left+cs[2].width/2-(cs[0].left+cs[0].width/2)+8;})()`);
     await press(page, `.ns-chip[data-kind=${first}]`, dx, 0);
     await expect(page.locator('.ns-drop.on')).toHaveCount(1);
     await expect.poll(() => js<number>(page, 'NS.drop.getAnimations().length')).toBe(0);
     // where the line is: after this many of the other chips
     const n = await js<number>(page, `(()=>{const r=NS.drop.getBoundingClientRect(),x=r.left+r.width/2;
-      return [...document.querySelectorAll('.ns-cs .ns-chip')].filter(b=>b.dataset.kind!==${JSON.stringify(first)}).filter(b=>{const q=b.getBoundingClientRect();return q.left+q.width/2<x;}).length;})()`);
-    expect(n).toBe(2);
+      return [...document.querySelectorAll('.ns-cs .ns-chip:not(.mem-fit)')].filter(b=>b.dataset.kind!==${JSON.stringify(first)}).filter(b=>{const q=b.getBoundingClientRect();return q.left+q.width/2<x;}).length;})()`);
+    expect(n, await js<string>(page, "[...document.querySelectorAll('.ns-cs .ns-chip')].map(b=>b.dataset.kind+'@'+Math.round(b.getBoundingClientRect().left)).join(' ')+' | line @'+Math.round(NS.drop.getBoundingClientRect().left)")).toBe(2);
     await release(page);
     await expect(page.locator('.ns-drop.on')).toHaveCount(0);
     const others = before.filter((k) => k !== first);

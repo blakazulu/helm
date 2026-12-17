@@ -19,6 +19,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 use grep_matcher::Matcher as _;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
@@ -216,15 +217,15 @@ impl Vault {
                 continue;
             }
             match self.id_ok(&name).and_then(|p| read_capped(&p)) {
-                Some(raw) => out.push(parse(&name, &raw)),
+                Some(raw) => out.push((parse(&name, &raw), e.metadata().and_then(|m| m.modified()).ok())),
                 None => skipped += 1,
             }
         }
         if skipped > 0 {
             tracing::info!(area = "nova", skipped, "memory files not read");
         }
-        out.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| b.id.cmp(&a.id)));
-        Ok(out)
+        out.sort_by(|a, b| newest_first(&a.0, a.1, &b.0, b.1));
+        Ok(out.into_iter().map(|(n, _)| n).collect())
     }
 
     /// Notes that match the query's words (case-insensitive, each word on its own), most words
@@ -247,9 +248,8 @@ impl Vault {
                 (score > 0).then_some((score, n))
             })
             .collect();
-        hits.sort_by(|a, b| {
-            b.0.cmp(&a.0).then_with(|| b.1.created.cmp(&a.1.created)).then_with(|| b.1.id.cmp(&a.1.id))
-        });
+        // most words first; a stable sort keeps list()'s newest-first order among equals
+        hits.sort_by_key(|h| std::cmp::Reverse(h.0));
         Ok(hits
             .into_iter()
             .take(RECALL_MAX)
@@ -451,6 +451,12 @@ fn now_local() -> (String, String) {
     let day = format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay);
     let at = format!("{day}T{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond);
     (day, at)
+}
+
+/// Newest first: by `created` (whole seconds), then the file's modified time (sub-second, so two
+/// notes saved in the same second keep their order), then the name descending.
+fn newest_first(a: &Note, am: Option<SystemTime>, b: &Note, bm: Option<SystemTime>) -> std::cmp::Ordering {
+    b.created.cmp(&a.created).then_with(|| bm.cmp(&am)).then_with(|| b.id.cmp(&a.id))
 }
 
 /// Today's local date, as note names start.
@@ -848,6 +854,28 @@ mod tests {
         }
         assert_eq!(v.recall("match").unwrap().len(), RECALL_MAX);
         assert!(v.recall("   ").is_err());
+    }
+
+    #[test]
+    fn list_same_second_newest_by_modified_time() {
+        let (_d, v) = vault();
+        let notes = v.root.join("Notes");
+        std::fs::create_dir_all(&notes).unwrap();
+        let at = SystemTime::now();
+        let put = |name: &str, ms: u64| {
+            let p = notes.join(name);
+            std::fs::write(&p, "---\ncreated: 2026-05-01T10:00:00\ntags: []\nsource: asked\n---\nx\n").unwrap();
+            std::fs::File::options().write(true).open(&p).unwrap().set_modified(at + std::time::Duration::from_millis(ms)).unwrap();
+        };
+        // the name order alone ("b" before "a") would put the older first
+        put("2026-05-01 b older.md", 0);
+        put("2026-05-01 a newer.md", 300);
+        put("2026-05-01 c newest.md", 600);
+        let got: Vec<String> = v.list().unwrap().into_iter().map(|n| n.id).collect();
+        assert_eq!(got, ["2026-05-01 c newest.md", "2026-05-01 a newer.md", "2026-05-01 b older.md"]);
+        // recall keeps that order among notes with as many matching words
+        let got: Vec<String> = v.recall("x").unwrap().into_iter().map(|n| n.id).collect();
+        assert_eq!(got, ["2026-05-01 c newest.md", "2026-05-01 a newer.md", "2026-05-01 b older.md"]);
     }
 
     #[test]

@@ -351,10 +351,13 @@ function writeNote(dir: string, name: string, created: string, text: string) {
 bodies.push(['the card lists notes newest first and searches', async (page, errors) => {
   await ready(page);
   const stem = 'Lst' + Date.now();
+  // back to back, most often in the same second: still newest first (the file's time, the demo's order)
   await saved(page, 'Older note ' + stem, 'Older ' + stem);
   await saved(page, 'Newer note ' + stem + ' about kayaks', 'Newer ' + stem);
   await cardOpen(page);
   await expect(card(page).locator('[data-mc-tab="notes"]')).toHaveAttribute('aria-selected', 'true');
+  // the rows paint once a frame after the read (and the app's vault watcher may load again): wait for both notes
+  await expect.poll(async () => (await rows(page)).filter((t) => t.includes(stem)).length).toBe(2);
   const all = await rows(page);
   const iNew = all.indexOf('Newer note ' + stem + ' about kayaks'), iOld = all.indexOf('Older note ' + stem);
   expect(iNew).toBeGreaterThanOrEqual(0);
@@ -380,7 +383,10 @@ bodies.push(["Edit keeps the note's date", async (page, errors) => {
   const stem = 'Edt' + Date.now();
   const n = await saved(page, 'Before the edit ' + stem, 'Edit ' + stem);
   await cardOpen(page);
-  const row = card(page).locator('.nmc-tr', { hasText: 'Before the edit ' + stem });
+  // rows by their note id: in edit the text sits in the field's value, which hasText does not read
+  const byId = (id: string) => card(page).locator(`.nmc-tr[data-id="${id}"]`);
+  const row = byId(n.id);
+  await expect(row.locator('.nmc-tx')).toHaveText('Before the edit ' + stem);
   const date = await row.locator('.nmc-date').textContent();
   await row.locator('[data-mc="edit"]').click();
   const ta = row.locator('textarea.nmc-ed');
@@ -394,10 +400,10 @@ bodies.push(["Edit keeps the note's date", async (page, errors) => {
   // Edit on another row while one is in edit: the first is saved (its text changed), one field only
   const n2 = await saved(page, 'Second row ' + stem, 'Edit2 ' + stem);
   await js(page, 'mcdLoad().then(()=>1)');
-  const rowA = card(page).locator('.nmc-tr', { hasText: 'After the edit ' + stem });
+  const rowA = byId(n.id);
   await rowA.locator('[data-mc="edit"]').click();
   await rowA.locator('textarea.nmc-ed').fill('After the edit ' + stem + ' again');
-  await card(page).locator('.nmc-tr', { hasText: 'Second row ' + stem }).locator('[data-mc="edit"]').click();
+  await byId(n2.id).locator('[data-mc="edit"]').click();
   await expect.poll(async () => (await list(page)).find((x) => x.id === n.id)?.text).toBe('After the edit ' + stem + ' again');
   await expect(card(page).locator('textarea.nmc-ed')).toHaveCount(1);
   expect(await js<string>(page, 'MCD.edit')).toBe(n2.id);
@@ -408,7 +414,7 @@ bodies.push(["Edit keeps the note's date", async (page, errors) => {
   await js(page, "document.querySelector('.nmc [data-mc=edit]').click();1");
   expect(await js<string | null>(page, 'MCD.edit')).toBeNull();
   // Esc puts a field back and the card stays open
-  const row2 = card(page).locator('.nmc-tr', { hasText: 'After the edit ' + stem });
+  const row2 = byId(n.id);
   await row2.locator('[data-mc="edit"]').click();
   await row2.locator('textarea.nmc-ed').fill('Not kept');
   await page.keyboard.press('Escape');
@@ -493,7 +499,8 @@ bodies.push(['outside edits show on reopen', async (page, errors, w) => {
 bodies.push(['the off switch hides the tools and says memory is off on the card', async (page, errors) => {
   await ready(page);
   await js(page, "(()=>{PF.last='nova';openPrefs(undefined,true);return 1})()");
-  await page.locator('[data-nv-fh="memory"]').click();
+  // open the Memory fold (it can stay open from an earlier test in the same app, and a click would fold it)
+  if ((await page.locator('[data-nv-fh="memory"]').getAttribute('aria-expanded')) !== 'true') await page.locator('[data-nv-fh="memory"]').click();
   const sw = page.locator('[data-sw="novaMemory"]');
   await expect(sw).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('[data-nv-fold="memory"] .nv-note')).toHaveText('The profile and the notes Nova recalls are sent to Google with the talk.');
@@ -651,7 +658,8 @@ bodies.push(['the Memory chip steps out of a full hub and Settings opens the car
     await expect(page.locator('#hub .ns-chip[data-kind="memory"]')).toBeHidden();
     // Settings: the switch waits for the read, then Open card opens the card
     await js(page, "(()=>{MCD.dirRead=false;MCD.err=false;PF.last='nova';openPrefs(undefined,true);return 1})()");
-    await page.locator('[data-nv-fh="memory"]').click();
+    // open the Memory fold (it can stay open from an earlier test in the same app, and a click would fold it)
+    if ((await page.locator('[data-nv-fh="memory"]').getAttribute('aria-expanded')) !== 'true') await page.locator('[data-nv-fh="memory"]').click();
     await expect(page.locator('[data-sw="novaMemory"]')).toBeEnabled();
     await expect(page.locator('[data-out="memDir"]')).not.toHaveText('Reading...');
     await page.locator('[data-act="mem-card"]').click();

@@ -276,7 +276,7 @@ bodies.push(['Settings > Nova has the tell me fold with its rows and summary', a
   await openNova(page);
   try {
     // after On the board, folded, with its summary
-    expect(await js<string[]>(page, "[...document.querySelectorAll('.prefs .nv-low [data-nv-fold]')].map(e=>e.dataset.nvFold)")).toEqual(['listen', 'board', 'tell']);
+    expect(await js<string[]>(page, "[...document.querySelectorAll('.prefs .nv-low [data-nv-fold]')].map(e=>e.dataset.nvFold)")).toEqual(['listen', 'board', 'tell', 'memory']);
     await expect(tellFold(page).locator('.ft')).toHaveText('Tell me when it is done');
     const DEF = 'Speak: needs you, timers and reminders. Chime: failed';
     await expect(tellFold(page).locator('[data-nv-sum=tell]')).toHaveText(DEF);
@@ -481,7 +481,7 @@ apiBodies.push(["the keys, Web answers and today's use live in Nova API and nowh
   await expect(head(page)).toHaveText('Nova');
   for (const sel of ['[data-out=novaKeys]', '[data-out=novaWeb]', '[data-out=novaUsage]', '[data-nv-fold=keys]', '[data-nv-fold=web]', '[data-nv-fold=usage]', '.ws-rule', '[data-nv=api]'])
     await expect(page.locator(`.prefs ${sel}`), sel).toHaveCount(0);
-  await expect(page.locator('.prefs .nv-low [data-nv-fh] .ft')).toHaveText(['Listening', 'On the board', 'Tell me when it is done']);
+  await expect(page.locator('.prefs .nv-low [data-nv-fh] .ft')).toHaveText(['Listening', 'On the board', 'Tell me when it is done', 'Memory']);
   await js(page, 'closePrefs(true);true');
   expect(errors).toEqual([]);
 }]);

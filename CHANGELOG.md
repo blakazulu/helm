@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With no window open, the board now says "Nothing is open", names the shortcut for a new terminal, and points at Drift with its shortcut (the bar's left side shows a Drift play pill: "Play Drift, Click to play").
 
 ### Changed
-- The dock at the bottom (Dock: Center) now sits in the middle of Helm's window instead of the middle of the board, so it no longer shifts when the sidebar opens, widens or folds. When the sidebar is wide or the window narrow, it stays inside the board instead of running under the sidebar.
+- The dock at the bottom (Dock: Center) now sits in the middle of Helm's window instead of the middle of the board, so it no longer shifts when the sidebar opens, widens or folds. When the sidebar is wide or the window narrow, it stays inside the board instead of running under the sidebar. Hiding or showing Nova's chips then glides the dock to its new place instead of making Nova's button jump.
 - Resting on a project card in the sidebar dims the other windows only when that project has windows open. A project or folder with nothing open no longer fades the board.
 - A click on one of Helm's questions (a dialog such as "Forget this note?") no longer folds Nova's open cards.
 - Development builds of Helm keep a record of each Nova talk (what was heard, what she said, her tool calls and answers) in `Helm-dev\logs\nova-talk-<date>.log`, to investigate talks that go wrong. The installed app never writes it.

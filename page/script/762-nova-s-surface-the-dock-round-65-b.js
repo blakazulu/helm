@@ -286,7 +286,9 @@ function nsClampAll(){
 
 /* ---- moving the chips (round 65 B) ---- */
 /* the kinds in the dock as it shows them now */
-const nsVisKinds=()=>[...NS.cs.querySelectorAll('.ns-chip')].map(b=>b.dataset.kind);
+/* the chips on show, in order: a chip stepped out for room (the Memory chip's mem-fit, display:none) is not one */
+const nsShownChips=()=>[...NS.cs.querySelectorAll('.ns-chip:not(.mem-fit)')];
+const nsVisKinds=()=>nsShownChips().map(b=>b.dataset.kind);
 /* the shown chips in a new sequence: they take the places the shown kinds had in S.order, so hidden kinds and kinds
    with no chip now keep theirs */
 function nsReorder(vis){
@@ -299,7 +301,7 @@ function nsReorder(vis){
 function nsChipDrag(c,e){
   const ch=c.btn,v=false;let others=[],idx=null,from=0;
   nsTrack(e,{th:5,
-    start(){const all=[...NS.cs.querySelectorAll('.ns-chip')];from=all.indexOf(ch);
+    start(){const all=nsShownChips();from=all.indexOf(ch);
       others=all.filter(o=>o!==ch).map(o=>({o,r:o.getBoundingClientRect()}));
       ch.classList.add('lift');NS.el.classList.add('drag');},
     move(dx,dy,ev){

@@ -36,7 +36,9 @@ async function reset(page: Page) {
   await js(page, `(()=>{clearInterval(CM.poll);CM.poll=0;CM.x=null;NAP.apr=null;NV.typedAt=-1e9;
     const c=NS.chips.get('command');c?.card?.remove();c?.btn.remove();NS.chips.delete('command');
     document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();
-    for(const t of (globalThis.__cmT||[]))if(tiles.includes(t))closeTile(t);globalThis.__cmT=[];return true})()`);
+    globalThis.__cmGone=[];for(const t of (globalThis.__cmT||[]))if(tiles.includes(t)){closeTile(t);__cmGone.push(t);}globalThis.__cmT=[];return true})()`);
+  // a closed window leaves tiles only once its close has run: wait, so a count taken next does not include it
+  await expect.poll(() => js<boolean>(page, '__cmGone.every(t=>!tiles.includes(t))'), { timeout: 15_000 }).toBe(true);
 }
 /** a terminal in a folder under the root, in front, its prompt up, the keys not in it (a review card does not take the focus
  *  from a terminal); its session's writes are recorded in t.__w (and passed on unless swallow) */
@@ -179,6 +181,8 @@ bodies.push(["a project's terminal opens at approval", async (page, errors, w) =
   await reset(page);
   try {
     const n0 = await js<number>(page, 'tiles.length');
+    // the card opens only while the keys are not in a terminal (run alone, the app's first terminal has them)
+    await js(page, 'document.activeElement?.blur();true');
     const r = await show(page, { command: 'git status', project: PROJ(w) });
     expect(r.needs_approval).toBe(true);
     expect(await js(page, 'CM.x.wid')).toBeNull();

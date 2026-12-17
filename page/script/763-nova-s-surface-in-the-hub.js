@@ -40,14 +40,17 @@ const nsLoose=k=>!nsPinned(k)&&!NS.S.geo[k]&&!nsLive(k);
    the glass and nothing jumps); showing fades the chips back in with the same spring */
 function nsHubHide(on){
   if(on)for(const c of nsOpenCards())if(!nsPinned(c.kind))nsFold(c.kind);
-  const el=HUB.el,w0=el.getBoundingClientRect().width;
+  const el=HUB.el,w0=el.getBoundingClientRect().width,cx0=HUB.cx;
   HUB.wingR.classList.toggle('gone',on);el.classList.toggle('r-gone',on);NS.el.classList.remove('gone');
   nsPlaceDock();nsLayout();hubFit();
-  const w1=el.getBoundingClientRect().width;
+  const w1=el.getBoundingClientRect().width,cx1=HUB.cx;
   if(RM.matches||Math.abs(w0-w1)<.5)return;
   const o={duration:NS_SP.dur,easing:NS_SP.easing};
   HUB.flip?.cancel();el.style.gridTemplateColumns=getComputedStyle(el).gridTemplateColumns;el.style.justifyContent='start';
-  const a=HUB.flip=el.animate([{width:w0+'px',boxSizing:'border-box'},{width:w1+'px',boxSizing:'border-box'}],o);
+  /* Dock: Center kept inside the board (hubCenter) moves its middle with its width: the glide carries it from the old
+     middle to the new one, so the hub does not jump at the start */
+  const mid=HUB.pos!=='l'&&HUB.pos!=='r'&&cx0&&cx1&&cx0!==cx1;
+  const a=HUB.flip=el.animate([{width:w0+'px',boxSizing:'border-box',...(mid?{left:cx0}:{})},{width:w1+'px',boxSizing:'border-box',...(mid?{left:cx1}:{})}],o);
   a.onfinish=a.oncancel=()=>{if(HUB.flip!==a)return;HUB.flip=null;el.style.gridTemplateColumns=el.style.justifyContent='';};
   if(!on)NS.el.animate([{opacity:0,transform:'scale(.8)'},{opacity:1,transform:'none'}],o);
 }

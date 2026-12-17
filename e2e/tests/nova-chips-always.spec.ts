@@ -24,9 +24,9 @@ async function ready(page: Page) {
   // the demo's Claude windows can land events in the digest's ring before a test: each test starts with none
   await js(page, "(()=>{closePrefs(true);closeMenu(true);if(SET.nova===false){SET.nova=true;applySettings();}DG.ev=[];if(NS.chips.get('digest')?.card)nsFold('digest');nsRender();return 1})()");
 }
-/** Waits until no chip or card animation runs (the pulsing dots go on for ever). */
+/** Waits until no chip or card animation runs (the pulsing dots go on for ever). 15 s: under a full run's load the springs took over 5 s. */
 const still = (page: Page) =>
-  expect.poll(() => js<number>(page, "document.getAnimations().filter(a=>a.effect?.getTiming?.().iterations!==Infinity&&a.effect?.target?.closest?.('.ns-dock,.ns-card,#hub')).length"), { timeout: 5_000 }).toBe(0);
+  expect.poll(() => js<number>(page, "document.getAnimations().filter(a=>a.effect?.getTiming?.().iterations!==Infinity&&a.effect?.target?.closest?.('.ns-dock,.ns-card,#hub')).length"), { timeout: 15_000 }).toBe(0);
 const both = (page: Page) => js<boolean>(page, `${JSON.stringify(ALWAYS)}.every(k=>NS.chips.has(k)&&NS.chips.get(k).btn.isConnected)`);
 
 const chips: [string, Body][] = [
