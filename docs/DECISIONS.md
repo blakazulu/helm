@@ -768,3 +768,13 @@ The About you form shows by itself once, right after the first Google AI key is 
 
 - Dock: Center sits on the middle of the whole window, not of the board (`hubCenter`, `--hubx`). When that would put it over the sidebar or past the board's right edge, it is kept 8 px inside the board. Dock: Left and Right still sit against the board's sides.
 - Resting on a sidebar project card rings its windows and dims the others only for an open project (one with a window on the board). A card with no window dims and rings nothing. The fade itself looks as before.
+
+## Nova check (the user, 2026-12-19)
+
+The user picked round 81 B (`mockups/round81/b-nova-card.html`): the check is one of Nova's cards, above her dock. It shows only what is wrong, with a Fix on each problem, and the rows that are fine fold under "N things are fine"; the header says "N to look at" or "all good". It opens by itself when a talk cannot start (in place of the one-line caption; a missing key still opens the keys and a busy start still does nothing), from Nova's menu (Check Nova), and when you ask Nova whether everything is set up (she says the short version, the card holds the rest). A (a section in Settings > Nova) and C (a dot in the top bar) were not picked.
+
+- **Seven rows, in this order:** Google AI key, Web search, Microphone, Speaker, Hey Nova, Today's Gemini use, Connection. The checks run only when the card opens or on Check again, never on a timer.
+- **Fixes are the user's:** a Fix acts only on your own click, and Nova never presses one (one opens Windows Settings, outside Helm).
+- **Check again** is disabled and says "Checking..." while a check runs, so a double click runs it once and two answers never paint over each other.
+- Builder's calls: the mockup's footer line "Also in Settings > Nova" is dropped, since round 81 A was not picked; the footer says "Checked HH:MM". The key row does not say when the key was last tested, since Helm keeps no such time.
+- Controller's rulings (2026-12-19): when the check itself fails, the card is never blank: the Microphone, Speaker and Today's Gemini use rows say "Helm could not check this.", the Connection row says Helm cannot reach Google and offers Check again, and the key row says "Helm could not check this." rather than claiming Google refused the key.
