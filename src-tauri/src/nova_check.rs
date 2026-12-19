@@ -158,6 +158,12 @@ mod tests {
     #[test] fn pick_live() { let p = pick_state(&Pick::Use { key_id: "k".into(), rung: 0 }); assert_eq!((p.kind, p.model.as_deref()), ("live", Some("Gemini 4 Live"))); }
     #[test] fn pick_text() { let last = LADDER.len() - 1; assert_eq!(pick_state(&Pick::Use { key_id: "k".into(), rung: last }).kind, "text"); }
     #[test] fn pick_out_and_none() { assert_eq!(pick_state(&Pick::OutForToday).kind, "out"); assert_eq!(pick_state(&Pick::NoKeys).kind, "none"); }
+    /// Hands-on aid, not part of the suite: prints what Helm reads from this PC's real registry.
+    /// Run: cargo test --lib nova_check::tests::real_registry -- --ignored --nocapture
+    #[test] #[ignore] fn real_registry() {
+        let (m, u, d) = consent();
+        println!("machine={m:?} user={u:?} desktop={d:?} -> {}", mic_access(m.as_deref(), u.as_deref(), d.as_deref()));
+    }
     #[test] fn reach_refused_is_none_and_quick() {
         let t = std::time::Instant::now();
         assert_eq!(reach("https://127.0.0.1:9/", Duration::from_secs(5)), None);
