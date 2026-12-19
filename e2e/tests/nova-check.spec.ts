@@ -196,10 +196,36 @@ const STUB_ROWS = [
 const stub = (page: Page) =>
   js(page, `(()=>{globalThis.__nk0=nkRun;const rows=${JSON.stringify(STUB_ROWS)};nkRun=async()=>{NK.rows=rows;NK.at=Date.now();return rows;};return true})()`);
 
+/**
+ * In the app the sandbox starts with no Google AI key (a fresh settings file) and Hey Nova on with no model to download
+ * (no HELM_E2E_WAKE_SRC: it fails as offline), so "all good" needs both set first. A key whose secret starts with ok- is
+ * one that searches in sandbox mode (nova::search_check_with) and nova_key_search keeps that yes, so novaKeys lists it with
+ * search:true; it is moved to the top so it is the key the rows read. Nova check's sandbox answer (nova_check::sandbox)
+ * is fixed: mic allowed, one input and one output, pick live, net_ms 42. With Hey Nova off its row is "Off." (ok).
+ * The demo needs neither: its run uses the demo's check, key list and Tavily key, and its device and wake rows say
+ * "In the Helm app.".
+ */
+async function allFine(page: Page) {
+  await js(page, `(async()=>{if(!IN_TAURI)return true;
+    globalThis.__nkWake=NWK.on;
+    if(!(await novaWakeSet(false)))throw new Error('wake switch');
+    const k=await desktop.helm.novaKeyAdd('Check','ok-check-1');globalThis.__nkKey=k.id;
+    if(await desktop.helm.novaKeySearch(k.id)!=='yes')throw new Error('key search');
+    let l=await desktop.helm.novaKeys();
+    for(let i=0;i<10&&l[0]?.id!==k.id;i++){await desktop.helm.novaKeyUp(k.id);l=await desktop.helm.novaKeys();}
+    NOVA.keys=l;return true})()`);
+}
+async function allFineUndo(page: Page) {
+  await js(page, `(async()=>{if(!IN_TAURI)return true;
+    if(globalThis.__nkKey){await desktop.helm.novaKeyRemove(__nkKey).catch(()=>{});delete globalThis.__nkKey;NOVA.keys=await desktop.helm.novaKeys().catch(()=>NOVA.keys);}
+    if(globalThis.__nkWake){await novaWakeSet(true);}delete globalThis.__nkWake;return true})()`);
+}
+
 cardBodies.push(['opens from the menu', async (page, errors) => {
   await cardReady(page);
   await cardReset(page);
   try {
+    await allFine(page);
     await js(page, "novaMenu(300,300,'btn');true");
     await expect(page.locator('.menu.on [data-mid="nova.check"]')).toBeVisible();
     await page.locator('.menu.on [data-mid="nova.check"]').click();
@@ -212,6 +238,7 @@ cardBodies.push(['opens from the menu', async (page, errors) => {
     expect(await js<boolean>(page, 'NOVA.live')).toBe(false);
   } finally {
     await cardReset(page);
+    await allFineUndo(page);
   }
   expect(errors).toEqual([]);
 }]);
@@ -316,6 +343,35 @@ cardBodies.push(["Nova's show says the short version", async (page, errors) => {
     expect(a.said).toBe('2 things to look at: Microphone. Windows blocks desktop apps from using the microphone.');
     await expect(page.locator(CARD)).toBeVisible();
   } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(['the wake row updates in place and Nova never says a device name', async (page, errors) => {
+  await cardReady(page);
+  await cardReset(page);
+  try {
+    // a picked microphone that is unplugged (its name in the row) and the wake word downloading
+    const rows = STUB_ROWS.map((r) =>
+      r.id === 'mic' ? { ...r, s: 'warn', t: 'USB Mic is not connected. Nova uses Mic (Sandbox).', fix: { label: 'Open Settings', act: 'nova' } }
+      : r.id === 'wake' ? { id: 'wake', s: 'busy', n: 'Hey Nova', t: 'Downloading the wake word model, 10%.', pct: 10 } : r);
+    // in the app the card shows the Hey Nova row from NWK while it downloads (nkView): NWK says the same, put back after
+    await js(page, `(()=>{globalThis.__nk0=nkRun;const rows=${JSON.stringify(rows)};nkRun=async()=>{NK.rows=rows;NK.at=Date.now();return rows;};
+      if(IN_TAURI){globalThis.__nwk={known:NWK.known,on:NWK.on,installed:NWK.installed,fetch:NWK.fetch};Object.assign(NWK,{known:true,on:true,installed:false,fetch:{running:true,done:10,total:100,failed:null}});}
+      return true})()`);
+    const a = await js<Ans>(page, "novaRunTool('show',{kind:'check'})");
+    expect(a.said).toBe('3 things to look at: Microphone. The one you picked is not connected.');
+    expect(a.said).not.toContain('USB Mic');
+    // the Fix keeps the keys while the download moves on: the row is written in place, never rebuilt
+    await page.locator(`${CARD} [data-nk-fix="nova"]`).focus();
+    await js(page, `(()=>{globalThis.__li=document.querySelector('${CARD} li[data-id=mic]');
+      NK.rows=NK.rows.map(r=>r.id==='wake'?{...r,t:'Downloading the wake word model, 55%.',pct:55}:r);if(IN_TAURI)NWK.fetch.done=55;nkPaint();return true})()`);
+    await expect(page.locator(`${CARD} li[data-id=wake] small`)).toHaveText('Downloading the wake word model, 55%.');
+    expect(await js<string>(page, `document.querySelector('${CARD} li[data-id=wake] .nk-bar').getAttribute('aria-valuenow')`)).toBe('55');
+    expect(await js<boolean>(page, `__li===document.querySelector('${CARD} li[data-id=mic]')&&document.activeElement===__li.querySelector('[data-nk-fix]')`)).toBe(true);
+  } finally {
+    await js(page, 'if(globalThis.__nwk){Object.assign(NWK,__nwk);delete globalThis.__nwk;}true');
     await cardReset(page);
   }
   expect(errors).toEqual([]);

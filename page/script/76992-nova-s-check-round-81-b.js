@@ -158,6 +158,13 @@ function nkLi(r,done){
   li.append(st,tx,fx);
   return li;
 }
+/* a row's text and bar, in place (only what changed is written) */
+function nkLiSet(li,r){
+  if(!li)return;
+  const t=li.querySelector('.nk-tx small');if(t&&t.textContent!==r.t)t.textContent=r.t;
+  const bar=li.querySelector('.nk-bar');
+  if(bar&&typeof r.pct==='number'){const p=Math.round(clamp(0,r.pct,100));if(bar.getAttribute('aria-valuenow')!==String(p)){bar.setAttribute('aria-valuenow',String(p));bar.firstChild.style.width=p+'%';}}
+}
 function nkBody(b){
   if(!b._nk){
     b._nk=true;b._seen=new Map();b._open=false;b.classList.add('ns-q');
@@ -174,7 +181,10 @@ function nkDraw(b){
   const root=b.querySelector('.nk');if(!root)return;
   const v=nkView(),good=v.filter(r=>!nkProb(r)),bad=v.filter(nkProb);
   const top=!v.length?[NK_CHECKING]:bad.length?bad:[NK_READY];
-  const sig=JSON.stringify([top,good]);
+  /* the lists are rebuilt only when the rows or their states change (which rows, their state, name, Fix, whether they
+     have a bar); a new text or percent (the wake word's download, every percent) is written into the row in place, so a
+     focused Fix keeps the keys and a settle on another row runs to its end */
+  const sig=JSON.stringify([top,good].map(l=>l.map(r=>[r.id,r.s,r.n,r.fix?.label??'',r.fix?.act??'',typeof r.pct==='number'])));
   if(b._sig!==sig){
     b._sig=sig;
     /* a row that was not ok at the last paint and is ok now settles green */
@@ -182,7 +192,7 @@ function nkDraw(b){
     root.querySelector('.nk-bad').replaceChildren(...top.map(r=>nkLi(r,done(r))));
     root.querySelector('.nk-good').replaceChildren(...good.map(r=>nkLi(r,done(r))));
     b._seen=new Map(v.map(r=>[r.id,r.s]));
-  }
+  }else for(const r of [...top,...good])nkLiSet(root.querySelector(`li[data-id="${CSS.escape(r.id)}"]`),r);
   const fold=root.querySelector('.nk-fold'),gl=root.querySelector('.nk-good');
   const ft=good.length===1?'1 thing is fine':good.length+' things are fine';
   fold.hidden=!good.length;fold.querySelector('span').textContent=ft;fold.setAttribute('aria-label',ft);
@@ -220,7 +230,14 @@ async function nkAct(){
   nkPaint();
   const p=nkView().filter(nkProb);
   if(!p.length)return{ok:true,said:'Everything is set up.'};
-  return{ok:true,said:`${p.length} ${p.length===1?'thing':'things'} to look at: ${p[0].n}. ${p[0].t}`.slice(0,160)};
+  return{ok:true,said:`${p.length} ${p.length===1?'thing':'things'} to look at: ${p[0].n}. ${nkSayText(p[0])}`.slice(0,160)};
+}
+/* what Nova may say of a row: the microphone and speaker rows only in Helm's fixed words, never a device name (the
+   controller's ruling, 2026-12-19); a text that names a device becomes a plain line */
+const NK_SAY_FIXED=()=>[...Object.values(NK_MIC_OFF),'No microphone found.','No speaker found.',NK_UNCHECKED,NK_IN_APP];
+function nkSayText(r){
+  if(r.id!=='mic'&&r.id!=='spk')return r.t;
+  return NK_SAY_FIXED().includes(r.t)?r.t:'The one you picked is not connected.';
 }
 nsReg('check',{title:'Nova check',icon:NK_IC.pulse,color:'var(--gold)',w:420,
   label:()=>'Check',tip:()=>{const m=nkMeta();return m?'Nova check, '+m:'Nova check';},
