@@ -15,7 +15,10 @@ type Row = { id: string; s: string; n: string; t: string; pct?: number; fix?: { 
 type Input = {
   keys: object[];
   tavily: boolean;
-  check: { mic: string; inputs: string[]; outputs: string[]; pick: { kind: string; model: string | null }; reset_at: number; net_ms: number | null };
+  check: {
+    mic: string; inputs: string[] | null; outputs: string[] | null; pick: { kind: string; model: string | null };
+    reset_at: number; net_ms: number | null; failed?: boolean;
+  };
   wake: { on: boolean; installed: boolean; fetch: { running: boolean; done?: number; total?: number; failed?: string | null } };
   prefs: { mic: string; speaker: string };
   demo: boolean;
@@ -127,11 +130,44 @@ bodies.push(['demo', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['check failed', async (page, errors) => {
+  await ready(page);
+  const i = base();
+  i.check = { mic: 'allowed', inputs: null, outputs: null, pick: { kind: 'none', model: null }, reset_at: 0, net_ms: null, failed: true };
+  const rs = await rows(page, i);
+  expect(rs).toHaveLength(7);
+  for (const id of ['mic', 'spk', 'use']) {
+    const r = row(rs, id);
+    expect(r.s, id).toBe('warn');
+    expect(r.t, id).toBe('Helm could not check this.');
+    expect(r.fix, id).toBeUndefined();
+  }
+  const net = row(rs, 'net');
+  expect(net.s).toBe('bad');
+  expect(net.t).toBe('Helm cannot reach Google. Check the internet connection.');
+  expect(net.fix?.act).toBe('again');
+  expect(row(rs, 'key').t).not.toBe('Google refused every key.');
+  expect(errors).toEqual([]);
+}]);
+
+/** The demo's run: its own check, key list and WS.demoKey; it fills NK and lets go of busy. */
+const demoBodies: [string, Body][] = [['the run (demo)', async (page, errors) => {
+  await ready(page);
+  const r = await page.evaluate(async () => {
+    const g = globalThis as any;
+    const t0 = Date.now();
+    const rs = await g.nkRun();
+    return { n: rs.length, busy: g.NK.busy, same: g.NK.rows === rs, at: g.NK.at >= t0 };
+  });
+  expect(r).toEqual({ n: 7, busy: false, same: true, at: true });
+  expect(errors).toEqual([]);
+}]];
+
 test.describe('nova check rows @novacheck (app)', { tag: ['@app', '@novacheck'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors));
 });
 
 test.describe('nova check rows @novacheck (demo)', { tag: ['@demo', '@novacheck'] }, () => {
-  for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors));
+  for (const [name, body] of [...bodies, ...demoBodies]) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors));
 });
