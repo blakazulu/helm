@@ -150,6 +150,35 @@ bodies.push(['check failed', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['keys not read', async (page, errors) => {
+  await ready(page);
+  // the keys could not be read and no list was loaded before: never "No Google AI key yet."
+  const rs = await page.evaluate((i) => (globalThis as any).nkRows({ ...i, keys: [], keysFailed: true }), base());
+  for (const id of ['key', 'use']) {
+    const r = row(rs, id);
+    expect(r.s, id).toBe('warn');
+    expect(r.t, id).toBe('Helm could not check this.');
+    expect(r.fix, id).toBeUndefined();
+  }
+  // a list that came back (keysFailed with keys) reads as usual
+  const ok = await page.evaluate((i) => (globalThis as any).nkRows({ ...i, keysFailed: true }), base());
+  expect(row(ok, 'key').t).toBe('Works. Ending in a9F2.');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['wake state not read', async (page, errors) => {
+  await ready(page);
+  const rs = await page.evaluate((i) => (globalThis as any).nkRows({ ...i, wakeUnknown: true }), base());
+  const wake = row(rs, 'wake');
+  expect(wake.s).toBe('warn');
+  expect(wake.t).toBe('Helm could not check this.');
+  expect(wake.fix).toBeUndefined();
+  // the demo says the app has it, whatever the state
+  const demo = await page.evaluate((i) => (globalThis as any).nkRows({ ...i, wakeUnknown: true, demo: true }), base());
+  expect(row(demo, 'wake').t).toBe('In the Helm app.');
+  expect(errors).toEqual([]);
+}]);
+
 /** The demo's run: its own check, key list and WS.demoKey; it fills NK and lets go of busy. */
 const demoBodies: [string, Body][] = [['the run (demo)', async (page, errors) => {
   await ready(page);
@@ -178,6 +207,7 @@ async function cardReady(page: Page) {
 /** No check chip or card, nkRun and nkFix as they were, Settings and menus closed. */
 async function cardReset(page: Page) {
   await js(page, `(()=>{if(globalThis.__nk0){nkRun=__nk0;delete globalThis.__nk0;}if(globalThis.__nf0){nkFix=__nf0;delete globalThis.__nf0;}
+    if(globalThis.__nwk0){Object.assign(NWK,__nwk0);delete globalThis.__nwk0;}
     const c=NS.chips?.get('check');c?.card?.remove();c?.btn.remove();NS.chips?.delete('check');
     document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();
     if(PF.el)closePrefs(true);closeMenu(true);return true})()`);
@@ -193,8 +223,14 @@ const STUB_ROWS = [
   { id: 'use', s: 'warn', n: "Today's Gemini use", t: 'Voice talk is used up on this key for now. Nova answers in text mode meanwhile.', fix: { label: 'Add a second key', act: 'keys' } },
   { id: 'net', s: 'ok', n: 'Connection', t: 'Google answers in 42 ms.' },
 ];
-const stub = (page: Page) =>
-  js(page, `(()=>{globalThis.__nk0=nkRun;const rows=${JSON.stringify(STUB_ROWS)};nkRun=async()=>{NK.rows=rows;NK.at=Date.now();return rows;};return true})()`);
+/** In the app the card shows the Hey Nova row as NWK says (nkView): this sets NWK for a test (kept once, put back by
+ * cardReset); the demo has no NWK row to follow */
+const NWK_SET = (o: object) =>
+  `if(IN_TAURI){globalThis.__nwk0??={known:NWK.known,on:NWK.on,installed:NWK.installed,fetch:NWK.fetch};Object.assign(NWK,${JSON.stringify(o)});}`;
+const NWK_OFF = { known: true, on: false, installed: true, fetch: { running: false, done: 0, total: 0, failed: null } };
+/** nkRun answers these rows (a counter in __nkn); in the app Hey Nova is off, so its row is "Off." as in STUB_ROWS */
+const stub = (page: Page, rows: object[] = STUB_ROWS) =>
+  js(page, `(()=>{${NWK_SET(NWK_OFF)}globalThis.__nkn=0;globalThis.__nk0=nkRun;const rows=${JSON.stringify(rows)};nkRun=async()=>{__nkn++;NK.rows=rows;NK.at=Date.now();return rows;};return true})()`);
 
 /**
  * In the app the sandbox starts with no Google AI key (a fresh settings file) and Hey Nova on with no model to download
@@ -357,9 +393,8 @@ cardBodies.push(['the wake row updates in place and Nova never says a device nam
       r.id === 'mic' ? { ...r, s: 'warn', t: 'USB Mic is not connected. Nova uses Mic (Sandbox).', fix: { label: 'Open Settings', act: 'nova' } }
       : r.id === 'wake' ? { id: 'wake', s: 'busy', n: 'Hey Nova', t: 'Downloading the wake word model, 10%.', pct: 10 } : r);
     // in the app the card shows the Hey Nova row from NWK while it downloads (nkView): NWK says the same, put back after
-    await js(page, `(()=>{globalThis.__nk0=nkRun;const rows=${JSON.stringify(rows)};nkRun=async()=>{NK.rows=rows;NK.at=Date.now();return rows;};
-      if(IN_TAURI){globalThis.__nwk={known:NWK.known,on:NWK.on,installed:NWK.installed,fetch:NWK.fetch};Object.assign(NWK,{known:true,on:true,installed:false,fetch:{running:true,done:10,total:100,failed:null}});}
-      return true})()`);
+    await stub(page, rows);
+    await js(page, `${NWK_SET({ known: true, on: true, installed: false, fetch: { running: true, done: 10, total: 100, failed: null } })}true`);
     const a = await js<Ans>(page, "novaRunTool('show',{kind:'check'})");
     expect(a.said).toBe('3 things to look at: Microphone. The one you picked is not connected.');
     expect(a.said).not.toContain('USB Mic');
@@ -371,15 +406,77 @@ cardBodies.push(['the wake row updates in place and Nova never says a device nam
     expect(await js<string>(page, `document.querySelector('${CARD} li[data-id=wake] .nk-bar').getAttribute('aria-valuenow')`)).toBe('55');
     expect(await js<boolean>(page, `__li===document.querySelector('${CARD} li[data-id=mic]')&&document.activeElement===__li.querySelector('[data-nk-fix]')`)).toBe(true);
   } finally {
-    await js(page, 'if(globalThis.__nwk){Object.assign(NWK,__nwk);delete globalThis.__nwk;}true');
     await cardReset(page);
   }
   expect(errors).toEqual([]);
 }]);
 
+cardBodies.push(['an open card checks again from a failed start and the menu', async (page, errors) => {
+  await cardReady(page);
+  await cardReset(page);
+  try {
+    await stub(page);
+    await js(page, "nsOpen('check');true");
+    await expect.poll(() => js<number>(page, '__nkn')).toBe(1);
+    await expect(page.locator(`${CARD} .nk-bad li`)).toHaveCount(2);
+    // the card is open: a failed start runs the check again and paints its answer
+    await js(page, `(()=>{const rows=NK.rows.map(r=>r.id==='mic'?{id:'mic',s:'ok',n:'Microphone',t:'Mic (Sandbox).'}:r);nkRun=async()=>{__nkn++;NK.rows=rows;NK.at=Date.now();return rows;};return true})()`);
+    await js(page, "novaStartFail('ENOSPEAKER',false);true");
+    await expect.poll(() => js<number>(page, '__nkn')).toBe(2);
+    await expect(page.locator(`${CARD} .nk-bad li`)).toHaveCount(1);
+    await expect(page.locator(`${CARD} .ns-meta`)).toHaveText('1 to look at');
+    // and so does Check Nova from the menu
+    await js(page, "novaMenu(300,300,'btn');true");
+    await page.locator('.menu.on [data-mid="nova.check"]').click();
+    await expect.poll(() => js<number>(page, '__nkn')).toBe(3);
+    await expect(page.locator(CARD)).toHaveCount(1);
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(["Nova never says a key's last four", async (page, errors) => {
+  await cardReady(page);
+  await cardReset(page);
+  try {
+    await stub(page, STUB_ROWS.map((r) => (r.id === 'key' ? { ...r, s: 'bad', t: 'Helm cannot read the key ending in a9F2 from Credential Manager.', fix: { label: 'Add a key', act: 'keys' } } : r)));
+    const a = await js<Ans>(page, "novaRunTool('show',{kind:'check'})");
+    expect(a.said).toBe('3 things to look at: Google AI key. Helm cannot read the key from Credential Manager.');
+    expect(a.said).not.toContain('a9F2');
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/** The app only: the Hey Nova row follows NWK from the stored answer on (a retry that downloads, the switch turned on). */
+const appCardBodies: [string, Body][] = [['the Hey Nova row follows the wake word state', async (page, errors) => {
+  await cardReady(page);
+  await cardReset(page);
+  try {
+    await stub(page, STUB_ROWS.map((r) => (r.id === 'wake' ? { id: 'wake', s: 'warn', n: 'Hey Nova', t: 'The wake word model did not download.', fix: { label: 'Try again', act: 'wake' } } : r)));
+    await js(page, `${NWK_SET({ known: true, on: true, installed: false, fetch: { running: false, done: 0, total: 0, failed: 'offline' } })}true`);
+    await js(page, "nsOpen('check');true");
+    await expect(page.locator(`${CARD} li[data-id=wake] small`)).toHaveText('The wake word model did not download.');
+    // Try again: the download runs, then lands
+    await js(page, `${NWK_SET({ fetch: { running: true, done: 5, total: 10, failed: null } })}nkPaintSoon();true`);
+    await expect(page.locator(`${CARD} li[data-id=wake]`)).toHaveAttribute('data-s', 'busy');
+    await expect(page.locator(`${CARD} li[data-id=wake] small`)).toHaveText('Downloading the wake word model, 50%.');
+    await js(page, `${NWK_SET({ installed: true, fetch: { running: false, done: 10, total: 10, failed: null } })}nkPaintSoon();true`);
+    await expect(page.locator(`${CARD} li[data-id=wake]`)).toHaveAttribute('data-s', 'ok');
+    await expect(page.locator(`${CARD} li[data-id=wake] small`)).toHaveText('Ready. Say "Hey Nova" to start a talk.');
+    await expect(page.locator(`${CARD} [data-nk-fix="wake"]`)).toHaveCount(0);
+    await expect(page.locator(`${CARD} .ns-meta`)).toHaveText('2 to look at');
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]];
+
 test.describe('nova check card @novacheck @novasurface (app)', { tag: ['@app', '@novacheck', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
-  for (const [name, body] of cardBodies) test(name, async ({ app }) => body(app.page, app.consoleErrors));
+  for (const [name, body] of [...cardBodies, ...appCardBodies]) test(name, async ({ app }) => body(app.page, app.consoleErrors));
 });
 
 test.describe('nova check card @novacheck @novasurface (demo)', { tag: ['@demo', '@novacheck', '@novasurface'] }, () => {

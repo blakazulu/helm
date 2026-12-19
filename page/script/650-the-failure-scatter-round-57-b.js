@@ -151,11 +151,12 @@ async function novaOnTalk(wake,via){
 }
 /* a start that failed (nova_start's error code; wake: the phrase started it): a missing key opens the keys (not for a
    wake), a busy start does nothing, anything else (no microphone, the microphone not allowed, no speaker, any other
-   error) opens the Nova check card (round 81 B) in place of the one-line caption. Round 57 B: a start that failed and
+   error) opens the Nova check card (round 81 B) in place of the one-line caption, and a card already open checks again
+   (nkOpen). Round 57 B: a start that failed and
    says so (not a busy one, not the missing key) scatters Nova */
 function novaStartFail(code,wake){
   if(code==='ENOKEY'){if(!wake)novaKeysOpen();}
-  else if(code!=='EBUSY')nsOpen('check');
+  else if(code!=='EBUSY')nkOpen();
   if(code!=='EBUSY'&&code!=='ENOKEY')novaFail('start');
 }
 /* one event of session id (older sessions' late events are dropped). Levels only set NOVA.lvIn (no DOM work);
@@ -389,7 +390,7 @@ function novaMenu(x,y,from){
   /* her cards by hand (To-dos, Timers and reminders): no talk needed to reach them */
   const hand=nsHandItems();
   const m=openMenu(x,y,{title:'Nova',noShells:true,groups:[{items},{items:checks.map(([g,l,on,fn])=>[g,l,G,fn,on?'✓':''])},...(hand.length?[{items:hand}]:[]),{items:dock},
-    {items:[['◷','What Nova did',G,()=>ndOpen(),ndSub()],[NK_IC.pulse,'Check Nova',G,e=>nsOpen('check',{focus:e?.detail===0&&!NOVA.pressing}),'','nova.check'],['☰','Nova settings',G,()=>{PF.last='nova';openPrefs();}]]},...(from==='hub'?[{items:hubBarItems()}]:[])]});
+    {items:[['◷','What Nova did',G,()=>ndOpen(),ndSub()],[NK_IC.pulse,'Check Nova',G,e=>nkOpen({focus:e?.detail===0&&!NOVA.pressing}),'','nova.check'],['☰','Nova settings',G,()=>{PF.last='nova';openPrefs();}]]},...(from==='hub'?[{items:hubBarItems()}]:[])]});
   m.dataset.from='nova-'+from;
   /* the checked items say so to a screen reader too */
   const on=new Map(checks.map(([,l,v])=>[l,v]));

@@ -897,7 +897,7 @@ function novaWakeTake(i,seq){
   const f=i.fetch&&typeof i.fetch==='object'?i.fetch:{};
   Object.assign(NWK,{known:true,on:!!i.on,installed:!!i.installed,missing:Array.isArray(i.missing)?i.missing.map(String):[],state,
     fetch:stale?NWK.fetch:{running:!!f.running,done:+f.done||0,total:+f.total||0,failed:typeof f.failed==='string'?f.failed:null}});
-  novaWakePaint();if(PF.el){novaPaint();novaNavDot();}
+  novaWakePaint();nkPaintSoon();if(PF.el){novaPaint();novaNavDot();}
 }
 /* Rust's state event: the listener's state changed (it found the microphone, loaded no model, another Helm listens...) */
 function novaWakeState(s){

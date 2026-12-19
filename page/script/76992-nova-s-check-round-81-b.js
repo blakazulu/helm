@@ -6,7 +6,10 @@
    the demo's check, its key list and WS.demoKey. Text goes into rows as text (the card escapes it); the log gets counts
    and fixed words only, never a device name, a key's last four or a model. Each read fails on its own: the card is never
    blank. A check that failed comes in as NK_FAILED_CHECK (failed:true): the microphone, speaker and use rows then say
-   NK_UNCHECKED, the key row does not claim Google refused, and the connection row offers Check again. */
+   NK_UNCHECKED, the key row does not claim Google refused, and the connection row offers Check again. Keys that could
+   not be read with no list loaded before (keysFailed) make the key and use rows NK_UNCHECKED, never "No Google AI key
+   yet." (a second key added by mistake); a wake word state Rust never answered (wakeUnknown, the app) makes the Hey Nova
+   row NK_UNCHECKED, never "Off.". */
 /* w: the callers waiting for the run in flight (nkWait) */
 const NK={rows:[],at:0,busy:false,w:[]};
 const NK_NAME={key:'Google AI key',web:'Web search',mic:'Microphone',spk:'Speaker',wake:'Hey Nova',use:"Today's Gemini use",net:'Connection'};
@@ -23,10 +26,12 @@ function nkRows(i){
   const ins=Array.isArray(c.inputs)?c.inputs:[],outs=Array.isArray(c.outputs)?c.outputs:[];
   const prefs=i?.prefs||{},pMic=prefs.mic||'',pSpk=prefs.speaker||'',demo=!!i?.demo,wake=i?.wake||{},f=wake.fetch||{};
   const none=!keys.length||pick.kind==='none',oneKey=keys.length===1,failed=!!c.failed;
+  const keysLost=!!i?.keysFailed&&!keys.length;
   const R=(id,s,t,fix,extra)=>({id,s,n:NK_NAME[id],t,...(extra||{}),...(fix?{fix}:{})});
   const rows=[];
   /* the key */
-  if(!keys.length)rows.push(R('key','bad','No Google AI key yet.',nkFixOf(NK_FIX.keys,'keys')));
+  if(keysLost)rows.push(R('key','warn',NK_UNCHECKED));
+  else if(!keys.length)rows.push(R('key','bad','No Google AI key yet.',nkFixOf(NK_FIX.keys,'keys')));
   else if(k0.missing||k0.unreadable)rows.push(R('key','bad',`Helm cannot read the key ending in ${k0.last4} from Credential Manager.`,nkFixOf(NK_FIX.keys,'keys')));
   else if(failed)rows.push(R('key','warn',NK_UNCHECKED));
   else if(pick.kind==='none')rows.push(R('key','bad','Google refused every key.',nkFixOf(NK_FIX.api,'keys')));
@@ -52,13 +57,14 @@ function nkRows(i){
   else rows.push(R('spk','ok',`${pSpk||outs[0]}.`));
   /* Hey Nova */
   if(demo)rows.push(R('wake','ok',NK_IN_APP));
+  else if(i?.wakeUnknown)rows.push(R('wake','warn',NK_UNCHECKED));
   else if(!wake.on)rows.push(R('wake','ok','Off.'));
   else if(f.running){const pct=f.total>0?Math.round((f.done||0)/f.total*100):0;rows.push(R('wake','busy',`Downloading the wake word model, ${pct}%.`,null,{pct}));}
   else if(!wake.installed&&f.failed)rows.push(R('wake','warn','The wake word model did not download.',nkFixOf(NK_FIX.wake,'wake')));
   else rows.push(R('wake','ok','Ready. Say "Hey Nova" to start a talk.'));
   /* today's Gemini use */
   const second=oneKey?nkFixOf(NK_FIX.second,'keys'):null;
-  if(failed)rows.push(R('use','warn',NK_UNCHECKED));
+  if(failed||keysLost)rows.push(R('use','warn',NK_UNCHECKED));
   else if(none)rows.push(R('use','warn','Needs a key first.'));
   else if(pick.kind==='live')rows.push(R('use','ok',`Voice talk on ${pick.model}.`));
   else if(pick.kind==='text')rows.push(R('use','warn','Voice talk is used up on this key for now. Nova answers in text mode meanwhile.',second));
@@ -77,16 +83,20 @@ async function nkRun(){
   const t0=performance.now(),miss=[];
   /* one warn per run names every read that failed (the log folds repeats of one message) */
   const fb=(what,v)=>e=>{miss.push([what,novaCode(e)]);return v;};
+  /* the keys could not be read and the page had no list of them yet: the card cannot say there is none */
+  let keysFailed=false;
+  const keysFb=e=>{miss.push(['keys',novaCode(e)]);if(Array.isArray(NOVA.keys))return NOVA.keys;keysFailed=true;return [];};
   try{
     const demo=!IN_TAURI;
     const [keys,ws,check,prefs]=await Promise.all([
-      demo?Array.isArray(NOVA.keys)?NOVA.keys:NOVA_DEMO_KEYS():desktop.helm.novaKeys().catch(fb('keys',Array.isArray(NOVA.keys)?NOVA.keys:[])),
+      demo?Array.isArray(NOVA.keys)?NOVA.keys:NOVA_DEMO_KEYS():desktop.helm.novaKeys().catch(keysFb),
       wsKeyState().catch(fb('web',{has:false})),
       demo?NK_DEMO_CHECK():desktop.helm.novaCheck().catch(fb('check',NK_FAILED_CHECK())),
       demo?null:desktop.helm.novaPrefsGet().catch(fb('prefs',null)),
       !demo&&!NWK.known?novaWakeRead().catch(fb('wake',null)):null]);
-    const rows=nkRows({keys:Array.isArray(keys)?keys:[],tavily:!!ws?.has,check:check||NK_FAILED_CHECK(),wake:NWK,
-      prefs:{mic:prefs?.mic||'',speaker:prefs?.speaker||''},demo});
+    /* novaWakeRead keeps its own failure: a state that is still not known after it is one Helm could not read */
+    const rows=nkRows({keys:Array.isArray(keys)?keys:[],keysFailed,tavily:!!ws?.has,check:check||NK_FAILED_CHECK(),wake:NWK,
+      wakeUnknown:!demo&&!NWK.known,prefs:{mic:prefs?.mic||'',speaker:prefs?.speaker||''},demo});
     NK.rows=rows;
     if(miss.length)log.warn('nova','check read failed',{what:miss.map(m=>m[0]).join(','),reason:miss.map(m=>m[1]).join(',')});
     log.info('nova','check',{op:'run',n:rows.filter(r=>r.s==='bad'||r.s==='warn').length,failed:miss.length,ms:Math.round(performance.now()-t0)});
@@ -119,8 +129,9 @@ function nkFix(act){
    under "N things are fine" (button.nk-fold, ul.nk-good hidden until it is clicked), and a footer with "Checked HH:MM"
    and Check again (disabled, "Checking...", while a run is in flight; the second click of a double click does nothing,
    and nkRun's own guard stays). Opening the card runs the check (nkWait: it joins a run in flight, so a refused call
-   never paints); the card paints once that run answers. While the wake word model downloads, the Hey Nova row follows
-   NWK (novaWakeFetchEvent -> nkPaintSoon, once a frame). A row that turned ok since the last paint settles green for
+   never paints); the card paints once that run answers, and nkOpen (a failed start, the menu) checks again on a card
+   already open. In the app the Hey Nova row always follows NWK once it is known (novaWakeFetchEvent and novaWakeTake ->
+   nkPaintSoon, once a frame). A row that turned ok since the last paint settles green for
    420 ms (nk-done; none with reduced motion), the busy tile spins (CSS). Rows are text (textContent, dir="auto"), the
    body is .ns-q (see_helm names its controls by label only). A Fix acts only on the user's own click (e.isTrusted), and
    Nova's use_helm refuses it (NOVA_PRESS_NEVER, part 690). It opens from a talk that cannot start (novaStartFail, part
@@ -135,11 +146,12 @@ const NK_READY={id:'ready',s:'ok',n:'Nova is ready',t:'Everything she needs work
 const NK_CHECKING={id:'checking',s:'busy',n:'Checking',t:'Helm is checking what Nova needs.'};
 const nkProb=r=>r.s!=='ok';
 const nkEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
-/* the rows as the card shows them: NK.rows, with the Hey Nova row as NWK says while its model downloads (or did) */
+/* the rows as the card shows them: NK.rows, with the Hey Nova row always as NWK says now in the app once NWK is known
+   (a download that ends, a retry, the switch in Settings: the row follows, and settles green when it turns ok) */
 function nkView(){
   const rows=Array.isArray(NK.rows)?NK.rows:[];
   if(!IN_TAURI||!NWK.known)return rows;
-  return rows.map(r=>r.id==='wake'&&(r.s==='busy'||NWK.fetch?.running)?nkRows({wake:NWK}).find(x=>x.id==='wake')||r:r);
+  return rows.map(r=>r.id==='wake'?nkRows({wake:NWK}).find(x=>x.id==='wake')||r:r);
 }
 const nkMeta=()=>{const v=nkView();if(!v.length)return NK.busy?'checking':'';const n=v.filter(nkProb).length;return n?n+' to look at':'all good';};
 /* one row: the status tile, the name, the text, the bar (pct), the Fix (gold on a bad row) */
@@ -233,11 +245,22 @@ async function nkAct(){
   return{ok:true,said:`${p.length} ${p.length===1?'thing':'things'} to look at: ${p[0].n}. ${nkSayText(p[0])}`.slice(0,160)};
 }
 /* what Nova may say of a row: the microphone and speaker rows only in Helm's fixed words, never a device name (the
-   controller's ruling, 2026-12-19); a text that names a device becomes a plain line */
+   controller's ruling, 2026-12-19) and the key row without a key's last four; a text that names either becomes a plain
+   line */
 const NK_SAY_FIXED=()=>[...Object.values(NK_MIC_OFF),'No microphone found.','No speaker found.',NK_UNCHECKED,NK_IN_APP];
+const NK_SAY_KEY=()=>['No Google AI key yet.','Google refused every key.',NK_UNCHECKED];
 function nkSayText(r){
+  /* the key row: never a key's last four */
+  if(r.id==='key')return NK_SAY_KEY().includes(r.t)?r.t:'Helm cannot read the key from Credential Manager.';
   if(r.id!=='mic'&&r.id!=='spk')return r.t;
   return NK_SAY_FIXED().includes(r.t)?r.t:'The one you picked is not connected.';
+}
+/* opens the card from a failed start or Nova's menu: a card already open checks again (nsOpen only brings it to the
+   front, its open hook does not run) and paints that run's rows */
+function nkOpen(o){
+  const had=!!(typeof NS!=='undefined'&&NS.chips?.get('check')?.card);
+  nsOpen('check',o);
+  if(had)nkWait().then(()=>nkPaint(),e=>log.warn('nova','check',{op:'open',reason:novaCode(e)}));
 }
 nsReg('check',{title:'Nova check',icon:NK_IC.pulse,color:'var(--gold)',w:420,
   label:()=>'Check',tip:()=>{const m=nkMeta();return m?'Nova check, '+m:'Nova check';},
