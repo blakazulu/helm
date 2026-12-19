@@ -142,18 +142,21 @@ async function novaOnTalk(wake,via){
       const code=novaCode(e);
       if(NOVA.sess===id){NOVA.live=false;novaMic(false);}
       log.info('nova','session not started',{reason:code});
-      if(code==='ENOMIC')novaCaption('No microphone found. Pick one in Settings > Nova.');
-      else if(code==='EMIC')novaCaption('Windows did not let Nova use the microphone. Check the microphone privacy settings.');
-      else if(code==='ENOSPEAKER')novaCaption('No speaker found. Pick one in Settings > Nova.');
-      else if(code==='ENOKEY'){if(!wake)novaKeysOpen();}
-      else if(code!=='EBUSY')novaCaption('Nova could not start. Try again.');
-      /* round 57 B: a start that failed and says so (not a busy one, not the missing key, which opens the keys) */
-      if(code!=='EBUSY'&&code!=='ENOKEY')novaFail('start');
+      novaStartFail(code,wake);
       return;}
     /* stopped while it was starting (or Nova went away meanwhile): end it now that Rust has it */
     if((NOVA.stopWanted||!novaCanTalk())&&NOVA.sess===id&&NOVA.live)novaStop();
   /* a stop wanted for a start that made no talk is spent: it never counts against a later talk's microphone */
   }finally{NOVA.starting=false;if(!NOVA.live)NOVA.stopWanted=false;}
+}
+/* a start that failed (nova_start's error code; wake: the phrase started it): a missing key opens the keys (not for a
+   wake), a busy start does nothing, anything else (no microphone, the microphone not allowed, no speaker, any other
+   error) opens the Nova check card (round 81 B) in place of the one-line caption. Round 57 B: a start that failed and
+   says so (not a busy one, not the missing key) scatters Nova */
+function novaStartFail(code,wake){
+  if(code==='ENOKEY'){if(!wake)novaKeysOpen();}
+  else if(code!=='EBUSY')nsOpen('check');
+  if(code!=='EBUSY'&&code!=='ENOKEY')novaFail('start');
 }
 /* one event of session id (older sessions' late events are dropped). Levels only set NOVA.lvIn (no DOM work);
    captions come at most 10 times a second (Rust's limit). The log gets kinds, reasons and counts, never the text */
@@ -365,7 +368,7 @@ function novaShow(on){
 /* Nova's menu (the user, 2026-12-07): a right-click on Nova (from 'nova') or on NOVA AI (from 'btn'), or the menu key
    or Shift+F10 on NOVA AI, opens Helm's usual menu at that spot: start or end a talk, Minimize or Break NOVA out (by her state, from every place the menu opens; the user, 2026-12-14), the captions
    and the wake word as checked items (the wake word only once its model is installed), her cards by
-   hand (To-dos, Timers and reminders: nsHandItems), her dock (show or hide it, reset its layout) and Settings > Nova (its voice and
+   hand (To-dos, Timers and reminders: nsHandItems), Check Nova (the Nova check card, round 81 B), her dock (show or hide it, reset its layout) and Settings > Nova (its voice and
    listening; the keys and today's use are in Settings > Nova API). The key hints are nova.talk's, app.nova's and nova.dock's; the menu adds no
    key of its own. The keys move through it as in every menu */
 function novaMenu(x,y,from){
@@ -386,7 +389,7 @@ function novaMenu(x,y,from){
   /* her cards by hand (To-dos, Timers and reminders): no talk needed to reach them */
   const hand=nsHandItems();
   const m=openMenu(x,y,{title:'Nova',noShells:true,groups:[{items},{items:checks.map(([g,l,on,fn])=>[g,l,G,fn,on?'✓':''])},...(hand.length?[{items:hand}]:[]),{items:dock},
-    {items:[['◷','What Nova did',G,()=>ndOpen(),ndSub()],['☰','Nova settings',G,()=>{PF.last='nova';openPrefs();}]]},...(from==='hub'?[{items:hubBarItems()}]:[])]});
+    {items:[['◷','What Nova did',G,()=>ndOpen(),ndSub()],[NK_IC.pulse,'Check Nova',G,e=>nsOpen('check',{focus:e?.detail===0&&!NOVA.pressing}),'','nova.check'],['☰','Nova settings',G,()=>{PF.last='nova';openPrefs();}]]},...(from==='hub'?[{items:hubBarItems()}]:[])]});
   m.dataset.from='nova-'+from;
   /* the checked items say so to a screen reader too */
   const on=new Map(checks.map(([,l,v])=>[l,v]));

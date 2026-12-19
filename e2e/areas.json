@@ -153,6 +153,7 @@
       { "file": "style/278-nova-s-plan-round-68-d.css", "tags": ["@novasurface"] },
       { "file": "style/279-nova-s-command-round-68-e.css", "tags": ["@novasurface"] },
       { "file": "style/280-nova-s-task-round-68-f.css", "tags": ["@novasurface"] },
+      { "file": "style/281-nova-s-check-round-81-b.css", "tags": ["@novacheck", "@novasurface", "@nova"] },
       { "file": "style/282-nova-setup-wizard-round-71-a.css", "tags": ["@onboarding", "@nova"] },
       { "file": "body/010-close-style.html", "tags": ["@boot", "@settings"] },
       { "file": "body/020-script-src-lib-xterm-xterm-js.html", "tags": ["@boot"] },

@@ -7,7 +7,8 @@
    and fixed words only, never a device name, a key's last four or a model. Each read fails on its own: the card is never
    blank. A check that failed comes in as NK_FAILED_CHECK (failed:true): the microphone, speaker and use rows then say
    NK_UNCHECKED, the key row does not claim Google refused, and the connection row offers Check again. */
-const NK={rows:[],at:0,busy:false};
+/* w: the callers waiting for the run in flight (nkWait) */
+const NK={rows:[],at:0,busy:false,w:[]};
 const NK_NAME={key:'Google AI key',web:'Web search',mic:'Microphone',spk:'Speaker',wake:'Hey Nova',use:"Today's Gemini use",net:'Connection'};
 const NK_FIX={keys:'Add a key',api:'Open Nova API',search:'Add a search key',win:'Open Windows settings',set:'Open Settings',
   wake:'Try again',second:'Add a second key',again:'Check again'};
@@ -93,8 +94,13 @@ async function nkRun(){
   }catch(e){
     log.warn('nova','check',{op:'run',reason:novaCode(e)});
     return NK.rows;
-  }finally{NK.at=Date.now();NK.busy=false;}
+  }finally{NK.at=Date.now();NK.busy=false;
+    /* the callers that joined this run get its rows; the open card repaints (Check again, the time) */
+    for(const f of NK.w.splice(0))f(NK.rows);
+    nkPaintSoon();}
 }
+/* the run in flight when there is one (its own rows, never the refused call's), else a new run */
+function nkWait(){return NK.busy?new Promise(r=>NK.w.push(r)):Promise.resolve(nkRun());}
 /* a row's fix, by its act word */
 function nkFix(act){
   log.info('nova','check',{op:'fix',act:typeof act==='string'?act:'?'});
@@ -107,3 +113,119 @@ function nkFix(act){
     case 'again':return nkRun();
   }
 }
+
+/* ---- the card (Task 3, round 81 B: mockups/round81/b-nova-card.html) ----
+   The kind 'check' (nsReg): problems first (ul.nk-bad; none: one "Nova is ready" row), the rows that are fine folded
+   under "N things are fine" (button.nk-fold, ul.nk-good hidden until it is clicked), and a footer with "Checked HH:MM"
+   and Check again (disabled, "Checking...", while a run is in flight; the second click of a double click does nothing,
+   and nkRun's own guard stays). Opening the card runs the check (nkWait: it joins a run in flight, so a refused call
+   never paints); the card paints once that run answers. While the wake word model downloads, the Hey Nova row follows
+   NWK (novaWakeFetchEvent -> nkPaintSoon, once a frame). A row that turned ok since the last paint settles green for
+   420 ms (nk-done; none with reduced motion), the busy tile spins (CSS). Rows are text (textContent, dir="auto"), the
+   body is .ns-q (see_helm names its controls by label only). A Fix acts only on the user's own click (e.isTrusted), and
+   Nova's use_helm refuses it (NOVA_PRESS_NEVER, part 690). It opens from a talk that cannot start (novaStartFail, part
+   650), from Nova's menu (Check Nova, data-mid="nova.check") and from Nova's show tool (act: the short version said,
+   the card holds the rest). */
+const nkSv=p=>`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const NK_IC={pulse:nkSv('<path d="M2 8h2.7l1.3-3.3 2.7 6.6 1.3-3.3h4"/>'),
+  ok:nkSv('<path d="m3.3 8 3.4 3.4 6-6.7"/>'),warn:nkSv('<path d="M8 5.3v3.4M8 11v.3"/><circle cx="8" cy="8" r="6"/>'),
+  bad:nkSv('<path d="M4.7 4.7l6.6 6.6M11.3 4.7l-6.6 6.6"/>'),busy:nkSv('<path d="M8 2a6 6 0 1 0 6 6"/>'),
+  again:nkSv('<path d="M13.3 7.3a5.3 5.3 0 1 0-1.5 3.8M13.3 2.7v4.6H8.7"/>'),chev:nkSv('<path d="m6 4 4 4-4 4"/>')};
+const NK_READY={id:'ready',s:'ok',n:'Nova is ready',t:'Everything she needs works.'};
+const NK_CHECKING={id:'checking',s:'busy',n:'Checking',t:'Helm is checking what Nova needs.'};
+const nkProb=r=>r.s!=='ok';
+const nkEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+/* the rows as the card shows them: NK.rows, with the Hey Nova row as NWK says while its model downloads (or did) */
+function nkView(){
+  const rows=Array.isArray(NK.rows)?NK.rows:[];
+  if(!IN_TAURI||!NWK.known)return rows;
+  return rows.map(r=>r.id==='wake'&&(r.s==='busy'||NWK.fetch?.running)?nkRows({wake:NWK}).find(x=>x.id==='wake')||r:r);
+}
+const nkMeta=()=>{const v=nkView();if(!v.length)return NK.busy?'checking':'';const n=v.filter(nkProb).length;return n?n+' to look at':'all good';};
+/* one row: the status tile, the name, the text, the bar (pct), the Fix (gold on a bad row) */
+function nkLi(r,done){
+  const li=nkEl('li',done?'nk-done':'');li.dataset.s=r.s;li.dataset.id=r.id;
+  const st=nkEl('span','nk-st');st.innerHTML=NK_IC[r.s]||'';
+  const tx=nkEl('div','nk-tx'),t=nkEl('small','',r.t);t.setAttribute('dir','auto');
+  tx.append(nkEl('b','',r.n),t);
+  if(typeof r.pct==='number'){
+    const p=Math.round(clamp(0,r.pct,100)),bar=nkEl('div','nk-bar'),i=nkEl('i');i.style.width=p+'%';
+    bar.setAttribute('role','progressbar');bar.setAttribute('aria-label',r.n);bar.setAttribute('aria-valuenow',String(p));bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');
+    bar.append(i);tx.append(bar);}
+  let fx;
+  if(r.fix){fx=nkEl('button','nk-btn nk-fix'+(r.s==='bad'?' nk-gold':''),r.fix.label);fx.type='button';fx.dataset.nkFix=r.fix.act;fx.setAttribute('aria-label',r.fix.label);}
+  else fx=nkEl('span');
+  li.append(st,tx,fx);
+  return li;
+}
+function nkBody(b){
+  if(!b._nk){
+    b._nk=true;b._seen=new Map();b._open=false;b.classList.add('ns-q');
+    b.innerHTML=`<div class="nk"><div class="nk-sc"><ul class="nk-ck nk-bad" aria-label="To look at"></ul>`+
+      `<button type="button" class="nk-fold" aria-expanded="false">${NK_IC.chev}<span></span></button>`+
+      `<ul class="nk-ck nk-good" aria-label="Fine" hidden></ul></div>`+
+      `<div class="nk-ft"><span data-nk-at></span><button type="button" class="nk-again" data-nk-again aria-label="Check again">${NK_IC.again}<span>Check again</span></button></div></div>`;
+    b.addEventListener('click',e=>nkClick(e,b));
+  }
+  nkDraw(b);
+}
+/* the lists (rebuilt only when what they show changed), the fold, the footer */
+function nkDraw(b){
+  const root=b.querySelector('.nk');if(!root)return;
+  const v=nkView(),good=v.filter(r=>!nkProb(r)),bad=v.filter(nkProb);
+  const top=!v.length?[NK_CHECKING]:bad.length?bad:[NK_READY];
+  const sig=JSON.stringify([top,good]);
+  if(b._sig!==sig){
+    b._sig=sig;
+    /* a row that was not ok at the last paint and is ok now settles green */
+    const was=b._seen,done=r=>!RM.matches&&was.has(r.id)&&was.get(r.id)!=='ok'&&r.s==='ok';
+    root.querySelector('.nk-bad').replaceChildren(...top.map(r=>nkLi(r,done(r))));
+    root.querySelector('.nk-good').replaceChildren(...good.map(r=>nkLi(r,done(r))));
+    b._seen=new Map(v.map(r=>[r.id,r.s]));
+  }
+  const fold=root.querySelector('.nk-fold'),gl=root.querySelector('.nk-good');
+  const ft=good.length===1?'1 thing is fine':good.length+' things are fine';
+  fold.hidden=!good.length;fold.querySelector('span').textContent=ft;fold.setAttribute('aria-label',ft);
+  fold.classList.toggle('open',b._open);fold.setAttribute('aria-expanded',String(b._open));gl.hidden=!b._open||!good.length;
+  root.querySelector('[data-nk-at]').textContent=NK.at?'Checked '+timeHm(NK.at):'';
+  const ag=root.querySelector('[data-nk-again]'),al=NK.busy?'Checking...':'Check again';
+  ag.disabled=NK.busy;ag.querySelector('span').textContent=al;ag.setAttribute('aria-label',al);
+}
+function nkClick(e,b){
+  const fx=e.target.closest('[data-nk-fix]');
+  if(fx&&b.contains(fx)){
+    /* only the user's own click (Nova's use_helm is refused before it gets here) */
+    if(!e.isTrusted)return;
+    const r=nkFix(fx.dataset.nkFix);nkPaint();
+    Promise.resolve(r).then(()=>nkPaint(),()=>{});return;}
+  if(e.target.closest('.nk-fold')){b._open=!b._open;nkDraw(b);return;}
+  if(e.target.closest('[data-nk-again]')){
+    /* the second click of a double click, or a run in flight: nothing */
+    if(e.detail>1||NK.busy)return;
+    const p=nkRun();nkPaint();
+    Promise.resolve(p).then(()=>nkPaint(),()=>{});}
+}
+/* the chip and the open card now (the card placed again when its size changed); nkPaintSoon once a frame */
+function nkPaint(){
+  const c=typeof NS!=='undefined'&&NS.chips?.get('check');if(!c)return;
+  nsPaintChip(c);
+  if(c.card){nsCardPaint(c);if(c.card.isConnected)nsLayout();}
+}
+function nkPaintSoon(){if(typeof NS!=='undefined'&&NS.chips?.has('check'))nsPaintSoon('check');}
+/* Nova's show {kind:'check'}: the card opens (its open runs the check, or a run starts for a card already open), and
+   she gets the short version */
+async function nkAct(){
+  nsOpen('check');
+  await nkWait();
+  nkPaint();
+  const p=nkView().filter(nkProb);
+  if(!p.length)return{ok:true,said:'Everything is set up.'};
+  return{ok:true,said:`${p.length} ${p.length===1?'thing':'things'} to look at: ${p[0].n}. ${p[0].t}`.slice(0,160)};
+}
+nsReg('check',{title:'Nova check',icon:NK_IC.pulse,color:'var(--gold)',w:420,
+  label:()=>'Check',tip:()=>{const m=nkMeta();return m?'Nova check, '+m:'Nova check';},
+  meta:()=>nkMeta(),body:b=>nkBody(b),
+  /* the card shows the last rows (and "Checking...") at once, then paints the run's own answer */
+  open:()=>{const p=nkWait();nkPaint();p.then(()=>nkPaint(),e=>log.warn('nova','check',{op:'open',reason:novaCode(e)}));},
+  line:"check whether Nova has everything she needs (key, web search, microphone, speaker, wake word, today's use, connection), when the user asks if everything is set up or why Nova cannot hear or answer",
+  params:{type:'object',properties:{}},act:()=>nkAct(),nd:()=>'Nova check'});

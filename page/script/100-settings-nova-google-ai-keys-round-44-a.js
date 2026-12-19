@@ -908,11 +908,12 @@ function novaWakeState(s){
    starts by itself once they are in) */
 function novaWakeFetchEvent(m){
   const f=NWK.fetch;NWK.seq++;
-  if(m.t==='fetch'){f.running=true;f.failed=null;f.done=+m.done||0;f.total=+m.total||0;novaWakePaintSoon();return;}
+  /* the Nova check card's Hey Nova row follows the download too (nkPaintSoon: once a frame, only with its chip there) */
+  if(m.t==='fetch'){f.running=true;f.failed=null;f.done=+m.done||0;f.total=+m.total||0;novaWakePaintSoon();nkPaintSoon();return;}
   f.running=false;
   if(m.t==='fetch_ok'){f.failed=null;f.done=f.total;log.info('nova','wake model downloaded',{bytes:f.total});}
   else{const r=String(m.reason||'');f.failed=r==='cancelled'?null:r;log.info('nova','wake model not downloaded',{reason:r});}
-  novaWakePaintSoon();novaWakeRead();
+  novaWakePaintSoon();nkPaintSoon();novaWakeRead();
 }
 async function novaWakeRead(){
   if(!IN_TAURI||!desktop)return;

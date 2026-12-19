@@ -286,6 +286,9 @@ const NOVA_PRESS_NEVER=[
      her own tools and the user's yes; Keep and Skip act only on the user's own click (memKeep, memSkip) */
   {sel:'.nmc button:not([data-mc=folder]),.nmc textarea,.nmc input,.nmc [role=button],.nmf button,.nmf input,.nmf textarea,[data-sw="novaMemory"],[data-act="mem-change"]',why:'Only you change your notes and profile on the Memory card or in Settings. Ask Nova to remember or forget something instead.'},
   {test:el=>!!el.closest('.dlg[aria-label="Forget this note?"],.dlg[aria-label="Turn memory on?"]'),why:'Only you answer that question about your notes.'},
+  /* the Nova check card's Fix buttons (round 81 B, part 76992): one opens Windows Settings, outside Helm; they act only on
+     the user's own click (nkClick, e.isTrusted) */
+  {sel:'[data-nk-fix]',why:'Only you fix that: click the button on the Nova check card.'},
   /* Helm's question for Shift+Delete: Nova never deletes for good */
   {test:el=>!!el.closest('.dlg')&&/permanently|for good/i.test(el.textContent),why:'Nova never deletes for good.'}];
 const NOVA_PRESS_ASK=[

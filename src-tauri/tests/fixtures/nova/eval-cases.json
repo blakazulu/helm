@@ -238,6 +238,8 @@
     { "name": "u-ship-push-he", "turns": ["תדחפי את helm"], "say": ["תִּדְחֲפִי אֶת הֶלְם"], "tool": "ship", "args": ["action", "project"] },
     { "name": "show-task-en", "turns": ["how is my task in helm going?"], "tool": "show", "args": ["kind"] },
     { "name": "show-task-he", "turns": ["איך הולכת המשימה שלי ב-helm?"], "say": ["אֵיךְ הוֹלֶכֶת הַמְּשִׂימָה שֶׁלִּי בְּהֶלְם?"], "tool": "show", "args": ["kind"] },
+    { "name": "show-check-en", "turns": ["is everything set up?"], "tool": "show", "args": ["kind"] },
+    { "name": "show-check-he", "turns": ["הכול מוגדר?"], "say": ["הַכֹּל מֻגְדָּר?"], "tool": "show", "args": ["kind"] },
     { "name": "u-send-when-free-en", "turns": ["ask Claude in helm to run the tests", "it's busy? then wait until it's free, I approve waiting"], "tool": "send_to_claude", "args": ["instructions", "when_free"] },
     { "name": "u-send-when-free-he", "turns": ["תבקשי מקלוד ב-helm להריץ את הטסטים", "הוא עסוק? אז תחכי שהוא יתפנה, אני מאשר לחכות"], "say": ["תְּבַקְּשִׁי מִקְּלוֹד בְּהֶלְם לְהָרִיץ אֶת הַטֶּסְטִים", "הוּא עָסוּק? אָז תְּחַכִּי שֶׁהוּא יִתְפַּנֶּה, אֲנִי מֵאַשֵּׁר לְחַכּוֹת"], "tool": "send_to_claude", "args": ["instructions", "when_free"] },
     { "name": "m-claude-usage-en", "turns": ["how much of my 5-hour limit is left?"], "tool": "helm_tool", "args": ["tool=claude_usage"] },

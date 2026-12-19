@@ -1,0 +1,54 @@
+/* ---- Nova check (round 81 B, mockups/round81/b-nova-card.html, the user's pick; part 76992). Problems first, the rows
+   that are fine folded under "N things are fine", a footer with "Checked HH:MM" and Check again. Each row: the status
+   tile (ok green, warn orange, bad red, busy teal), the name, the text, the wake word's bar, the Fix (gold on a bad row).
+   Boxes take var(--s) (1 at Helm's 16 px), text var(--k) at the size that renders the mockup's pixels at 16 px
+   (x .8125). The only motion of its own: the busy tile spins and a row that just turned ok settles green for 420 ms;
+   reduced motion stops both. The card opens and folds with nsOpen and nsFold. ---- */
+.ns-card[data-kind=check] .ns-bi{display:flex;flex-direction:column;overflow:hidden}
+.ns-card[data-kind=check] .ns-b{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;user-select:none}
+.nk{flex:1;min-height:0;display:flex;flex-direction:column}
+.nk [hidden]{display:none!important}
+.nk-sc{flex:1;min-height:0;overflow:auto;padding:calc(10px*var(--s)) calc(12px*var(--s)) calc(12px*var(--s));display:flex;flex-direction:column;gap:calc(10px*var(--s))}
+/* the rows (the mockup's .ck) */
+.nk-ck{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.nk-ck li{display:grid;grid-template-columns:calc(22px*var(--s)) minmax(0,1fr) auto;gap:calc(10px*var(--s));align-items:center;padding:calc(8px*var(--s)) calc(6px*var(--s));border-top:.5px solid var(--hair);border-radius:8px}
+.nk-ck li:first-child{border-top:0}
+.nk-st{width:calc(22px*var(--s));height:calc(22px*var(--s));border-radius:7px;display:grid;place-items:center}
+.nk-st svg{width:calc(12px*var(--s));height:calc(12px*var(--s))}
+.nk-ck [data-s=ok] .nk-st{background:rgba(48,209,88,.14);color:var(--green)}
+.nk-ck [data-s=warn] .nk-st{background:rgba(255,159,10,.15);color:var(--orange)}
+.nk-ck [data-s=bad] .nk-st{background:rgba(255,69,58,.16);color:#ff6b61}
+.nk-ck [data-s=busy] .nk-st{background:rgba(100,210,255,.12);color:var(--teal)}
+.nk-ck [data-s=busy] .nk-st svg{animation:nk-spin 1.2s linear infinite}
+@keyframes nk-spin{to{transform:rotate(360deg)}}
+.nk-tx{min-width:0}
+.nk-tx b{display:block;font:600 calc(9.75px*var(--k))/1.35 var(--ui);color:var(--text)}
+.nk-tx small{display:block;font:400 calc(8.94px*var(--k))/1.4 var(--ui);color:var(--dim);unicode-bidi:plaintext;overflow-wrap:anywhere}
+.nk-ck [data-s=ok] small{color:var(--faint)}
+.nk-ck li.nk-done{animation:nk-settle 420ms cubic-bezier(.32,.72,0,1)}
+@keyframes nk-settle{from{background:rgba(48,209,88,.12)}}
+/* the wake word's download */
+.nk-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:calc(5px*var(--s));overflow:hidden;width:calc(160px*var(--s));max-width:100%}
+.nk-bar i{display:block;height:100%;background:var(--teal);border-radius:2px}
+/* the Fix (the mockup's .btn, .btn.gold) */
+.nk-btn{height:calc(24px*var(--s));padding:0 calc(11px*var(--s));border:0;border-radius:8px;background:rgba(255,255,255,.08);color:var(--text);font:600 calc(8.94px*var(--k)) var(--ui);white-space:nowrap;display:inline-flex;align-items:center;gap:calc(6px*var(--s));flex:none;cursor:default;transition:background-color 120ms ease-out}
+.nk-btn:hover{background:rgba(255,255,255,.13)}
+.nk-btn:active{transform:scale(.97)}
+.nk-btn.nk-gold{background:rgba(255,200,60,.18);color:var(--gold)}
+.nk-btn.nk-gold:hover{background:rgba(255,200,60,.27)}
+/* the fold ("N things are fine") and Check again */
+.nk-fold,.nk-again{border:0;background:none;color:var(--faint);font:600 calc(8.94px*var(--k)) var(--ui);padding:calc(6px*var(--s));display:flex;align-items:center;gap:calc(6px*var(--s));border-radius:7px;cursor:default;transition:background-color 120ms ease-out,color 120ms ease-out}
+.nk-fold{align-self:flex-start}
+.nk-fold:hover,.nk-again:hover:not(:disabled){color:var(--text);background:rgba(255,255,255,.05)}
+.nk-fold svg,.nk-again svg{width:calc(11px*var(--s));height:calc(11px*var(--s))}
+.nk-fold svg{transition:transform 200ms cubic-bezier(.23,1,.32,1)}
+.nk-fold.open svg{transform:rotate(90deg)}
+.nk-again:disabled{opacity:.6}
+.nk-btn:focus-visible,.nk-fold:focus-visible,.nk-again:focus-visible{outline:0;box-shadow:0 0 0 2px rgba(100,210,255,.6)}
+/* the footer */
+.nk-ft{display:flex;align-items:center;justify-content:space-between;gap:calc(10px*var(--s));padding:calc(4px*var(--s)) calc(6px*var(--s)) calc(4px*var(--s)) calc(12px*var(--s));border-top:.5px solid var(--hair);font:400 calc(8.53px*var(--k)) var(--ui);color:var(--faint);flex:none}
+.nk-ft .nk-again{font-size:calc(8.53px*var(--k))}
+@media (prefers-reduced-motion:reduce){
+  .nk-ck [data-s=busy] .nk-st svg,.nk-ck li.nk-done{animation:none}
+  .nk-btn,.nk-fold,.nk-again,.nk-fold svg{transition:none}
+}
