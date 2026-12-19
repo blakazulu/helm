@@ -263,6 +263,7 @@
       { "file": "script/7698-nova-s-plan-round-68-d.js", "tags": ["@novasurface", "@nova"] },
       { "file": "script/7699-nova-s-command-round-68-e.js", "tags": ["@novasurface", "@nova", "@terminal", "@ship"] },
       { "file": "script/76991-nova-s-task-round-68-f.js", "tags": ["@novasurface", "@nova", "@cockpit"] },
+      { "file": "script/76992-nova-s-check-round-81-b.js", "tags": ["@novacheck", "@novasurface", "@nova"] },
       { "file": "script/770-drift-a-game-behind-the-windows.js", "tags": ["@drift"] },
       { "file": "script/780-update-check-a-popup-at-the-bottom-left.js", "tags": ["@update"] },
       { "file": "script/790-the-machine-android-jobs-and-watches-rou.js", "tags": ["@machine"] },

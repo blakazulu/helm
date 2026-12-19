@@ -150,6 +150,7 @@ script/7697-nova-s-approvals-on-cards.js
 script/7698-nova-s-plan-round-68-d.js
 script/7699-nova-s-command-round-68-e.js
 script/76991-nova-s-task-round-68-f.js
+script/76992-nova-s-check-round-81-b.js
 script/770-drift-a-game-behind-the-windows.js
 script/780-update-check-a-popup-at-the-bottom-left.js
 script/790-the-machine-android-jobs-and-watches-rou.js
