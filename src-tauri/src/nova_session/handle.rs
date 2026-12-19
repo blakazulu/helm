@@ -578,6 +578,11 @@ impl Nova {
         }
     }
 
+    /// What the ladder would pick now, for Nova check (`nova_check::run`).
+    pub fn pick_now(&self, keys: &[(String, String)], now: i64) -> Pick {
+        self.pick(keys, now)
+    }
+
     /// The planner's key (`nova_plan`): the key the ladder picks now, when its text rung is not
     /// used up for today. `ENOKEY` with no usable key, `EOUT` when the text rung is used up.
     pub fn text_key(&self, keys: &[(String, String)], now: i64) -> Result<String, &'static str> {

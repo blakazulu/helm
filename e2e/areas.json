@@ -44,6 +44,7 @@
     "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into",
     "@nova": "Nova, the voice assistant: the swarm on the board, Settings > Nova (one page: voice, personality, listening, keys, use; picks wait for Apply) and the tools Nova acts through, Claude's limits and a window's model and effort by voice, web search with a Tavily key",
     "@novasurface": "Nova's dock and cards: chips, cards, layout, the show tool, the pad, time, web answers, news and the digest, the error card, the picture and What Claude did, plans and the command block, the hand off task card",
+    "@novacheck": "Nova check: the card that checks what Nova needs (key, microphone privacy, devices, model, connection, Hey Nova) and its fixes",
     "@memory": "Nova's memory: the vault of Markdown notes (profile, notes, search), the remember, recall and forget tools, the Memory card and Settings > Nova's memory rows",
     "@egg": "the easter egg: three clicks on Helm's name or icon, the ship, the terminal and the Captain's log"
   },
@@ -78,6 +79,7 @@
     "nova_live.rs": { "tags": ["@nova"] },
     "nova_ladder.rs": { "tags": ["@nova"] },
     "nova_audio.rs": { "tags": ["@nova"] },
+    "nova_check.rs": { "tags": ["@novacheck", "@nova"] },
     "nova_link.rs": { "tags": ["@nova"] },
     "nova_memory.rs": { "tags": ["@memory"] },
     "nova_session/": { "tags": ["@nova"] },

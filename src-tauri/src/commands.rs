@@ -26,6 +26,7 @@ use crate::logging::{
     self, LogEntry, OkLevel, timed, timed_maybe_missing, timed_names, timed_slow, timed_with,
 };
 use crate::nova;
+use crate::nova_check;
 use crate::nova_memory;
 use crate::nova_samples;
 use crate::nova_session;
@@ -2718,6 +2719,43 @@ pub fn nova_wake_feed(wake: tauri::State<'_, Arc<nova_wake::Wake>>, ms: u32, lev
 #[tauri::command]
 pub async fn nova_devices() -> Result<crate::nova_audio::Devices, String> {
     blocking(nova_session::devices).await
+}
+
+/// Nova check (round 81 B): the microphone privacy switches, the devices, what the ladder would
+/// pick now, when today's counts reset and whether Google answers. Sandbox mode answers a fixed
+/// fake (no registry, no network). Logs the mic state word, the pick kind, the device counts and
+/// whether Google answered; never device names, key labels or the address.
+#[tauri::command]
+pub async fn nova_check(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<nova_check::Check, String> {
+    let session = state.inner().clone();
+    blocking(move || {
+        timed_slow("nova", "check", OkLevel::Info, NOVA_CHECK_SLOW_MS, |kv| {
+            let c = if crate::e2e::active() { nova_check::sandbox() } else { nova_check::run(&session) };
+            kv.str("mic", c.mic)
+                .str("pick", c.pick.kind)
+                .num("inputs", c.inputs.len())
+                .num("outputs", c.outputs.len())
+                .num("google", c.net_ms.is_some());
+            if let Some(ms) = c.net_ms {
+                kv.num("net_ms", ms);
+            }
+            Ok(c)
+        })
+    })
+    .await?
+}
+
+/// Nova check's slow mark: the connection check alone may take its whole timeout.
+const NOVA_CHECK_SLOW_MS: u128 = nova_check::NET_TIMEOUT.as_millis() + 1_000;
+
+/// Opens Windows' microphone privacy page (Nova check's Fix). Takes nothing from the page; does
+/// nothing in sandbox mode.
+#[tauri::command]
+pub async fn nova_mic_privacy() -> Result<(), String> {
+    if crate::e2e::active() {
+        return Ok(());
+    }
+    blocking(|| timed_with("nova", "mic privacy", OkLevel::Info, |_| os::shell_open("ms-settings:privacy-microphone"))).await?
 }
 
 /// The key of a sample (`nova_samples::key`): `voice` reads a fixed line with no style, so only

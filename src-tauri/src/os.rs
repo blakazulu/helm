@@ -105,7 +105,7 @@ pub fn open_url(url: &str, elevated: bool) -> Result<(), String> {
 }
 
 /// ShellExecute "open".
-fn shell_open(path: &str) -> Result<(), String> {
+pub(crate) fn shell_open(path: &str) -> Result<(), String> {
     let file = HSTRING::from(path);
     let result = unsafe {
         // ShellExecute wants COM on the calling thread.

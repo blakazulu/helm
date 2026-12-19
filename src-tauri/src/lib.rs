@@ -23,6 +23,7 @@ mod machine;
 mod media;
 mod nova;
 mod nova_audio;
+mod nova_check;
 #[cfg(test)]
 mod nova_eval;
 mod nova_ladder;
@@ -574,6 +575,8 @@ pub fn run() {
             commands::nova_tool_result,
             commands::nova_restyle,
             commands::nova_devices,
+            commands::nova_check,
+            commands::nova_mic_privacy,
             commands::nova_sample,
             commands::nova_say,
             commands::nova_sample_stop,
