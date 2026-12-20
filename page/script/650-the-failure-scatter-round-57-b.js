@@ -77,7 +77,7 @@ function novaCapHome(){
   /* the thinking pill goes with them (652) */
   ntkHome();
 }
-function novaSetState(s){if(!NOVA_STATES.includes(s))return;NOVA.state=s;novaSync();ntkState(s);}
+function novaSetState(s){if(!NOVA_STATES.includes(s))return;if(s==='error'){novaSetError();return;}NOVA.state=s;novaSync();ntkState(s);}
 function novaLevel(v){NOVA.lvIn=clamp(0,+v||0,1);}
 /* a usable key: its secret is there and readable */
 const novaUsable=keys=>Array.isArray(keys)&&keys.some(k=>k&&k.missing===false&&!k.unreadable);
@@ -123,6 +123,8 @@ async function novaOnTalk(wake,via){
     if(novaDictating()){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
     NOVA.live=true;NOVA.tapAt=now;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};fullTalk();
+    /* round 82 B: the star flares as the talk starts (also on Hey Nova) */
+    novaWake();
     /* she rises out of the hub (605) */
     novaTalkEdge();
     /* the speak-up queue (7693, dgReady) holds Helm's cues while a wake's first turn waits for the user's words */
@@ -158,6 +160,8 @@ function novaStartFail(code,wake){
   if(code==='ENOKEY'){if(!wake)novaKeysOpen();}
   else if(code!=='EBUSY')nkOpen();
   if(code!=='EBUSY'&&code!=='ENOKEY')novaFail('start');
+  /* round 82 B: any start that failed (not a busy one) turns the star to its red error state */
+  if(code!=='EBUSY')novaSetError();
 }
 /* one event of session id (older sessions' late events are dropped). Levels only set NOVA.lvIn (no DOM work);
    captions come at most 10 times a second (Rust's limit). The log gets kinds, reasons and counts, never the text */
@@ -193,6 +197,8 @@ function novaEvent(id,m){
       else novaCaption(m.text);
       /* round 57 B: Google not answering, refusing the key or out for today, or a link the watchdog had to resume */
       if(NOVA_FAIL_NOTICES.has(m.kind))novaFail('link');
+      /* round 82 B: offline, a refused key, out for today or failed: the talk ends in the red error state */
+      if(m.kind!=='reconnected'&&NOVA_FAIL_NOTICES.has(m.kind))NOVA.endErr=true;
       /* Helm out of focus paused the talk's microphone, and it listens again: a line in What Nova did */
       if(m.kind==='paused'||m.kind==='resumed')ndPause(m.kind==='paused');break;
     /* Rust's missed-action guard nudged her once to call the tool for this turn (What Nova did marks it) */
@@ -214,7 +220,7 @@ function novaEnded(reason){
   NAP.apr=null;NAP.cap=null;
   /* so does Nova's memory question and the talk's last heard turn (part 7695) */
   memEnded();
-  NOVA.live=false;NOVA.stopWanted=false;NOVA.wakeWait=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
+  NOVA.live=false;NOVA.stopWanted=false;NOVA.wakeWait=false;novaMic(false);novaLevel(0);if(NOVA.endErr)novaSetError();else novaSetState('resting');novaCapFade();
   /* What Nova did: the talk's last line (its calls still running are called off) */
   ndEnd(reason);
   /* Nova's surface: the chips of kinds that are neither live nor pinned go with the talk */
@@ -259,7 +265,7 @@ function novaEscOn(tg){
 }
 function novaDemo(){
   if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';ntkState('resting');novaCaption('');ndEnd('stopped');}
-  else{NOVA.demo={i:-1,end:0};ND.demoN++;novaCapHide();log.info('nova','demo conversation');}
+  else{NOVA.demo={i:-1,end:0};ND.demoN++;novaCapHide();novaWake();log.info('nova','demo conversation');}
   novaBtnPaint();novaSync();
 }
 function novaMount(){

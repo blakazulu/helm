@@ -323,6 +323,8 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 
 ## Nova's swarm (rounds 40 to 42, 2026-12-06)
 
+- **Replaced on 2026-12-20 by round 82 B**, see "Nova's star" below: the shapes and the timed morph here are gone; the rest of this section still holds where that section does not say otherwise.
+
 - The user asked for a new look for Nova. Round 40 B was a gold globe in the style of Brahma Echo; round 41 A made it out of dots (a dotted gold globe); round 42 let the dots change shape three ways (always changing, by state, on waking). **Picked: round 42 A, "but all the shapes from all three"** (`mockups/round42/a-random.html` + `morph.js`, our own code; nothing is taken from Brahma Echo's repository, which has no license).
 - Nova is a **swarm of gold dots in lines** that flows into a new random shape every 7 to 10 seconds: globe, torus, double helix (removed in round 50 A, see "Nova's orb" below), galaxy, nested cubes, a rippling sheet, a trefoil knot, an atom and round 41 A's dotted gold globe; the galaxy, the knot and the atom were removed on 2026-12-09 (round 62, the user), so she now moves between globe, torus, nested cubes, the rippling sheet and the dotted gold globe. Each dot eases (cubic in-out) to its place in the next shape after its own short delay; a morph takes about 2.2 s and a new one starts from where the dots are, without a jump.
 - Front dots brighter and larger, back dots dimmer and tinted by the state; a **glowing heart in the state color**: resting and speaking gold, listening cyan, thinking amber, working violet (these replace round 34's Helm palette colors); a soft bloom.
@@ -598,10 +600,19 @@ The user picked option C, side by side (`mockups/round60/c-sidebyside.html`, sho
 
 ## Idle cost, Nova's shapes and the wake word (2026-12-09)
 
-- **Nova no longer turns into the galaxy, the knot or the atom** (the user, round 62: a catalog of every Nova animation, he ticked those three). Her shapes are the globe, the torus, nested cubes, the rippling sheet and the dotted gold globe.
+- **Nova no longer turns into the galaxy, the knot or the atom** (all the random shapes went on 2026-12-20, "Nova's star") (the user, round 62: a catalog of every Nova animation, he ticked those three). Her shapes are the globe, the torus, nested cubes, the rippling sheet and the dotted gold globe.
 - **Link flow is the user's choice, not ours.** The profile found the flowing links under the glass windows to be most of Helm's idle CPU. Keeping the look exact was the rule, so Settings > Appearance offers Smooth (the default, as before), 20 frames a second and 10 frames a second (the same flow in steps). Nothing changes unless the user picks.
 - **"Hey Nova" works while a talk is open and Helm is in the background.** A talk's microphone is paused while Helm is not in focus (2026-12-08), so the wake listener no longer counts that talk as busy (`Nova::busy_for_wake`): the wake brings Helm to the front and the talk listens again with the focus. A talk with its microphone on, or a sample, still holds the listener.
 - **Parked:** a calm, cheap idle animation for Nova while the microphone is off (round 61 drafts, not finished). The cheapest ideas were a breathing glow as a compositor animation, a slow turn at a few frames a second and a twinkle of a few dots.
+
+## Nova's star (round 82 B, 2026-12-20)
+
+- The user brought a reference board of a particle star with seven states (idle, wake word, listening, thinking, speaking, searching, error / offline) and asked for it in Nova's colors. Round 82 A showed all seven; the user asked to "make it better", and **picked round 82 B** (`mockups/round82/b-star-better.html`, our own code): smooth morphs between the states, real depth, a richer glow, a large stage that cycles the states.
+- **The random shapes go** (the user, 2026-12-20): no globe, torus, cubes, sheet or dotted gold globe, and no timed morph. **Each state has its own shape**: resting six stacked rings that breathe, listening a two-strand wave through the heart that follows the voice level (a dim globe behind it), thinking a four-arm spiral flowing into the heart, working a globe of seven meridians with a radar sweep, speaking six face-on rings that pulse outward with her voice, error three dim rings settled at the bottom with the dust sinking. A fifth of the dots are dust round the shape. A change of state flows from where the dots are.
+- **The whole star takes the state's color** (was gold with the back tinted): resting and speaking gold, listening cyan, thinking amber, working violet, and **error red (Helm's red, 255,69,58)** (the user: yes).
+- **The wake** is a flare (eight rays and a glow over a bright globe, about 2.6 s) when a talk starts, also on Hey Nova and in the demo's talk.
+- **The error state** shows when a talk cannot start (not a busy one), or ends after offline, a refused key, out for today or failed; it holds 8 s, or until the next talk. **The failure scatter of round 57 B stays as it is** (warm orange, never red, the user: yes): it marks one thing that failed, the red error marks Nova being unable to talk.
+- Everything else stays: the heart glow of round 50 A, the trembling as she speaks, the bloom, the flight to NOVA AI, the black hole, the close into her, the rest rules. Reduced motion: no morph travel (the new shape at once), no flare rays, the radar held still. The setup wizard's orb is the resting star.
 
 ## The page is built from parts (2026-12-09)
 

@@ -12,7 +12,7 @@
    applySettings: saved at once, as Nova's own nova_settings does, so a Settings draft keeps its touched fields. Hear it
    and Play play what is saved here (novaPlay(key, over)). The key buttons act only on the user's own click or key
    (e.isTrusted) and use_helm refuses them ([data-nwz-key] in NOVA_PRESS_NEVER). The key fields are password fields,
-   emptied at once on Save; only the last four characters ever show. The orb is a small gold globe from NOVA_SHAPES on its
+   emptied at once on Save; only the last four characters ever show. The orb is Nova's resting star (novaStarPoints) on its
    own canvas, drawn at 30 frames a second only while the wizard shows (one still frame with reduced motion).
    Logs: shown (via), how it ended and the step, counts; never a key, a voice or a choice. */
 const NWZ_KEY='canvas-terminal-nova-setup',NWZ_WAIT=3000,NWZ_TRIES=20;
@@ -351,12 +351,13 @@ function nwzKey2(e){
   if(!el.contains(e.target)||!(e.key==='Enter'||e.key===' ')){e.stopPropagation();e.preventDefault();}
 }
 
-/* ---- the orb: a small gold globe (NOVA_SHAPES.globe), its own canvas and loop, only while the wizard shows ---- */
+/* ---- the orb: Nova's resting star (round 82 B, novaStarPoints), small, its own canvas and loop, only while the wizard shows ---- */
+const NWZ_ORB_N=900;
 function nwzOrbStart(){
   const host=nwzQ('orb');if(!host)return;
   const c=document.createElement('canvas');host.appendChild(c);
-  const pts=NOVA_SHAPES.globe(.3),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const O=NWZ.orb={c,pts,raf:0,last:0,a:0,reduce};
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const O=NWZ.orb={c,raf:0,last:0,a:0,t:0,reduce};
   const draw=ms=>{
     O.raf=reduce?0:requestAnimationFrame(draw);
     if(!reduce&&ms-O.last<32)return;
@@ -365,13 +366,14 @@ function nwzOrbStart(){
     if(!W||!H)return;
     if(c.width!==W||c.height!==H){c.width=W;c.height=H;c.style.width=r.width+'px';c.style.height=r.height+'px';}
     const g=c.getContext('2d'),on=performance.now()<NWZ.greet,S=200*dpr,R=S*NOVA_K*(on?1.04:1),cx=W/2,cy=H/2;
-    O.a+=dt*(on?.5:.12);
+    O.a+=dt*(on?.5:.12);O.t+=dt;
     g.clearRect(0,0,W,H);
     const hg=g.createRadialGradient(cx,cy,0,cx,cy,R*.75);hg.addColorStop(0,`rgba(255,200,60,${on?.35:.22})`);hg.addColorStop(1,'rgba(255,200,60,0)');
     g.fillStyle=hg;g.fillRect(cx-R,cy-R,2*R,2*R);
     const ca=Math.cos(O.a),sa=Math.sin(O.a),tilt=.35,ct=Math.cos(tilt),st=Math.sin(tilt),dot=Math.max(1,1.3*dpr);
     const buckets=[[],[],[],[]];
-    for(const [x,y,z] of pts){const x1=x*ca+z*sa,z1=-x*sa+z*ca,y1=y*ct-z1*st,z2=y*st+z1*ct,k=NOVA_CAM/(NOVA_CAM-z2);
+    const L=novaStarPoints('resting',NWZ_ORB_N,reduce?0:O.t),P=L.out;
+    for(let i=0;i<NWZ_ORB_N;i++){const x=P[i*3],y=P[i*3+1],z=P[i*3+2],x1=x*ca+z*sa,z1=-x*sa+z*ca,y1=y*ct-z1*st,z2=y*st+z1*ct,k=NOVA_CAM/(NOVA_CAM-z2);
       buckets[Math.min(3,Math.max(0,Math.floor((z2+1)*2)))].push(cx+x1*k*R,cy-y1*k*R);}
     buckets.forEach((b,i)=>{g.fillStyle=`rgba(255,200,60,${[.22,.42,.7,on?1:.92][i]})`;for(let j=0;j<b.length;j+=2)g.fillRect(b[j],b[j+1],dot,dot);});
   };
