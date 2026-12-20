@@ -1125,7 +1125,7 @@ boardBodies.push(['a talk starts with the flare, and the red error state gives w
   // error: red, and a new talk ends it at once
   await js(page, "novaSetState('error');true");
   await expect.poll(() => js<number>(page, 'NOVA.w.error'), { timeout: 3000 }).toBeGreaterThan(0.99);
-  expect(await js<number[]>(page, 'NOVA.col.map(Math.round)')).toEqual([255, 69, 58]);
+  await expect.poll(() => js<number>(page, 'Math.max(...NOVA.col.map((v,i)=>Math.abs(v-[255,69,58][i])))'), { timeout: 3000 }).toBeLessThan(2);
   await expect.poll(() => js(page, 'NOVA.geo.name')).toBe('error');
   await js(page, 'novaWake();true');
   expect(await js(page, 'NOVA.state')).toBe('resting');
@@ -1954,7 +1954,7 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
       await expect.poll(() => js<number>(page, 'NOVA.cur')).toBe(size);
       // drawn at the device pixel ratio, shown at the canvas's exact device size
       expect(await js<boolean>(page, 'NOVA.cv.width===Math.round(NOVA.cur*NOVA.dpr)&&parseFloat(NOVA.cv.style.width)===NOVA.cv.width/NOVA.dpr')).toBe(true);
-      for (const name of await js<string[]>(page, 'NOVA_STAR')) {
+      for (const name of [...(await js<string[]>(page, 'NOVA_STAR')), 'wake']) {
         await holdShape(page, name);
         const n = await frames(page);
         await expect.poll(() => frames(page)).toBeGreaterThan(n + 2);

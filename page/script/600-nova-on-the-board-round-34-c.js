@@ -95,7 +95,7 @@ Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,ctx:null,tctx:null
   glow:0,glowT:0,jit:0,
   /* round 82 B: the wake's flare (1 to 0), when the error state began (s), whether the talk ended on a failure, the
      camera's pitch and the flare's rays this frame (tests) */
-  wake:0,errAt:0,endErr:false,pitch:.42,rays:0,
+  wake:0,wakeIn:0,errAt:0,endErr:false,pitch:.42,rays:0,
   frames:0,raf:0,tm:0,last:0,lastTs:0,ready:false,auto:false,held:false,byHold:false,sig:'',drag:null,demo:null,placeT:0,capT:0,capAt:0,introT:0,
   /* the voice session (phase 2): live from the start until its ended event, sess the running session's number */
   live:false,starting:false,stopWanted:false,sess:0,micOn:false,btn:null,btnRO:null,btnOn:false,saidDone:true,talks:{heard:0,said:0,notices:0},
@@ -202,14 +202,14 @@ function novaGeo(){
   const t0=performance.now(),n=NOVA_N,G=novaDots(n,7);
   Object.assign(G,{from:new Float32Array(n*3),fromB:new Float32Array(n),base:new Float32Array(n*3),B:new Float32Array(n),
     tmp:new Float32Array(n*3),tmpB:new Float32Array(n),JT:new Float32Array(NOVA_JT),fr:0,
-    name:'resting',want:'resting',mt:NOVA_MORPH,t:0,share:0,sFrom:0,sf:1});
+    name:'resting',want:'resting',mt:NOVA_MORPH,t:0,ts:0,share:0,sFrom:0,sf:1});
   /* the jitter's random numbers (round 50 A), made once: a frame only moves its start in the table (G.fr) */
   let sd=3;for(let i=0;i<NOVA_JT;i++)G.JT[i]=(sd=sd*16807%2147483647)/2147483647*2-1;
   log.info('nova','swarm built',{ms:Math.round(performance.now()-t0),dots:n});
   return G;
 }
 /* every dot of shape name at time t whose rank is under share: its place into out (x, y up, z toward the viewer; the
-   farthest point at most 1 from the middle, so novaBall holds) and its brightness (0 to 1) into bo. L.spin turns the
+   farthest point at most 0.97 from the middle, so the 3% morph bulge and the 4% pulse together stay inside novaBall) and its brightness (0 to 1) into bo. L.spin turns the
    shapes that are not face-on, L.disp is the eased voice level */
 function novaTarget(L,name,t,out,bo,share){
   const R=L.R,U=L.U,S1=L.S1,S2=L.S2,S3=L.S3,Y=L.Y,n=R.length,T=NOVA_TAU,v=L.disp,flat=!!NOVA_FLAT[name];
@@ -219,10 +219,10 @@ function novaTarget(L,name,t,out,bo,share){
     let x,y,z,b;const u=U[i],s=S3[i];
     if(S2[i]<.2){
       /* the dust */
-      const a=s*T+t*.06*(S1[i]>.5?1:-1);let rad=.35+S2[i]*2.75,yy=Y[i]*rad;
+      const a=s*T+t*.06*(S1[i]>.5?1:-1);let rad=.33+S2[i]*2.5,yy=Y[i]*rad;
       if(name==='thinking')rad*=1-((t*.12+s)%1)*.5;
       else if(name==='error'){yy=-(.3+Math.abs(Y[i])*.5+((t*.05+s)%1)*.15);rad*=.6;}
-      else if(name==='wake')rad*=1.06;
+      else if(name==='wake'){rad*=1.03;yy*=1.03;}
       x=Math.cos(a)*rad;y=yy;z=Math.sin(a)*rad;b=name==='error'?.12:.3;
     }else if(name==='resting'){
       const ri=(S1[i]*6)|0,yy=(ri-2.5)*.15+Math.sin(t*1.2+ri)*.012,rad=Math.sqrt(1-yy*yy)*.9,a=u*T+t*.12*(ri&1?1:-1);
@@ -234,7 +234,7 @@ function novaTarget(L,name,t,out,bo,share){
       const ri=(S1[i]*3)|0;
       if(ri===0){const ph=((s*7)|0)/7*Math.PI+t*.15,a=u*T;x=Math.cos(a)*Math.cos(ph)*.86;y=Math.sin(a)*.86;z=Math.cos(a)*Math.sin(ph)*.86;b=.22;}
       else{const xx=(u-.5)*2,env=Math.exp(-xx*xx*2.25)*.85+.04,st=(ri===1?1:-1)*(.35+s*.65);
-        x=xx*.98;y=Math.sin(xx*11-t*7)*env*(.2+.6*v)*st;z=0;b=.95;}
+        x=xx*.95;y=Math.sin(xx*11-t*7)*env*(.2+.6*v)*st;z=0;b=.95;}
     }else if(name==='thinking'){
       const arm=(S1[i]*4)|0,rho=1-((s+t*.14)%1),a=arm*T/4+rho*4.6+t*.5+Y[i]*.12;
       x=Math.cos(a)*rho*.92;y=Math.sin(a)*rho*.92;z=Y[i]*.05;b=.4+.6*(1-rho);
@@ -243,7 +243,7 @@ function novaTarget(L,name,t,out,bo,share){
       x=Math.cos(a)*rad;y=Math.sin(a)*rad;z=0;b=.45+.55*v*p*(1-ri/8);
     }else{
       /* error */
-      const ri=(S1[i]*3)|0,a=u*T+t*.05,rr=.75-ri*.08;
+      const ri=(S1[i]*3)|0,a=u*T+t*.05,rr=.73-ri*.08;
       x=Math.cos(a)*rr;y=-(.6+ri*.03);z=Math.sin(a)*rr;b=s<.2?.7:.18;
     }
     if(!flat){const X=x*cs-z*sn;z=x*sn+z*cs;x=X;}
@@ -274,12 +274,12 @@ const NOVA_GLOW={listen:.28,speak:.5,voice:.3},NOVA_JT=4096;
    bo: the live shape, or while a morph runs the way from where the dots were (G.from) to it. out may be G.from (the
    shape is made first, then each dot reads its own place before writing it) */
 function novaBases(G,out,bo,share){
-  if(G.mt>=NOVA_MORPH){novaTarget(G,G.name,G.t,out,bo,share);return;}
+  if(G.mt>=NOVA_MORPH){novaTarget(G,G.name,G.ts,out,bo,share);return;}
   const T=G.tmp,TB=G.tmpB,F=G.from,FB=G.fromB,D=G.D,R=G.R,mt=G.mt;
-  novaTarget(G,G.name,G.t,T,TB,share);
+  novaTarget(G,G.name,G.ts,T,TB,share);
   for(let i=0,j=0;i<NOVA_N;i++,j+=3){
     if(R[i]>=share)continue;
-    /* cubic in-out, after the dot's own delay; a little outward on the way (3%, inside the pulse's room) */
+    /* cubic in-out, after the dot's own delay; a little outward on the way (3%: the shapes end at 0.97, novaTarget) */
     const q=(mt-D[i])/NOVA_TRAVEL,e=q<=0?0:q>=1?1:q<.5?4*q*q*q:1-(2-2*q)**3/2,k=1+Math.sin(e*Math.PI)*.03;
     out[j]=(F[j]+(T[j]-F[j])*e)*k;out[j+1]=(F[j+1]+(T[j+1]-F[j+1])*e)*k;out[j+2]=(F[j+2]+(T[j+2]-F[j+2])*e)*k;
     bo[i]=FB[i]+(TB[i]-FB[i])*e;
@@ -300,7 +300,7 @@ function novaMorphHook(name){
 /* Helm heard "Hey Nova" or a talk starts: the flare (NOVA.wake 1 to 0 over NOVA_WAKE_S); an error state gives way */
 function novaWake(){
   if(NOVA.state==='error'){NOVA.state='resting';ntkState('resting');}
-  NOVA.wake=1;NOVA.endErr=false;novaSync();
+  if(!(NOVA.wake>0))NOVA.wakeIn=0;NOVA.wake=1;NOVA.endErr=false;novaSync();
 }
 /* the error state (a talk that could not start, or ended on a failure): red, for NOVA_ERR_HOLD s or until a new talk */
 function novaSetError(){NOVA.state='error';NOVA.errAt=performance.now()/1000;ntkState('resting');novaSync();}
@@ -314,7 +314,8 @@ function novaSetError(){NOVA.state='error';NOVA.errAt=performance.now()/1000;ntk
    each dot on its way between its place and the NOVA AI button, no bloom */
 function novaRender(dt,reduce,F){
   const G=NOVA.geo,ctx=F?F.ctx:NOVA.ctx,S=NOVA.cur,w=NOVA.w,col=NOVA.col,hot=NOVA.hot;
-  G.t+=dt;
+  /* the shapes' own clock (G.ts) stands still with reduced motion, and a morph running then ends at once */
+  G.t+=dt;if(!reduce)G.ts+=dt;else if(G.mt<NOVA_MORPH)G.mt=NOVA_MORPH;
   if(G.mt<NOVA_MORPH)G.mt=Math.min(NOVA_MORPH,G.mt+dt);
   const lv=reduce?0:NOVA.level;
   G.disp+=(lv-G.disp)*(1-Math.exp(-dt/(lv>G.disp?.14:.38)));
@@ -322,7 +323,7 @@ function novaRender(dt,reduce,F){
   let wsum=0;
   for(const s of NOVA_STATES){spin+=w[s]*NOVA_SPIN[s];scale+=w[s]*NOVA_SCALE[s];pitch+=w[s]*NOVA_PITCH[s];wsum+=w[s];}
   /* the camera's pitch follows the states' blend, and the wake's while it flares */
-  pitch/=wsum||1;const wk=NOVA.wake||0;pitch+=(NOVA_PITCH.wake-pitch)*Math.min(1,wk*3);NOVA.pitch=pitch;
+  pitch/=wsum||1;const wk=NOVA.wake||0;pitch+=(NOVA_PITCH.wake-pitch)*Math.min(1,wk*3)*NOVA.wakeIn;NOVA.pitch=pitch;
   G.spin+=dt*(reduce?.04:spin);
   /* the inner glow (round 50 A): speaking's share of the blend wants speak plus her voice, the rest listen while the
      microphone is on (the demo's scripted talk counts as on, as NOVA AI's red does), else nothing */
@@ -509,7 +510,8 @@ function novaTick(now,dt){
   for(const s of NOVA_STATES){const c=NOVA.cols[s],h=NOVA_HOT[s];for(let i=0;i<3;i++){col[i]+=c[i]*w[s]/sum;hot[i]+=h[i]*w[s]/sum;}}
   /* round 82 B: the wake flares (its gold over the state's colors while it lasts); the error state gives way to resting
      after NOVA_ERR_HOLD s with no talk; the shape follows the wake, else the state */
-  if(NOVA.wake>0){NOVA.wake=Math.max(0,NOVA.wake-dt/NOVA_WAKE_S);const m=Math.min(1,NOVA.wake*2.5);for(let i=0;i<3;i++){col[i]+=(NOVA_FLARE[i]-col[i])*m;hot[i]+=(255-hot[i])*m*.5;}}
+  NOVA.wakeIn+=((NOVA.wake>0?1:0)-NOVA.wakeIn)*(1-Math.exp(-dt/.08));
+  if(NOVA.wake>0){NOVA.wake=Math.max(0,NOVA.wake-dt/NOVA_WAKE_S);const m=Math.min(1,NOVA.wake*2.5)*NOVA.wakeIn;for(let i=0;i<3;i++){col[i]+=(NOVA_FLARE[i]-col[i])*m;hot[i]+=(255-hot[i])*m*.5;}}
   if(NOVA.state==='error'&&!NOVA.live&&!NOVA.starting&&performance.now()/1000-NOVA.errAt>NOVA_ERR_HOLD){NOVA.state='resting';ntkState('resting');}
   const want=NOVA.wake>0?'wake':NOVA.state;
   if(NOVA.geo&&want!==NOVA.geo.want){NOVA.geo.want=want;novaMorph(want);}

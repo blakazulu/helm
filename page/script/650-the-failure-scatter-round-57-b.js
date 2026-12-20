@@ -188,7 +188,7 @@ function novaEvent(id,m){
       novaHeard(m.text,!!m.done);
       novaCaption(m.text,'You');break;
     /* her first finished reply also ends a wake's wait for words (the speak-up queue's hold) */
-    case 'said':if(m.done)NOVA.wakeWait=false;NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;ndSaid(m.text,!!m.done);novaCaption(m.text,'Nova');break;
+    case 'said':if(m.done){NOVA.wakeWait=false;NOVA.endErr=false;}NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;ndSaid(m.text,!!m.done);novaCaption(m.text,'Nova');break;
     case 'notice':NOVA.talks.notices++;log.info('nova','notice',{kind:m.kind});
       /* the focus pause shows beside the NOVA AI button, never as a caption */
       if(m.kind==='paused'||m.kind==='resumed')novaMicNote(m.kind==='paused');
@@ -199,6 +199,8 @@ function novaEvent(id,m){
       if(NOVA_FAIL_NOTICES.has(m.kind))novaFail('link');
       /* round 82 B: offline, a refused key, out for today or failed: the talk ends in the red error state */
       if(m.kind!=='reconnected'&&NOVA_FAIL_NOTICES.has(m.kind))NOVA.endErr=true;
+      /* a link that came back, or a refused key replaced by the next one (a finished reply clears it too): no red end */
+      if(m.kind==='reconnected')NOVA.endErr=false;
       /* Helm out of focus paused the talk's microphone, and it listens again: a line in What Nova did */
       if(m.kind==='paused'||m.kind==='resumed')ndPause(m.kind==='paused');break;
     /* Rust's missed-action guard nudged her once to call the tool for this turn (What Nova did marks it) */
