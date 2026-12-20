@@ -186,7 +186,8 @@ const demoBodies: [string, Body][] = [['the run (demo)', async (page, errors) =>
     const g = globalThis as any;
     const t0 = Date.now();
     const rs = await g.nkRun();
-    return { n: rs.length, busy: g.NK.busy, same: g.NK.rows === rs, at: g.NK.at >= t0 };
+    const NK = g.eval('NK'); // a const of the page's script: not a property of globalThis
+    return { n: rs.length, busy: NK.busy, same: NK.rows === rs, at: NK.at >= t0 };
   });
   expect(r).toEqual({ n: 7, busy: false, same: true, at: true });
   expect(errors).toEqual([]);
