@@ -26,7 +26,7 @@
 .lights button{width:12px;height:12px;border-radius:50%;border:0;padding:0;cursor:pointer;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25);font-size:calc(8px*var(--k));line-height:12px;color:transparent;text-align:center}
 .lights:hover button{color:rgba(0,0,0,.6)}
 .lights .l-close{background:#FF5F57}.lights .l-min{background:#FEBC2E}.lights .l-max{background:#28C840}
-.bar b{font-size:calc(12px*var(--k));font-weight:600;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--c) 26%,transparent);color:var(--c);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar b{font-size:calc(12px*var(--k));font-weight:600;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--c) 26%,transparent);color:#fff;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar .path{margin-left:auto;font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;min-width:0}
 .state{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
 .state.busy{background:var(--orange);animation:pulse 1s ease-in-out infinite}
