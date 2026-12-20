@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-20
+
 ### Added
 - Nova check: a card that checks everything Nova needs (key, web search, microphone, speaker, wake word, today's use, connection) and offers a fix for each problem. It opens when a talk cannot start, from Nova's menu, or when you ask Nova whether everything is set up.
 
