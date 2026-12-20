@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-20
+
 ### Changed
 - Nova has a new look: a star of light whose shape and color show what she is doing. Resting is gold stacked rings, listening a cyan wave that follows your voice, thinking an amber spiral, working a violet globe with a radar sweep, and speaking gold rings that pulse with her voice. She flares when a talk starts or you say Hey Nova, and turns into a dim red ember when she is offline or a talk could not start. It replaces the shapes that changed at random, and the setup wizard shows the new look too.
 

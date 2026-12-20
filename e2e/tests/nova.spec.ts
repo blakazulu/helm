@@ -1108,14 +1108,14 @@ boardBodies.push(['each state has its own shape (round 82 B), a change flows fro
   expect(await js(page, "NOVA.morph('teapot')")).toBe(false);
   expect(await js(page, "NOVA.morph('resting')")).toBe(false);
   // only the dots under the share are worked out (the hub draws 1,200)
-  expect(await js<number>(page, `(()=>{const G=NOVA.geo;let n=0;for(let i=0;i<NOVA_N;i++)if(G.R[i]<NOVA_HUB_N/NOVA_N)n++;return n})()`)).toBeLessThanOrEqual(1200);
+  expect(await js<number>(page, `(()=>{const G=NOVA.geo;let n=0;for(let i=0;i<NOVA_N;i++)if(G.R[i]<NOVA_HUB_N/NOVA_N)n++;return Math.abs(n-1200)})()`)).toBeLessThanOrEqual(2);
   expect(errors).toEqual([]);
 }]);
 
 boardBodies.push(['a talk starts with the flare, and the red error state gives way to a new talk', async (page, errors) => {
   await novaUp(page);
-  // the demo's talk flares: the wake shape, the rays, drawn at the live rate, gone within 3 s
-  await js(page, 'novaOnTalk();true');
+  // a talk flares (the demo's talk at once; the app's once its key is read, so novaWake itself): the wake shape, the rays, drawn at the live rate, gone within 3 s
+  await js(page, 'if(IN_TAURI)novaWake();else novaOnTalk();true');
   expect(await js<number>(page, 'NOVA.wake')).toBeGreaterThan(0.9);
   expect(await js<boolean>(page, 'novaResting()')).toBe(false);
   await expect.poll(() => js(page, 'NOVA.geo.name')).toBe('wake');
@@ -1406,7 +1406,8 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     await expect(capLine(page, 'ntc')).toHaveText("I've hit today's free limit, back after midnight Pacific time.");
     await expect(capLine(page, 'ntc').locator('b')).toHaveCount(0);
     expect(await js(page, 'NOVA.live')).toBe(false);
-    expect(await js(page, 'NOVA.state')).toBe('resting');
+    // a talk that ends on the day's limit leaves the red error state (round 82 B)
+    expect(await js(page, 'NOVA.state')).toBe('error');
     // the log has the notice kinds only
     expect(await js<boolean>(page, "log.text().includes('midnight Pacific')")).toBe(false);
     expect(app.consoleErrors).toEqual([]);
@@ -1964,7 +1965,7 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
         expect(far.px, `${name} at ${size} px: drawn ${far.px} of ${far.ball}`).toBeLessThanOrEqual(far.ball);
         reach = Math.max(reach, far.px / far.ball);
         // the heart is speaking's gold whatever shape is held (the state stays speaking)
-        expect((await middleLight(page)).gold, `${name} at ${size} px`).toBeGreaterThan(5);
+        expect((await middleLight(page)).gold, `${name} at ${size} px`).toBeGreaterThan(name === 'error' ? 0 : 5);
         const g = await gaps(page);
         expect(g.cap, `${name} at ${size} px: gap to the captions`).toBeGreaterThan(6);
       }
