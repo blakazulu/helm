@@ -778,3 +778,9 @@ The user picked round 81 B (`mockups/round81/b-nova-card.html`): the check is on
 - **Check again** is disabled and says "Checking..." while a check runs, so a double click runs it once and two answers never paint over each other.
 - Builder's calls: the mockup's footer line "Also in Settings > Nova" is dropped, since round 81 A was not picked; the footer says "Checked HH:MM". The key row does not say when the key was last tested, since Helm keeps no such time.
 - Controller's rulings (2026-12-19): when the check itself fails, the card is never blank: the Microphone, Speaker and Today's Gemini use rows say "Helm could not check this.", the Connection row says Helm cannot reach Google and offers Check again, and the key row says "Helm could not check this." rather than claiming Google refused the key.
+
+
+## The dock's menu items are inner menus (2026-12-20)
+
+- **The user's call:** in the right-click menu of the bar and of Nova on the hub, "Dock size: Small, Normal, Large" and "Dock: Left, Center, Right" are no longer six flat items. There are two items, **Dock size** and **Dock position**, each opening an inner menu (`hubBarItems`, `hubMenuWire`; hover or the right arrow opens it, as in the window's git menu). The one in use is checked.
+- Nova still never moves the dock: the three position items keep `data-mid="hub.pos.l|c|r"` and stay in `NOVA_PRESS_NEVER`.

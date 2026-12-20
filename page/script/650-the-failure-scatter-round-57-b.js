@@ -391,7 +391,7 @@ function novaMenu(x,y,from){
   const hand=nsHandItems();
   const m=openMenu(x,y,{title:'Nova',noShells:true,groups:[{items},{items:checks.map(([g,l,on,fn])=>[g,l,G,fn,on?'✓':''])},...(hand.length?[{items:hand}]:[]),{items:dock},
     {items:[['◷','What Nova did',G,()=>ndOpen(),ndSub()],[NK_IC.pulse,'Check Nova',G,e=>nkOpen({focus:e?.detail===0&&!NOVA.pressing}),'','nova.check'],['☰','Nova settings',G,()=>{PF.last='nova';openPrefs();}]]},...(from==='hub'?[{items:hubBarItems()}]:[])]});
-  m.dataset.from='nova-'+from;
+  m.dataset.from='nova-'+from;hubMenuWire(m);
   /* the checked items say so to a screen reader too */
   const on=new Map(checks.map(([,l,v])=>[l,v]));
   for(const b of m.querySelectorAll('.mi')){const l=b.querySelector('.nm')?.textContent;if(on.has(l)){b.setAttribute('role','menuitemcheckbox');b.setAttribute('aria-checked',String(on.get(l)));}}

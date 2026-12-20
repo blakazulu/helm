@@ -35,8 +35,15 @@ const boxes = (page: Page) =>
 async function pick(page: Page, p: 'l' | 'c' | 'r') {
   await page.locator('#hub #strip .items button').first().click({ button: 'right' });
   await expect(page.locator('.menu.on')).toHaveCount(1);
-  await page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: new RegExp(`^Dock: ${NAME[p]}$`) }) }).click();
+  await openInner(page, 'Dock position');
+  await page.locator('.menu.on').last().locator('.mi', { has: page.locator('.nm', { hasText: new RegExp(`^${NAME[p]}$`) }) }).click();
   await expect.poll(() => js<string>(page, 'HUB.pos')).toBe(p);
+}
+/** Opens one of the menu's inner menus (Dock size, Dock position) and returns its rows (the user, 2026-12-20). */
+async function openInner(page: Page, label: string) {
+  await page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: new RegExp(`^${label}$`) }) }).click();
+  await expect(page.locator('.menu.on')).toHaveCount(2);
+  return js<{ nm: string; sub: string }[]>(page, "[...document.querySelectorAll('.menu.on')].pop().querySelectorAll('.mi').length&&[...[...document.querySelectorAll('.menu.on')].pop().querySelectorAll('.mi')].map(b=>({nm:b.querySelector('.nm').textContent,sub:b.querySelector('.sub')?.textContent||''}))");
 }
 /** Where the dock should be for place p: its left or right edge against the board's, or (Center) its middle on the
  *  window's middle, kept 8 px inside the board's sides (the user, 2026-12-16). */
@@ -61,11 +68,18 @@ const pos: [string, Body][] = [
         await expect(page.locator('.menu.on')).toHaveCount(1);
         const rows = await js<{ nm: string; sub: string }[]>(page, "[...document.querySelectorAll('.menu.on .mi')].map(b=>({nm:b.querySelector('.nm').textContent,sub:b.querySelector('.sub')?.textContent||''}))");
         const names = rows.map((r) => r.nm);
-        // next to Dock size, in this order
-        const at = names.indexOf('Dock size: Large');
-        expect(names.slice(at + 1, at + 4)).toEqual(['Dock: Left', 'Dock: Center', 'Dock: Right']);
-        expect(rows.find((r) => r.nm === 'Dock: Center')!.sub).toBe('✓');
-        expect(rows.filter((r) => r.nm.startsWith('Dock: ') && r.sub === '✓').length).toBe(1);
+        // two inner menus, side by side, and none of the old flat items
+        const at = names.indexOf('Dock size');
+        expect(at).toBeGreaterThan(-1);
+        expect(names[at + 1]).toBe('Dock position');
+        expect(names.some((n) => n.startsWith('Dock: ') || n.startsWith('Dock size: '))).toBe(false);
+        const size = await openInner(page, 'Dock size');
+        expect(size.map((r) => r.nm)).toEqual(['Small', 'Normal', 'Large']);
+        expect(size.filter((r) => r.sub === '✓').length).toBe(1);
+        const where = await openInner(page, 'Dock position');
+        expect(where.map((r) => r.nm)).toEqual(['Left', 'Center', 'Right']);
+        expect(where.find((r) => r.nm === 'Center')!.sub).toBe('✓');
+        expect(where.filter((r) => r.sub === '✓').length).toBe(1);
         await js(page, 'closeMenu(true);1');
         for (const p of ['l', 'r', 'c'] as const) {
           await pick(page, p);
@@ -79,7 +93,7 @@ const pos: [string, Body][] = [
           // the menu marks the new one
           await page.locator('#hub #strip .items button').first().click({ button: 'right' });
           await expect(page.locator('.menu.on')).toHaveCount(1);
-          expect(await js<string>(page, `[...document.querySelectorAll('.menu.on .mi')].find(b=>b.querySelector('.nm').textContent==='Dock: ${NAME[p]}').querySelector('.sub')?.textContent||''`)).toBe('✓');
+          expect((await openInner(page, 'Dock position')).find((r) => r.nm === NAME[p])!.sub).toBe('✓');
           await js(page, 'closeMenu(true);1');
         }
         expect(await js<boolean>(page, "log.entries().some(e=>e.area==='hub'&&e.msg==='pos'&&e.data?.pos==='l')")).toBe(true);
@@ -96,6 +110,7 @@ const pos: [string, Body][] = [
       try {
         await page.locator('#hub .hub').click({ button: 'right' });
         await expect(page.locator('.menu.on')).toHaveCount(1);
+        await openInner(page, 'Dock position');
         for (const p of PLACES) {
           await expect(page.locator(`.menu.on [data-mid="hub.pos.${p}"]`)).toBeVisible();
           expect(await js<boolean>(page, `NOVA_PRESS_NEVER.some(r=>document.querySelector('.menu.on [data-mid="hub.pos.${p}"]').matches(r.sel))`)).toBe(true);

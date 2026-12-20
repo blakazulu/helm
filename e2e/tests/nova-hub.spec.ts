@@ -201,11 +201,16 @@ const wing: [string, Body][] = [
       await page.locator('#hub #strip .items button').first().click({ button: 'right' });
       await expect(page.locator('.menu.on')).toHaveCount(1);
       const names = await page.locator('.menu.on .mi .nm').allTextContents();
-      expect(names).toEqual(expect.arrayContaining(['Dock size: Small', 'Dock size: Normal', 'Dock size: Large', 'Dock: Left', 'Dock: Center', 'Dock: Right']));
+      // the dock's size and position are inner menus (the user, 2026-12-20), not flat items
+      expect(names).toEqual(expect.arrayContaining(['Dock size', 'Dock position']));
+      expect(names.some((n) => n.startsWith('Dock: ') || n.startsWith('Dock size: '))).toBe(false);
       expect(names).not.toContain('Float the bar');
       expect(names).not.toContain('Dock to the edge');
       expect(names).not.toContain('Reset bar position');
-      await page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: /^Dock size: Large$/ }) }).click();
+      await page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: /^Dock size$/ }) }).click();
+      await expect(page.locator('.menu.on')).toHaveCount(2);
+      expect(await page.locator('.menu.on').last().locator('.mi .nm').allTextContents()).toEqual(['Small', 'Normal', 'Large']);
+      await page.locator('.menu.on').last().locator('.mi', { has: page.locator('.nm', { hasText: /^Large$/ }) }).click();
       // never smaller than Normal: 1.15, or as close as the wing's room allows (the overflow's shrink walks one ladder for
       // every size, so a crowded wing may land Large on Normal's step)
       await expect.poll(async () => (await js<{ size?: string } | null>(page, "store.get('canvas-terminal-hub')"))?.size).toBe('l');
@@ -486,6 +491,8 @@ const panels: [string, Body][] = [
         // the dock's places are refused for Nova, from the bar's own menu; Float the bar is gone
         await js(page, "(()=>{stripMenu(null);return 1})()");
         await expect(page.locator('.menu.on [data-mid="hub.float"]')).toHaveCount(0);
+        await page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: /^Dock position$/ }) }).click();
+        await expect(page.locator('.menu.on')).toHaveCount(2);
         for (const p of ['l', 'c', 'r']) {
           await expect(page.locator(`.menu.on [data-mid="hub.pos.${p}"]`)).toBeVisible();
           expect(await js<boolean>(page, `NOVA_PRESS_NEVER.some(r=>document.querySelector('.menu.on [data-mid="hub.pos.${p}"]').matches(r.sel))`)).toBe(true);

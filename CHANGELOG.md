@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Nova check: a card that checks everything Nova needs (key, web search, microphone, speaker, wake word, today's use, connection) and offers a fix for each problem. It opens when a talk cannot start, from Nova's menu, or when you ask Nova whether everything is set up.
 
+### Changed
+- The dock's right-click menu (on the bar and on Nova) now has two inner menus, Dock size and Dock position, in place of six separate items.
+
 ## [0.16.0] - 2026-12-17
 
 ### Added

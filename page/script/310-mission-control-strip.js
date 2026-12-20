@@ -63,8 +63,24 @@ const layoutItems=()=>{const L='#64D2FF';return[['▦','Grid',L,()=>arrange('gri
 /* the hub's items: the three dock sizes and the three dock places (the ones in use checked). The places are data-mid
    hub.pos.l, hub.pos.c and hub.pos.r, which Nova never presses (NOVA_PRESS_NEVER) */
 const hubBarItems=()=>{const G='#98989D';
-  return[...[['s','Small'],['m','Normal'],['l','Large']].map(([k,n])=>['◫','Dock size: '+n,G,()=>hubSize(k),HUB.size===k?'✓':'']),
-    ...[['l','⇤'],['c','↔'],['r','⇥']].map(([p,ic])=>[ic,'Dock: '+HUB_POS[p],G,()=>hubPosSet(p,'menu'),HUB.pos===p?'✓':'','hub.pos.'+p])];};
+  /* two inner menus (the user, 2026-12-20): "Dock size" and "Dock position" each open a sub-menu beside them (fn.keep) */
+  const inner=(glyph,label,title,list)=>{const f=b=>{if(subMenu?.dataset.at===b.textContent)return;
+    const rc=b.getBoundingClientRect(),s=openMenu(rc.right-4,rc.top-6,{sub:true,title,noShells:true,groups:[{title:'',items:list()}]});s.dataset.at=b.textContent;};
+    f.keep=true;return[glyph,label,G,f,'›'];};
+  return[inner('◫','Dock size','Dock size',()=>[['s','Small'],['m','Normal'],['l','Large']].map(([k,n])=>['◫',n,G,()=>hubSize(k),HUB.size===k?'✓':''])),
+    inner('⇤','Dock position','Dock position',()=>[['l','⇤'],['c','↔'],['r','⇥']].map(([p,ic])=>[ic,HUB_POS[p],G,()=>hubPosSet(p,'menu'),HUB.pos===p?'✓':'','hub.pos.'+p]))];};
+/* a menu with inner menus: resting on one opens it, resting on another item closes it; the right arrow opens it
+   (the window's git menu does the same, 480) */
+function hubMenuWire(m){
+  let hov=0;
+  m.addEventListener('pointerover',e=>{const b=e.target.closest('.mi');if(!b)return;clearTimeout(hov);
+    if(b.dataset.keep)hov=setTimeout(()=>{if(menu===m&&subMenu?.dataset.at!==b.textContent)b.click();},140);
+    else if(subMenu)closeSub();});
+  m.addEventListener('pointerleave',()=>clearTimeout(hov));
+  /* keys: app.submenu */
+  m.addEventListener('keydown',e=>{const b=e.target.closest?.('.mi');if(e.key==='ArrowRight'&&b?.dataset.keep){e.preventDefault();b.click();}});
+  return m;
+}
 /* the bar's menu: window t's actions (none: no window), then layouts for every window. Without a place (Nova's
    win.layouts) it opens over the bar, or the middle of the board while the bar is hidden */
 function stripMenu(t,x,y){
@@ -78,7 +94,7 @@ function stripMenu(t,x,y){
   groups.push({title:'All windows',items:all});
   /* the Nova hub: Dock size and Dock place */
   groups.push({title:'',items:hubBarItems()});
-  openMenu(x,y,{title:t?'Window':'Windows',noShells:true,groups});
+  hubMenuWire(openMenu(x,y,{title:t?'Window':'Windows',noShells:true,groups}));
 }
 /* lay every window out again; sizes jump, positions glide on a critically damped spring. only (Nova's media compare):
    just those windows, in the mode's rects for them; every other window stays where it is */
