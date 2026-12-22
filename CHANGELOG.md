@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-22
+
+### Added
+- A highest effort for each model auto-model may use, set with a slider from Low to Max, in Settings > Agents for every session and in the gear of a Claude window for that session. Every model starts at High, as before, and subagents never go above High.
+- The models auto-model may use now show their current version, such as Opus 5.6. The auto-model mod asks Anthropic for the list once a day, and a new kind of model shows up by itself, turned off until you turn it on.
+- Auto-model now raises the effort or picks a stronger model when you say the last try was wrong, and gives bugs in existing code, flaky tests and schema changes more effort from the start (in the auto-model mod).
+
+### Changed
+- In a project's sidebar, a click on a folder now opens it in place, like a tree, and another click closes it. Several folders can be open at once, their names stay at the top while you scroll, and Helm remembers which were open. Changed files and New files stay in view.
+- Back in the sidebar now always goes to your projects, and Forward returns to the project you left.
+
 ## [0.18.1] - 2026-12-21
 
 ### Changed
