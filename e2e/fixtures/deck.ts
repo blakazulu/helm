@@ -2,9 +2,9 @@ import { expect, type Page } from '@playwright/test';
 
 /**
  * The Fleet Deck sidebar for specs that reach into the sidebar's rows (2026-12-13). The root's projects and folders are
- * cards in `#deck-list`; one folder level of a project shows in the drawer (`#tree`). A spec that needs the rows of a
- * folder calls `sideOpen(page, folder)` first: the root shows the cards, a project or a folder inside one steps the
- * drawer there. `sideRow(p)` matches a row (or card) only in the view that shows (the other view is inert).
+ * cards in `#deck-list`; a project shows in the drawer (`#tree`), its folders open in place (round 84). A spec that needs
+ * the rows of a folder calls `sideOpen(page, folder)` first: the root shows the cards, a project its drawer, a folder
+ * inside one its drawer with that folder open. `sideRow(p)` matches a row (or card) only in the view that shows (the other view is inert).
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 
@@ -15,7 +15,7 @@ export const sideRow = (p: string) => `#side-full .deck-view:not([inert]) .row[d
 export const sideList = '#side-full .deck-view:not([inert]) :is(#deck-list,#tree)';
 
 /**
- * Shows folder `dir` in the sidebar: the root as the cards, anything else as the drawer at that folder (its rows
+ * Shows folder `dir` in the sidebar: the root as the cards, anything else in its project's drawer, open (its rows
  * listed, the step guard passed so the next click counts). Resolves once the rows are there.
  */
 export async function sideOpen(page: Page, dir: string) {
@@ -28,7 +28,7 @@ export async function sideOpen(page: Page, dir: string) {
     `(async()=>{const p=${JSON.stringify(dir)};
       if(isRoot(p)){for(let i=0;i<12&&deckBack();i++);await new Promise(r=>setTimeout(r,0));return DECK.view==='deck';}
       const top=deckTopOf(p);if(!top)return false;await deckStep(top,deckRel(top,p),'reveal');
-      return FS.norm(deckLevelPath()||'')===FS.norm(p);})()`,
+      return FS.norm(top)===FS.norm(p)?deckAt(top):!!rowFor(p)?.classList.contains('open');})()`,
   );
   expect(ok, `sideOpen ${dir}`).toBe(true);
   await expect.poll(() => js<boolean>(page, '!deckGuarded()')).toBe(true);

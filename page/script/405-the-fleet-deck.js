@@ -1,20 +1,20 @@
 /* ==================== the Fleet Deck sidebar (the user's mock, sidebar-mock/fleet-deck.html) ====================
    Behind SET.deck: #side-full holds a head (collapse, the root pill, follow, find, new terminal; in the demo also
    "Helm", Settings, Keyboard shortcuts and Control center), a stage with two views that slide (the deck: one card per
-   project, grouping folders as section headers, loose files under the cards; the drawer: one project, one folder level
-   in #tree) and the Claude dock footer (today's #claude-drop). The existing elements are moved, not copied, so their
+   project, grouping folders as section headers, loose files under the cards; the drawer: one project, its folders open in
+   place in #tree) and the Claude dock footer (today's #claude-drop). The existing elements are moved, not copied, so their
    ids, listeners and tests stay; turning the flag off moves them back. Cards are .row.dir elements in #deck-list, so
    the file manager's selection, menus, drag and keys work on them as on rows. Cards are patched in place by a
    signature (deckPaint, from renderRail and ckRender), never rebuilt per change. Logs: fixed words and counts only. */
-var DECK={on:false,view:'deck',top:null,sub:'',fwd:[],el:null,ents:null,root:null,cards:new Map(),hov:null,hlT:0,pinged:null,moved:[],cdHtml:'',loadSeq:0,raf:0,guard:0};
+var DECK={on:false,view:'deck',top:null,open:new Map(SIDE.deck?.open||[]),opening:0,fwd:[],el:null,ents:null,root:null,cards:new Map(),hov:null,hlT:0,pinged:null,moved:[],cdHtml:'',loadSeq:0,raf:0,guard:0};
 const DECK_HL_MS=150;
 const deckView=()=>DECK.on?DECK.view:'tree';
 /* the list the sidebar shows now: the cards, or the drawer's rows (#tree; the old tree with the flag off) */
 const sideListEl=()=>DECK.on&&DECK.view==='deck'&&DECK.el?DECK.el.list:$('#tree');
 /* the folder the sidebar's current view stands for (empty space, Paste and New folder with nothing highlighted) */
 const sideDir=()=>DECK.on&&DECK.view==='drawer'&&DECK.top?deckLevelPath():rootPath;
-const deckLevelPath=()=>DECK.top?(DECK.sub?DECK.top+FS.sep+DECK.sub:DECK.top):null;
-/* the folder a list element stands for: the deck is the root, #tree the drawer's level (or the root, as a tree) */
+const deckLevelPath=()=>DECK.top||null;
+/* the folder a list element stands for: the deck is the root, #tree the drawer's project (or the root, as a tree) */
 const listDir=el=>el?.id==='deck-list'?rootPath:DECK.on&&DECK.top?deckLevelPath():rootPath;
 const DECK_IC={folder:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'};
 function deckBuild(){
@@ -45,7 +45,7 @@ function deckMount(){
   sideFull.insertBefore(E.head,foot);deckMove($('#tsearch'),sideFull,foot);sideFull.insertBefore(E.stage,foot);
   deckMove($('#tree'),E.vDrawer);
   DECK.cdHtml=cd.innerHTML;cd.innerHTML='<span class="spark">✻</span><span class="cd-txt"><b>Drop a folder for Claude</b><span class="cd-sub"></span></span>';
-  $('#tree').innerHTML='';DECK.view='deck';DECK.top=null;DECK.sub='';DECK.fwd=[];
+  $('#tree').innerHTML='';DECK.view='deck';DECK.top=null;DECK.fwd=[];
   E.vDeck.classList.remove('off-l');E.vDeck.inert=false;E.vDrawer.classList.add('off-r');E.vDrawer.inert=true;
   deckHeadPaint();deckFootPaint();deckLoad();
   /* back where it was left: the drawer's project and level (a folder gone since falls back to the project, a project gone to the cards) */
@@ -313,7 +313,7 @@ function deckRestore(){
   const was=SIDE.deck;if(DECK.restored||!DECK.on||was?.view!=='drawer'||!was.top||!rootPath||!within(was.top,rootPath)||isRoot(was.top))return;
   DECK.restored=true;FS.list(was.top).then(()=>{if(DECK.on&&DECK.view==='deck'&&!DECK.top)deckStep(was.top,was.sub||'','restore');},()=>{});
 }
-function deckRootSet(){DECK.view='deck';DECK.top=null;DECK.sub='';DECK.fwd=[];DECK.ents=null;DECK.fresh=null;DECK.gsig=null;DECK.glist=null;DECK.cards.clear();if(DECK.el){DECK.el.list.innerHTML='';deckViewSet('deck',true);}
+function deckRootSet(){DECK.view='deck';DECK.top=null;DECK.fwd=[];DECK.ents=null;DECK.fresh=null;DECK.gsig=null;DECK.glist=null;DECK.cards.clear();if(DECK.el){DECK.el.list.innerHTML='';deckViewSet('deck',true);}
   $('#tree').innerHTML='';delete $('#tree').dataset.dir;deckHeadPaint();deckLoad();deckRestore();}
 /* which view shows: the deck (cards) or the drawer; the hidden one is inert */
 function deckViewSet(v,instant){const E=DECK.el;DECK.view=v;if(!E)return;

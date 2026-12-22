@@ -157,13 +157,9 @@ async function seeFolderOpen(folder,ctx){
   const shown=r=>{const li=r?.parentElement;if(!li)return false;const a=li.getBoundingClientRect(),b=$('#tree').getBoundingClientRect();
     return a.height>0&&a.bottom>b.top+1&&a.top<b.bottom-1;};
   const done=async p=>{
-    /* the Fleet Deck: the drawer steps into the folder (one already in the drawer keeps its scroll) */
-    if(DECK?.on){
-      if(FS.norm(deckLevelPath()||'')===FS.norm(p)){await seeFrame();return{list:$('#tree')};}
-      const top=deckTopOf(p);if(!top||!await deckReveal(p).catch(()=>false))return null;
-      const row=rowFor(p);if(!row)return null;
-      if(!row.classList.contains('dir'))return{error:seeQ(baseName(p))+' is a file, not a folder.'};
-      await deckStep(top,deckRel(top,p),'reveal');await seeFrame();return{list:$('#tree')};}
+    /* the Fleet Deck: a project is its drawer; a folder in one opens in place there, as below */
+    if(DECK?.on){const top=deckTopOf(p);if(!top)return null;
+      if(FS.norm(top)===FS.norm(p)){await deckStep(top,'','reveal');await seeFrame();return{list:$('#tree')};}}
     const tree=$('#tree'),st=tree.scrollTop,r0=rowFor(p),was=!!r0?.classList.contains('open')&&shown(r0);
     if(!await sideReveal(p).catch(()=>false))return null;
     if(was)tree.scrollTop=st;

@@ -631,7 +631,7 @@ function wkFromMod(f){
   const c=f.cache||{};
   return {mod:true,ts:wkN(f.ts),session:wkS(f.session,64),
     cache:{at:wkN(c.at),tokens:wkN(c.tokens),held:wkN(c.held),ping:wkN(c.ping)},
-    auto:f.auto&&typeof f.auto.enabled==='boolean'?{on:f.auto.enabled,label:wkS(f.auto.label,40),why:wkS(f.auto.reason,160),models:amKnown(f.auto.models),own:f.auto.own===true}:null,
+    auto:f.auto&&typeof f.auto.enabled==='boolean'?{on:f.auto.enabled,label:wkS(f.auto.label,40),why:wkS(f.auto.reason,160),...amChoice(f.auto),own:f.auto.own===true}:null,
     agents:wkL(f.agents).map(a=>({k:'a'+wkS(a.id),id:wkS(a.id),type:wkS(a.type,60),title:wkS(a.title),model:wkS(a.model,40),ef:wkS(a.effort,12),n:wkN(a.steps),est:wkN(a.est),tokens:wkN(a.tokens),pct:wkN(a.pct),since:wkN(a.since),stop:true})),
     items:wkL(f.items).map(i=>({k:'i'+wkS(i.id),id:wkS(i.id),kind:wkS(i.kind,20),title:wkS(i.title),detail:wkS(i.detail),since:wkN(i.since),next:wkN(i.next),stop:!!i.stop})),
     waiting:wkL(f.waiting).slice(0,4).map(w=>({t:wkS(w.text),step:w.kind==='action',opts:wkOpts(w.options)})).filter(w=>w.t),
@@ -714,19 +714,22 @@ function wkCells(t){
   /* the models: an older auto-model says none, and then there is no gear */
   row.querySelector('.wk-gear').hidden=!a?.models?.length;
   const m=t.wkPend?.models;if(m){const bad=t.wk?.busy?.models;
-    if(a&&(m.list.length?a.own&&a.models.join()===m.list.join():!a.own))delete t.wkPend.models;
+    if(a&&(m.c?a.own&&amSame(a,m.c):!a.own))delete t.wkPend.models;
     else if(bad?.phase==='fail'||now-m.at>WK.ANSWER){delete t.wkPend.models;toast(bad?.phase==='fail'?wkS(bad.text,60):'Claude did not answer');}}
   if(AM.t===t)amPanel();
 }
+/* the mod has the choice that was sent: the same models on, each with the same limit */
+const amSame=(a,c)=>a.models.join()===c.models.join()&&(!a.efforts||!c.efforts||c.models.every(m=>a.efforts[m]===c.efforts[m]));
 /* the gear's panel: the models for this session only. One at a time, above its gear (below it without room) */
 function amOpen(t,now){
   const same=AM.t===t;amClose(now);if(same)return;
   const g=t.slEl.querySelector('.wk-gear'),el=document.createElement('div');AM.t=t;AM.p=el;AM.g=g;g.setAttribute('aria-expanded','true');
   el.className='am-p'+(now?' now':'');el.setAttribute('role','dialog');el.setAttribute('aria-label','Models auto-model may use in this session');
-  el.innerHTML=`<h3>Models auto-model may use</h3><div>${amRows(t.wk.auto.models)}</div><p class="am-n"></p>`;
+  el.innerHTML=`<h3>Models auto-model may use</h3><div class="am-r"></div><p class="am-n"></p>`;
+  const box=el.querySelector('.am-r');amSliders(box,()=>t.wkPend?.models?null:t.wk?.auto,(c,m)=>amSet(t,c,m));
   el.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
-    if(b.dataset.amM)amSet(t,amToggle(t.wk.auto.models,b.dataset.amM),b.dataset.amM);
-    else if(b.dataset.am==='reset')amSet(t,[],'');
+    if(b.dataset.amM){const c=amWith(t.wk.auto,box),models=amToggle(c.models,b.dataset.amM,c.list);if(models!==c.models||c!==t.wk.auto)amSet(t,{...c,models},b.dataset.amM);}
+    else if(b.dataset.am==='reset'){amWith(t.wk.auto,box);amSet(t,null,'');}
     else if(b.dataset.am==='settings'){amClose(true);PF.last='agents';openPrefs();}};
   document.body.appendChild(el);amPanel();
   el.getBoundingClientRect();el.classList.add('on');
@@ -738,6 +741,7 @@ function amPlace(){
   AM.p.style.setProperty('--ox',r.left+r.width/2-x+'px');AM.p.style.setProperty('--oy',up?'100%':'0%');AM.at=r.left+','+r.top;
 }
 function amClose(now){
+  if(AM.p&&AM.sl&&AM.p.contains(AM.sl.box))AM.sl.send();
   const el=AM.p,g=AM.g;if(!el)return;AM.p=AM.t=AM.g=null;AM.at='';g?.setAttribute('aria-expanded','false');
   if(el.contains(document.activeElement))g?.focus({preventScroll:true});
   el.inert=true;el.classList.remove('on');if(now)el.remove();else setTimeout(()=>el.remove(),200);
@@ -747,15 +751,16 @@ function amPanel(){
   const t=AM.t,a=t?.wk?.auto,g=AM.g;if(!t)return;
   const r=g.isConnected&&!g.hidden&&!away(t)?g.getBoundingClientRect():null;
   if(!a?.models?.length||!tiles.includes(t)||!r?.width){amClose(true);return;}
-  const p=t.wkPend?.models;amPaint(AM.p,p?.list.length?p.list:a.models,p?.m||'',!!p);
+  const p=t.wkPend?.models;amPaint(AM.p.querySelector('.am-r'),p?.c||a,p?.m||'',!!p);
   const n=AM.p.querySelector('.am-n'),h=(a.own?'This session has its own choice. <button data-am="reset">Use the one in Settings</button>':'Follows <button data-am="settings">Settings</button>. A change here is for this session only, until you change Settings.')+' '+AM_MORE,k=h+!!p;
   if(n._h!==k){const f=n.contains(document.activeElement);n._h=k;n.innerHTML=h;for(const b of n.querySelectorAll('[data-am=reset]'))b.disabled=!!p;if(f)(n.querySelector('button:not(:disabled)')||AM.p.querySelector('.switch:not(:disabled)'))?.focus({preventScroll:true});}
   if(AM.at!==r.left+','+r.top)amPlace();
 }
-/* a click in the panel (an empty list: follow Settings again). Shown at once, with a ring until Claude answers */
-function amSet(t,list,m){
-  if(t.wkPend?.models||list===t.wk.auto.models)return;
-  (t.wkPend??={}).models={list,m,at:Date.now()};wkClick(t,{act:'models',models:list});wkCells(t);
+/* a change in the panel (null: follow Settings again). Shown at once, with a ring until Claude answers. Only the models
+   that are on go along: one that is off keeps its limit */
+function amSet(t,c,m){
+  if(t.wkPend?.models||!t.wk?.auto)return;
+  (t.wkPend??={}).models={c,m,at:Date.now()};wkClick(t,{act:'models',models:c?c.models:[],...(c?.efforts?{efforts:Object.fromEntries(c.models.map(x=>[x,c.efforts[x]]))}:{})});wkCells(t);
 }
 /* keys: app.escape (closes the panel) */
 addEventListener('keydown',e=>{if(e.key==='Escape'&&AM.p){e.preventDefault();e.stopPropagation();const g=AM.g;amClose(true);g?.focus({preventScroll:true});}},true);

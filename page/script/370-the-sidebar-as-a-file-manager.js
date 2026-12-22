@@ -15,7 +15,7 @@ const CLIP_ICONS={
   rename:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10.6 2.4l3 3-7.9 7.9-3.6.6.6-3.6z"/><path d="M9.1 3.9l3 3"/></svg>',
   trash:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.2h11M6.3 4.2V2.6h3.4v1.6M3.8 4.2l.7 9.1c.1.7.6 1.2 1.3 1.2h4.4c.7 0 1.2-.5 1.3-1.2l.7-9.1"/><path d="M6.6 7v4.6M9.4 7v4.6"/></svg>'};
 const CLIP_C='#98989D';
-/* a row the sidebar shows: with the Fleet Deck on, only in the view that shows (the cards, or the drawer's level) */
+/* a row the sidebar shows: with the Fleet Deck on, only in the view that shows (the cards, or the drawer's rows) */
 const rowFor=p=>{const k=FS.norm(p);for(const r of document.querySelectorAll(DECK?.on?(DECK.view==='deck'?'#deck-list .row':'#tree .row'):'#tree .row'))if(FS.norm(r.dataset.path)===k)return r;return null;};
 const itemsText=n=>n+(n===1?' item':' items');
 const isRoot=p=>FS.norm(p)===FS.norm(rootPath);
@@ -74,11 +74,11 @@ async function failToast(msg,name,paths,pre=''){
   toast(s,6000);return s;
 }
 /* the list element of a listed folder (the root's is #tree), or null when it is not listed */
-function listOf(dir){if(DECK?.on){const lv=deckLevelPath();return lv&&FS.norm(lv)===FS.norm(dir)&&$('#tree').dataset.dir===FS.norm(dir)?$('#tree'):null;}if(isRoot(dir))return $('#tree');const ul=rowFor(dir)?.parentElement.querySelector(':scope>ul');return ul?.dataset.loaded?ul:null;}
+function listOf(dir){if(DECK?.on){if(DECK.view==='drawer'&&deckAt(dir))return $('#tree');if(isRoot(dir))return null;}else if(isRoot(dir))return $('#tree');const ul=rowFor(dir)?.parentElement.querySelector(':scope>ul');return ul?.dataset.loaded?ul:null;}
 /* lists a sidebar folder again (after a paste, a rename, a delete...), in place: open subfolders, the selection,
    the focus and the scroll position stay */
 async function reloadDir(dir,deep){
-  /* the Fleet Deck: deep (after a paste) also lists the drawer's level again when it is inside dir, so a folder merged
+  /* the Fleet Deck: deep (after a paste) also lists the drawer's project again when it is inside dir, so a folder merged
      into the one in view shows its new files */
   if(DECK?.on){const lv=deep&&deckLevelPath(),inside=lv&&FS.norm(lv)!==FS.norm(dir)&&within(lv,dir);
     if(isRoot(dir)){await deckSync();if(inside)await reloadDir(lv);return;}
@@ -95,8 +95,8 @@ async function reloadDir(dir,deep){
 }
 /* the folder pasted into opens, freshly listed */
 async function showPasted(dir){
-  /* the deck: the root or the level in view is listed again; a folder elsewhere shows its new count on its row */
-  if(DECK?.on)return reloadDir(dir,true);
+  /* the deck: the root, a card or the drawer's project is listed again; a folder in the drawer opens, as in the tree */
+  if(DECK?.on&&(DECK.view==='deck'||isRoot(dir)||deckAt(dir)))return reloadDir(dir,true);
   const r=isRoot(dir)?null:rowFor(dir),ul=r?.parentElement.querySelector(':scope>ul');
   if(!r||(ul&&!ul.hidden))return reloadDir(dir,true);
   if(ul)delete ul.dataset.loaded;await r._open?.();
@@ -304,7 +304,7 @@ async function deleteNow(paths,permanent,out,approved){
   for(const d of new Set(paths.map(p=>FS.parent(p)))){await reloadDir(d);if(done.length)refreshFor(d);}
 }
 /* "New folder" (or "New folder (2)"...) in dir, then its name is ready to type */
-/* the row of an item just made: in the Fleet Deck a folder that does not show steps the drawer there first */
+/* the row of an item just made: in the Fleet Deck the drawer opens the way to one that does not show first */
 async function newRow(p){let r=rowFor(p);if(!r&&DECK?.on&&await deckReveal(p))r=rowFor(p);return r;}
 async function newFolderIn(dir){
   let p;try{p=await withBusy([intoOp(dir)],()=>desktop.helm.newFolder(dir));}catch(e){toast(e.message,4000);return;}
@@ -345,7 +345,7 @@ function startRename(row){
     end();log.info('files','rename');
     followMove(p,np);
     await reloadDir(FS.parent(p));
-    for(const o of opened)await rowFor(np+o.slice(p.length))?._open?.(); /* parents come first */
+    for(const o of opened)await rowFor(np+o.slice(p.length))?._open?.(true); /* parents come first */
     selectRow(np);rowFor(np)?.focus();refreshFor(FS.parent(p));};
   /* keys: side.rename */
   inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();commit(false);}else if(e.key==='Escape'){e.preventDefault();end();row.focus();}});

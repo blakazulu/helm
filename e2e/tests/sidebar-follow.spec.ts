@@ -17,7 +17,7 @@ const drawerTop = (page: Page) => js<string>(page, `DECK.view==='drawer'&&DECK.t
 const ringed = (page: Page) => js<string[]>(page, `[...document.querySelectorAll('#deck-list .pcard.fol')].map(r=>r.dataset.name)`);
 
 test.describe('the sidebar follows the focused window', { tag: ['@demo', '@sidebar'] }, () => {
-  test('the deck rings the card; the drawer steps to the folder or file; the button switches it off and on', async ({ preview }) => {
+  test('the deck rings the card; the drawer shows the folder or file; the button switches it off and on', async ({ preview }) => {
     test.setTimeout(60_000);
     const { page } = preview;
     await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
@@ -41,12 +41,12 @@ test.describe('the sidebar follows the focused window', { tag: ['@demo', '@sideb
     const t2 = await js<number>(page, `(()=>{const t=createTerm({cwd:${JSON.stringify(notes)},x:90,y:100,link:front,type:'ls'});return tiles.indexOf(t);})()`);
     await expect.poll(() => drawerTop(page), { timeout: 8000 }).toBe('pixel-notes');
 
-    // the terminal in the nested folder again: the drawer steps there and selects the folder
+    // the terminal in the nested folder again: the drawer goes there and selects the folder
     await js(page, `bringToFront(tiles[${t1}])`);
     await expect.poll(() => selected(page), { timeout: 8000 }).toEqual([src]);
     expect(await drawerTop(page)).toBe('nebula-app');
 
-    // a file window: the drawer steps to its folder and selects the file
+    // a file window: its folder opens and the file is selected
     const file = notes + sep + 'mockups' + sep + 'v1-classic.html';
     await js(page, `openFileTile(${JSON.stringify(file)})`);
     await expect.poll(() => selected(page), { timeout: 8000 }).toEqual([file]);
@@ -62,7 +62,7 @@ test.describe('the sidebar follows the focused window', { tag: ['@demo', '@sideb
     // on again: it jumps to the front window right away
     await press();
     await expect(btn).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => js<string>(page, `DECK.view+':'+baseName(DECK.top||'')+':'+DECK.sub`), { timeout: 8000 }).toBe('drawer:pixel-notes:');
+    await expect.poll(() => js<string>(page, `DECK.view+':'+baseName(DECK.top||'')`), { timeout: 8000 }).toBe('drawer:pixel-notes');
     expect(await js(page, `store.get('canvas-terminal-settings').follow`)).toBe(true);
     await sideCards(page);
   });
@@ -110,7 +110,7 @@ async function followInGroup(page: Page, s: Shape) {
   // a drawer open elsewhere: it steps to the window's project, and into the subfolder with it selected
   await sideOpen(page, s.other);
   await front(s.qwen);
-  await expect.poll(() => js<string>(page, `DECK.view+':'+baseName(DECK.top||'')+':'+DECK.sub`), { timeout: 8000 }).toBe('drawer:qwen:');
+  await expect.poll(() => js<string>(page, `DECK.view+':'+baseName(DECK.top||'')`), { timeout: 8000 }).toBe('drawer:qwen');
   await front(rSrc);
   await expect.poll(() => selected(page), { timeout: 8000 }).toEqual([rSrc]);
   expect(await drawerTop(page)).toBe(s.repoName);

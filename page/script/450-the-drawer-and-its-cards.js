@@ -197,7 +197,7 @@ function wkSend(t,el){
 /* ---- the demo: a Claude window with work under it, which goes on while its drawer is open ---- */
 function wkDemo(t){
   const now=Date.now(),a=(id,type,title,model,ef,n,est,ago)=>({k:'a'+id,id,type,title,model,ef,n,est,tokens:6000*(n+1),pct:3*(n+1),since:now-ago*1000,stop:true});
-  wkSet(t,{mod:true,ts:now,session:'demo',cache:{at:now-18*60000,tokens:120000,held:0,ping:0},auto:{on:true,label:'Opus, medium',why:'Several files, and a mistake would be costly',models:AM.all??=['haiku','sonnet','opus'],own:false},waiting:[],busy:{},ended:[],
+  wkSet(t,{mod:true,ts:now,session:'demo',cache:{at:now-18*60000,tokens:120000,held:0,ping:0},auto:{on:true,label:'Opus, medium',why:'Several files, and a mistake would be costly',...(AM.all??=amChoice({models:['haiku','sonnet','opus'],efforts:{},list:[['haiku','5.5'],['sonnet','5.6'],['opus','5.6'],['fable','5.2']].map(([line,version])=>({line,version}))})),own:false},waiting:[],busy:{},ended:[],
     agents:[a('1','Explore','Find every reader of the rate limit','Haiku 5.5','low',4,12,38),a('2','general-purpose','Fix the flaky signup test','Sonnet 5.5','medium',6,14,131),a('3','code-simplifier','Tidy the new handler','Opus 5.5','high',3,0,54)],
     items:[{k:'i4',id:'4',kind:'shell',title:'Watch the build',detail:'npm run build -- --watch',since:now-134000,next:0,stop:true},{k:'i5',id:'5',kind:'cron',title:'Check the deploy',detail:'every 5 minutes',since:now,next:now+192000,stop:true}]});
   let i=0;const next=()=>{if(!tiles.includes(t)||!t.wk)return;
@@ -206,11 +206,11 @@ function wkDemo(t){
     t.wkT=setTimeout(next,1400);};t.wkT=setTimeout(next,1400);
 }
 /* a choice in Settings is the newest one, so every session follows it */
-function amDemoAll(l){for(const t of ckAgents())if(t.wk?.auto)wkSet(t,{...t.wk,auto:{...t.wk.auto,models:l,own:false}});}
+function amDemoAll(c){for(const t of ckAgents())if(t.wk?.auto)wkSet(t,{...t.wk,auto:{...t.wk.auto,...c,own:false}});}
 function wkDemoClick(t,c){
   setTimeout(()=>{if(!tiles.includes(t)||!t.wk)return;const w=t.wk,now=Date.now();
     if(c.act==='stop')wkSet(t,{...w,agents:w.agents.filter(x=>x.id!==c.id),items:w.items.filter(x=>x.id!==c.id)});
-    else if(c.act==='models')wkSet(t,{...w,auto:{...w.auto,models:c.models.length?c.models:AM.all,own:!!c.models.length}});
+    else if(c.act==='models')wkSet(t,{...w,auto:{...w.auto,...(c.models.length?{models:c.models,efforts:{...w.auto.efforts,...c.efforts}}:AM.all),own:!!c.models.length}});
     else wkSet(t,c.act==='hold'?{...w,cache:{...w.cache,held:c.on?now+6*36e5:0}}:{...w,auto:{...w.auto,on:c.on}});},500);
 }
 /* ---- the timer: only while Helm has the focus, and only working agents you can see ---- */

@@ -28,7 +28,7 @@ const PF_SECTIONS=[
  {id:'search',name:'Search',c:'#66D4CF',ic:'search',k:'search find file names contents shift twice terminal index ripgrep'},
  {id:'shells',name:'Shells',c:'#FF9F0A',ic:'stack',k:'default shell new terminal powershell cmd command prompt bash git wsl'},
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
- {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
+ {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall effort slider models'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
  {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text wake word hey nova hands free background listening apply sample samples chime done finished tell do not disturb quiet hours memory remember notes profile about you folder'},
  {id:'novaapi',name:'Nova API',c:'#5E5CE6',ic:'key',k:'nova api google ai key keys gemini free paid credential manager studio usage used today limit limits quota tokens minutes tavily web search answers internet browse'},
@@ -38,39 +38,79 @@ const PF_SECTIONS=[
  {id:'keys',name:'Keyboard shortcuts',c:'#64D2FF',ic:'keys',k:'keyboard shortcuts hotkeys keys'}];
 const pfSections=()=>PF_SECTIONS.filter(s=>!s.app||IN_TAURI);
 const pfOpts=(list,cur)=>list.map(f=>`<option value="${esc(f.id)}"${String(f.id)===String(cur)?' selected':''}>${esc(f.name)}</option>`).join('');
-/* ---- the models the auto-model mod may use (round 18) ----
-   AM.all: the choice for every session (Settings > Agents; null without the mod, then nothing is shown). A session's
-   own choice is made in the gear panel (amOpen). The newer of the two counts, in the mod (its models.ts). */
-const AM={all:null,p:null,t:null,g:null,at:'',busy:false};
+/* ---- the models the auto-model mod may use, and the highest effort of each (rounds 18 and 83) ----
+   A choice is {models: on, efforts: {opus:'high'}, list: [{line,version}]}; efforts is null from an older mod, and then
+   there are no sliders. AM.all: the choice for every session (Settings > Agents; null without the mod, then nothing is
+   shown). A session's own choice is made in the gear panel (amOpen). The newer of the two counts, in the mod (its
+   models.ts). AM.sl: levels moved but not saved yet, {box,e,t}. */
+const AM={all:null,p:null,t:null,g:null,at:'',busy:false,sl:null};
 const AM_MODELS=[['haiku','Haiku','Lookups and simple edits','#4ADE80'],['sonnet','Sonnet','Clear, well-defined tasks','#60A5FA'],['opus','Opus','Everything else, and when unsure','#D97757'],['fable','Fable','Big, open-ended work that needs judgment','#A78BFA']];
-const AM_MORE='At least one stays on. A model you name yourself, as in !opus, runs even when it is off, unless the conversation is too long to switch.';
-const amKnown=l=>Array.isArray(l)?AM_MODELS.map(m=>m[0]).filter(m=>l.includes(m)):[];
-/* who does the work of a model that is off: the next stronger one that is on, else the strongest (as the mod's fit) */
-function amFor(m,on){const i=AM_MODELS.findIndex(x=>x[0]===m);return (AM_MODELS.slice(i+1).find(x=>on.includes(x[0]))||AM_MODELS.slice(0,i).reverse().find(x=>on.includes(x[0])))?.[1]||'';}
-const amAbout=(m,on)=>on.includes(m[0])?m[2]:'Off. '+amFor(m[0],on)+' does this work';
-const amToggle=(on,m)=>{const l=on.includes(m)?on.filter(x=>x!==m):[...on,m];return l.length?amKnown(l):on;};
-const amRows=on=>AM_MODELS.map(m=>`<div class="am-m" style="--c:${m[3]}"><i></i><b>${m[1]}</b><small>${amAbout(m,on)}</small><span class="sp" aria-hidden="true"></span><button class="switch" role="switch" data-am-m="${m[0]}" aria-label="${m[1]}" aria-checked="${on.includes(m[0])}"></button></div>`).join('');
-/* the switches follow `on` in place, so they keep their motion; `wait` is the one that was clicked */
-function amPaint(box,on,wait,off){
-  if(!box)return;
-  for(const b of box.querySelectorAll('[data-am-m]')){const m=AM_MODELS.find(x=>x[0]===b.dataset.amM),is=on.includes(m[0]),last=is&&on.length===1,row=b.parentElement,s=row.querySelector('small'),txt=amAbout(m,on);
-    b.setAttribute('aria-checked',String(is));b.disabled=!!off||last;b.dataset.tip=last?'At least one model stays on':'';
-    row.classList.toggle('pend',wait===m[0]);b.setAttribute('aria-busy',String(wait===m[0]));if(s.textContent!==txt)s.textContent=txt;}
+const AM_EF=[['low','Low'],['medium','Medium'],['high','High'],['xhigh','Extra high'],['max','Max']],amLv=e=>{const i=AM_EF.findIndex(x=>x[0]===e);return i<0?2:i;};
+const AM_MORE='At least one stays on. A slider is the highest effort auto-model may pick for that model. Subagents never go above High. A model or effort you name yourself, as in !opus or !opus:max, runs whatever is set here, unless the conversation is too long to switch.';
+const AM_FOUR=AM_MODELS.map(m=>({line:m[0],version:''}));
+/* a model that came after this Helm still gets a row */
+const amModel=l=>AM_MODELS.find(m=>m[0]===l)||[l,l[0].toUpperCase()+l.slice(1),'New, no guidance yet','#98989D'];
+const amKnown=(l,list=AM_FOUR)=>Array.isArray(l)?list.map(m=>m.line).filter(m=>l.includes(m)):[];
+/* what the mod or Rust says, checked: names and versions go into the page's HTML */
+function amChoice(v){
+  const seen=new Set(),list=(Array.isArray(v?.list)?v.list:[]).filter(m=>typeof m?.line==='string'&&/^[a-z][a-z0-9-]{0,23}$/.test(m.line)&&!seen.has(m.line)&&seen.add(m.line)).slice(0,12).map(m=>({line:m.line,version:/^[\d.]{1,12}$/.test(m.version)?m.version:''})),l=list.length?list:AM_FOUR,e=v?.efforts;
+  return {models:amKnown(v?.models,l),efforts:e&&typeof e==='object'?Object.fromEntries(l.map(m=>[m.line,AM_EF[amLv(e[m.line])][0]])):null,list:l};
 }
+/* who does the work of a model that is off: the next stronger one that is on, else the strongest; a new one only when
+   nothing else is on (as the mod's fit) */
+function amFor(m,on){const n=AM_MODELS.map(x=>x[0]),i=n.indexOf(n.includes(m)?m:'opus'),k=n.filter(x=>on.includes(x)),to=k.find(x=>n.indexOf(x)>=i)||k.at(-1)||on[0];return to?amModel(to)[1]:'';}
+const amAbout=(m,on)=>on.includes(m[0])?m[2]:!AM_MODELS.includes(m)?m[2]:'Off. '+amFor(m[0],on)+' does this work';
+const amToggle=(on,m,list)=>{const l=on.includes(m)?on.filter(x=>x!==m):[...on,m];return l.length?amKnown(l,list):on;};
+const amRows=c=>c.list.map(({line,version})=>{const m=amModel(line),on=c.models.includes(line);return `<div class="am-m" style="--c:${m[3]}"><i></i><b>${m[1]}${version?` <span>${version}</span>`:''}</b><small>${amAbout(m,c.models)}</small><span class="sp" aria-hidden="true"></span><button class="switch" role="switch" data-am-m="${line}" aria-label="${m[1]}" aria-checked="${on}"></button>${c.efforts?`<div class="am-e"><input type="range" min="0" max="4" step="1" data-am-e="${line}" aria-label="Highest effort for ${m[1]}"><output></output></div>`:''}</div>`;}).join('');
+const amKey=c=>c.list.map(m=>m.line+m.version).join()+!!c.efforts;
+/* the switches and sliders follow `c` in place, so they keep their motion; `wait` is the one that was changed. A level
+   being moved stays where the hand put it */
+function amPaint(box,c,wait,off){
+  if(!box||!c)return;
+  const k=amKey(c),on=c.models,ef=c.efforts&&{...c.efforts,...(AM.sl?.box===box?AM.sl.e:{})},at=document.activeElement;
+  if(box._k!==k){box._k=k;box.innerHTML=amRows(c);}
+  if(off&&at?.dataset?.amE&&box.contains(at))box._f=at.dataset.amE;
+  for(const b of box.querySelectorAll('[data-am-m]')){const m=amModel(b.dataset.amM),is=on.includes(m[0]),last=is&&on.length===1,row=b.parentElement,s=row.querySelector('small'),txt=amAbout(m,on);
+    b.setAttribute('aria-checked',String(is));b.disabled=!!off||last;b.dataset.tip=last?'At least one model stays on':'';
+    row.classList.toggle('pend',wait===m[0]);b.setAttribute('aria-busy',String(wait===m[0]));if(s.textContent!==txt)s.textContent=txt;
+    const r=row.querySelector('[data-am-e]');if(!r)continue;const v=amLv(ef[m[0]]);
+    row.classList.toggle('off',!is);r.disabled=!!off||!is;if(+r.value!==v)r.value=v;r.style.setProperty('--p',v/4);r.setAttribute('aria-valuetext',AM_EF[v][1]);r.nextElementSibling.textContent=AM_EF[v][1];}
+  /* a control loses the focus while it is disabled: it gets it back, unless the focus went elsewhere */
+  if(!off&&box._f){const r=box.querySelector(`[data-am-e="${box._f}"]`);box._f='';const a=document.activeElement;if(r&&!r.disabled&&(!a||a===document.body||a===r))r.focus({preventScroll:true});}
+}
+/* the sliders of one box: `cur` is the choice now, `save(choice,line)` sends it. Moving only draws; it is saved 400 ms
+   after the last move, and never under a finger that is still down */
+function amSliders(box,cur,save){
+  const send=()=>{const s=AM.sl;if(s?.box!==box)return;clearTimeout(s.t);AM.sl=null;const c=cur();if(!c?.efforts)return;
+    const l=Object.keys(s.e).filter(m=>s.e[m]!==c.efforts[m]);if(l.length)save({...c,efforts:{...c.efforts,...s.e}},l.at(-1));};
+  const wait=()=>{if(AM.sl?.box!==box)return;clearTimeout(AM.sl.t);AM.sl.t=setTimeout(send,400);};
+  box.addEventListener('input',e=>{const m=e.target.dataset.amE,c=cur();if(!m||!c)return;e.stopPropagation();
+    if(AM.sl&&AM.sl.box!==box)AM.sl.send();AM.sl??={box,e:{},t:0,send};clearTimeout(AM.sl.t);AM.sl.e[m]=AM_EF[+e.target.value][0];amPaint(box,c,'',false);});
+  box.addEventListener('change',e=>{if(e.target.dataset.amE){e.stopPropagation();wait();}});
+  box.addEventListener('pointerdown',e=>{if(e.target.dataset.amE&&AM.sl?.box===box)clearTimeout(AM.sl.t);});
+  for(const n of ['pointerup','pointercancel'])box.addEventListener(n,wait);
+}
+/* the levels moved but not saved yet go along with a switch that is clicked */
+function amWith(c,box){const s=AM.sl;if(s?.box!==box||!c.efforts)return c;clearTimeout(s.t);AM.sl=null;return {...c,efforts:{...c.efforts,...s.e}};}
 const amAllBox=()=>PF.el?.querySelector('[data-am=all]');
 async function amRead(){
-  if(IN_TAURI&&!AM.busy)try{const l=await desktop.helm.autoModels(),was=!!AM.all;AM.all=l?amKnown(l):null;
+  if(IN_TAURI&&!AM.busy)try{const l=await desktop.helm.autoModels(),was=!!AM.all;if(!AM.busy)AM.all=l?amChoice(l):null;
     if(was!==!!AM.all&&PF.el&&PF.cur==='agents'){const y=PF.el.querySelector('.pf-body').scrollTop;pfShow('agents',false);PF.el.querySelector('.pf-body').scrollTop=y;return;}}
     catch(e){log.warn('agents','auto models could not be read',{reason:e?.message??String(e)});}
-  amPaint(amAllBox(),AM.all||[],'',AM.busy);
+  const box=amAllBox();if(box&&!box._s){box._s=true;amSliders(box,()=>AM.all,amSetAll);}
+  amPaint(box,AM.all,'',AM.busy);
 }
-/* a click in Settings: for every session. Saved at once; each session takes it up within seconds */
-async function amSetAll(m){
-  const was=AM.all;if(!was||AM.busy)return;const next=amToggle(was,m);if(next===was)return;
+/* a change in Settings: for every session. Saved at once; each session takes it up within seconds */
+async function amSetAll(next,m){
+  const was=AM.all;if(!was||AM.busy)return;
   AM.busy=true;AM.all=next;amPaint(amAllBox(),next,m,true);
-  try{if(IN_TAURI)AM.all=amKnown(await desktop.helm.setAutoModels(next));else amDemoAll(next);log.info('agents','auto models saved',{models:next.length});}
+  try{if(IN_TAURI)AM.all=amChoice(await desktop.helm.setAutoModels(next.models,next.efforts||{}));else amDemoAll(next);log.info('agents','auto models saved',{models:next.models.length});}
   catch(e){AM.all=was;log.warn('agents','auto models not saved',{reason:e?.message??String(e)});toast('Could not save the models: '+(e?.message||e),5000);}
   AM.busy=false;amPaint(amAllBox(),AM.all,'',false);
+}
+function amAllClick(m){
+  if(!AM.all||AM.busy)return;const c=amWith(AM.all,amAllBox()),models=amToggle(c.models,m,c.list);
+  if(models!==c.models||c!==AM.all)amSetAll({...c,models},m);
 }
 const pfSwitch=(k,label,on,dis)=>`<button class="switch" role="switch" data-sw="${k}" aria-label="${esc(label)}" aria-checked="${!!on}"${dis?' disabled':''}></button>`;
 function pfVersion(){
@@ -108,7 +148,7 @@ const PF_ROW={
  notify:()=>`<div class="pf-row top"><div class="lb">Notifications<small>When an agent finishes, fails or starts waiting, a watch's output changes, or one of Nova's timers or reminders comes due, while Helm is in the background or its window is out of sight. The bell on a Claude window mutes that window.</small></div>${pfSwitch('notify','Notifications',SET.notify!==false)}</div>`,
 notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in notifications<small>Off: a notification says only the project and what happened ("alpha needs you"). On: it also shows the question or the last line from that Claude's screen (for a watch, its new output), which Windows may keep in its notification list.</small></div>${pfSwitch('notifyText','Show the message in notifications',SET.notifyText)}</div>`,
  /* only with the auto-model mod (AM.all): the choice for every session */
- autoModels:()=>`<div data-am="all">${amRows(AM.all||[],true)}</div><p class="am-n">For every Claude session and its subagents, right away, also for a session that has its own choice. The gear in a Claude window's row changes only that session, until you change this again. ${AM_MORE}</p>`,
+ autoModels:()=>`<div data-am="all">${AM.all?amRows(AM.all):''}</div><p class="am-n">For every Claude session and its subagents, right away, also for a session that has its own choice. The gear in a Claude window's row changes only that session, until you change this again. ${AM_MORE}</p>`,
  claudeRow:()=>`<div class="pf-row top"><div class="lb">Claude status in Helm<small>Each Claude window shows its model, context, git and your limits in a row of its own, in place of Claude Code's status line, and what runs under it in a drawer. Your own status line command still runs, unseen, in case it does more than draw. Claude Code outside Helm, and its settings, stay as they are. Applies to new Claude windows.</small></div>${pfSwitch('claudeRow','Claude status in Helm',SET.claudeRow!==false)}</div>`,
  hooks:()=>IN_TAURI?`<div class="pf-row top"><div class="lb">Claude Code hooks<small>More reliable states: Claude Code tells Helm when it starts, waits and stops (a small file per window, never your prompts). They also say which subagents and background commands run, and tell each Claude in a Helm window to save HTML mockups in the project's mockups folder, where Helm shows them. Helm's installer adds six entries to Claude Code's settings.json (or Helm does at its start), after a backup (kept with Helm's own data); nothing else changes, and an Uninstall stays. Applies to new Claude sessions.</small><small data-out="hooks">Checking…</small></div><button class="mini" data-act="hooks-install" hidden>Install…</button><button class="mini" data-act="hooks-uninstall" hidden>Uninstall</button></div>`
   :`<div class="pf-row top"><div class="lb">Claude Code hooks<small>In the Helm desktop app, Claude Code hooks can tell Helm when an agent waits. Here Helm reads each Claude window's screen.</small></div></div>`,
@@ -256,6 +296,7 @@ function openPrefs(which,now){
    out is kept in PF.closing for its 220 ms, so opening again in that time turns it back (see openPrefs) */
 function closePrefs(now){
   if(!PF.el)return false;
+  if(AM.sl&&PF.el.contains(AM.sl.box))AM.sl.send();
   /* Nova's draft is never dropped or applied here (round 44 A review): Settings' own close asked first (pfTryClose) and
      emptied it on Discard; a close the user did not make with Settings' own close (the Control center, Ship, What's new,
      the tour, a question, an update, Nova's actions) keeps it in memory: one toast per kept draft, and the next open
@@ -305,7 +346,7 @@ function pfClick(e){
   if(rb){const id=rb.dataset.rb;PF.rec=PF.rec===id?null:id;PF.msg=null;hkPaint();return;}
   if(PF.rec){PF.rec=null;hkPaint();}
   const sec=t.closest('[data-sec]');if(sec){if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);if(PF.cur==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
-  const am=t.closest('[data-am-m]');if(am){amSetAll(am.dataset.amM);return;}
+  const am=t.closest('[data-am-m]');if(am){amAllClick(am.dataset.amM);return;}
   if(novaStudioClick(t,e))return;
   const sw=t.closest('[data-sw]');
   if(sw){const k=sw.dataset.sw;

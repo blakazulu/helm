@@ -100,6 +100,21 @@ function patchDir(ul,entries){
   if(added.length){findRepos(added);if(SEL.size)paintSel();if(REPOS.size)projPaint();}
   updateBadges();tfPaint();
 }
+/* ---- folders open in place in the drawer (round 84 B and C) ----
+   An open folder's row stays at the top of the list while its files scroll (CSS sticky, at most TREE_STICK of them); --d is
+   a list's depth, which its rows' size, place and scroll margin come from. */
+const TREE_STICK=4,TREE_FOLD_MS=240;
+const treeDepth=li=>{let d=0;for(let u=li.parentElement;u&&u.id!=='tree';u=u.parentElement?.closest('ul'))d++;return d;};
+/* a folder closed from its row at the top: the list goes to where the row really is, so it stays under the pointer */
+function treeUnstick(li,row){const t=$('#tree'),d=row.getBoundingClientRect().top-li.getBoundingClientRect().top;if(d>1&&t.contains(li))t.scrollTop-=d;}
+/* a folder's list grows open or shrinks shut; .closing keeps a hidden list drawn until it has */
+function treeFold(ul,open){
+  ul._fold?.cancel();if(RM.matches||!ul.isConnected)return;
+  ul.classList.add(open?'opening':'closing');const h=ul.offsetHeight;
+  const shut={height:'0px',paddingBottom:'0px',opacity:0},full={height:h+'px',opacity:1};
+  const a=ul._fold=ul.animate(open?[shut,full]:[full,shut],{duration:TREE_FOLD_MS,easing:'cubic-bezier(.32,.72,0,1)'});
+  a.onfinish=a.oncancel=()=>{if(ul._fold===a)ul._fold=null;ul.classList.remove(open?'opening':'closing');};
+}
 function entryLi(en){
     const li=document.createElement('li'),row=document.createElement('div');
     row.className='row '+(en.dir?'dir':'file');row.draggable=true;row.tabIndex=0;row.dataset.path=en.path;
@@ -115,23 +130,22 @@ function entryLi(en){
          a terminal elsewhere would run as commands) */
       dt.setData('text/plain',its.length>1?its.map(x=>'"'+x.path+'"').join(' '):en.path);dt.effectAllowed='copyMove';sideDrag={path:en.path,dir:en.dir,items:its};if(en.dir)app.classList.add('armed');});
     li.appendChild(row);
-    if(en.dir&&DECK?.on){
-      /* the Fleet Deck's drawer: a folder steps in (one level at a time, no sub-list); the second click of a double-click
-         and any click just after a step do nothing, so what slid under the pointer never opens */
+    if(en.dir){const sub=document.createElement('ul');sub.hidden=true;li.appendChild(sub);row.setAttribute('aria-expanded','false');
+      /* a folder opens in place, in the Fleet Deck's drawer too (round 84). One listed before and opened again is brought up
+         to date (patched, not listed from scratch). quiet: no motion (a restart, a rename) */
+      const toggle=async quiet=>{const open=sub.hidden;if(!open)treeUnstick(li,row);
+        sub.hidden=!open;for(const x of [row,li])x.classList.toggle('open',open);row.setAttribute('aria-expanded',String(open));watchSoon();
+        if(!open){selDrop(en.path,true);if(DECK?.on&&!quiet)treeFold(sub,false);deckOpenSave();return;}
+        const d=treeDepth(li);sub.style.setProperty('--d',d+1);li.classList.toggle('deep',d>=TREE_STICK);
+        if(!sub.dataset.loaded){sub.dataset.loaded='1';sub._load=renderDir(en.path,sub);await sub._load;updateBadges();}
+        else if(SIDE_FILES()&&!renaming&&!sideDrag)FS.list(en.path).then(es=>{if(sub.isConnected&&!sub.hidden&&!renaming&&!sideDrag)patchDir(sub,sortEntries(es));},()=>{});
+        if(DECK?.on&&!quiet&&!sub.hidden)treeFold(sub,true);deckOpenSave();};
       /* keys: side.open */
-      const step=()=>deckStepInto(en.path,'click');
-      row.addEventListener('click',e=>{if(e.detail>1||deckGuarded())return;if(selClick(e,en.path))return;step();});
-      row.addEventListener('keydown',e=>{if(dialogOpen||renaming)return;if((e.key==='Enter'||e.key===' ')&&!e.ctrlKey&&!e.altKey){e.preventDefault();step();}});
-      row._open=()=>deckStepInto(en.path,'reveal');row._close=()=>null;
-    } else if(en.dir){const sub=document.createElement('ul');sub.hidden=true;li.appendChild(sub);
-      /* a folder listed before and opened again is brought up to date (patched, not listed from scratch) */
-      const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();if(!open)selDrop(en.path,true);
-        if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}
-        else if(open&&SIDE_FILES()&&!renaming&&!sideDrag)FS.list(en.path).then(es=>{if(sub.isConnected&&!sub.hidden&&!renaming&&!sideDrag)patchDir(sub,sortEntries(es));},()=>{});};
-      /* keys: side.open */
-      row.addEventListener('click',e=>{if(selClick(e,en.path))return;selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!isSel(en.path))selectRow(en.path);toggle();}});
-      row._open=()=>sub.hidden?toggle():null;row._close=()=>sub.hidden?null:toggle();
-      if(!REAL&&EXPAND.has(en.path))toggle();
+      /* the second click of a double-click does nothing, so a double-click opens a folder and leaves it open */
+      row.addEventListener('click',e=>{if(DECK?.on&&(e.detail>1||deckGuarded()))return;if(selClick(e,en.path))return;selectRow(en.path);toggle();});
+      row.addEventListener('keydown',e=>{if(dialogOpen||renaming)return;if((e.key==='Enter'||e.key===' ')&&!e.ctrlKey&&!e.altKey){e.preventDefault();if(!isSel(en.path))selectRow(en.path);toggle();}});
+      row._open=quiet=>sub.hidden?toggle(quiet):sub._load;row._close=()=>sub.hidden?null:toggle();
+      if(!REAL&&!DECK?.on&&EXPAND.has(en.path))toggle();
     } else {
       /* click peeks, double-click pins to the board; the click waits a beat so a double-click never flashes a peek */
       /* keys: file.peek file.window side.open */
@@ -500,7 +514,7 @@ async function tfList(root){
 }
 function tfPaint(){
   /* the Fleet Deck filters its own lists (deckFilter) */
-  if(DECK?.on){if(!$('#tsearch').hidden&&$('#tsearch-in').value.trim())deckFilter();else for(const li of document.querySelectorAll('#tree>li.tf-off,#deck-list>li.tf-off'))li.classList.remove('tf-off');return;}
+  if(DECK?.on){if(!$('#tsearch').hidden&&$('#tsearch-in').value.trim())deckFilter();else for(const li of document.querySelectorAll('#tree li.tf-off,#deck-list>li.tf-off'))li.classList.remove('tf-off');return;}
   const tree=$('#tree'),hits=TF.hits;tree.querySelector(':scope>.tf-none')?.remove();
   if(!hits){tree.querySelectorAll('.tf-off').forEach(li=>li.classList.remove('tf-off'));return;}
   const ups=new Set();for(const h of hits.keys())for(let q=h,i=0;i<=TF_DEPTH;i++){ups.add(q);const u=FS.norm(FS.parent(q));if(!u||u.length>=q.length)break;q=u;}

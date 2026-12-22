@@ -95,7 +95,7 @@ function tauriDesktop(){
       /* the agent cockpit: Ship's git (no shell, never a force-push), the hook state files and their watcher,
          installing Claude Code hooks (only from Settings, on a click), desktop notifications */
       gitRun:(top,args,timeoutMs)=>call('git_run',{top,args,timeoutMs:timeoutMs??null}),
-      agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsStatus:()=>call('agents_status'),agentsWork:()=>call('agents_work'),agentsClick:(id,session,list)=>call('agents_click',{id,session,list}),autoModels:()=>call('auto_models'),setAutoModels:models=>call('set_auto_models',{models}),agentsForget:id=>call('agents_forget',{id}),
+      agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsStatus:()=>call('agents_status'),agentsWork:()=>call('agents_work'),agentsClick:(id,session,list)=>call('agents_click',{id,session,list}),autoModels:()=>call('auto_models'),setAutoModels:(models,efforts)=>call('set_auto_models',{models,efforts}),agentsForget:id=>call('agents_forget',{id}),
       agentsWatch:onChange=>{const ch=new Channel();ch.onmessage=onChange;return call('agents_watch',{onChange:ch});},
       hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksUninstall:()=>call('hooks_uninstall'),
       /* Nova's Google AI keys (Settings > Nova API's Google AI keys): the list ([{id,label,last4,missing}]), adding one (the key goes to

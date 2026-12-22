@@ -4,6 +4,7 @@
 //! as warnings, and quick successes at info (or debug for frequent calls).
 //! Only metadata is logged: paths, sizes, counts, exit codes, timings.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -1009,20 +1010,24 @@ pub async fn agents_click(id: String, session: String, list: Vec<Click>) -> Resu
     .await?
 }
 
-/// The models auto-model may use in every session; `None` without that mod.
+/// The models auto-model may use in every session, with the highest effort of
+/// each; `None` without that mod.
 #[tauri::command]
-pub async fn auto_models() -> Result<Option<Vec<String>>, String> {
+pub async fn auto_models() -> Result<Option<automodel::Choice>, String> {
     blocking(|| automodel::dir().map(|d| automodel::read(&d))).await
 }
 
 /// Saves that choice, for every session.
 #[tauri::command]
-pub async fn set_auto_models(models: Vec<String>) -> Result<Vec<String>, String> {
+pub async fn set_auto_models(
+    models: Vec<String>,
+    efforts: BTreeMap<String, String>,
+) -> Result<automodel::Choice, String> {
     blocking(move || {
         timed_with("agents", "auto models", OkLevel::Info, |kv| {
             let dir = automodel::dir().ok_or("the auto-model mod is not here")?;
-            let saved = automodel::write(&dir, &models)?;
-            kv.num("models", saved.len());
+            let saved = automodel::write(&dir, &models, &efforts)?;
+            kv.num("models", saved.models.len());
             Ok(saved)
         })
     })

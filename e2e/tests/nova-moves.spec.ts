@@ -195,7 +195,7 @@ bodies.push(["files in projects: see_helm with folder opens it and lists its row
   await ready(page);
   const name = w === 'app' ? 'alpha' : 'nebula-app/src';
   const leaf = name.split('/').pop()!;
-  // the cards first: the Fleet Deck's drawer steps into the folder
+  // the cards first: the Fleet Deck's drawer opens the folder
   await sideCards(page);
   const o = await see(page, 'sidebar', { folder: name });
   const side = o.split('\n').find((l) => l.startsWith('sidebar'))!;
@@ -209,7 +209,8 @@ bodies.push(["files in projects: see_helm with folder opens it and lists its row
     expect(side).toMatch(/\[b\d+ file server\.ts\]/);
     expect(side).not.toMatch(/file package\.json|folder orbit-api/);
   }
-  expect(await js<string>(page, 'baseName(deckLevelPath()||"")')).toBe(leaf);
+  expect(await js<string>(page, 'baseName(DECK.top||"")')).toBe(name.split('/')[0]);
+  if (w !== 'app') expect(await js<boolean>(page, `!!rowFor(DECK.top+FS.sep+${JSON.stringify(leaf)})?.classList.contains('open')`)).toBe(true);
   // by name alone
   expect(await see(page, undefined, { folder: leaf })).toMatch(/\[b\d+ file /);
   // a folder that is not there

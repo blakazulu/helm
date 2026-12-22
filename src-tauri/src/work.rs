@@ -17,13 +17,14 @@
 //!
 //! The text in these files (titles, commands, questions) is shown, never logged.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::agents::valid_id;
-use crate::automodel::MODELS;
+use crate::automodel::{are_efforts, is_line};
 
 /// The largest file read.
 const CAP: u64 = 256 * 1024;
@@ -114,18 +115,38 @@ pub fn forget(dir: &Path, id: &str) {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "act", rename_all = "lowercase")]
 pub enum Click {
-    Stop { n: u64, id: String },
-    Hold { n: u64, on: bool },
-    Auto { n: u64, on: bool },
-    Models { n: u64, models: Vec<String> },
+    Stop {
+        n: u64,
+        id: String,
+    },
+    Hold {
+        n: u64,
+        on: bool,
+    },
+    Auto {
+        n: u64,
+        on: bool,
+    },
+    Models {
+        n: u64,
+        models: Vec<String>,
+        /// The highest effort of each; none from a mod that has no limits.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        efforts: BTreeMap<String, String>,
+    },
 }
 
 /// Writes a window's last clicks for the mod to `<id>.<session>.do`.
 pub fn write_clicks(dir: &Path, id: &str, session: &str, list: &[Click]) -> Result<(), String> {
     let fine = |c: &Click| match c {
         Click::Stop { id, .. } => !id.is_empty() && id.len() <= 128,
-        Click::Models { models, .. } => {
-            models.len() <= MODELS.len() && models.iter().all(|m| MODELS.contains(&m.as_str()))
+        Click::Models {
+            models, efforts, ..
+        } => {
+            models.len() <= 12
+                && efforts.len() <= 12
+                && models.iter().all(|m| is_line(m))
+                && are_efforts(efforts)
         }
         Click::Hold { .. } | Click::Auto { .. } => true,
     };
@@ -327,9 +348,29 @@ mod tests {
             .is_err()
         );
         let pick = |m: &[&str]| {
-            let models = m.iter().map(|m| m.to_string()).collect();
-            write_clicks(d.path(), "w1", "s1", &[Click::Models { n: 8, models }])
+            let click = json!({ "act": "models", "n": 8, "models": m });
+            write_clicks(
+                d.path(),
+                "w1",
+                "s1",
+                &[serde_json::from_value(click).unwrap()],
+            )
         };
+        let held = |e: Value| {
+            let click = json!({ "act": "models", "n": 8, "models": ["opus"], "efforts": e });
+            write_clicks(
+                d.path(),
+                "w1",
+                "s1",
+                &[serde_json::from_value(click).unwrap()],
+            )
+        };
+        assert!(held(json!({ "opus": "xhigh" })).is_ok());
+        let text = std::fs::read_to_string(d.path().join("w1.s1.do")).unwrap();
+        assert!(text.contains(r#""efforts":{"opus":"xhigh"}"#));
+        assert!(held(json!({ "opus": "max; rm" })).is_err());
+        assert!(held(json!({ "off; rm": "low" })).is_err());
+        assert!(pick(&["all"]).is_err());
         assert!(pick(&["opus", "fable"]).is_ok() && pick(&[]).is_ok());
         assert!(pick(&["opus", "off; rm"]).is_err());
         // a closed window takes all its files along, and no other's

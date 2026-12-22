@@ -186,6 +186,16 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - The mod owns the rules and the file (`~/.claude/auto-model/settings.json`), so they also work outside Helm (`/auto-model models`). Without the mod, Helm shows none of this.
 - Both buttons show a spinner until Claude answers (the user: "it takes it some time to load it").
 
+## The highest effort of each model, and the live list (round 83, 2026-12-22)
+
+- The user: auto-model must always know the current models (Opus 5.5, 5.6 and so on), know what to give to which model at what level, and have a slider for the highest effort allowed.
+- The picking rules follow Anthropic's guidance (2026-12-22, the user said yes to all four): a simple job with several steps gets Medium, a bug in existing code, a flaky test or a schema change gets High, Fable starts at High, and telling Claude its last try fell short raises the effort or the model.
+- Three controls were mocked (`mockups/round83`: A one slider, B one control drawn as rising steps, C a slider for each model). **Picked: C** (the user). Every model starts at High, which is what the mod did before.
+- **Always the newest of each kind** (the user), not a switch for every version. The list comes from Anthropic's Models API with the session's own sign-in, once a day; without it the mod uses the last list, then Claude Code's own names.
+- A slider is a limit, not a target. **Subagents never go above High**, whatever it says. What the user names (`!opus:max`) goes over it.
+- A kind of model the mod does not know is off until turned on, and then used only when the request names it.
+- A model takes over a conversation only when it fills at most 80% of that model's window (was a fixed 150k for Haiku and 180k for a switch).
+
 ## Claude's status in Helm (round 16)
 
 - Three places were mocked (`mockups/round16`: a row under each window, the limits once in the sidebar, details on hover). **Picked: Row under each window, for everyone, with a switch that is on by default** (2026-11-30, the user). It replaces Claude Code's status line in Claude windows that Helm opens.
@@ -728,6 +738,15 @@ The bar, Nova and her chips are one dock seated on the board's bottom edge (`moc
 - Everything that reads the dock's place follows it: the board's reserve, fill and the layouts, Nova at rest in the hub and her rise, the cards above their chips, the key tips' legend and the cockpit's gap.
 - **Nova never moves the dock:** the three items are in `NOVA_PRESS_NEVER` (`data-mid="hub.pos.l|c|r"`), in place of Float the bar.
 - Builder's calls: the bar's grip and its resize corners are removed (they only floated or sized the floating bar); the risen Nova is centered over the hub but kept inside the board (her ball and its margin), so at the left or right she sits a little in from the hub; the key tips' legend is kept inside the surface; the cockpit's gap (12 px above the dock's top) is the same at every place; the dock's own menu (Reset layout, To-dos, Timers) opens on a right-click on the dock beside its chips, since its grip is gone; a dragged chip's landing line stands upright between the chips of the row; the old `canvas-terminal-strip` value is left in storage, unused.
+
+## Folders open in place in a project (round 84, 2026-12-22)
+
+- **The user:** a click on a project shows its files correctly, but a click on a folder inside must not open a separate view: it opens in place, like a tree. This replaces the Fleet Deck's step-in, one level at a time ("← Up" is gone; the button always says "← Fleet").
+- Three looks were mocked (`mockups/round84`: A guide lines, B compact rows with the open folders' names held at the top, C an open folder as a box). **Picked: B + C** (the user): smaller rows inside a folder, the names of the open folders stay at the top while their files scroll, and an open folder and its files sit in one box in the project's color, a folder inside it in a lighter one.
+- Several folders can be open. Changed files and New files always show. An open folder's own change count hides: the marks are on its files.
+- Helm remembers which folders were open in each project, also after a restart.
+- Show in sidebar, follow, the folder filter and Nova open the folders down to the item. A drag resting on a closed folder opens it. A double-click opens a folder once and leaves it open.
+- Back goes to the projects, Forward into the project last left.
 
 ## The Fleet Deck's order, folding groups and Open on top (the user, 2026-12-14)
 

@@ -606,7 +606,7 @@ test.describe('Nova effects: the move and copy (app)', { tag: ['@app', '@nova', 
     expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'nova', rows: 1, rm: false, cut: false });
     expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
     await expect.poll(() => js<boolean>(page, `!${row}`)).toBe(true);
-    // the drawer stays at its level (the Fleet Deck never steps on its own); the target folder's row is still there
+    // the drawer stays where it is (the Fleet Deck never moves on its own); the target folder's row is still there
     expect(await js<string>(page, 'deckLevelPath()')).toBe(box);
     expect(await js<boolean>(page, "!!rowFor(inDir(inDir(rootPath,'nova-mv'),'dest'))")).toBe(true);
     // the log has the effect's counts only, never the name
@@ -993,20 +993,19 @@ test.describe('Nova effects: the failure scatter (demo)', { tag: ['@demo', '@nov
 });
 
 /*
- * With the Fleet Deck on (spec 1.8): a row is in sight when the drawer shows its level; a row of another level is not
- * (the black hole plays where Nova is), and a move into a folder above or outside the drawer's level lands on the
- * crumb's back button.
+ * With the Fleet Deck on (spec 1.8): a row is in sight when its folder is open in the drawer; one in a closed folder is not
+ * (the black hole plays where Nova is), and a move into the project's own folder or outside it lands on the back button.
  */
 test.describe('Nova effects with the Fleet Deck (demo)', { tag: ['@demo', '@nova', '@sidebar'] }, () => {
   async function deckAt(page: Page, sub: string) {
     await js(page, 'SET.deck=true,applySettings()');
     await expect.poll(() => js<boolean>(page, 'DECK.on&&!!document.querySelector("#deck-list .pcard")'), { timeout: 20_000 }).toBe(true);
     await js(page, `deckStep(DEMO_ROOT,${JSON.stringify(sub)},'click')`);
-    await expect.poll(() => js<string>(page, 'DECK.view+":"+DECK.sub')).toBe('drawer:' + sub);
+    await expect.poll(() => js<string>(page, `DECK.view+":"+!!rowFor(DEMO_ROOT+'/'+${JSON.stringify(sub)})?.classList.contains('open')`)).toBe('drawer:true');
     await expect.poll(() => js<number>(page, "document.querySelectorAll('#tree .row').length")).toBeGreaterThan(0);
     await page.waitForTimeout(450);
   }
-  test('the black hole of a row in this level plays from Nova; of a row in another level where Nova is', async ({ preview }) => {
+  test('the black hole of a row in an open folder plays from Nova; of one in a closed folder where Nova is', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     await deckAt(page, 'src');
@@ -1022,11 +1021,11 @@ test.describe('Nova effects with the Fleet Deck (demo)', { tag: ['@demo', '@nova
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test("a Nova move into a folder of another level anchors at the crumb's back button", async ({ preview }) => {
+  test("a Nova move into the project's own folder anchors at the back button", async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     await deckAt(page, 'src');
-    const a = await js<string>(page, "DEMO_ROOT+'/src/index.ts'"), dest = await js<string>(page, "DEMO_ROOT+'/scripts'");
+    const a = await js<string>(page, "DEMO_ROOT+'/src/index.ts'"), dest = await js<string>(page, 'DEMO_ROOT');
     const r = await moveRun(page, 'move', [a], dest);
     expect(r.a).toEqual({ ok: true });
     expect(r.fx).toMatchObject({ kind: 'move', from: 'nova', n: 1, to: 'back' });

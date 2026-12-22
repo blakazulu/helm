@@ -67,9 +67,15 @@
 .am-p.on{opacity:1;transform:none}.am-p.now{transition:none}.am-p h3{margin:0 0 2px;font-size:calc(11.5px*var(--k))}
 .am-m{display:grid;grid-template-columns:calc(8px*var(--k)) 1fr auto auto;gap:0 calc(8px*var(--k));align-items:center;padding:calc(6px*var(--k)) 0}
 .am-m+.am-m{box-shadow:inset 0 .5px 0 var(--hair)}
-.am-m>i{grid-row:1/3;width:calc(8px*var(--k));height:calc(8px*var(--k));border-radius:3px;background:var(--c)}.am-m b{font-weight:600}
+.am-m>i{grid-row:1/3;width:calc(8px*var(--k));height:calc(8px*var(--k));border-radius:3px;background:var(--c)}.am-m b{font-weight:600}.am-m b span{font-weight:400;color:var(--dim)}
 .am-m small{grid-column:2;color:var(--faint);font-size:calc(9.5px*var(--k))}.am-m .switch{grid-column:4;grid-row:1/3}
 .am-m .sp{grid-column:3;grid-row:1/3;width:.95em;height:.95em;border-radius:50%;border:2px solid rgba(255,255,255,.22);border-top-color:var(--text);visibility:hidden}
+.am-e{grid-column:2/5;display:grid;grid-template-columns:1fr calc(62px*var(--k));gap:calc(10px*var(--k));align-items:center;margin-top:3px;transition:opacity 160ms ease-out}
+.am-e output{text-align:right;color:var(--dim);font-size:.92em;white-space:nowrap}.am-m.off .am-e{opacity:.35}
+.am-e input{-webkit-appearance:none;appearance:none;width:100%;min-width:0;height:22px;margin:0;background:transparent;cursor:pointer;border-radius:9px;--p:.5}.am-e input:disabled{cursor:default}
+.am-e input::-webkit-slider-runnable-track{height:4px;border-radius:99px;background:linear-gradient(90deg,var(--c) calc(8px + (100% - 16px)*var(--p)),rgba(255,255,255,.18) 0)}
+.am-e input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.am-e input:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 .am-m.pend .sp{visibility:visible;animation:ck-spin 700ms linear infinite}
 .am-n{margin:calc(5px*var(--k)) 0 0;color:var(--dim);font-size:calc(9.5px*var(--k));line-height:1.45}
 .am-n button{padding:0;border:0;background:none;font:inherit;color:var(--teal);cursor:pointer;border-radius:3px}.am-n button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}

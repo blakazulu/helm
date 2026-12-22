@@ -474,7 +474,7 @@ test.describe('selecting many sidebar rows in the demo', { tag: ['@demo', '@side
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Enter on a focused row that is not selected selects it, then opens it; on a folder it steps in', async ({ preview }) => {
+  test('Enter on a focused row that is not selected selects it, then opens it; on a folder it opens and closes it', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     const root: string = await read(page, 'DEMO_ROOT');
@@ -487,13 +487,15 @@ test.describe('selecting many sidebar rows in the demo', { tag: ['@demo', '@side
     expect(await selected(page)).toEqual([theme]);
     await expect(page.locator('.peek.on .peek-head b')).toHaveText('theme.css');
     await page.keyboard.press('Escape');
-    // a folder: the drawer steps into it
+    // a folder: Enter closes it, and opens it again
     const styles = root + '/styles';
     await sideOpen(page, root);
     await read(page, 'selectRow(null)');
     await row(page, styles).focus();
     await page.keyboard.press('Enter');
-    await expect.poll(() => read<string>(page, 'DECK.sub')).toBe('styles');
+    await expect(row(page, theme)).toBeHidden();
+    await page.keyboard.press('Enter');
+    await expect(row(page, theme)).toBeVisible();
     await sideCards(page);
     expect(consoleErrors).toEqual([]);
   });

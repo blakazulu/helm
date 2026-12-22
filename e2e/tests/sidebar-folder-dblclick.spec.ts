@@ -4,7 +4,7 @@ import { sideCards } from '../fixtures/deck';
 
 /*
  * A double-click on a folder in the sidebar no longer opens Claude there (the user, 2026-12-13; it was added
- * 2026-12-05). In the Fleet Deck a double-click on a card or on a folder row of the drawer steps in once and opens no
+ * 2026-12-05). In the Fleet Deck a double-click on a card or on a folder row of the drawer opens it once and opens no
  * window. Claude in a folder stays in the folder's right-click menu, the Claude dock and Ctrl+Shift+A. The shortcuts
  * table no longer lists the double-click (the id side.term is gone). Both worlds.
  */
@@ -31,13 +31,13 @@ const bodies: [string, Body][] = [
       await page.locator('#deck-list .pcard.repo').first().dblclick();
       await page.waitForTimeout(600);
       expect(await wins(page)).toEqual(before);
-      expect(await js<[string, string]>(page, '[DECK.view,DECK.sub]')).toEqual(['drawer', '']);
-      // a folder row of the drawer: steps in once
-      const name = await page.locator('#tree .row.dir .nm').first().textContent();
+      expect(await js<[string, boolean]>(page, '[DECK.view,$("#tree").dataset.dir===FS.norm(DECK.top)]')).toEqual(['drawer', true]);
+      // a folder row of the drawer: opens once and stays open
+      await js(page, "document.querySelector('#tree .row.dir')._close()");
       await page.locator('#tree .row.dir').first().dblclick();
       await page.waitForTimeout(600);
       expect(await wins(page)).toEqual(before);
-      expect(await js<string>(page, 'DECK.sub')).toBe(name);
+      await expect(page.locator('#tree .row.dir').first()).toHaveClass(/\bopen\b/);
       await sideCards(page);
       expect(errors).toEqual([]);
     },

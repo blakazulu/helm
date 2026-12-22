@@ -37,7 +37,7 @@ async function nested(page: Page) {
   // the group's name shows all its cards (in the order the group's folders were listed)
   await box.fill('group');
   await expect.poll(async () => (await cards(page)).sort()).toEqual(['inner-proj', 'sub']);
-  // a folder inside a project is listed as a row that steps there
+  // a folder inside a project is listed as a row that opens it
   await box.fill('hidden-src');
   await expect.poll(() => deeper(page)).toEqual(['inner-proj/hidden-src']);
   expect(await cards(page)).toEqual([]);
@@ -49,11 +49,11 @@ async function nested(page: Page) {
   await expect(page.locator('#tsearch')).toBeHidden();
   await expect(page.locator('#deck-list>li.tf-off')).toHaveCount(0);
   expect(await cards(page)).toContain('inner-proj');
-  // a deeper folder picked: the drawer steps there and the filter closes
+  // a deeper folder picked: its project's drawer opens it and the filter closes
   await page.click('#tsearch-btn');
   await box.fill('hidden-src');
   await page.locator('#deck-list .tf-row', { hasText: 'inner-proj/hidden-src' }).click();
-  await expect.poll(() => js<string>(page, 'DECK.view+":"+baseName(DECK.top||"")+":"+DECK.sub')).toBe('drawer:inner-proj:hidden-src');
+  await expect.poll(() => js<string>(page, 'DECK.view+":"+baseName(DECK.top||"")+":"+baseName(document.querySelector("#tree .row.dir.open")?.dataset.path||"")')).toBe('drawer:inner-proj:hidden-src');
   await expect(page.locator('#tsearch')).toBeHidden();
   await sideCards(page);
 }
@@ -83,14 +83,17 @@ test.describe('@demo @sidebar folder find', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('#tsearch')).toBeHidden();
     await expect.poll(async () => (await cards(page)).length).toBe(all);
-    // in the drawer: the level's rows
+    // in the drawer: its rows, and those of open folders with the folders above them
     await js(page, "deckStep(DEMO_ROOT,'','click')");
     await expect.poll(() => js<number>(page, 'document.querySelectorAll("#tree .row").length')).toBeGreaterThan(0);
     await page.click('#tsearch-btn');
     await page.locator('#tsearch-in').fill('sty');
     await expect.poll(() => page.locator('#tree .row:visible .nm').allTextContents()).toEqual(['styles']);
+    await js(page, "deckStep(DEMO_ROOT,'src','click')");
+    await page.locator('#tsearch-in').fill('index');
+    await expect.poll(() => page.locator('#tree .row:visible .nm').allTextContents()).toEqual(['src', 'index.ts']);
     await page.keyboard.press('Escape');
-    await expect(page.locator('#tree>li.tf-off')).toHaveCount(0);
+    await expect(page.locator('#tree li.tf-off')).toHaveCount(0);
     await sideCards(page);
   });
 });

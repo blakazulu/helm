@@ -9,7 +9,9 @@ const SIDE_KEY='canvas-terminal-side',SIDE_MIN=220,SIDE_MAX=420,SIDE_DEF=250,RAI
 const sideEl=$('#side'),sideFull=$('#side-full'),railEl=$('#rail'),edgeEl=$('#side-edge'),rpeekEl=$('#rpeek'),gpEl=$('#gpop'),cpEl=$('#cpop'),cpInput=cpEl.querySelector('input');
 const SIDE=(()=>{const s=store.get(SIDE_KEY)||{},d=s.deck&&typeof s.deck==='object'?s.deck:null;
   return{w:clamp(SIDE_MIN,Number(s.w)||SIDE_DEF,SIDE_MAX),collapsed:!!s.collapsed,hidden:!!s.hidden,
-    deck:d&&{view:d.view==='drawer'?'drawer':'deck',top:typeof d.top==='string'?d.top:null,sub:typeof d.sub==='string'?d.sub:''}};})();
+    deck:d&&{view:d.view==='drawer'?'drawer':'deck',top:typeof d.top==='string'?d.top:null,sub:typeof d.sub==='string'?d.sub:'',
+      /* the folders open in each project: [project, [folder, ...]] */
+      open:(Array.isArray(d.open)?d.open:[]).filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&Array.isArray(x[1])).map(x=>[x[0],x[1].filter(r=>typeof r==='string')])}};})();
 const side={dragging:false,moving:false,liveW:0,fromRail:false,pad:12,vis:1,gone:false,fade:false};
 const sk=()=>SET.size/16;
 const sideW=()=>Math.round(SIDE.w*sk()),railW=()=>Math.round(RAIL_W*sk());
@@ -22,7 +24,7 @@ const slotFor=()=>sideGone()?-sideGap():SIDE.collapsed?railW():sideW();
 /* Drift's own hide is never saved, so a Helm closed with the game on starts with the sidebar as the user left it;
    showing it from anywhere while Drift runs (Ctrl+Shift+B, the arrow tab, the menus) makes the sidebar the user's again */
 const sideSave=()=>{if(DR?.on&&DR.folded&&!DR.own&&!SIDE.hidden)DR.folded=false;
-  if(DECK?.on)SIDE.deck={view:DECK.view,top:DECK.top,sub:DECK.sub};
+  if(DECK?.on)SIDE.deck={view:DECK.view,top:DECK.top,open:[...DECK.open]};
   store.set(SIDE_KEY,{w:Math.round(SIDE.w*10)/10,collapsed:SIDE.collapsed,hidden:SIDE.hidden&&!(DR?.on&&DR.folded),...(SIDE.deck?{deck:SIDE.deck}:{})});};
 const sideBusy=()=>side.moving||side.dragging;
 /* under 720 px the sidebar slides over the board (CSS), so the board's edge never moves */

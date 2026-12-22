@@ -318,7 +318,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
   test('New file makes an empty "New file" and starts naming it, in a folder and in the sidebar root', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
-    // a card's menu: the drawer steps into the folder to name the new file
+    // a card's menu: the drawer opens to name the new file
     await sideCards(page);
     await row(page, notes).click({ button: 'right' });
     await menuItem(page, 'New file').click();
@@ -719,7 +719,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
       // the open subfolder was listed again with the paste, in place: the old file and the merged one
       await expect(row(page, path.join(dest, 'new.txt'))).toBeVisible({ timeout: 3_000 });
       await expect(row(page, path.join(dest, 'old.txt'))).toBeVisible();
-      expect(await page.evaluate(() => (globalThis as any).eval('deckLevelPath()'))).toBe(dest);
+      expect(await page.evaluate(() => (globalThis as any).eval('deckLevelPath()'))).toBe(notes);
     } finally {
       await page.evaluate(() => (globalThis as any).eval('syncListings=globalThis.__realSync'));
     }

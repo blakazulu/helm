@@ -4,12 +4,12 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /*
- * The Fleet Deck's step-in drawer (spec part 1.4 and 1.5): a card slides into its project, one folder level at a
- * time in #tree, with the crumb ("← Fleet", "← Up", the path), the changed files strip at the project's root, the
- * folders' change summaries; Back and Forward from the crumb, Backspace, Alt+Left, Alt+Right and the mouse's back and
- * forward buttons (which never navigate the page, the user's rule); a fast double-click steps once and opens nothing
- * in the new level; selection is per level; spring-loaded folders while dragging; empty drawer space stands for the
- * folder it shows.
+ * The Fleet Deck's drawer (spec part 1.4 and 1.5; its folders open in place since round 84): a card slides into its
+ * project, with "← Fleet", the project's name, the changed files strip and its folders as a tree. Folders open and close
+ * under their row, several at once, and are open again next time (also after a restart); the rows of open folders stay at
+ * the top while their files scroll. Back (the button, Backspace, Alt+Left, the mouse's back button) goes to the cards,
+ * Forward into the project last left, and the page never navigates; a fast double-click opens a folder once; a drag
+ * resting on a folder opens it.
  */
 
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -26,8 +26,12 @@ async function deckReady(page: Page) {
   /* back to the cards */
   for (let i = 0; i < 8 && (await js<boolean>(page, 'deckBack()')); i++);
   await expect.poll(() => js<string>(page, 'DECK.view')).toBe('deck');
+  // open folders are remembered: every test starts with them closed
+  await js(page, 'DECK.open.clear()');
   await unguarded(page);
 }
+/** the folders open in the drawer, relative to the project, with / */
+const openDirs = (page: Page) => js<string[]>(page, "[...document.querySelectorAll('#tree .row.dir.open')].filter(r=>!r.closest('ul[hidden]')).map(r=>deckRel(DECK.top,r.dataset.path).replace(/\\\\/g,'/'))");
 const W = (page: Page) => js<{ proj: string; sub: string; file: string; changes: number }>(page, "IN_TAURI?{proj:'alpha',sub:'src',file:'app.js',changes:2}:{proj:'nebula-app',sub:'src',file:'index.ts',changes:3}");
 async function stepIn(page: Page, proj: string) {
   await card(page, proj).click();
@@ -75,23 +79,51 @@ const both: [string, Body][] = [
     },
   ],
   [
-    'a click on a folder row steps in: "← Up", the path; the strip is gone below the root; "← Up" and "← Fleet" step out',
+    'a click on a folder opens it in place, under its row; a second click closes it; the strip and "← Fleet" stay',
+    async (page) => {
+      await deckReady(page);
+      const w = await W(page);
+      await stepIn(page, w.proj);
+      const before = await page.locator('#tree>li>.row .nm').allTextContents();
+      await drawerRow(page, w.sub).click();
+      await expect(drawerRow(page, w.file)).toBeVisible();
+      expect(await openDirs(page)).toEqual([w.sub]);
+      await expect(drawerRow(page, w.sub)).toHaveAttribute('aria-expanded', 'true');
+      // the project's own rows, its name, the button and the strip are as they were
+      expect(await page.locator('#tree>li>.row .nm').allTextContents()).toEqual(before);
+      await expect(page.locator('#view-drawer .crumb-path')).toHaveText(w.proj);
+      await expect(page.locator('#view-drawer .back-btn')).toHaveText('← Fleet');
+      await expect(page.locator('#view-drawer .chg-strip')).toBeVisible();
+      await drawerRow(page, w.sub).click();
+      await expect(drawerRow(page, w.file)).toBeHidden();
+      expect(await openDirs(page)).toEqual([]);
+      await page.locator('#view-drawer .back-btn').click();
+      await expect.poll(() => js<string>(page, 'DECK.view')).toBe('deck');
+      await expect(card(page, w.proj)).toBeVisible();
+    },
+  ],
+  [
+    'the rows of open folders stay at the top while their files scroll, and a row reached with the keys is not under them',
     async (page) => {
       await deckReady(page);
       const w = await W(page);
       await stepIn(page, w.proj);
       await drawerRow(page, w.sub).click();
-      await unguarded(page);
-      await expect(page.locator('#view-drawer .crumb-path')).toHaveText(`${w.proj}/${w.sub}`);
-      await expect(page.locator('#view-drawer .back-btn')).toHaveText('← Up');
-      await expect(page.locator('#view-drawer .chg-strip')).toBeHidden();
       await expect(drawerRow(page, w.file)).toBeVisible();
-      expect(await js<string>(page, 'DECK.view')).toBe('drawer');
-      await page.locator('#view-drawer .back-btn').click();
-      await expect(page.locator('#view-drawer .crumb-path')).toHaveText(w.proj);
-      await page.locator('#view-drawer .back-btn').click();
-      await expect.poll(() => js<string>(page, 'DECK.view')).toBe('deck');
-      await expect(card(page, w.proj)).toBeVisible();
+      await page.waitForTimeout(300);
+      const r = await js<{ top: number; shift: number; under: number }>(
+        page,
+        `(()=>{const t=$('#tree'),row=rowFor(DECK.top+FS.sep+${JSON.stringify(w.sub)}),ul=row.parentElement.querySelector(':scope>ul'),names=[...Array(60)].map((_,i)=>'many-'+i+'.txt');
+          patchDir(ul,names.map(n=>({name:n,dir:false,path:row.dataset.path+FS.sep+n})));
+          t.scrollTop=600;const T=t.getBoundingClientRect().top,top=row.getBoundingClientRect().top-T;
+          const f=rowFor(row.dataset.path+FS.sep+'many-3.txt');f.scrollIntoView({block:'nearest'});const under=f.getBoundingClientRect().top-row.getBoundingClientRect().bottom;
+          t.scrollTop=600;const y=row.getBoundingClientRect().top;row.click();return{top,under,shift:row.getBoundingClientRect().top-y};})()`,
+      );
+      expect(Math.abs(r.top)).toBeLessThan(2);
+      expect(r.under).toBeGreaterThan(-2);
+      // closed from the top, it stays where it was clicked
+      expect(Math.abs(r.shift)).toBeLessThan(40);
+      await expect(drawerRow(page, w.sub)).toBeInViewport();
     },
   ],
   [
@@ -101,15 +133,15 @@ const both: [string, Body][] = [
       const w = await W(page);
       await stepIn(page, w.proj);
       await drawerRow(page, w.sub).click();
-      await unguarded(page);
-      await expect.poll(() => js<string>(page, 'DECK.sub')).toBe(w.sub);
+      await expect.poll(() => openDirs(page)).toEqual([w.sub]);
       const href = await js<string>(page, "(history.pushState({t:1},''),window.__mark=1,location.href)");
       const r = (await page.locator('#view-drawer #tree').boundingBox())!;
       await mouseButton(page, 'back', r.x + r.width / 2, r.y + 10);
-      await expect.poll(() => js<string>(page, 'DECK.sub')).toBe('');
-      expect(await js<string>(page, 'DECK.view')).toBe('drawer');
+      await expect.poll(() => js<string>(page, 'DECK.view')).toBe('deck');
       await mouseButton(page, 'forward', r.x + r.width / 2, r.y + 10);
-      await expect.poll(() => js<string>(page, 'DECK.sub')).toBe(w.sub);
+      await expect.poll(() => js<string>(page, 'DECK.view+":"+baseName(DECK.top||"")')).toBe('drawer:' + w.proj);
+      // with the folder that was open there open again
+      await expect.poll(() => openDirs(page)).toEqual([w.sub]);
       await page.waitForTimeout(300);
       expect(await js<[number, string]>(page, '[window.__mark,location.href]')).toEqual([1, href]);
     },
@@ -120,41 +152,34 @@ const both: [string, Body][] = [
       await deckReady(page);
       const w = await W(page);
       await stepIn(page, w.proj);
-      await drawerRow(page, w.sub).click();
-      await unguarded(page);
-      await expect.poll(() => js<string>(page, 'DECK.sub')).toBe(w.sub);
       const href = await js<string>(page, "(history.pushState({t:2},''),window.__mark=2,location.href)");
       const b = await js<{ x: number; y: number }>(page, "(()=>{const r=board.getBoundingClientRect();return{x:r.right-30,y:r.top+30};})()");
       await mouseButton(page, 'back', b.x, b.y);
       await page.waitForTimeout(400);
-      expect(await js<[number, string, string]>(page, '[window.__mark,location.href,DECK.sub]')).toEqual([2, href, w.sub]);
+      expect(await js<[number, string, string]>(page, '[window.__mark,location.href,DECK.view]')).toEqual([2, href, 'drawer']);
     },
   ],
   [
-    'Backspace and Alt+Left with the sidebar focused go back; Alt+Right goes forward',
+    'Backspace and Alt+Left with the sidebar focused go back to the cards; Alt+Right goes forward',
     async (page) => {
       await deckReady(page);
       const w = await W(page);
       await stepIn(page, w.proj);
       await drawerRow(page, w.sub).click();
-      await unguarded(page);
-      await expect.poll(() => js<string>(page, 'DECK.sub')).toBe(w.sub);
+      await expect(drawerRow(page, w.file)).toBeVisible();
       await drawerRow(page, w.file).focus();
       await page.keyboard.press('Backspace');
-      await expect.poll(() => js<string>(page, 'DECK.sub')).toBe('');
-      await page.locator('#view-drawer #tree').focus();
+      await expect.poll(() => js<string>(page, 'DECK.view')).toBe('deck');
+      await card(page, w.proj).focus();
       await page.keyboard.press('Alt+ArrowRight');
-      await expect.poll(() => js<string>(page, 'DECK.sub')).toBe(w.sub);
+      await expect.poll(() => js<string>(page, 'DECK.view')).toBe('drawer');
       await page.locator('#view-drawer #tree').focus();
       await page.keyboard.press('Alt+ArrowLeft');
-      await expect.poll(() => js<string>(page, 'DECK.sub')).toBe('');
-      await page.locator('#view-drawer #tree').focus();
-      await page.keyboard.press('Backspace');
       await expect.poll(() => js<string>(page, 'DECK.view')).toBe('deck');
     },
   ],
   [
-    'a fast double-click on a folder row steps in once and opens nothing in the new level',
+    'a fast double-click on a folder row opens it once, leaves it open and opens no window',
     async (page) => {
       await deckReady(page);
       const w = await W(page);
@@ -162,7 +187,8 @@ const both: [string, Body][] = [
       const n0 = await js<number>(page, 'tiles.length');
       await drawerRow(page, w.sub).dblclick();
       await page.waitForTimeout(500);
-      expect(await js<[string, number, boolean]>(page, '[DECK.sub,tiles.length,!!peek]')).toEqual([w.sub, n0, false]);
+      expect(await openDirs(page)).toEqual([w.sub]);
+      expect(await js<[number, boolean]>(page, '[tiles.length,!!peek]')).toEqual([n0, false]);
     },
   ],
   [
@@ -173,7 +199,7 @@ const both: [string, Body][] = [
       const n0 = await js<number>(page, 'tiles.length');
       await card(page, w.proj).dblclick();
       await page.waitForTimeout(500);
-      expect(await js<[string, string, number, boolean]>(page, '[DECK.view,DECK.sub,tiles.length,!!peek]')).toEqual(['drawer', '', n0, false]);
+      expect(await js<[string, number, boolean]>(page, '[DECK.view,tiles.length,!!peek]')).toEqual(['drawer', n0, false]);
     },
   ],
   [
@@ -196,18 +222,17 @@ const both: [string, Body][] = [
     },
   ],
   [
-    'selection is per level: stepping clears it',
+    'closing a folder drops what was selected inside it',
     async (page) => {
       await deckReady(page);
       const w = await W(page);
       await stepIn(page, w.proj);
-      await drawerRow(page, w.sub).click({ modifiers: ['Control'] });
-      expect(await js<number>(page, 'SEL.size')).toBe(1);
-      await page.waitForTimeout(350);
       await drawerRow(page, w.sub).click();
-      await unguarded(page);
-      await expect.poll(() => js<string>(page, 'DECK.sub')).toBe(w.sub);
-      expect(await js<number>(page, 'SEL.size')).toBe(0);
+      await drawerRow(page, w.file).click({ modifiers: ['Control'] });
+      expect(await js<number>(page, 'SEL.size')).toBe(2);
+      await drawerRow(page, w.sub).focus();
+      await js(page, `rowFor(DECK.top+FS.sep+${JSON.stringify(w.sub)})._close()`);
+      expect(await js<string[]>(page, '[...SEL.values()].map(baseName)')).toEqual([w.sub]);
     },
   ],
   [
@@ -228,24 +253,30 @@ const both: [string, Body][] = [
     async (page) => {
       await deckReady(page);
       expect(await js<boolean[]>(page, "['side.back','side.forward'].map(id=>!!KEYS.flatMap(g=>g.items).find(i=>i.id===id)&&typeof HK_RUN[id]==='function'&&novaActable(id))")).toEqual([true, true]);
-      expect(await js<string>(page, "KEYS.flatMap(g=>g.items).find(i=>i.id==='side.open').d")).toBe('Step into a folder, peek a file');
+      expect(await js<string>(page, "KEYS.flatMap(g=>g.items).find(i=>i.id==='side.open').d")).toBe('Open or close a folder, peek a file');
     },
   ],
   [
-    'the drawer comes back after a restart at the same project and level',
+    'the drawer comes back after a restart at the same project with the same folders open; a place saved by an older Helm opens its folder',
     async (page) => {
       await deckReady(page);
       const w = await W(page);
       await stepIn(page, w.proj);
       await drawerRow(page, w.sub).click();
-      await unguarded(page);
-      await expect.poll(() => js<string>(page, 'DECK.sub')).toBe(w.sub);
-      const saved = await js<{ view: string; sub: string }>(page, "store.get('canvas-terminal-side').deck");
-      expect(saved).toMatchObject({ view: 'drawer', sub: w.sub });
-      await js(page, 'SET.deck=false,applySettings()');
-      await expect.poll(() => js<boolean>(page, 'DECK.on')).toBe(false);
-      await js(page, 'SET.deck=true,applySettings()');
-      await expect.poll(() => js<string>(page, 'DECK.view+":"+DECK.sub')).toBe('drawer:' + w.sub);
+      await expect.poll(() => openDirs(page)).toEqual([w.sub]);
+      const saved = await js<{ view: string; open: [string, string[]][] }>(page, "store.get('canvas-terminal-side').deck");
+      expect(saved.view).toBe('drawer');
+      expect(saved.open.map((x) => x[1])).toEqual([[w.sub]]);
+      const restart = async (before: string) => {
+        await js(page, 'SET.deck=false,applySettings()');
+        await expect.poll(() => js<boolean>(page, 'DECK.on')).toBe(false);
+        await js(page, before);
+        await js(page, 'SET.deck=true,applySettings()');
+        await expect.poll(() => js<string>(page, 'DECK.view+":"+baseName(DECK.top||"")')).toBe('drawer:' + w.proj);
+        await expect.poll(() => openDirs(page)).toEqual([w.sub]);
+      };
+      await restart('1');
+      await restart(`DECK.open.clear(),SIDE.deck={view:'drawer',top:rootPath+FS.sep+${JSON.stringify(w.proj)},sub:${JSON.stringify(w.sub)}},1`);
     },
   ],
 ];
@@ -271,7 +302,7 @@ test.describe('Fleet Deck drawer (app)', { tag: ['@app', '@sidebar', '@clipboard
     await expect(page.locator('#tree .row .ren')).toHaveCount(0);
   });
 
-  test('dragging a file onto a folder row and resting 600 ms steps into it; dropping there moves it', async ({ app, sandbox }) => {
+  test('dragging a file onto a folder row and resting 600 ms opens it; dropping in it moves it', async ({ app, sandbox }) => {
     const page = app.page;
     await deckReady(page);
     const f = path.join(sandbox, 'alpha', 'move-me.txt');
@@ -288,11 +319,11 @@ test.describe('Fleet Deck drawer (app)', { tag: ['@app', '@sidebar', '@clipboard
       to.dispatchEvent(new DragEvent('dragenter', { dataTransfer: w.__dt, bubbles: true, cancelable: true }));
       to.dispatchEvent(new DragEvent('dragover', { dataTransfer: w.__dt, bubbles: true, cancelable: true }));
     });
-    await expect.poll(() => js<string>(page, 'DECK.sub'), { timeout: 3000 }).toBe('src');
-    await expect.poll(() => js<boolean>(page, "document.querySelectorAll('#tree .row').length>0")).toBe(true);
+    await expect.poll(() => openDirs(page), { timeout: 3000 }).toEqual(['src']);
+    await expect(drawerRow(page, 'app.js')).toBeVisible();
     await page.evaluate(() => {
       const w = globalThis as any;
-      const tree = document.querySelector('#tree')!;
+      const tree = [...document.querySelectorAll('#tree .row')].find((r) => r.querySelector('.nm')!.textContent === 'app.js')!;
       tree.dispatchEvent(new DragEvent('dragover', { dataTransfer: w.__dt, bubbles: true, cancelable: true }));
       tree.dispatchEvent(new DragEvent('drop', { dataTransfer: w.__dt, bubbles: true, cancelable: true }));
       document.dispatchEvent(new DragEvent('dragend', { dataTransfer: w.__dt, bubbles: true }));
@@ -328,10 +359,10 @@ test.describe('Fleet Deck drawer (demo)', { tag: ['@demo', '@sidebar', '@clipboa
 });
 
 /*
- * Everything that reaches into the sidebar, mapped onto the deck (spec 1.7, Q5, Q7): Show in sidebar steps the drawer
- * to the folder and selects the row (a hidden sidebar comes back first); following the focused window rings its card
- * in the deck view and steps an open drawer (not within 4 s of the user touching the sidebar); the rail's peek shows
- * the deck stepped into the chip's project; the folder filter filters cards and lists deeper folders that step there.
+ * Everything that reaches into the sidebar, mapped onto the deck (spec 1.7, Q5, Q7): Show in sidebar opens the
+ * folders down to the file and selects the row (a hidden sidebar comes back first); following the focused window rings its card
+ * in the deck view and takes an open drawer there (not within 4 s of the user touching the sidebar); the rail's peek shows
+ * the deck stepped into the chip's project; the folder filter filters cards and lists deeper folders that open there.
  */
 const deep = (page: Page) =>
   js<{ file: string; level: string; proj: string; other: string; q: string; qDeep: string; deepRel: string }>(
@@ -340,7 +371,7 @@ const deep = (page: Page) =>
   );
 const reachIn: [string, Body][] = [
   [
-    'Show in sidebar on a deep file steps the drawer to its folder and selects it, and brings a hidden sidebar back first',
+    'Show in sidebar on a deep file opens the folders down to it and selects it, and brings a hidden sidebar back first',
     async (page) => {
       await deckReady(page);
       const d = await deep(page);
@@ -349,7 +380,8 @@ const reachIn: [string, Body][] = [
       expect(await js<boolean>(page, `sideShow(${JSON.stringify(d.file)})`)).toBe(true);
       await expect.poll(() => js<boolean>(page, `SEL.has(FS.norm(${JSON.stringify(d.file)}))`)).toBe(true);
       expect(await js<boolean>(page, 'SIDE.hidden')).toBe(false);
-      expect(await js<string>(page, 'baseName(deckLevelPath())')).toBe(d.level);
+      expect(await js<string>(page, 'baseName(DECK.top)')).toBe(d.proj);
+      expect((await openDirs(page)).at(-1)!.split('/').at(-1)).toBe(d.level);
       await expect(page.locator('#view-drawer #tree .row.sel')).toHaveCount(1);
       expect(await js<boolean>(page, `deckReveal(${JSON.stringify(d.file)})`)).toBe(true);
     },
@@ -394,7 +426,7 @@ const reachIn: [string, Body][] = [
     },
   ],
   [
-    'the folder filter filters cards, lists a deeper folder match, and a pick steps there; Esc closes it',
+    'the folder filter filters cards, lists a deeper folder match, and a pick opens it; Esc closes it',
     async (page) => {
       await deckReady(page);
       const d = await deep(page);
@@ -411,7 +443,8 @@ const reachIn: [string, Body][] = [
       const row = page.locator('#deck-list .tf-row', { hasText: `${d.proj}/${d.deepRel}` }).first();
       await expect(row).toBeVisible();
       await row.click();
-      await expect.poll(() => js<string>(page, 'DECK.view+":"+DECK.sub.replace(/\\\\/g,"/")')).toBe('drawer:' + d.deepRel);
+      await expect.poll(async () => (await openDirs(page)).includes(d.deepRel)).toBe(true);
+      expect(await js<string>(page, 'DECK.view')).toBe('drawer');
       await expect(page.locator('#tsearch')).toBeHidden();
     },
   ],
@@ -431,10 +464,11 @@ test.describe('Fleet Deck: reaching in (app)', { tag: ['@app', '@sidebar', '@rai
     await stepIn(page, 'gamma');
     await drawerRow(page, 'inner').click();
     await unguarded(page);
-    await expect.poll(() => js<string>(page, 'DECK.sub')).toBe('inner');
+    await expect.poll(() => openDirs(page)).toEqual(['inner']);
     await js(page, `(async()=>{const p=${JSON.stringify(g)},np=await desktop.helm.rename(p,'gamma2');followMove(p,np);await reloadDir(rootPath);return np})()`);
-    await expect.poll(() => js<string>(page, 'baseName(DECK.top||"")+":"+DECK.sub+":"+DECK.view')).toBe('gamma2:inner:drawer');
-    await expect(page.locator('#view-drawer .crumb-path')).toHaveText('gamma2/inner');
+    await expect.poll(() => js<string>(page, 'baseName(DECK.top||"")+":"+DECK.view')).toBe('gamma2:drawer');
+    await expect(page.locator('#view-drawer .crumb-path')).toHaveText('gamma2');
+    await expect.poll(() => openDirs(page)).toEqual(['inner']);
     await fs.promises.rm(path.join(sandbox, 'gamma2'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     await js(page, 'deckSync()');
     await expect.poll(() => js<string>(page, 'DECK.view'), { timeout: 10_000 }).toBe('deck');

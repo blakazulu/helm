@@ -91,15 +91,12 @@
 .cd-txt{flex:1;min-width:0;display:flex;flex-direction:column;text-align:left}
 .cd-txt b{font-size:calc(12.5px*var(--q));font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cd-sub{font-size:calc(11px*var(--q));color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* the drawer (one project, one folder level in #tree) */
+/* the drawer (one project, its folders open in place in #tree) */
 .crumb-bar{display:flex;align-items:center;gap:8px;padding:4px 4px 10px;border-bottom:1px solid rgba(255,255,255,.07);margin-bottom:10px;flex:none;min-width:0}
 .back-btn{border:0;background:rgba(255,255,255,.08);color:var(--text);border-radius:8px;height:calc(26px*var(--q));padding:0 8px;font:600 calc(12px*var(--q)) var(--ui);cursor:pointer;display:inline-flex;align-items:center;gap:4px;flex:none;transition:background 120ms ease}
 .back-btn:hover{background:rgba(255,255,255,.15)}
 .back-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .crumb-path{font:600 calc(12.5px*var(--q)) var(--mono);color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
-.crumb-path .crumb-seg{cursor:pointer;border-radius:4px}
-.crumb-path .crumb-seg:not(:last-child):hover{text-decoration:underline}
-.crumb-path .crumb-sep{color:var(--faint);margin:0 1px}
 .chg-strip{margin-bottom:10px;flex:none}
 .chg-sec{background:rgba(255,159,10,.08);border:1px solid rgba(255,159,10,.22);border-radius:12px;padding:8px 9px}
 .chg-sec+.chg-sec{margin-top:8px}
@@ -116,9 +113,29 @@
 .chg-file-chip .st-m{color:var(--yellow,#FFD60A)}.chg-file-chip .st-a,.chg-file-chip .st-q{color:var(--green,#30D158)}.chg-file-chip .st-d{color:var(--red,#FF453A)}
 .chg-file-chip.chg-more{color:var(--dim)}
 #view-drawer .deck-lbl{flex:none}
-#view-drawer #tree{padding:0 0 12px;min-height:0;overscroll-behavior:contain}
+#view-drawer #tree{--d:0;padding:0 0 12px;min-height:0;overscroll-behavior:contain}
 #view-drawer #tree .row{border-radius:9px;min-height:calc(32px*var(--q))}
-#view-drawer #tree .row.dir .caret{transform:none}
+/* folders open in place (round 84 B and C): an open folder and what is in it sit in one box in the project's color, a folder
+   inside it in a lighter one; rows inside are smaller. --d is the depth of a list, --st what the open folders above a row
+   take at the top of the list, where their own rows stay while their files scroll (four at most: .deep ones do not) */
+#view-drawer #tree li{--st:calc((min(var(--d),1)*32px + clamp(0,var(--d) - 1,3)*26px)*var(--q));scroll-margin-top:var(--st);border-radius:11px;transition:background 200ms ease-out,box-shadow 200ms ease-out}
+#view-drawer #tree li.open{--bx:color-mix(in srgb,var(--fc,var(--blue)) 8%,transparent);background:var(--bx);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fc,var(--blue)) 26%,transparent);margin:3px 0}
+#view-drawer #tree li.open li.open{background:rgba(255,255,255,.035);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+#view-drawer #tree ul{padding:0 calc(5px*var(--q)) calc(5px*var(--q)) calc(11px*var(--q))}
+#view-drawer #tree ul.opening,#view-drawer #tree ul.closing{overflow:clip}
+#view-drawer #tree ul.closing{display:block;pointer-events:none}
+#view-drawer #tree .row{scroll-margin-top:var(--st)}
+#view-drawer #tree ul .row{height:calc(26px*var(--q));min-height:0;border-radius:7px;gap:7px;font-size:calc(14px*var(--q))}
+#view-drawer #tree ul .row .ic{width:calc(17px*var(--q));height:calc(17px*var(--q))}
+#view-drawer #tree .row.dir.open{font-weight:600}
+/* an open folder's marks are on its files */
+#view-drawer #tree .row.dir.open:not(.repo) .badge{display:none}
+#view-drawer #tree li.open:not(.deep)>.row{position:sticky;top:var(--st);z-index:calc(9 - var(--d));container-type:scroll-state}
+/* only while it is held at the top: a solid back, so the rows going under it do not show through */
+#view-drawer #tree li.open>.row::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none}
+@container scroll-state(stuck:top){#view-drawer #tree li.open>.row::before{background:color-mix(in srgb,var(--fc,var(--blue)) 12%,#22213c);box-shadow:0 5px 10px -6px rgba(0,0,0,.55)}
+  #view-drawer #tree li.open>.row.sel::before{background:color-mix(in srgb,var(--blue) 30%,#22213c)}
+  #view-drawer #tree li.open>.row:hover:not(.sel)::before{background:color-mix(in srgb,var(--fc,var(--blue)) 12%,#33324e)}}
 /* the filter: hidden cards and rows, folders found deeper, the followed window's card */
 .deck-list>li.tf-off,#view-drawer #tree>li.tf-off{display:none}
 .deck-list .note{padding:6px 8px;color:var(--faint);font-size:calc(12px*var(--q));list-style:none}
@@ -127,4 +144,5 @@
 .tf-row .ic{flex:none;display:inline-flex}.tf-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .deck-list .row.pcard.fol:not(.sel):not(:hover){box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px color-mix(in srgb,var(--pc) 55%,transparent)}
 @media (prefers-reduced-motion:reduce){.chg-file-chip:hover{transform:none}.deck-view{transition:opacity 220ms ease}.deck-view.off-l,.deck-view.off-r{transform:none}
-  .deck-list .row.pcard,.deck-list .row.pcard:hover,.deck-list .row.pcard:active{transform:none}}
+  .deck-list .row.pcard,.deck-list .row.pcard:hover,.deck-list .row.pcard:active{transform:none}
+  #view-drawer #tree li{transition:none}}
