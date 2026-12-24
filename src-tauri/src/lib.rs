@@ -11,6 +11,7 @@ mod closing;
 mod aicli;
 mod codex;
 mod codexauto;
+mod codexhelper;
 mod codexhooks;
 mod codexmodels;
 mod commands;
@@ -322,6 +323,10 @@ pub fn run() {
     }
     // Claude Code's guard in a team's builder or reviewer window (helm.exe --team-guard): deny commit and push, exit.
     if let Some(code) = team_guard::main() {
+        std::process::exit(code);
+    }
+    // Codex's hook for its own helper agents (helm.exe --codex-helper): name or hold their model, exit.
+    if let Some(code) = codexhelper::main() {
         std::process::exit(code);
     }
     // Claude Code's status line in a Helm window (helm.exe --status-line): keep the row's numbers, exit.

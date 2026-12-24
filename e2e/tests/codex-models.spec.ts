@@ -131,8 +131,9 @@ for (const w of ['app', 'demo'] as const)
           await js(page, "(aiLook=globalThis.__look||aiLook)().then(()=>{if(!aiHere('codex'))throw Error('no codex: '+JSON.stringify(AIC.info));aiSet('codex',true);SET.codexAuto=true;return aiOpen('codex',rootPath)}).then(t=>{globalThis.__c=t;return 1})");
           await expect.poll(() => text('__c'), { timeout: 30_000 }).toContain('ALL DONE');
           const ran = (await text('__c')).split('\n').filter((l) => l.startsWith('RAN')).map((l) => l.trim());
+          // last on each line: what the hook for Codex's own helpers makes of a model that is off, at a level over the limit
           // the third pick is refused by Codex, so that message ran as it was sent
-          expect(ran).toEqual(['RAN gpt-6-luna high id no-key tool', 'RAN gpt-6.2-sol high id no-key tool', 'RAN gpt-6.3-astra medium id no-key tool']);
+          expect(ran).toEqual(['RAN gpt-6-luna high id no-key tool', 'RAN gpt-6.2-sol high id no-key tool', 'RAN gpt-6.3-astra medium id no-key tool'].map((l) => l + ' gpt-6.2-sol/high'));
           // a closed window's key opens nothing any more
           const key = await js<string>(page, '__c.cxKey'), port = Number(/127\.0\.0\.1:(\d+)/.exec((await text('__c')).replace(/\n/g, ''))![1]);
           const knock = (headers: Record<string, string>) => new Promise<boolean>((ok) => { const s = new WebSocket(`ws://127.0.0.1:${port}`, { headers } as never); s.onopen = () => (s.close(), ok(true)); s.onerror = () => ok(false); });

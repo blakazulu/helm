@@ -28,7 +28,20 @@ Date: 2026-12-24. The user said yes after the research; this records what was fo
 - Codex refuses the changed message: it is sent again as it was.
 - The app server does not start: the window opens as usual, and Helm says so.
 
+## Codex's own helper agents
+
+- Codex encrypts a helper's task (`spawn_agent`), so Helm sees only its short name and cannot judge it. Codex can: it wrote
+  the task. Its own rules say to choose a model only when the user asks for it.
+- So `helm.exe --codex-helper` tells it to, at the start of a session and of a helper, with the user's models and limits. A
+  `PreToolUse` hook on `spawn_agent` then holds the choice to them; nothing chosen stays nothing.
+- Nine real tasks with such a note: every helper got a fitting model (Luna 4, Sol 2, Astra 3, one of them named by the
+  user). Without it both helpers kept the main model.
+- The hooks are passed to the window's app server with `-c`, so the user's `hooks.json` does not change. Codex runs them only
+  after the user trusts them once.
+- The helper starts without the conversation (`fork_turns: "none"`), as Codex asks for another model; the note says to write
+  it all in the task.
+
 ## Not in it
 
-- Team windows (their tasks come through Helm's tool, not as messages) and Codex's own subagents.
+- Team windows (their tasks come through Helm's tool, not as messages).
 - Codex outside Helm.

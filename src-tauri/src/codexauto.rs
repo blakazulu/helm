@@ -17,7 +17,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard, mpsc as std_mpsc};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, oneshot};
@@ -26,6 +26,7 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{Message, http::StatusCode};
 
+use crate::codexhelper;
 use crate::job::{self, Job};
 
 const NO_WINDOW: u32 = 0x0800_0000;
@@ -33,12 +34,12 @@ const START_WAIT: Duration = Duration::from_secs(8);
 const PICK_WAIT: Duration = Duration::from_secs(7);
 /// After a pick failed, messages go straight on for this long.
 const REST: Duration = Duration::from_secs(60);
-const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const MAX_RISK: f64 = 0.7;
 const MIN_SURE: f64 = 0.5;
 
 /// A model the picker may use: `efforts` are its levels up to the user's limit; `window` 0 is not known.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct Model {
     pub id: String,
     pub kind: String,
@@ -377,7 +378,7 @@ struct Verdict {
 }
 
 /// The highest level a model may run at that is not over `want`; its lowest when all are.
-fn hold(m: &Model, want: &str) -> String {
+pub fn hold(m: &Model, want: &str) -> String {
     let at = |e: &str| EFFORTS.iter().position(|x| *x == e);
     let mut have: Vec<usize> = m.efforts.iter().filter_map(|e| at(e)).collect();
     have.sort_unstable();
@@ -602,6 +603,14 @@ fn allowed(origin: bool, auth: Option<&str>) -> Option<Window> {
     state().windows.get(auth?.strip_prefix("Bearer ")?).cloned()
 }
 
+/// The Helm that Codex runs as its hook. The check by hand names a built one: there the running program is the test.
+fn helper_exe() -> Option<std::path::PathBuf> {
+    #[cfg(test)]
+    return std::env::var_os("CODEX_AUTO_HELM").map(Into::into);
+    #[cfg(not(test))]
+    std::env::current_exe().ok()
+}
+
 async fn serve(c: TcpStream) {
     let mut win = None;
     #[allow(clippy::result_large_err)] // the crate's own type
@@ -624,12 +633,20 @@ async fn serve(c: TcpStream) {
             return;
         }
     };
-    let Some(win) = win else { return };
+    let Some(mut win) = win else { return };
     let _open = Counted::new();
-    let exe = state().exe.clone();
-    let tool = format!("mcp_servers.helm={}", win.tool);
-    let args: &[&str] = if win.tool.is_empty() { &[] } else { &["-c", &tool] };
-    let (server, mut rx) = match start(&exe, args, Path::new(&win.cwd), &win.env) {
+    let (exe, models) = {
+        let s = state();
+        (s.exe.clone(), if s.cfg.on { s.cfg.models.clone() } else { Vec::new() })
+    };
+    let mut set = if win.tool.is_empty() { Vec::new() } else { vec![format!("mcp_servers.helm={}", win.tool)] };
+    // the hooks for Codex's own helper agents, with the models of this moment
+    if let (false, Some(hooks), Ok(list)) = (models.is_empty(), helper_exe().and_then(|e| codexhelper::config(&e)), serde_json::to_string(&models)) {
+        set.extend(hooks);
+        win.env.insert(codexhelper::ENV_MODELS.into(), list);
+    }
+    let args: Vec<&str> = set.iter().flat_map(|s| ["-c", s.as_str()]).collect();
+    let (server, mut rx) = match start(&exe, &args, Path::new(&win.cwd), &win.env) {
         Ok(s) => s,
         Err(reason) => {
             tracing::warn!(area = "agents", reason, "codex server not started");
