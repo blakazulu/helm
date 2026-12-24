@@ -44,7 +44,7 @@ function ugPaint(){
 }
 const ugBtn=who=>UG.host?.querySelector(`.u[data-who="${who}"]`);
 /* the room between the cockpit's pills and the globe, NOVA AI's whole label in it (centered while it can be): shorter bars,
-   then no bars, then dots for names, then only the 5-hour limit (the card has both) */
+   then no bars, then only the 5-hour limit (the card has both). The AI's name always shows (the user, 2026-12-24) */
 function ugFit(){
   const h=UG.host,bar=h?.parentNode;if(!h?.children.length){novaBtnFit();return;}
   const nova=bar.querySelector('#nova-ai'),l=bar.querySelector('#ck-pills')||bar.querySelector('#tb-cc'),r=bar.querySelector('#tb-web')||bar.querySelector('.tb-ctl');
@@ -52,7 +52,7 @@ function ugFit(){
   const mid=bar.getBoundingClientRect().left+bar.clientWidth/2,n=nova?.offsetWidth||0,from=l.getBoundingClientRect().right+8,to=r.getBoundingClientRect().left-10;
   h.style.display='';
   const room=to-(from<=mid-n/2?mid+n/2:from+n)-8;
-  for(let i=0;i<5;i++){h.dataset.fit=i;if(h.offsetWidth<=room)break;}
+  for(let i=0;i<4;i++){h.dataset.fit=i;if(h.offsetWidth<=room)break;}
   novaBtnFit();
 }
 const ugLeft=at=>{const m=Math.max(1,Math.round((at*1000-Date.now())/60000)),d=Math.floor(m/1440),h=Math.floor(m%1440/60);return d?`${d}d ${h}h`:h?`${h}h ${m%60}m`:`${m}m`;};

@@ -80,11 +80,13 @@ test.describe('the status row of a Claude window (app)', { tag: ['@app', '@cockp
   test("helm.exe --status-line feeds the row, runs the user's own status line and prints nothing", async ({ app, sandbox }) => {
     const { page } = app;
     await expect.poll(() => js(page, `REAL&&!!SL.path&&tiles.some(t=>t.term)`), { timeout: 30_000 }).toBe(true);
-    // the settings file Claude windows start with: this Helm's status line, nothing else
+    // the settings file Claude windows start with: this Helm's status line, voice and the team's guard, nothing else
     const file = await js<string>(page, 'SL.path');
     expect(file.toLowerCase().startsWith(sandboxData(sandbox).toLowerCase())).toBe(true);
     const own = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(Object.keys(own)).toEqual(['statusLine', 'voice']);
+    expect(Object.keys(own)).toEqual(['statusLine', 'voice', 'hooks']);
+    expect(Object.keys(own.hooks)).toEqual(['PreToolUse']);
+    expect(own.hooks.PreToolUse[0].hooks[0].command).toBe(`"${APP_EXE.replace(/\\/g, '/')}" --team-guard`);
     expect(own.voice).toMatchObject({ enabled: true, mode: 'tap' });
     expect(own.statusLine.command).toBe(`"${APP_EXE.replace(/\\/g, '/')}" --status-line`);
     // the user's own status line: it prints, and saves something for another program

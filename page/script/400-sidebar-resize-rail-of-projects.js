@@ -26,7 +26,7 @@ const slotFor=()=>sideGone()?-sideGap():SIDE.collapsed?railW():sideW();
 const sideSave=()=>{if(DR?.on&&DR.folded&&!DR.own&&!SIDE.hidden)DR.folded=false;
   if(DECK?.on)SIDE.deck={view:DECK.view,top:DECK.top,open:[...DECK.open]};
   store.set(SIDE_KEY,{w:Math.round(SIDE.w*10)/10,collapsed:SIDE.collapsed,hidden:SIDE.hidden&&!(DR?.on&&DR.folded),...(SIDE.deck?{deck:SIDE.deck}:{})});};
-const sideBusy=()=>side.moving||side.dragging;
+const sideBusy=()=>side.moving||side.dragging||!!side.br;
 /* under 720 px the sidebar slides over the board (CSS), so the board's edge never moves */
 const NARROW=matchMedia('(max-width:720px)');
 const tune=(s,resp,damp)=>{s.k=(2*Math.PI/resp)**2;s.c=4*Math.PI*damp/resp;};

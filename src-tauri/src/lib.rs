@@ -11,6 +11,7 @@ mod closing;
 mod aicli;
 mod codex;
 mod codexhooks;
+mod codexmodels;
 mod commands;
 mod e2e;
 mod exec;
@@ -55,6 +56,7 @@ mod servers;
 mod settings;
 mod statusline;
 mod team;
+mod team_guard;
 mod transfer;
 mod update;
 mod watch;
@@ -315,6 +317,10 @@ pub fn run() {
     }
     // The tool an agent in a Helm window asks others with (helm.exe --team-tool): serve it, exit.
     if let Some(code) = team::main() {
+        std::process::exit(code);
+    }
+    // Claude Code's guard in a team's builder or reviewer window (helm.exe --team-guard): deny commit and push, exit.
+    if let Some(code) = team_guard::main() {
         std::process::exit(code);
     }
     // Claude Code's status line in a Helm window (helm.exe --status-line): keep the row's numbers, exit.
@@ -636,6 +642,8 @@ pub fn run() {
             commands::setup_seen,
             commands::codex_hooks_look,
             commands::codex_hooks_set,
+            commands::codex_models,
+            commands::set_codex_model,
             browser::browser_start,
             browser::browser_open,
             browser::browser_go,

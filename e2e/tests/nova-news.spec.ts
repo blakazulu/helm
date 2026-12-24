@@ -578,6 +578,7 @@ bodies.push(['a read of the reader never returns its text', async (page, errors,
   await reset(page);
   try {
     expect((await news(page, { topic: 'SECRET-T', stories: [{ h: 'SECRET-H', dek: 'SECRET-D', src: 'SECRET-S' }] }, ctxOf(w))).said).toBe('1 story in the reader.');
+    await expect.poll(() => js<number>(page, 'newsUnread()')).toBe(0); // read once the card has drawn it
     const r = await news(page, null, ctxOf(w), false);
     expect(r).toEqual({ ok: true, said: 'Stories: 1. Unread: 0.' });
     expect(JSON.stringify(r)).not.toContain('SECRET');

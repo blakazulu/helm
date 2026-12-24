@@ -5,7 +5,7 @@
   "description": "End-to-end tests for Helm: the Tauri app (over the DevTools protocol) and the demo page",
   "scripts": {
     "e2e": "playwright test --project=app --project=demo",
-    "e2e:full": "playwright test --project=app --project=demo",
+    "e2e:full": "node affected.mjs --full",
     "e2e:affected": "node affected.mjs",
     "e2e:area": "node affected.mjs --area",
     "check:tags": "node affected.mjs --check",

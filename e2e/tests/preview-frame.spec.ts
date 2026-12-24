@@ -71,7 +71,7 @@ test.describe('the preview frame in the app', { tag: ['@app', '@devservers'] }, 
     await js(page, `(()=>{const t=openPreview({top:E2E_ROOT+'\\\\beta'});svPvMocks(t,null,true);})()`);
     await expect(page.frameLocator('section.tile.k-preview iframe[name=helm-dev-preview]').locator('h1')).toHaveText('Classic bar');
     await clickBringsFront(page);
-    expect(await inFrame(page)).toBe(true);
+    await expect.poll(() => inFrame(page)).toBe(true);
     await page.keyboard.press('Control+Tab');
     await expect.poll(() => isFront(page)).toBe(false);
     expect(await inFrame(page)).toBe(false);

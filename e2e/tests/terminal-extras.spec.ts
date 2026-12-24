@@ -11,13 +11,15 @@ const rightClick = (page: Page, i: number) =>
   js(page, `tiles[${i}].el.querySelector('.term').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))`);
 
 test.describe('terminal extras (demo)', { tag: ['@demo', '@terminal', '@sidebar'] }, () => {
-  test('a web link opens in the browser without asking; only http and https', async ({ preview }) => {
+  test('a web link opens in the browser from its popup, without a dialog; only http and https', async ({ preview }) => {
     const { page } = preview;
     await expect.poll(() => js<boolean>(page, "tiles.some(t=>t.term)"), { timeout: 20_000 }).toBe(true);
     const i = await termIdx(page);
     await js(page, "window.__open=[];window.__conf=0;window.open=(u)=>{window.__open.push(u);return null;};window.confirm=()=>{window.__conf++;return true;}");
     await js(page, `tiles[${i}].term.options.linkHandler.activate(new MouseEvent('click'),'https://example.com/a')`);
+    await page.locator('.lk-pop [data-w=ext]').click();
     await js(page, `tiles[${i}].term.options.linkHandler.activate(new MouseEvent('click'),'javascript:alert(1)')`);
+    await expect(page.locator('.lk-pop')).toHaveCount(0);
     expect(await js<string[]>(page, 'window.__open')).toEqual(['https://example.com/a']);
     expect(await js<number>(page, 'window.__conf')).toBe(0);
   });

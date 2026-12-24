@@ -3,6 +3,9 @@
 .br-on>.surface{min-width:min(420px,40%)}
 .br-on>.brw{display:flex;flex-direction:column;flex:0 1 50%;min-width:340px;position:relative;border-radius:16px;overflow:clip;background:light-dark(#fff,#1b1c27);box-shadow:inset 0 0 0 .5px var(--i150);color:var(--text);font-size:calc(12.5px*var(--k))}
 html[data-look=glass]:not(.lite) .br-on>.brw{background:light-dark(rgba(255,255,255,.86),rgba(27,28,39,.84))}
+/* while it slides (brSlide) the contents keep their full width, so they ride in instead of being squeezed */
+.br-on>.brw.br-sliding{flex:none;min-width:0}
+.brw.br-sliding>:not(.br-note,.br-w){width:var(--brfull);flex-shrink:0}
 .br-on>.br-edge{display:grid;place-items:center;flex:none;width:12px;margin:0 -12px;z-index:2;cursor:col-resize;touch-action:none;outline:none}
 .br-edge::after{content:"";width:5px;height:64px;border-radius:9px;background:var(--i200);transition:background 140ms}
 .br-edge:hover::after,.br-edge.drag::after,.br-edge:focus-visible::after{background:var(--blue)}
@@ -47,8 +50,26 @@ html[data-look=glass]:not(.lite) .br-on>.brw{background:light-dark(rgba(255,255,
 .tauri :is(#web-btn,#rail-web){display:none}
 /* the agent's window beside the panel */
 .tile.br-lead{box-shadow:0 0 0 2px var(--ag),0 18px 44px var(--sh500)}
+/* its steps in the browser, at the top of its window: a fixed height, so the terminal under it is laid out once */
+.br-steps{flex:none;height:calc(124px*var(--k));margin:2px 8px 6px;padding:calc(6px*var(--k)) calc(10px*var(--k));overflow-y:auto;overscroll-behavior:contain;list-style:none;border-radius:10px;background:var(--i050);color:var(--text);font-size:calc(12px*var(--k));outline:none}
+.br-steps:focus-visible{box-shadow:0 0 0 2px var(--blue)}
+.br-steps li{display:flex;align-items:center;gap:10px;height:calc(28px*var(--k));color:var(--dim)}
+.br-steps span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.br-steps i{flex:none;display:grid;place-items:center;width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:99px;font-style:normal;font-size:calc(11px*var(--k));background:var(--i100)}
+.br-steps .now{color:var(--text);font-weight:600}.br-steps .now i{background:var(--ag);color:#201410}
+.br-steps .done i{background:color-mix(in srgb,var(--green) 24%,transparent);color:var(--green-t)}.br-steps .bad i{background:color-mix(in srgb,var(--red) 24%,transparent);color:var(--red-t)}
 /* what sits at Helm's right edge keeps clear of the page */
 .br-on>.ck-panel{right:calc(24px + var(--brw,0px))}.br-on>.ck-notes{right:calc(26px + var(--brw,0px))}
 @keyframes br-pulse{50%{opacity:.35}}@keyframes br-in{from{opacity:0;translate:0 6px}}
 @media (prefers-reduced-motion:reduce){.br-t.busy i,.br-note,:is(#tb-web,#web-btn,#rail-web).busy::after{animation:none}}
 :is(#web-btn,#rail-web) svg{width:calc(13px*var(--k));height:calc(13px*var(--k))}
+/* the link popup (360-sidebar.js, chatLink): asks inline or in the user's browser */
+.lk-pop{position:fixed;z-index:160;width:min(340px,calc(100vw - 16px));padding:14px;border-radius:12px;background:light-dark(#fdfdfd,#262633);color:var(--text);box-shadow:0 0 0 1px var(--i150),0 14px 36px var(--sh400);font-size:calc(13px*var(--k))}
+.lk-pop h4{margin:0 0 6px;font-size:calc(14px*var(--k));font-weight:600}
+.lk-pop p{margin:0 0 12px;color:var(--dim);font-size:calc(12px*var(--k));word-break:break-all}
+.lk-b{display:flex;gap:8px}
+.lk-b button{flex:1;min-height:calc(34px*var(--k));border:0;border-radius:9px;background:var(--i060);color:var(--text);font:inherit;cursor:pointer}
+.lk-b button.p{background:var(--blue);color:#fff}
+.lk-b button:focus-visible,.lk-pop input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.lk-pop label{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--dim);font-size:calc(12px*var(--k));cursor:pointer}
+.lk-pop input{accent-color:var(--blue);margin:0}

@@ -37,21 +37,22 @@ function aiCmd(id,sh,sid,more=''){
   /* installed with npm: Windows PowerShell's default policy refuses the .ps1 its plain name finds first */
   if(REAL&&i?.onPath&&k==='ps'&&/\.cmd$/i.test(i.path))s+='.cmd';
   if(REAL&&i?.path&&!i.onPath){const p=k==='sh'?i.path.replace(/\\/g,'/'):i.path,q=quoteFor(k,p);if(q)s=k==='ps'&&q!==p?'& '+q:k==='nu'?'^'+q:q;}
-  return s+more+(id==='codex'&&sid?' resume '+sid:'');}
+  /* a team's first line goes after the session it is for */
+  return id==='codex'&&sid?s+' resume '+sid+more:s+more;}
 /* the line for a Claude window: 'claude' as given, unless a terminal would not find or run it by that name (an install made
    while Helm runs, npm's .ps1). A Linux shell has a Claude of its own */
 const aiClaudeCmd=(cmd,sh)=>shellBase(sh.id)==='wsl'?cmd:cmd.replace(/^claude(?=\s|$)/,()=>aiCmd('claude',sh));
 /* opens an agent's window; null when it is not on this PC (a toast says so) */
 /* role: a helper or a team's member (parts 136 and 324) */
 async function aiOpen(id,cwd,{x,y,w,h,sid,role=''}={}){
-  if(id==='claude'){if(role&&REAL&&!aiHere(id)){await aiLook();if(!aiHere(id))return null;}return openAgent(cwd,{x,y,w,h,role});}
+  if(id==='claude'){if(role&&REAL&&!aiHere(id)){await aiLook();if(!aiHere(id))return null;}return openAgent(cwd,{x,y,w,h,role,...(role&&SESSION_ID.test(sid||'')?{cmd:'claude --resume '+sid}:{})});}
   const a=aiOf(id);if(REAL&&!AIC.info?.[id]?.path)await aiLook();
   if(REAL&&!aiHere(id)){toast(a.n+' is not on this PC. Install it in Settings > Agents.');return null;}
   sid=SESSION_ID.test(sid||'')?sid:'';
   /* the agent is a Windows program: never through a Linux shell */
   const d=defaultShell(),sh=shellBase(d.id)==='wsl'?SHELLS.find(s=>shellKind(s.id)==='ps')||d:d,s=newSize();
   w??=s.w;h??=s.h;if(x==null||y==null){const p=boardSpot(w,h);x??=p.x;y??=p.y;}
-  const t=createTerm({cwd,x,y,w,h,shell:sh,ai:id,role,run:aiCmd(id,sh,sid,tmArgs(id,role,sh))});
+  const t=createTerm({cwd,x,y,w,h,shell:sh,ai:id,role,run:aiCmd(id,sh,sid,tmArgs(id,role,sh,id==='codex'&&!!sid))});
   t.sid=sid;t.aiAt=Date.now();saveLayout();return t;}
 const aiFront=p=>p.then(t=>{if(t&&tiles.includes(t)){bringToFront(t);t.term?.focus();}return t;});
 /* Ctrl+Shift+A and a double-click on the board */
@@ -127,7 +128,7 @@ document.addEventListener('click',e=>{
 /* ---- live status of a Codex window (codexhooks.rs: Codex's own hooks write the window's state file) ----
    t.aiSt: working, waiting (it asks for a permission) or done; '' until its first event */
 function aiHook(t,s){
-  if(!s||s.ts<=(t.aiTs||0)||s.ts<t.aiAt)return;t.aiTs=s.ts;
+  if(!s||s.ts<=(t.aiTs||0)||s.ts<t.aiAt)return;t.aiTs=s.ts;t.aiEv=s.event;
   if(SESSION_ID.test(s.session||'')&&t.sid!==s.session){t.sid=s.session;saveLayout();}
   aiState(t,s.event==='PermissionRequest'?'waiting':s.event==='UserPromptSubmit'?'working':s.event==='Interrupt'?'':'done');}
 function aiState(t,st){

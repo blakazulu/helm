@@ -11,9 +11,8 @@ import { defineConfig, devices } from '@playwright/test';
  * App tests run at most APP_WORKERS at a time: each one starts Helm with its WebView2,
  * shells, git and Windows PowerShell helpers. With 12 at once (Playwright's default on
  * 24 logical processors) the machine sat at 100% CPU with a run queue of up to 200 for
- * half a minute, and timing-dependent checks failed somewhere in almost every run. With a
- * quarter of the logical processors the app tests alone stay near 60% CPU; with the demo
- * tests filling the other workers the run queue stays mostly under 40.
+ * half a minute, and timing-dependent checks failed somewhere in almost every run. A whole
+ * run has 6 workers, app and demo together (12 still held the machine at 100%).
  * HELM_E2E_APP_WORKERS overrides it.
  */
 const APP_WORKERS = Number(process.env.HELM_E2E_APP_WORKERS) || Math.max(2, Math.floor(os.availableParallelism() / 4));
@@ -25,6 +24,8 @@ export default defineConfig({
   outputDir: 'test-results/e2e',
   timeout: 60_000,
   expect: { timeout: 10_000 },
+  // the user's limit for one run: several sessions share this PC
+  workers: 6,
   forbidOnly: !!process.env.CI,
   reporter: [['list']],
   projects: [

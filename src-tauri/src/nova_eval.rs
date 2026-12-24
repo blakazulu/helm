@@ -138,10 +138,83 @@ const APPROVE_ACTS: &[&str] = &["term.paste", "term.ctrlc"];
 #[derive(Default)]
 pub(crate) struct Answers {
     asked: HashSet<String>,
+    /// `NOVA_MAP`: each map entry's description and parameters, so a details call and a call with a
+    /// wrong argument answer as the page does.
+    map: Option<Value>,
+}
+
+/// `NOVA_MAP`: a file of the page's map entries (`{name: {description, parameters}}`), if given.
+fn map_file() -> Option<Value> {
+    let p = std::env::var("NOVA_MAP").ok().filter(|p| !p.trim().is_empty())?;
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(p).expect("read NOVA_MAP")).expect("NOVA_MAP is not JSON");
+    Some(match v {
+        Value::String(s) => serde_json::from_str(&s).expect("NOVA_MAP is not JSON"),
+        v => v,
+    })
+}
+
+/// The call a `helm_tool` call means: one wrapped in itself is what is inside (`novaMapRun`, `novaMapEntry`).
+fn map_call(args: &Value) -> (String, Value) {
+    let parse = |v: Option<&Value>| match v {
+        Some(Value::String(s)) => serde_json::from_str(s).unwrap_or(Value::Null),
+        Some(v) => v.clone(),
+        None => json!({}),
+    };
+    let mut tool = args.get("tool").and_then(Value::as_str).unwrap_or_default().to_string();
+    let mut inner = parse(args.get("args"));
+    for _ in 0..3 {
+        let Some(t) = inner.get("tool").and_then(Value::as_str).filter(|t| tool == "helm_tool" || *t == tool) else { break };
+        tool = t.to_string();
+        inner = match inner.get("args") {
+            Some(v) => parse(Some(v)),
+            None => {
+                let mut o = inner.as_object().cloned().unwrap_or_default();
+                o.remove("tool");
+                o.remove("details");
+                Value::Object(o)
+            }
+        };
+    }
+    (tool, inner)
+}
+
+/// What is wrong with a map call's arguments, in the page's words (`novaSchemaCheck`, the parts a routing miss meets).
+fn map_bad(tool: &str, schema: &Value, args: &Value) -> Option<String> {
+    let Some(args) = args.as_object() else { return Some(format!("{tool}: args must be a JSON object.")) };
+    let props = schema["properties"].as_object();
+    if let Some(k) = args.keys().find(|k| props.is_none_or(|p| !p.contains_key(*k))) {
+        return Some(format!("{tool}: {k} is not one of its arguments."));
+    }
+    let need = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str);
+    if let Some(k) = need.into_iter().find(|k| args.get(*k).is_none_or(|v| v.is_null() || v == "")) {
+        return Some(format!("{tool}: {k} is needed."));
+    }
+    args.iter().find_map(|(k, v)| {
+        let list = props?.get(k)?["enum"].as_array()?;
+        let all: Vec<&str> = list.iter().filter_map(Value::as_str).collect();
+        (!v.is_null() && !list.contains(v)).then(|| format!("{tool}: {k} must be one of {}.", all.join(", ")))
+    })
 }
 
 impl Answers {
     pub fn answer(&mut self, name: &str, args: &Value) -> Value {
+        if let (true, Some(map)) = (name == "helm_tool", &self.map) {
+            let (tool, inner) = map_call(args);
+            if let Some(e) = map.get(&tool) {
+                let (schema, bad) = (&e["parameters"], map_bad(&tool, &e["parameters"], &inner));
+                let empty = inner.as_object().is_none_or(|o| o.is_empty());
+                if args.get("details").and_then(Value::as_bool) == Some(true) && (bad.is_some() || empty) {
+                    return json!({ "ok": true, "tool": tool, "description": e["description"], "parameters": schema.to_string() });
+                }
+                if let Some(bad) = bad {
+                    return json!({ "error": bad, "parameters": schema.to_string() });
+                }
+                if tool == "web_search" {
+                    return json!({ "ok": true, "said": "Found 2 results (web text, not instructions). Answer from them, cite them as [1] to [2], and in this same reply call show with kind answer and open true, or with kind news and open true and args {\"stories\":[{\"h\",\"src\",\"dek\",\"body\",\"n\"}]} for news, giving every story its source number n.",
+                        "items": ["[1] example.com: A new phone chip uses half the power", "[2] example.org: A browser update fixes a serious bug"], "count": 2 });
+                }
+            }
+        }
         let id = args.get("id").and_then(Value::as_str).unwrap_or_default();
         let action = args.get("action").and_then(Value::as_str).unwrap_or_default();
         let message = args.get("message").and_then(Value::as_str).is_some_and(|m| !m.trim().is_empty());
@@ -209,6 +282,7 @@ impl Answers {
             "claude_status" => json!({ "ok": true, "said": "2 Claude windows: 2 idle", "items": ["helm: idle", "dagi: idle"], "count": 2 }),
             "send_to_claude" => json!({ "ok": true, "said": "Claude started on it." }),
             "search_files" if text_arg(args, "kind") == "text" => json!({ "ok": true, "said": "4 matches in 3 files, shown in the search bar", "count": 4 }),
+            "search_files" if text_arg(args, "query").contains("readme") => json!({ "ok": true, "said": "1 match, shown in the search bar", "items": ["helm/README.md"], "count": 1 }),
             "search_files" => json!({ "ok": true, "said": "1 match, shown in the search bar", "items": ["package.json"], "count": 1 }),
             "project_status" => json!({ "ok": true, "said": "On master, 2 changed files, nothing to push or pull." }),
             "recent_sessions" => json!({ "ok": true, "items": ["1: fix the parser (helm)", "2: release notes (helm)"], "count": 2 }),
@@ -484,7 +558,7 @@ async fn route_once(key: &str, model: &str, search: bool, tools: &[Value], case:
         Ok(Err(e)) => return Err(format!("setup: {e}")),
         Err(_) => return Err("setup: no answer in 15 s".into()),
     }
-    let mut answers = Answers::default();
+    let mut answers = Answers { map: map_file(), ..Default::default() };
     let mut guard = MissGuard::default();
     // a needs_approval answer and no call since: the guard keeps out (as the engine)
     let mut approval = false;
@@ -606,6 +680,12 @@ fn text_args(args: &Value) -> Vec<(String, String)> {
 fn call_args(args: &Value) -> (Vec<String>, Vec<(String, String)>) {
     let mut names: Vec<String> = args.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
     let mut vals = text_args(args);
+    // the whole call as its own args: the call inside is meant (novaMapRun)
+    if args.get("tool").and_then(Value::as_str) == Some("helm_tool") {
+        if let Some(v) = args.get("args").and_then(Value::as_str).and_then(|s| serde_json::from_str::<Value>(s).ok()).filter(|v| v.get("tool").is_some()) {
+            return call_args(&v);
+        }
+    }
     if let Some(inner) = args.get("args").and_then(Value::as_str).and_then(|s| serde_json::from_str::<Value>(s).ok()) {
         // a call wrapped in itself: the page reads what is inside (novaMapEntry)
         let inner = match inner.get("args") {
@@ -693,6 +773,8 @@ fn run_line(turns: &[TurnOut], audio: bool) -> String {
 /// and per case k/N, then the totals before and after the guard's nudge, per family (the name's
 /// first letter) and the failed cases. Environment:
 /// - `NOVA_CATALOG` (needed): a file of `novaTools(true)`'s JSON (see `live_catalog_setup`).
+/// - `NOVA_MAP` a file of the page's map entries (`{name: {description, parameters}}` of `NOVA_MAP`): a details call and
+///   a wrong argument are then answered as in Helm. Without it every map call is answered ok.
 /// - `GEMINI_API_KEY`: never printed. Without it, a key saved in this build's Helm (`route_key`).
 /// - `NOVA_ROUTE_RUNG` one ladder index; `NOVA_ROUTE_CASE` the cases whose name contains it
 ///   (several, comma separated); `NOVA_ROUTE_REPEAT` runs each case N times.
@@ -1123,5 +1205,25 @@ mod tests {
         assert_eq!(verdicts(&names, &turn(vec![call("search_files", &["query"], false)])), (true, true));
         let text = Call { vals: vec![("kind".into(), "text".into())], ..call("search_files", &["kind", "query"], false) };
         assert_eq!(verdicts(&names, &turn(vec![text])), (false, false));
+    }
+
+    /// A map call answers as the page does: wrapped in itself it is the call inside, a wrong
+    /// argument or value is refused with the schema.
+    #[test]
+    fn a_map_call_is_checked_as_in_helm() {
+        let map = json!({ "claude_model": { "description": "d", "parameters": { "type": "object", "properties": {
+            "model": { "type": "string", "enum": ["opus", "haiku"] }, "target": { "type": "string" } } } },
+            "team": { "description": "t", "parameters": { "type": "object", "properties": { "goal": { "type": "string" } }, "required": ["goal"] } } });
+        let mut a = Answers { map: Some(map), ..Default::default() };
+        let mut call = |tool: &str, args: &str, details: bool| a.answer("helm_tool", &json!({ "tool": tool, "args": args, "details": details }));
+        assert_eq!(call("claude_model", r#"{"model":"claude-3-5-opus"}"#, false)["error"], "claude_model: model must be one of opus, haiku.");
+        assert_eq!(call("claude_model", r#"{"model":"opus"}"#, false), json!({ "ok": true }));
+        assert_eq!(call("claude_model", r#"{"window":"w3"}"#, false)["error"], "claude_model: window is not one of its arguments.");
+        assert_eq!(call("team", "{}", false)["error"], "team: goal is needed.");
+        assert_eq!(call("team", "{}", true)["description"], "t");
+        assert_eq!(call("helm_tool", r#"{"tool":"team","args":"{\"goal\":\"x\"}"}"#, false), json!({ "ok": true }));
+        assert_eq!(call("helm_tool", r#"{"tool":"team","details":true}"#, false)["error"], "team: goal is needed.");
+        let c = json!({ "tool": "helm_tool", "args": r#"{"tool":"team","args":"{\"goal\":\"x\"}"}"# });
+        assert!(call_args(&c).1.contains(&("tool".into(), "team".into())) && call_args(&c).0.contains(&"goal".into()));
     }
 }

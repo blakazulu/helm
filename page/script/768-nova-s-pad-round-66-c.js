@@ -558,7 +558,7 @@ nsReg('pad',{
   open:()=>{if(PAD.file)padDo(()=>({ok:true})).catch(()=>{});},
   line:'the to-do list. args: add (list), due (YYYY-MM-DD), item (number or words) with set (done, open, remove to delete it, due), clear_done (ticked ones only)',
   params:{type:'object',properties:{add:{type:'array',items:{type:'string'}},due:{type:'string'},item:{type:'string'},set:{type:'string',enum:['done','open','remove','due']},clear_done:{type:'boolean'}}},
-  act:(a,ctx)=>padDo(()=>padAct(a,ctx)),
+  readOpens:true,act:(a,ctx)=>padDo(()=>padAct(a,ctx)),
   /* What Nova did (memory only): what the call did, never a to-do's text */
   nd:a=>Array.isArray(a.add)?'Pad: added '+a.add.length:a.clear_done?'Pad: cleared done':
     a.set?{done:'Pad: marked done',open:'Pad: back on the list',remove:'Pad: removed',due:'Pad: new date'}[a.set]||'Pad':a.due?'Pad: new date':'Pad: read'});

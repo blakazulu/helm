@@ -19,7 +19,11 @@ async function site() {
     r.setHeader('content-type', 'text/html');
     r.end(`<title>Page ${q.url}</title><h1>Welcome</h1><label>Email <input id=em></label>
       <button onclick="o.textContent='hello '+em.value">Sign in</button><p id=o></p>
-      <a target=_blank href="/two">two</a> <a href="http://localhost:${(srv.address() as AddressInfo).port}/other">other</a>`);
+      <a target=_blank href="/two">two</a> <a href="http://localhost:${(srv.address() as AddressInfo).port}/other">other</a>
+      <div style="height:0;overflow:hidden"><a href="/m1">shut menu</a></div><div style="opacity:0"><a href="/m2">faded menu</a></div><div hidden="until-found"><a href="/m3">folded part</a></div>
+      <span style="position:relative"><input type=checkbox role=button aria-label="52 languages" style="position:absolute;inset:0;opacity:0">52 languages</span>
+      <input type=radio id=dark style="position:absolute;width:1px;height:1px;opacity:0"><label for=dark>Dark</label>
+      <label>Secret <input type=password></label><div style="height:3000px"></div><a href="/low">far below</a><p>the last words</p>`);
   });
   srv.listen(0);
   await new Promise((r) => srv.once('listening', r));
@@ -34,6 +38,7 @@ for (const w of ['app', 'demo'] as const)
       await expect(page.locator('.brw')).toBeVisible();
       await expect(page.locator('.br-url')).toBeFocused();
       // the panel takes its room from the board, and the edge changes its width
+      await expect.poll(() => js<boolean>(page, '!!side.br')).toBe(false); // it has slid in
       const w0 = await page.locator('.brw').evaluate((e) => (e as HTMLElement).offsetWidth);
       await page.locator('.br-edge').focus();
       await page.keyboard.press('ArrowRight');
@@ -44,6 +49,25 @@ for (const w of ['app', 'demo'] as const)
     if (w === 'app') test('opens from the globe and the keys, and changes its width', async ({ app }) => flow(app.page, '#tb-web'));
     else {
       test('opens from the globe and the keys, and changes its width', async ({ preview }) => flow(preview.page, '#web-btn'));
+      test('slides in from the right and out again, as the sidebar does; with Reduce effects it is there and gone at once', async ({ preview: { page: demo } }) => {
+        await ready(demo);
+        const at = () => js<[boolean, number, number]>(demo, '[!!side.br,BR.el.offsetWidth,BR.stage.offsetWidth]');
+        const [moving, w0, inner] = await js<[boolean, number, number]>(demo, 'brOpen(true),[!!side.br,BR.el.offsetWidth,BR.stage.offsetWidth]');
+        // it starts from nothing, its contents already at full width
+        expect([moving, w0]).toEqual([true, 0]);
+        expect(inner).toBeGreaterThan(300);
+        await expect.poll(async () => (await at())[0]).toBe(false);
+        expect((await at())[1]).toBe(inner);
+        expect(await js(demo, 'brOpen(false),[!!side.br,app.classList.contains("br-on")]')).toEqual([true, true]);
+        await expect(demo.locator('.brw')).toBeHidden();
+        // an arrow key on its edge while it still slides: it stands at its width at once, and that changes
+        await js(demo, 'brOpen(true),BR.edge.focus(),1');
+        await demo.keyboard.press('ArrowRight');
+        expect(await js(demo, '[!!side.br,BR.el.offsetWidth]')).toEqual([false, inner - 24]);
+        await js(demo, 'brOpen(false),1');
+        await expect(demo.locator('.brw')).toBeHidden();
+        expect(await js(demo, `document.documentElement.classList.add('lite'),brOpen(true),brOpen(false),[!!side.br,app.classList.contains('br-on')]`)).toEqual([false, false]);
+      });
       test('Point asks what should change at the picked place', async ({ preview: { page: demo } }) => {
         await ready(demo);
         await js(demo, "brTo('http://localhost:5173/login');1");
@@ -116,6 +140,14 @@ test.describe('Websites in the browser panel (app)', { tag: ['@app', '@browser']
       await expect(page.locator('.br-t.on')).toContainText('Page /two');
       await page.click('#tb-web');
       await expect.poll(() => shown(page)).toBe(false);
+      // opened again, the website comes once the panel stands still, exactly over its place
+      await expect(page.locator('.brw')).toBeHidden();
+      await page.click('#tb-web');
+      await expect.poll(() => shown(page)).toBe(true);
+      expect(await js(page, `(()=>{const r=BR.stage.getBoundingClientRect(),d=devicePixelRatio;return !side.br&&JSON.parse(BR.sent).x===Math.round(r.left*d);})()`)).toBe(true);
+      // closed for the next test, which shares this app
+      await page.click('#tb-web');
+      await expect(page.locator('.brw')).toBeHidden();
     } finally {
       s.close();
     }
@@ -151,29 +183,50 @@ test.describe('Websites in the browser panel (app)', { tag: ['@app', '@browser']
       await expect(card).toHaveCount(1);
       expect(await js(page, 'BR.open')).toBe(false);
       await card.locator('[data-bk=yes]').click();
-      expect((await answer(1)).text).toContain('[1] field Email');
+      const whole = (await answer(1)).text;
+      expect(whole).toContain('[1] field Email');
+      // the whole page: what a site draws itself is there, what is shut away is not
+      expect(whole).toMatch(/button 52 languages \(off\)/);
+      expect(whole).toMatch(/radio Dark \(off\)/);
+      expect(whole).toMatch(/link far below \(scroll\)/);
+      expect(whole).toContain('the last words');
+      expect(whole).not.toMatch(/link (shut|faded|folded)/);
+      const steps = page.locator('.tile .br-steps li');
+      await expect(steps).toHaveText([/Open 127\.0\.0\.1:\d+\/login/]);
+      await expect(steps.first()).toHaveClass('done');
       await expect(page.locator('.br-drive')).toContainText('Claude is using this page');
       expect(await js(page, '!!__a.brFull')).toBe(true);
 
       ask(2, 'browser_type', { n: 1, text: 'sam' });
       await answer(2);
       ask(3, 'browser_click', { n: 2 });
-      expect((await answer(3)).text).toContain('hello sam');
-      ask(4, 'browser_look', {});
-      expect((await answer(4)).image?.length).toBeGreaterThan(1000);
+      // a step gives what shows, and says there is more
+      const part = (await answer(3)).text;
+      expect(part).toContain('hello sam');
+      expect(part).toContain('only what shows on the screen (1 more items are off it)');
+      expect(part).not.toMatch(/far below|the last words/);
+      const n = (name: string) => Number(whole.match(new RegExp('\\[(\\d+)\\] \\S+ ' + name))![1]);
+      ask(31, 'browser_click', { n: n('Dark') });
+      expect((await answer(31)).text).toContain('radio Dark (on)');
+      ask(32, 'browser_type', { n: n('Secret'), text: 'hunter2' });
+      await answer(32);
+      await expect(steps).toHaveText([/Open/, 'Type "sam" in Email', 'Click Sign in', 'Click Dark', 'Fill in Secret'].map((x) => (typeof x === 'string' ? new RegExp(x + '$') : x)));
+      ask(40, 'browser_look', {});
+      expect((await answer(40)).image?.length).toBeGreaterThan(1000);
 
       await page.locator('.br-drive button').click();
-      ask(5, 'browser_read', {});
+      ask(50, 'browser_read', {});
       await page.waitForTimeout(700);
-      expect(fs.existsSync(file(5))).toBe(false);
+      expect(fs.existsSync(file(50))).toBe(false);
       await page.locator('.br-drive button').click();
-      expect((await answer(5)).error).toBe(false);
+      const back = await answer(50);
+      expect(back.error, back.text).toBe(false);
 
       // a link to another site: its text stays unread until the user says yes
-      ask(6, 'browser_click', { n: 4 });
+      ask(60, 'browser_click', { n: 4 });
       await expect(card).toContainText('localhost');
       await card.locator('[data-bk=no]').click();
-      const no = await answer(6);
+      const no = await answer(60);
       expect(no.error).toBe(true);
       expect(no.text).not.toContain('Welcome');
 
@@ -181,6 +234,10 @@ test.describe('Websites in the browser panel (app)', { tag: ['@app', '@browser']
       await page.click('#tb-web');
       await expect(page.locator('#tb-web')).toHaveClass(/busy/);
       expect(await js(page, '[!!__a.brFull,!!__a.saved]')).toEqual([false, false]);
+      // the last step was refused; the list goes when the agent is done
+      await expect(steps.last()).toHaveClass('done');
+      await js(page, 'brEnd(__a),1');
+      await expect(page.locator('.br-steps')).toHaveCount(0);
       await expect.poll(() => shown(page)).toBe(false);
     } finally {
       s.close();

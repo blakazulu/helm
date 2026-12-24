@@ -38,6 +38,13 @@ test.describe('usage pills in the top bar (app)', { tag: ['@app', '@cockpit'] },
     // before the window buttons, clear of NOVA AI
     expect(await js(page, `(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),u=r('#tb-use'),n=r('#nova-ai');return u.right<=r('#tb-web').left&&(!n.width||n.right<=u.left&&n.left>=r('#ck-pills').right);})()`)).toBe(true);
 
+    // however little room there is, the pill says which AI it is
+    for (const fit of [0, 1, 2, 3]) {
+      await js(page, `(UG.host.dataset.fit=${fit},1)`);
+      expect(await pills.locator('.n').evaluateAll((l) => l.map((e) => [(e as HTMLElement).innerText, getComputedStyle(e).fontSize !== '0px']))).toEqual([['Claude', true], ['Codex', true]]);
+    }
+    await js(page, '(ugFit(),1)');
+
     // each pill opens its own card; a click on it again, Escape and a click elsewhere close it
     const card = page.locator('.upcard');
     await pills.nth(1).click();

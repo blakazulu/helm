@@ -48,24 +48,29 @@ npm run e2e            # all: builds the debug app (e2e/tauri.e2e.json) and the 
 npm run e2e:perf       # idle CPU, memory and a 50,000-line burst (e2e/perf/perf.spec.ts says how to run it on a release build)
 ```
 
-Other checks: `node --test tools/build-site.test.mjs` (site build), `node --test tools/release-check.test.mjs` (release notes), `node --test tools/markdown.test.mjs tools/sheets.test.mjs` (Markdown preview; Excel times and CSV columns).
+Other checks: `node --test e2e/smart/smart.test.mjs e2e/affected.test.mjs` (which tests run), `node --test tools/build-site.test.mjs` (site build), `node --test tools/release-check.test.mjs` (release notes), `node --test tools/markdown.test.mjs tools/sheets.test.mjs` (Markdown preview; Excel times and CSV columns).
 
 ## Testing routine (every builder follows it)
 
 The user's rules (2026-11-30) come first:
 
 - **E2e tests run only before a rebuild (an installer build), and only for what changed.** Not while building a change, not after each edit.
-- **Tell the user before starting an e2e run:** what will run and why. When the affected tests come out as the full suite, say that too.
+- **Tell the user before starting an e2e run:** what will run and why. When every area comes out as affected, say that too.
 - **Never run stress tests unless the user asks.** A reminder that `e2e:affected` prints is no reason to run them.
 
-1. **Before a rebuild: only the affected tests.** `npm run e2e:affected` runs `npm run check:tags` first (every test has an area tag, `page/order.txt` and `html.parts` agree, `helm.html` does not exist), maps the change (vs `origin/master`; `--base <ref>`, or `--working` for uncommitted edits only) to area tags through `e2e/areas.json`, adds the `@smoke` tests, prints the areas and why, and runs them in both projects. `npm run e2e:area -- windows sidebar` runs chosen areas; `--dry` only prints the selection and test counts. A change the map cannot place (fixtures, Playwright config, `Cargo.toml`, `tauri.conf.json`, `lib.rs`, `commands.rs`, `e2e.rs`, unknown files) runs the full suite and says why.
+1. **Before a rebuild: only the affected tests.** `npm run e2e:affected` (user's picks, 2026-12-24) runs `npm run check:tags` first (every test has an area tag, `page/order.txt` and `html.parts` agree, `helm.html` does not exist), then:
+   - It remembers which code each test last passed on (`e2e/.memory`, git-ignored; `e2e/smart/memory.mjs`) and runs only the tests that a change since then touches (area tags, `e2e/areas.json`), the edited specs and what failed last time. A test with no result yet is compared with `origin/master`. The `@smoke` tests come along whenever anything runs.
+   - A change in `page/order.txt`, `lib.rs`, `commands.rs`, `Cargo.toml` or `Cargo.lock` asks only for the part, module or command it is about (`e2e/smart/shared.mjs`). A change it cannot place (fixtures, Playwright config, `tauri.conf.json`, `e2e.rs`, start-up code, an updated package, unknown files) runs every area and says why.
+   - A test that is the same in both worlds runs in the app; the demo runs its own tests and the first shared one of each file (`--twins`: all).
+   - Files with a failure run once more on their own. What passes then is listed as unreliable (fix the test: tell the user), and only what fails twice fails the run.
+   - `--dry` only prints the selection and counts; `--base <ref>` or `--working` leaves the memory out. `npm run e2e:area -- windows sidebar` runs chosen areas. Do not edit `page/`, `src-tauri/`, fixtures or a spec during a run: its passes would not be remembered, or not be true.
 2. **Rust: `cargo test` for the changed modules.** `e2e:affected` prints the command (`cargo test --manifest-path src-tauri/Cargo.toml --lib -- search:: grep::`); `--rust` runs it too, `--rust --no-e2e` runs only that.
-3. **The full suite (`npm run e2e:full`) only when the user asks**, or when the affected tests come out as the full suite. `npm run hooks:install` adds an opt-in pre-push hook that runs it (`-- --remove` takes it out); never install it for the user.
+3. **The full suite (`npm run e2e:full`: every test, the shared ones in both worlds) only when the user asks.** `npm run hooks:install` adds an opt-in pre-push hook that runs it (`-- --remove` takes it out); never install it for the user.
 4. **Stress (`npm run stress`) only when the user asks.**
 5. **Reviews read code; they do not run suites.**
 
 - Every feature adds `e2e/tests/<feature>.spec.ts` covering the app, and the demo where the feature exists there.
-- Keep `e2e/areas.json` current: a new area tag goes into `areas`, a new Rust module into `rust`, a new spec gets area tags on its `describe` blocks. The page is split into part files (`page/order.txt` lists them) and `html.parts` maps each part file to its area tags: a new part goes into both. A part missing from `html.parts` or from `page/order.txt` fails `check:tags`, and a change to `page/order.txt` or to an unlisted `page/` file makes `e2e:affected` run the full suite.
+- Keep `e2e/areas.json` current: a new area tag goes into `areas`, a new Rust module into `rust`, a new spec gets area tags on its `describe` blocks. The page is split into part files (`page/order.txt` lists them) and `html.parts` maps each part file to its area tags: a new part goes into both. A part missing from `html.parts` or from `page/order.txt` fails `check:tags`, and an unlisted `page/` file makes `e2e:affected` run every area.
 
 ## Releases
 

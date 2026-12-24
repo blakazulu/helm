@@ -800,7 +800,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     await other.locator('[data-sv=kill]').click();
     await page.locator('.dlg button', { hasText: 'End node.exe' }).click();
     await expect.poll(() => orphan!.exitCode !== null || orphan!.signalCode !== null, { timeout: 15_000 }).toBe(true);
-    expect(await listening(orphanPort)).toBe(false);
+    await expect.poll(() => listening(orphanPort)).toBe(false);
     await expect(other).toHaveCount(0, { timeout: 10_000 });
     // only it: Helm's own server still serves
     expect(await listening(port)).toBe(true);

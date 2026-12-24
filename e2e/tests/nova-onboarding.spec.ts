@@ -226,10 +226,10 @@ bodies.push(['Nova cannot press the key buttons, and a script click does nothing
   await fresh(page, w);
   await open(page, 1);
   const ref = (id: string, sel: string) => js(page, `(NOVA_SEE.refs.set('${id}',document.querySelector('${W} ${sel}')),true)`);
-  await ref('b9961', '[data-act=gsave]');
-  await ref('b9962', '[data-act=gpaste]');
+  // found and pressed in one go: the wizard draws its buttons again when the key's state comes in
+  for (const [id, sel] of [['b9961', '[data-act=gsave]'], ['b9962', '[data-act=gpaste]']])
+    expect(await js(page, `(NOVA_SEE.refs.set('${id}',document.querySelector('${W} ${sel}')),novaRunTool('use_helm',{action:'press',ref:'${id}'}))`)).toEqual(NEVER);
   await ref('b9963', 'input[data-nwz-f=gk]');
-  for (const id of ['b9961', 'b9962']) expect(await js(page, `novaRunTool('use_helm',{action:'press',ref:'${id}'})`)).toEqual(NEVER);
   expect(await js(page, "novaRunTool('use_helm',{action:'type',ref:'b9963',text:'ok-nova-typed',enter:true})")).toEqual({ error: 'Nova never handles key secrets: paste the key yourself.' });
   await expect(gField(page)).toHaveValue('');
   // a script's click and Enter are not the user's

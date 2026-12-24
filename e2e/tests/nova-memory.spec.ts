@@ -412,7 +412,7 @@ bodies.push(["Edit keeps the note's date", async (page, errors) => {
   await byId(n2.id).locator('[data-mc="edit"]').click();
   await expect.poll(async () => (await list(page)).find((x) => x.id === n.id)?.text).toBe('After the edit ' + stem + ' again');
   await expect(card(page).locator('textarea.nmc-ed')).toHaveCount(1);
-  expect(await js<string>(page, 'MCD.edit')).toBe(n2.id);
+  await expect.poll(() => js<string>(page, 'MCD.edit')).toBe(n2.id);
   await page.keyboard.press('Escape');
   await expect(card(page).locator('textarea.nmc-ed')).toHaveCount(0);
   await js(page, `memoryApi().edit(${JSON.stringify(n.id)},${JSON.stringify('After the edit ' + stem)},[]).then(()=>mcdLoad()).then(()=>1)`);

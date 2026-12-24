@@ -3,7 +3,7 @@
    Yes (this window, this session), Always on this site, No. Only the user's own click answers. An agent works in a tab of
    its own; its window fills the board beside the panel and goes back when it is done. Take over makes it wait.
    On a window: t.br {tab, site, mine (the user has the page), last} while it works, t.brTab its tab, t.brOk the sites
-   allowed for this session, t.brNo the ones refused just now, t.brCard the open question, t.brFull filled by Helm. */
+   allowed for this session, t.brList {el, li, items} its list of steps, t.brNo the ones refused just now, t.brCard the open question, t.brFull filled by Helm. */
 const brTools=()=>SET.agentWeb!==false;
 const brColor=t=>t.kind==='agent'?CLAUDE:aiOf(t.ai)?.c||t.color||'var(--blue)';
 const brBusy=t=>!!t?.by?.br&&t.by.br.tab===t&&!t.by.br.mine;
@@ -19,7 +19,7 @@ async function brCall(t,tool,x){
     if(!t.brTab||!BR.tabs.includes(t.brTab)){say(t.brGone?'The user closed the page. Open it again only if you still need it.':'No page is open. Use browser_open first.',true);return;}
     Object.assign(act,{n:Math.max(0,x.n|0),text:String(x.text??''),enter:!!x.enter,key:String(x.key||''),down:x.down!==false});site=brSite(t.brTab.url);
     if(!site){say('That page is empty. Use browser_open.',true);return;}}
-  let name='';
+  let name='',st=null;const done=ok=>{brStepEnd(st,ok,name);st=null;};
   try{
     for(let i=0;i<5;i++){
       if(!await brMay(t,site,here)){say('The user did not allow '+site+'. Do not try it again; go on without it.',true);return;}
@@ -29,13 +29,15 @@ async function brCall(t,tool,x){
       if(!u.tab.id){await brUp();BR.wait.push(u.tab);try{u.tab.id=await brB().browserOpen();}finally{BR.wait=BR.wait.filter(z=>z!==u.tab);}brPaintNow();}
       if(BR.pt?.t===u.tab)await brPoint(false);
       brPlace();if(act.what==='open')u.tab.url=act.url;
+      done(true);st=brStep(t,act);
       const r=await brB().browserAct(u.tab.id,site,{...act,color:brColor(t)});if(!here())return;
       name=r.name||name;
       /* it is on another site now: nothing of that one was read, and it has its own question */
-      if('other' in r||r.at!==site){site=r.other||r.at;if(!site){say('The page is empty now.',true);return;}act={what:act.what==='look'?'look':'read'};continue;}
+      if('other' in r||r.at!==site){site=r.other||r.at;if(!site){done(false);say('The page is empty now.',true);return;}done(true);act={what:act.what==='look'?'look':'read'};continue;}
+      if(r.text&&t.brList)t.brList.items=r.text;done(true);
       say((name?'Done: '+name+'\n\n':'')+(r.text||'A picture of the page.'),false,r.image);return;}
-    say('The page keeps going to other sites.',true);
-  }catch(e){say(brWhy(e),true);}}
+    done(false);say('The page keeps going to other sites.',true);
+  }catch(e){done(false);say(brWhy(e),true);}}
 /* may this agent use this site? Asks once; a refusal holds for two minutes */
 function brMay(t,site,here){
   if(BR.ok.includes(site)||t.brOk?.has(site))return true;
@@ -52,6 +54,32 @@ function brMay(t,site,here){
       if(k==='always'){BR.ok.push(site);brSave();}else if(k==='yes')(t.brOk??=new Set()).add(site);else(t.brNo??=new Map()).set(site,Date.now());
       log.info('browser','an agent asked',{agent:tmAi(t),answer:k});end(k!=='no');});
     t.el.appendChild(el);t.tmWait=true;ckDot(t);tmNote(t,n+' wants to use the browser');});}
+/* ---- its steps, as a list at the top of its window (round 91 D): each one as it starts, ticked once done. In memory
+   only, gone when the agent is done with the page; a password shows as its field's name only ---- */
+const BR_STEPS=60;
+function brStepText(t,a,name){
+  const line=a.n?(t.brList?.items||'').match(new RegExp('^\\['+a.n+'\\] (\\S+) ?(.*)$','m')):null,
+    what=name||(line?.[2]||'').replace(/ = .*$| \((?:on|off|filled|disabled|scroll)\)/g,'').trim(),cut=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
+  if(a.what==='open')return 'Open '+cut(a.url.replace(/^https?:\/\/(www\.)?|\/$/g,''),70);
+  if(a.what==='click')return 'Click '+(cut(what,60)||'an item');
+  if(a.what==='type')return (line?.[1]==='password'||!line?'Fill in '+(cut(what,60)||'a field'):'Type "'+cut(a.text,50)+'" in '+(cut(what,40)||'a field'))+(a.enter?' and press Enter':'');
+  return {read:'Read the page',look:'Look at the page',press:'Press '+cut(a.key||'',20),scroll:a.down?'Scroll down':'Scroll up',back:'Go back'}[a.what];
+}
+function brStep(t,a){
+  if(!t.br)return null;
+  let L=t.brList;
+  if(!L){const el=document.createElement('ol');el.className='br-steps';el.setAttribute('aria-label','What '+tmName(t)+' does in the browser');el.style.setProperty('--ag',brColor(t));el.tabIndex=0;
+    el.addEventListener('pointerdown',e=>e.stopPropagation());
+    L=t.brList={el,n:0,items:''};t.el.querySelector('.term').before(el);requestAnimationFrame(()=>t.onFit());}
+  const li=document.createElement('li'),i=document.createElement('i'),s=document.createElement('span');li.className='now';i.textContent=++L.n;s.textContent=brStepText(t,a);li.append(i,s);
+  L.el.append(li);while(L.el.children.length>BR_STEPS)L.el.firstChild.remove();L.el.scrollTop=L.el.scrollHeight;
+  return {li,t,a};
+}
+function brStepEnd(st,ok,name){
+  if(!st)return;const [i,s]=st.li.children;st.li.className=ok?'done':'bad';i.textContent=ok?'✓':'✕';
+  if(ok&&st.a.what==='click'&&name)s.textContent=brStepText(st.t,st.a,name);
+}
+function brStepsGone(t){const L=t.brList;if(!L)return;t.brList=null;L.el.remove();if(tiles.includes(t))requestAnimationFrame(()=>t.onFit());}
 /* the agent is at work in its tab: the panel opens and its window comes beside it */
 function brBegin(t,site){
   let tab=BR.tabs.includes(t.brTab)?t.brTab:null;
@@ -65,7 +93,7 @@ function brBegin(t,site){
 /* between two steps the agent thinks; long after the last one it is done with the page */
 function brRest(t){const u=t.br;if(!u)return;u.last=Date.now();clearTimeout(u.timer);u.timer=setTimeout(()=>{if(t.br===u&&!u.mine)brEnd(t);},tmAi(t)==='open'?BR_DONE:BR_DONE*3);}
 function brEnd(t){
-  const u=t.br;if(!u)return;t.br=null;clearTimeout(u.timer);u.mine?.go();u.tab.by=null;brUnfill(t);
+  const u=t.br;if(!u)return;t.br=null;clearTimeout(u.timer);u.mine?.go();u.tab.by=null;brStepsGone(t);brUnfill(t);
   if(u.tab.id&&BR.tabs.includes(u.tab))brB().browserAct(u.tab.id,u.site,{what:'end'}).catch(()=>{});
   log.info('browser','an agent finished',{agent:tmAi(t)});brPaint();}
 /* its turn ended (ckDot, every change of an agent's state) */

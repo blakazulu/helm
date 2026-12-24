@@ -3,10 +3,10 @@
    user's spoken request. She answers nothing an agent asks: the Start buttons on an agent's request, an agent's own
    question and a member that stopped by itself are the user's clicks (NOVA_PRESS_NEVER). */
 function teamSays(){
-  const T=TEAM;if(!T)return{ok:true,said:'No team is open.'};const n=teamNeeds(),who=TM_ROLE[T.turn][0];
-  const s=T.st==='met'?'The team reached its goal.':T.st==='stopped'?'The team is stopped.':T.st==='paused'?'The team is paused.':T.st==='stuck'?'The team waits for the user: the same problem came back '+TM_STUCK+' times.':T.st==='limit'?'The team waits for the user: its rounds are over and there is more to do.'
-    :n==='ask'?'The '+who.toLowerCase()+' asks something only the user can answer, in its window.':n==='look'?'The '+who.toLowerCase()+' has not started yet; the user should look at its window.':n==='quiet'?'The '+who.toLowerCase()+' stopped before it finished. The user can click Continue on the team.':'The '+who.toLowerCase()+' is at work.';
-  return{ok:true,said:s+(T.total?` ${T.done} of ${T.total} tasks done, round ${T.rd}.`:''),project:baseName(T.cwd)};}
+  const T=TEAM;if(!T){const r=teamKept();return{ok:true,said:'No team is open.'+(r?` One was at work in ${baseName(r.cwd)} when Helm closed; continue brings it back.`:'')};}const n=teamNeeds(),who=TM_ROLE[T.turn][0];
+  const s=n==='ship'?'The manager wants to commit and push. Only the user can say yes, in the team.':T.st==='met'?'The team reached its goal.':T.st==='stopped'?'The team is stopped.':T.st==='paused'?'The team is paused.':T.st==='stuck'?'The team waits for the user: the same problem came back '+TM_STUCK+' times.':T.st==='limit'?'The team waits for the user: its rounds are over and there is more to do.'
+    :T.checking?'Helm runs the project\'s check on the builder\'s work.':T.st==='check'?'The team waits for the user: the project\'s check failed '+TM_STUCK+' times.':T.st==='cant'?'The '+who.toLowerCase()+' could not be started. The user can click Continue on the team.':n==='ask'?'The '+who.toLowerCase()+' asks something only the user can answer, in its window.':n==='look'?'The '+who.toLowerCase()+' has not started yet; the user should look at its window.':n==='quiet'?'The '+who.toLowerCase()+' stopped before it finished. The user can click Continue on the team.':'The '+who.toLowerCase()+' is at work.';
+  return{ok:true,said:s+(T.plan.length?` ${tmDone()} of ${T.plan.length} tasks done, round ${T.rd}.${!teamOver()&&T.plan[T.cur]?' Task at work: '+T.plan[T.cur].title+'.':''}`:''),project:baseName(T.cwd)};}
 Object.assign(NOVA_MAP,{
   appearance:{line:'mode (light, dark), style (glass, flat), terminals (light, dark)',nd:'Look',main:'mode',
     decl:{description:'Changes how Helm looks, at once. Give only what the user asked to change. mode auto follows Windows. terminals covers Claude, Codex and OpenCode windows; same follows the mode. No argument answers how it is now.',
@@ -31,8 +31,9 @@ Object.assign(NOVA_MAP,{
         for(const [i,r] of TM_KEYS.entries()){const w=TM_AGENT[a[r]];if(w&&!on.includes(w))return{error:aiOf(w).n+' is not on. The user can turn it on in Settings > Agents.'};who[r]=w||(on.includes(last[r])?last[r]:on[i%on.length]);}
         if(REAL&&!(await desktop.fs.exists(m.item).catch(()=>false)))return{error:'That folder is gone.'};
         if(ctx?.cancelled)return{error:'Called off.'};
-        const T=await teamStart(m.item,goal,who,clamp(0,a.rounds|0,99));
+        const T=await teamStart(m.item,goal,who,clamp(0,a.rounds|0,99),teamCheckOf(m.item));
         return T?{ok:true,said:`Started a team in ${m.label}: ${TM_KEYS.map(r=>r+' '+aiOf(who[r]).s).join(', ')}.`}:{error:'The team could not start.'};}
+      if(!TEAM&&k==='continue'&&teamKept()){const T=await teamResume();return T?{ok:true,said:'The team goes on where it was when Helm closed.'}:{error:'The team could not start.'};}
       if(!TEAM)return{error:'No team is open.'};if(teamOver())return{error:teamSays().said};
       if(k==='pause'){if(TEAM.st!=='run')return teamSays();teamPause();return{ok:true,said:'Paused the team.'};}
       if(k==='continue'){if(TEAM.st==='run')return teamSays();teamGo();return{ok:true,said:'The team goes on.'};}

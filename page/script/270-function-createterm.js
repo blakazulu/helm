@@ -23,7 +23,8 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
     allowProposedApi:true,
     /* links a program prints (OSC 8, as Claude Code does): straight to the browser, no confirm() (xterm's own handler asks,
        then calls window.open, which does nothing in the app) */
-    linkHandler:{activate:(e,uri)=>openLink(uri),allowNonHttpProtocols:false}});
+    linkHandler:{activate:(e,uri)=>chatLink(uri,t,e),allowNonHttpProtocols:false}});
+  webLinks(t,term);
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;useGpu(t);
   /* xterm 6's own scrollbar in its "auto" mode, shown by Helm only while it scrolls or at its edge (qsbTerm*);
      with Windows' "Always show scrollbars" it stays (visible, 3) */

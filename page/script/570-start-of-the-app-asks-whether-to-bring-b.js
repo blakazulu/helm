@@ -56,7 +56,7 @@ async function startReal(){
     s.elevated=ADMIN.mode==='elevated';return s;};
   /* start claude once the shell has printed something (after any admin approval) */
   makeAgent=(cwd,cols,rows,sh,cmd,resumed,env)=>{const s=makeSession(cwd,cols,rows,sh,env);const on=s.onData;let sent=false;
-    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write(aiClaudeCmd(slCmd(cmd||'claude',sh||defaultShell()),sh||defaultShell())+(env?.HELM_TEAM_KEY&&/^claude(\s|$)/.test(cmd||'claude')?tmArgs('claude',env.HELM_TEAM_ROLE,sh||defaultShell()):'')+'\r'),600);}f(d);});return s;};
+    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write(aiClaudeCmd(slCmd(cmd||'claude',sh||defaultShell()),sh||defaultShell())+(env?.HELM_TEAM_KEY&&/^claude(\s|$)/.test(cmd||'claude')?tmArgs('claude',env.HELM_TEAM_ROLE,sh||defaultShell(),/\s--resume\s/.test(cmd||'')):'')+'\r'),600);}f(d);});return s;};
   /* the sidebar starts on the Code folder (all projects); falls back to home.
      In the end-to-end sandbox it is always the sandbox folder, and no saved layout comes back. */
   let root=E2E_ROOT||store.get('canvas-terminal-root');
@@ -70,8 +70,8 @@ async function startReal(){
      end-to-end sandbox still gets one: its tests start from a terminal) */
   const saved=E2E_ROOT?null:store.get('canvas-terminal-layout');
   if(E2E_ROOT)createTerm({cwd:root,x:28,y:56});
-  else if(Array.isArray(saved)&&saved.length)offerRestore(saved,home);
-  else store.set(LAY_KEY,null);
+  else if(Array.isArray(saved)&&saved.length)offerRestore(saved,home).finally(teamOffer);
+  else{store.set(LAY_KEY,null);teamOffer();}
   front?.term?.focus();
   mxStart();
   phase('startReal',{ms:Math.round(performance.now()-t0),shells:SHELLS.length,terminals:tiles.filter(t=>t.term).length});

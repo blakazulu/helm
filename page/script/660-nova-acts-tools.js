@@ -84,14 +84,14 @@ const NOVA_LABEL={'win.claude':'New window of the first agent (Claude unless cha
   'search.toggles':'Match case, Whole word or Regular expression on or off in search in files',
   'search.peek':'Peek the highlighted search result (n: that file name result)','search.pin':'Open the highlighted search result as a window (n as in search.peek)',
   'search.next':'Next or previous matching line in a peek opened from search',
-  'side.edge':'Reset the sidebar to its default width','claude.open':'Open the highlighted session of the Claude list',
+  'nova.dock':'Show or hide your dock (your chips, not you)','side.edge':'Reset the sidebar to its default width','claude.open':'Open the highlighted session of the Claude list',
   'claude.close':'Close the Claude list','agent.tabs':'Next or previous tab of the agent panel',
   'prev.reload':'Reload the page in a preview window','prev.nav':'Back or forward in a preview window'};
 /* Actions people rarely say (Now 3, docs/superpowers/specs/2026-12-08-nova-tool-room-design.md): still runnable, but the
    catalog names them by id only, in one line, to keep its size down; every other action gets its labelled line */
 const NOVA_RARE=new Set(['app.size0','app.sections','app.side-hide','win.layouts','file.zoomfit','file.zoom1','file.pan','file.frame',
   'file.ends','file.loop','file.play','file.seek','file.mute','file.wrap','file.pin','search.mode','search.toggles','search.next','search.close','side.edge','side.focus-list',
-  'claude.open','claude.close','agent.tabs','nova.dock','nova.chime']);
+  'claude.open','claude.close','agent.tabs','nova.chime']);
 /* An id helm_action runs (in this world: app-only ones need the Helm app); NOVA_RUN wins over HK_RUN for Nova */
 const novaActable=id=>!!(NOVA_RUN[id]||HK_RUN[id])&&!NOVA_SKIP[id]&&!NOVA_SAME[id]&&!NOVA_BY_TOOL[id];
 const novaActs=all=>KEYS.flatMap(g=>g.items).filter(it=>novaActable(it.id)&&(!it.app||IN_TAURI||all));
@@ -328,7 +328,7 @@ const NOVA_TOOLS={
     decl:all=>({name:'helm_action',
       description:"Runs one of Helm's own actions, as its keyboard shortcut does. Without window, an action works on the front window. In [what it takes], w is window: one window's id, name or bar number; ws is window: several, or all. The actions (id: what it does [what it takes]):\n"+
         novaActs(all).filter(it=>!NOVA_RARE.has(it.id)).map(it=>{const s=NOVA_ACTS[it.id],n=s?NOVA_CATALOG_NOTE(s):'';return it.id+': '+(NOVA_LABEL[it.id]||it.d)+(n?' ['+n+']':'');}).join('\n')+
-        '\nAlso, by id (each does what its id says; direction or option as the id suggests; helm_tool with tool:<id> and details:true says what one takes): '+novaActs(all).filter(it=>NOVA_RARE.has(it.id)).map(it=>it.id).join(', '),
+        '\nAlso, by id (each does what its id says; direction or option as the id suggests; never guess what one does or takes: helm_tool with tool:<id> and details:true says it): '+novaActs(all).filter(it=>NOVA_RARE.has(it.id)).map(it=>it.id).join(', '),
       parameters:{type:'object',properties:{id:{type:'string',description:'The id of the action, from the list'},
         window:{type:'array',items:{type:'string'},description:'Ids from list_windows ("w3"), names (a project, a file, claude, terminal), bar numbers ("2"), or ["all"]. Leave out for the front window'},
         n:{type:'integer'},direction:{type:'string',description:'next, previous, back, forward, up, down, left, right, in, out, start, end, top, bottom, fold, unfold, minimize or restore'},

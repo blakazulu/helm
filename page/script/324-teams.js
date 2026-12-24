@@ -1,16 +1,27 @@
-/* ==================== a team: manager, builder and reviewer (round 89 C, E and F) ====================
-   Three agent windows in one group on the board. The manager splits the user's goal into tasks; each goes to the
-   builder, its result to the reviewer, the review back to the manager, until the manager says the goal is met. Their
-   calls come through the agents' tool (part 136); here Helm passes the work on (TEAM.next holds what each is to get,
-   teamGive hands it over once that member's call waits). One member works at a time (TEAM.turn). One team at a time.
-   TEAM.st: run, paused, stuck (the same problem 3 times), limit (the rounds the user set are over), met, stopped.
-   TEAM.mode: open, fold (only its bar), fill (the whole board) or min (one button in the bar of windows). */
+/* ==================== a team: manager, builder and reviewer (round 89 C, E and F; the flow: round 93 C) ====================
+   Three agents in one group on the board. Only the manager opens at the start. It splits the user's goal into tasks
+   (TEAM.plan); each goes to the builder, its result to the reviewer, the review back to the manager, until the manager
+   says the goal is met. A member's window is started the first time it is needed, and shows only while it is at work:
+   after that it is hidden, still running (teamSees says who shows, teamShow makes it so). The tasks sit between the two.
+   Their calls come through the agents' tool (part 136); here Helm passes the work on (TEAM.next holds what each is to
+   get, teamGive hands it over once that member's call waits). One member works at a time (TEAM.turn). One team at a time.
+   TEAM.st: run, paused, stuck (the same problem 3 times), limit (the rounds the user set are over), check (the project's check failed 3 times), cant (a member could
+   not be started), met, stopped. TEAM.mode: open, fold (only its bar), fill (the whole board) or min (one button in the
+   bar of windows). Only the manager can have the work committed and pushed (teamShip), and Helm asks the user first. */
 let TEAM=null;
 const TM_ROLE={manager:['Manager','Plans the tasks and decides what happens next'],builder:['Builder','Writes the code and runs the tests'],reviewer:['Reviewer','Checks finished work, cannot change files']};
-const TM_KEYS=Object.keys(TM_ROLE),TM_BAR=74,TM_PAD=8,TM_STUCK=3;
+const TM_KEYS=Object.keys(TM_ROLE),TM_BAR=74,TM_PAD=8,TM_STUCK=3,TM_GAP=10,/* the lowest it can be made */TM_LOW=320,/* from here on the tasks show with their titles, not only as dots */TM_WIDE=940;
 const teamOver=()=>!TEAM||TEAM.st==='met'||TEAM.st==='stopped';
 /* who was picked last, by role */
 const TEAM_KEY='canvas-terminal-team';
+/* the command that checks a project before each review, by project: the user's own words, set only in the setup */
+const TM_CHECKS='canvas-terminal-team-checks',teamCheckOf=cwd=>String((store.get(TM_CHECKS)||{})[FS.norm(cwd)]??'');
+function teamCheckKeep(cwd,cmd){const m=store.get(TM_CHECKS)||{},k=FS.norm(cwd);delete m[k];m[k]=cmd;store.set(TM_CHECKS,Object.fromEntries(Object.entries(m).slice(-100)));}
+/* a first suggestion, from what the project says about itself */
+async function teamCheckGuess(cwd){
+  const read=async f=>{try{const r=await FS.load(cwd+FS.sep+f);return r.kind==='text'?r.text:'';}catch{return '';}};
+  try{const s=JSON.parse(await read('package.json')||'{}').scripts?.test;if(s&&!/no test specified/.test(s))return 'npm test';}catch{}
+  return await read('Cargo.toml')?'cargo test':'';}
 
 /* ---- the setup ---- */
 function teamSheet(cwd,goal='',then){
@@ -24,60 +35,184 @@ function teamSheet(cwd,goal='',then){
   const seg=(k,list,v)=>`<div class="tm-seg" role="group" aria-label="${k}">${list.map(([id,h])=>`<button data-k="${k}" data-v="${id}" aria-pressed="${String(id)===String(v)}">${h}</button>`).join('')}</div>`;
   d.innerHTML=`<h3>Start a team</h3><p>Say what must be true when it is done. The manager works towards that.</p><textarea aria-label="Goal" rows="3" spellcheck="true" placeholder="For example: limit login to 5 tries a minute. It must survive a restart, and all tests must pass."></textarea>`
     +TM_KEYS.map(k=>`<div class="tm-ln"><div><b>${TM_ROLE[k][0]}</b><small>${TM_ROLE[k][1]}</small></div>${seg(k,on.map(a=>[a.id,aiMark(a)+a.s]),who[k])}</div>`).join('')
-    +`<div class="tm-ln"><div><b>Rounds</b><small data-rn></small></div>${seg('rounds',[[0,'Until done'],[3,'3'],[5,'5'],[10,'10']],rounds)}</div><small class="tm-n">Helm asks you when the same problem comes back ${TM_STUCK} times. Nothing is committed.</small><div class="acts"><button class="btn ghosty" data-a="no">Cancel</button><button class="btn" data-a="go"></button></div>`;
+    +`<label class="tm-ln"><div><b>Check before each review</b><small>Helm runs it when the builder is done. Leave it empty for none</small></div><input class="tm-chk" type="text" spellcheck="false" autocomplete="off" placeholder="npm test"></label>`
+    +`<div class="tm-ln"><div><b>Rounds</b><small data-rn></small></div>${seg('rounds',[[0,'Until done'],[3,'3'],[5,'5'],[10,'10']],rounds)}</div><small class="tm-n">Helm asks you when the same problem comes back ${TM_STUCK} times, and before anything is committed or pushed.</small><div class="acts"><button class="btn ghosty" data-a="no">Cancel</button><button class="btn" data-a="go"></button></div>`;
+  const ck=d.querySelector('.tm-chk'),kept=(store.get(TM_CHECKS)||{})[FS.norm(cwd)];ck.value=kept??'';
+  if(kept==null&&REAL)teamCheckGuess(cwd).then(c=>{if(c&&!ck.value&&document.activeElement!==ck)ck.value=c;});
   const ta=d.querySelector('textarea'),go=d.querySelector('[data-a=go]'),rn=()=>d.querySelector('[data-rn]').textContent=rounds?'Asks you after this many, even if there is more to fix':'Goes on until the manager says the goal is met';
   ta.value=goal;go.textContent='Start in '+baseName(cwd);rn();const ok=()=>go.disabled=!ta.value.trim();ok();ta.oninput=ok;
   const done=()=>{dialogOpen=false;document.removeEventListener('keydown',key,true);for(const e of [scrim,d])e.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);};
   /* keys: app.dialog */
   const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done();}
-    else if(e.key==='Tab'){const f=[...d.querySelectorAll('button:not(:disabled),textarea')],i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus();}};
+    else if(e.key==='Tab'){const f=[...d.querySelectorAll('button:not(:disabled),textarea,input')],i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus();}};
   d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
     if(b.dataset.k){if(b.dataset.k==='rounds')rounds=+b.dataset.v;else who[b.dataset.k]=b.dataset.v;for(const x of b.parentNode.children)x.setAttribute('aria-pressed',String(x===b));rn();}
     else if(b.dataset.a==='no')done();
-    else if(b.dataset.a==='go'&&(e.isTrusted||!IN_TAURI)){const g=ta.value.trim();if(!g)return;store.set(TEAM_KEY,{...who,rounds});done();then?.();teamStart(cwd,g,who,rounds);}});
+    else if(b.dataset.a==='go'&&(e.isTrusted||!IN_TAURI)){const g=ta.value.trim();if(!g)return;const c=ck.value.trim();store.set(TEAM_KEY,{...who,rounds});teamCheckKeep(cwd,c);done();then?.();teamStart(cwd,g,who,rounds,c);}});
   scrim.onclick=done;surface.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(goal?go:ta).focus({preventScroll:true});});
   document.addEventListener('keydown',key,true);}
 
 /* ---- the work ---- */
-async function teamStart(cwd,goal,who,max){
+/* kept: a team from before Helm closed goes on (teamResume) */
+async function teamStart(cwd,goal,who,max,check='',kept=null){
   if(TEAM)return null;
-  const T=TEAM={cwd,goal,who,max,st:'run',mode:'open',t:{},next:{},turn:'manager',rd:0,done:0,total:0,msg:null,task:null,quiet:0,rect:null,el:null,sig:''};
-  T.next.manager='The goal, from the user:\n\n'+goal;
-  teamFrame();
-  for(const k of TM_KEYS){
-    const t=await aiOpen(who[k],cwd,{role:k}).catch(()=>null);
-    if(TEAM!==T){if(t)closeTile(t);return null;}
-    if(!t){toast(aiOf(who[k]).n+' could not be started, so the team did not start.',5000);teamClose();return null;}
-    T.t[k]=t;t.tm=k;t.el.classList.add('tm');tmBadge(t,TM_ROLE[k][0]);teamFit();}
+  /* all three must be there before the first window opens */
+  if(REAL&&TM_KEYS.some(k=>!aiHere(who[k])))await aiLook();
+  const no=REAL&&TM_KEYS.find(k=>!aiHere(who[k]));
+  if(no){toast(aiOf(who[no]).n+' is not on this PC, so the team did not start. Install it in Settings > Agents.',5000);return null;}
+  if(TEAM)return null;
+  const T=TEAM={cwd,goal,who,max,st:'run',mode:'open',t:{},next:{},turn:'manager',rd:0,plan:[],cur:-1,msg:null,task:null,review:null,ship:null,look:'',sees:'',quiet:0,rect:null,el:null,sig:'',check,fails:0,again:0,nudged:0,gaveAt:0,sids:{},brief:{}};
+  if(kept)teamTake(T,kept);else{T.next.manager='The goal, from the user:\n\n'+goal;T.work={k:'manager',text:T.next.manager};}
+  teamFrame();teamFit();
+  if(!await teamOpen('manager')){if(TEAM===T){if(kept)teamUngroup(true);else teamClose();}return null;}
   log.info('agents','team started',{manager:who.manager,builder:who.builder,reviewer:who.reviewer,rounds:max});
-  T.timer=setInterval(teamTick,1000);layRefitSoon();teamRaise();teamPaint();if(!IN_TAURI)teamDemo(T);return T;}
+  T.timer=setInterval(teamTick,1000);layRefitSoon();teamRaise();teamPaint();if(kept){if(T.turn!=='manager')teamOpen(T.turn);}else if(!IN_TAURI)teamDemo(T);return T;}
+/* starts a member's window, in its place in the group. One that cannot start stops nothing: the team waits, its work is
+   kept, and Continue tries again */
+async function teamOpen(k){
+  const T=TEAM;if(T.t[k]||T.opening)return T.t[k]||null;T.opening=k;
+  const r=teamRect(),[x,y,w,h]=teamBoxes(r)[k==='manager'?'manager':'member'];
+  const t=await aiOpen(T.who[k],T.cwd,{role:k,x:r.x+x,y:r.y+y,w,h,sid:T.sids[k]}).catch(()=>null);T.opening='';
+  if(TEAM!==T||teamOver()){if(t)closeTile(t);return null;}
+  if(!t){
+    if(k==='manager')toast(aiOf(T.who[k]).n+' could not be started, so the team did not start.',5000);
+    else{T.st='cant';T.go=()=>{teamOpen(k);};log.warn('agents','a team member could not start',{role:k});teamPaint();tmNote(T.t.manager,'the team needs you');}
+    return null;}
+  T.t[k]=t;t.tm=k;t.el.classList.add('tm');tmBadge(t,TM_ROLE[k][0]);
+  /* a new session knows nothing of before: what it is told first says so (teamGive) */
+  if(!T.sids[k]&&T.kept)T.brief[k]=true;delete T.sids[k];
+  t.el.addEventListener('keydown',()=>{t.tmKeyAt=Date.now();},true);
+  t.el.addEventListener('focusout',()=>setTimeout(teamLookEnd));
+  teamShow();teamPaint();teamRaise();teamGive(k);return t;}
+
+/* ---- the tasks: st next, now, done, or left (the goal was met without it); n: problems the last review found, -1
+   before one; tries: how many times it went to the builder ---- */
+const tmTask=title=>({title,st:'next',n:-1,tries:0}),tmDone=()=>TEAM.plan.filter(p=>p.st==='done').length;
+const tmTitle=v=>String(v||'').replace(/\s+/g,' ').trim().slice(0,120);
+/* the manager's plan, or a new one: a task that is still in it keeps how far it is */
+function teamPlan(list){
+  const T=TEAM,old=T.plan,was=old[T.cur],used=new Set();
+  const same=title=>old.find(p=>!used.has(p)&&p.title===title);
+  T.plan=list.map((title,i)=>{let p=same(title);
+    /* the same place under a new name: the task was only renamed */
+    if(!p&&old[i]&&!used.has(old[i])&&!list.includes(old[i].title)){p=old[i];p.title=title;}
+    if(p)used.add(p);return p||tmTask(title);});
+  T.cur=T.plan.indexOf(was);T.planned=true;}
+/* the task a give_task is about: its number in the plan, else its title, else a new one at the end */
+function teamTask(number,title){
+  const T=TEAM;let i=number>0&&number<=T.plan.length?number-1:T.plan.findIndex(p=>p.title===title);
+  if(i<0)i=T.plan.push(tmTask(title))-1;
+  const was=T.plan[T.cur];if(was&&T.cur!==i&&was.st==='now')was.st='done';
+  T.cur=i;Object.assign(T.plan[i],{st:'now',n:-1});T.plan[i].tries++;}
 /* hands a member its work, if its call waits and the team goes on */
 function teamGive(k){
   const T=TEAM,t=T?.t[k];if(!t?.tmHold||T.st!=='run'||T.next[k]==null)return;
-  const x=T.next[k];T.next[k]=null;T.turn=k;T.quiet=0;tmSay(t,x);teamPaint();}
+  const x=T.next[k];T.next[k]=null;T.turn=k;T.quiet=0;T.nudged=0;T.gaveAt=Date.now();
+  const b=T.brief[k]&&k==='manager'?teamBrief()+'\n\n':'';delete T.brief[k];tmSay(t,b+x);teamPaint();}
 /* work for k: whose turn it is, and the line on the bar */
-function teamPass(from,k,text,line){const T=TEAM;T.next[from]=null;T.next[k]=text;T.turn=k;T.quiet=0;T.msg={from,to:k,line};teamGive(k);teamPaint();}
+function teamPass(from,k,text,line){const T=TEAM;T.work={k,text};T.next[from]=null;T.next[k]=text;T.turn=k;T.quiet=0;T.msg={from,to:k,line};
+  /* the look back ends with the handover, unless the user has the keys in that window (teamLookEnd) */
+  if(T.look){T.lookOut=true;teamLookEnd();}
+  /* a new task gets a reviewer that starts new; while a task goes back and forth it is the same one */
+  if(k==='reviewer'){const p=T.plan[T.cur];if(T.t[k]&&T.revOf!==p)teamDrop(k);T.revOf=p;}
+  if(T.t[k]){teamGive(k);teamWake(k);}else teamOpen(k);teamPaint();}
+/* a member's window closes and the team goes on: the next one starts new */
+function teamDrop(k){const T=TEAM,t=T.t[k];delete T.t[k];if(T.rest)T.rest[k]=false;if(T.look===k)T.look='';t.tm=null;t.tmHold=null;tmStill(t);t.el.classList.remove('tm');closeTile(t);}
+/* a member that stopped when the goal was met is told to take its work again (T.rest) */
+function teamWake(k){const T=TEAM,t=T.t[k];if(!T.rest?.[k])return;T.rest[k]=false;if(!t||t.tmHold)return;tmType(t,'There is new work for the team. Call the helm tool get_work.');}
+function tmType(t,x){t.sess?.write(x);setTimeout(()=>t.sess?.write('\r'),120);}
+/* the goal was met and the user asked the manager for more: the same team goes on, with a round count of its own */
+function teamMore(goal){
+  const T=TEAM;Object.assign(T,{st:'run',rd:0,plan:[],cur:-1,planned:false,more:true,review:null,ship:null,sum:'',report:null,quiet:0,rest:{builder:true,reviewer:true}});if(goal)T.goal=goal;
+  clearInterval(T.timer);T.timer=setInterval(teamTick,1000);log.info('agents','team goes on after its goal');}
 function tmMember(t,tool,x){
-  const T=TEAM,k=t.tm;if(!T||T.t[k]!==t||teamOver()){tmSay(t,'The team is done. Stop here.');return;}
+  const T=TEAM,k=t.tm,n=v=>clamp(0,v|0,999),text=v=>String(v||'').trim();
+  if(T?.st==='met'&&T.t[k]===t&&k==='manager'){
+    if(tool==='give_task'&&text(x.task)||tool==='set_plan'&&tmList(x.tasks).length)teamMore(text(x.goal));
+    else if(tool==='ship'){teamShip(t,text(x.message));return;}
+    else{tmSay(t,'The goal is met. When the user asks you for more in this window, call set_plan or give_task and the team goes on.');return;}}
+  if(!T||T.t[k]!==t||teamOver()){tmSay(t,T?.st==='met'?'The goal is met. Stop here. Helm calls you when there is more.':'This team was stopped. Stop here. For more work the user starts a new team: right-click the project, Start a team.');return;}
   if(tool==='get_work'){teamGive(k);teamPaint();return;}
-  const n=v=>clamp(0,v|0,999),text=v=>String(v||'').trim();
+  if(k==='manager'&&T.turn!==k&&(tool==='give_task'||tool==='goal_met'||tool==='ship')){tmSay(t,TM_ROLE[T.turn][0]+' is still at work. Call get_work to wait for the review.',true);return;}
+  if(tool==='set_plan'&&k==='manager'){
+    const l=tmList(x.tasks);if(!l.length){tmSay(t,'The plan has no tasks.',true);return;}
+    T.next.manager=null;T.quiet=0;teamPlan(l);log.info('agents','team plan',{tasks:l.length});
+    tmSay(t,'The user sees the plan. Go on with give_task.');teamPaint();return;}
+  if(tool==='ship'&&k==='manager'){teamShip(t,text(x.message));return;}
   if(tool==='give_task'&&k==='manager'){
     if(!text(x.task)){tmSay(t,'The task is empty.',true);return;}
-    T.next.manager=null;T.done=n(x.tasks_done);T.total=Math.max(n(x.tasks_total),T.done);T.task={title:text(x.title).slice(0,120)||'Next task',task:text(x.task)};
-    const go=()=>{T.rd++;teamPass('manager','builder',T.task.title+'\n\n'+T.task.task,T.task.title);};
-    if(n(x.same_problem)>=TM_STUCK)teamAsk('stuck',go);else if(T.max&&T.rd>=T.max)teamAsk('limit',()=>{T.max=0;go();});else go();
+    if(T.more&&!T.rd&&text(x.goal))T.goal=text(x.goal);
+    T.next.manager=null;T.task={title:tmTitle(x.title)||'Next task',task:text(x.task)};
+    const go=()=>{T.rd++;T.review=null;const was=T.plan[T.cur];teamTask(n(x.number),T.task.title);T.fails=0;if(T.plan[T.cur]!==was)T.again=0;teamPass('manager','builder',T.task.title+'\n\n'+T.task.task,T.task.title);};
+    const at=T.plan[n(x.number)-1]||T.plan.find(p=>p.title===T.task.title);
+    /* Helm's own count (teamHandIn, the review) beside the manager's */
+    if(n(x.same_problem)>=TM_STUCK||T.again>=TM_STUCK&&at&&at===T.plan[T.cur])teamAsk('stuck',()=>{T.again=0;go();});else if(T.max&&T.rd>=T.max)teamAsk('limit',()=>{T.max=0;go();});else go();
     return;}
   if(tool==='goal_met'&&k==='manager'){
-    T.st='met';T.sum=text(x.summary);T.done=T.total;T.msg={from:'manager',line:T.sum||'The goal is met'};
-    tmSay(t,'The user sees your summary. Stop here.');teamEnd('The goal is met. Stop here.');log.info('agents','team goal met',{rounds:T.rd});
+    for(const p of T.plan)p.st=p.st==='now'?'done':p.st==='next'?'left':p.st;
+    T.st='met';teamForget();T.sum=text(x.summary);T.msg={from:'manager',line:T.sum||'The goal is met'};T.look='';
+    tmSay(t,'The user sees your summary. Stop here. The team stays: when the user asks you for more in this window, agree on it with them and call set_plan or give_task.');teamEnd('The goal is met. Stop here.');log.info('agents','team goal met',{rounds:T.rd});
     teamPaint();tmNote(t,'the team reached its goal');return;}
-  if(tool==='finish_work'&&k==='builder'&&T.task){
-    T.report=text(x.result);
-    teamPass('builder','reviewer',`Check this task.\n\nThe user's goal:\n${T.goal}\n\nThe task:\n${T.task.title}\n${T.task.task}\n\nWhat the builder says it did:\n${T.report}`,'Ready for review: '+T.task.title);return;}
+  if(tool==='finish_work'&&k==='builder'&&T.turn===k&&T.task){
+    if(T.handing){tmSay(t,'Helm is still looking at your work.',true);return;}
+    teamHandIn(text(x.result));return;}
   if(tool==='finish_work'&&k==='reviewer'&&T.report!=null){
-    const p=n(x.problems),r=T.report;T.report=null;
+    const p=n(x.problems),r=T.report;T.report=null;T.review={n:p,text:text(x.result),title:T.task.title};
+    /* the same problem again: the reviewer says so, or the fix changed nothing */
+    T.again=p&&(n(x.still)||T.same)?T.again+1:0;if(T.plan[T.cur])T.plan[T.cur].n=p;
     teamPass('reviewer','manager',`The builder's report:\n${r}\n\nThe review (${p} ${p===1?'problem':'problems'}):\n${text(x.result)}`,p?p+(p===1?' problem':' problems')+' in '+T.task.title:'Nothing to fix in '+T.task.title);return;}
   tmSay(t,'It is not your turn for that. Call get_work.',true);}
+/* the builder hands in: the project's check first (T.check, the user's own command), then the review. What fails goes
+   back to the builder, and after 3 in a row the user decides */
+async function teamHandIn(result){
+  const T=TEAM,p=T.plan[T.cur],mine=()=>TEAM===T&&!teamOver()&&T.turn==='builder'&&T.plan[T.cur]===p;let note='';T.handing=true;
+  try{
+    if(T.check){
+      T.checking=true;teamPaint();let ok=false,out='';const t0=performance.now();
+      try{const r=await shipGit.exec(T.cwd,T.check,600000);ok=r.code===0;out=r.out||'';if(!ok&&r.code==null)out+='\nIt did not end in 10 minutes.';}catch(e){out=e?.message??String(e);}
+      T.checking=false;if(!mine())return;
+      log.info('agents','team check',{ok,seconds:Math.round((performance.now()-t0)/1000),fails:ok?0:T.fails+1});
+      if(!ok){
+        T.fails++;T.msg={from:'builder',line:'The check failed'};
+        const back=()=>{T.next.builder='Helm ran the check of this project ('+T.check+') on your work, and it failed. Fix that and hand in again. The end of its output:\n\n'+tailOf(out,80).slice(-8000);T.work={k:'builder',text:T.task.title+'\n\n'+T.task.task+'\n\n'+T.next.builder};T.handing=false;teamGive('builder');teamPaint();};
+        if(T.fails>=TM_STUCK)teamAsk('check',()=>{T.fails=0;back();});else back();
+        return;}
+      T.fails=0;note='\n\nHelm ran the check of this project ('+T.check+') on it, and it passed.';}
+    /* a fix that changed no file is no fix */
+    const r=REAL&&repoFor(T.cwd);let mark='';
+    if(r){await refreshFor(T.cwd).catch(()=>{});if(!mine())return;const s=[...r.chg].map(([k,o])=>k+o.st+(o.mtime||'')).sort().join('|');let h=5381;for(let i=0;i<s.length;i++)h=h*33+s.charCodeAt(i)>>>0;mark=s.length+'.'+h;}
+    T.same=!!r&&p?.tries>1&&mark===T.mark;T.mark=mark;T.report=result;
+    const again=T.revOf===p&&!!T.t.reviewer;
+    teamPass('builder','reviewer',`Check this task.\n\nThe user's goal:\n${T.goal}\n\nThe task:\n${T.task.title}\n${T.task.task}\n\nWhat the builder says it did:\n${T.report}${note}${again?'\n\nYou reviewed this task before. Look at every problem you found then, and say in "still" how many of them are still there.':''}`,'Ready for review: '+T.task.title);
+  }finally{T.handing=T.checking=false;if(TEAM===T)teamPaint();}}
+const tmList=v=>Array.isArray(v)?v.map(tmTitle).filter(Boolean).slice(0,30):[];
+
+/* ---- commit and push: only the manager asks for it, only the user's own click does it, and Helm does the work the way
+   Settings > Pushing says (part 490; never a force push). T.ship: {st: ask or run, top, branch, files, msg} ---- */
+async function teamShip(t,msg){
+  const T=TEAM,no=x=>tmSay(t,x,true);
+  if(!msg)return no('The commit message is empty.');
+  if(T.ship)return no('Helm already has a push of yours.');
+  if(!T.rd)return no('Nothing was built and reviewed yet.');
+  if(T.review?.n)return no('The last review found problems. Give the builder a task to fix them first.');
+  const r=repoFor(T.cwd);if(!r)return no('This project has no git repository that Helm knows, so there is nothing to push to. Tell the user in goal_met.');
+  const S=T.ship={st:'wait',top:r.top,msg};await refreshFor(r.top).catch(()=>{});
+  if(TEAM!==T||T.ship!==S)return;
+  const files=repoChanges(r).map(c=>c.path);
+  if(!files.length&&!r.ahead){T.ship=null;return no('There is nothing to commit or push.');}
+  if(shipOf(r.top).st==='running'){T.ship=null;return no('A push of this project is running already. Try again later.');}
+  if(T.look){T.lookOut=true;teamLookEnd();}
+  Object.assign(S,{st:'ask',files,branch:convFor(r.top)?.br.join(' and ')||r.branch||'main'});
+  log.info('agents','team asks to push',{files:files.length});teamPaint();tmNote(t,'the team wants to push');}
+async function teamPush(yes){
+  const T=TEAM,S=T?.ship,t=T?.t.manager;if(S?.st!=='ask')return;
+  if(!yes){T.ship=null;log.info('agents','team push refused');tmSay(t,'The user said not now. Nothing was committed or pushed. Do not ask again unless the user does.');teamPaint();return;}
+  S.st='run';teamPaint();const s=shipOf(S.top);let ok=false;
+  if(s.st!=='running'){s.msg=S.msg;ok=await shipRun(S.top).catch(()=>false);}
+  const bad=s.steps[s.i];log.info('agents','team push',{ok});
+  if(T.ship===S)T.ship=null;
+  tmSay(t,ok?'Committed and pushed ('+S.branch+').':'It was not pushed. This step failed: '+(bad?.t||'start')+'\n'+(bad?.out||'')+'\nGive the builder a task if the project has to change, or tell the user.',!ok);
+  if(TEAM===T)teamPaint();}
 /* the team waits for the user: what Continue does */
 function teamAsk(st,go){TEAM.st=st;TEAM.go=go;teamPaint();tmNote(TEAM.t.manager,'the team needs you');}
 function teamPause(){if(TEAM?.st==='run'){TEAM.st='paused';log.info('agents','team paused');teamPaint();}}
@@ -85,74 +220,120 @@ function teamGo(){
   const T=TEAM;if(!T)return;const go=T.go;T.go=null;
   if(T.st!=='run'){if(teamOver())return;T.st='run';log.info('agents','team goes on');go?.();teamGive(T.turn);teamPaint();return;}
   /* the member whose turn it is stopped before it finished: told to go on, in its own window, by the user's click */
-  if(teamNeeds()==='quiet'){T.quiet=0;const t=T.t[T.turn];t.sess?.write('Go on with your work, then call the helm tool again.');setTimeout(()=>t.sess?.write('\r'),120);teamPaint();}}
-function teamEnd(word){for(const k of TM_KEYS){const t=TEAM.t[k];if(t?.tmHold)tmSay(t,word);TEAM.next[k]=null;}clearInterval(TEAM.timer);}
+  if(teamNeeds()==='quiet'){T.quiet=0;T.nudged=0;T.gaveAt=Date.now();tmType(T.t[T.turn],'Go on with your work, then call the helm tool again.');teamPaint();}}
+function teamEnd(word){if(TEAM.ship?.st!=='run')TEAM.ship=null;for(const k of TM_KEYS){const t=TEAM.t[k];if(t?.tmHold)tmSay(t,word);TEAM.next[k]=null;}clearInterval(TEAM.timer);}
 /* Stop: the one at work is interrupted (Esc), the others are told */
 function teamStop(){
   const T=TEAM;if(!T||teamOver())return;const t=T.t[T.turn],busy=t&&!t.tmHold&&tmLive(t);
-  T.st='stopped';T.msg=null;teamEnd('The user stopped the team. Stop here.');if(busy)t.sess?.write('\x1b');log.info('agents','team stopped',{rounds:T.rd});teamPaint();}
-/* what the member at work needs from the user: ask (its own question), look (it never called: a sign-in or another
+  T.st='stopped';T.msg=null;teamEnd('The user stopped the team. Stop here.');teamForget();if(busy)t.sess?.write('\x1b');log.info('agents','team stopped',{rounds:T.rd});teamPaint();}
+/* what the team needs from the user: ship (a yes to a push), or for the member at work ask (its own question), look (it never called: a sign-in or another
    screen of its own is up, so nothing is typed into it), quiet (it stopped before it finished) or '' */
 function teamNeeds(){
-  const T=TEAM;if(!T||T.st!=='run')return '';const t=T.t[T.turn];if(!t)return '';
-  if(t.ag?.st==='waiting'||t.aiSt==='waiting')return 'ask';
+  const T=TEAM;if(T?.ship?.st==='ask')return 'ship';if(!T||T.st!=='run')return '';const t=T.t[T.turn];if(!t)return '';
+  if(tmAsking(t))return 'ask';
   return T.quiet<(t.ai==='open'?90:15)?'':t.tmMet?'quiet':'look';}
 /* once a second while a team works: a member at rest that holds no call has stopped (a usage limit, Esc, an error). A
    call that waits is not a stop: Claude shows its turn as done while a long call goes on behind it */
 function teamTick(){
   const T=TEAM;if(!T||T.st!=='run')return;const t=T.t[T.turn];
-  const rest=t&&!t.tmHold&&t.state!=='busy'&&!(t.kind==='agent'&&t.ag?.st==='working')&&t.aiSt!=='working';
-  T.quiet=rest?T.quiet+1:0;teamPaint();}
-function tmMemberOff(){teamPaint();}
+  const rest=t&&!t.tmHold&&!T.checking&&t.state!=='busy'&&!(t.kind==='agent'&&t.ag?.st==='working')&&t.aiSt!=='working';
+  T.quiet=rest?T.quiet+1:0;teamNudge();teamPaint();}
+/* a member that ended its turn without handing in is told to, at most twice for one piece of work. Only when its own hook
+   said that the turn ended (an unknown screen may be a question, and typing there could answer it), and never while the
+   user has that window's keys or used them in the last minute */
+function teamNudge(){
+  const T=TEAM,t=T.t[T.turn];if(!t||T.nudged>=2||teamNeeds()!=='quiet')return;
+  const h=t.kind==='agent'?CK.hooks.get(t.aid):{event:t.aiEv,ts:t.aiTs};if(h?.event!=='Stop'||!(h.ts>T.gaveAt)||(t.ag?.st||t.aiSt)!=='done')return;
+  if(Date.now()-(t.tmKeyAt||0)<60000||document.hasFocus()&&t.el.contains(document.activeElement))return;
+  T.nudged++;T.quiet=0;T.gaveAt=Date.now();log.info('agents','team member reminded',{role:T.turn,n:T.nudged});
+  tmType(t,T.turn==='manager'?'Your turn ended, but the team waits for you. Go on: call give_task for the next task, or goal_met if the whole goal is met.':'Your turn ended without handing in. If your work is done, call the helm tool finish_work now. If not, go on with it.');}
+/* the program gave up on its call: a push that waited for the user is off */
+function tmMemberOff(t){if(TEAM?.t.manager===t&&TEAM.ship?.st!=='run')TEAM.ship=null;teamPaint();}
 function tmMemberGone(t){
   const T=TEAM,k=t.tm;t.tm=null;t.el.classList.remove('tm','tm-act','tm-rest','tm-need');if(!T||T.t[k]!==t)return;
   delete T.t[k];if(!teamOver()){T.st='stopped';teamEnd('The team was stopped. Stop here.');}teamUngroup();}
 /* the group goes, its windows stay on the board as ordinary ones */
-function teamUngroup(){
-  const T=TEAM;if(!T)return;clearInterval(T.timer);if(T.mode!=='open')teamMode('open');TEAM=null;T.el?.remove();
+function teamUngroup(closing){
+  const T=TEAM;if(!T)return;clearInterval(T.timer);clearTimeout(T.dt);if(T.mode!=='open')teamMode('open');
+  /* the hidden ones come back, a step beside the one that shows */
+  if(!closing){let n=0;T.swap=true;for(const t of Object.values(T.t)){tmStill(t);if(!t.mz)continue;n++;t.x+=28*n;t.y+=28*n;restore(t,true);place(t);}T.swap=false;}
+  TEAM=null;T.el?.remove();
   for(const t of Object.values(T.t)){t.tm=null;t.el.classList.remove('tm','tm-act','tm-rest','tm-need');}
   renderStrip();drawLinks();layRefitSoon();}
 function teamClose(){
-  const T=TEAM;if(!T)return;if(!teamOver()){T.st='stopped';teamEnd('The user closed the team. Stop here.');}
-  const ts=Object.values(T.t);teamUngroup();for(const t of ts)closeTile(t);}
+  const T=TEAM;if(!T)return;teamForget();if(!teamOver()){T.st='stopped';teamEnd('The user closed the team. Stop here.');}
+  const ts=Object.values(T.t);teamUngroup(true);for(const t of ts)closeTile(t);}
 async function teamAskClose(){
   if(!TEAM)return;const T=TEAM;
-  if(!teamOver()){const r=await askChoice('Close the team?',TM_ROLE[T.turn][0]+' is still at work. This closes all three windows. Files already changed stay as they are.',[['cancel','Keep it'],['close','Close team',true]]);if(r!=='close'||TEAM!==T)return;}
+  if(!teamOver()){const r=await askChoice('Close the team?',TM_ROLE[T.turn][0]+' is still at work. This closes the windows of all three. Files already changed stay as they are.',[['cancel','Keep it'],['close','Close team',true]]);if(r!=='close'||TEAM!==T)return;}
   teamClose();}
 /* one member's window: the team cannot go on without it */
 async function teamCloseOne(t){
   const T=TEAM;if(!T)return;
-  if(!teamOver()){const r=await askChoice('Close the '+TM_ROLE[t.tm][0].toLowerCase()+'?','The team stops. The other two windows stay open.',[['cancel','Keep it'],['close','Close and stop',true]]);if(r!=='close'||TEAM!==T)return;teamStop();}
+  if(!teamOver()){const r=await askChoice('Close the '+TM_ROLE[t.tm][0].toLowerCase()+'?','The team stops. The other windows stay open.',[['cancel','Keep it'],['close','Close and stop',true]]);if(r!=='close'||TEAM!==T)return;teamStop();}
   closeTile(t);}
+
+/* ---- a team goes on after Helm was closed: what it needs is kept in Helm's own settings while it works, and forgotten
+   when the goal is met or the user stops or closes it. Nothing starts again without the user's yes ---- */
+const TM_KEPT='canvas-terminal-team-kept',teamForget=()=>{clearTimeout(teamSave.t);store.set(TM_KEPT,null);};
+const teamKept=()=>{const r=store.get(TM_KEPT);return r?.v===1&&r.cwd&&r.goal&&r.work&&TM_ROLE[r.work.k]&&TM_KEYS.every(k=>aiOf(r.who?.[k]))&&Array.isArray(r.plan)?r:null;};
+function teamSave(){clearTimeout(teamSave.t);teamSave.t=setTimeout(()=>{
+  const T=TEAM;if(!T||!REAL||teamOver()||!T.work)return;const sids={...T.sids};
+  for(const k of TM_KEYS){const t=T.t[k];if(t?.tmMet&&SESSION_ID.test(t.sid||''))sids[k]=t.sid;}
+  store.set(TM_KEPT,{v:1,cwd:T.cwd,goal:T.goal,who:T.who,max:T.max,check:T.check,plan:T.plan,cur:T.cur,rd:T.rd,task:T.task,review:T.review,report:T.report??null,work:T.work,again:T.again,mark:T.mark,sids,rev:T.plan.indexOf(T.revOf)});},300);}
+function teamTake(T,r){
+  Object.assign(T,{kept:true,plan:r.plan,cur:r.cur,rd:r.rd,task:r.task,review:r.review,again:r.again||0,mark:r.mark,sids:{...r.sids},turn:r.work.k,work:r.work,revOf:r.plan[r.rev]});
+  if(r.report!=null)T.report=r.report;T.next[r.work.k]=r.work.text;
+  /* the next task gets a new reviewer anyway */
+  if(r.work.k!=='reviewer'&&T.revOf!==T.plan[T.cur])delete T.sids.reviewer;}
+/* what a manager that starts new must know */
+function teamBrief(){
+  const T=TEAM;return 'This team was at work before, and Helm was restarted. The goal, from the user:\n'+T.goal+(T.plan.length?'\n\nThe plan so far:\n'+T.plan.map((p,i)=>`${i+1}. ${p.title} (${p.st==='done'?'done':p.st==='now'?'at work':'next'})`).join('\n'):'')+'\n\nGo on from here:';}
+const teamResume=()=>{const r=teamKept();return r?teamStart(r.cwd,r.goal,r.who,r.max||0,r.check||'',r):Promise.resolve(null);};
+/* at the start of Helm */
+async function teamOffer(){
+  const r=teamKept();if(!r||TEAM)return;
+  if(!(await desktop.fs.exists(r.cwd).catch(()=>false))){teamForget();return;}
+  const n=r.plan.filter(p=>p.st==='done').length,a=await askChoice('Go on with the team?',`A team was at work in ${baseName(r.cwd)} when Helm closed${r.plan.length?`, with ${n} of ${r.plan.length} tasks done`:''}.`,[['no','Let it go'],['go','Go on',true]]);
+  /* Esc keeps it for the next start */
+  if(a==='no'){teamForget();log.info('agents','kept team let go');}
+  else if(a==='go'){log.info('agents','kept team goes on');teamResume();}}
 
 /* ---- the group on the board ---- */
 function teamFrame(){
   const T=TEAM,el=T.el=document.createElement('section');el.className='tmg';el.setAttribute('aria-label','Team in '+baseName(T.cwd));
-  el.innerHTML='<svg class="tm-wire" aria-hidden="true">'+TM_KEYS.map(k=>`<path data-l="${k}"/>`).join('')+`</svg><div class="tm-bar"><div class="lights"><button class="l-close" data-g="close" aria-label="Close the team" data-tip="Close the team">×</button><button class="l-min" data-g="min" aria-label="Minimize the team" data-tip="Minimize the team">−</button><button class="l-max" data-g="fill" aria-label="Fill the board with the team" data-tip="Fill the board with the team, again to restore">+</button></div><div class="tm-who">${TM_KEYS.map(k=>`<button data-g="show" data-k="${k}" style="--c:${aiOf(T.who[k]).c}">${aiSvg(aiOf(T.who[k]))}<span>${TM_ROLE[k][0]}</span></button>`).join('')}</div><span class="tm-num"></span><div class="tm-acts"></div></div><p class="tm-now" role="status"></p><i class="tm-grip" aria-hidden="true"></i>`;
+  el.innerHTML=`<div class="tm-bar"><div class="lights"><button class="l-close" data-g="close" aria-label="Close the team" data-tip="Close the team">×</button><button class="l-min" data-g="min" aria-label="Minimize the team" data-tip="Minimize the team">−</button><button class="l-max" data-g="fill" aria-label="Fill the board with the team" data-tip="Fill the board with the team, again to restore">+</button></div><div class="tm-who">${TM_KEYS.map(k=>`<button data-g="show" data-k="${k}" style="--c:${aiOf(T.who[k]).c}">${aiSvg(aiOf(T.who[k]))}<span>${TM_ROLE[k][0]}</span></button>`).join('')}</div><span class="tm-num"></span><div class="tm-acts"></div></div><p class="tm-now" role="status"></p><div class="tm-plan" role="group" aria-label="Tasks" tabindex="0"><h4>Tasks</h4><ol></ol></div><div class="tm-read" tabindex="0"></div>`+RZ_DIRS.map(d=>`<div class="wrz" data-d="${d}" aria-hidden="true"></div>`).join('');
   el.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;const g=b.dataset.g;
     if(g==='close')teamAskClose();else if(g==='min')teamMode('min');else if(g==='fill')teamMode(T.mode==='fill'?'open':'fill');else if(g==='fold')teamMode(T.mode==='fold'?'open':'fold');
-    else if(g==='show'){const t=T.t[b.dataset.k];if(t)jump(t);}
+    else if(g==='show')teamLook(b.dataset.k,true);
+    else if(g==='push'||g==='nopush'){if(e.isTrusted||!IN_TAURI)teamPush(g==='push');}
     else if(g==='pause')teamPause();else if(g==='go'){if(e.isTrusted||!IN_TAURI)teamGo();}else if(g==='stop')teamStop();
     else if(g==='diff')openShip(T.cwd);
     else if(g==='ans'&&(e.isTrusted||!IN_TAURI)){const t=T.t[T.turn];ckTryAnswer(t,b.dataset.q,{opt:b.dataset.o});}});
   el.addEventListener('pointerdown',()=>teamRaise(),true);
-  /* moved by its bar, or by the bar of any of its windows (part 260); sized by its corner */
+  /* moved by its bar, or by the bar of any of its windows (part 260); sized by any edge or corner */
   el.querySelector('.tm-bar').addEventListener('pointerdown',e=>{if(!e.target.closest('button'))teamDrag(e);});
   el.querySelector('.tm-bar').addEventListener('dblclick',e=>{if(!e.target.closest('button'))teamMode(T.mode==='fill'?'open':'fill');});
-  el.querySelector('.tm-grip').addEventListener('pointerdown',e=>teamDrag(e,true));
+  for(const h of el.querySelectorAll('.wrz'))h.addEventListener('pointerdown',e=>teamDrag(e,h.dataset.d));
   board.appendChild(el);
   const W=board.clientWidth,H=boardH(),free=!tiles.some(t=>!t.mz&&!t.tm&&t.kind!=='watch'),w=free?W-24:Math.round(clamp(Math.min(760,W-24),W*.68,W-24)),h=H-24;
   T.rect={x:Math.round((W-w)/2),y:12,w,h};}
-function teamDrag(e,size){
+/* d: the edge or corner it is sized by ('' moves it); the opposite edges stay put */
+function teamDrag(e,d=''){
   const T=TEAM;if(!T||e.button||T.mode==='fill')return;e.preventDefault();
   const on=e.currentTarget,x0=e.clientX,y0=e.clientY,r0={...teamRect()};let go=false;try{on.setPointerCapture(e.pointerId);}catch{}
   const mv=ev=>{const dx=ev.clientX-x0,dy=ev.clientY-y0;if(!go&&Math.hypot(dx,dy)<4)return;
     if(!go){go=true;layEnd();T.rect={...r0,h:T.mode==='fold'?T.rect.h:r0.h};}
-    const W=board.clientWidth,H=boardH();
-    if(size){T.rect.w=clamp(640,r0.w+dx,W-r0.x);T.rect.h=clamp(420,r0.h+dy,H-r0.y);}
+    const W=board.clientWidth,H=boardH(),low=Math.min(TM_LOW,H,r0.h);
+    if(d){
+      if(d.includes('e'))T.rect.w=clamp(640,r0.w+dx,Math.max(640,W-r0.x));
+      if(d.includes('w')){T.rect.x=clamp(0,r0.x+dx,Math.max(0,r0.x+r0.w-640));T.rect.w=r0.x+r0.w-T.rect.x;}
+      if(d[0]==='s')T.rect.h=clamp(low,r0.h+dy,Math.max(low,H-r0.y));
+      if(d[0]==='n'){T.rect.y=clamp(0,r0.y+dy,Math.max(0,r0.y+r0.h-low));T.rect.h=r0.y+r0.h-T.rect.y;}
+      rzLabel(T.rect,ev);}
     else{T.rect.x=clamp(0,r0.x+dx,Math.max(0,W-r0.w));T.rect.y=clamp(0,r0.y+dy,Math.max(0,H-(T.mode==='fold'?TM_BAR:r0.h)));}
     teamFit();};
-  const up=()=>{on.removeEventListener('pointermove',mv);on.removeEventListener('pointerup',up);on.removeEventListener('pointercancel',up);};
+  const up=()=>{if(d)rzLabel(null);on.removeEventListener('pointermove',mv);on.removeEventListener('pointerup',up);on.removeEventListener('pointercancel',up);};
   on.addEventListener('pointermove',mv);on.addEventListener('pointerup',up);on.addEventListener('pointercancel',up);}
 /* where the group is now: the whole board, a layout's place for it, or its own */
 function teamRect(){
@@ -168,29 +349,61 @@ function teamRoom(a,n){
   if(T.mode==='fold'){T.lay={x:a.x,y:a.y,w:a.w,h:a.h};teamFit();return{x:a.x,y:a.y+TM_BAR+g,w:a.w,h:Math.max(170,a.h-TM_BAR-g)};}
   const w=n?Math.round(Math.max(Math.min(640,a.w-310),a.w*.68)):a.w;T.lay={x:a.x,y:a.y,w,h:a.h};teamFit();
   return{x:a.x+w+g,y:a.y,w:Math.max(300,a.w-w-g),h:a.h};}
-/* the frame, the three windows in it, and the lines between them */
+/* ---- who shows: the manager always, over the whole group until there are tasks; beside it the tasks and the member at
+   work, or the review, the question about a push or the summary as text ---- */
+const teamAlone=()=>!TEAM.plan.length&&TEAM.turn==='manager'&&!TEAM.look&&!TEAM.ship;
+/* the demo's Claude asks a made-up question in every window: that holds no team up */
+const tmAsking=t=>!!t&&(IN_TAURI&&t.ag?.st==='waiting'||t.aiSt==='waiting');
+function teamSees(){
+  const T=TEAM;/* a push to say yes to shows, before anything else */if(T.ship&&T.ship.st!=='wait')return T.look;
+  const ask=['builder','reviewer'].find(k=>tmAsking(T.t[k]));
+  return ask||T.look||(T.turn!=='manager'&&T.st!=='met'?T.turn:'');}
+/* a click on Builder or Reviewer at the top brings its window back to read; a second one goes back */
+function teamLook(k,click){
+  const T=TEAM,t=T?.t[k];if(!t)return;if(T.mode==='fold'||T.mode==='min')teamMode('open');
+  T.lookOut=false;
+  if(k==='manager'||click&&T.look===k)T.look='';else if(teamSees()!==k)T.look=k;
+  teamShow();teamPaint();teamRaise();if(click&&teamSees()===(k==='manager'?teamSees():k))ping(t);}
+function teamLookEnd(){
+  const T=TEAM;if(!T?.look||!T.lookOut||T.t[T.look]?.el.contains(document.activeElement))return;
+  T.look='';T.lookOut=false;teamPaint();}
+/* the places in the group: member is where the builder, the reviewer and the text go */
+function teamBoxes(r){
+  const P=TM_PAD,G=TM_GAP,W=r.w-2*P,H=r.h-TM_BAR-P,pw=r.w>=TM_WIDE?Math.round(clamp(190,W*.2,250)):44,lw=Math.round((W-pw-2*G)*.46),x=P+lw+pw+2*G;
+  return{manager:teamAlone()?[P,TM_BAR,W,H]:[P,TM_BAR,lw,H],plan:[P+lw+G,TM_BAR,pw,H],member:[x,TM_BAR,W+P-x,H]};}
+/* the frame, and everything in its place. A hidden window gets its size when it comes back (restore) */
 function teamFit(){
-  const T=TEAM;if(!T?.el)return;const r=teamRect(),el=T.el,wide=r.w>=1050,shut=T.mode==='fold'||T.mode==='min';
-  el.hidden=T.mode==='min';el.className='tmg '+T.mode+(wide?' wide':'');
+  const T=TEAM;if(!T?.el)return;const r=teamRect(),el=T.el,shut=T.mode==='fold'||T.mode==='min';
+  el.hidden=T.mode==='min';el.className='tmg '+T.mode+(r.w>=TM_WIDE?' wide':'')+(teamAlone()?' alone':'');
+  /* the tasks show their words, or only dots with a tip */
+  if(T.wide!==(T.wide=r.w>=TM_WIDE)){T.sig='';queueMicrotask(()=>{if(TEAM===T)teamPaint();});}
   el.style.transform=`translate(${r.x}px,${r.y}px)`;el.style.width=r.w+'px';el.style.height=r.h+'px';
   if(shut){drawLinks();return;}
-  const P=TM_PAD,gx=wide?Math.min(230,Math.round(r.w*.17)):26,gy=wide?64:26,iw=r.w-2*P,ih=r.h-TM_BAR-P,lw=Math.round((iw-gx)*.47),rw=iw-gx-lw,bh=Math.round((ih-gy)*.56);
-  const box={manager:[P,TM_BAR,lw,ih],builder:[P+lw+gx,TM_BAR,rw,bh],reviewer:[P+lw+gx,TM_BAR+bh+gy,rw,ih-gy-bh]};
-  for(const k of TM_KEYS){const t=T.t[k];if(!t||t.saved)continue;const [x,y,w,h]=box[k],big=t.w!==w||t.h!==h;
+  const box=teamBoxes(r);
+  for(const k of TM_KEYS){const t=T.t[k];if(!t||t.saved)continue;const [x,y,w,h]=box[k==='manager'?k:'member'],big=t.w!==w||t.h!==h;
+    /* on its way in or out while the group moves: there at once, or it would stay where it was */
+    if(t.tmA&&(big||t.x!==r.x+x||t.y!==r.y+y))t.tmA.finish();
     t.stop.forEach(s=>s());t.stop=[];Object.assign(t,{x:r.x+x,y:r.y+y,w,h});
-    if(big){t.el.style.width=w+'px';t.el.style.height=h+'px';}place(t);if(big)t.onFit();}
-  const x1=P+lw,x2=x1+gx,yb=TM_BAR+Math.round(bh*.45),yr=TM_BAR+bh+gy+Math.round((ih-gy-bh)*.6),xm=x2+Math.round(rw/2);
-  const d={manager:`M${x1},${yb}H${x2}`,builder:`M${xm},${TM_BAR+bh}V${TM_BAR+bh+gy}`,reviewer:`M${x2},${yr}H${x1}`};
-  for(const p of el.querySelectorAll('.tm-wire path'))p.setAttribute('d',d[p.dataset.l]);
-  /* the message sits on its line when there is room, else on the bar */
-  el.style.setProperty('--mw',Math.min(230,gx-14)+'px');T.at={manager:[x1+gx/2,yb-54],builder:[xm,TM_BAR+bh+gy/2],reviewer:[x1+gx/2,yr-54]};teamCard();drawLinks();}
-function teamCard(){
-  const T=TEAM,m=T.msg,on=T.mode!=='fold'&&T.mode!=='min'&&T.el.classList.contains('wide')&&m?.to;let c=T.el.querySelector('.tm-msg');
-  if(!on){c?.remove();return;}
-  if(!c){c=document.createElement('div');c.className='tm-msg';c.innerHTML='<b></b><p></p>';T.el.appendChild(c);}
-  const [x,y]=T.at[m.from],b=TM_ROLE[m.from][0]+' to '+TM_ROLE[m.to][0].toLowerCase();c.style.setProperty('--c',aiOf(T.who[m.from]).c);
-  if(c.firstChild.textContent!==b)c.firstChild.textContent=b;if(c.lastChild.textContent!==m.line)c.lastChild.textContent=m.line;
-  c.classList.toggle('low',m.from==='builder');c.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-50%)`;}
+    if(big){t.el.style.width=w+'px';t.el.style.height=h+'px';}place(t);if(big&&!t.mz)t.onFit();}
+  for(const [q,k] of [['.tm-plan','plan'],['.tm-read','member']]){const [x,y,w,h]=box[k],s=el.querySelector(q).style;s.left=x+'px';s.top=y+'px';s.width=w+'px';s.height=h+'px';}
+  drawLinks();}
+/* the windows as teamSees says: one comes up as another goes, 320 and 200 ms; at once with quick, under reduced motion
+   and when the group itself opens or shuts. T.swap lets them through minimize and restore, which else move the group */
+const tmStill=t=>{t.tmA?.cancel();t.tmA=null;t.tmOut=false;t.el.style.pointerEvents='';};
+const tmAway=t=>`translate(${t.x}px,${t.y}px) translateY(-14px) scale(.96)`;
+function teamShow(quick){
+  const T=TEAM;if(!T?.el)return;const up=T.mode!=='min'&&T.mode!=='fold';T.sees=teamSees();T.alone=teamAlone();quick=quick||RM.matches;
+  teamFit();
+  for(const k of TM_KEYS){const t=T.t[k];if(!t)continue;
+    if(up&&(k==='manager'||k===T.sees)){
+      if(!t.mz&&!t.tmOut)continue;tmStill(t);tmSwap(()=>restore(t,true));if(quick||k==='manager')continue;
+      t.tmA=t.el.animate([{transform:tmAway(t),opacity:0},{transform:`translate(${t.x}px,${t.y}px)`,opacity:1}],{duration:320,easing:'cubic-bezier(.23,1,.32,1)'});t.tmA.onfinish=()=>{t.tmA=null;};}
+    else if(!t.mz&&(!t.tmOut||quick||!up)){
+      const gone=()=>{tmStill(t);if(TEAM===T&&t.tm)tmSwap(()=>{t.saved=null;minimize(t,true);});};
+      tmStill(t);if(quick||!up){gone();continue;}
+      t.tmOut=true;t.el.style.pointerEvents='none';
+      t.tmA=t.el.animate([{transform:`translate(${t.x}px,${t.y}px)`,opacity:1},{transform:tmAway(t),opacity:0}],{duration:200,easing:'cubic-bezier(.23,1,.32,1)',fill:'forwards'});t.tmA.onfinish=gone;}}}
+function tmSwap(f){const T=TEAM;T.swap=true;try{f();}finally{T.swap=false;}}
 /* the frame under its windows, all above the rest */
 function teamRaise(){
   const T=TEAM;if(!T?.el)return;const ts=Object.values(T.t).sort((a,b)=>(+a.el.style.zIndex||0)-(+b.el.style.zIndex||0));
@@ -198,30 +411,56 @@ function teamRaise(){
   T.el.style.zIndex=++z;for(const t of ts)t.el.style.zIndex=++z;}
 function teamMode(m){
   const T=TEAM;if(!T||T.mode===m)return;const was=T.mode;T.mode=m;
-  const ts=Object.values(T.t),hide=m==='min'||m==='fold';
   /* filled: the other windows wait in the bar, and come back with it */
   if(m==='fill'){T.down=tiles.filter(t=>!t.tm&&!t.mz&&canMin(t));T.down.forEach(t=>minimize(t));}
   else if(was==='fill'){for(const t of T.down||[])if(tiles.includes(t))restore(t);T.down=null;}
-  for(const t of ts){t.saved=null;if(hide)minimize(t,true);else if(t.mz)restore(t,true);}
-  teamFit();teamPaint();renderStrip();if(!hide)teamRaise();layRefitSoon();log.debug('agents','team view',{mode:m});}
+  for(const t of Object.values(T.t))t.saved=null;
+  teamShow(true);teamPaint();renderStrip();if(m!=='min'&&m!=='fold')teamRaise();layRefitSoon();log.debug('agents','team view',{mode:m});}
 /* words and colors, only what changed. The member at work stands out; the other two rest */
 function teamPaint(){
-  const T=TEAM;if(!T?.el)return;const need=teamNeeds(),over=teamOver(),wait=need||T.st==='stuck'||T.st==='limit',t=T.t[T.turn],name=TM_ROLE[T.turn][0];
+  const T=TEAM;if(!T?.el)return;if(T.sees!==teamSees()||T.alone!==teamAlone()){teamShow();teamRaise();}
+  const need=teamNeeds(),over=teamOver(),wait=need||T.st==='check'||T.st==='stuck'||T.st==='limit'||T.st==='cant',t=T.t[T.turn],name=TM_ROLE[T.turn][0];
   const ask=need==='ask'&&t.ag?.ask?.menu?t.ag.ask:null;
-  const now=T.st==='met'?'Goal reached. '+(T.sum||''):T.st==='stopped'?'Stopped. Files already changed stay as they are.':T.st==='paused'?(t?.tmHold?'Paused.':'Paused. '+name+' finishes what it does now.')
+  const now=need==='ship'?'The manager wants to commit and push. Only you can say yes.':T.ship?.st==='run'?'Helm commits and pushes.':T.checking?'Helm runs the check: '+T.check:T.st==='check'?`The check failed ${TM_STUCK} times. Continue, or stop and look.`:T.st==='cant'?name+' could not be started. Continue tries again.':T.st==='met'?'Goal reached. '+(T.sum||''):T.st==='stopped'?'Stopped. Files already changed stay as they are.':T.st==='paused'?(t?.tmHold?'Paused.':'Paused. '+name+' finishes what it does now.')
     :T.st==='stuck'?`The same problem came back ${TM_STUCK} times. Continue, or stop and look.`:T.st==='limit'?T.max+' rounds are over and there is more to do. Continue until done?'
     :need==='ask'?name+' asks you something. Only you can answer it.':need==='look'?name+' has not started yet. Look at its window: it may ask you something.':need==='quiet'?name+' stopped before it finished.':T.msg?.to?TM_ROLE[T.msg.from][0]+' to '+TM_ROLE[T.msg.to][0].toLowerCase()+': '+T.msg.line:'The manager reads the project and plans.';
-  const num=(T.total?`${T.done} of ${T.total} tasks`:'')+(T.rd?(T.total?', ':'')+'round '+T.rd+(T.max?' of '+T.max:''):'');
-  const sig=[T.st,T.mode,T.turn,need,now,num,ask&&t.ag.askKey].join('|');if(sig===T.sig)return;T.sig=sig;
+  const num=(T.plan.length?`${tmDone()} of ${T.plan.length} tasks`:'')+(T.rd?(T.plan.length?', ':'')+'round '+T.rd+(T.max?' of '+T.max:''):'');
+  const sig=[T.st,T.mode,T.turn,need,now,num,ask&&t.ag.askKey,T.look,T.sees,T.cur,T.ship?.st,T.fails,TM_KEYS.map(k=>T.t[k]?.sid||+!!T.t[k]).join(),T.plan.map(p=>p.title+p.st+p.n+p.tries).join('|')].join('|');if(sig===T.sig)return;T.sig=sig;teamSave();
   const q=s=>T.el.querySelector(s);q('.tm-now').textContent=now;q('.tm-num').textContent=num;
-  T.el.classList.toggle('need',!!wait);T.el.classList.toggle('met',T.st==='met');
+  T.el.classList.toggle('need',!!wait);T.el.classList.toggle('met',T.st==='met'&&need!=='ship');
   const b=(g,l,c='')=>`<button class="mini ${c}" data-g="${g}">${l}</button>`;
   q('.tm-acts').innerHTML=(ask&&T.mode==='fold'?ask.opts.slice(0,3).map(o=>`<button class="mini" data-g="ans" data-q="${esc(t.ag.askKey)}" data-o="${esc(String(o.k))}">${esc(o.t||o.label||String(o.k))}</button>`).join(''):'')
-    +(over?b('diff','See changes'):(T.st==='run'&&need!=='quiet'?b('pause','Pause'):b('go','Continue','pri'))+b('stop','Stop'))+b('fold',T.mode==='fold'?'Open':'Fold');
-  for(const k of TM_KEYS){const w=T.t[k],act=!over&&k===T.turn;q(`.tm-who [data-k=${k}]`).classList.toggle('on',act);
-    if(w){w.el.classList.toggle('tm-act',act);w.el.classList.toggle('tm-need',act&&need!=='');w.el.classList.toggle('tm-rest',!act&&!over);}
-    const p=q(`.tm-wire [data-l=${k}]`);p.classList.toggle('on',!over&&T.msg?.from===k&&!!T.msg.to&&T.st==='run');p.style.stroke=aiOf(T.who[k]).c;}
-  teamCard();const sb=strip.querySelector('.tm-sb');if(sb)sb.lastChild.textContent=teamShort();sb?.classList.toggle('waiting',!!wait);}
+    +(over?b('diff','See changes'):(need==='ship'||T.ship?.st==='run'?'':T.st==='run'&&need!=='quiet'?b('pause','Pause'):b('go','Continue','pri'))+b('stop','Stop'))+b('fold',T.mode==='fold'?'Open':'Fold');
+  for(const k of TM_KEYS){const w=T.t[k],act=!over&&k===T.turn,p=q(`.tm-who [data-k=${k}]`);
+    p.classList.toggle('on',act);p.classList.toggle('off',!w);p.setAttribute('aria-disabled',String(!w));p.setAttribute('aria-pressed',String(T.look===k));
+    p.dataset.tip=!w?TM_ROLE[k][0]+' opens when it is called':k==='manager'?'Go to the manager':T.look===k?'Hide its window again':'Look at its window';
+    if(w){w.el.classList.toggle('tm-act',act);w.el.classList.toggle('tm-need',act&&need!==''&&need!=='ship');w.el.classList.toggle('tm-rest',!act&&!over);}}
+  teamTasks(!!wait,over);teamRead();const sb=strip.querySelector('.tm-sb');if(sb)sb.lastChild.textContent=teamShort();sb?.classList.toggle('waiting',!!wait);}
+/* the tasks. On a narrow group only their dots, with the words as a tip */
+function teamTasks(wait,over){
+  const T=TEAM,ol=T.el.querySelector('.tm-plan ol'),wide=T.el.classList.contains('wide'),R=TM_ROLE[T.turn][0];
+  const sub=(p,i)=>p.st==='done'?'Done and checked':p.st==='left'?'Left out':p.st==='next'?'Next':over?'Stopped here':wait?'Waits for you'
+    :T.checking?'Helm checks it':T.turn==='builder'?(T.fails?'The check failed, builder fixes it':p.tries>1?'Builder fixes it, try '+p.tries:'Builder works on it'):T.turn==='reviewer'?'Reviewer checks it':p.n>0?p.n+(p.n===1?' problem':' problems')+' found':p.n===0?'Nothing to fix':'Manager decides';
+  ol.replaceChildren(...T.plan.map((p,i)=>{const li=document.createElement('li'),at=p.st==='now'&&!over;
+    li.className=p.st+(at&&p.n>0&&!wait?' bad':'');if(at){li.setAttribute('aria-current','step');li.style.setProperty('--c',wait?'var(--amber)':aiOf(T.who[T.turn]).c);}
+    li.innerHTML='<i></i><div><span></span><small></small></div>';li.firstChild.textContent=p.st==='done'?'✓':i+1;li.querySelector('span').textContent=p.title;li.querySelector('small').textContent=sub(p,i);
+    if(!wide)li.dataset.tip=p.title+'. '+sub(p,i);return li;}));
+  if(T.curAt!==T.cur){T.curAt=T.cur;const l=ol.children[T.cur],b=ol.parentNode;if(l)b.scrollTop=Math.max(0,l.offsetTop-b.clientHeight/2);}}
+/* the text in the member's place while none shows. Its words are the agents': set as text, never as HTML */
+function teamRead(){
+  const T=TEAM,el=T.el.querySelector('.tm-read'),S=T.ship,on=!T.sees&&!T.alone;el.classList.toggle('on',on);el.inert=!on;if(!on)return;
+  const add=(tag,cls,x)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(x!=null)e.textContent=x;el.append(e);return e;};
+  const key=S&&S.st!=='wait'?'ship'+S.st:T.st==='met'?'met':T.review?'review'+T.rd:'plan'+T.st;if(el.dataset.v===key)return;el.dataset.v=key;el.replaceChildren();el.scrollTop=0;
+  if(key==='shipask'){
+    add('h3','','Commit and push?');add('p','','To '+S.branch+' in '+baseName(S.top)+'. Helm does it as set in Settings > Pushing.');
+    add('b','','Message');add('pre','',S.msg);
+    add('b','',S.files.length?S.files.length+(S.files.length===1?' file':' files'):'No new changes, only commits that are not pushed yet');
+    if(S.files.length){const root=S.top+FS.sep,ul=add('ul','');for(const f of S.files.slice(0,200)){const li=document.createElement('li');li.textContent=f.startsWith(root)?f.slice(root.length):f;ul.append(li);}if(S.files.length>200)add('p','','and '+(S.files.length-200)+' more');}
+    const a=add('div','tm-b');a.innerHTML='<button class="mini pri" data-g="push">Push</button><button class="mini" data-g="nopush">Not now</button>';}
+  else if(key==='shiprun'){add('h3','','Pushing');add('p','','Helm commits and pushes to '+S.branch+'.');}
+  else if(key==='met'){add('h3','','Goal reached');add('p','',T.sum||'The manager says the goal is met.');add('p','dim','Want more? Write to the manager, and the same team goes on.');}
+  else if(T.review){const n=T.review.n;add('h3','','The review of '+T.review.title);add('b',n?'bad':'good',n?n+(n===1?' problem':' problems'):'Nothing to fix');add('p','',T.review.text);if(T.st!=='stopped')add('p','dim','The manager decides what happens next.');}
+  else{add('h3','',T.st==='stopped'?'Stopped':'The plan is ready');add('p','',T.st==='stopped'?'Files already changed stay as they are.':'The manager gives the builder the first task.');}}
 const teamShort=()=>'Team: '+(TEAM.st==='met'?'goal reached':TEAM.st==='stopped'?'stopped':TEAM.el.classList.contains('need')?'needs you':TEAM.st==='paused'?'paused':TM_ROLE[TEAM.turn][0].toLowerCase()+' at work');
 /* its button in the bar of windows, in place of its three windows' */
 function teamStrip(box){
@@ -230,10 +469,10 @@ function teamStrip(box){
 /* the demo: a made-up run of the whole loop */
 function teamDemo(T){
   const say=(k,s)=>T.t[k]?.term?.write('\r\n'+s+'\r\n'),call=(k,tool,x)=>{T.t[k].tmHold={n:0,tool};tmMember(T.t[k],tool,x);};
-  const task=(title,done,same=0)=>['manager','give_task',{title,task:title,tasks_done:done,tasks_total:2,same_problem:same}];
-  const steps=[task('Limit login to 5 tries a minute',0),['builder','finish_work',{result:'Done, 18 tests pass'}],['reviewer','finish_work',{result:'The limit resets on a restart',problems:1}],
-    task('Keep the count in the database',0),['builder','finish_work',{result:'Done'}],['reviewer','finish_work',{result:'Good',problems:0}],
-    task('Test a blocked address',1),['builder','finish_work',{result:'19 tests pass'}],['reviewer','finish_work',{result:'Good',problems:0}],['manager','goal_met',{summary:'Login stops after 5 tries a minute, also after a restart. 19 tests pass.'}]];
-  let i=0;const step=()=>{if(TEAM!==T||teamOver())return;if(T.st==='run'){const [k,tool,x]=steps[i++];say(k,'  '+(x.title||x.result||x.summary));call(k,tool,x);if(i>=steps.length)return;}T.dt=setTimeout(step,TEAM_DEMO_MS);};
+  const task=(number,title,same=0)=>['manager','give_task',{title,task:title,number,same_problem:same}],plan=['Limit login to 5 tries a minute','Test a blocked address'];
+  const steps=[['manager','set_plan',{tasks:plan}],task(1,plan[0]),['builder','finish_work',{result:'Done, 18 tests pass'}],['reviewer','finish_work',{result:'The limit resets on a restart: it is only kept in memory.',problems:1}],
+    task(1,'Keep the count in the database'),['builder','finish_work',{result:'Done'}],['reviewer','finish_work',{result:'The count survives a restart.',problems:0}],
+    task(2,plan[1]),['builder','finish_work',{result:'19 tests pass'}],['reviewer','finish_work',{result:'Good',problems:0}],['manager','goal_met',{summary:'Login stops after 5 tries a minute, also after a restart. 19 tests pass.'}]];
+  let i=0;const step=()=>{if(TEAM!==T||teamOver())return;if(T.st==='run'&&T.t[steps[i][0]]){const [k,tool,x]=steps[i++];say(k,'  '+(x.title||x.result||x.summary||x.tasks.map((s,i)=>i+1+'. '+s).join('\r\n  ')));call(k,tool,x);if(i>=steps.length)return;}T.dt=setTimeout(step,TEAM_DEMO_MS);};
   T.dt=setTimeout(step,TEAM_DEMO_MS);}
 let TEAM_DEMO_MS=3200;

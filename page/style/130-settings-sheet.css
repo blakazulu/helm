@@ -396,3 +396,19 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .prefs .pf-seg button:hover{color:var(--text)}
 .prefs .pf-seg button[aria-pressed=true]{background:var(--seg);color:var(--text);box-shadow:0 1px 2px var(--sh250)}
 .prefs .pf-seg button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+/* Settings > Agents: Claude Code and Codex fold (round 92 C, part 081) */
+.pf-fold{border-bottom:1px solid var(--hair)}
+.pf-fold-h{display:flex;align-items:center;gap:calc(9px*var(--k));width:100%;margin-top:calc(8px*var(--k));padding:calc(11px*var(--k)) 0;border:0;background:none;color:var(--text);font:inherit;font-size:calc(13px*var(--k));font-weight:600;text-align:left;cursor:pointer;border-radius:8px}
+.pf-fold-h span{font-weight:600}
+.pf-fold-h:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.pf-fold-h svg{flex:none;width:calc(6px*var(--k));height:calc(10px*var(--k));fill:none;stroke:var(--dim);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform 200ms cubic-bezier(.2,.8,.2,1)}
+.pf-fold-h[aria-expanded=true] svg{transform:rotate(90deg)}
+.pf-fold-h small{margin-left:auto;color:var(--dim);font-weight:400;font-size:calc(11px*var(--k));transition:opacity 160ms ease-out}
+.pf-fold-h[aria-expanded=true] small{opacity:0}
+.pf-fold-b{display:grid;grid-template-rows:0fr;transition:grid-template-rows 240ms cubic-bezier(.2,.8,.2,1)}
+.pf-fold-h[aria-expanded=true]+.pf-fold-b{grid-template-rows:1fr}
+.pf-fold-b>div{min-height:0;overflow:hidden;padding:0 3px 0 calc(15px*var(--k));visibility:hidden;transition:visibility 240ms}
+.pf-fold-h[aria-expanded=true]+.pf-fold-b>div{visibility:visible}
+.pf-fold-b .pf-card-t{margin-top:calc(14px*var(--k))}
+.cxm-old{display:block;padding:calc(8px*var(--k)) 0!important;font-size:calc(11px*var(--k))!important}
+@media (prefers-reduced-motion:reduce){.pf-fold-h svg,.pf-fold-h small,.pf-fold-b,.pf-fold-b>div{transition:none}}

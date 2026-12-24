@@ -91,33 +91,77 @@ function brBuild(){
   el.addEventListener('keydown',brKey);
   const u=el.querySelector('.br-url');u.addEventListener('focus',()=>requestAnimationFrame(()=>{if(document.activeElement===u)u.select();}));u.addEventListener('blur',()=>{u.value=BR.cur?.url||'';});
   /* its width: a drag, the arrow keys, a double click for half */
-  g.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();g.setPointerCapture(e.pointerId);g.classList.add('drag');const x=e.clientX,w=el.offsetWidth;
+  g.addEventListener('pointerdown',e=>{if(e.button||!BR.open)return;e.preventDefault();if(side.br)brSettle();g.setPointerCapture(e.pointerId);g.classList.add('drag');const x=e.clientX,w=el.offsetWidth;
     const move=m=>brWide(w+x-m.clientX),up=()=>{g.classList.remove('drag');g.removeEventListener('pointermove',move);g.removeEventListener('pointerup',up);g.removeEventListener('pointercancel',up);};
     g.addEventListener('pointermove',move);g.addEventListener('pointerup',up);g.addEventListener('pointercancel',up);});
-  g.addEventListener('dblclick',()=>brWide((surface.offsetWidth+el.offsetWidth)/2));
-  new ResizeObserver(()=>{if(!BR.open)return;app.style.setProperty('--brw',el.offsetWidth+'px');brPlace();}).observe(BR.stage);
+  g.addEventListener('dblclick',()=>BR.open&&brWide((surface.offsetWidth+el.offsetWidth)/2));
+  new ResizeObserver(()=>{if(!BR.open||side.br)return;app.style.setProperty('--brw',el.offsetWidth+'px');brPlace();}).observe(BR.stage);
   BR.mo=new MutationObserver(()=>brLook());}
 let brWT=0;
 function brWide(w){
+  if(!BR.open)return;
   const max=surface.offsetWidth+BR.el.offsetWidth-BR_BOARD;BR.w=Math.round(clamp(BR_MIN,w,Math.max(BR_MIN,max)));BR.el.style.flexBasis=BR.w+'px';brSave();
   const l=BR.el.querySelector('.br-w');l.hidden=false;l.textContent=BR.el.offsetWidth+' px';clearTimeout(brWT);brWT=setTimeout(()=>{l.hidden=true;},700);}
+const brStill=()=>RM.matches||document.documentElement.classList.contains('lite');
+/* The panel slides as the sidebar does (the user, 2026-12-24): one spring drives the room it takes (BR.sx, from nothing
+   to its width and the gap), its contents keep their full width and ride in from the right edge, and the windows move on
+   the sidebar's own offset springs. Meanwhile side.br holds the board's refit back, and the website, which Windows draws
+   over Helm's page and cannot slide along, comes once the panel stands still (brPlace). */
+/* tuned in brSlide: the sidebar's tune() is defined further down the page */
+const BRS={x:0,v:0};
+let brRaf=0,brLast=0;
+function brSlideRender(){
+  const g=BR.gap,w=Math.max(0,BRS.x-g),op=w<railW()?(w/railW()).toFixed(3):'';
+  BR.el.style.flexBasis=w+'px';BR.el.style.marginLeft=Math.min(0,BRS.x-g)+'px';BR.el.style.opacity=BR.edge.style.opacity=op;
+  app.style.setProperty('--brw',w+'px');}
+function brSlideTick(now){
+  brRaf=0;let dt=Math.min(.064,(now-brLast)/1000);brLast=now;
+  while(dt>0){const h=Math.min(dt,1/240);BRS.v+=(-BRS.k*(BRS.x-BR.to)-BRS.c*BRS.v)*h;BRS.x+=BRS.v*h;dt-=h;}
+  if(Math.abs(BRS.x-BR.to)<.3&&Math.abs(BRS.v)<5){brSettle();return;}
+  brSlideRender();brRaf=requestAnimationFrame(brSlideTick);}
+/* at rest: the panel as the style sheet lays it out (or gone), then one refit of the board */
+function brSettle(){
+  if(brRaf)cancelAnimationFrame(brRaf);brRaf=0;side.br=false;BRS.x=BR.open?BR.to:0;BRS.v=0;
+  BR.el.classList.remove('br-sliding');BR.el.style.marginLeft=BR.el.style.opacity=BR.edge.style.opacity='';BR.el.style.flexBasis=BR.w+'px';
+  if(!BR.open)app.classList.remove('br-on');
+  clampAll();
+  if(!BR.open)return;
+  brAgentsFit();app.style.setProperty('--brw',BR.el.offsetWidth+'px');
+  for(const t of tiles)if(t.brWas)t.brWas.at={x:t.x,y:t.y};
+  brPlace();brLook(true);drawLinks();}
+/* from where it is now to open or shut; a slide under way turns around with its speed */
+function brSlide(on){
+  if(!side.br){
+    if(!app.classList.contains('br-on'))BRS.x=0;
+    app.classList.add('br-on');BR.gap=parseFloat(getComputedStyle(app).columnGap)||0;
+    if(BR.el.offsetWidth)BR.full=BR.el.offsetWidth;
+    BRS.x=BRS.x?BR.full+BR.gap:0;BRS.v=0;}
+  BR.to=on?BR.full+BR.gap:0;tune(BRS,.42,1);
+  if(brStill()||!BR.full){BRS.x=BR.to;brSettle();return;}
+  side.br=true;BR.el.classList.add('br-sliding');BR.el.style.setProperty('--brfull',BR.full+'px');brSlideRender();
+  if(!brRaf){brLast=performance.now();brRaf=requestAnimationFrame(brSlideTick);}}
 function brOpen(on){
   if(on===BR.open){if(on)brPaint();return;}
   if(!BR.el)brBuild();BR.open=on;
   if(on){
     /* where the free windows are now: they go back there when the panel closes, unless the user moved them */
     for(const t of tiles)t.brWas=t.tm||t.kind==='watch'?null:{x:t.x,y:t.y,w:t.w,h:t.h,at:null};
-    if(!BR.w)BR.w=Math.round(surface.offsetWidth*.46);BR.el.style.flexBasis=BR.w+'px';}
-  app.classList.toggle('br-on',on);
-  if(on){
+    if(!BR.w)BR.w=Math.round(surface.offsetWidth*.46);
+    if(!side.br)BR.el.style.flexBasis=BR.w+'px';
     for(const h of [document.body,app]){BR.mo.observe(h,{childList:true});for(const c of h.children)if(brAbove(c))brWatch(c);}
     if(!BR.cur){if(!BR.tabs.length)brTab();BR.cur=BR.tabs[0];}
-    app.style.setProperty('--brw',BR.el.offsetWidth+'px');
-  }else{BR.mo.disconnect();if(BR.pt)brPoint(false);BR.keys=false;BR.cover=false;brPic(null);if(IN_TAURI&&BR.up)desktop.helm.browserBlur().catch(()=>{});}
-  clampAll();
-  if(on)setTimeout(()=>{for(const t of tiles)if(t.brWas)t.brWas.at={x:t.x,y:t.y};},450);
-  else for(const t of tiles){const w=t.brWas;t.brWas=null;if(w?.at&&!t.saved&&!LAY.mode&&!t.mz&&Math.abs(t.x-w.at.x)<2&&Math.abs(t.y-w.at.y)<2){t.x=w.x;t.y=w.y;place(t);}}
-  brAgentsFit();brPaint();brPlace();brLook(true);svSync();drawLinks();}
+  }else{BR.mo.disconnect();if(BR.pt)brPoint(false);BR.keys=false;BR.cover=false;brPic(null);if(IN_TAURI&&BR.up)desktop.helm.browserBlur().catch(()=>{});
+    brAgentsFit();}
+  brSlide(on);
+  /* the windows ride along on their own springs: pulled in as the panel comes, back where they were as it goes */
+  const bw=board.clientWidth-(side.br?BR.to-BRS.x:0);tuneTiles(false);
+  for(const t of tiles){
+    if(on){if(t.saved||t.tm||t.kind==='watch'||t.mz||LAY.mode&&layIn(t)||!t.brWas)continue;
+      const max=Math.max(0,bw-t.el.offsetWidth);if(t.x>max){if(side.br)t.off=(t.off||0)+t.x-max;t.x=max;place(t);}}
+    else{const w=t.brWas;t.brWas=null;if(w?.at&&!t.saved&&!LAY.mode&&!t.mz&&Math.abs(t.x-w.at.x)<2&&Math.abs(t.y-w.at.y)<2){
+      if(side.br)t.off=(t.off||0)+t.x-w.x;t.x=w.x;t.y=w.y;place(t);}}}
+  if(side.br){if(LAY.mode)layRefit();sideKick();}
+  brPaint();brPlace();brLook(true);svSync();drawLinks();}
 const brToggle=()=>{brOpen(!BR.open);if(BR.open&&BR.cur&&!BR.cur.id&&!BR.cur.url)BR.el.querySelector('.br-url').focus();log.info('browser',BR.open?'opened':'closed');};
 function brClick(e){
   const b=e.target.closest('[data-br]');if(!b)return;const k=b.dataset.br,t=BR.cur;
@@ -166,8 +210,8 @@ function brGlobe(){
 /* ---- the view's place, and Helm's own things over it (the app) ---- */
 function brPlace(){
   if(!IN_TAURI||!BR.up||!BR.stage)return;const c=BR.cur,r=BR.stage.getBoundingClientRect(),d=devicePixelRatio,p=v=>Math.round(v*d);
-  if(BR.open&&r.width>1)BR.box={x:p(r.left),y:p(r.top),w:p(r.right)-p(r.left),h:p(r.bottom)-p(r.top),r:p(10)};
-  const show=BR.open&&!!c?.id&&!c.dead&&!BR.cover&&!BR.pt?.info,at={id:c?.id||0,...(BR.box||{x:0,y:0,w:900,h:700,r:0}),show,live:BR.tabs.filter(t=>t.id&&brBusy(t)).map(t=>t.id)};
+  if(BR.open&&!side.br&&r.width>1)BR.box={x:p(r.left),y:p(r.top),w:p(r.right)-p(r.left),h:p(r.bottom)-p(r.top),r:p(10)};
+  const show=BR.open&&!side.br&&!!c?.id&&!c.dead&&!BR.cover&&!BR.pt?.info,at={id:c?.id||0,...(BR.box||{x:0,y:0,w:900,h:700,r:0}),show,live:BR.tabs.filter(t=>t.id&&brBusy(t)).map(t=>t.id)};
   const s=JSON.stringify(at);if(s===BR.sent)return;BR.sent=s;
   desktop.helm.browserPlace(at).catch(e=>{BR.sent='';log.warn('browser','place failed',{reason:brWhy(e)});});}
 const brAbove=c=>!(c===app||c===surface||c===BR.el||c===BR.edge||c.id==='side'||c.id==='side-edge'||c.id==='topbar'||/^(SCRIPT|STYLE|CANVAS)$/.test(c.tagName)||c.matches('.tip,.brw'));
@@ -225,7 +269,7 @@ function brKey(e){
   else did=false;
   if(did){e.preventDefault();e.stopPropagation();}}
 document.addEventListener('keydown',e=>{
-  if(e.target!==BR.edge)return;const d={ArrowLeft:24,ArrowRight:-24}[e.key];if(d){e.preventDefault();e.stopPropagation();brWide(BR.el.offsetWidth+d);}},true);
+  if(e.target!==BR.edge)return;const d={ArrowLeft:24,ArrowRight:-24}[e.key];if(d){e.preventDefault();e.stopPropagation();if(side.br)brSettle();brWide(BR.el.offsetWidth+d);}},true);
 
 /* ---- Point: pick something on the page, say what should change, and an agent gets it with its place ---- */
 async function brPoint(on){

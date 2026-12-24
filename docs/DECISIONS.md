@@ -210,7 +210,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 ## Claude's status in Helm (round 16)
 
 - Three places were mocked (`mockups/round16`: a row under each window, the limits once in the sidebar, details on hover). **Picked: Row under each window, for everyone, with a switch that is on by default** (2026-11-30, the user). It replaces Claude Code's status line in Claude windows that Helm opens.
-- **The limits moved to the top of the app** (2026-12-23, the user; `mockups/round85`: two bars, one pill, an edge line; picked A as `a2-pill-per-ai`): one pill for each AI, Claude and Codex, on the right before the window buttons, each with its own 5-hour and 7-day bars; a click opens that AI's card. They left the row under each window; model, context and cache stay there. A pill shows only once there is a reading; a limit that started over shows a dash until the next one. Codex's numbers are read from its own session files, with no sign-in. The demo has no top bar, so its row keeps the limits.
+- **The limits moved to the top of the app** (2026-12-23, the user; `mockups/round85`: two bars, one pill, an edge line; picked A as `a2-pill-per-ai`): one pill for each AI, Claude and Codex, on the right before the window buttons, each with its own 5-hour and 7-day bars; a click opens that AI's card. They left the row under each window; model, context and cache stay there. A pill shows only once there is a reading; a limit that started over shows a dash until the next one. Codex's numbers are read from its own session files, with no sign-in. The demo has no top bar, so its row keeps the limits. The AI's name always shows on its pill (the user, 2026-12-24): with little room the bars go first, then the 7-day number, and NOVA AI becomes its dot.
 - The status line is the only place Claude Code gives the limits and the context, so it has to keep running: Helm's prints nothing, and runs the user's own unseen (the user's saves the limits for Prism).
 - **The user's Claude Code settings are never changed for this**: each window starts with `claude --settings <file>`. An update cannot lose anything, Claude Code outside Helm is untouched, and an older Helm is never started with an argument it does not know (it would open its window).
 - Checked in Claude Code 2.1.332: a status line that prints nothing still takes one empty line.
@@ -838,6 +838,13 @@ Picked from round 89: linked windows (A) with a team (C) on top. Design: `docs/s
 - The group has the three window buttons (close asks first), and the window of the member at work stands out.
 - Builder's calls: one team at a time; one helper at a time for each window; a helper cannot ask for help; a team does not come back after a restart; the same problem three times asks the user; a member that stops early turns the group orange with Continue. Nothing is committed or pushed.
 - Settings > Agents follows the agents that are on (the user, 2026-12-24): Claude's rows and models only with Claude on, Codex's only with Codex on, "Working together" only with two or more.
+- Settings > Agents: Claude Code and Codex fold, and Codex's models look like Claude's rows (the user, 2026-12-24; `mockups/round92`, C). One Codex model is on at a time, because nothing picks a model for each Codex task; the choice is what new sessions start with, in Codex's own `config.toml`. The newest of each kind shows, the older ones behind a link. To look into next: auto-model for Codex, with several models on.
+- A team whose goal was met goes on when the user asks its manager for more (the user, 2026-12-24: the windows were open, but the team said it was closed). A team the user stopped stays stopped.
+- The team's flow (the user, 2026-12-24; `mockups/round93`, C): only the manager opens; the builder pops up when it is called and goes away when it is done, then the reviewer; the manager always stays. Going away is hidden and still running. The tasks sit in the middle. Design: `docs/superpowers/specs/2026-12-24-team-flow-design.md`.
+- In a team only the manager commits and pushes (the user, 2026-12-24). Helm asks the user before it does. The builder hands its work to the reviewer, the reviewer its findings to the manager.
+- Builder's calls for the flow: `ship` is refused until something was built and reviewed, and while the last review found a problem; tasks that are still to come do not stop it, as the user sees the files and says yes or no. The manager is told to ask for a push once, before it says the goal is met. Tasks it never gave out show as left out. After Not now nothing is committed.
+- Teams that hold up on their own (the user, 2026-12-24, after a look at how other projects run teams; `docs/superpowers/specs/2026-12-24-team-reliability-design.md`): a reminder to hand in, the project's check before each review, Helm's own count of a problem that stays, a new reviewer for each task, and a team that goes on after a restart. Not picked: waiting for a usage limit. Not to be done: several builders in one folder.
+- Builder's calls for these: Helm types the reminder only when the agent's own hook said its turn ended, twice at most, never while the user types there; the check is only the user's words, never an agent's or Nova's; the same reviewer stays while one task goes back and forth; Helm asks before a kept team goes on, and forgets it when the goal is met or the user stops or closes the team.
 
 ## First run, and the mods for everyone (the user, 2026-12-24)
 
@@ -853,14 +860,29 @@ Picked from round 89: linked windows (A) with a team (C) on top. Design: `docs/s
 - Marks are Helm's own shapes, not the makers' logos.
 - Codex has live status and alerts too (the user, 2026-12-24: "why just claude and not openai as well?"); answers from Helm and a status row stay Claude's. OpenCode has no live status yet: its windows share one background server, so Helm could not say which window an event is from.
 
+## Tests: faster and smarter (the user, 2026-12-24)
+
+After a full run for a small change ("why another test run?? we just changed sidebar/open close animation no?"), five ways to make testing faster were offered; the picks are 1, 2, 3 and 4.
+
+- **1, remember what passed:** a test runs again only when the code it covers changed since it last passed.
+- **2, fewer full runs:** a new part, module or command asks only for its own tests.
+- **3, shared tests run once, in the app.** The demo keeps its own tests and one shared test per file. A full run on request still runs everything.
+- **4, a failure is tried once more on its own.** What passes then is reported as unreliable, never hidden.
+- Not picked: 5, making the slowest tests shorter.
+
+## Links in chats (round 94, the user, 2026-12-24)
+
+"when clicking on url's in the chat show a popup - inline or external browser". A click asks: Inline in Helm, or In my browser. "Remember my choice for this window" keeps the answer for that window until Helm closes.
+
 ## The inner browser (round 91, the user, 2026-12-24)
 
 Options: A a window on the board, B a side panel, C shared with the agent. The pick is D: the side panel (B) that agents share (C). Design: `docs/superpowers/specs/2026-12-24-inner-browser-design.md`.
 
 - One panel at the right of Helm's window for all projects, never inside a terminal window. The globe beside the window buttons opens and closes it completely; no thin strip is left. The user sets its width.
-- An agent asks in its own window before it uses a site: Yes (this session), Always on this site, No. While it works its window fills the board beside the panel; when it is done the windows go back and the browser stays open.
+- An agent asks in its own window before it uses a site: Yes (this session), Always on this site, No. While it works its window fills the board beside the panel; when it is done the windows go back and the browser stays open. The top of its window lists its steps as it takes them, the running one lit and the done ones ticked, as in the mockup (left out of the first build; the user noticed, 2026-12-24).
 - If the user is typing in another window at that moment, the windows stay as they are and only the browser opens.
 - The preview window stays, for mockups and phone sizes. Web links keep opening in the user's own browser until they turn on Open web links in Helm.
+- The panel slides in and out like the left sidebar (the user, 2026-12-24: a first fade with a small slide was added on "browser open and close - add some animation to it", then: "i dont like the animation - lets make a slide animation like the left sidebar"). Windows draws the website over Helm's page, so it cannot slide along: it shows once the panel stands still. No motion with Reduce effects or Windows' reduced motion.
 
 ## Light mode (round 90, the user, 2026-12-24)
 

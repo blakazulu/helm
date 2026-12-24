@@ -8,9 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Teams show one agent at a time. Only the manager opens at the start; it splits your goal into tasks, and they show in a list with how far each one is. The builder comes up when it gets a task and goes away when it is done, then the reviewer, and the manager stays. Click Builder or Reviewer at the top to look at a hidden window.
+- Teams can run your project's own check, such as `npm test`, each time the builder is done. A check that fails goes back to the builder before anyone reviews it. You set it in Start a team, and Helm remembers it for the project.
+- A team goes on after Helm was closed: at the next start Helm asks, and brings back the manager and the one at work with their tasks.
+- Helm notices by itself when the same problem stays or a fix changed nothing, and asks you after 3 times. An agent that stops without handing in its work is reminded.
+- Each task of a team gets a reviewer that starts new, so it judges only that task.
+- A team's manager can ask to commit and push once the work is reviewed. Helm shows you the branch, the files and the message, and does it only when you click Push.
+- A link clicked in a chat or terminal asks whether to open it inline in Helm or in your own browser. Tick "Remember my choice for this window" to keep the answer for that window. Plain web addresses in the text are clickable too.
+- In a team, a builder or reviewer that runs in Claude Code is stopped when it tries to commit or push.
+- Settings > Agents: choose the model and effort that new Codex sessions start with, in rows like Claude's. It is saved in Codex's own settings, so it also counts outside Helm. Nova can change it too.
 - A browser inside Helm. The globe beside the window buttons (Ctrl+Shift+F7) opens a panel at the right, next to your windows, with tabs, back, forward and reload, and an address field that also searches. Drag its edge to change the width. A new tab lists the dev servers that run now and the pages you opened last. Websites keep you signed in, passwords can be saved, and websites cannot reach Helm, your files or your terminals.
 - Point, in the browser: click something on the page, say what should change, and Claude, Codex or OpenCode gets your note with the exact place.
-- Your agents can use the browser: open a page, read it, look at it, click and type. The window asks you first for each site: Yes, Always on this site, or No. The agent's window sits beside the page while it works, you can take over and hand back at any time, and your windows go back when it is done.
+- Your agents can use the browser: open a page, read it, look at it, click and type. The window asks you first for each site: Yes, Always on this site, or No. The agent's window sits beside the page while it works, with a list of its steps at the top (each one ticked when it is done), you can take over and hand back at any time, and your windows go back when it is done.
 - Settings > Browser: open web links in Helm, let agents use the browser or not, the sites they may always use, and clear browsing data.
 - Nova can open a page or a search in the browser, and close it.
 - Light mode. Settings > Appearance has three choices, each on its own: Mode (Light, Dark or Match Windows), Style (Glass, or Quiet and flat) and Terminals (same as Helm, Light or Dark). They apply at once, also to open windows. Helm looks as before until you change one.
@@ -32,12 +41,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Links in a Markdown preview work: a web link opens your browser, a file opens in Helm (a script is shown, never run), and a link to a heading scrolls to it.
 
 ### Changed
+- The browser panel slides in from the right and out again, the way the sidebar does, and your windows move with it (no motion with Reduce effects or Windows' reduced motion).
+- Settings > Agents: the Claude Code and Codex sections fold, and a folded one says in short what is set.
 - Settings > Agents shows only what belongs to the agents you have on. Claude's settings and models are hidden while Claude is off.
 - Ctrl+Shift+A and a double-click on the board open the agent you chose to open first. That is Claude Code until you change it.
 - Settings is easier to find your way in: nine sections in four groups, plain rows with one short line each (the rest behind More), and a search that shows the matching settings from every section, ready to change. Administrator, notifications and the update check are in General, shells and search in Terminals, Ship is now Pushing, Nova API is now Nova keys and usage, and What's new opens from About and logs.
 - The 5-hour and 7-day limits are no longer repeated under every Claude window. The model, context and cache stay there.
+- For contributors: `npm run e2e:affected` remembers what passed and runs only the tests that a change since then touches, runs shared tests once, and tries a failure again on its own.
 
 ### Fixed
+- The team's group can be resized from every edge and corner, not only the bottom right.
+- A team goes on when you ask its manager for more after the goal was reached. Before, the windows stayed open but the team answered that it was closed.
+- Nova: "tell Claude to commit" goes to Claude instead of Ship, "hide your dock" hides the dock and not Nova, asking what is on your to-do list opens it, and she no longer says she cannot open websites or start a team.
 - Nova: "pull" no longer turns into a push, switching a branch goes through Git instead of Claude, a request with several jobs gets a plan first, and a shell command is shown on a card before it runs.
 - Cloning works from any git host, not only GitHub: paste a Bitbucket, GitLab, Azure DevOps or own-server address, or the whole `git clone` line. If the host needs a sign-in, Git's own sign-in window opens.
 - Claude windows now start when Claude Code was installed while Helm was running, and when it was installed with npm and the terminal is Windows PowerShell.

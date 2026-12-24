@@ -1,0 +1,171 @@
+//! The model and effort Codex starts with (Settings > Agents > Codex). The list is Codex's own (`models_cache.json`,
+//! which Codex keeps up to date); the choice is two lines of its `config.toml`. Written only on the user's change:
+//! every other line, comment and order stays, and a copy is kept from before Helm's first change and its last one.
+
+use std::path::Path;
+
+use serde::Serialize;
+use serde_json::Value;
+use toml_edit::{DocumentMut, Item};
+
+const MODEL: &str = "model";
+const EFFORT: &str = "model_reasoning_effort";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Model {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub efforts: Vec<String>,
+    pub base: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Look {
+    pub list: Vec<Model>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+/// A model id or level as it may go into the page and the file.
+fn plain(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._:/".contains(&b))
+}
+
+fn models(text: &str) -> Vec<Model> {
+    let v: Value = serde_json::from_str(text).unwrap_or_default();
+    let s = |m: &Value, k: &str| m[k].as_str().unwrap_or_default().trim().to_string();
+    let all = v["models"].as_array().into_iter().flatten().filter(|m| m["visibility"] == "list");
+    all.filter_map(|m| {
+        let levels = m["supported_reasoning_levels"].as_array().into_iter().flatten();
+        let efforts: Vec<String> = levels.map(|l| s(l, "effort")).filter(|e| plain(e)).collect();
+        let (id, name, base) = (s(m, "slug"), s(m, "display_name"), s(m, "default_reasoning_level"));
+        plain(&id).then(|| Model { name: if name.is_empty() { id.clone() } else { name }, id, about: s(m, "description"), efforts, base })
+    })
+    .take(40)
+    .collect()
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    match std::fs::read_to_string(path) {
+        Ok(t) => Ok(t),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(format!("could not read Codex's settings: {e}")),
+    }
+}
+
+fn parse(text: &str) -> Result<DocumentMut, String> {
+    // the parser's own words would quote the file
+    text.trim_start_matches('\u{feff}').parse().map_err(|_| "Codex's config.toml cannot be read; Helm leaves it alone".to_string())
+}
+
+pub fn look(home: &Path) -> Result<Look, String> {
+    let doc = parse(&read(&home.join("config.toml"))?)?;
+    let get = |k: &str| doc.get(k).and_then(Item::as_str).map(str::to_string);
+    let list = models(&std::fs::read_to_string(home.join("models_cache.json")).unwrap_or_default());
+    Ok(Look { list, model: get(MODEL), effort: get(EFFORT) })
+}
+
+/// One top-level line gets a new value; what stands around it (a comment, spaces) stays.
+fn put(doc: &mut DocumentMut, key: &str, val: &str) {
+    let mut v = toml_edit::Value::from(val);
+    if let Some(old) = doc.get(key).and_then(Item::as_value) {
+        *v.decor_mut() = old.decor().clone();
+    }
+    doc[key] = Item::Value(v);
+}
+
+pub fn set(home: &Path, backups: &Path, model: &str, effort: &str) -> Result<Look, String> {
+    let now = look(home)?;
+    let m = now.list.iter().find(|m| m.id == model).ok_or("Codex does not list that model")?;
+    if !m.efforts.iter().any(|e| e == effort) {
+        return Err("that model does not have this effort".into());
+    }
+    if now.model.as_deref() == Some(model) && now.effort.as_deref() == Some(effort) {
+        return Ok(now);
+    }
+    let path = home.join("config.toml");
+    let text = read(&path)?;
+    let mut doc = parse(&text)?;
+    put(&mut doc, MODEL, model);
+    put(&mut doc, EFFORT, effort);
+    let mut out = doc.to_string().replace("\r\n", "\n");
+    if text.contains("\r\n") {
+        out = out.replace('\n', "\r\n");
+    }
+    let fail = |e: std::io::Error| format!("could not save Codex's settings: {e}");
+    let real = std::fs::canonicalize(&path).unwrap_or(path);
+    if real.exists() {
+        std::fs::create_dir_all(backups).map_err(fail)?;
+        let first = backups.join("codex-config-before-helm.toml");
+        if !first.exists() {
+            std::fs::copy(&real, first).map_err(fail)?;
+        }
+        std::fs::copy(&real, backups.join("codex-config-last.toml")).map_err(fail)?;
+    }
+    let tmp = real.with_extension("toml.helm-tmp");
+    std::fs::write(&tmp, out).map_err(fail)?;
+    std::fs::rename(&tmp, &real).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        fail(e)
+    })?;
+    look(home)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CACHE: &str = r#"{"models":[
+        {"slug":"gpt-6.3-astra","display_name":"GPT-6.3-Astra","description":"Most capable.","visibility":"list","default_reasoning_level":"low","supported_reasoning_levels":[{"effort":"low"},{"effort":"persistent"}]},
+        {"slug":"gpt-6-luna","display_name":"GPT-6-Luna","visibility":"list","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"}]},
+        {"slug":"gpt-reserve","visibility":"hide"},{"slug":"<b>","visibility":"list"}]}"#;
+
+    fn home(config: &str) -> tempfile::TempDir {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("models_cache.json"), CACHE).unwrap();
+        std::fs::write(t.path().join("config.toml"), config).unwrap();
+        t
+    }
+
+    #[test]
+    fn only_the_two_lines_change() {
+        let was = "# mine\r\nmodel = \"gpt-6.3-astra\" # the big one\r\nmodel_reasoning_effort = \"low\"\r\n\r\nnotify = [ 'a',  'b' ]\r\n[projects.'c:\\x']\r\nmodel = \"kept\"\r\n";
+        let t = home(was);
+        let l = look(t.path()).unwrap();
+        assert_eq!(l.list.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["gpt-6.3-astra", "gpt-6-luna"]);
+        assert_eq!((l.model.as_deref(), l.effort.as_deref()), (Some("gpt-6.3-astra"), Some("low")));
+        let bk = t.path().join("bk");
+        let l = set(t.path(), &bk, "gpt-6-luna", "medium").unwrap();
+        assert_eq!((l.model.as_deref(), l.effort.as_deref()), (Some("gpt-6-luna"), Some("medium")));
+        let now = std::fs::read_to_string(t.path().join("config.toml")).unwrap();
+        assert_eq!(now, was.replacen("gpt-6.3-astra", "gpt-6-luna", 1).replacen("\"low\"", "\"medium\"", 1));
+        set(t.path(), &bk, "gpt-6-luna", "low").unwrap();
+        assert_eq!(std::fs::read_to_string(bk.join("codex-config-before-helm.toml")).unwrap(), was);
+        assert_eq!(std::fs::read_to_string(bk.join("codex-config-last.toml")).unwrap(), now);
+    }
+
+    #[test]
+    fn new_lines_go_above_the_tables() {
+        let t = home("[projects.x]\ntrust_level = \"trusted\"\n");
+        set(t.path(), &t.path().join("bk"), "gpt-6-luna", "low").unwrap();
+        let l = look(t.path()).unwrap();
+        assert_eq!((l.model.as_deref(), l.effort.as_deref()), (Some("gpt-6-luna"), Some("low")));
+        assert!(std::fs::read_to_string(t.path().join("config.toml")).unwrap().contains("[projects.x]\ntrust_level = \"trusted\""));
+    }
+
+    #[test]
+    fn what_codex_does_not_offer_and_a_broken_file_change_nothing() {
+        let t = home("model = \"gpt-6-luna\"\n");
+        let bk = t.path().join("bk");
+        assert!(set(t.path(), &bk, "gpt-6-luna", "persistent").is_err());
+        assert!(set(t.path(), &bk, "gpt-9", "low").is_err());
+        std::fs::write(t.path().join("config.toml"), "model = [nope").unwrap();
+        assert!(set(t.path(), &bk, "gpt-6-luna", "low").is_err());
+        assert_eq!(std::fs::read_to_string(t.path().join("config.toml")).unwrap(), "model = [nope");
+        assert!(!bk.exists());
+        // no Codex files at all: nothing to choose from
+        let e = tempfile::tempdir().unwrap();
+        assert_eq!(look(e.path()).unwrap(), Look { list: vec![], model: None, effort: None });
+    }
+}

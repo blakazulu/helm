@@ -34,7 +34,25 @@ function cxSay(){
   if(now-l.ts>CLU_OLD)said+=' Read '+novaMins((now-l.ts)/1000,true)+" ago, at Codex's last reply; use since then is not in it.";
   return{ok:true,said};
 }
+/* codex_model: what Codex starts with (part 081). A kind alone ("sol") is its newest */
+async function cxmNova(a){
+  if(!AIC.on.includes('codex'))return{error:'Codex is off in Settings > Agents.'};
+  await cxmRead();const all=cxmRows();if(!all.length)return{error:CXM.bad||'Codex has no list of models on this PC yet. Open Codex once first.'};
+  const flat=s=>String(s).toLowerCase().replace(/gpt/g,'').replace(/[^a-z0-9.]/g,''),q=a.model==null?'':flat(a.model);
+  const m=q?all.find(x=>flat(x.name+x.ver)===q||flat(x.ver+x.name)===q||flat(x.name)===q):cxmOn();
+  if(q&&!m)return{error:'Codex does not have that model. Which one?',choices:all.map(cxmFull)};
+  if(!m)return a.effort==null?{ok:true,said:'No model is set, so Codex picks its own.',items:all.map(cxmFull)}:{error:'No model is set for Codex. Say which one.',choices:all.map(cxmFull)};
+  if(a.model==null&&a.effort==null)return{ok:true,said:'New Codex sessions start with '+cxmFull(m)+' at '+cxmWord(cxmEffort(m)).toLowerCase()+' effort.',items:all.map(cxmFull)};
+  const e=a.effort??cxmEffort(m);if(!m.efforts.includes(e))return{error:cxmFull(m)+' does not have that effort. Which one?',choices:m.efforts.map(cxmWord)};
+  try{await cxmSet(m.id,e);}catch(x){return{error:'Could not save it in the settings of Codex.'};}
+  if(CXM.look?.model!==m.id||CXM.look.effort!==e)return{error:'Another change was being saved. Try again.'};
+  return{ok:true,said:'New Codex sessions start with '+cxmFull(m)+' at '+cxmWord(e).toLowerCase()+' effort. Open ones keep theirs.'};
+}
 Object.assign(NOVA_MAP,{
+  codex_model:{line:"the model and effort new Codex sessions start with: read or change",nd:'Codex model',main:'model',
+    decl:{description:'Reads or changes the model and effort that new OpenAI Codex sessions start with (Settings > Agents). With neither it reads them and lists the models. An open Codex window keeps its own.',
+      parameters:{type:'object',properties:{model:{type:'string',description:'A name like "sol", "astra 6.2" or "luna"'},effort:{type:'string',enum:Object.keys(CXM_WORD),description:'xhigh is extra high; not every model has every level'}}}},
+    run:a=>cxmNova(a)},
   codex_usage:{line:"Codex's 5-hour and 7-day limits",nd:"Codex's limits",
     decl:{description:"OpenAI Codex's 5-hour and 7-day usage limits (the user's ChatGPT plan): how much is used and left, and when each starts over.",
       parameters:{type:'object',properties:{}}},

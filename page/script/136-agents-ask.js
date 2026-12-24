@@ -7,8 +7,9 @@
 const TM={cfg:null,pairs:[],reading:false,again:false};
 const TM_AGENT={claude:'claude',codex:'codex',opencode:'open'};
 const TM_FIRST={
+  again:'Helm was restarted, and your team goes on where it was. Your job in it is the same. Call the helm tool get_work now and go on.',
   helper:'You are helping another AI agent, inside Helm. Call the helm tool get_work now and do what it says. When you are done, call finish_work with your whole answer.',
-  manager:'You are the manager of a team of AI agents, inside Helm. Call the helm tool get_work now: it gives you the goal. Read the project, split the goal into small tasks, and give them to the builder one at a time with give_task. Each call returns the reviewer\'s findings: send the work back if it is not right, or go on to the next task. You cannot change files yourself. Call goal_met only when the whole goal is met.',
+  manager:'You are the manager of a team of AI agents, inside Helm. Call the helm tool get_work now: it gives you the goal. Read the project and split the goal into small tasks. Show them with set_plan, then give them to the builder one at a time with give_task. Each call returns the reviewer\'s findings: send the work back if it is not right, or go on to the next task. You cannot change files yourself. When every task is reviewed and right, call ship with a commit message, once: Helm asks the user, who may say no. Then call goal_met, only when the whole goal is met.',
   builder:'You are the builder in a team of AI agents, inside Helm. Call the helm tool get_work now, do the task it gives you and check your work. Then call finish_work with what you changed and how you checked it: it returns your next task. Do not commit or push.',
   reviewer:'You are the reviewer in a team of AI agents, inside Helm. Call the helm tool get_work now and check the work it describes against its task. Read the files yourself. Never change a file. Then call finish_work with every real problem, the worst first, each with its file, and how many there are: it returns the next work.'};
 /* Helm's own switch, and only with someone to ask */
@@ -16,10 +17,11 @@ const tmAsks=()=>SET.agentHelp!==false&&AIC.on.length>1;
 /* what goes after an agent's name in the line that starts it. Only paths every one of these shells reads as they are
    between double quotes; no text here has a double quote, a dollar sign or a backtick */
 const tmHas=()=>[tmAsks()&&'ask',brTools()&&'browser'].filter(Boolean).join(',');
-function tmArgs(id,role,sh){
+/* again: a session that is opened again, so it knows its job already */
+function tmArgs(id,role,sh,again=false){
   const c=TM.cfg;if(!c||!(role||tmHas())||!SL_SHELLS.has(shellBase(sh?.id)))return '';
   if(![c.config,c.exe].every(p=>/^[\p{L}\p{N} _.:/()~-]+$/u.test(p)))return '';
-  const first=role?` "${TM_FIRST[role]}"`:'',reads=role==='reviewer'||role==='manager';
+  const first=role?` "${TM_FIRST[again?'again':role]}"`:'',reads=role==='reviewer'||role==='manager';
   if(id==='claude')return `${first} --mcp-config "${c.config}"${reads?' --tools "Read,Grep,Glob"':''} --allowedTools mcp__helm`;
   if(id==='codex')return ` -c "mcp_servers.helm={command='${c.exe}',args=['--team-tool'],env_vars=['HELM_AGENT_ID','HELM_AGENT_DIR','HELM_TEAM_KEY','HELM_TEAM_ROLE','HELM_AGENT_TOOLS'],tool_timeout_sec=86400,default_tools_approval_mode='approve'}"${reads?' -s read-only':''}${first}`;
   return ' --standalone'+(role?' --prompt'+first:'');}

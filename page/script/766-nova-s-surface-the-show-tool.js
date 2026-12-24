@@ -26,7 +26,9 @@ async function nsShowTool(a,ctx){
   const def=kind&&Object.hasOwn(NS_KINDS,kind)&&!NS_KINDS[kind].noShow?NS_KINDS[kind]:null;
   if(!def){const ks=nsShowKinds();return{error:'No such card.'+(ks.length?' Kinds: '+ks.join(', ')+'.':''),choices:ks};}
   const schema=def.params||{type:'object',properties:{}},text=JSON.stringify(schema);
-  if(novaBool(a.details)===true)return{ok:true,tool:kind,description:def.line,parameters:text};
+  /* a list's kind (def.readOpens) asked for its details without args is read and opened too: she then says it is shown */
+  const more=novaBool(a.details)===true;
+  if(more&&!def.readOpens)return{ok:true,tool:kind,description:def.line,parameters:text};
   /* she is showing the answer or the news herself (the call may fail its check and be sent again): no item of Helm's own
      in the Web card for the search besides (the user, 2026-12-15: it opened the answer and the news together) */
   if(nsKindOf(kind)==='web')wsAutoOff();
@@ -36,13 +38,16 @@ async function nsShowTool(a,ctx){
   const read=!!args&&typeof args==='object'&&!Array.isArray(args)&&!Object.keys(args).length;
   /* fields sent as null count as left out, so a kind never sees null */
   if(args&&typeof args==='object'&&!Array.isArray(args))args=Object.fromEntries(Object.entries(args).filter(([,v])=>v!=null));
-  const bad=read?null:novaSchemaCheck(kind,schema,args);if(bad)return{error:bad,parameters:text};
+  const bad=read?null:novaSchemaCheck(kind,schema,args);
+  if(more&&bad)return{ok:true,tool:kind,description:def.line,parameters:text};
+  if(bad)return{error:bad,parameters:text};
   const r=def.act?await def.act(args,ctx):{ok:true};
   /* a failed act, or one waiting for the user's approval, shows nothing; so does an act that says shown:false */
   if(r&&typeof r==='object'&&(r.error!=null||r.needs_approval||r.shown===false))return r;
-  /* an answer and the news are what a search was for: they open by themselves (def.opens) */
-  nsLand(kind,novaBool(a.open)===true||def.opens===true&&!read);
-  return r;
+  /* an answer and the news are what a search was for: they open by themselves (def.opens); a list the user asks for
+     opens too (def.readOpens: she never reads a list aloud) */
+  nsLand(kind,novaBool(a.open)===true||def.opens===true&&!read||def.readOpens===true&&read);
+  return more&&r&&typeof r==='object'?{...r,description:def.line,parameters:text}:r;
 }
 /* args as Gemini sends them, mended where the intent is plain (2026-12-16: a news call failed twice, so she spoke
    three times): nothing or blank is {}; a string is parsed, also inside a code fence, with trailing commas, or encoded

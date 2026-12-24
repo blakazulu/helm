@@ -1230,6 +1230,24 @@ pub async fn codex_hooks_set(on: bool) -> Result<bool, String> {
     .await?
 }
 
+/// The models Codex lists, and the model and effort it starts with (codexmodels.rs).
+#[tauri::command]
+pub async fn codex_models() -> Result<crate::codexmodels::Look, String> {
+    blocking(|| crate::codexmodels::look(&crate::codex::home().ok_or("Codex's folder was not found")?)).await?
+}
+
+/// Only from the user's change: saves both in Codex's own settings.
+#[tauri::command]
+pub async fn set_codex_model(model: String, effort: String) -> Result<crate::codexmodels::Look, String> {
+    blocking(move || {
+        timed_with("agents", "codex model", OkLevel::Info, |_| {
+            let home = crate::codex::home().ok_or("Codex's folder was not found")?;
+            crate::codexmodels::set(&home, &agents::backups_dir(), &model, &effort)
+        })
+    })
+    .await?
+}
+
 /// Helm's two Claude Code mods (mods.rs): in use, the user's own, or off.
 #[tauri::command]
 pub async fn mods_look() -> Result<Vec<crate::mods::Mod>, String> {

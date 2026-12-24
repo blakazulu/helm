@@ -819,12 +819,14 @@ fn the_act_rules_say_how_nova_acts() {
 #[test]
 fn the_cannot_block_follows_the_tools() {
     let full = cannot_rule(&["helm_action"]);
-    assert_eq!(full, "You cannot see the screen; open, see or control apps outside Helm (like Spotify, Chrome or Word); look things up on the web yourself; remember earlier talks. When asked to, say so in one short sentence, without calling a tool.");
+    assert_eq!(full, "You cannot see the screen; open, see or control other programs on this computer (like Spotify or Word); look things up on the web yourself; remember earlier talks. When asked to, say so in one short sentence, without calling a tool.");
     // see_helm sees Helm's screen, a recall tool would remember: their lines go
     let seen = cannot_rule(&["helm_action", "see_helm"]);
     assert!(!seen.contains("see the screen") && seen.contains("Spotify") && seen.contains("remember earlier talks"), "{seen}");
     assert!(!cannot_rule(&["see_helm", "recall"]).contains("remember"));
     assert_eq!(cannot_rule(&[]), "");
+    // a website opens in Helm's own browser, a helm_tool entry
+    assert!(cannot_rule(&["helm_action", "helm_tool"]).ends_with("helm_tool browser opens it."));
     for r in [&full, &seen] {
         assert!(r.len() < 400, "{} chars", r.len());
         assert!(!r.contains('\u{2013}') && !r.contains('\u{2014}'));
@@ -833,7 +835,7 @@ fn the_cannot_block_follows_the_tools() {
     let p = NovaPrefs::default();
     let sys = system_text(&p, TOOLS);
     assert!(sys.ends_with(&format!("{seen} {ACT_RULES}")), "{sys}");
-    assert_eq!(sys.matches("outside Helm").count(), 1);
+    assert_eq!(sys.matches("other programs on this computer").count(), 1);
     assert!(!ACT_RULES.contains("browse") && !ACT_RULES.contains("Spotify"));
     assert!(!system_text(&p, &[]).contains("You cannot"));
     assert_eq!(tool_names(&sandbox_tools()), ["helm_action"]);
@@ -867,7 +869,7 @@ fn web_search_rule_only_without_google() {
     let web = talk_system(&p, &["helm_action", WEB_SEARCH], false, &[]);
     assert!(web.ends_with(&format!("{WEB_SEARCH_RULE} {ACT_RULES}")), "{web}");
     assert!(!web.contains("look things up on the web yourself") && !web.contains(WEB_RULE), "{web}");
-    assert!(web.contains("outside Helm"), "the other lines stay: {web}");
+    assert!(web.contains("other programs on this computer"), "the other lines stay: {web}");
     assert!(!cannot_rule(&["helm_action", WEB_SEARCH]).contains("look things up on the web yourself"));
     for both in [["helm_action", nova_live::SEARCH_TOOL, WEB_SEARCH], ["helm_action", WEB_SEARCH, nova_live::SEARCH_TOOL]] {
         let sys = talk_system(&p, &both, false, &[]);

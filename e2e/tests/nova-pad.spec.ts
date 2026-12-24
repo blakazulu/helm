@@ -50,6 +50,27 @@ bodies.push(['clear done with nothing ticked says that nothing was removed', asy
   }
 }]);
 
+bodies.push(['asking what is on the list opens the card, also when only its details were asked for', async (page) => {
+  await ready(page);
+  try {
+    for (const more of [{}, { details: true }]) {
+      await reset(page);
+      await show(page, { add: ['Update docs'] });
+      await expect(page.locator(CARD)).toHaveCount(0);
+      const r = await js<Answer & { parameters?: string }>(page, `novaRunTool('show',${JSON.stringify({ kind: 'pad', ...more })})`);
+      expect(r.ok).toBe(true);
+      expect(!!r.parameters).toBe('details' in more);
+      await expect(page.locator(CARD)).toHaveCount(1);
+    }
+    // details with arguments that do not fit: the schema, and nothing changes
+    const bad = await js<Answer & { parameters?: string }>(page, "novaRunTool('show',{kind:'pad',details:true,args:'{\"what\":1}'})");
+    expect(bad.parameters).toContain('clear_done');
+    expect(await js<number>(page, 'PAD.items.length')).toBe(1);
+  } finally {
+    await reset(page);
+  }
+}]);
+
 bodies.push(['show pad adds, ticks, dates and removes by voice', async (page, errors) => {
   await ready(page);
   await reset(page);

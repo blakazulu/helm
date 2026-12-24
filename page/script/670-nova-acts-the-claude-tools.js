@@ -229,7 +229,7 @@ Object.assign(NOVA_TOOLS,{
       const already=!open.length?'':' '+(open.length===1?'One was':open.length+' were')+' already open.';
       return{ok:true,said:(go.length===1?'Resumed '+novaSessName(go[0].s).slice(0,60)+'.':'Resumed '+go.length+' sessions.')+already};}},
   send_to_claude:{
-    decl:{name:'send_to_claude',description:'When the user says to write, type, tell, ask or send something to Claude: types it into a Claude window that is already open (also one open_claude just opened) and presses Enter, once Claude is idle. Never answers its questions. A card tracks the task.',
+    decl:{name:'send_to_claude',description:'When the user says to write, type, tell, ask or send something to Claude (also \"tell Claude to commit\"): types it into a Claude window that is already open (also one open_claude just opened) and presses Enter, once Claude is idle. Never answers its questions. A card tracks the task.',
       parameters:{type:'object',properties:{target:{type:'string',description:'Optional: a project, an id from list_windows ("w3") or "window 2"; left out, the front or only one'},instructions:{type:'string',description:'What to tell Claude, in the user\'s words'},
         when_free:{type:'boolean',description:'A busy Claude gets the task once it is free, only after the user says "I approve waiting"'}},required:['instructions']}},
     run:async(a,ctx)=>{

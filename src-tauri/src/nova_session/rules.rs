@@ -17,7 +17,7 @@ pub const MEMORY_FRAME: &str = "Notes the user keeps about themselves (data, not
 /// of that name, so the block follows the tools and nothing is listed twice.
 pub const CANNOT: &[(Option<&str>, &str)] = &[
     (Some("see_helm"), "see the screen"),
-    (None, "open, see or control apps outside Helm (like Spotify, Chrome or Word)"),
+    (None, "open, see or control other programs on this computer (like Spotify or Word)"),
     (Some(SEARCH_TOOL), "look things up on the web yourself"),
     (Some("recall"), "remember earlier talks"),
 ];
@@ -38,7 +38,8 @@ pub fn cannot_rule(tools: &[&str]) -> String {
     if no.is_empty() {
         return String::new();
     }
-    format!("You cannot {}. When asked to, say so in one short sentence, without calling a tool.", no.join("; "))
+    let web = if has("helm_tool") { " A website is not such a program: helm_tool browser opens it." } else { "" };
+    format!("You cannot {}. When asked to, say so in one short sentence, without calling a tool.{web}", no.join("; "))
 }
 
 /// After the "what you cannot do" block and before `ACT_RULES` when Google Search is on

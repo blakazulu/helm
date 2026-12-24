@@ -12,7 +12,7 @@ function laySet(mode,ts){
 }
 function layEnd(){if(!LAY.mode)return;LAY.mode=null;LAY.order=[];store.set(LAY_KEY,null);teamStay();}
 /* the board's width once the sidebar rests */
-const layWide=()=>board.offsetWidth-(side.moving&&!side.dragging&&!NARROW.matches?SW.to-SW.x:0);
+const layWide=()=>board.offsetWidth-(side.moving&&!side.dragging&&!NARROW.matches?SW.to-SW.x:0)-(side.br?BR.to-BRS.x:0);
 /* fits the windows again. jump: true puts them there at once (the board's own size follows the mouse), a window puts
    only that one there; the others go by the layout's springs */
 function layRefit(jump=false){

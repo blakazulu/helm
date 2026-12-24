@@ -441,7 +441,7 @@ Object.assign(NOVA_TOOLS,{
           persona:{type:'string',enum:['straight','wisecracker','butler','coach','your own'],description:'How you talk'},
           humor:{type:'string',enum:['none','a little','plenty','merciless']},
           captions:{type:'boolean',description:'Show what the user and you say on screen'},
-          shown:{type:'boolean',description:'Show (true) or hide (false) yourself on the board; hidden, the talk goes on'},
+          shown:{type:'boolean',description:'Show (true) or hide (false) yourself, never your dock (that is helm_action nova.dock); hidden, the talk goes on'},
           size:{type:'string',description:'Your own size ("make yourself smaller"): bigger, smaller, default, biggest, smallest, or pixels from 420 to 1280'},
           wake:{type:'boolean',description:'The wake word: listen in the background for "Hey Nova", which starts a talk without a click'}}}};},
     run:async(a,ctx)=>{

@@ -136,7 +136,7 @@ async function novaShipPush(p,ctx){
 }
 Object.assign(NOVA_TOOLS,{
   ship:{
-    decl:{name:'ship',description:"Ship: what is left to push, commit, or push a project. status: changed files and commits to push (no project: every project with something to push). run without message answers the changes: draft a one-line commit message, then call run with it; a card shows it and the user approves the commit. push: pushes what is committed, on its own card the user approves. hand: a Claude window commits all and pushes (asks approval), only when the user wants Claude to do it. Never for \"pull\" or switching a branch: those are helm_tool git.",
+    decl:{name:'ship',description:"Ship: what is left to push, commit, or push a project. status: changed files and commits to push (no project: every project with something to push). run without message answers the changes: draft a one-line commit message, then call run with it; a card shows it and the user approves the commit. push: pushes what is committed, on its own card the user approves. hand: a Claude window commits all and pushes (asks approval), only when the user says that Claude should push. \"Tell Claude to commit\" is send_to_claude, never hand. Never for \"pull\" or switching a branch: those are helm_tool git.",
       parameters:{type:'object',properties:{action:{type:'string',enum:['status','run','push','hand']},project:NOVA_PROJ,message:{type:'string',description:'The one-line commit message, for run'}},required:['action']}},
     run:(a,ctx)=>novaShip(a,ctx)}});
 

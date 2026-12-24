@@ -96,6 +96,8 @@ function novaMapNameless(a){
   return a;
 }
 async function novaMapRun(a,ctx){
+  /* the whole call as its own args ({tool:"helm_tool",args:"{tool:'team',...}"}): the call inside is meant */
+  for(let i=0;i<3&&novaStr(a.tool)==='helm_tool';i++){const v=typeof a.args==='string'?novaJsonLoose(a.args):a.args;if(!v||typeof v!=='object'||!novaStr(v.tool))break;a=v;}
   if(!novaStr(a.tool))a=novaMapNameless(a);
   const t0=performance.now();let k=novaStr(a.tool),mode='list',r;
   const details=novaBool(a.details)===true;

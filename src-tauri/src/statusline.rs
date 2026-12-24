@@ -233,7 +233,11 @@ fn window_settings(exe: &Path, user: Option<&Value>) -> Value {
         .unwrap_or_else(|| json!({}));
     voice["enabled"] = json!(true);
     voice["mode"] = json!("tap");
-    json!({ "statusLine": line, "voice": voice })
+    /* the team's guard (team_guard.rs): before each shell command, only a builder's or reviewer's window denies a commit
+       or a push; every other window passes it. This window's file only, never the user's own hooks. */
+    let guard = format!("\"{}\" {}", exe.to_string_lossy().replace('\\', "/"), crate::team_guard::ARG);
+    let hooks = json!({ "PreToolUse": [ { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command", "command": guard } ] } ] });
+    json!({ "statusLine": line, "voice": voice, "hooks": hooks })
 }
 
 /// Writes `<dir>\settings\window.json` for this Helm and returns its path, and
@@ -473,7 +477,9 @@ mod tests {
             v,
             json!({
                 "statusLine": { "type": "command", "command": want },
-                "voice": { "enabled": true, "mode": "tap" }
+                "voice": { "enabled": true, "mode": "tap" },
+                "hooks": { "PreToolUse": [ { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command",
+                    "command": "\"C:/Users/me/AppData/Local/Helm/helm.exe\" --team-guard" } ] } ] }
             })
         );
         let mine = json!({ "voice": { "enabled": false, "mode": "hold", "autoSubmit": true } });

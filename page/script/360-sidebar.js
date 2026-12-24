@@ -406,6 +406,14 @@ function joinedLine(buf,own,cols,gap=''){
   let text='';const segs=parts.map((p,i)=>{const skip=i?p.text.length-p.text.trimStart().length:0;if(i)text+=gap;const at=text.length;text+=p.text.slice(skip);return {at,skip,s:p.s};});
   return {text,segs,at:i=>{let g=segs[0];for(const x of segs)if(x.at<=i)g=x;const k=i-g.at+g.skip;return {x:k%cols+1,y:g.s+Math.floor(k/cols)+1};}};
 }
+/* web addresses printed as plain text in a chat or terminal, on the row the pointer is on (the same row only) */
+function webLinks(t,term){
+  term.registerLinkProvider({provideLinks(y,cb){
+    const line=term.buffer.active.getLine(y-1)?.translateToString(true)||'';
+    if(!/https?:\/\//i.test(line))return cb(undefined);
+    const out=[];for(const m of line.matchAll(/https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]]/gi)){const uri=m[0];
+      out.push({range:{start:{x:m.index+1,y},end:{x:m.index+uri.length,y}},text:uri,activate:(e)=>chatLink(uri,t,e)});}
+    cb(out.length?out:undefined);}});}
 function termLinks(t,term,host){
   term.registerLinkProvider({provideLinks(y,cb){
     const buf=term.buffer.active,cols=term.cols,own=softLine(buf,y-1),found=[];
@@ -465,6 +473,32 @@ function openLink(uri,quiet=false){
   if(IN_TAURI)desktop.helm.openLink(uri,quiet).catch(e=>toast('Could not open: '+e.message));
   else window.open(uri,'_blank','noopener,noreferrer');
 }
+/* a link clicked in a chat or terminal: a popup asks inline (Helm's browser) or the user's browser. "Remember" keeps the
+   choice for that window only (memory). Never logs the address. */
+function chatLink(uri,t,ev){
+  if(!/^https?:\/\//i.test(uri||''))return;
+  if(t?.linkPick){chatGo(t.linkPick,uri);return;}
+  linkPop(uri,ev?.clientX??innerWidth/2,ev?.clientY??innerHeight/2,t);}
+function chatGo(how,uri){
+  log.debug('links','chat link',{how});
+  if(how==='inline'){brTo(uri);return;}
+  if(IN_TAURI)desktop.helm.openLink(uri,false).catch(e=>toast('Could not open: '+e.message));
+  else window.open(uri,'_blank','noopener,noreferrer');}
+function linkPop(uri,x,y,t){
+  document.querySelector('.lk-pop')?.remove();
+  const p=document.createElement('div');p.className='lk-pop';p.setAttribute('role','dialog');p.setAttribute('aria-label','Open link');
+  p.innerHTML='<h4>Open this link</h4><p></p><div class="lk-b"><button class="p" data-w="inline">Inline in Helm</button><button data-w="ext">In my browser</button></div><label><input type="checkbox"> Remember my choice for this window</label>';
+  p.querySelector('p').textContent=uri;surface.appendChild(p);
+  const r=p.getBoundingClientRect();
+  p.style.left=Math.max(8,Math.min(x+12,innerWidth-r.width-8))+'px';p.style.top=Math.max(8,Math.min(y+14,innerHeight-r.height-8))+'px';
+  const close=()=>{p.remove();document.removeEventListener('pointerdown',away,true);document.removeEventListener('keydown',key,true);};
+  const away=e=>{if(!p.contains(e.target))close();};
+  /* keys: app.dialog */
+  const key=e=>{if(e.key==='Escape'){e.preventDefault();close();}};
+  p.addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(!b)return;
+    const how=b.dataset.w;if(p.querySelector('input').checked&&t)t.linkPick=how;close();chatGo(how,uri);});
+  document.addEventListener('pointerdown',away,true);document.addEventListener('keydown',key,true);
+  p.querySelector('[data-w=inline]').focus({preventScroll:true});}
 async function linkOpen(p){
   if(TL_EXEC.test(p)){
     const r=await askChoice('Open '+baseName(p)+'?','This is a program or script. Opening it runs it with Windows, as double-clicking it in Explorer would.',[['cancel','Cancel'],['run','Open it',true]]);

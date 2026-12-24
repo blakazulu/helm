@@ -60,14 +60,14 @@ for (const w of ['app', 'demo'] as const)
       await expect(page.locator('.pcard').first().locator('.qa-btn.ai')).toHaveCount(1);
       // Settings > Agents: an agent's own settings, and Claude's models, only while it is on
       await js(page, "(AM.all??=amChoice({models:['opus']}),PF.last='agents',openPrefs(),1)");
-      const titles = () => page.locator('.pf-body .pf-card-t').allTextContents();
+      const titles = () => page.locator('.pf-body > .pf-pane > .pf-card-t, .pf-body .pf-fold-h span').allTextContents();
       const sw = (id: string) => page.locator(`.pf-body .ai-ln[data-id="${id}"] [data-ai=on]`);
       // Claude's models show too where the auto-model mod is
       expect((await titles()).filter((t) => /Claude/.test(t))).not.toHaveLength(0);
       await sw('codex').click();
-      expect((await titles()).includes('Codex')).toBe(w === 'app');
+      expect(await titles()).toContain('Codex');
       await sw('claude').click();
-      expect(await titles()).toEqual(w === 'app' ? ['Your agents', 'Codex'] : ['Your agents']);
+      expect(await titles()).toEqual(['Your agents', 'Codex']);
       await expect(sw('claude')).toBeFocused();
       await sw('claude').click();
       // Claude's models show too where the auto-model mod is

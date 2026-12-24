@@ -113,7 +113,7 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   const rare = act.description.split('\n').at(-1)!;
   expect(rare).toMatch(/^Also, by id \(/);
   // the shortcut lookup is found from here (helm_tool, nova-map.spec.ts)
-  expect(rare).toContain('helm_tool with tool:<id> and details:true says what one takes');
+  expect(rare).toContain('never guess what one does or takes: helm_tool with tool:<id> and details:true says it');
   for (const id of ['search.toggles', 'side.focus-list', 'file.zoomfit', 'claude.close']) {
     expect(rare, id).toContain(id);
     expect(act.description, id).not.toContain('\n' + id + ':');

@@ -51,6 +51,8 @@ sonora = "0.3.0"
 # Nova's wake word (nova_wake.rs): openWakeWord's three small ONNX models run in pure Rust (no DLL,
 # nothing downloaded at build time). The models themselves are not in the repo or the installer.
 tract-onnx = "0.23.11"
+# Codex's config.toml: one line changes, the rest of the file stays byte for byte (codexmodels.rs).
+toml_edit = "0.25.22"
 
 [target.'cfg(windows)'.dependencies]
 # The same version wry uses, so its WebView2 types are Helm's (browser keys off, lib.rs).

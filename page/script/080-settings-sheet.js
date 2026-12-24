@@ -33,7 +33,7 @@ const PF_SECTIONS=[
  {id:'terminal',name:'Terminals',g:'Work',ic:'term',k:'terminal history scrollback lines search find file names contents shift twice terminal index ripgrep default shell new terminal powershell cmd command prompt bash git wsl'},
  {id:'browser',name:'Browser',g:'Work',ic:'web',k:'browser web links websites sites agents allowed always cookies sign in clear browsing data history'},
  {id:'ship',name:'Pushing',g:'Work',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
- {id:'agents',name:'Agents',g:'AI',ic:'spark',k:'agents auto-model mods watch codex opencode openai team together help manager builder reviewer install opens first default claude code hooks cockpit install uninstall effort slider models status row'},
+ {id:'agents',name:'Agents',g:'AI',ic:'spark',k:'agents auto-model mods watch codex opencode openai team together help manager builder reviewer install opens first default claude code hooks cockpit install uninstall effort slider models gpt status row'},
  {id:'nova',name:'Nova',g:'AI',ic:'nova',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text wake word hey nova hands free background listening apply sample samples chime done finished tell do not disturb quiet hours memory remember notes profile about you folder'},
  {id:'novaapi',name:'Nova keys and usage',g:'AI',ic:'key',k:'nova api google ai key keys gemini free paid credential manager studio usage used today limit limits quota tokens minutes tavily web search answers internet browse'},
  {id:'about',name:'About and logs',g:'Help',ic:'about',k:'about version helm source code github link reset defaults update updates check latest detailed logs log files folder copy debug what is new changelog changes release notes history versions welcome tour'}];
@@ -174,6 +174,7 @@ const PF_ROW={
  webSites:()=>BR.ok.length?BR.ok.map((s,i)=>`<div class="pf-row"><div class="lb">${esc(s.replace(/^https?:\/\//,''))}<small>Agents use it without asking</small></div><button class="mini" data-act="web-forget" data-i="${i}" aria-label="Ask again on ${esc(s)}">Ask again</button></div>`).join(''):'<div class="pf-row"><div class="lb"><small>None. Choose Always on this site when an agent asks</small></div></div>',
  webClear:()=>`<div class="pf-row"><div class="lb">Browsing data<small>Sign-ins, saved passwords and Recent. Your own browser shares nothing with it</small></div><button class="mini" data-act="web-clear">Clear...</button></div>`,
  codexHooks:()=>`<div class="pf-row top"><div class="lb">Codex live status${pfHint('Helm knows when Codex works, finishes or needs you','Adds Helm to the hooks.json of Codex, next to your own hooks, after a backup. Codex asks you once to trust them. New Codex windows use them.')}<small data-out="codexhooks">Looking...</small></div><button class="mini" data-act="codex-hooks" hidden></button></div>`,
+ codexModels:()=>`<div data-cxm-box></div><p class="am-n">One model is on at a time: Codex starts with it. Each keeps its own effort. <button class="pf-more" data-more aria-expanded="false">More</button></p><p class="am-n long" hidden>Saved in Codex's own settings (config.toml), so it also counts outside Helm. Nothing else in that file changes, and Helm keeps a copy from before. An open session keeps its model; type /model in it to change it.</p>`,
  /* auto-model and the watch mod (the app; only on a click) */
  mods:()=>`<div class="pf-row top"><div class="lb">Auto-model${pfHint('Picks the right Claude model and effort for each task','Installs two small Claude Code mods, auto-model and watch, in the mods folder of Claude Code and adds them to its settings after a backup. They work in every Claude session, also outside Helm. A quick call to Haiku picks the model for each new task. Watch tells Helm what runs under a Claude window. New Claude windows use them.')}<small data-out="mods">Looking...</small></div><button class="mini" data-act="mods-install" hidden>Install</button><button class="mini" data-act="mods-remove" hidden>Remove</button></div>`,
  conv:()=>`<div class="ck-conv"><div class="ck-conv-row h"><span>Project folder</span><span>Branches, in order</span><span>Before the push</span><span data-tip="For a project whose pre-push hook stops the first push by design">Push twice</span><span></span></div>${SHIPCONV.map((r,i)=>`<div class="ck-conv-row"><input data-conv="${i}" data-f="p" value="${esc(r.p||'')}" aria-label="Project folder" spellcheck="false"><input data-conv="${i}" data-f="br" value="${esc(r.br||'')}" placeholder="main" aria-label="Branches" spellcheck="false"><input data-conv="${i}" data-f="before" value="${esc(r.before||'')}" placeholder="nothing" aria-label="Command before the push" spellcheck="false"><label><input type="checkbox" data-conv="${i}" data-f="twice"${r.twice?' checked':''}> twice</label><button class="rm" data-act="conv-rm" data-i="${i}" data-tip="Remove" aria-label="Remove ${esc(r.p||'this row')}">×</button></div>`).join('')}</div>`,
@@ -228,14 +229,15 @@ async function hooksUninstall(){
 /* Settings > Agents: an agent's own settings show only while it is on. Auto-model and its models are Claude Code's */
 function pfAgentGroups(){
   const on=id=>AIC.on.includes(id);
-  return [...(on('claude')?[['Claude Code',['claudeRow','hooks',...(IN_TAURI?['mods']:[])]],...(AM.all?[[AM.all.efforts?'Highest effort for each Claude model':'Claude models auto-model may use',['autoModels']]]:[])]:[]),
-    ...(on('codex')&&IN_TAURI?[['Codex',['codexHooks']]]:[]),...(AIC.on.length>1?[['Working together',['agentHelp']]]:[])];}
-const pfGroupHTML=([t,rows])=>(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`;
+  /* a third item: the section folds (part 081), and these are the titled groups in it */
+  return [...(on('claude')?[['Claude Code',['claudeRow','hooks',...(IN_TAURI?['mods']:[])],{id:'claude',more:AM.all?[[AM.all.efforts?'Highest effort for each Claude model':'Claude models auto-model may use',['autoModels']]]:[]}]]:[]),
+    ...(on('codex')?[['Codex',IN_TAURI?['codexHooks']:[],{id:'codex',more:[['Model and effort for new Codex sessions',['codexModels']]]}]]:[]),...(AIC.on.length>1?[['Working together',['agentHelp']]]:[])];}
+const pfGroupHTML=([t,rows,f])=>f?pfFoldHTML(f.id,t,(rows.length?pfGroupHTML(['',rows]):'')+f.more.map(pfGroupHTML).join('')):(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`;
 /* an agent was turned on or off while its page shows: only what is under the list changes, so the switch keeps the focus */
 function pfAgents(){
   const card=PF.cur==='agents'&&PF.el?.querySelector('[data-ai-list]')?.closest('.pf-card');if(!card)return;
   while(card.nextSibling)card.nextSibling.remove();
-  card.insertAdjacentHTML('afterend',pfAgentGroups().map(pfGroupHTML).join(''));pfHooks();pfMods();pfCodex();amRead();}
+  card.insertAdjacentHTML('afterend',pfAgentGroups().map(pfGroupHTML).join(''));pfHooks();pfMods();pfCodex();amRead();cxmRead();}
 const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
   return {general:[...(IN_TAURI?[['Start',['startAdmin','updateStart']]]:[]),['Notifications',['notify','notifyText']]],
@@ -276,7 +278,7 @@ function pfSync(){
 }
 /* ---- the search over all sections: the rows that match, under their section's name, and they work right there. A
    section with a page of its own (Nova's, the shortcuts, the push rules, the models) gives a row that opens it */
-const PF_FIND_OUT=['ais','sample','about','conv','convBtns','autoModels','news','novaPage','novaApi'];
+const PF_FIND_OUT=['ais','sample','about','conv','convBtns','autoModels','codexModels','news','novaPage','novaApi'];
 const pfText=h=>{const d=document.createElement('template');d.innerHTML=h;return d.content.textContent.toLowerCase();};
 function pfFind(q){
   return pfSections().map(s=>{
@@ -315,7 +317,7 @@ function pfShow(id,anim,q){
   if(id!=='nova')novaPlayStop();
   if(id==='keys'){const i=ks.querySelector('input');i.value='';}
   if(id==='news')pfNews();
-  if(id==='agents'){pfHooks();pfMods();pfCodex();amRead();}
+  if(id==='agents'){pfHooks();pfMods();pfCodex();amRead();pfFoldSums();cxmRead();}
   if(id==='find'){pfHooks();pfMods();pfCodex();}
   /* a shell installed since Helm started shows up here (pfShells repaints the list when it changed) */
   if(id==='terminal')shellsDetect();
@@ -431,6 +433,7 @@ function pfClick(e){
     if(PF.cur==='keys'){const i=PF.el.querySelector('[data-keyq]');if(q&&!inNav){i.value=q;PF.el.querySelector('.pf-keys').innerHTML=keysHTML(q);}i.focus({preventScroll:true});}
     else if(!inNav)PF.el.querySelector('.pf-it[aria-current=true]')?.focus({preventScroll:true});
     return;}
+  const cx=t.closest('[data-cxm]');if(cx){cxmClick(cx.dataset.cxm);return;}
   const am=t.closest('[data-am-m]');if(am){amAllClick(am.dataset.amM);return;}
   if(novaStudioClick(t,e))return;
   const sg=t.closest('[data-seg]');if(sg){SET[sg.dataset.seg]=sg.dataset.v;applySettings(true);return;}
@@ -478,6 +481,8 @@ function pfClick(e){
   else if(a==='hooks-uninstall')hooksUninstall();
   else if(a==='codex-hooks')codexHooksDo(!t.closest('[data-act]').dataset.on);
   else if(a==='web-forget'){BR.ok.splice(+t.closest('[data-act]').dataset.i,1);brSave();pfShow('browser');}
+  else if(a==='ag-fold')pfFoldGo(t.closest('[data-act]'));
+  else if(a==='cxm-old'){CXM.old=!CXM.old;cxmPaint();PF.el?.querySelector('[data-act=cxm-old]')?.focus({preventScroll:true});}
   else if(a==='web-clear')brClear();
   else if(a==='mods-install')modsDo(true);
   else if(a==='mods-remove')modsDo(false);

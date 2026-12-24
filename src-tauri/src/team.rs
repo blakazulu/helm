@@ -154,8 +154,8 @@ fn browser_tools() -> Vec<Value> {
     };
     let n = || json!({ "type": "integer", "minimum": 1, "description": "The item's number in the last reading of the page" });
     vec![
-        tool("browser_open", "Open a web page in Helm's own browser, beside this window, where the user sees it. Use it to look at a page or to try one, such as a local dev server. Helm asks the user the first time for each site. Gives the page's text and what can be used on it, by number. After every step below you get the page again, with new numbers.", json!({ "url": { "type": "string", "description": "The whole address, with http or https" } }), &["url"]),
-        tool("browser_read", "Read the page again: its text and what can be used on it.", json!({}), &[]),
+        tool("browser_open", "Open a web page in Helm's own browser, beside this window, where the user sees it. Use it to look at a page or to try one, such as a local dev server. Helm asks the user the first time for each site. Gives the page's text and what can be used on it, by number. After every step below you get what shows on the screen, with new numbers.", json!({ "url": { "type": "string", "description": "The whole address, with http or https" } }), &["url"]),
+        tool("browser_read", "Read the whole page: its text and all that can be used on it. A step gives only what shows on the screen.", json!({}), &[]),
         tool("browser_look", "Get a picture of the part of the page that shows.", json!({}), &[]),
         tool("browser_click", "Click an item on the page.", json!({ "n": n() }), &["n"]),
         tool("browser_type", "Type into a field (what was there is replaced), or choose in a list by the choice's words.", json!({ "n": n(), "text": { "type": "string" }, "enter": { "type": "boolean", "description": "Press Enter after it" } }), &["n", "text"]),
@@ -200,32 +200,53 @@ fn role_tools(role: &str) -> Value {
         "manager" => json!([
             get(),
             tool(
+                "set_plan",
+                "Show the user your plan: every task in order, each in a few words. Call it once you know the tasks, before the first give_task, and again when the plan changes. It returns at once.",
+                json!({ "tasks": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 30, "description": "The tasks' titles, in order" },
+                    "goal": text("Only when the user gave you new work after goal_met: what must be true now") }),
+                &["tasks"]
+            ),
+            tool(
                 "give_task",
-                "Give the builder one task and wait. The builder does it, the reviewer checks it, and you get the review back. It can take many minutes.",
+                "Give the builder one task and wait. The builder does it, the reviewer checks it, and you get the review back. It can take many minutes. Also after goal_met, when the user asks you for more: the same team goes on.",
                 json!({ "title": text("The task in a few words"),
                     "task": text("The whole task. The builder does not see your plan: say what to do, where, and how to check it"),
-                    "tasks_done": int("How many tasks of your plan are done"),
-                    "tasks_total": int("How many tasks your plan has"),
+                    "number": int("The task's place in your plan, from 1. The same number again sends that task back"),
+                    "goal": text("Only when the user gave you new work after goal_met: what must be true now"),
                     "same_problem": int("How many times in a row the review found the same problem, 0 if it is a new one") }),
-                &["title", "task", "tasks_done", "tasks_total", "same_problem"]
+                &["title", "task", "number", "same_problem"]
+            ),
+            tool(
+                "ship",
+                "Commit all changes in the project and push them. Helm does it, the way the user set for this project, and asks the user first: they may say no. Only after the last review found nothing left to fix. Waits for the answer.",
+                json!({ "message": text("The commit message, in the style of the project's earlier ones") }),
+                &["message"]
             ),
             tool(
                 "goal_met",
-                "End the team's work. Call it only when the whole goal is met and the last review found nothing left to fix.",
+                "Tell the user that the goal is met. Call it only when the whole goal is met and the last review found nothing left to fix.",
                 json!({ "summary": text("What was done, in a few short lines for the user") }),
                 &["summary"]
             )
         ]),
-        "helper" | "builder" | "reviewer" => json!([
-            get(),
-            tool(
-                "finish_work",
-                "Hand in the result of your work and wait for the next. The one who asked sees only this text.",
-                json!({ "result": text("Your whole answer"),
-                    "problems": int("How many problems you found, if this was a review; else 0") }),
-                &["result", "problems"]
-            )
-        ]),
+        "helper" | "builder" | "reviewer" => {
+            let mut props = json!({ "result": text("Your whole answer"),
+                "problems": int("How many problems you found, if this was a review; else 0") });
+            let mut need = vec!["result", "problems"];
+            if role == "reviewer" {
+                props["still"] = int("If you reviewed this task before: how many of the problems you found then are still there; else 0");
+                need.push("still");
+            }
+            json!([
+                get(),
+                tool(
+                    "finish_work",
+                    "Hand in the result of your work and wait for the next. The one who asked sees only this text.",
+                    props,
+                    &need
+                )
+            ])
+        }
         _ => json!([]),
     }
 }
@@ -465,10 +486,15 @@ mod tests {
         assert_eq!((with("", "ask,browser").len(), with("builder", "browser").len()), (9, 10));
         assert!(with("none", "ask,browser").is_empty());
         assert_eq!(with("manager", "browser"), names("manager"));
-        assert_eq!(names("manager"), ["get_work", "give_task", "goal_met"]);
+        assert_eq!(names("manager"), ["get_work", "set_plan", "give_task", "ship", "goal_met"]);
+        let give = tools("manager", "").as_array().unwrap()[2]["inputSchema"].clone();
+        assert!(give["properties"]["number"].is_object() && give["properties"]["tasks_total"].is_null());
         for r in ["helper", "builder", "reviewer"] {
             assert_eq!(names(r), ["get_work", "finish_work"]);
         }
+        // only the reviewer says what is still not fixed
+        let has_still = |r| tools(r, "")[1]["inputSchema"]["properties"]["still"].is_object();
+        assert_eq!([has_still("helper"), has_still("builder"), has_still("reviewer")], [false, false, true]);
         assert!(names("none").is_empty());
         let t = tempfile::tempdir().unwrap();
         let w = Window { dir: t.path().into(), id: "w1".into(), key: "k".into(), role: "helper".into(), has: String::new() };

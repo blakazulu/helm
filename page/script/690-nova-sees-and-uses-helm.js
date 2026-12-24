@@ -243,7 +243,7 @@ const NOVA_PRESS_NEVER=[
   {sel:SEE_ANSWER,why:"That answers Claude's question, which only you do: click your answer in Helm."},
   /* agents together (parts 136 and 324): starting an agent on another agent's request, the team's Start, an answer to a
      member's question and Continue; they act only on the user's own click too. Her own way is helm_tool team */
-  {sel:'.tm-ask button,.tm-ask input,.tm-sheet [data-a=go],.tmg [data-g=go],.tmg [data-g=ans],.tm-msg button',why:'Only you start an agent another one asked for, or answer it: click it yourself.'},
+  {sel:'.tm-ask button,.tm-ask input,.tm-sheet [data-a=go],.tm-chk,.tmg [data-g=go],.tmg [data-g=ans],.tmg [data-g=push],.tmg [data-g=nopush],.tm-msg button',why:'Only you start an agent another one asked for, or answer it: click it yourself.'},
   /* the inner browser (parts 326 and 327): which site an agent may use, what Point sends, Take over, and what is allowed or kept in Settings */
   {sel:'.br-ask button,.br-note button,.br-note textarea,.br-drive button,[data-sw="agentWeb"],[data-act^="web-"]',why:'Only you decide what agents do in the browser: click it yourself.'},
   /* the task card's Keep waiting (slice 6, Task 3): after a restart a stored task goes into Claude only by the user's click */
