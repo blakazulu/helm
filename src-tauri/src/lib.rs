@@ -10,6 +10,7 @@ mod clone;
 mod closing;
 mod aicli;
 mod codex;
+mod codexauto;
 mod codexhooks;
 mod codexmodels;
 mod commands;
@@ -643,6 +644,10 @@ pub fn run() {
             commands::codex_hooks_look,
             commands::codex_hooks_set,
             commands::codex_models,
+            commands::codex_auto_set,
+            commands::codex_auto_port,
+            commands::codex_auto_window,
+            commands::codex_auto_gone,
             commands::set_codex_model,
             browser::browser_start,
             browser::browser_open,

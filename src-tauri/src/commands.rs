@@ -1248,6 +1248,30 @@ pub async fn set_codex_model(model: String, effort: String) -> Result<crate::cod
     .await?
 }
 
+/// Auto-model for Codex (codexauto.rs): what Settings > Agents says.
+#[tauri::command]
+pub fn codex_auto_set(cfg: crate::codexauto::Cfg) {
+    crate::codexauto::set(cfg);
+}
+
+/// The port a Codex window connects to; an error means its window opens as usual.
+#[tauri::command]
+pub async fn codex_auto_port() -> Result<u16, String> {
+    let exe = blocking(|| aicli::look(false).agents.into_iter().find(|a| a.id == "codex").and_then(|a| a.path)).await?;
+    crate::codexauto::port(exe.ok_or("Codex is not on this PC")?).await
+}
+
+/// One Codex window, by its own key; it is forgotten when the window closes.
+#[tauri::command]
+pub fn codex_auto_window(key: String, window: crate::codexauto::Window) -> Result<(), String> {
+    crate::codexauto::window(key, window)
+}
+
+#[tauri::command]
+pub fn codex_auto_gone(key: String) {
+    crate::codexauto::gone(&key);
+}
+
 /// Helm's two Claude Code mods (mods.rs): in use, the user's own, or off.
 #[tauri::command]
 pub async fn mods_look() -> Result<Vec<crate::mods::Mod>, String> {

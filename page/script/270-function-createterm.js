@@ -1,4 +1,4 @@
-function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null,home=null,ai=null,role=''}){
+function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null,home=null,ai=null,role='',auto=false}){
   const sh=shell||defaultShell();
   if(w==null||h==null){const s=newSize();w??=s.w;h??=s.h;}
   /* the link comes from the folder, not from the window that happened to be in front (the passed link is ignored) */
@@ -14,6 +14,9 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   /* each window's id for Claude Code hooks (HELM_AGENT_ID on its shell); the hook writes <dir>\<id>.json */
   t.aid='w'+Date.now().toString(36)+'-'+(++ckIds);
   const env=CK.dir?{HELM_AGENT_ID:t.aid,HELM_AGENT_DIR:CK.dir,...(ai==='codex'?{HELM_AI:'codex'}:{}),...(agent||ai?tmEnv(t,agent?'claude':ai,role):{})}:null,run0=agentCmd||'claude';
+  if(env&&auto)t.cxKey=env.HELM_CODEX_KEY=crypto.randomUUID();
+  /* auto: the line is made with the window's variables, and may take a moment */
+  if(typeof run==='function')run=run(env);
   /* a window with a status row also shows what runs under it: a mod that would show it leaves it to Helm (wkTake) */
   if(env&&agent&&slCmd(run0,sh)!==run0){env.HELM_WORK='1';t.wkOn=true;}
   if(agent)ckWindow(t);
@@ -54,8 +57,8 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   sess.onState(s=>{setState(t,s);if(ai==='codex'){aiEdge(t,s);if(s==='idle')aiSession(t);}});
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */
   /* each chunk is acknowledged once xterm has parsed it (the Helm app's flow control; elsewhere ack is absent) */
-  let ran=!run;sess.onData(d=>{if(sess.ack)term.write(d,()=>sess.ack(d.byteLength??d.length));else term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(()=>{tfMark(t,'\r',true);sess.write(run+'\r');},REAL?500:300);}});
-  sess.onExit(()=>{setState(t,'idle');t.state='dead';tmGone(t);t.el.querySelector('.bar .state').className='state dead';t.dev='';if(t.ag){t.ag.st='ended';t.ag.ask=null;CK.sess.delete(t.aid);ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
+  let ran=!run;sess.onData(d=>{if(sess.ack)term.write(d,()=>sess.ack(d.byteLength??d.length));else term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(async()=>{const line=await run;if(t.state==='dead'||!tiles.includes(t))return;tfMark(t,'\r',true);sess.write(line+'\r');},REAL?500:300);}});
+  sess.onExit(()=>{setState(t,'idle');t.state='dead';tmGone(t);cxaGone(t);t.el.querySelector('.bar .state').className='state dead';t.dev='';if(t.ag){t.ag.st='ended';t.ag.ask=null;CK.sess.delete(t.aid);ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
   sess.onProblem?.(m=>termProblem(t,m));
   sess.onError(e=>{log.error('term','shell could not start',{shell:sh.id,cwd,reason:String(e&&e.message||e)});setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';if(t.ag){t.ag.st='ended';ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;255;69;58mCould not start a shell here: '+(e&&e.message||e)+'\x1b[0m\r\n');});
   /* Ctrl+V in the Helm app: files on the clipboard (copied or cut in Explorer) paste as quoted paths;

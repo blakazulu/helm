@@ -39,7 +39,7 @@ sha2 = "0.11.3"
 # Nova's Google AI keys live in Windows Credential Manager (its Windows store only on Windows; nova.rs).
 keyring = "4.2.0"
 # Nova's session engine: channels and timers on the tokio runtime Tauri already runs.
-tokio = { version = "1.54.1", default-features = false, features = ["sync", "time", "macros", "rt"] }
+tokio = { version = "1.54.1", default-features = false, features = ["sync", "time", "macros", "rt", "net"] }
 # Nova's Gemini Live socket (nova_link.rs): WebSocket over TLS with Windows' certificates.
 tokio-tungstenite = { version = "0.30.0", features = ["native-tls"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }

@@ -18,12 +18,15 @@ const tmAsks=()=>SET.agentHelp!==false&&AIC.on.length>1;
    between double quotes; no text here has a double quote, a dollar sign or a backtick */
 const tmHas=()=>[tmAsks()&&'ask',brTools()&&'browser'].filter(Boolean).join(',');
 /* again: a session that is opened again, so it knows its job already */
+/* Helm's tool as Codex's -c takes it, or '' when agents get none */
+const tmCodexHelm=exe=>`{command='${exe}',args=['--team-tool'],env_vars=['HELM_AGENT_ID','HELM_AGENT_DIR','HELM_TEAM_KEY','HELM_TEAM_ROLE','HELM_AGENT_TOOLS'],tool_timeout_sec=86400,default_tools_approval_mode='approve'}`;
+const tmCodexTool=()=>TM.cfg&&tmHas()&&!TM.cfg.exe.includes("'")?tmCodexHelm(TM.cfg.exe):'';
 function tmArgs(id,role,sh,again=false){
   const c=TM.cfg;if(!c||!(role||tmHas())||!SL_SHELLS.has(shellBase(sh?.id)))return '';
   if(![c.config,c.exe].every(p=>/^[\p{L}\p{N} _.:/()~-]+$/u.test(p)))return '';
   const first=role?` "${TM_FIRST[again?'again':role]}"`:'',reads=role==='reviewer'||role==='manager';
   if(id==='claude')return `${first} --mcp-config "${c.config}"${reads?' --tools "Read,Grep,Glob"':''} --allowedTools mcp__helm`;
-  if(id==='codex')return ` -c "mcp_servers.helm={command='${c.exe}',args=['--team-tool'],env_vars=['HELM_AGENT_ID','HELM_AGENT_DIR','HELM_TEAM_KEY','HELM_TEAM_ROLE','HELM_AGENT_TOOLS'],tool_timeout_sec=86400,default_tools_approval_mode='approve'}"${reads?' -s read-only':''}${first}`;
+  if(id==='codex')return ` -c "mcp_servers.helm=${tmCodexHelm(c.exe)}"${reads?' -s read-only':''}${first}`;
   return ' --standalone'+(role?' --prompt'+first:'');}
 /* the variables its window starts with */
 function tmEnv(t,id,role){

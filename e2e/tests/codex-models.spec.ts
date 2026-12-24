@@ -17,7 +17,7 @@ const CONFIG = '# mine\nmodel = "gpt-6.3-astra" # big\nmodel_reasoning_effort = 
 
 async function open(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
-  await js(page, "(aiLook=async()=>{},AIC.info={claude:{path:'x',onPath:true,signed:true},codex:{path:'x',onPath:true,signed:true},open:{path:'',onPath:false,signed:null}},aiSet('codex',true),store.set(PF_FOLD,{}),PF.last='agents',openPrefs(),1)");
+  await js(page, "(globalThis.__look??=aiLook,aiLook=async()=>{},AIC.info={claude:{path:'x',onPath:true,signed:true},codex:{path:'x',onPath:true,signed:true},open:{path:'',onPath:false,signed:null}},aiSet('codex',true),store.set(PF_FOLD,{}),PF.last='agents',openPrefs(),1)");
   await expect(page.locator('[data-cxm]').first()).toBeVisible();
 }
 
@@ -74,6 +74,83 @@ for (const w of ['app', 'demo'] as const)
         await js(page, "(closePrefs(true),aiSet('codex',false),store.set(PF_FOLD,{}),1)");
       }
     };
+    // auto-model: several models on, the sliders are limits, and Nova can turn it on and off
+    const auto = async (page: Page) => {
+      const sw = (id: string) => page.locator(`[data-cxm="${id}"]`), cfg = () => js<{ on: boolean; picker: string; models: { id: string; efforts: string[] }[] }>(page, 'cxaCfg()');
+      const own = page.locator('[data-sw=codexAuto]');
+      try {
+        await open(page);
+        await expect(own).toHaveAttribute('aria-checked', 'false');
+        await own.click();
+        await expect(own).toHaveAttribute('aria-checked', 'true');
+        await expect(page.locator('[data-cxm][aria-checked=true]')).toHaveCount(3);
+        expect((await cfg()).models.map((m) => m.id)).toEqual(['gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.3-astra']);
+        expect((await cfg()).models[1].efforts).toEqual(['low', 'medium', 'high']);
+        // a limit goes to max at most: ultra and persistent are not for picking
+        const s = page.locator('[data-cxm-e="gpt-6.3-astra"]');
+        await s.focus();
+        await page.keyboard.press('End');
+        await expect(s).toHaveAttribute('aria-valuetext', 'Max');
+        await expect.poll(async () => (await cfg()).models[2].efforts.at(-1)).toBe('max');
+        // luna off still picks; the last one stays on
+        await sw('gpt-6-luna').click();
+        await sw('gpt-6.2-sol').click();
+        await sw('gpt-6.3-astra').click();
+        await expect(sw('gpt-6.3-astra')).toHaveAttribute('aria-checked', 'true');
+        expect(await cfg()).toMatchObject({ on: true, picker: 'gpt-6-luna', models: [{ id: 'gpt-6.3-astra' }] });
+        await expect(page.locator('[data-fsum=codex]')).toHaveText('Auto-model, 1 model');
+        expect((await map(page, {})).said).toContain('Astra 6.3 up to max');
+        expect((await map(page, { model: 'sol' })).error).toContain('Auto-model is on');
+        expect((await map(page, { auto: false })).said).toContain('off');
+        await expect(own).toHaveAttribute('aria-checked', 'false');
+        await expect(page.locator('[data-cxm][aria-checked=true]')).toHaveCount(1);
+        expect((await cfg()).on).toBe(false);
+      } finally {
+        await js(page, "(SET.codexAuto=false,applySettings(true),store.set(CXA_KEY,null),closePrefs(true),aiSet('codex',false),1)");
+      }
+    };
+    const files = (sandbox: string) => {
+      const dir = path.join(sandbox, '.codex');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'config.toml'), CONFIG);
+      fs.writeFileSync(path.join(dir, 'models_cache.json'), JSON.stringify(LIST));
+    };
+    if (w === 'app') {
+      test('auto-model: the switches, the limits and Nova', async ({ app, sandbox }) => {
+        files(sandbox);
+        await auto(app.page);
+      });
+      test('auto-model: each message of a Codex window runs on the model Helm picked', async ({ app, sandbox }) => {
+        const { page } = app, ai = path.join(sandbox, 'ai'), bin = path.join(ai, 'codex.cmd');
+        const text = (n: string) => js<string>(page, `(b=>Array.from({length:b.length},(_,i)=>b.getLine(i).translateToString(true)).join('\\n'))(globalThis.${n}.term.buffer.active)`);
+        files(sandbox);
+        fs.mkdirSync(ai, { recursive: true });
+        fs.writeFileSync(bin, `@echo off\r\n"${process.execPath}" "${path.resolve('fixtures', 'fake-codex.mjs')}" %*\r\n`);
+        try {
+          await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+          await js(page, "(aiLook=globalThis.__look||aiLook)().then(()=>{if(!aiHere('codex'))throw Error('no codex: '+JSON.stringify(AIC.info));aiSet('codex',true);SET.codexAuto=true;return aiOpen('codex',rootPath)}).then(t=>{globalThis.__c=t;return 1})");
+          await expect.poll(() => text('__c'), { timeout: 30_000 }).toContain('ALL DONE');
+          const ran = (await text('__c')).split('\n').filter((l) => l.startsWith('RAN')).map((l) => l.trim());
+          // the third pick is refused by Codex, so that message ran as it was sent
+          expect(ran).toEqual(['RAN gpt-6-luna high id no-key tool', 'RAN gpt-6.2-sol high id no-key tool', 'RAN gpt-6.3-astra medium id no-key tool']);
+          // a closed window's key opens nothing any more
+          const key = await js<string>(page, '__c.cxKey'), port = Number(/127\.0\.0\.1:(\d+)/.exec((await text('__c')).replace(/\n/g, ''))![1]);
+          const knock = (headers: Record<string, string>) => new Promise<boolean>((ok) => { const s = new WebSocket(`ws://127.0.0.1:${port}`, { headers } as never); s.onopen = () => (s.close(), ok(true)); s.onerror = () => ok(false); });
+          expect(await knock({ Authorization: 'Bearer ' + key })).toBe(true);
+          expect(await knock({ Authorization: 'Bearer ' + key, Origin: 'http://localhost' })).toBe(false);
+          expect(await knock({})).toBe(false);
+          await js(page, '(closeTile(__c),1)');
+          await expect.poll(() => knock({ Authorization: 'Bearer ' + key })).toBe(false);
+          // no app server here: Codex opens as usual
+          fs.writeFileSync(bin, '@echo off\r\nif "%1"=="app-server" exit /b 1\r\necho PLAIN CODEX\r\n');
+          await js(page, "aiOpen('codex',rootPath).then(t=>{globalThis.__c=t;return 1})");
+          await expect.poll(() => text('__c'), { timeout: 30_000 }).toContain('PLAIN CODEX');
+          expect(await text('__c')).not.toContain('--remote');
+        } finally {
+          await js(page, "(SET.codexAuto=false,applySettings(true),aiSet('codex',false),tiles.filter(t=>t.ai==='codex').forEach(t=>closeTile(t)),1)");
+        }
+      });
+    } else test('auto-model: the switches, the limits and Nova', async ({ preview }) => auto(preview.page));
     if (w === 'app')
       test('one model is on, with its own effort, and the sections fold', async ({ app, sandbox }) => {
         const dir = path.join(sandbox, '.codex'), file = path.join(dir, 'config.toml');

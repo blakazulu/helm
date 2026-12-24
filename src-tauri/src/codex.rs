@@ -127,7 +127,9 @@ fn session_in(path: &Path, cwd: &str, since: i64) -> Option<String> {
     let p = v.get("payload").filter(|_| v.get("type").and_then(Value::as_str) == Some("session_meta"))?;
     let s = |k: &str| p.get(k).and_then(Value::as_str);
     let id = s("id").filter(|i| i.len() == 36 && i.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))?;
-    (s("source") == Some("cli") && folder(s("cwd")?) == folder(cwd) && parse_time(s("timestamp")?) >= since)
+    // through Helm's port (codexauto.rs) the terminal's own sessions are named differently
+    let terminal = s("source") == Some("cli") || s("originator") == Some("codex-tui");
+    (terminal && folder(s("cwd")?) == folder(cwd) && parse_time(s("timestamp")?) >= since)
         .then(|| id.to_string())
 }
 
@@ -240,5 +242,10 @@ mod tests {
         put(5, r"C:\Code\a", "2026-12-20T10:02:00.000Z", "cli");
         assert_eq!(at(r"C:\Code\a", &[]), None);
         assert_eq!(at(r"C:\Code\a", &[id(4)]), Some(id(5)));
+        // a terminal that runs through Helm's port
+        let v = serde_json::json!({"type": "session_meta", "payload": {"id": id(6), "cwd": r"C:\Code\c",
+            "timestamp": "2026-12-20T10:01:00.000Z", "source": "vscode", "originator": "codex-tui"}});
+        std::fs::write(dir.join("rollout-6.jsonl"), format!("{v}\n")).unwrap();
+        assert_eq!(at(r"C:\Code\c", &[]), Some(id(6)));
     }
 }

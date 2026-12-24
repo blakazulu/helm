@@ -195,6 +195,9 @@ test.describe('the models auto-model may use (app)', { tag: ['@app', '@cockpit',
     expect(saved.models).toEqual(['haiku', 'sonnet', 'opus', 'fable']);
     expect(Math.abs(Date.now() - saved.at)).toBeLessThan(60_000);
     // a level is saved with the models; the mod's list gives the versions, and a model Helm does not know, off
+    // locked while the click before is being saved
+    await expect(all.locator('[data-am-e=opus]')).toBeEnabled();
+    await expect.poll(() => js(page, 'AM.busy')).toBe(false);
     await all.locator('[data-am-e=opus]').focus();
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => JSON.parse(fs.readFileSync(file, 'utf8')).efforts.opus).toBe('xhigh');

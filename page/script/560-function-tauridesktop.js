@@ -105,7 +105,10 @@ function tauriDesktop(){
       browserStart:(onEvent,keys)=>{const ch=new Channel();ch.onmessage=onEvent;return call('browser_start',{onEvent:ch,keys});},browserKeys:keys=>call('browser_keys',{keys}),
       browserOpen:url=>call('browser_open',{url:url??null}),browserGo:(id,what,url)=>call('browser_go',{id,what,url:url??null}),browserClose:id=>call('browser_close',{id}),browserPlace:at=>call('browser_place',{at}),
       browserBlur:()=>call('browser_blur'),browserShot:id=>call('browser_shot',{id}),browserPoint:(id,on)=>call('browser_point',{id,on}),browserNode:(id,node)=>call('browser_node',{id,node}),browserAct:(id,ok,act)=>call('browser_act',{id,ok,act}),browserClear:()=>call('browser_clear'),
-      codexHooksLook:()=>call('codex_hooks_look'),codexHooksSet:on=>call('codex_hooks_set',{on}),codexModels:()=>call('codex_models'),setCodexModel:(model,effort)=>call('set_codex_model',{model,effort}),setupSeen:()=>call('setup_seen'),
+      codexHooksLook:()=>call('codex_hooks_look'),codexHooksSet:on=>call('codex_hooks_set',{on}),codexModels:()=>call('codex_models'),setCodexModel:(model,effort)=>call('set_codex_model',{model,effort}),
+      /* auto-model for Codex (codexauto.rs) */
+      codexAutoSet:cfg=>call('codex_auto_set',{cfg}),codexAutoPort:()=>call('codex_auto_port'),codexAutoWindow:(key,window)=>call('codex_auto_window',{key,window}),codexAutoGone:key=>call('codex_auto_gone',{key}),
+      setupSeen:()=>call('setup_seen'),
       modsLook:()=>call('mods_look'),modsInstall:()=>call('mods_install'),modsRemove:()=>call('mods_remove'),
       /* Nova's Google AI keys (Settings > Nova keys and usage's Google AI keys): the list ([{id,label,last4,missing}]), adding one (the key goes to
          Credential Manager, only its KeyInfo comes back), removing one, a test ({reason,status}) and one place up in the order */

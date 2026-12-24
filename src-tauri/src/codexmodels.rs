@@ -18,6 +18,8 @@ pub struct Model {
     pub about: String,
     pub efforts: Vec<String>,
     pub base: String,
+    /// How much it can hold, in tokens; 0 when the list does not say.
+    pub window: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -40,7 +42,7 @@ fn models(text: &str) -> Vec<Model> {
         let levels = m["supported_reasoning_levels"].as_array().into_iter().flatten();
         let efforts: Vec<String> = levels.map(|l| s(l, "effort")).filter(|e| plain(e)).collect();
         let (id, name, base) = (s(m, "slug"), s(m, "display_name"), s(m, "default_reasoning_level"));
-        plain(&id).then(|| Model { name: if name.is_empty() { id.clone() } else { name }, id, about: s(m, "description"), efforts, base })
+        plain(&id).then(|| Model { name: if name.is_empty() { id.clone() } else { name }, id, about: s(m, "description"), efforts, base, window: m["context_window"].as_u64().unwrap_or(0) })
     })
     .take(40)
     .collect()

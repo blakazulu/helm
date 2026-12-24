@@ -38,9 +38,12 @@ function cxSay(){
 async function cxmNova(a){
   if(!AIC.on.includes('codex'))return{error:'Codex is off in Settings > Agents.'};
   await cxmRead();const all=cxmRows();if(!all.length)return{error:CXM.bad||'Codex has no list of models on this PC yet. Open Codex once first.'};
+  const autoSays=()=>'Auto-model is on for Codex: Helm picks for each message between '+cxaOn().map(m=>cxmFull(m)+' up to '+cxmWord(cxaLimit(m)).toLowerCase()).join(', ')+'.';
+  if(typeof a.auto==='boolean'){if(a.auto!==!!SET.codexAuto)cxaSwitch(a.auto);if(a.model==null&&a.effort==null)return{ok:true,said:a.auto?autoSays()+' New Codex windows use it.':'Auto-model is off for Codex.'};}
   const flat=s=>String(s).toLowerCase().replace(/gpt/g,'').replace(/[^a-z0-9.]/g,''),q=a.model==null?'':flat(a.model);
   const m=q?all.find(x=>flat(x.name+x.ver)===q||flat(x.ver+x.name)===q||flat(x.name)===q):cxmOn();
   if(q&&!m)return{error:'Codex does not have that model. Which one?',choices:all.map(cxmFull)};
+  if(SET.codexAuto)return a.model==null&&a.effort==null?{ok:true,said:autoSays(),items:all.map(cxmFull)}:{error:'Auto-model is on for Codex, so Helm picks the model. Should I turn it off and set this one? Then call again with auto false.'};
   if(!m)return a.effort==null?{ok:true,said:'No model is set, so Codex picks its own.',items:all.map(cxmFull)}:{error:'No model is set for Codex. Say which one.',choices:all.map(cxmFull)};
   if(a.model==null&&a.effort==null)return{ok:true,said:'New Codex sessions start with '+cxmFull(m)+' at '+cxmWord(cxmEffort(m)).toLowerCase()+' effort.',items:all.map(cxmFull)};
   const e=a.effort??cxmEffort(m);if(!m.efforts.includes(e))return{error:cxmFull(m)+' does not have that effort. Which one?',choices:m.efforts.map(cxmWord)};
@@ -49,9 +52,9 @@ async function cxmNova(a){
   return{ok:true,said:'New Codex sessions start with '+cxmFull(m)+' at '+cxmWord(e).toLowerCase()+' effort. Open ones keep theirs.'};
 }
 Object.assign(NOVA_MAP,{
-  codex_model:{line:"the model and effort new Codex sessions start with: read or change",nd:'Codex model',main:'model',
-    decl:{description:'Reads or changes the model and effort that new OpenAI Codex sessions start with (Settings > Agents). With neither it reads them and lists the models. An open Codex window keeps its own.',
-      parameters:{type:'object',properties:{model:{type:'string',description:'A name like "sol", "astra 6.2" or "luna"'},effort:{type:'string',enum:Object.keys(CXM_WORD),description:'xhigh is extra high; not every model has every level'}}}},
+  codex_model:{line:"Codex: start model and effort, auto-model on/off",nd:'Codex model',main:'model',
+    decl:{description:'Reads or changes the model and effort that new OpenAI Codex sessions start with (Settings > Agents). With neither it reads them and lists the models. An open Codex window keeps its own. auto turns auto-model for Codex on or off: Helm then picks a model for each message.',
+      parameters:{type:'object',properties:{model:{type:'string',description:'A name like "sol", "astra 6.2" or "luna"'},effort:{type:'string',enum:Object.keys(CXM_WORD),description:'xhigh is extra high; not every model has every level'},auto:{type:'boolean'}}}},
     run:a=>cxmNova(a)},
   codex_usage:{line:"Codex's 5-hour and 7-day limits",nd:"Codex's limits",
     decl:{description:"OpenAI Codex's 5-hour and 7-day usage limits (the user's ChatGPT plan): how much is used and left, and when each starts over.",

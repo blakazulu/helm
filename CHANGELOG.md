@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Teams show one agent at a time. Only the manager opens at the start; it splits your goal into tasks, and they show in a list with how far each one is. The builder comes up when it gets a task and goes away when it is done, then the reviewer, and the manager stays. Click Builder or Reviewer at the top to look at a hidden window.
+- Auto-model for Codex: Helm can pick the model and effort for each message in the Codex windows it opens. Turn it on in Settings > Agents, choose which models it may use and the highest effort of each. A follow-up keeps its model, and a model you choose with /model stays for that conversation. It is off until you turn it on, and Nova can turn it on or off.
 - Teams can run your project's own check, such as `npm test`, each time the builder is done. A check that fails goes back to the builder before anyone reviews it. You set it in Start a team, and Helm remembers it for the project.
 - A team goes on after Helm was closed: at the next start Helm asks, and brings back the manager and the one at work with their tasks.
 - Helm notices by itself when the same problem stays or a fix changed nothing, and asks you after 3 times. An agent that stops without handing in its work is reminded.

@@ -15,7 +15,7 @@ const CODE_FONTS=[
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
 /* the Fleet Deck sidebar is a build flag, not a choice: a saved value never wins over the build's (Q15) */
 const DECK_BUILD=true;
-const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,mode:'dark',look:'glass',term:'same',lite:false,flow:'smooth',detailedLogs:false,notify:true,notifyText:false,shiftSearch:false,claudeRow:true,agentHelp:true,agentWeb:true,webIn:false,follow:true,nova:true,novaShow:true,novaCaps:true,novaChime:true,
+const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,mode:'dark',look:'glass',term:'same',lite:false,flow:'smooth',detailedLogs:false,codexAuto:false,notify:true,notifyText:false,shiftSearch:false,claudeRow:true,agentHelp:true,agentWeb:true,webIn:false,follow:true,nova:true,novaShow:true,novaCaps:true,novaChime:true,
   novaDone:'chime',novaDnd:false,novaQuiet:false,novaQFrom:'22:00',novaQTo:'07:00',deck:DECK_BUILD};
 const HISTORY_OPTS=[1000,2000,5000,10000];
 const FLOW_OPTS=[{id:'smooth',name:'Smooth (default)'},{id:'fps20',name:'20 frames a second'},{id:'fps10',name:'10 frames a second, lightest'}];

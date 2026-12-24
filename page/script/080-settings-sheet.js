@@ -174,7 +174,8 @@ const PF_ROW={
  webSites:()=>BR.ok.length?BR.ok.map((s,i)=>`<div class="pf-row"><div class="lb">${esc(s.replace(/^https?:\/\//,''))}<small>Agents use it without asking</small></div><button class="mini" data-act="web-forget" data-i="${i}" aria-label="Ask again on ${esc(s)}">Ask again</button></div>`).join(''):'<div class="pf-row"><div class="lb"><small>None. Choose Always on this site when an agent asks</small></div></div>',
  webClear:()=>`<div class="pf-row"><div class="lb">Browsing data<small>Sign-ins, saved passwords and Recent. Your own browser shares nothing with it</small></div><button class="mini" data-act="web-clear">Clear...</button></div>`,
  codexHooks:()=>`<div class="pf-row top"><div class="lb">Codex live status${pfHint('Helm knows when Codex works, finishes or needs you','Adds Helm to the hooks.json of Codex, next to your own hooks, after a backup. Codex asks you once to trust them. New Codex windows use them.')}<small data-out="codexhooks">Looking...</small></div><button class="mini" data-act="codex-hooks" hidden></button></div>`,
- codexModels:()=>`<div data-cxm-box></div><p class="am-n">One model is on at a time: Codex starts with it. Each keeps its own effort. <button class="pf-more" data-more aria-expanded="false">More</button></p><p class="am-n long" hidden>Saved in Codex's own settings (config.toml), so it also counts outside Helm. Nothing else in that file changes, and Helm keeps a copy from before. An open session keeps its model; type /model in it to change it.</p>`,
+ codexAuto:()=>`<div class="pf-row"><div class="lb">Auto-model${pfHint('Helm picks a model and effort for each message','In Codex windows Helm opens, also after a restart. A quick question to Luna picks for each new task, which uses a little of your Codex limit and adds a few seconds. A follow-up keeps the model it has. A model you choose with /model stays for that conversation. It uses a part of Codex that OpenAI still calls experimental; if it does not work, Codex opens as usual. Team windows keep the model below. Applies to new Codex windows.')}</div>${pfSwitch('codexAuto','Auto-model for Codex',SET.codexAuto)}</div>`,
+ codexModels:()=>`<div data-cxm-box></div><p class="am-n"><span data-cxm-n>One model is on at a time: Codex starts with it. Each keeps its own effort. </span><button class="pf-more" data-more aria-expanded="false">More</button></p><p class="am-n long" hidden>Saved in Codex's own settings (config.toml), so it also counts outside Helm. Nothing else in that file changes, and Helm keeps a copy from before. An open session keeps its model; type /model in it to change it. With auto-model on, what you set here changes only what Helm may pick.</p>`,
  /* auto-model and the watch mod (the app; only on a click) */
  mods:()=>`<div class="pf-row top"><div class="lb">Auto-model${pfHint('Picks the right Claude model and effort for each task','Installs two small Claude Code mods, auto-model and watch, in the mods folder of Claude Code and adds them to its settings after a backup. They work in every Claude session, also outside Helm. A quick call to Haiku picks the model for each new task. Watch tells Helm what runs under a Claude window. New Claude windows use them.')}<small data-out="mods">Looking...</small></div><button class="mini" data-act="mods-install" hidden>Install</button><button class="mini" data-act="mods-remove" hidden>Remove</button></div>`,
  conv:()=>`<div class="ck-conv"><div class="ck-conv-row h"><span>Project folder</span><span>Branches, in order</span><span>Before the push</span><span data-tip="For a project whose pre-push hook stops the first push by design">Push twice</span><span></span></div>${SHIPCONV.map((r,i)=>`<div class="ck-conv-row"><input data-conv="${i}" data-f="p" value="${esc(r.p||'')}" aria-label="Project folder" spellcheck="false"><input data-conv="${i}" data-f="br" value="${esc(r.br||'')}" placeholder="main" aria-label="Branches" spellcheck="false"><input data-conv="${i}" data-f="before" value="${esc(r.before||'')}" placeholder="nothing" aria-label="Command before the push" spellcheck="false"><label><input type="checkbox" data-conv="${i}" data-f="twice"${r.twice?' checked':''}> twice</label><button class="rm" data-act="conv-rm" data-i="${i}" data-tip="Remove" aria-label="Remove ${esc(r.p||'this row')}">×</button></div>`).join('')}</div>`,
@@ -231,7 +232,7 @@ function pfAgentGroups(){
   const on=id=>AIC.on.includes(id);
   /* a third item: the section folds (part 081), and these are the titled groups in it */
   return [...(on('claude')?[['Claude Code',['claudeRow','hooks',...(IN_TAURI?['mods']:[])],{id:'claude',more:AM.all?[[AM.all.efforts?'Highest effort for each Claude model':'Claude models auto-model may use',['autoModels']]]:[]}]]:[]),
-    ...(on('codex')?[['Codex',IN_TAURI?['codexHooks']:[],{id:'codex',more:[['Model and effort for new Codex sessions',['codexModels']]]}]]:[]),...(AIC.on.length>1?[['Working together',['agentHelp']]]:[])];}
+    ...(on('codex')?[['Codex',IN_TAURI?['codexHooks']:[],{id:'codex',more:[['Models and effort',['codexAuto','codexModels']]]}]]:[]),...(AIC.on.length>1?[['Working together',['agentHelp']]]:[])];}
 const pfGroupHTML=([t,rows,f])=>f?pfFoldHTML(f.id,t,(rows.length?pfGroupHTML(['',rows]):'')+f.more.map(pfGroupHTML).join('')):(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`;
 /* an agent was turned on or off while its page shows: only what is under the list changes, so the switch keeps the focus */
 function pfAgents(){
@@ -267,7 +268,7 @@ function pfSync(){
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
   for(const b of el.querySelectorAll('[data-seg]'))b.setAttribute('aria-pressed',String(SET[b.dataset.seg]===b.dataset.v));
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,agentHelp:SET.agentHelp!==false,agentWeb:SET.agentWeb!==false,webIn:!!SET.webIn,nova:SET.nova!==false,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,codexAuto:!!SET.codexAuto,agentHelp:SET.agentHelp!==false,agentWeb:SET.agentWeb!==false,webIn:!!SET.webIn,nova:SET.nova!==false,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
   for(const b of el.querySelectorAll('[data-sw]'))if(Object.hasOwn(on,b.dataset.sw))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   /* Nova's page: its switches show the draft, which follows what changed outside where the user did not touch it */
   novaPaint();novaNavDot();
@@ -278,7 +279,7 @@ function pfSync(){
 }
 /* ---- the search over all sections: the rows that match, under their section's name, and they work right there. A
    section with a page of its own (Nova's, the shortcuts, the push rules, the models) gives a row that opens it */
-const PF_FIND_OUT=['ais','sample','about','conv','convBtns','autoModels','codexModels','news','novaPage','novaApi'];
+const PF_FIND_OUT=['ais','sample','about','conv','convBtns','autoModels','codexAuto','codexModels','news','novaPage','novaApi'];
 const pfText=h=>{const d=document.createElement('template');d.innerHTML=h;return d.content.textContent.toLowerCase();};
 function pfFind(q){
   return pfSections().map(s=>{
@@ -442,6 +443,7 @@ function pfClick(e){
     if(k==='lite'||k==='detailedLogs'||k==='shiftSearch'){SET[k]=!SET[k];applySettings(true);}
     else if(k==='notify'){SET.notify=SET.notify===false;applySettings(true);}
     else if(k==='notifyText'){SET.notifyText=!SET.notifyText;applySettings(true);}
+    else if(k==='codexAuto')cxaSwitch(!SET.codexAuto);
     else if(k==='agentHelp'){SET.agentHelp=SET.agentHelp===false;applySettings(true);}
     else if(k==='agentWeb'){SET.agentWeb=SET.agentWeb===false;applySettings(true);}
     else if(k==='webIn'){SET.webIn=!SET.webIn;applySettings(true);}

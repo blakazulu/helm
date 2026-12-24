@@ -126,7 +126,7 @@ function closeTile(t,nova){
   /* Nova's reopen (helm_tool reopen): what it takes to bring it back, in memory only */
   if(!t.el.classList.contains('closing'))reopenNote(t);
   if(nova||NOVA.pressing)novaClose(t);
-  t.stop.forEach(s=>s());if(t.mzA){t.mzA.onfinish=null;t.mzA.cancel();t.mzA=null;}t.onClose();t.el.classList.add('closing');tmGone(t);layRefitSoon();
+  t.stop.forEach(s=>s());if(t.mzA){t.mzA.onfinish=null;t.mzA.cancel();t.mzA=null;}t.onClose();t.el.classList.add('closing');tmGone(t);cxaGone(t);layRefitSoon();
   if(t.aid&&IN_TAURI)desktop?.helm?.agentsForget?.(t.aid).catch(()=>{});if(CK.hc===t)ckCardHide(true);
   setTimeout(()=>{t.el.remove();qsbForget(t.el);const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();ckPaint();ckTickSync();dgGone(t);tkGone(t);},190);
 }
