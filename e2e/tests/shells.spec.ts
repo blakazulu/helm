@@ -8,8 +8,8 @@ import { sideRow } from '../fixtures/deck';
 /*
  * The menus list the shells found on this computer. The app looks for PowerShell 7, Windows PowerShell, Command Prompt,
  * Git Bash, MSYS2, Cygwin, Nushell, every WSL distro (each its own entry, not Docker Desktop's) and the Developer
- * PowerShell and Developer Command Prompt of Visual Studio: at every start, when Settings > Shells opens, and from its
- * Detect again button. The + menu, the right-click menus and Settings > Shells show that one list. The last list is
+ * PowerShell and Developer Command Prompt of Visual Studio: at every start, when Settings > Terminals opens, and from its
+ * Detect again button. The + menu, the right-click menus and Settings > Terminals show that one list. The last list is
  * kept (canvas-terminal-shells) so the menus are right at once on the next start, and a saved default that is no longer
  * installed falls back to the first shell found, with a note in Settings. The demo keeps its sample list.
  *
@@ -33,8 +33,8 @@ async function ready(page: Page) {
 async function openShells(page: Page) {
   await page.locator('#tb-set').click();
   await expect(page.locator('.prefs')).toHaveClass(/\bon\b/);
-  await page.locator('.prefs .pf-it[data-sec="shells"]').click();
-  await expect(page.locator('.prefs .pf-it[data-sec="shells"]')).toHaveAttribute('aria-current', 'true');
+  await page.locator('.prefs .pf-it[data-sec="terminal"]').click();
+  await expect(page.locator('.prefs .pf-it[data-sec="terminal"]')).toHaveAttribute('aria-current', 'true');
   await expect.poll(() => read<boolean>(page, 'shellsBusy===null')).toBe(true);
 }
 async function closeSheet(page: Page) {
@@ -168,7 +168,7 @@ function onThisComputer() {
 test.describe.configure({ mode: 'serial' });
 
 test.describe('the shells found on this computer (app)', { tag: ['@app', '@terminal', '@settings'] }, () => {
-  test('the + menu, a folder menu and Settings > Shells list exactly the shells this computer has', async ({ app, sandbox }) => {
+  test('the + menu, a folder menu and Settings > Terminals list exactly the shells this computer has', async ({ app, sandbox }) => {
     const { page } = app;
     await ready(page);
     const have = onThisComputer();
@@ -190,7 +190,7 @@ test.describe('the shells found on this computer (app)', { tag: ['@app', '@termi
     // the + menu: exactly these, the default marked once
     await page.locator('#new-btn').click();
     await expect(page.locator('.menu.on')).toBeVisible();
-    expect(await menuNames(page)).toEqual(all);
+    expect(await menuNames(page)).toEqual(['Claude Code', 'Start a team...', ...all]);
     await expect(page.locator('.menu.on .def.on')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(page.locator('.menu')).toHaveCount(0);
@@ -203,7 +203,7 @@ test.describe('the shells found on this computer (app)', { tag: ['@app', '@termi
     await page.keyboard.press('Escape');
     await expect(page.locator('.menu')).toHaveCount(0);
 
-    // Settings > Shells: the same rows, a Detect again button and its plain note
+    // Settings > Terminals: the same rows, a Detect again button and its plain note
     await openShells(page);
     await expect(page.locator('.prefs .pf-shell .nm')).toHaveText(all);
     await expect(page.locator('.prefs [data-act="shells-detect"]')).toHaveText('Detect again');
@@ -241,7 +241,7 @@ test.describe('the shells found on this computer (app)', { tag: ['@app', '@termi
       await page.keyboard.press('Escape');
       await expect(page.locator('.menu')).toHaveCount(0);
 
-      // Nushell is removed: opening Settings > Shells looks again by itself
+      // Nushell is removed: opening Settings > Terminals looks again by itself
       await nushell(page, 'gone');
       await openShells(page);
       await expect(page.locator('.prefs [data-shell="nu"]')).toHaveCount(0);
@@ -257,7 +257,7 @@ test.describe('the shells found on this computer (app)', { tag: ['@app', '@termi
       await page.locator('#new-btn').click();
       await expect(page.locator('.menu.on')).toBeVisible();
       expect(await menuNames(page)).not.toContain('Nushell');
-      await expect(page.locator('.menu.on .mi').first().locator('.def.on')).toHaveText('Default');
+      await expect(page.locator('.menu.on .mi').nth(2).locator('.def.on')).toHaveText('Default');
       await page.keyboard.press('Escape');
       await expect(page.locator('.menu')).toHaveCount(0);
 
@@ -464,15 +464,15 @@ test.describe('the shells in the demo', { tag: ['@demo', '@terminal', '@settings
     expect(await names(page)).toEqual(sample);
     await page.locator('#new-btn').click();
     await expect(page.locator('.menu.on')).toBeVisible();
-    expect(await menuNames(page)).toEqual(sample);
+    expect(await menuNames(page)).toEqual(['Claude Code', 'Start a team...', ...sample]);
     await page.keyboard.press('Escape');
     await expect(page.locator('.menu')).toHaveCount(0);
     await page.locator('#set-btn').click();
     await expect(page.locator('.prefs')).toHaveClass(/\bon\b/);
-    await page.locator('.prefs .pf-it[data-sec="shells"]').click();
+    await page.locator('.prefs .pf-it[data-sec="terminal"]').click();
     await expect(page.locator('.prefs .pf-shell .nm')).toHaveText(sample);
     await expect(page.locator('.prefs [data-act="shells-detect"]')).toHaveCount(0);
-    await expect(page.locator('.prefs .pf-card-t')).toHaveText('Shells');
+    await expect(page.locator('.prefs .pf-card-t', { hasText: /^Shells$/ })).toHaveCount(1);
     // nothing is kept or looked for in the demo
     expect(await read<unknown>(page, 'store.get(SHELLS_KEY)??null')).toBeNull();
     await page.keyboard.press('Escape');

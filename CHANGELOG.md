@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A browser inside Helm. The globe beside the window buttons (Ctrl+Shift+F7) opens a panel at the right, next to your windows, with tabs, back, forward and reload, and an address field that also searches. Drag its edge to change the width. A new tab lists the dev servers that run now and the pages you opened last. Websites keep you signed in, passwords can be saved, and websites cannot reach Helm, your files or your terminals.
+- Point, in the browser: click something on the page, say what should change, and Claude, Codex or OpenCode gets your note with the exact place.
+- Your agents can use the browser: open a page, read it, look at it, click and type. The window asks you first for each site: Yes, Always on this site, or No. The agent's window sits beside the page while it works, you can take over and hand back at any time, and your windows go back when it is done.
+- Settings > Browser: open web links in Helm, let agents use the browser or not, the sites they may always use, and clear browsing data.
+- Nova can open a page or a search in the browser, and close it.
+- Light mode. Settings > Appearance has three choices, each on its own: Mode (Light, Dark or Match Windows), Style (Glass, or Quiet and flat) and Terminals (same as Helm, Light or Dark). They apply at once, also to open windows. Helm looks as before until you change one.
+- The first-run setup asks for the same three choices, and Nova can change them ("switch to light mode").
+- Light terminals: colors that a program picked for a dark background are made dark enough to read, and Claude Code starts with its own light theme in Helm's windows. Your Claude settings are not changed.
+- Your agents can work together. Tell one agent to get help from another ("have Codex review this"): Helm asks you first, opens the other one beside it, and brings its answer back. You can tick "Don't ask again for this session". The switch is in Settings > Agents.
+- Teams: right-click a project, or open the + menu, and choose Start a team. A manager plans the tasks, a builder does them and a reviewer checks them, until your goal is met or after 3, 5 or 10 rounds. Any agent can take any role. The three windows are one group you can move, fold, fill, minimize and close together, the one at work stands out, and the group turns orange when it needs you.
+- Nova can start a team, tell you how it is going, pause it and stop it.
+- One setup on the first run: your projects folder, which AI agents you use, what Helm adds to them, Nova and her key, her voice, and the main settings, one step at a time. The installer now only installs.
+- Codex windows show when Codex works, finishes or needs you, with a notification. Turn it on in the setup or in Settings > Agents.
+- Auto-model for everyone: Settings > Agents installs the auto-model and watch mods into Claude Code with one click, and takes them out again. Your own copies are left alone.
+- Codex and OpenCode beside Claude Code. Turn on the ones you use in Settings > Agents, and choose which one opens first. The + menu, the right-click menus and every project card open each of them, in a window with its own color, mark and name. The windows come back after a restart, and Codex returns to the session it was in.
+- Helm finds the agents on your PC by itself, also OpenCode when you have only its desktop app. One that is missing has an Install button, which runs its installer in a terminal you can watch.
+- On the first start on a new PC, Helm asks which AI agents you use.
+- Nova can open Codex or OpenCode in a project.
+- Usage at the top of Helm: Claude and Codex each get a pill beside the window buttons with how much of the 5-hour and 7-day limits is used. A click shows when each limit resets, and a pill turns red from 80%. A pill shows once Helm has a reading: Codex's comes from the sessions it saves on your PC.
+- Nova can tell you how much of your Codex limits is left.
+- Grid, Side by side, Stacked and Focus now stay on. The windows fit the board again when you fold, hide or resize the sidebar, resize Helm, or open, close, minimize or bring back a window, until you move or resize a window yourself. The layout that is on is checked in the layouts menu, and it comes back with your windows after a restart. Cascade is still laid out once.
+- Links in a Markdown preview work: a web link opens your browser, a file opens in Helm (a script is shown, never run), and a link to a heading scrolls to it.
+
+### Changed
+- Settings > Agents shows only what belongs to the agents you have on. Claude's settings and models are hidden while Claude is off.
+- Ctrl+Shift+A and a double-click on the board open the agent you chose to open first. That is Claude Code until you change it.
+- Settings is easier to find your way in: nine sections in four groups, plain rows with one short line each (the rest behind More), and a search that shows the matching settings from every section, ready to change. Administrator, notifications and the update check are in General, shells and search in Terminals, Ship is now Pushing, Nova API is now Nova keys and usage, and What's new opens from About and logs.
+- The 5-hour and 7-day limits are no longer repeated under every Claude window. The model, context and cache stay there.
+
+### Fixed
+- Nova: "pull" no longer turns into a push, switching a branch goes through Git instead of Claude, a request with several jobs gets a plan first, and a shell command is shown on a card before it runs.
+- Cloning works from any git host, not only GitHub: paste a Bitbucket, GitLab, Azure DevOps or own-server address, or the whole `git clone` line. If the host needs a sign-in, Git's own sign-in window opens.
+- Claude windows now start when Claude Code was installed while Helm was running, and when it was installed with npm and the terminal is Windows PowerShell.
+- On a new PC, Helm's Claude Code hooks are there from Claude's first session, also when Claude Code was installed but never opened.
+- Times in the Excel preview no longer show a minute early (14:30 as 14:29).
+- The CSV preview now splits files that use semicolons, tabs or `|` between columns correctly.
+- A layout with more windows than fit at their smallest size now overlaps them evenly inside the board, instead of running past its edge.
+- The Markdown preview now shows tables, numbered, nested and task lists, quotes, all heading sizes, italics, strikethrough, rules and pictures from your disk. Lines that wrap in the file are one paragraph again. Pictures from the web are not loaded; their text links to them.
+
 ## [0.19.0] - 2026-12-22
 
 ### Added

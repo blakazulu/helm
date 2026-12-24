@@ -1,8 +1,9 @@
 /* closing a working Claude window always asks (the close light, the menus, Ctrl+Shift+X). From the keyboard
    (key) any Claude window that has not ended asks, and so does a terminal running a command; a click on a
    terminal's close light closes it as before. Enter answers Close only after the dialog's guard, Esc cancels. */
-const stillRunning=(t,key)=>t.state!=='dead'&&(t.kind==='agent'?key||t.ag?.st==='working':key&&t.kind==='term'&&t.state==='busy');
+const stillRunning=(t,key)=>t.state!=='dead'&&(t.kind==='agent'?key||t.ag?.st==='working':t.ai?key||t.state==='busy':key&&t.kind==='term'&&t.state==='busy');
 async function requestClose(t,key,nova){
+  if(t.tm)return teamCloseOne(t);
   /* Nova's close (round 54 A) stays hers through the question, which only the user answers */
   nova=!!(nova||NOVA.pressing);
   if(t.kind==='file'&&t.view?.dirty){const r=await askSave(baseName(t.path));if(r==='cancel')return;if(r==='save'&&!(await t.view.save()))return;}

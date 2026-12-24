@@ -1,5 +1,5 @@
-//! Clone from GitHub: reads what the user typed or pasted, runs `gh repo clone`
-//! (or `git clone`) and reports progress. Logs ids, percentages and codes only.
+//! Clone a repository: reads what the user typed or pasted, runs `gh repo clone` for GitHub
+//! (or `git clone`, and always for any other host) and reports progress. Logs ids, percentages and codes only.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -17,6 +17,12 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 pub struct Spec {
     pub owner: String,
     pub repo: String,
+    /// The host when it is not GitHub.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    /// The address git gets then, as the user gave it (it can hold a user name or a token: never sent or logged).
+    #[serde(skip)]
+    pub url: Option<String>,
 }
 
 fn name_ok(s: &str) -> bool {
@@ -26,7 +32,7 @@ fn name_ok(s: &str) -> bool {
 }
 
 /// Reads `owner/repo`, a github.com URL (https, http, `git@`) or a whole
-/// `gh repo clone ...` / `git clone ...` line. Any other host is refused.
+/// `gh repo clone ...` / `git clone ...` line. Another host's address goes to `other_host`.
 pub fn parse_spec(text: &str) -> Option<Spec> {
     let t = text.trim();
     let t = t
@@ -35,6 +41,9 @@ pub fn parse_spec(text: &str) -> Option<Spec> {
         .unwrap_or(t)
         .trim_start();
     let tok = t.split_whitespace().next()?;
+    if let Some(s) = other_host(tok) {
+        return Some(s);
+    }
     let path = if let Some(r) = tok.strip_prefix("git@github.com:") {
         r
     } else if let Some(r) = tok
@@ -61,7 +70,51 @@ pub fn parse_spec(text: &str) -> Option<Spec> {
     if !name_ok(owner) || !name_ok(repo) || owner == ".." || repo == ".." {
         return None;
     }
-    Some(Spec { owner: owner.into(), repo: repo.into() })
+    Some(Spec { owner: owner.into(), repo: repo.into(), host: None, url: None })
+}
+
+/// An https, http, ssh or `user@host:path` address of any host but GitHub: Bitbucket, GitLab (with subgroups), Azure
+/// DevOps, a server of one's own. The host and user start with a letter or digit, so nothing in it reads as an option,
+/// and git's other transports (`ext::` runs a command) are refused.
+fn other_host(tok: &str) -> Option<Spec> {
+    let web = tok.strip_prefix("https://").or_else(|| tok.strip_prefix("http://"));
+    let (at, path) = match web.or_else(|| tok.strip_prefix("ssh://")) {
+        Some(r) => r.split_once('/')?,
+        None => tok.split_once(':').filter(|(a, _)| a.contains('@'))?,
+    };
+    let (user, host) = at.rsplit_once('@').map_or((None, at), |(u, h)| (Some(u), h));
+    let name = host.split(':').next()?.to_ascii_lowercase();
+    let host_ok = name_ok(&name) && name.contains('.') || name == "localhost";
+    let port_ok = host.split_once(':').is_none_or(|(_, p)| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    let user_ok = user.is_none_or(|u| {
+        u.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && u.chars().all(|c| c.is_ascii_alphanumeric() || "._-+%:~=".contains(c))
+    });
+    if !host_ok || !port_ok || !user_ok || matches!(name.as_str(), "github.com" | "www.github.com") {
+        return None;
+    }
+    // what a browser's address adds after the repository: GitLab's "/-/tree/...", Bitbucket's "/src/..."
+    let path = path.split("/-/").next()?.trim_matches('/');
+    let mut parts: Vec<&str> = path.split('/').collect();
+    if name == "bitbucket.org" {
+        parts.truncate(2);
+    }
+    let part_ok = |p: &&str| {
+        !p.is_empty() && *p != "." && *p != ".." && p.chars().all(|c| c.is_ascii_alphanumeric() || "._-~%+".contains(c))
+    };
+    let (last, before) = parts.split_last()?;
+    let repo = last.strip_suffix(".git").unwrap_or(last);
+    if before.is_empty() || !before.iter().all(part_ok) || !name_ok(repo) {
+        return None;
+    }
+    let sep = if web.is_some() || tok.starts_with("ssh://") { '/' } else { ':' };
+    let head = &tok[..tok.len() - tok.split_once(at)?.1.len()];
+    Some(Spec {
+        owner: before.join("/"),
+        repo: repo.into(),
+        host: Some(name),
+        url: Some(format!("{head}{sep}{}", parts.join("/"))),
+    })
 }
 
 /// One git progress line: the phase, its own 0 to 100, the objects so far and in all
@@ -229,7 +282,8 @@ fn same_origin(git_config: &str, spec: &Spec) -> bool {
         u.push_str(&tail);
         let u = u.trim_end_matches('/');
         let u = u.strip_suffix(".git").unwrap_or(u);
-        u.ends_with(&format!("/{want}")) || u.ends_with(&format!(":{want}"))
+        spec.host.as_ref().is_none_or(|h| u.contains(h.as_str()))
+            && (u.ends_with(&format!("/{want}")) || u.ends_with(&format!(":{want}")))
     })
 }
 
@@ -426,7 +480,7 @@ impl Fake {
 /// Windows' own "Select Folder" dialog, owned by Helm's window (`owner`, 0: none), opening
 /// in `start`. `None` when it was closed without a pick. Blocks until it closes: run it on
 /// a worker thread (COM is set up and torn down on that thread).
-pub fn pick_folder(start: Option<&str>, owner: isize) -> Result<Option<String>, String> {
+pub fn pick_folder(start: Option<&str>, owner: isize, title: &str) -> Result<Option<String>, String> {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
@@ -446,7 +500,7 @@ pub fn pick_folder(start: Option<&str>, owner: isize) -> Result<Option<String>, 
         let r = (|| -> windows::core::Result<Option<String>> {
             let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
             d.SetOptions(d.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST)?;
-            d.SetTitle(&HSTRING::from("Clone into this folder"))?;
+            d.SetTitle(&HSTRING::from(title))?;
             if let Some(s) = start.filter(|s| !s.is_empty()) {
                 let item: windows::core::Result<IShellItem> = SHCreateItemFromParsingName(&HSTRING::from(s), None);
                 if let Ok(item) = item {
@@ -491,8 +545,20 @@ pub struct Clones {
     running: Mutex<HashMap<String, Running>>,
 }
 
-fn friendly(stderr: &str, code: Option<i32>) -> String {
+fn friendly(stderr: &str, code: Option<i32>, host: Option<&str>) -> String {
     let low = stderr.to_ascii_lowercase();
+    if let Some(h) = host {
+        let says = |l: &[&str]| l.iter().any(|x| low.contains(x));
+        if says(&["authentication failed", "could not read username", "could not read password", "terminal prompts disabled", "permission denied", "host key verification"]) {
+            return format!("{h} did not accept the sign-in. Clone it once in a terminal to sign in, then try again");
+        }
+        if says(&["could not resolve host", "could not resolve hostname"]) {
+            return format!("Could not reach {h}");
+        }
+        if says(&["not found", "does not exist", "access"]) {
+            return "Repository not found, or your account has no access to it".into();
+        }
+    }
     if low.contains("auth login") || low.contains("authentication") || low.contains("could not read username") {
         "Not signed in to GitHub: run gh auth login".into()
     } else if low.contains("not found") || low.contains("could not resolve to a repository") {
@@ -516,6 +582,13 @@ fn spawn_clone(spec: &Spec, target: &std::path::Path) -> Result<Child, String> {
         let src = std::path::Path::new(&base).join(&spec.owner).join(&spec.repo);
         let mut c = Command::new("git");
         c.arg("clone").arg("--progress").arg(src).arg(target);
+        hide(&mut c);
+        return c.spawn().map_err(|e| format!("Could not start git: {e}"));
+    }
+    if let Some(url) = &spec.url {
+        let mut c = Command::new("git");
+        // no console to ask in: Git's own sign-in window still opens, a question in the text would wait for ever
+        c.env("GIT_TERMINAL_PROMPT", "0").args(["clone", "--progress", "--", url]).arg(target);
         hide(&mut c);
         return c.spawn().map_err(|e| format!("Could not start git: {e}"));
     }
@@ -550,7 +623,7 @@ impl Clones {
         name: Option<&str>,
         emit: impl Fn(CloneEvent) + Send + 'static,
     ) -> Result<String, String> {
-        let spec = parse_spec(text).ok_or("That is not a GitHub repository")?;
+        let spec = parse_spec(text).ok_or("That is not a repository address")?;
         let name = name.map(str::trim).filter(|n| !n.is_empty());
         if name.is_some_and(|n| !folder_name_ok(n)) {
             return Err("That is not a name a folder can have".into());
@@ -593,6 +666,7 @@ impl Clones {
             Running { job, cancelled: cancelled.clone(), target: target.clone() },
         );
         let me = self.clone();
+        let host = spec.host.clone();
         let target_s = target.to_string_lossy().into_owned();
         let started = Instant::now();
         std::thread::spawn(move || {
@@ -642,7 +716,7 @@ impl Clones {
                     std::thread::sleep(Duration::from_millis(150));
                 }
             }
-            let error = (!ok).then(|| if was_cancelled { "Cancelled".to_string() } else { friendly(&String::from_utf8_lossy(&tail), code) });
+            let error = (!ok).then(|| if was_cancelled { "Cancelled".to_string() } else { friendly(&String::from_utf8_lossy(&tail), code, host.as_deref()) });
             let stats = ok.then(|| stats(std::path::Path::new(&target_s), 300_000));
             tracing::info!(
                 area = "clone",
@@ -692,7 +766,40 @@ mod tests {
     use super::*;
 
     fn spec() -> Spec {
-        Spec { owner: "blakazulu".into(), repo: "showcase".into() }
+        Spec { owner: "blakazulu".into(), repo: "showcase".into(), host: None, url: None }
+    }
+
+    #[test]
+    fn parses_other_hosts() {
+        let p = |t: &str| parse_spec(t).map(|s| (s.host.unwrap_or_default(), s.owner, s.repo, s.url.unwrap_or_default()));
+        for (t, host, owner, repo, url) in [
+            ("git clone https://someone@bitbucket.org/team/app.git", "bitbucket.org", "team", "app", "https://someone@bitbucket.org/team/app.git"),
+            ("git@bitbucket.org:team/app.git", "bitbucket.org", "team", "app", "git@bitbucket.org:team/app.git"),
+            ("https://bitbucket.org/team/app/src/main/", "bitbucket.org", "team", "app", "https://bitbucket.org/team/app"),
+            ("https://gitlab.com/a/b/c/-/tree/main", "gitlab.com", "a/b", "c", "https://gitlab.com/a/b/c"),
+            ("https://org@dev.azure.com/org/My%20App/_git/web", "dev.azure.com", "org/My%20App/_git", "web", "https://org@dev.azure.com/org/My%20App/_git/web"),
+            ("ssh://git@git.example.com:7999/team/app.git", "git.example.com", "team", "app", "ssh://git@git.example.com:7999/team/app.git"),
+        ] {
+            assert_eq!(p(t), Some((host.into(), owner.into(), repo.into(), url.into())), "{t}");
+        }
+        for t in [
+            "ext::sh -c calc", "--upload-pack=x@h.com:a/b", "https://-oProxyCommand=x/a/b", "ssh://-oProxyCommand=x@h.com/a/b",
+            "file:///c:/x/y", "https://bitbucket.org/app", "https://bitbucket.org/../app", "https://h.com/a/b?x=1", "C:/a/b",
+            "https://github.com/a/b/issues/1", "git@github.com:a/b/c",
+        ] {
+            assert_eq!(p(t), None, "{t}");
+        }
+    }
+
+    #[test]
+    fn another_host_is_another_repo_and_says_its_own_errors() {
+        let s = parse_spec("https://bitbucket.org/blakazulu/showcase").unwrap();
+        assert!(same_origin("\turl = https://me@bitbucket.org/blakazulu/showcase.git\n", &s));
+        assert!(!same_origin("\turl = https://github.com/blakazulu/showcase.git\n", &s));
+        let f = |e| friendly(e, Some(128), Some("bitbucket.org"));
+        assert!(f("fatal: Authentication failed for 'https://x'").contains("bitbucket.org did not accept"));
+        assert!(f("remote: You may not have access to this repository").contains("no access"));
+        assert!(friendly("Authentication failed", Some(128), None).contains("GitHub"));
     }
 
     #[test]
@@ -752,7 +859,7 @@ mod tests {
             .unwrap_err();
         assert!(e.contains("folder"), "{e}");
         let e = clones.start("c".into(), "not a repo", base.to_str().unwrap(), None, |_| {}).unwrap_err();
-        assert!(e.contains("GitHub"), "{e}");
+        assert!(e.contains("repository address"), "{e}");
         // a name of its own: the same refusal under that name, and a bad name is refused before anything
         std::fs::create_dir_all(base.join("mine")).unwrap();
         let e = clones
@@ -819,7 +926,7 @@ mod tests {
         assert!(c.exists && c.same, "{c:?}");
         assert!(c.pulled_secs.is_some());
         assert_eq!(c.free.as_deref(), Some("showcase-3"));
-        let other = Spec { owner: "a".into(), repo: "b".into() };
+        let other = Spec { owner: "a".into(), repo: "b".into(), host: None, url: None };
         assert!(!check(base.join("free").to_str().unwrap(), "showcase", &other).same);
         // a gone destination and a bad name
         assert!(!check(base.join("gone").to_str().unwrap(), "x", &s).dest_ok);
@@ -887,7 +994,7 @@ mod tests {
     #[test]
     fn rejects_bad() {
         for t in [
-            "", "showcase", "https://gitlab.com/a/b", "a/b/c", "../x", "a/..",
+            "", "showcase", "a/b/c", "../x", "a/..",
             "a b/c", "a/b:c", r"a\b", "gh repo view a/b",
         ] {
             assert_eq!(parse_spec(t), None, "{t:?}");

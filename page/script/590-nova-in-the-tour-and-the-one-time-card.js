@@ -15,7 +15,7 @@ function onbNovaArt(){
   const link=`<a href="${NOVA_AISTUDIO}" data-o="studio"${IN_TAURI?'':' target="_blank" rel="noopener"'}>aistudio.google.com/apikey</a>`;
   return `<ol class="onb-steps"><li>Get a free key at ${link}</li><li>${IN_TAURI?'Paste it here.':'Paste it in the Helm app.'} It is kept in Windows Credential Manager.</li></ol>`+
     (IN_TAURI?'<div class="onb-kf"><input type="password" data-onb-key placeholder="Paste your Google AI key" aria-label="Google AI key" spellcheck="false" autocomplete="off"><button data-o="nova-save">Save</button></div><div class="onb-ok" role="status"></div>'
-      :'<div class="onb-demo">Keys are added in the Helm app, in Settings &gt; Nova API. This demo has none.</div>')+
+      :'<div class="onb-demo">Keys are added in the Helm app, in Settings &gt; Nova keys and usage. This demo has none.</div>')+
     '<div class="onb-disc">Nova uses your own free Google AI key. On the free tier Google may use what you say to improve its products.</div>';
 }
 /* Save in the card: add, then test; a key that works says so and (one-time card) is not asked about again */
@@ -38,7 +38,7 @@ async function onbNovaSave(){
 function novaHold(on){NOVA.held=!!on;if(on&&(NOVA.live||NOVA.starting))novaStop();novaApply();}
 const NOVA_INTRO_WAIT=3000,NOVA_INTRO_TRIES=20;
 /* something open that the card must not cover */
-const novaIntroBusy=()=>!!(ONB||dialogOpen||menu||MC.drop||document.querySelector('.prefs,.dlg,.menu,.gpop.on,.cpop.on,.rpeek.on,.spot.on,.cap-win'));
+const novaIntroBusy=()=>!!(ONB||dialogOpen||menu||MC.drop||UG.card||document.querySelector('.prefs,.dlg,.menu,.gpop.on,.cpop.on,.rpeek.on,.spot.on,.cap-win'));
 /* true when it showed the card; tries counts the waits so far (a later try is scheduled while something is open) */
 async function novaIntroMaybe(force,tries=0){
   clearTimeout(NOVA.introT);NOVA.introT=0;

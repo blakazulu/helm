@@ -28,6 +28,7 @@ const CM_IC={branch:nsSv('<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy
 const CM_BUSY='The terminal is busy, so Helm did not type the command.',CM_GONE='The terminal has closed, so Helm did not type the command.';
 const CM_NOTYET='The terminal is not ready yet. Try approving again in a moment.';
 const CM_CLAUDE='Helm never types a command into a Claude window. Name a terminal or a project.';
+const cmAi=t=>'Helm never types a command into '+(t.ai==='codex'?'a Codex':'an OpenCode')+' window. Name a terminal or a project.';
 const cmLog=(op,mode,ms)=>log.info('nova','command',ms==null?{op,mode}:{op,mode,ms:Math.round(ms)});
 
 /* ---- the line (P13) ---- */
@@ -74,6 +75,7 @@ async function cmTarget(a,ctx){
     const w=novaWins(a.window,false);if(w.error)return w;
     const t=w.ts[0];
     if(t.kind==='agent')return{error:CM_CLAUDE};
+    if(t.ai)return{error:cmAi(t)};
     if(t.kind!=='term')return{error:novaWinsSay([t])+' is not a terminal. Name a terminal or a project.'};
     return novaTermOk(t)||{t};
   }
@@ -83,6 +85,7 @@ async function cmTarget(a,ctx){
   }
   const f=hkLive(front)?front:null;
   if(f?.kind==='agent')return{error:CM_CLAUDE};
+  if(f?.ai)return{error:cmAi(f)};
   if(f?.kind==='term')return novaTermOk(f)||{t:f};
   return{error:'Say which terminal or project.'};
 }
@@ -93,6 +96,7 @@ const cmShellUp=t=>{const b=t?.term?.buffer.active;return REAL_READY===IN_TAURI&
 function cmCheck(t){
   if(!t||!tiles.includes(t)||t.closing||t.el?.classList.contains('closing')||t.state==='dead')return CM_GONE;
   if(t.kind!=='term')return CM_CLAUDE;
+  if(t.ai)return cmAi(t);
   if(t.cmFresh){if(!cmShellUp(t))return CM_NOTYET;t.cmFresh=false;}
   if(!t.sess)return CM_NOTYET;
   if(t.state==='busy'||t.term?.buffer.active.type==='alternate')return CM_BUSY;

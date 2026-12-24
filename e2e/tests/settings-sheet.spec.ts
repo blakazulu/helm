@@ -85,7 +85,7 @@ test.describe('top bar', { tag: ['@app', '@frame', '@settings'] }, () => {
     const order = await page.evaluate(() =>
       [...document.getElementById('topbar')!.children].map((e) => e.id || e.className),
     );
-    expect(order).toEqual(['tb-brand', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'tb-cc', 'ck-pills', 'nova-ai', 'tb-ctl']);
+    expect(order).toEqual(['tb-brand', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'tb-cc', 'ck-pills', 'nova-ai', 'tb-use', 'tb-web', 'tb-ctl']);
     await expect(page.locator('#topbar .tb-name')).toHaveText('Helm');
     await expect(page.locator('#topbar .tb-ctl button')).toHaveCount(3);
     await expect(page.locator('#tb-set')).toHaveAttribute('aria-label', 'Settings');
@@ -182,7 +182,7 @@ test.describe('sidebar header in the demo', { tag: ['@demo', '@settings'] }, () 
     await expect(page.locator('#topbar')).toHaveCount(0);
     // the Fleet Deck's head: "Helm" with its buttons, the root pill, follow, find and +
     const ids = await page.evaluate(() => [...document.querySelectorAll('.deck-head button')].map((b) => b.id));
-    expect(ids).toEqual(['side-btn', 'set-btn', 'keys-btn', 'cc-btn', 'follow-btn', 'tsearch-btn', 'new-btn']);
+    expect(ids).toEqual(['side-btn', 'set-btn', 'keys-btn', 'cc-btn', 'web-btn', 'follow-btn', 'tsearch-btn', 'new-btn']);
     for (const id of ['#set-btn', '#keys-btn', '#cc-btn']) await expect(page.locator(id)).toBeVisible();
     // the buttons fit the header, at the narrowest sidebar too
     const fits = () =>
@@ -216,13 +216,9 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       await expect(sheet(page)).toHaveAttribute('role', 'dialog');
       await expect(page.locator(settingsBtn(w))).toHaveAttribute('aria-expanded', 'true');
       const names = await page.locator('.prefs .pf-it').allTextContents();
-      expect(names).toEqual(
-        w === 'app'
-          ? ['Appearance', 'Terminal', 'Search', 'Shells', 'Administrator', 'Agents', 'Ship', 'Nova', 'Nova API', 'Logs', 'About', "What's new", 'Keyboard shortcuts']
-          : ['Appearance', 'Terminal', 'Search', 'Shells', 'Agents', 'Ship', 'Nova', 'Nova API', 'Logs', 'About', 'Keyboard shortcuts'],
-      );
+      expect(names).toEqual(['General', 'Appearance', 'Shortcuts', 'Terminals', 'Browser', 'Pushing', 'Agents', 'Nova', 'Nova keys and usage', 'About and logs']);
       for (const n of names) {
-        // the whole name (Nova and Nova API both hold "Nova")
+        // the whole name (Nova and Nova keys and usage both hold "Nova")
         await page.locator('.prefs .pf-it', { hasText: new RegExp(`^${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).click();
         await expect(heading(page)).toHaveText(n);
       }
@@ -235,13 +231,13 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
 
       // It opens again where it was; the Shortcuts button goes straight to the shortcuts
       await openSettings(page, w);
-      await expect(heading(page)).toHaveText('Terminal');
+      await expect(heading(page)).toHaveText('Terminals');
       if (w === 'demo') {
         await page.keyboard.press('Escape');
         await closed(page);
       }
       await page.locator(keysBtn(w)).click();
-      await expect(heading(page)).toHaveText('Keyboard shortcuts');
+      await expect(heading(page)).toHaveText('Shortcuts');
       await expect(page.locator(keysBtn(w))).toHaveAttribute('aria-expanded', 'true');
       await expect(page.locator('.prefs [data-keyq]')).toBeFocused();
 
@@ -254,11 +250,11 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.xterm'))).toBe(true);
       await page.keyboard.press('Control+Comma');
       await expect(sheet(page)).toHaveClass(/\bon\b/);
-      await expect(heading(page)).toHaveText('Terminal');
+      await expect(heading(page)).toHaveText('Terminals');
       await page.keyboard.press('Control+Slash');
-      await expect(heading(page)).toHaveText('Keyboard shortcuts');
+      await expect(heading(page)).toHaveText('Shortcuts');
       await page.keyboard.press('Control+Comma');
-      await expect(heading(page)).toHaveText('Terminal');
+      await expect(heading(page)).toHaveText('Terminals');
       await page.keyboard.press('Escape');
       await closed(page);
       expect(await page.evaluate(() => !!document.activeElement?.closest('.xterm'))).toBe(true);
@@ -284,7 +280,7 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       // ...and the same key from the sidebar opens the shortcuts
       await page.locator('#deck-list').focus();
       await page.keyboard.press('Control+Slash');
-      await expect(heading(page)).toHaveText('Keyboard shortcuts');
+      await expect(heading(page)).toHaveText('Shortcuts');
       await page.keyboard.press('Escape');
       await closed(page);
       await clickTerm(page);
@@ -368,9 +364,9 @@ bodies.push(['every setting applies at once and survives a reload', async (page,
       await expect(page.locator('html')).toHaveAttribute('data-flow', 'smooth');
 
       // Code font and terminal history
-      await section(page, 'terminal');
       await page.locator('.prefs select[data-set="code"]').selectOption('consolas');
       await expect.poll(() => read<string>(page, "getComputedStyle(document.documentElement).getPropertyValue('--mono')")).toContain('Consolas');
+      await section(page, 'terminal');
       await page.locator('.prefs select[data-set="history"]').selectOption('5000');
       await expect.poll(() => read<number[]>(page, 'tiles.filter(t=>t.term).map(t=>t.term.options.scrollback)')).toEqual(
         expect.arrayContaining([5000]),
@@ -378,7 +374,7 @@ bodies.push(['every setting applies at once and survives a reload', async (page,
       expect(new Set(await read<number[]>(page, 'tiles.filter(t=>t.term).map(t=>t.term.options.scrollback)'))).toEqual(new Set([5000]));
 
       // Default shell: Command Prompt, from Shells
-      await section(page, 'shells');
+      await section(page, 'terminal');
       const cmd = page.locator('.prefs [data-shell="cmd"]');
       await expect(cmd).toHaveText('Set default');
       await cmd.click();
@@ -388,7 +384,7 @@ bodies.push(['every setting applies at once and survives a reload', async (page,
       expect(await read<string>(page, 'defaultShell().id')).toBe('cmd');
 
       // Detailed logs
-      await section(page, 'logs');
+      await section(page, 'about');
       const dlog = page.locator('.prefs [data-sw="detailedLogs"]');
       await dlog.click();
       await expect(dlog).toHaveAttribute('aria-checked', 'true');
@@ -419,12 +415,12 @@ bodies.push(['every setting applies at once and survives a reload', async (page,
       await openSettings(page, w);
       await expect(page.locator('.prefs [data-sw="lite"]')).toHaveAttribute('aria-checked', 'true');
       await expect(page.locator('.prefs input[data-set="size"]')).toHaveValue('18');
-      await section(page, 'terminal');
       await expect(page.locator('.prefs select[data-set="code"]')).toHaveValue('consolas');
+      await section(page, 'terminal');
       await expect(page.locator('.prefs select[data-set="history"]')).toHaveValue('5000');
-      await section(page, 'shells');
+      await section(page, 'terminal');
       await expect(page.locator('.prefs [data-shell="cmd"]')).toHaveAttribute('aria-pressed', 'true');
-      await section(page, 'logs');
+      await section(page, 'about');
       await expect(page.locator('.prefs [data-sw="detailedLogs"]')).toHaveAttribute('aria-checked', 'true');
 
       // Reset to defaults (About) puts back fonts, size, history, effects and logs; the shell goes back by hand
@@ -432,7 +428,7 @@ bodies.push(['every setting applies at once and survives a reload', async (page,
       await page.locator('.prefs [data-act="reset"]').click();
       await expect(page.locator('html')).not.toHaveClass(/\blite\b/);
       expect(await read<object>(page, 'SET')).toEqual(await read<object>(page, 'SET_DEFAULT'));
-      await section(page, 'shells');
+      await section(page, 'terminal');
       await page.locator(`.prefs [data-shell="${shell0}"]`).click();
       expect(await read<string>(page, 'defaultShell().id')).toBe(shell0);
       await page.keyboard.press('Escape');
@@ -444,7 +440,7 @@ bodies.push(['Shortcuts: one table, every row has a handler, and the search filt
       await ready(page);
       await page.locator('#deck-list').focus();
       await page.keyboard.press('Control+Slash');
-      await expect(heading(page)).toHaveText('Keyboard shortcuts');
+      await expect(heading(page)).toHaveText('Shortcuts');
 
       // The list is the table: the rows for this world, in order, with their keys
       const table = await read<{ id: string; keys: string; app: boolean }[]>(
@@ -457,7 +453,7 @@ bodies.push(['Shortcuts: one table, every row has a handler, and the search filt
       expect(await rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key))).toEqual(here.map((r) => r.id));
       const caps = await rows.evaluateAll((els) => els.map((e) => [...e.querySelectorAll('.keys kbd')].map((k) => k.textContent).join('+')));
       expect(caps).toEqual(here.map((r) => r.keys));
-      expect(await page.locator('.prefs .hk-area').allTextContents()).toEqual(['App', 'Windows', 'Terminal', 'Files', 'Search', 'Sidebar', 'Claude list', 'Agents']);
+      expect(await page.locator('.prefs .hk-area').allTextContents()).toEqual(['App', 'Windows', 'Terminal', 'Files', 'Search', 'Sidebar', 'Claude list', 'Browser', 'Agents']);
       // The app-only keys show only in the app
       await expect(page.locator('.prefs .hk[data-key="side.delete"]')).toHaveCount(w === 'app' ? 1 : 0);
       await expect(page.locator('.prefs .hk[data-key="app.reload"]')).toHaveCount(w === 'app' ? 1 : 0);
@@ -493,13 +489,14 @@ bodies.push(['Shortcuts: one table, every row has a handler, and the search filt
       // The left search finds a section by its words
       await openSettings(page, w);
       await page.locator('.prefs [data-navq]').fill('scrollback');
-      await expect(heading(page)).toHaveText('Terminal');
+      await expect(heading(page)).toHaveText('Results');
       // every other section is dimmed (counted from the list, so a new section needs no change here)
       await expect(page.locator('.prefs .pf-it:not(.dim)')).toHaveCount(1);
       await expect(page.locator('.prefs .pf-it:not(.dim)')).toHaveAttribute('data-sec', 'terminal');
       await expect(page.locator('.prefs .pf-it.dim')).toHaveCount(await read<number>(page, 'pfSections().length-1'));
       await page.locator('.prefs [data-navq]').fill('');
       await expect(page.locator('.prefs .pf-it.dim')).toHaveCount(0);
+      await expect(heading(page)).not.toHaveText('Results');
       await page.keyboard.press('Escape');
       await closed(page);
 
@@ -520,11 +517,54 @@ bodies.push(['Shortcuts: one table, every row has a handler, and the search filt
       expect(errors).toEqual([]);
 }]);
 
+bodies.push(['the list is in four groups; a long note waits behind More; a search shows the rows and they work there', async (page, errors, w) => {
+      await ready(page);
+      await openSettings(page, w);
+      expect(await page.locator('.prefs .pf-ng').allTextContents()).toEqual(['Helm', 'Work', 'AI', 'Help']);
+      // More opens the whole note, Less folds it
+      await section(page, 'general');
+      const row = page.locator('.prefs .pf-row', { has: page.locator('[data-sw="notify"]') });
+      await expect(row.locator('.long')).toBeHidden();
+      await row.locator('[data-more]').click();
+      await expect(row.locator('.long')).toBeVisible();
+      await expect(row.locator('[data-more]')).toHaveText('Less');
+      await row.locator('[data-more]').click();
+      await expect(row.locator('.long')).toBeHidden();
+      // the found row under its section's name, and its switch works right there
+      const q = page.locator('.prefs [data-navq]');
+      await q.fill('detailed logs');
+      await expect(page.locator('.prefs .pf-body .pf-card-t')).toHaveText(['About and logs']);
+      const sw = page.locator('.prefs [data-sw="detailedLogs"]');
+      await sw.click();
+      await expect(sw).toHaveAttribute('aria-checked', 'true');
+      await sw.click();
+      // a shortcut is found too, and Open carries the words into its own search
+      await q.fill('drift');
+      await page.locator('.prefs .pf-body [data-sec="keys"]').click();
+      await expect(heading(page)).toHaveText('Shortcuts');
+      await expect(page.locator('.prefs [data-keyq]')).toHaveValue('drift');
+      await expect(page.locator('.prefs .hk[data-key="app.drift"]')).toHaveCount(1);
+      await expect(q).toHaveValue('');
+      // nothing found, then Escape brings the page back
+      await q.fill('zzqx');
+      await expect(page.locator('.prefs .pf-empty')).toHaveText('No setting matches');
+      await page.keyboard.press('Escape');
+      await expect(heading(page)).toHaveText('General');
+      // a section that moved is still found by its old name
+      for (const [old, now] of [['admin', 'General'], ['shells', 'Terminals'], ['search', 'Terminals'], ['logs', 'About and logs']]) {
+        await read(page, `(pfShow('${old}',false),1)`);
+        await expect(heading(page)).toHaveText(now);
+      }
+      // the X closes it
+      await page.locator('.prefs .pf-x').click();
+      await closed(page);
+      expect(errors).toEqual([]);
+}]);
+
 bodies.push(['Logs and About', async (page, errors, w) => {
       await openSettings(page, w);
-      await section(page, 'logs');
-      await expect(page.locator('.prefs [data-act]')).toHaveText(w === 'app' ? 'Open logs folder' : 'Copy log');
       await section(page, 'about');
+      await expect(page.locator('.prefs [data-act="logs"], .prefs [data-act="copylog"]')).toHaveText(w === 'app' ? 'Open logs folder' : 'Copy log');
       const about = page.locator('.prefs .pf-about');
       await expect(about.locator('b')).toHaveText('Helm');
       if (w === 'app') {
@@ -537,8 +577,6 @@ bodies.push(['Logs and About', async (page, errors, w) => {
         await expect(page.locator('.prefs a.mini')).toHaveAttribute('target', '_blank');
       }
       await expect(page.locator('.prefs .pf-row', { hasText: 'Source code' }).locator('.url')).toHaveText('github.com/blakazulu/helm');
-      // The logs button is in Logs only, not again in About
-      await expect(page.locator('.prefs [data-act="logs"], .prefs [data-act="copylog"]')).toHaveCount(0);
       // Tab stays inside the sheet, and Shift+Tab wraps from the first control to the last
       for (let i = 0; i < 25; i++) {
         await page.keyboard.press('Tab');
@@ -552,7 +590,7 @@ bodies.push(['Logs and About', async (page, errors, w) => {
           const a = document.activeElement;
           return { first: a === f[0], last: a === f[f.length - 1] };
         });
-      await page.locator('.prefs .pf-lights .x').focus();
+      await page.locator('.prefs [data-navq]').focus();
       expect(await ends()).toEqual({ first: true, last: false });
       await page.keyboard.press('Shift+Tab');
       expect(await ends()).toEqual({ first: false, last: true });
@@ -652,7 +690,7 @@ bodies.push(['the board behind is inert, a closing sheet reopens in place, and t
       if (w === 'app') {
         // the top bar stays usable: its buttons close and switch the sheet
         await page.locator('#tb-keys').click();
-        await expect(heading(page)).toHaveText('Keyboard shortcuts');
+        await expect(heading(page)).toHaveText('Shortcuts');
         await page.locator('#tb-keys').click();
         await page.locator('#tb-set').click();
         await page.waitForTimeout(500);
@@ -662,7 +700,7 @@ bodies.push(['the board behind is inert, a closing sheet reopens in place, and t
       // The left search: "sudo" no longer finds Shells, and "artifact" finds nothing (the Claude artifact is gone)
       const q = page.locator('.prefs [data-navq]');
       await q.fill('sudo');
-      await expect(page.locator('.prefs .pf-it[data-sec="shells"]')).toHaveClass(/\bdim\b/);
+      await expect(page.locator('.prefs .pf-it[data-sec="terminal"]')).toHaveClass(/\bdim\b/);
       await q.fill('artifact');
       await expect(page.locator('.prefs .pf-it[data-sec="about"]')).toHaveClass(/\bdim\b/);
       await q.fill('');

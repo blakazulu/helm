@@ -165,7 +165,10 @@ async function seeFolderOpen(folder,ctx){
     if(was)tree.scrollTop=st;
     const row=rowFor(p);if(!row)return null;
     if(!row.classList.contains('dir'))return{error:seeQ(baseName(p))+' is a file, not a folder.'};
-    await row._open?.();await seeFrame();return{row};};
+    await row._open?.();
+    /* its rows slide open: read and scrolled only once they have their places (at most half a second) */
+    const li=row.parentElement;await Promise.race([Promise.all((li.getAnimations?.({subtree:true})||[]).filter(a=>a.effect?.getComputedTiming().endTime<1000).map(a=>a.finished.catch(()=>{}))),ckSleep(500)]);
+    await seeFrame();return{row};};
   for(const p of tries){const r=await done(p);if(r)return r;}
   if(ctx?.cancelled)return novaOff;
   /* a folder the sidebar already lists, by its name (in the Fleet Deck: the drawer's own folder too) */
@@ -303,7 +306,7 @@ Object.assign(NOVA_TOOLS,{
       log.info('nova','see',{regions:(w||seeDefault(s)).length,controls:o.count,unnamed:s.unnamed,chars:o.text.length,folder:!!folder,ms:Math.round(performance.now()-t0)});
       return{ok:true,outline:o.text+more,count:o.count};}},
   use_helm:{
-    decl:{name:'use_helm',description:"Presses, types into, picks in, switches, scrolls or right-clicks (menu) a control see_helm lists, by ref or name, for what no other tool does. Scroll takes just where for a region's one scroll area. Never types into a terminal.",
+    decl:{name:'use_helm',description:"Presses, types into, picks in, switches, scrolls or right-clicks (menu) a control see_helm lists, by ref or name, for what no other tool does. Scroll takes just where for a region's one scroll area. Never types into a terminal: for a shell command call show with kind command.",
       parameters:{type:'object',properties:{action:{type:'string',enum:NOVA_USE_ACTS},ref:{type:'string',description:'A ref from see_helm, like b4'},
         name:{type:'string',description:"Or the control's name"},where:{type:'string',description:"The name's region or window"},
         direction:{type:'string',enum:SEE_DIRS,description:'scroll: which way (default down)'},amount:{type:'string',description:'scroll: page (default), line or a number of pages'},

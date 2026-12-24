@@ -86,7 +86,7 @@ const novaCanTalk=()=>SET.nova!==false&&!NOVA.held;
 /* a Rust error's code ("EBUSY", "ENOMIC", the word before a colon) */
 const novaCode=e=>String(e?.message??e).split(':')[0].trim();
 /* a click on Nova. The demo plays its scripted conversation (a click while it plays stops it). The app: a click while
-   a session is live ends it (Esc while she speaks only stops her voice, novaHush); else without a usable key Settings > Nova API opens at its keys; else while a Claude window's
+   a session is live ends it (Esc while she speaks only stops her voice, novaHush); else without a usable key Settings > Nova keys and usage opens at its keys; else while a Claude window's
    dictation uses the microphone it says so; else a session starts (nova_start) and its events drive Nova.
    wake (true only from novaWakeHeard, the phrase "Hey Nova"): the same talk, but without a usable key it only says
    so (Settings never opens by itself) */
@@ -117,8 +117,8 @@ async function novaOnTalk(wake,via){
     if(NOVA.stopWanted||!novaCanTalk())return;
     /* no key at all: NOVA AI (its button, the hub, its key) opens the setup wizard at its Google AI key step (round 71 A:
        "click NOVA AI at the top: it opens the key step again"); a click on Nova herself on the board, and keys that are
-       missing or unreadable, open Settings > Nova API's keys */
-    if(!novaUsable(keys)){if(wake)toast('Hey Nova heard, but Nova has no Google AI key yet. Add one in Settings > Nova API.',5000);else if(keys.length||via==='nova'||!nwzOpen({at:1,via:'nova'}))novaKeysOpen();return;}
+       missing or unreadable, open Settings > Nova keys and usage's keys */
+    if(!novaUsable(keys)){if(wake)toast('Hey Nova heard, but Nova has no Google AI key yet. Add one in Settings > Nova keys and usage.',5000);else if(keys.length||via==='nova'||!nwzOpen({at:1,via:'nova'}))novaKeysOpen();return;}
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
     if(novaDictating()){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
@@ -232,7 +232,7 @@ function novaEnded(reason){
   /* Settings > Nova open: its strip and bar no longer say a talk runs */
   if(PF.el&&PF.cur==='nova')novaPaint();
   log.info('nova','session ended',{reason,...NOVA.talks});
-  /* Settings > Nova API open: today's use shows this talk (Rust counted it before it sent ended); Settings > Nova: the strip's minutes */
+  /* Settings > Nova keys and usage open: today's use shows this talk (Rust counted it before it sent ended); Settings > Nova: the strip's minutes */
   if(PF.el&&(PF.cur==='novaapi'||PF.cur==='nova'))novaUsageRead();
   /* an approval belongs to its talk; the tour asked for in it starts now that Nova is quiet */
   const tour=NAP.tourAfter;Object.assign(NAP,{apr:null,cap:null,talking:false,talkEnd:-1e9,tourAfter:false});
@@ -378,7 +378,7 @@ function novaShow(on){
    or Shift+F10 on NOVA AI, opens Helm's usual menu at that spot: start or end a talk, Minimize or Break NOVA out (by her state, from every place the menu opens; the user, 2026-12-14), the captions
    and the wake word as checked items (the wake word only once its model is installed), her cards by
    hand (To-dos, Timers and reminders: nsHandItems), Check Nova (the Nova check card, round 81 B), her dock (show or hide it, reset its layout) and Settings > Nova (its voice and
-   listening; the keys and today's use are in Settings > Nova API). The key hints are nova.talk's, app.nova's and nova.dock's; the menu adds no
+   listening; the keys and today's use are in Settings > Nova keys and usage). The key hints are nova.talk's, app.nova's and nova.dock's; the menu adds no
    key of its own. The keys move through it as in every menu */
 function novaMenu(x,y,from){
   if(ONB||SET.nova===false)return;

@@ -1,4 +1,4 @@
-/* ---- Settings > Nova API, today's Gemini use (the usage meter; a card of Nova API since round 69 E, part 105) ----
+/* ---- Settings > Nova keys and usage, today's Gemini use (the usage meter; a card of Nova API since round 69 E, part 105) ----
    Google has no API that says how much free use is left, so this shows what Helm itself used today: the app's Rust
    counts it (nova_usage.rs: talks, minutes on the link, the tokens Gemini reports, the text rung's requests and the
    free limits hit, per key and model rung) and answers nova_usage with a report {day, day_start, reset_at, now, talks,

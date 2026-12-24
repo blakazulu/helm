@@ -27,7 +27,14 @@ pub struct AppSettings {
     /// purpose; 0 before sets were counted. A newer Helm with more hooks adds
     /// them once, unless the user took Helm's hooks out.
     pub hooks_set: u32,
-    /// Ask GitHub for a newer Helm at start (update.rs). On by default; Settings > About switches it.
+    /// Helm's Claude Code mods were on when an uninstall took them out: the next Helm puts them back (mods.rs).
+    pub mods_back: bool,
+    /// The same for Helm's hooks in Claude Code (agents.rs) and in Codex (codexhooks.rs).
+    pub hooks_back: bool,
+    pub codex_hooks_back: bool,
+    /// The first-run setup was opened on this PC: what it did not put in stays out.
+    pub setup_seen: bool,
+    /// Ask GitHub for a newer Helm at start (update.rs). On by default; Settings > About and logs switches it.
     pub update_check: bool,
     /// Nova's Google AI keys, in failover order: only an id and a label. The
     /// secret itself lives in Windows Credential Manager (nova.rs), never here.
@@ -149,6 +156,10 @@ impl Default for AppSettings {
             start_admin: true,
             hooks_auto: false,
             hooks_set: 0,
+            mods_back: false,
+            hooks_back: false,
+            codex_hooks_back: false,
+            setup_seen: false,
             update_check: true,
             nova_keys: Vec::new(),
             nova_prefs: NovaPrefs::default(),

@@ -158,7 +158,14 @@ pub struct SpawnOptions {
 /// part of a command line (a folder named `a&calc` must not run anything):
 /// bash stays in the pty's folder (Git Bash, MSYS2, Cygwin), and Visual
 /// Studio's VsDevCmd.bat ends in the folder named here.
-const SHELL_ENV: [&str; 2] = ["CHERE_INVOKING", "VSCMD_START_DIR"];
+/// The last two are for an agent Helm starts there (team.rs): the tool, for
+/// OpenCode, and how long Claude Code waits for it.
+const SHELL_ENV: [&str; 4] = [
+    "CHERE_INVOKING",
+    "VSCMD_START_DIR",
+    "OPENCODE_CONFIG_CONTENT",
+    "MCP_TOOL_TIMEOUT",
+];
 
 /// True for a variable the page may set on a shell: `HELM_` plus capitals,
 /// digits and underscores, or one of `SHELL_ENV`.
@@ -990,6 +997,7 @@ mod tests {
         // the two a shell needs to start in its folder without a command
         assert!(env_allowed("CHERE_INVOKING"));
         assert!(env_allowed("VSCMD_START_DIR"));
+        assert!(env_allowed("OPENCODE_CONFIG_CONTENT"));
         for bad in [
             "PATH",
             "HELM_",

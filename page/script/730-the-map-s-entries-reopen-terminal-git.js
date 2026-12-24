@@ -25,6 +25,8 @@ async function novaMapReopen(a,ctx){
   if(dialogOpen)return{error:novaBusy};
   REOPEN.shift();
   const r={x:e.x,y:e.y,w:e.w,h:e.h};
+  if(e.ai){const t=await aiOpen(e.ai,e.cwd,{...r,sid:e.sid}),n=aiOf(e.ai).s;if(!t)return{error:n+' is not on this PC.'};bringToFront(t);ping(t);
+    return{ok:true,said:(e.sid?'Reopened '+n+' in '+baseName(e.cwd)+', in its session.':'Opened a new '+n+' window in '+baseName(e.cwd)+'.')};}
   if(e.kind==='term'){const t=createTerm({cwd:e.cwd,...r,shell:e.shell?shellById(e.shell):null});bringToFront(t);ping(t);
     return{ok:true,said:'Reopened a terminal in '+baseName(e.cwd)+'.'};}
   if(e.kind==='agent'){
@@ -111,7 +113,7 @@ Object.assign(NOVA_MAP,{
     decl:{description:"stop: Ctrl+C to the terminal (asks the user's approval first; a Claude window only while it works). clear: clears its screen, nothing typed. window: an id from list_windows or a name; left out: the front window.",
       parameters:{type:'object',properties:{action:{type:'string',enum:['stop','clear']},window:{type:'string'}},required:['action']}},
     run:(a,ctx)=>novaMapTerminal(a,ctx)},
-  git:{line:"pull a project, switch its branch, list its branches",nd:'Git',main:'action',app:true,
+  git:{line:"git pull a project, switch or check out its branch, list its branches",nd:'Git',main:'action',app:true,
     decl:{description:"A project's git, as the window git menu. branches: its local branches, the current one marked. pull: fetch and fast-forward. switch: checks out branch. pull and switch ask the user's approval first. The project, else the window's, else the front window's.",
       parameters:{type:'object',properties:{action:{type:'string',enum:['pull','switch','branches']},project:{type:'string'},window:{type:'string'},branch:{type:'string'}},required:['action']}},
     run:(a,ctx)=>novaMapGit(a,ctx)}});

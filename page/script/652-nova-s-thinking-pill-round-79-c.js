@@ -13,7 +13,7 @@ const NTK_STEPS={helm_action:'Working in Helm',use_helm:'Working in Helm',see_he
   nova_usage:"Checking today's use",ship:'Getting it ready to ship',scripts:'Running the script',media:'Controlling the media',end_conversation:'Saying goodbye',
   recall:'Checking my notes',remember:'Saving a note',forget:'Removing a note'};
 /* helm_tool's tools, by args.tool */
-const NTK_MAP_STEPS={web_search:'Searching the web',claude_usage:"Checking Claude's limits",claude_model:"Switching Claude's model"};
+const NTK_MAP_STEPS={web_search:'Searching the web',claude_usage:"Checking Claude's limits",codex_usage:"Checking Codex's limits",claude_model:"Switching Claude's model",team:'Working with the team',browser:'Opening the browser',appearance:"Changing Helm's look"};
 /* show's cards, by kind (answer and news are the Web card) */
 const NTK_CARDS={pad:'To-dos card',time:'Time card',web:'Web card',digest:'Digest',error:'error card',claude:'What Claude did',plan:'plan',command:'command card',task:'task card'};
 /* a var: novaSetState and novaCapFit (earlier parts) may run before this part did; they then find no NTK and do nothing */

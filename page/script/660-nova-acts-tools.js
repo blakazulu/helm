@@ -18,7 +18,9 @@ const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(
    on what has the keys: a terminal, a viewer, the search bar, a list of tabs), the same as another id (NOVA_SAME),
    done by a typed tool (NOVA_BY_TOOL), or skipped with why (NOVA_SKIP: pure key and mouse mechanics, answering a
    question or Claude, and what Nova must not do). e2e/tests/nova-acts.spec.ts fails on an id that is none of them */
-const NOVA_SKIP={'side.clone':'a clone needs a repo typed or picked in the clone dialog; it is not a Nova tool yet',
+const NOVA_SKIP={'br.address':'a key inside the browser panel; helm_tool browser opens pages','br.new':'a key inside the browser panel','br.close':'a key inside the browser panel','br.reload':'a key inside the browser panel','br.nav':'a key inside the browser panel','br.go':'a key in the browser\'s address field; helm_tool browser opens pages',
+  'br.width':'a key on the browser\'s edge','br.note':'only the user sends what Point picked',
+  'side.clone':'a clone needs a repo typed or picked in the clone dialog; it is not a Nova tool yet',
   'clone.next':'Enter inside the clone dialog, which only you fill in','clone.close':'Esc inside the clone dialog','nova.talk':'Nova is already talking; saying goodbye ends the talk',
   'nova.custom':'a key in the box for your own words in Settings (it applies the draft); Nova changes her style with nova_settings',
   'nova.ask':"typed words to Nova herself, from the Web card's answer block",
@@ -51,7 +53,7 @@ const NOVA_BY_TOOL={'app.escape':'close_panel','file.peek':'open_file','file.win
   'side.copy':'files','side.cut':'files','side.paste':'files','side.drag':'files','side.dragcopy':'files',
   'claude.drop':'open_claude','nova.cardadd':'show'};
 /* helm_action's words for actions whose KEYS label tells where the key works rather than what it does */
-const NOVA_LABEL={'win.claude':'New Claude window in the sidebar folder itself, never in a project (Claude in a project: open_claude)',
+const NOVA_LABEL={'win.claude':'New window of the first agent (Claude unless changed) in the sidebar folder itself, never in a project (Claude in a project: open_claude)',
   'win.new':'New terminal in the sidebar folder itself (a terminal in a project: open_terminal)',
   'win.jump':'Show a window (n: its place in the bar, 1 to 9)',
   'win.layouts':'Open the bar\'s menu: show, minimize, fold or close windows, and layouts',
@@ -343,8 +345,8 @@ const NOVA_WIN_LIST=20;
 /* one window as list_windows says it: no paths, only the project folder's name */
 function novaWinInfo(t){
   const bar=hkOrder().indexOf(t),p=t.kind==='file'?(t.path?repoFor(t.path)?.top||FS.parent(t.path):''):t.cwd?repoFor(t.cwd)?.top||t.cwd:'';
-  const st=t.kind==='agent'?(t.state==='dead'?'ended':t.ag?.st||'starting'):t.kind==='term'?(t.state==='dead'?'ended':t.state==='busy'?'running':'idle'):'';
-  const o={id:t.wid,kind:NOVA_KIND[t.kind]||t.kind,title:String((t.kind==='agent'||t.kind==='term'?novaWinName(t):t.label)||novaWinName(t)||t.kind).slice(0,60)};
+  const st=t.kind==='agent'?(t.state==='dead'?'ended':t.ag?.st||'starting'):t.kind==='term'?(t.state==='dead'?'ended':t.aiSt||(t.state==='busy'?'running':'idle')):'';
+  const o={id:t.wid,kind:t.ai?aiOf(t.ai).bin:NOVA_KIND[t.kind]||t.kind,title:String((t.kind==='agent'||t.kind==='term'?novaWinName(t):t.label)||novaWinName(t)||t.kind).slice(0,60)};
   if(p)o.project=baseName(String(p).replace(/[\\/]+$/,'')).slice(0,60);
   if(st)o.state=st;
   if(bar>=0)o.bar=bar+1;

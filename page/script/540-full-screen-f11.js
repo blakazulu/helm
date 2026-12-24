@@ -11,7 +11,7 @@ const fullMenuItem=()=>[FULL_IC,FULL.on?'Leave full screen':'Full screen','#9898
    whole of a talk with Nova: the NOVA AI button in it is the only sign that the microphone is on, so it is never
    out of sight while it is red (or about to be). */
 const fullTalking=()=>!!NOVA.live||!!NOVA.micOn;
-const fullHold=()=>!!MC.drop||!!$('#topbar')?.matches(':focus-within')||fullTalking();
+const fullHold=()=>!!MC.drop||!!UG.card||!!$('#topbar')?.matches(':focus-within')||fullTalking();
 function fullBar(show){
   clearTimeout(FULL.inT);clearTimeout(FULL.outT);FULL.inT=FULL.outT=0;
   if(show&&!FULL.on)return;
@@ -100,7 +100,7 @@ function buildTopbar(){
     `<button class="tb-btn ccbtn" id="tb-cc" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false" data-key="app.control" data-tip="Control center" data-kbd="Ctrl+Shift+M"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button>`+
     /* round 43 A: NOVA AI in the middle (novaBtnMount binds it; hidden while Nova is off); its tip shows nova.talk's
        keys now (hkHint keeps them current after a change) */
-    `<button id="nova-ai" aria-pressed="false" aria-label="NOVA AI: talk to Nova" data-key="nova.talk" data-tip="Talk to Nova" data-kbd="${esc(hkSub('nova.talk'))}"><i aria-hidden="true"></i><span>NOVA AI</span></button><div class="tb-ctl">`+
+    `<button id="nova-ai" aria-pressed="false" aria-label="NOVA AI: talk to Nova" data-key="nova.talk" data-tip="Talk to Nova" data-kbd="${esc(hkSub('nova.talk'))}"><i aria-hidden="true"></i><span>NOVA AI</span></button><div class="tb-use" id="tb-use" role="group" aria-label="AI usage"></div><button class="tb-btn" id="tb-web" aria-pressed="false" aria-label="Browser" data-key="br.toggle" data-tl="Browser" data-tip="Browser">${svIc('globe')}</button><div class="tb-ctl">`+
     `<button id="tb-min" tabindex="-1" data-tip="Minimize" aria-label="Minimize">${FRAME_ICONS.min}</button>`+
     `<button id="tb-max" tabindex="-1" data-tip="Maximize" aria-label="Maximize">${FRAME_ICONS.max}</button>`+
     `<button id="tb-close" class="x" tabindex="-1" data-tip="Close" aria-label="Close">${FRAME_ICONS.close}</button></div>`;
@@ -116,7 +116,9 @@ function buildTopbar(){
   bar.querySelector('#tb-set').onclick=()=>togglePrefs('settings');
   bar.querySelector('#tb-keys').onclick=()=>togglePrefs('keys');
   bar.querySelector('#tb-cc').onclick=()=>ccToggle();
+  bar.querySelector('#tb-web').onclick=()=>brToggle();
   capBind(bar.querySelector('#tb-brand'));
+  ugMount(bar);ugPaint();
   tbIcon();watchDpr();
   /* their tooltips (data-tip, the keys from data-key) are the page's one tooltip (075) */
   /* maximize or restore icon, kept in step with the window (button, double-click, Win+Up, snapping) */
@@ -133,8 +135,13 @@ function frameAdmin(){const b=$('#tb-admin');if(b)b.hidden=ADMIN.mode!=='elevate
 /* Reduce effects turns Mica off as well as the blur (a solid backdrop); turning it back off restores Mica.
    Calls run one after another, so quick toggles end in the last state asked for. */
 function frameEffects(){
-  FRAME.chain=FRAME.chain.then(async()=>{const want=SET.lite?'none':'mica';if(FRAME.fx===want)return;
+  FRAME.chain=FRAME.chain.then(async()=>{const want=liteOn()?'none':'mica',th=SET.mode==='auto'?null:lookMode();
     const win=window.__TAURI__.window.getCurrentWindow(),t0=performance.now();
+    /* Windows draws Mica and the frame light or dark by the window's theme; null follows Windows, and says what it is */
+    if(FRAME.th!==th)try{await win.setTheme(th);FRAME.th=th;
+      if(th===null){if(!FRAME.thOn){FRAME.thOn=true;await win.onThemeChanged(e=>{if(SET.mode==='auto')lookOs(e.payload==='light'?'light':'dark');});}lookOs(await win.theme()==='light'?'light':'dark');}}
+      catch(e){log.warn('window','theme not set',{reason:e?.message??String(e)});}
+    if(FRAME.fx===want)return;
     try{if(want==='mica')await win.setEffects({effects:['mica']});else await win.clearEffects();
       FRAME.fx=want;document.documentElement.dataset.backdrop=want;log.info('window','backdrop '+want,{ms:Math.round(performance.now()-t0)});}
     catch(e){log.error('window','backdrop failed',{effect:want,reason:e?.message??String(e)});}});

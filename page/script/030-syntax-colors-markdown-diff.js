@@ -1,4 +1,4 @@
-/* ==================== syntax colors, markdown, diff ==================== */
+/* ==================== syntax colors, diff ==================== */
 const RE_HASH=/(#.*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|(\b\d+(?:\.\d+)?\b)|\b(import|from|def|return|if|elif|else|for|while|in|not|and|or|True|False|None|with|as|class|try|except|function|param|local|fi|then|do|done|echo)\b|(\$[\w:]+|__\w+__)/g;
 const RE_C=/(\/\/.*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`[^`]*`)|(#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:px|ms|rem|em|vh|vw|%)?)|\b(import|from|export|default|const|let|var|function|return|async|await|if|else|for|while|switch|case|break|new|class|extends|type|interface|enum|public|private|static|void|using|namespace|package|func|fn|pub|mut|struct|impl|true|false|null|undefined|this)\b|(--[\w-]+|@[\w-]+)/g;
 const RE_MD=/(^#.*$)|(`[^`\n]*`)|(\*\*[^*\n]+\*\*)/gm;
@@ -10,19 +10,6 @@ function hl(src,ext){
   while((m=re.exec(src))){if(!m[0]){re.lastIndex++;continue;}
     const k=m.slice(1).findIndex(x=>x!==undefined);out+=esc(src.slice(last,m.index))+`<span class="${cls}${k}">${esc(m[0])}</span>`;last=m.index+m[0].length;}
   return out+esc(src.slice(last));
-}
-function mdHtml(src){
-  const inl=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
-  let html='',list=false,code=false;
-  for(const l of src.split('\n')){
-    if(l.trim().startsWith('```')){if(list){html+='</ul>';list=false;}html+=code?'</pre>':'<pre>';code=!code;continue;}
-    if(code){html+=esc(l)+'\n';continue;}
-    if(/^\s*[-*] /.test(l)){if(!list){html+='<ul>';list=true;}html+='<li>'+inl(l.replace(/^\s*[-*] /,''))+'</li>';continue;}
-    if(list){html+='</ul>';list=false;}
-    const h=l.match(/^(#{1,3}) (.*)/);
-    if(h)html+=`<h${h[1].length}>${inl(h[2])}</h${h[1].length}>`;else if(l.trim())html+='<p>'+inl(l)+'</p>';
-  }
-  return html+(list?'</ul>':'')+(code?'</pre>':'');
 }
 function diffLines(a,b){
   /* trim the common head and tail, then LCS on the middle (bounded) */

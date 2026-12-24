@@ -307,7 +307,7 @@ function waveform(p,peaks){
   let W=0,dr=0;const BAR=3,GAP=2;
   function draw(){dr=0;W=wf.clientWidth;const H=wf.clientHeight;if(!W||!H)return;const d=devicePixelRatio||1;
     [c1,c2].forEach((c,i)=>{c.width=Math.round(W*d);c.height=Math.round(H*d);const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);
-      if(i){const g=x.createLinearGradient(0,0,W,0);g.addColorStop(0,'#8d8bff');g.addColorStop(.5,'#d27bff');g.addColorStop(1,'#ff6d8a');x.fillStyle=g;}else x.fillStyle='rgba(255,255,255,.24)';
+      if(i){const g=x.createLinearGradient(0,0,W,0);g.addColorStop(0,'#8d8bff');g.addColorStop(.5,'#d27bff');g.addColorStop(1,'#ff6d8a');x.fillStyle=g;}else x.fillStyle=mmInk(.24);
       const n=Math.floor(W/(BAR+GAP)),P=peaks;
       for(let b=0;b<n;b++){const a0=Math.floor(b*P.length/n),a1=Math.max(a0+1,Math.floor((b+1)*P.length/n));let m=0;for(let j=a0;j<a1;j++)m=Math.max(m,P[j]);
         const bh=Math.max(2,Math.pow(m,.75)*H*.96);x.beginPath();x.roundRect(b*(BAR+GAP),(H-bh)/2,BAR,bh,BAR/2);x.fill();}});

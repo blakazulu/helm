@@ -11,12 +11,11 @@ import { expect, logFiles, sandboxLogs, test } from '../fixtures';
  * - The Google key goes through novaAddTested (Settings' and the tour's flow): a refused key is removed again. The key test
  *   also asks whether the key can search the web (nova_key_search; sandbox mode: ok-free- cannot, other ok- keys can; the
  *   demo: a key with "search" in it can). A key that can skips the Web search step ("Covered by your key"); one that
- *   cannot leads to the Tavily key (novaWebSave, Settings' flow). Settings > Nova API shows the answer on the key's row and,
+ *   cannot leads to the Tavily key (novaWebSave, Settings' flow). Settings > Nova keys and usage shows the answer on the key's row and,
  *   in the app, in the Google lane ("Not now").
  * - Voice, personality, humor and the five events are saved at once (novaSet, SET.novaTell*).
  * - Nova never presses the key buttons ([data-nwz-key] in NOVA_PRESS_NEVER) and a script's click does nothing (e.isTrusted).
- * - It opens by itself once, in the app only, after the tour that started by itself ends (nwzAfterTour; never under
- *   automation unless forced, never with Nova off, never twice); from Settings > Nova's Set up Nova; from NOVA AI with no
+ * - It never opens by itself (a new user gets the first run's setup, first-run-setup.spec.ts): it opens from Settings > Nova's Set up Nova; from NOVA AI with no
  *   key (nova-settings.spec.ts).
  */
 
@@ -132,7 +131,7 @@ bodies.push(['a key that can search the web skips the web step', async (page, er
   await expect(title(page)).toHaveText(T[3]);
   await go(page, 'back');
   await expect(title(page)).toHaveText(T[1]);
-  // the key's row in Settings > Nova API says it
+  // the key's row in Settings > Nova keys and usage says it
   await js(page, "nwzEnd('later');novaKeysOpen();true");
   await expect(page.locator('.prefs [data-nova-id] [data-nova-search]')).toHaveText('Web search: yes');
   await js(page, 'closePrefs(true);true');
@@ -251,39 +250,6 @@ bodies.push(['Settings > Nova has Set up Nova', async (page, errors, w) => {
   await expect(title(page)).toHaveText(T[0]);
   await expect(page.locator('.prefs')).toHaveCount(0);
   await js(page, "nwzEnd('later');true");
-  expect(errors).toEqual([]);
-}]);
-
-appOnly.push(['it opens once by itself after the first tour, never under automation or with Nova off', async (page, errors) => {
-  await fresh(page, 'app');
-  // under automation nothing opens unless forced
-  expect(await js(page, 'nwzAfterTour()')).toBe(false);
-  // the tour that started by itself calls it when it ends; a replayed tour does not
-  await js(page, 'window.__nat=nwzAfterTour;window.__n=0;nwzAfterTour=()=>{__n++;return false};true');
-  try {
-    await js(page, "onbStart(false);onbEnd('skipped');true");
-    await js(page, "onbStart(true);onbEnd('skipped');true");
-    expect(await js(page, '__n')).toBe(1);
-  } finally {
-    await js(page, 'nwzAfterTour=window.__nat;delete window.__nat;true');
-  }
-  // seen before, or Nova off: no wizard
-  await js(page, 'store.set(NWZ_KEY,1);true');
-  expect(await js(page, 'nwzAfterTour(true)')).toBe(false);
-  await js(page, 'store.set(NWZ_KEY,null);SET.nova=false;true');
-  try {
-    expect(await js(page, 'nwzAfterTour(true)')).toBe(false);
-  } finally {
-    await js(page, 'SET.nova=true;true');
-  }
-  expect(await js(page, 'nwzAfterTour(true)')).toBe(true);
-  await expect(title(page)).toHaveText(T[0], { timeout: 5_000 });
-  // no key: Set up later asks first, then Close
-  await go(page, 'later');
-  await expect(title(page)).toHaveText('Set up later?');
-  await go(page, 'next');
-  await expect(page.locator(W)).toHaveCount(0);
-  expect(await js(page, 'nwzAfterTour(true)')).toBe(false);
   expect(errors).toEqual([]);
 }]);
 

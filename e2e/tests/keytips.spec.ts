@@ -7,7 +7,7 @@ import { expect, test } from '../fixtures';
  *
  * The tips show only the last key: the close light X, the bar's window 1 its digit (on the button's top edge), the
  * sidebar fold B. Blue keycaps are exactly Ctrl+Shift, green (class c) Ctrl alone, purple (class s) anything else; the bar shows the legend. Letting go of
- * Ctrl, another key before the half second, a pointer down or Settings > Appearance's switch keeps them away. A
+ * Ctrl, another key before the half second, a pointer down or Settings > Shortcuts's switch keeps them away. A
  * changed shortcut shows its new key. With Settings open only what is inside it gets a tip.
  *
  * Both worlds. Nothing here types into a terminal.
@@ -218,12 +218,12 @@ bodies.push(['another key, a pointer down or the wheel keeps them away', async (
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Settings > Appearance turns them off and on', async (page, errors) => {
+bodies.push(['Settings > Shortcuts turns them off and on', async (page, errors) => {
   await ready(page);
   await board(page);
   await page.keyboard.press('Control+Comma');
   await expect(page.locator('.prefs')).toBeVisible();
-  await page.locator('.prefs .pf-it[data-sec="appearance"]').click();
+  await page.locator('.prefs .pf-it[data-sec="keys"]').click();
   const sw = page.locator('.prefs [data-sw="keytips"]');
   await expect(sw).toHaveAttribute('aria-checked', 'true');
   await expect(sw.locator('xpath=..')).toContainText('Hold Ctrl to show shortcut keys');
@@ -241,7 +241,7 @@ bodies.push(['Settings > Appearance turns them off and on', async (page, errors)
 
   // on again
   await page.keyboard.press('Control+Comma');
-  await page.locator('.prefs .pf-it[data-sec="appearance"]').click();
+  await page.locator('.prefs .pf-it[data-sec="keys"]').click();
   await page.locator('.prefs [data-sw="keytips"]').click();
   await expect(page.locator('.prefs [data-sw="keytips"]')).toHaveAttribute('aria-checked', 'true');
   expect(await js(page, "store.get('canvas-terminal-keytips')")).toBe('1');

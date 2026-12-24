@@ -264,7 +264,7 @@ function ckNotify(t,kind,text){
   ckPing(t,kind);
   const away=document.hidden||!document.hasFocus()||!ckSeen(t);
   if(!away||SET.notify===false)return;
-  /* by default only the project and its state: the screen's text goes out only with Settings > Agents > Show the message */
+  /* by default only the project and its state: the screen's text goes out only with Settings > General > Show the message */
   const name=ckName(t),title={waiting:name+' needs you',done:name+' finished',failed:name+' failed'}[kind],body=SET.notifyText?String(text||'').slice(0,180):'';
   const rec={kind,title,body,id:t.aid,at:Date.now(),os:IN_TAURI};CK.sent.push(rec);if(CK.sent.length>50)CK.sent.shift();
   /* a click on it brings Helm forward (Rust) and shows this window */
@@ -456,7 +456,7 @@ function ckRunItems(){
   const now=Date.now(),ag=[],subs=[],cmds=[];
   for(const t of tiles){
     if(t.kind==='agent'&&ckAlive(t)){ag.push({k:'a'+t.aid,t});for(const [i,s] of (t.ag.subs||[]).entries())subs.push({k:'s'+t.aid+i,t,s});}
-    else if(t.kind==='term'&&t.state!=='dead'){if(t.dev)cmds.push({k:'d'+t.aid,t,dev:t.dev});else if(t.state==='busy'&&t.busySince&&now-t.busySince>10000)cmds.push({k:'c'+t.aid,t});}
+    else if(t.kind==='term'&&!t.ai&&t.state!=='dead'){if(t.dev)cmds.push({k:'d'+t.aid,t,dev:t.dev});else if(t.state==='busy'&&t.busySince&&now-t.busySince>10000)cmds.push({k:'c'+t.aid,t});}
   }
   return{ag,subs,cmds};
 }

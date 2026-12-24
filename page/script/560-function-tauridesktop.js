@@ -95,10 +95,19 @@ function tauriDesktop(){
       /* the agent cockpit: Ship's git (no shell, never a force-push), the hook state files and their watcher,
          installing Claude Code hooks (only from Settings, on a click), desktop notifications */
       gitRun:(top,args,timeoutMs)=>call('git_run',{top,args,timeoutMs:timeoutMs??null}),
-      agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsStatus:()=>call('agents_status'),agentsWork:()=>call('agents_work'),agentsClick:(id,session,list)=>call('agents_click',{id,session,list}),autoModels:()=>call('auto_models'),setAutoModels:(models,efforts)=>call('set_auto_models',{models,efforts}),agentsForget:id=>call('agents_forget',{id}),
+      agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsStatus:()=>call('agents_status'),codexLimits:()=>call('codex_limits'),codexSession:(cwd,since,taken)=>call('codex_session',{cwd,since,taken}),aiAgents:check=>call('ai_agents',{check}),agentsWork:()=>call('agents_work'),agentsClick:(id,session,list)=>call('agents_click',{id,session,list}),autoModels:()=>call('auto_models'),setAutoModels:(models,efforts)=>call('set_auto_models',{models,efforts}),agentsForget:id=>call('agents_forget',{id}),
       agentsWatch:onChange=>{const ch=new Channel();ch.onmessage=onChange;return call('agents_watch',{onChange:ch});},
-      hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksUninstall:()=>call('hooks_uninstall'),
-      /* Nova's Google AI keys (Settings > Nova API's Google AI keys): the list ([{id,label,last4,missing}]), adding one (the key goes to
+      hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksAuto:()=>call('hooks_auto'),hooksUninstall:()=>call('hooks_uninstall'),
+      /* Helm's two Claude Code mods, auto-model and watch: [{name, state: on|own|off}] */
+      /* Codex's own hooks (live status of its windows), and that the first run's setup was opened */
+      teamConfig:()=>call('team_config'),teamTake:ids=>call('team_take',{ids}),teamReply:(id,n,text,error,image)=>call('team_reply',{id,n,text,error,image:image??null}),
+      /* the inner browser (browser.rs): each website in a view of its own, outside Helm's page */
+      browserStart:(onEvent,keys)=>{const ch=new Channel();ch.onmessage=onEvent;return call('browser_start',{onEvent:ch,keys});},browserKeys:keys=>call('browser_keys',{keys}),
+      browserOpen:url=>call('browser_open',{url:url??null}),browserGo:(id,what,url)=>call('browser_go',{id,what,url:url??null}),browserClose:id=>call('browser_close',{id}),browserPlace:at=>call('browser_place',{at}),
+      browserBlur:()=>call('browser_blur'),browserShot:id=>call('browser_shot',{id}),browserPoint:(id,on)=>call('browser_point',{id,on}),browserNode:(id,node)=>call('browser_node',{id,node}),browserAct:(id,ok,act)=>call('browser_act',{id,ok,act}),browserClear:()=>call('browser_clear'),
+      codexHooksLook:()=>call('codex_hooks_look'),codexHooksSet:on=>call('codex_hooks_set',{on}),setupSeen:()=>call('setup_seen'),
+      modsLook:()=>call('mods_look'),modsInstall:()=>call('mods_install'),modsRemove:()=>call('mods_remove'),
+      /* Nova's Google AI keys (Settings > Nova keys and usage's Google AI keys): the list ([{id,label,last4,missing}]), adding one (the key goes to
          Credential Manager, only its KeyInfo comes back), removing one, a test ({reason,status}) and one place up in the order */
       novaKeys:()=>call('nova_keys'),novaKeyAdd:(label,key)=>call('nova_key_add',{label,key}),novaKeyRemove:id=>call('nova_key_remove',{id}),novaKeyTest:id=>call('nova_key_test',{id}),novaKeySearch:id=>call('nova_key_search',{id}),novaKeyPaste:label=>call('nova_key_paste',{label}),
       novaKeyUp:id=>call('nova_key_up',{id}),
@@ -159,7 +168,7 @@ function tauriDesktop(){
       cloneStart:(id,text,dest,name,onEvent)=>{const ch=new Channel();ch.onmessage=onEvent;return call('clone_start',{id,text,dest,name,onEvent:ch});},
       cloneCancel:id=>call('clone_cancel',{id}),
       cloneCheck:(text,dest,name)=>call('clone_check',{text,dest,name}),cloneRepos:()=>call('clone_repos'),
-      cloneLookup:text=>call('clone_lookup',{text}),clonePick:start=>call('clone_pick_folder',{start}),
+      cloneLookup:text=>call('clone_lookup',{text}),clonePick:(start,projects)=>call('clone_pick_folder',{start,projects:!!projects}),
       /* the machine strip, the Control center and dock windows: CPU, memory, GPU (NVML), processes, ending one,
          the GPU power limit; adb; Windows scheduled tasks and Claude cron tasks */
       machineInfo:()=>call('machine_info'),machineSample:()=>call('machine_sample'),machineProcs:top=>call('machine_procs',{top}),

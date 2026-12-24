@@ -121,6 +121,9 @@ Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,ctx:null,tctx:null
      the glow's dip (dip), each 0 to 1 */
   ff:null,ffN:0,ffLast:null,tint:0,spread:0,dip:0});
 const novaRgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${Math.max(0,Math.min(1,a)).toFixed(3)})`;
+/* on a light page: painted over instead of added, and deeper */
+const novaBlend=()=>lookLit()?'source-over':'lighter';
+const novaGold=()=>lookLit()?'178,118,0':'255,200,60';
 const novaMix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
 /* a made-up voice level (syllables and pauses) for the demo's listening and speaking */
 function novaFakeVoice(){
@@ -388,17 +391,17 @@ function novaRender(dt,reduce,F){
   }
   if(F){ctx.clearRect(F.L,F.T,F.W,F.H);if(reduce)ctx.globalAlpha=fv;}
   else ctx.clearRect(0,0,S,S);
-  ctx.globalCompositeOperation='lighter';
+  const LT=lookLit();ctx.globalCompositeOperation=novaBlend();
   /* round 82 B: the whole star in the state's color (was gold with the back tinted): deeper at the back, paler at the front */
-  const mid=novaMix(col,[255,255,255],.08),back=novaMix(col,[0,0,0],.12),front=novaMix(col,[255,250,235],.35);
+  const mid=LT?novaMix(col,[20,16,40],.24):novaMix(col,[255,255,255],.08),back=LT?novaMix(col,[20,16,40],.1):novaMix(col,[0,0,0],.12),front=LT?novaMix(col,[20,16,40],.42):novaMix(col,[255,250,235],.35);
   /* round 54 A: a little brighter and paler while the dots of a closed window arrive (the mockup's NV.bright); round
      57 B: a failure dips it a little (the mockup's negative NV.bright) */
   const br=F?0:(NOVA.bright-NOVA.dip)*.5;
   for(let b=0;b<ND;b++){
     const u=(b+.5)/ND,m=novaDepthC(u);let a=novaDepthA(u),cl=m<=1?novaMix(back,mid,m):novaMix(mid,front,m-1);
     if(F){for(let q=0;q<NA;q++){ctx.fillStyle=novaRgba(cl,a*(.25+.75*(q+1)/NA));ctx.fill(B[b*NA+q]);}continue;}
-    if(br){a=Math.min(1,a*(1+.9*br));cl=novaMix(cl,[255,248,225],.3*br);}
-    if(bh)cl=novaMix(cl,[255,214,110],.5*bh);
+    if(br){a=Math.min(1,a*(1+.9*br));if(!LT)cl=novaMix(cl,[255,248,225],.3*br);}
+    if(bh)cl=novaMix(cl,LT?[178,118,0]:[255,214,110],.5*bh);
     if(tn)cl=novaMix(cl,NOVA_WARM,.8*tn);
     ctx.fillStyle=novaRgba(cl,a);ctx.fill(B[b]);
     if(FB[b]&&fk>0){ctx.fillStyle=novaRgba(cl,a*fk);ctx.fill(FB[b]);}
@@ -413,7 +416,7 @@ function novaRender(dt,reduce,F){
     if(F){hx+=ox;hy+=oy;if(!reduce){const t=1-(fv<.5?4*fv*fv*fv:1-(2-2*fv)**3/2);hx+=(bx-hx)*t;hy+=(by-hy)*t;hs=.5+.5*fv;}ctx.globalAlpha=fv;}
     const hr=S*.085*hs*(1+G.disp*.3+(reduce?0:.04*Math.sin(G.t*1.6))),hR=hr*2.4;
     const g=ctx.createRadialGradient(hx,hy,0,hx,hy,hR);
-    g.addColorStop(0,`rgba(255,255,255,${(.6*gl).toFixed(3)})`);g.addColorStop(.18,novaRgba(hot,.55*gl));g.addColorStop(.5,novaRgba(col,.16*gl));g.addColorStop(1,novaRgba(col,0));
+    g.addColorStop(0,LT?novaRgba(col,.6*gl):`rgba(255,255,255,${(.6*gl).toFixed(3)})`);g.addColorStop(.18,novaRgba(hot,.55*gl));g.addColorStop(.5,novaRgba(col,.16*gl));g.addColorStop(1,novaRgba(col,0));
     ctx.fillStyle=g;ctx.fillRect(hx-hR,hy-hR,hR*2,hR*2);
   }
   if(!F)novaExtras(ctx,c,k,S,wk,w.working/(wsum||1),reduce);
@@ -431,7 +434,7 @@ function novaExtras(ctx,c,k,S,wk,ww,reduce){
   NOVA.rays=0;
   const f=wk>0?Math.max(0,1-(1-wk)*NOVA_WAKE_S/1.6):0;
   if(f>0){
-    if(!reduce){ctx.strokeStyle=`rgba(255,250,230,${(f*.75).toFixed(3)})`;ctx.lineWidth=Math.max(1,S/500);ctx.beginPath();
+    if(!reduce){ctx.strokeStyle=`rgba(${lookLit()?'178,118,0':'255,250,230'},${(f*.75).toFixed(3)})`;ctx.lineWidth=Math.max(1,S/500);ctx.beginPath();
       for(let i=0;i<8;i++){const a=i*Math.PI/4+.2,L=k*(i&1?.4:.85)*f,dx=Math.cos(a)*L,dy=Math.sin(a)*L;ctx.moveTo(c-dx,c-dy);ctx.lineTo(c+dx,c+dy);}
       ctx.stroke();NOVA.rays=8;}
     novaGlowAt(ctx,c,c,k*(.3+.6*f),NOVA_FLARE,.6*f);
@@ -448,7 +451,7 @@ function novaExtras(ctx,c,k,S,wk,ww,reduce){
 function novaGlowAt(ctx,x,y,r,c,a){
   if(r<=0||a<=0)return;
   const g=ctx.createRadialGradient(x,y,0,x,y,r);
-  g.addColorStop(0,`rgba(255,255,255,${a.toFixed(3)})`);g.addColorStop(.15,novaRgba(c,a*.85));g.addColorStop(.5,novaRgba(c,a*.18));g.addColorStop(1,novaRgba(c,0));
+  g.addColorStop(0,lookLit()?novaRgba(c,a):`rgba(255,255,255,${a.toFixed(3)})`);g.addColorStop(.15,novaRgba(c,a*.85));g.addColorStop(.5,novaRgba(c,a*.18));g.addColorStop(1,novaRgba(c,0));
   ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);
 }
 /* the black hole's core (round 51 A): an opaque dark middle with a soft edge and a thin bright photon ring round it */
@@ -457,7 +460,7 @@ function novaCore(ctx,c,k,bh,hot){
   ctx.globalCompositeOperation='source-over';
   g.addColorStop(0,`rgba(0,0,0,${a})`);g.addColorStop(.62,`rgba(0,0,0,${a})`);g.addColorStop(1,'rgba(0,0,0,0)');
   ctx.fillStyle=g;ctx.fillRect(c-R*1.5,c-R*1.5,R*3,R*3);
-  ctx.globalCompositeOperation='lighter';
+  ctx.globalCompositeOperation=novaBlend();
   ctx.strokeStyle=novaRgba(hot,.55*bh);ctx.lineWidth=Math.max(1,k*.018);ctx.beginPath();ctx.arc(c,c,R*.96,0,NOVA_TAU);ctx.stroke();
 }
 /* the canvases follow the drawn size at the device pixel ratio: the dots' canvas at full resolution (drawn in CSS

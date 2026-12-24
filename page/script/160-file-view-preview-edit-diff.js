@@ -88,7 +88,7 @@ function fileView(path,opts={}){
     else if(v.kind==='binary')body.appendChild(message('This is a binary file, so there is nothing to preview here.',true));
     else if(v.kind==='large')body.appendChild(bigView());
     else if(n==='Preview'&&pk&&(v.kind==='doc'||v.kind==='text'))pvMount();
-    else if(n==='Preview'){const w=document.createElement('div');w.className='md';w.innerHTML=mdHtml(cur());body.appendChild(w);mmAdd({box:w,sc:w,draw:MM_MD});}
+    else if(n==='Preview'){const w=document.createElement('div');w.className='md';body.appendChild(w);const m=mmAdd({box:w,sc:w,draw:MM_MD});mdMount(w,cur(),path,()=>w.isConnected,()=>m.redraw());}
     else if(n==='Diff'){
       /* side by side: before on the left, now on the right; removed and added runs are paired line by line */
       const w=document.createElement('div');w.className='sbs';const a=v.orig?v.orig.split('\n'):[];

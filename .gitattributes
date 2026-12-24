@@ -4,3 +4,6 @@ lib/xterm/** -text
 src-tauri/vendor/tauri/permissions/**/reference.md text eol=lf
 # Page parts are joined byte for byte: keep them LF on every checkout
 page/** text eol=lf
+lib/markdown-it/** -text
+# The Claude Code mods Helm installs are written out byte for byte (src-tauri/src/mods.rs)
+src-tauri/mods/** text eol=lf

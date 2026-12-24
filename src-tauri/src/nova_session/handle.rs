@@ -139,7 +139,7 @@ pub struct Nova {
     /// The echo canceller of the last talk, for the next one on the same devices (it knows the
     /// room): the devices' key (never logged) and the canceller.
     echo: Mutex<Option<(String, Echo)>>,
-    /// Today's Gemini use (`nova_usage`): counted by the sessions, read by Settings > Nova API.
+    /// Today's Gemini use (`nova_usage`): counted by the sessions, read by Settings > Nova keys and usage.
     pub(super) usage: Mutex<Meter>,
     /// A sample playing beside a talk (Play or Hear it during a talk): the talk is held while it
     /// plays. Locked after `run`, never before it.

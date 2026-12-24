@@ -11,6 +11,21 @@ document.addEventListener('scroll',e=>{const t=e.target===document?document.scro
   const at={el:elName(t),top:t.scrollTop,left:t.scrollLeft,focus:elName(document.activeElement)};t.scrollTop=0;t.scrollLeft=0;
   if(Date.now()-rootScrollWarn>10000){rootScrollWarn=Date.now();log.warn('page','the page scrolled itself; put back',at);}},{capture:true,passive:true});
 const tiles=[];let z=1,front=null,dragFrom=null;
+/* the layout that is on, and its windows in order (part 322) */
+const LAY={mode:null,order:[]};
+/* a light terminal: the same names, dark enough on white. minimumContrastRatio (termLook) mends what a program picked for a
+   dark one */
+const TERM_LIGHT={background:'rgba(255,255,255,0)',foreground:'#23242F',cursor:'#0A6CFF',cursorAccent:'#ffffff',selectionBackground:'rgba(10,108,255,.24)',
+  scrollbarSliderBackground:'rgba(20,21,42,.3)',scrollbarSliderHoverBackground:'rgba(20,21,42,.48)',scrollbarSliderActiveBackground:'rgba(20,21,42,.6)',overviewRulerBorder:'rgba(0,0,0,0)',
+  black:'#1B1C28',red:'#C4262E',green:'#157A33',yellow:'#8A5A00',blue:'#0B5CD6',magenta:'#8430B8',cyan:'#0B6A8F',white:'#D5D6DE',
+  brightBlack:'#6E707C',brightRed:'#D93A3A',brightGreen:'#1E8A3E',brightYellow:'#9A6A00',brightBlue:'#2A74E8',brightMagenta:'#9B45CE',brightCyan:'#147FA8',brightWhite:'#FFFFFF'};
+const termLook=()=>lookTerm()==='light'?{theme:TERM_LIGHT,minimumContrastRatio:4.5}:{theme:TERM_THEME,minimumContrastRatio:1};
+/* the look changed: what draws by itself takes it up (the page's own colors follow by CSS) */
+function lookPaint(){
+  const l=termLook();for(const t of tiles)if(t.term)Object.assign(t.term.options,l);
+  dispatchEvent(new Event('helm-look'));
+  log.info('settings','look',{mode:SET.mode,look:SET.look,term:SET.term});
+}
 const TERM_THEME={background:'rgba(0,0,0,0)',foreground:'#EBEBF5',cursor:'#0A84FF',cursorAccent:'#0b0b14',selectionBackground:'rgba(10,132,255,.35)',
   scrollbarSliderBackground:'rgba(255,255,255,.34)',scrollbarSliderHoverBackground:'rgba(255,255,255,.55)',scrollbarSliderActiveBackground:'rgba(255,255,255,.7)',overviewRulerBorder:'rgba(0,0,0,0)',
   black:'#1C1C1E',red:'#FF453A',green:'#30D158',yellow:'#FFD60A',blue:'#0A84FF',magenta:'#BF5AF2',cyan:'#64D2FF',white:'#EBEBF5',
@@ -42,17 +57,18 @@ const linkPaths=new Map();let linkRaf=0;
 function drawLinks(){if(!linkRaf)linkRaf=requestAnimationFrame(()=>{linkRaf=0;drawLinksNow();});}
 function drawLinksNow(){
   const seen=new Set();
-  for(const t of tiles){if(!t.link||!tiles.includes(t.link)||t.mz||t.link.mz)continue;seen.add(t);
+  for(const t of tiles){if(!t.link||!tiles.includes(t.link)||t.mz||t.link.mz||t.tm&&t.link.tm)continue;seen.add(t);
     const a=center(t.link),b=center(t),mx=(a.x+b.x)/2;
     let p=linkPaths.get(t);
     if(!p){p=document.createElementNS('http://www.w3.org/2000/svg','path');svg.appendChild(p);linkPaths.set(t,p);}
     p.setAttribute('d',`M${a.x},${a.y} C${mx},${a.y} ${mx},${b.y} ${b.x},${b.y}`);
     if(p.getAttribute('stroke')!==t.color)p.setAttribute('stroke',t.color);}
   for(const [t,p] of linkPaths)if(!seen.has(t)){p.remove();linkPaths.delete(t);}
+  tmPlaceMsg();
 }
-let saveTimer;function saveLayout(){if(Object.keys(DK.t).length||Object.keys(DK.w).length)dockSave();if(!REAL)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{const ts=tiles.filter(t=>t.kind==='term'||t.kind==='agent');
+let saveTimer;function saveLayout(){if(Object.keys(DK.t).length||Object.keys(DK.w).length)dockSave();if(!REAL)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{const ts=tiles.filter(t=>(t.kind==='term'||t.kind==='agent')&&!t.tmRole);
   /* Claude windows keep their session, so they reopen with claude --resume */
-  store.set('canvas-terminal-layout',ts.map(t=>({cwd:t.cwd,shell:t.shellId,x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,link:ts.indexOf(t.link),...(t.kind==='agent'?{agent:true,sid:SESSION_ID.test(t.sid||'')?t.sid:''}:{})})));},300);}
+  store.set('canvas-terminal-layout',ts.map(t=>({cwd:t.cwd,shell:t.shellId,x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,link:ts.indexOf(t.link),...(LAY.mode?{o:LAY.order.indexOf(t)}:{}),...(t.kind==='agent'?{agent:true,sid:SESSION_ID.test(t.sid||'')?t.sid:''}:t.ai?{ai:t.ai,sid:t.sid||''}:{})})));},300);}
 /* t.off: the sidebar's spring offset while the board's edge moves (0 at rest) */
 const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
   /* a window at the board's right or bottom edge keeps its resize zones inside (they would widen the scroll area) */
@@ -65,7 +81,7 @@ function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;
   strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));
   /* the window in focus moves to the bar's left end (renderStrip puts it first) */
   if(t.kind!=='file'&&t.kind!=='watch'&&STRIP_LEAD!==t&&tiles.includes(t))renderStrip();
-  railCur();sideFollow(t);}
+  railCur();sideFollow(t);if(t.tm)teamRaise();tmPlaceMsg();}
 function ping(t){t.el.classList.remove('ping');void t.el.offsetWidth;t.el.classList.add('ping');setTimeout(()=>t.el.classList.remove('ping'),720);}
 /* the board's height windows are laid out in: above the docked hub (hubReserve, 0 while the hub is not shown) */
 const boardH=()=>board.clientHeight-hubReserve();
@@ -95,7 +111,7 @@ function boardPad(need){
 }
 let boardSize='';
 function clampAll(){
-  const pull=()=>{for(const t of tiles){if(t.mz)continue;if(t.saved)fillBoard(t);else pullIn(t);}};
+  const pull=()=>{layRefit(true);for(const t of tiles){if(t.mz)continue;if(t.saved)fillBoard(t);else if(!t.tm&&(!LAY.mode||!layIn(t)))pullIn(t);}teamFit();};
   pull();if(boardScroll())pull();boardSize=board.offsetWidth+'x'+board.offsetHeight;
   for(const t of tiles)if(!t.mz)t.onFit();drawLinks();
   dockPins(true);novaClampAll(true);nsClampAll();
@@ -156,12 +172,14 @@ function mzAnim(t,up){
 function mzClean(t){const el=t.el;if(t.mzA){t.mzA.onfinish=null;t.mzA.cancel();t.mzA=null;}el.style.transformOrigin='';el.style.pointerEvents='';}
 function minimize(t,instant){
   if(t.mz||!canMin(t)||!tiles.includes(t)||t.el.classList.contains('closing'))return;
+  /* one of a team's windows: the team goes as one (part 324) */
+  if(t.tm&&(TEAM.mode==='open'||TEAM.mode==='fill')){teamMode('min');return;}
   const el=t.el;t.stop.forEach(s=>s());t.stop=[];plcStop(t);t.mz=true;el.classList.add('mzd');mzMark(t);
   if(el.contains(document.activeElement))document.activeElement.blur();
   if(front===t){el.classList.remove('front');front=null;
     const nx=tiles.filter(x=>!x.mz&&x.kind!=='watch'&&!x.el.classList.contains('closing')).sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
     if(nx)bringToFront(nx);else{strip.querySelectorAll('.items button').forEach(b=>b.classList.remove('cur'));railCur();}}
-  drawLinks();
+  drawLinks();layRefitSoon();
   const done=()=>{if(!t.mz)return;mzClean(t);
     /* the WebGL renderer goes (a context and its memory back); the DOM renderer that takes over draws nothing while hidden */
     if(t.gpu){try{t.gpu.dispose();}catch{}t.gpu=null;t.gpuMz=true;}
@@ -174,12 +192,14 @@ function minimize(t,instant){
   mzAnim(t,false).onfinish=done;
 }
 function restore(t,instant){
-  if(!t.mz)return;const el=t.el;t.mz=false;mzMark(t);
+  if(!t.mz)return;if(t.tm&&(TEAM.mode==='min'||TEAM.mode==='fold')){teamMode('open');return;}
+  const el=t.el;t.mz=false;mzMark(t);
   const run=t.mzA;
   /* still on its way down: turn around from where it is */
-  if(run&&!instant){run.reverse();run.onfinish=()=>mzClean(t);drawLinks();return;}
+  if(run&&!instant){run.reverse();run.onfinish=()=>mzClean(t);drawLinks();layRefitSoon();return;}
   mzClean(t);el.classList.remove('mz');
-  if(t.saved)fillBoard(t);else pullIn(t);
+  if(t.saved)fillBoard(t);else if(!t.tm)pullIn(t);
+  layRefit(t);
   if(t.gpuMz){t.gpuMz=false;useGpu(t);}
   t.onFit();
   if(!instant)mzAnim(t,true).onfinish=()=>mzClean(t);

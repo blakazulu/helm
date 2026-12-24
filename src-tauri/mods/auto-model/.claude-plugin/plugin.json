@@ -1,0 +1,7 @@
+{
+  "name": "auto-model",
+  "version": "0.4.0",
+  "description": "Picks the model and effort for each new task and each subagent, from what it asks; /auto-model, the watch pane's auto cell or the row of a Helm window turns it on or off.",
+  "author": { "name": "blakazulu" },
+  "types": "./types/index.d.ts"
+}

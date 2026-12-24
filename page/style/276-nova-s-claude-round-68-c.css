@@ -3,15 +3,15 @@
    Nova's words, the header, the buttons and the diff are the looks family's (.ns-lk-*, .ns-lb-h, .ns-diff in style 272).
    Mockup values as they are: plain pixels take var(--s), text sizes and the sizes the mockup scaled with text var(--k).
    The diff opens with the mockup's grid-rows spring (320 ms); reduced motion: at once. ---- */
-.ns-card[data-kind=claude]{--ok:#5fe08a;--ok-bg:rgba(48,209,88,.13);--bad:#ff8a80;--bad-bg:rgba(255,69,58,.15)}
+.ns-card[data-kind=claude]{--ok:light-dark(#1a7839,#5fe08a);--ok-bg:rgba(48,209,88,.13);--bad:light-dark(#d11505,#ff8a80);--bad-bg:rgba(255,69,58,.15)}
 .ns-cd{padding-top:calc(10px*var(--s));display:flex;flex-direction:column;gap:calc(8px*var(--s))}
 .ns-cd-t{display:flex;align-items:center;gap:calc(9px*var(--s));font-size:calc(10.5px*var(--k));color:var(--dim)}
 .ns-cd-t .g{color:var(--ok);font-weight:650}.ns-cd-t .r{color:var(--bad);font-weight:650}
 .ns-cd-tb{display:flex;gap:calc(2px*var(--s));width:calc(90px*var(--s));height:calc(6px*var(--s));flex:none}
 .ns-cd-tb i{border-radius:calc(3px*var(--s));background:var(--green)}.ns-cd-tb i.bad{background:var(--red)}
 .ns-cd-fs{display:flex;flex-wrap:wrap;gap:calc(5px*var(--s))}
-.ns-cd-f{display:inline-flex;align-items:center;gap:calc(5px*var(--s));height:calc(24px*var(--k));padding:0 calc(9px*var(--s));border:0;border-radius:calc(8px*var(--s));background:rgba(255,255,255,.06);color:var(--text);font:calc(10.5px*var(--k)) var(--mono);box-shadow:inset 0 0 0 .5px var(--hair);transition:background-color 120ms ease-out,box-shadow 120ms ease-out;max-width:100%}
-.ns-cd-f:hover{background:rgba(255,255,255,.11)}
+.ns-cd-f{display:inline-flex;align-items:center;gap:calc(5px*var(--s));height:calc(24px*var(--k));padding:0 calc(9px*var(--s));border:0;border-radius:calc(8px*var(--s));background:var(--i060);color:var(--text);font:calc(10.5px*var(--k)) var(--mono);box-shadow:inset 0 0 0 .5px var(--hair);transition:background-color 120ms ease-out,box-shadow 120ms ease-out;max-width:100%}
+.ns-cd-f:hover{background:var(--i110)}
 .ns-cd-f.on{background:color-mix(in srgb,var(--claude) 18%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--claude) 60%,transparent)}
 .ns-cd-f bdi{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
 .ns-cd-f b{font-weight:700;font-size:calc(9.5px*var(--k));flex:none}.ns-cd-f .a{color:var(--ok)}.ns-cd-f .d{color:var(--bad)}.ns-cd-f .n{color:var(--faint);font-weight:400}
@@ -20,7 +20,7 @@
 .ns-cd-x.on{grid-template-rows:1fr}
 .ns-cd-xi{min-height:0;overflow:hidden}
 .ns-cd-p{font:calc(9.5px*var(--k)) var(--mono);color:var(--faint);margin:calc(2px*var(--s)) 0 calc(4px*var(--s));overflow-wrap:anywhere;unicode-bidi:plaintext}
-.ns-cd .ns-diff span{color:var(--dim);background:rgba(0,0,0,.3)}
-.ns-cd .ns-diff .m{background:rgba(255,69,58,.13);color:#FF9A93}
-.ns-cd .ns-diff .p{background:rgba(48,209,88,.13);color:#7EE6A0}
+.ns-cd .ns-diff span{color:var(--dim);background:var(--w300)}
+.ns-cd .ns-diff .m{background:rgba(255,69,58,.13);color:light-dark(#d51305,#FF9A93)}
+.ns-cd .ns-diff .p{background:rgba(48,209,88,.13);color:light-dark(#1a7939,#7EE6A0)}
 @media (prefers-reduced-motion:reduce){.ns-cd-x{transition:none}}

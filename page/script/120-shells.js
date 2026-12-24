@@ -103,7 +103,7 @@ async function detectShells(prev){
   if(!list.length)list.push({id:'cmd',file:'cmd.exe'});
   return {list,kept};
 }
-/* What was found becomes the list every menu and Settings > Shells show. Helm looks at every start, when Settings > Shells
+/* What was found becomes the list every menu and Settings > Terminals show. Helm looks at every start, when Settings > Terminals
    opens and from its Detect again button, so a shell installed later appears; the list is kept for the next start. */
 const SHELLS_KEY='canvas-terminal-shells';
 const shellsKey=l=>l.map(s=>s.id+'\n'+s.file+'\n'+(s.data?.inst||'')).join('\n\n');
@@ -127,9 +127,9 @@ function shellsDetect(){
     catch(e){log.warn('shell','shell detection failed',{reason:e?.name||'Error'});return false;}
     finally{shellsBusy=null;}})());
 }
-/* Settings > Shells while it shows: the list and its note */
+/* Settings > Terminals while it shows: the list and its note */
 function pfShells(){
-  if(!PF.el||PF.cur!=='shells')return;
+  if(!PF.el)return;
   const box=PF.el.querySelector('.pf-shells');if(box)box.outerHTML=PF_ROW.shells();
   for(const n of PF.el.querySelectorAll('[data-out=shellNote]')){n.textContent=shellNote();n.classList.toggle('warn',!!shellLost());}
 }

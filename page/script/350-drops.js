@@ -24,7 +24,7 @@
   /* keys: win.board-dbl */
   /* a Claude window in the sidebar folder, right where you double-clicked (the user's pick, 2026-12-06; it was a terminal) */
   board.addEventListener('dblclick',e=>{if(e.target!==board&&e.target!==svg)return;const pt=boardPoint(e);if(pt.onBar)return;
-    openAgent(rootPath,{x:pt.x-newSize().w/2,y:pt.y-17});});
+    aiOpenFirst({x:pt.x-newSize().w/2,y:pt.y-17});});
   document.addEventListener('dragend',()=>{app.classList.remove('armed');ghost.classList.remove('on');dragFrom=null;});
   /* remember which window a drag started in, so dropping text back into the same file stays a normal move */
   document.addEventListener('dragstart',e=>{const el=e.target.closest?.('.tile')||e.target.parentElement?.closest?.('.tile');dragFrom=el?tiles.find(t=>t.el===el)||null:null;},true);

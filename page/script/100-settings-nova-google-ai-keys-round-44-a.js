@@ -1,4 +1,4 @@
-/* ---- Google AI keys (round 44 A; since round 69 E a card of Settings > Nova API, part 105, while the strip on Settings > Nova
+/* ---- Google AI keys (round 44 A; since round 69 E a card of Settings > Nova keys and usage, part 105, while the strip on Settings > Nova
    keeps its add row for no key yet; the Helm app's Rust nova.rs keeps each secret in Windows Credential Manager) ----
    A key goes from its password field straight to Rust on Save and test, and the field is emptied at once, success or not: the
    key is never kept in the page (not in the DOM, store, the log, a toast or a message). The page only sees a key's id, label
@@ -74,7 +74,7 @@ async function novaTestKey(id,checking){
   if(r.ok){checking?.();r.search=await novaKeySearch(id);novaSearchNote(id,r.search);}
   return r;
 }
-/* a check's answer on the page's copy of the key (unknown keeps what was known) and on its row in Settings > Nova API */
+/* a check's answer on the page's copy of the key (unknown keeps what was known) and on its row in Settings > Nova keys and usage */
 function novaSearchNote(id,search){
   const k=NOVA.keys?.find(x=>x.id===id);if(!k||(search!=='yes'&&search!=='no'))return;
   k.search=search==='yes';
@@ -160,11 +160,11 @@ async function novaKeyUp(id){
   try{await desktop.helm.novaKeyUp(id);}catch(e){novaMsg('Could not change the order: '+novaErr(e),'bad');}
   await pfNovaKeys();
 }
-/* everything that sends the user to the keys (no key yet, a refused key, the tour): Settings > Nova API with its Google AI
+/* everything that sends the user to the keys (no key yet, a refused key, the tour): Settings > Nova keys and usage with its Google AI
    keys in view (round 69 E; the section Google AI keys went in round 44 A) */
 function novaKeysOpen(){novaApiOpen('keys');}
 
-/* ---- Settings > Nova API, "Web answers" (round 69 C, the user's pick 2026-12-11: mockups/round69/c-search-two-paths.html;
+/* ---- Settings > Nova keys and usage, "Web answers" (round 69 C, the user's pick 2026-12-11: mockups/round69/c-search-two-paths.html;
    plan 2026-12-11-nova-tavily-web-search.md, Task 6; moved from Settings > Nova into Nova API by Task 7, round 69 E) ----
    How Nova looks things up on the web, two lanes side by side: Google Search (comes with a paid Google AI key, inside the
    talk; its state is only what Helm saw in this run, Rust's nova_search_key google: on, refused, unknown) and Tavily (the
@@ -333,14 +333,14 @@ function novaWebClick(t,e){
   else return false;
   return true;
 }
-/* everything that sends the user to the search key (the later onboarding, W20): Settings > Nova API with Web answers in
+/* everything that sends the user to the search key (the later onboarding, W20): Settings > Nova keys and usage with Web answers in
    view (round 69 E) */
 function novaWebOpen(){novaApiOpen('web');}
 
 /* ---- Settings > Nova (round 44 A, mockups/round44/a-one-page.html; the user: "it should not change after a pick, only after
    apply") ----
    One page: the state strip (ready, needs a key with the add row, talking; the key count and today's use, each opening its
-   group in Settings > Nova API, round 69 E), the try-out row (the phrase, what plays, Hear it), Voice and Personality side
+   group in Settings > Nova keys and usage, round 69 E), the try-out row (the phrase, what plays, Hear it), Voice and Personality side
    by side, and three folded groups with a one-line summary each (Listening, On the board, Tell me when it is done; one open
    at a time, NOVA.low). The Google AI keys, Web answers and Today's Gemini use live in Nova API (part 105).
    Draft and Apply: a pick changes only NOVA.edit (the fields the user touched: voice, persona, humor, custom, mic, speaker,
@@ -553,7 +553,7 @@ function novaPageHTML(){
     `<div class="nv-vp${ok?'':' wait'}" data-nv="cols">${novaFoldHTML('voice','Voice',voice,{open:true,hideOpen:true,hint:'how Nova sounds'})}${novaFoldHTML('persona','Personality',persona,{open:true,hideOpen:true,hint:'how Nova talks'})}</div>`+
     `<div class="nv-low">${novaFoldHTML('listen','Listening',listen,{open:low('listen')})}${novaFoldHTML('board','On the board',board,{open:low('board')})}${novaFoldHTML('tell','Tell me when it is done',tell,{open:low('tell')})}${novaFoldHTML('memory','Memory',memSetHTML(),{open:low('memory'),dot:false})}</div></div>`;
 }
-/* the state strip: needs a key (with the add row), talking, off, or ready; its facts open their group in Settings > Nova API */
+/* the state strip: needs a key (with the add row), talking, off, or ready; its facts open their group in Settings > Nova keys and usage */
 function novaStripHTML(){
   const u=novaInUse(),n=NOVA.keys?.length??0,r=NOVA.usage,mins=r&&!(IN_TAURI&&NOVA.usageErr)?novaMins(r.secs):'';
   const facts=`<div class="nv-st-facts"><button class="nv-fact" data-nv-goto="keys"><b>${n}</b> ${n===1?'key':'keys'}</button>${mins?`<button class="nv-fact" data-nv-goto="usage"><b>${esc(mins)}</b> today</button>`:''}</div>`;
@@ -720,7 +720,7 @@ async function novaPlay(key,over){
       else if(r==='ENOKEY')novaKeysOpen();
       else if(r==='silent')toast('Google sent no sound. Try again.');
       else if(r==='limit')toast("Today's free voice limit is used up.");
-      else if(r==='refused')toast('Google refused your key. Check it in Settings > Nova API.');
+      else if(r==='refused')toast('Google refused your key. Check it in Settings > Nova keys and usage.');
       else toast('Could not play the sample. Try again.');}}
   if(NOVA.play.tok===tok){NOVA.play={key:'',st:'',tok};novaPlayPaint();}
   log.info('nova','sample',{kind,lang:NOVA.lang,outcome,cache:cache||null,ms});
@@ -791,7 +791,7 @@ function novaStudioClick(t,e){
   if(t.closest('[data-act=nova-reread]')){novaPrefsRead();return true;}
   if(t.closest('[data-ws-lane],.ws-rule')&&novaWebClick(t,e))return true;
   const fh=t.closest('[data-nv-fh]');if(fh){const g=fh.closest('.nv-fg');novaFold(fh.dataset.nvFh,!g.classList.contains('open'));return true;}
-  /* the strip's facts: the keys and today's use, in Settings > Nova API (round 69 E) */
+  /* the strip's facts: the keys and today's use, in Settings > Nova keys and usage (round 69 E) */
   const go=t.closest('[data-nv-goto]');if(go){novaApiOpen(go.dataset.nvGoto);return true;}
   const g=t.closest('[data-nv-g]');if(g){NOVA.g=g.dataset.nvG;novaList();novaPaint();return true;}
   const l=t.closest('[data-nv-l]');if(l){if(NOVA.lang!==l.dataset.nvL){NOVA.lang=l.dataset.nvL;novaPlayStop();novaWarm();}novaPaint();return true;}

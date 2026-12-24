@@ -13,9 +13,11 @@ use tauri::ipc::Channel;
 
 use crate::admin::{self, AdminState};
 use crate::agents;
+use crate::aicli;
 use crate::automodel;
 use crate::claude;
 use crate::clip::{self, ClipFiles};
+use crate::codex;
 use crate::e2e::{self, E2eInfo};
 use crate::exec::{self, ExecResult};
 use crate::fileops;
@@ -888,6 +890,9 @@ pub async fn clone_lookup(text: String) -> Result<crate::clone::GhAnswer<crate::
             let Some(spec) = crate::clone::parse_spec(&text) else {
                 return Ok(crate::clone::GhAnswer { state: "failed", data: None });
             };
+            if spec.host.is_some() {
+                return Ok(crate::clone::GhAnswer { state: "failed", data: None });
+            }
             let a = match crate::clone::Fake::get() {
                 Some(f) => f.lookup(&spec),
                 None => crate::clone::lookup(&crate::remote::Real, &spec),
@@ -902,14 +907,14 @@ pub async fn clone_lookup(text: String) -> Result<crate::clone::GhAnswer<crate::
 /// Windows' folder picker for the wizard's "Change folder..." (`None`: closed without a pick).
 /// Sandbox mode never shows it: `HELM_E2E_PICK_FOLDER` is the pick (unset: none). Logs whether one was picked.
 #[tauri::command]
-pub async fn clone_pick_folder(window: tauri::WebviewWindow, start: Option<String>) -> Result<Option<String>, String> {
+pub async fn clone_pick_folder(window: tauri::WebviewWindow, start: Option<String>, projects: Option<bool>) -> Result<Option<String>, String> {
     let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     blocking(move || {
         timed_with("clone", "pick folder", OkLevel::Info, |kv| {
             let r = if crate::e2e::active() {
                 Ok(std::env::var("HELM_E2E_PICK_FOLDER").ok().filter(|s| !s.is_empty()))
             } else {
-                crate::clone::pick_folder(start.as_deref(), owner)
+                crate::clone::pick_folder(start.as_deref(), owner, if projects == Some(true) { "Your projects folder" } else { "Clone into this folder" })
             };
             if let Ok(p) = &r {
                 kv.num("picked", p.is_some());
@@ -964,6 +969,46 @@ pub async fn agents_status() -> Result<Vec<statusline::Status>, String> {
             let s = statusline::read_all(&agents::dir());
             kv.num("windows", s.len());
             Ok(s)
+        })
+    })
+    .await?
+}
+
+/// The AI agents on this PC (Claude Code, Codex, OpenCode); `check` also asks whether they are signed in.
+#[tauri::command]
+pub async fn ai_agents(check: bool) -> Result<aicli::Info, String> {
+    blocking(move || {
+        timed_with("agents", "agents found", OkLevel::Debug, |kv| {
+            let i = aicli::look(check);
+            kv.num("found", i.agents.iter().filter(|a| a.path.is_some()).count());
+            kv.num("signed", i.agents.iter().filter(|a| a.signed == Some(true)).count());
+            Ok(i)
+        })
+    })
+    .await?
+}
+
+/// The id of the one Codex session started in `cwd` since `since` (ms) that no other window has, or nothing.
+#[tauri::command]
+pub async fn codex_session(cwd: String, since: i64, taken: Vec<String>) -> Result<Option<String>, String> {
+    blocking(move || {
+        timed_with("agents", "codex session", OkLevel::Debug, |kv| {
+            let s = codex::session(&cwd, since, &taken);
+            kv.num("found", usize::from(s.is_some()));
+            Ok(s)
+        })
+    })
+    .await?
+}
+
+/// Codex's newest 5-hour and 7-day limits, from its session files. Numbers only.
+#[tauri::command]
+pub async fn codex_limits() -> Result<Option<codex::Limits>, String> {
+    blocking(move || {
+        timed_with("agents", "codex limits", OkLevel::Debug, |kv| {
+            let l = codex::limits();
+            kv.num("found", usize::from(l.is_some()));
+            Ok(l)
         })
     })
     .await?
@@ -1040,6 +1085,29 @@ pub fn agents_forget(id: String) {
     agents::forget(&agents::dir(), &id);
     statusline::forget(&agents::dir(), &id);
     work::forget(&agents::dir(), &id);
+    crate::team::forget(&agents::dir(), Some(&id));
+}
+
+/// Agents working together (team.rs): the tool's file and program, asked once at a start. What an earlier run left goes.
+#[tauri::command]
+pub async fn team_config() -> Result<crate::team::Tool, String> {
+    blocking(|| {
+        let dir = agents::dir();
+        crate::team::forget(&dir, None);
+        crate::team::config(&dir, &hook_exe()?)
+    })
+    .await?
+}
+
+/// The requests agents left, each given once. Never logged: they hold the tasks.
+#[tauri::command]
+pub async fn team_take(ids: Vec<String>) -> Result<Vec<crate::team::Ask>, String> {
+    blocking(move || crate::team::take(&agents::dir(), &ids)).await
+}
+
+#[tauri::command]
+pub async fn team_reply(id: String, n: u64, text: String, error: bool, image: Option<String>) -> Result<(), String> {
+    blocking(move || crate::team::reply(&agents::dir(), &id, n, text, error, image)).await?
 }
 
 /// The hook state watcher: a change in the agents folder streams to
@@ -1099,6 +1167,12 @@ pub async fn hooks_plan() -> Result<agents::HooksPlan, String> {
     .await?
 }
 
+/// After Helm's own install of Claude Code from Settings: the hooks go in (`auto_install`: never after an Uninstall).
+#[tauri::command]
+pub async fn hooks_auto() -> Result<(), String> {
+    blocking(|| agents::auto_install_here(true)).await
+}
+
 /// Settings > Agents > Install (only from the user's click): backs up
 /// Claude Code's settings.json and merges Helm's hooks into it.
 #[tauri::command]
@@ -1111,6 +1185,80 @@ pub async fn hooks_install() -> Result<agents::HooksDone, String> {
             kv.num("backup", d.backup.is_some());
             note_hooks_choice();
             Ok(d)
+        })
+    })
+    .await?
+}
+
+/// The first-run setup opened: from now on only it and Settings put hooks in.
+#[tauri::command]
+pub async fn setup_seen() -> Result<(), String> {
+    blocking(|| {
+        settings::update(|app| {
+            app.setup_seen = true;
+            Ok(())
+        })
+    })
+    .await?
+}
+
+fn codex_hooks_file() -> Result<std::path::PathBuf, String> {
+    crate::codexhooks::file().ok_or_else(|| "Codex's folder was not found".into())
+}
+
+/// Live status of Codex windows (codexhooks.rs): whether Helm's hooks are in Codex's hooks.json.
+#[tauri::command]
+pub async fn codex_hooks_look() -> Result<bool, String> {
+    blocking(|| crate::codexhooks::on(&codex_hooks_file()?, &hook_exe()?)).await?
+}
+
+/// Only from the user's click: puts them in or takes them out (after a backup).
+#[tauri::command]
+pub async fn codex_hooks_set(on: bool) -> Result<bool, String> {
+    blocking(move || {
+        timed_with("agents", "codex hooks", OkLevel::Info, |kv| {
+            kv.num("on", on);
+            let (path, exe, backups) = (codex_hooks_file()?, hook_exe()?, agents::backups_dir());
+            if on {
+                crate::codexhooks::install(&path, &exe, &backups)?;
+            } else {
+                crate::codexhooks::remove(&path, &backups)?;
+            }
+            crate::codexhooks::on(&path, &exe)
+        })
+    })
+    .await?
+}
+
+/// Helm's two Claude Code mods (mods.rs): in use, the user's own, or off.
+#[tauri::command]
+pub async fn mods_look() -> Result<Vec<crate::mods::Mod>, String> {
+    mods_run("mods look", OkLevel::Debug, |home, _| crate::mods::look(home)).await
+}
+
+/// Only from the user's click: copies them in and adds them to Claude Code's settings (after a backup).
+#[tauri::command]
+pub async fn mods_install() -> Result<Vec<crate::mods::Mod>, String> {
+    mods_run("mods install", OkLevel::Info, crate::mods::install).await
+}
+
+/// Only from the user's click: takes exactly Helm's copies out again.
+#[tauri::command]
+pub async fn mods_remove() -> Result<Vec<crate::mods::Mod>, String> {
+    mods_run("mods remove", OkLevel::Info, crate::mods::remove).await
+}
+
+async fn mods_run(
+    what: &'static str,
+    level: OkLevel,
+    run: fn(&std::path::Path, &std::path::Path) -> Result<Vec<crate::mods::Mod>, String>,
+) -> Result<Vec<crate::mods::Mod>, String> {
+    blocking(move || {
+        timed_with("agents", what, level, |kv| {
+            let path = claude_settings()?;
+            let l = run(path.parent().ok_or("Claude Code's folder was not found")?, &agents::backups_dir())?;
+            kv.num("on", l.iter().filter(|m| m.state == crate::mods::State::On).count());
+            Ok(l)
         })
     })
     .await?
@@ -1957,7 +2105,7 @@ pub async fn nova_key_remove(
     .await?
 }
 
-/// Moves a key one place up in the failover order (Settings > Nova API's up arrow). Acts at once
+/// Moves a key one place up in the failover order (Settings > Nova keys and usage's up arrow). Acts at once
 /// (not part of Settings' Apply).
 #[tauri::command]
 pub async fn nova_key_up(id: String) -> Result<(), String> {
@@ -2547,7 +2695,7 @@ pub fn nova_stop(state: tauri::State<'_, Arc<nova_session::Nova>>) -> bool {
     stopped
 }
 
-/// Today's Gemini use (Settings > Nova API, Nova's `nova_usage` tool): what Helm counted since
+/// Today's Gemini use (Settings > Nova keys and usage, Nova's `nova_usage` tool): what Helm counted since
 /// midnight Pacific per key (its place and label, never the key) and rung, with the free limits
 /// kept in code. Logs counts only.
 #[tauri::command]

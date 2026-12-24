@@ -308,7 +308,7 @@ bodies.push(['while hidden: the Claude list opens from a peek, the file-list key
   expect(await js<string>(page, "hkItem('app.side-hide').def+' '+keyText(hkItem('app.side-hide').k)")).toBe('Ctrl+Shift+KeyB Ctrl+Shift+B');
   expect(await js<string>(page, "hkCheck('win.new','Ctrl+Shift+KeyB').err")).toBe('Ctrl+Shift+B is taken: Hide the sidebar completely and bring it back. Pick other keys');
   await page.keyboard.press('Control+Slash');
-  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Keyboard shortcuts');
+  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Shortcuts');
   await expect(page.locator('.prefs .hk[data-key="app.side-hide"]')).toContainText('Hide the sidebar completely and bring it back');
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);

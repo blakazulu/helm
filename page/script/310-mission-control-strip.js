@@ -3,9 +3,9 @@
 var STRIP_LEAD=null;
 function renderStrip(){
   watchSoon();railSoon();ebPaint();
-  const box=strip.querySelector('.items'),items=tiles.filter(t=>t.kind!=='file'&&t.kind!=='watch'),files=tiles.filter(t=>t.kind==='file');
+  const box=strip.querySelector('.items'),items=tiles.filter(t=>t.kind!=='file'&&t.kind!=='watch'&&!t.tm),files=tiles.filter(t=>t.kind==='file');
   /* nothing open and no Drift: the bar shows only a big Drift button (Click to play) instead of hiding */
-  const idle=!items.length&&!files.length&&!DR?.on&&!cloneBtnOn();
+  const idle=!TEAM&&!items.length&&!files.length&&!DR?.on&&!cloneBtnOn();
   strip.hidden=false;strip.classList.toggle('empty',idle);hubApply();if(idle){box.innerHTML='';hubFit();return;}
   /* open files: a dropdown at the end of the bar */
   const fb=$('#files-btn');fb.hidden=!files.length;
@@ -21,9 +21,10 @@ function renderStrip(){
   const lead=items.includes(STRIP_LEAD)?STRIP_LEAD:null,shown=lead?[lead,...items.filter(t=>t!==lead)]:items;
   for(const t of shown){const b=document.createElement('button');b.style.setProperty('--c',t.color);if(t===front)b.className='cur';b._tile=t;
     stripHint(b,t,order);
-    b.innerHTML=`<span class="state ${t.state}"></span><span class="g">${t.kind==='agent'?'✻':t.kind==='dock'?'◈':t.kind==='preview'?'◐':'&gt;_'}</span><span></span>`;b.lastChild.textContent=t.label||'';
+    b.innerHTML=`<span class="state ${t.state}"></span><span class="g">${t.kind==='agent'?'✻':t.ai?aiSvg(aiOf(t.ai)):t.kind==='dock'?'◈':t.kind==='preview'?'◐':'&gt;_'}</span><span></span>`;b.lastChild.textContent=t.label||'';
     if(t.mz)b.classList.add('mz');
     b.onclick=()=>jump(t);box.appendChild(b);if(t.ag)ckDot(t);}
+  teamStrip(box);
   ckSum();
   /* the hub fits its wings at once, so a rebuilt bar never shows a frame unfitted */
   hubFit();
@@ -58,8 +59,8 @@ function jump(t,instant){const back=!!t.mz;restore(t,instant);if(t.el.classList.
   /* keys: win.layouts */
   strip.addEventListener('contextmenu',e=>{e.preventDefault();stripMenu(e.target.closest('.items button')?._tile,e.clientX,e.clientY);});
 }
-/* the five layouts, for the bar's menu and the hub's Layouts button */
-const layoutItems=()=>{const L='#64D2FF';return[['▦','Grid',L,()=>arrange('grid'),hkSub('win.grid')],['▥','Side by side',L,()=>arrange('cols'),hkSub('win.cols')],['▤','Stacked',L,()=>arrange('rows'),hkSub('win.rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),hkSub('win.focus')]];};
+/* the five layouts, for the bar's menu and the hub's Layouts button; the one that is on is checked */
+const layoutItems=()=>{const L='#64D2FF',on=m=>[LAY.mode===m?'✓':'',hkSub('win.'+m)].filter(Boolean).join(' ');return[['▦','Grid',L,()=>arrange('grid'),on('grid')],['▥','Side by side',L,()=>arrange('cols'),on('cols')],['▤','Stacked',L,()=>arrange('rows'),on('rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),on('focus')]];};
 /* the hub's items: the three dock sizes and the three dock places (the ones in use checked). The places are data-mid
    hub.pos.l, hub.pos.c and hub.pos.r, which Nova never presses (NOVA_PRESS_NEVER) */
 const hubBarItems=()=>{const G='#98989D';

@@ -38,7 +38,7 @@ pub const ENV_FLAG: &str = "HELM_E2E";
 /// The sandbox folder.
 pub const ENV_ROOT: &str = "HELM_E2E_ROOT";
 /// WebView2 reads its profile folder from this variable before the app's own choice.
-const ENV_WEBVIEW_DATA: &str = "WEBVIEW2_USER_DATA_FOLDER";
+pub const ENV_WEBVIEW_DATA: &str = "WEBVIEW2_USER_DATA_FOLDER";
 
 /// The sandbox of a test run.
 #[derive(Debug, Clone, PartialEq, Eq)]

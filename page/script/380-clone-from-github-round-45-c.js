@@ -1,4 +1,4 @@
-/* ---- Clone from GitHub (round 45 C, round 46 B, round 48 A: mockups/round48/a-dialog.html) ----
+/* ---- Clone a repository: GitHub through gh, any other host's address through git (round 45 C, round 46 B, round 48 A: mockups/round48/a-dialog.html) ----
    The wizard (#clone-wz, Helm's .dlg over the whole window): Repository, Destination, Clone, then Done or an error,
    one step at a time. Enter moves on (clone.next), Esc closes, and while it clones Esc and the X mean "Do it in
    background" (clone.close), never Cancel. CLONES holds every started clone (running, done, failed): the wizard, the
@@ -11,8 +11,11 @@ const cloneRun=()=>[...CLONES.values()].filter(c=>c.state==='running');
 /* the same reading as Rust's parse_spec, for the demo */
 function cloneParseLocal(text){
   let t=String(text||'').trim().replace(/^(gh repo clone|git clone)\s+/,'');t=t.split(/\s+/)[0]||'';
-  const m=t.match(/^git@github\.com:([^/]+)\/([^/]+)$/)||t.match(/^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)(?:\/(?:tree|blob)\/.*)?\/?$/)||(!/github\.com/.test(t)&&t.match(/^([^/\s]+)\/([^/\s]+)$/));
-  if(!m)return null;
+  const m=t.match(/^git@github\.com:([^/]+)\/([^/]+)$/)||t.match(/^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)(?:\/(?:tree|blob)\/.*)?\/?$/)||(!/github\.com|[:@]/.test(t)&&t.match(/^([^/\s]+)\/([^/\s]+)$/));
+  if(!m){const o=t.match(/^(?:https?:\/\/|ssh:\/\/)(?:[\w.+%:~=-]+@)?([\w.-]+\.[\w-]+)(?::\d+)?\/(.+)$/)||t.match(/^[\w.+-]+@([\w.-]+\.[\w-]+):(.+)$/),host=o?.[1].toLowerCase();
+    if(!o||/^(www\.)?github\.com$/.test(host))return null;
+    let l=o[2].split('/-/')[0].replace(/\/+$/,'').split('/');if(host==='bitbucket.org')l=l.slice(0,2);const repo=l.pop().replace(/\.git$/,'');
+    return l.length&&l.every(p=>/^[\w.~%+-]+$/.test(p)&&!/^\.\.?$/.test(p))&&/^[A-Za-z0-9][\w.-]*$/.test(repo)?{owner:l.join('/'),repo,host}:null;}
   const ok=s=>/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(s)&&s!=='..',repo=m[2].replace(/\.git$/,'');
   return ok(m[1])&&ok(repo)?{owner:m[1],repo}:null;
 }
@@ -26,7 +29,7 @@ const CLONE_DEMO=new Map();
 const cloneDemoHas=r=>Object.keys(FILES).some(k=>k===r||k.startsWith(r+'/'));
 /* the demo's clone: 5 % every CLONE_DEMO_MS through git's phases, then a folder with a README appears */
 function cloneDemoStart(id,text,dest,name,on){
-  const sp=cloneParseLocal(text);if(!sp)return Promise.reject(new Error('That is not a GitHub repository'));
+  const sp=cloneParseLocal(text);if(!sp)return Promise.reject(new Error('That is not a repository address'));
   name=(name||'').trim()||sp.repo;if(!cloneNameOk(name))return Promise.reject(new Error('That is not a name a folder can have'));
   const r=drel(dest),base=(r?r+'/':'')+name;
   if(cloneDemoHas(base))return Promise.reject(new Error(name+' already exists in '+baseName(dest)));
@@ -48,7 +51,7 @@ function cloneDemoCheck(text,dest,name){
   return{destOk,nameOk,exists,same:exists&&FILES[base+'/README.md']==='# '+sp.repo+'\n',pulledSecs:exists?Math.round((Date.now()-(DEMO_AT[base+'/README.md']||Date.now()))/1000):null,inside,free};
 }
 function cloneDemoLookup(text){
-  const sp=cloneParseLocal(text);if(!sp)return{state:'failed',data:null};
+  const sp=cloneParseLocal(text);if(!sp||sp.host)return{state:'failed',data:null};
   const g=CLONE_DEMO_GH.find(x=>x[0].toLowerCase()===(sp.owner+'/'+sp.repo).toLowerCase());
   return{state:'ok',data:{name:g?g[0]:sp.owner+'/'+sp.repo,private:!!g?.[1],description:g?.[3]||'',kb:g?2300:0,branch:'main',pushed:g?Math.round(Date.now()/1000)-g[2]*86400:0}};
 }
@@ -172,8 +175,8 @@ function cloneWzBuild(key){
   if(!dialogOpen||!WZ.prev)WZ.prev=document.activeElement;dialogOpen=true;
   const scrim=document.createElement('div');scrim.className='peek-scrim dlg-scrim top cwz-scrim'+(key?' now':'');
   const el=document.createElement('div');el.id='clone-wz';el.className='dlg top cwz'+(key?' now':'');el.tabIndex=-1;
-  el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Clone from GitHub');
-  el.innerHTML=`<div class="wh">${CWZ_IC.gh}<h3>Clone from GitHub</h3><button class="x" data-act="x" aria-label="Close">${CWZ_IC.x}</button></div><ol class="stp"><li><span class="n">1</span>Repository</li><li><span class="n">2</span>Destination</li><li><span class="n">3</span>Clone</li></ol><div class="body"></div><div class="ft"></div>`;
+  el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Clone a repository');
+  el.innerHTML=`<div class="wh">${CWZ_IC.repo}<h3>Clone a repository</h3><button class="x" data-act="x" aria-label="Close">${CWZ_IC.x}</button></div><ol class="stp"><li><span class="n">1</span>Repository</li><li><span class="n">2</span>Destination</li><li><span class="n">3</span>Clone</li></ol><div class="body"></div><div class="ft"></div>`;
   el.addEventListener('click',cloneWzClick);el.addEventListener('input',cloneWzInput);
   scrim.onclick=()=>cloneWzEsc();
   document.body.append(scrim,el);WZ.el=el;WZ.scrim=scrim;
@@ -231,11 +234,11 @@ function cloneWzStep(step,first=false){
   if(!WZ.el)return;
   const was=WZ.step;WZ.step=step;WZ.phi=-1;WZ.pickList=false;
   const el=WZ.el,body=el.querySelector('.body'),ft=el.querySelector('.ft'),h3=el.querySelector('.wh h3'),x=el.querySelector('.wh .x'),c=WZ.id?CLONES.get(WZ.id):null,d=WZ.d;
-  h3.textContent='Clone from GitHub';x.setAttribute('aria-label','Close');body.className='body';ft._h='';
+  h3.textContent='Clone a repository';x.setAttribute('aria-label','Close');body.className='body';ft._h='';
   const fx=el.querySelector('[data-info]');if(fx)fx._h='';
   if(step==='repo'){
     cloneWzStp(['cur']);
-    body.innerHTML=`<div class="field" data-f="repo"><input data-in="repo" spellcheck="false" autocomplete="off" placeholder="owner/repo, a GitHub link or a gh repo clone line" aria-label="Repository to clone"><span class="st"></span></div><div data-info="repo"></div>`;
+    body.innerHTML=`<div class="field" data-f="repo"><input data-in="repo" spellcheck="false" autocomplete="off" placeholder="owner/repo, or any git address" aria-label="Repository to clone"><span class="st"></span></div><div data-info="repo"></div>`;
     ft.innerHTML=`<span class="hint">Into&nbsp;<span class="mono"></span></span><button class="btn quiet" data-act="close">Cancel</button><button class="btn" data-act="next" disabled>Next <span class="kb">Enter</span></button>`;
     const into=ft.querySelector('.mono');into.textContent=cloneWhere(d.dest);into.dataset.tip=into.textContent;
     const inp=body.querySelector('input');inp.value=d.text||'';
@@ -288,11 +291,11 @@ async function cloneWzRead(){
   const sp=text.trim()?await cloneApi.parse(text).catch(()=>null):null;
   if(!WZ.el||WZ.step!=='repo'||seq!==WZ.lkSeq)return;
   d.sp=sp;clearTimeout(WZ.lkT);
-  if(sp){const k=(sp.owner+'/'+sp.repo).toLowerCase();
+  if(sp&&!sp.host){const k=(sp.owner+'/'+sp.repo).toLowerCase();
     if(!CLONE_LK.has(k))WZ.lkT=setTimeout(()=>{cloneApi.lookup(text).catch(()=>({state:'failed',data:null})).then(a=>{CLONE_LK.set(k,a);if(CLONE_LK.size>50)CLONE_LK.delete(CLONE_LK.keys().next().value);if(WZ.step==='repo')cloneWzRepoInfo();});},350);}
   cloneWzRepoInfo();
 }
-const cloneLk=sp=>sp?CLONE_LK.get((sp.owner+'/'+sp.repo).toLowerCase())||null:null;
+const cloneLk=sp=>sp&&!sp.host?CLONE_LK.get((sp.owner+'/'+sp.repo).toLowerCase())||null:null;
 /* the closest of the user's repos to a name GitHub does not know (at most two letters off) */
 function cloneNear(name){
   const list=CLONE_GH?.data||[],a=name.toLowerCase();let best=null,bd=3;
@@ -313,7 +316,7 @@ function cloneWzRepoInfo(){
   if(nf){const near=cloneNear(sp.owner+'/'+sp.repo);
     h=`<div class="call e"><div class="hd"><span class="bad">${CWZ_IC.err}</span><div><b>Not found on GitHub.</b> The name may be misspelled, or the repo is private to an account gh is not signed in to.</div></div>${near?`<div class="acts"><button class="btn ghosty" data-act="use" data-name="${esc(near)}">Use ${esc(near)}</button></div>`:''}</div>`;}
   else if(sp){const ex=cloneExtra(d.text);
-    h=`<div class="hint"><span class="ok">${CWZ_IC.check}</span><span>Read as <b class="mono">${esc(sp.owner+'/'+sp.repo)}</b>.${ex?' The '+esc(ex)+' part is left out.':''}</span></div>`;
+    h=`<div class="hint"><span class="ok">${CWZ_IC.check}</span><span>Read as <b class="mono">${esc(sp.owner+'/'+sp.repo)}</b>${sp.host?' on '+esc(sp.host):''}.${ex?' The '+esc(ex)+' part is left out.':''}</span></div>`;
     const i=lk?.state==='ok'?lk.data:null;
     if(i){const more=[];if(i.branch)more.push('Branch '+i.branch);if(i.kb)more.push(cloneMB(i.kb*1024));if(i.pushed)more.push('updated '+cloneAgo(Date.now()/1000-i.pushed));
       const line=[i.description?i.description.replace(/\.?$/,'.'):'',more.length?more.join(', ')+'.':''].filter(Boolean).join(' ');
@@ -324,7 +327,7 @@ function cloneWzRepoInfo(){
     const q=text.toLowerCase(),list=(gh?.state==='ok'?gh.data||[]:[]).filter(r=>!q||r.name.toLowerCase().includes(q)).slice(0,5);
     if(list.length)h=`<div class="lbl">Your repos on GitHub</div><div class="repos">${list.map(r=>{const [o,n]=r.name.split('/');
       return `<button class="repo" data-act="use" data-name="${esc(r.name)}">${r.private?CWZ_IC.lock:CWZ_IC.repo}<span class="nm"><i>${esc(o)}/</i>${esc(n)}</span>${r.private?'<span class="tag pv">Private</span>':''}<span class="when">${r.pushed?esc(cloneAgo(Date.now()/1000-r.pushed)):''}</span></button>`;}).join('')}</div>`;
-    else if(text)h=`<div class="hint"><span class="bad">${CWZ_IC.err}</span><span>Not a GitHub repository yet: owner/repo, a GitHub link or a gh repo clone line.</span></div>`;
+    else if(text)h=`<div class="hint"><span class="bad">${CWZ_IC.err}</span><span>Not a repository yet: owner/repo on GitHub, or a git address from any host.</span></div>`;
   }
   if(box._h!==h){box._h=h;box.innerHTML=h;}
 }
@@ -388,7 +391,7 @@ function cloneWzClone(){
 /* Rust refused before anything ran: text that is no repo goes back to step 1, a folder that is there now (or gone) to step 2 */
 function cloneWzRefused(c){
   const d=c.d;
-  if(/not a GitHub repository/.test(c.error)){CLONES.delete(c.id);WZ.id=null;WZ.d=d;cloneWzStep('repo');}
+  if(/not a repository address/.test(c.error)){CLONES.delete(c.id);WZ.id=null;WZ.d=d;cloneWzStep('repo');}
   else if(/already exists|folder is gone|name a folder/.test(c.error)){CLONES.delete(c.id);WZ.id=null;WZ.d=d;d.check=null;cloneWzStep('dest');}
   else cloneWzStep('fail');
   cloneDraw();
@@ -516,5 +519,7 @@ document.addEventListener('paste',async e=>{
   const text=(e.clipboardData?.getData('text/plain')||'').trim();
   if(!text||text.length>400||text.includes('\n'))return;
   const sp=await cloneApi.parse(text).catch(()=>null);if(!sp||dialogOpen)return;
+  /* an ordinary web link has the same shape as another host's address: only a clear clone address opens it */
+  if(sp.host&&!/^git clone |^ssh:|^[\w.+-]+@|\.git$/.test(text))return;
   cloneOpen(cloneDefaultDest(),{text});
 });

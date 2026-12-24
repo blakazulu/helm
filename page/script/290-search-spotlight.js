@@ -480,7 +480,7 @@ function spKey(e){
    wheel during or between them, the second pressed within 400 ms of the first one's release. It fires on the
    second release, so Alt+Shift (a layout switch), Shift held for a capital or Shift+click never count. Not while
    a terminal, the editor or a text field has the keys (rename, the root box, a sheet's search, an answer field),
-   unless Settings > Search allows it; never while Settings, a question or the Ship sheet is open. */
+   unless Settings > Terminals allows it; never while Settings, a question or the Ship sheet is open. */
 const SHIFT2={down:0,other:false,tapUp:-1e9,held:new Set()};
 const spTyping=t=>!!t?.closest?.('.xterm,.ed,input,textarea,select,[contenteditable]:not([contenteditable=false])')&&!t.closest('.spot');
 /* which Shift (left or right): both down together is a chord, never a tap */

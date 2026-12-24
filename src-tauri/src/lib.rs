@@ -2,11 +2,15 @@ mod admin;
 mod agents;
 mod android;
 mod automodel;
+mod browser;
 mod capture;
 mod claude;
 mod clip;
 mod clone;
 mod closing;
+mod aicli;
+mod codex;
+mod codexhooks;
 mod commands;
 mod e2e;
 mod exec;
@@ -21,6 +25,7 @@ mod locks;
 mod logging;
 mod machine;
 mod media;
+mod mods;
 mod nova;
 mod nova_audio;
 mod nova_check;
@@ -49,6 +54,7 @@ mod search;
 mod servers;
 mod settings;
 mod statusline;
+mod team;
 mod transfer;
 mod update;
 mod watch;
@@ -307,12 +313,12 @@ pub fn run() {
     if let Some(code) = agents::hook_main() {
         std::process::exit(code);
     }
-    // Claude Code's status line in a Helm window (helm.exe --status-line): keep the row's numbers, exit.
-    if let Some(code) = statusline::main() {
+    // The tool an agent in a Helm window asks others with (helm.exe --team-tool): serve it, exit.
+    if let Some(code) = team::main() {
         std::process::exit(code);
     }
-    // The installer (helm.exe --install-hooks): put Helm's hooks in, exit.
-    if let Some(code) = agents::install_hooks_main() {
+    // Claude Code's status line in a Helm window (helm.exe --status-line): keep the row's numbers, exit.
+    if let Some(code) = statusline::main() {
         std::process::exit(code);
     }
     // The uninstaller (helm.exe --remove-hooks): take Helm's hooks out, exit.
@@ -416,6 +422,9 @@ pub fn run() {
         .on_window_event(|window, event| {
             winstate::on_window_event(window, event);
             closing::on_window_event(window, event);
+            if matches!(event, tauri::WindowEvent::Moved(_)) {
+                browser::moved();
+            }
             // Nova's talk microphone pauses while Helm is not in focus (the user, 2026-12-08).
             // Sandbox mode never: its window never takes the focus by design.
             if let tauri::WindowEvent::Focused(focused) = event
@@ -424,7 +433,8 @@ pub fn run() {
             {
                 use tauri::Manager;
                 if let Some(nova) = window.try_state::<std::sync::Arc<nova_session::Nova>>() {
-                    nova.set_focus(*focused);
+                    // a website of the inner browser took the keyboard: the user is still in Helm
+                    nova.set_focus(*focused || browser::in_front(window.app_handle()));
                 }
             }
         })
@@ -611,6 +621,9 @@ pub fn run() {
             commands::agents_info,
             commands::agents_states,
             commands::agents_status,
+            commands::codex_limits,
+            commands::codex_session,
+            commands::ai_agents,
             commands::agents_work,
             commands::agents_click,
             commands::auto_models,
@@ -619,6 +632,28 @@ pub fn run() {
             commands::agents_watch,
             commands::hooks_plan,
             commands::hooks_install,
+            commands::hooks_auto,
+            commands::setup_seen,
+            commands::codex_hooks_look,
+            commands::codex_hooks_set,
+            browser::browser_start,
+            browser::browser_open,
+            browser::browser_go,
+            browser::browser_close,
+            browser::browser_place,
+            browser::browser_blur,
+            browser::browser_shot,
+            browser::browser_point,
+            browser::browser_node,
+            browser::browser_act,
+            browser::browser_keys,
+            browser::browser_clear,
+            commands::team_config,
+            commands::team_take,
+            commands::team_reply,
+            commands::mods_look,
+            commands::mods_install,
+            commands::mods_remove,
             commands::hooks_uninstall,
             commands::agent_notify,
             commands::index_start,

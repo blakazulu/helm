@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Nova's usage meter: Settings > Nova API, "Today's Gemini use", and Nova's read-only tool nova_usage ("how much Gemini have
+ * Nova's usage meter: Settings > Nova keys and usage, "Today's Gemini use", and Nova's read-only tool nova_usage ("how much Gemini have
  * I used today?"). Google has no API for what is left, so the meter shows what Helm counted since midnight Pacific
  * time (Google's day): talks, minutes, the tokens Gemini reported and the free limits hit, per key (label and place,
  * never the key) and model rung, next to the free limits kept in code (approximate, "unknown" where not known), a bar
@@ -20,7 +20,7 @@ const meter = (page: Page) => page.locator('.prefs [data-out=novaUsage]');
 async function openNova(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
   await js(page, "NOVA.edit={};closePrefs(true);novaApiOpen('usage');true");
-  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova API');
+  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova keys and usage');
 }
 
 /** The free limits row: the numbers kept in code, approximate, unknown where not known. */

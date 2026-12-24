@@ -555,7 +555,7 @@ use crate::e2e;
 /// GitHub's latest-release address for Helm.
 const API_URL: &str = "https://api.github.com/repos/blakazulu/helm/releases/latest";
 
-/// Whether to ask GitHub now. A manual check (Settings > About > Check now) always asks. At start it asks only when
+/// Whether to ask GitHub now. A manual check (Settings > About and logs > Check now) always asks. At start it asks only when
 /// the switch is on, and never in a debug build (`cargo tauri dev`) unless the tests gave an address.
 pub fn should_check(enabled: bool, manual: bool, debug_build: bool, has_override: bool) -> bool {
     manual || (enabled && (!debug_build || has_override))

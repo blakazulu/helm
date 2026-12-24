@@ -208,6 +208,8 @@ bodies.push(['the orange light minimizes into the bar; the bar button brings the
   await js(page, "arrange('grid')");
   await page.waitForTimeout(700);
   expect(await js(page, `(t=>[Math.round(t.x),Math.round(t.y),t.w,t.h,t.mz])(tiles[${i}])`)).toEqual([before.x, before.y, before.w, before.h, true]);
+  // (the layout stays on and would give it a slot: sticky-layout.spec.ts)
+  await js(page, 'layEnd()');
   // the bar button brings it back, animated, to the same place and size
   await (await btn()).click();
   expect(await js(page, `!tiles[${i}].mz&&getComputedStyle(tiles[${i}].el).display!=='none'&&tiles[${i}].el.getAnimations().filter(a=>a.constructor===Animation).length>0`)).toBe(true);

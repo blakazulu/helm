@@ -9,12 +9,12 @@ function cluLimits(){
   if(!IN_TAURI){const d=slDemo('demo');return{ts:d.ts,five:d.five,seven:d.seven};}
   return null;
 }
-function cluLine(name,l,now){
+function cluLine(name,l,now,who='Claude'){
   if(!l)return '';
-  if(l.at&&l.at*1000<=now)return 'Your Claude '+name+' limit started over at '+slReset(l.at)+'; there is no reading since.';
+  if(l.at&&l.at*1000<=now)return 'Your '+who+' '+name+' limit started over at '+slReset(l.at)+'; there is no reading since.';
   if(!slLive(l))return '';
   const p=Math.round(l.pct);
-  return 'Your Claude '+name+' limit: '+p+'% used, '+(100-p)+'% left'+(l.at?', starts over at '+slReset(l.at)+', in '+novaMins(l.at-now/1000,true):'')+'.';
+  return 'Your '+who+' '+name+' limit: '+p+'% used, '+(100-p)+'% left'+(l.at?', starts over at '+slReset(l.at)+', in '+novaMins(l.at-now/1000,true):'')+'.';
 }
 function cluSay(){
   const lim=cluLimits(),now=Date.now();
@@ -26,7 +26,19 @@ function cluSay(){
   if(now-lim.ts>CLU_OLD)said+=" Read "+novaMins((now-lim.ts)/1000,true)+" ago, at Claude's last reply in a Helm window; use since then is not in it.";
   return{ok:true,said};
 }
+/* codex_usage: the same for Codex, from CXL.lim (442) */
+function cxSay(){
+  const l=CXL.lim,now=Date.now();log.info('nova','codex limits',{known:l?(l.five?1:0)+(l.seven?1:0):0});
+  if(!l)return{ok:true,said:'Helm has no reading of your Codex limits yet. Codex saves them on this PC while you use it with a ChatGPT plan.'};
+  let said=[cluLine('5-hour',l.five,now,'Codex'),cluLine('7-day',l.seven,now,'Codex')].filter(Boolean).join(' ');
+  if(now-l.ts>CLU_OLD)said+=' Read '+novaMins((now-l.ts)/1000,true)+" ago, at Codex's last reply; use since then is not in it.";
+  return{ok:true,said};
+}
 Object.assign(NOVA_MAP,{
+  codex_usage:{line:"Codex's 5-hour and 7-day limits",nd:"Codex's limits",
+    decl:{description:"OpenAI Codex's 5-hour and 7-day usage limits (the user's ChatGPT plan): how much is used and left, and when each starts over.",
+      parameters:{type:'object',properties:{}}},
+    run:async()=>{await cxRead();return cxSay();}},
   claude_usage:{line:"Claude's 5-hour and 7-day limits: % used and when each resets",nd:"Claude's limits",
     decl:{description:"Claude's 5-hour and 7-day usage limits (the user's Claude plan, not Gemini): how much is used and left, and when each starts over. From Helm's status rows.",
       parameters:{type:'object',properties:{}}},

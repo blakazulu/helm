@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { launchApp } from '../fixtures/app';
 import { sandboxData } from '../fixtures/paths';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
@@ -11,7 +11,7 @@ import { expect, logFiles, sandboxLogs, test } from '../fixtures';
  * Start as administrator in the Helm app. The UAC prompt itself is manual
  * only; sandbox mode never relaunches, so these tests check everything around
  * it: the state Rust reports, the settings file, the switch and Restart now in
- * Settings > Administrator (with its unsaved-file prompt), and the "Running
+ * Settings > General (with its unsaved-file prompt), and the "Running
  * without admin" note, played with HELM_E2E_ADMIN_DECLINED=1. The demo page has
  * no administrator switch.
  */
@@ -42,13 +42,16 @@ function runnerElevated(): boolean {
   }
 }
 
-/** Opens Settings > Administrator and returns the sheet. */
+/** The Start as administrator row (General has other rows too). */
+const adminRow = (menu: Locator) => menu.locator('.pf-row', { hasText: 'Start as administrator' });
+
+/** Opens Settings > General and returns the sheet. */
 async function adminSection(page: Page) {
   if (!(await page.locator('.prefs.on').count())) await page.locator('#tb-set').click();
-  await page.locator('.prefs .pf-it[data-sec="admin"]').click();
+  await page.locator('.prefs .pf-it[data-sec="general"]').click();
   const menu = page.locator('.prefs.on');
   await expect(menu).toBeVisible();
-  await expect(menu.locator('.pf-head h2')).toHaveText('Administrator');
+  await expect(menu.locator('.pf-head h2')).toHaveText('General');
   return menu;
 }
 
@@ -99,8 +102,8 @@ test.describe('start as administrator', { tag: ['@app', '@admin'] }, () => {
     await expect(page.locator('.menu.on')).not.toContainText('administrator');
     await page.keyboard.press('Escape');
     let menu = await adminSection(page);
-    await expect(menu.locator('.pf-row .switch')).toHaveCount(1);
-    let tg = menu.locator('.pf-row');
+    await expect(adminRow(menu).locator('.switch')).toHaveCount(1);
+    let tg = adminRow(menu);
     await expect(tg).toContainText('Start as administrator');
     await expect(menu).not.toContainText('Run as administrator');
     await expect(menu).not.toContainText('Sudo');
@@ -137,7 +140,7 @@ test.describe('start as administrator', { tag: ['@app', '@admin'] }, () => {
     await page.reload({ waitUntil: 'load' });
     await expect.poll(() => page.evaluate(() => (globalThis as any).eval('tiles').length)).toBeGreaterThan(0);
     menu = await adminSection(page);
-    tg = menu.locator('.pf-row');
+    tg = adminRow(menu);
     sw = tg.locator('.switch');
     restart = tg.locator('.restart');
     await expectState(false);
@@ -163,7 +166,7 @@ test.describe('start as administrator', { tag: ['@app', '@admin'] }, () => {
 
     // Cancel: nothing restarts, the file stays unsaved and open.
     let menu = await adminSection(page);
-    await menu.locator('.pf-row .restart').click();
+    await adminRow(menu).locator('.restart').click();
     const dlg = page.locator('.dlg.on');
     await expect(dlg).toContainText('Save changes to app.js?');
     await dlg.locator('button', { hasText: 'Cancel' }).click();
@@ -176,7 +179,7 @@ test.describe('start as administrator', { tag: ['@app', '@admin'] }, () => {
     // Don't save: the page asks Rust to restart, which sandbox mode refuses (no
     // new Helm may start during tests), and says so.
     menu = await adminSection(page);
-    await menu.locator('.pf-row .restart').click();
+    await adminRow(menu).locator('.restart').click();
     await expect(dlg).toContainText('Save changes to app.js?');
     await dlg.locator('button', { hasText: "Don't save" }).click();
     await expect(page.locator('#toast')).toHaveText(/Could not restart: restart is off in sandbox mode/);
@@ -196,9 +199,9 @@ test.describe('start as administrator', { tag: ['@app', '@admin'] }, () => {
       expect(await invoke(page, 'admin_state')).toMatchObject({ start_admin: false, launched_admin: false, declined: false });
       await expect.poll(() => page.evaluate(() => (globalThis as any).eval('tiles').length)).toBeGreaterThan(0);
       const menu = await adminSection(page);
-      await expect(menu.locator('.pf-row .switch')).toHaveAttribute('aria-checked', 'false');
+      await expect(adminRow(menu).locator('.switch')).toHaveAttribute('aria-checked', 'false');
       // Off and not elevated: nothing to restart for (the test run itself may be elevated).
-      if (!runnerElevated()) await expect(menu.locator('.pf-row .restart')).toBeHidden();
+      if (!runnerElevated()) await expect(adminRow(menu).locator('.restart')).toBeHidden();
       await expect(page.locator('#toast')).not.toHaveText('Running without admin');
       expect(app.consoleErrors).toEqual([]);
     } finally {
@@ -221,9 +224,9 @@ test.describe('start as administrator', { tag: ['@app', '@admin'] }, () => {
       // The switch is still on but Helm runs without admin: Restart now offers another try.
       if (!runnerElevated()) {
         const menu = await adminSection(page);
-        await expect(menu.locator('.pf-row .switch')).toHaveAttribute('aria-checked', 'true');
-        await expect(menu.locator('.pf-row .restart')).toBeVisible();
-        await expect(menu.locator('.pf-row small')).toContainText('Restart Helm to ask Windows for admin approval.');
+        await expect(adminRow(menu).locator('.switch')).toHaveAttribute('aria-checked', 'true');
+        await expect(adminRow(menu).locator('.restart')).toBeVisible();
+        await expect(adminRow(menu).locator('small')).toContainText('Restart Helm to ask Windows for admin approval.');
       }
       expect(app.consoleErrors).toEqual([]);
     } finally {
@@ -259,7 +262,7 @@ test.describe('demo admin', { tag: ['@demo', '@admin', '@settings'] }, () => {
     await expect(page.locator('section.tile')).toHaveCount(3);
     await expect(page.locator('section.tile .adm')).toHaveCount(0);
     await page.locator('#set-btn').click();
-    await page.locator('.prefs .pf-it[data-sec="shells"]').click();
+    await page.locator('.prefs .pf-it[data-sec="terminal"]').click();
     await expect(page.locator('.prefs.on')).toContainText('Shells');
     await expect(page.locator('.prefs.on .pf-row', { hasText: 'Run as administrator' })).toHaveCount(0);
     expect(errors).toEqual([]);

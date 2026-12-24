@@ -200,15 +200,15 @@ bodies.push(['Shift twice opens file names: recent files first, fuzzy results wi
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Shift twice stays with a terminal unless Settings > Search allows it', async (page, errors, w) => {
+bodies.push(['Shift twice stays with a terminal unless Settings > Terminals allows it', async (page, errors, w) => {
   await clickTerm(page);
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.xterm'))).toBe(true);
   await shiftTwice(page);
   await page.waitForTimeout(150);
   expect(await isOpen(page)).toBe(false);
-  // the switch in Settings > Search (off by default)
+  // the switch in Settings > Terminals (off by default)
   await page.keyboard.press('Control+Comma');
-  await page.locator('.prefs .pf-it[data-sec="search"]').click();
+  await page.locator('.prefs .pf-it[data-sec="terminal"]').click();
   const sw = page.locator('.prefs [data-sw="shiftSearch"]');
   await expect(sw).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('.prefs [data-out="index"]')).toContainText('Skips .git, node_modules');

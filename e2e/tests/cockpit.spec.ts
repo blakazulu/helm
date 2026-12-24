@@ -112,7 +112,7 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     await expect.poll(() => js(page, `CK.sent.map(s=>s.kind+':'+s.title)`), { timeout: 20_000 }).toContain('waiting:alpha needs you');
     // by default only the project and its state, never the screen's text
     expect(await js(page, `CK.sent.every(s=>s.body==='')`)).toBe(true);
-    // with Settings > Agents > Show the message, the text goes with it
+    // with Settings > General > Show the message, the text goes with it
     await js(page, `SET.notifyText=true;ckNotify(${agent(a)},'done','the last line')`);
     expect(await js(page, `CK.sent.at(-1).body`)).toBe('the last line');
     await js(page, `SET.notifyText=false`);
@@ -434,87 +434,40 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
 });
 
 test.describe('Claude Code hooks on a first start', { tag: ['@app', '@cockpit'] }, () => {
-  test('a first start puts the hooks in, once; an uninstall stays uninstalled', async () => {
-    test.setTimeout(150_000);
-    const root = makeSandbox();
-    const settings = path.join(root, '.claude', 'settings.json');
-    fs.mkdirSync(path.dirname(settings), { recursive: true });
-    fs.writeFileSync(settings, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo mine' }] }] } }));
-    const hooked = () => {
-      const v = JSON.parse(fs.readFileSync(settings, 'utf8'));
-      return ['Notification', 'Stop', 'UserPromptSubmit', 'SessionStart', 'SubagentStart', 'SubagentStop'].every((ev) => JSON.stringify(v.hooks?.[ev] ?? []).includes('--agent-hook'));
-    };
-    const env = { HELM_E2E_HOOKS_AUTO: '1' };
-    // a key pressed in the first moments after the page loads never reaches it: wait for the first terminal
-    const started = (page: Page) => expect.poll(() => js<number>(page, 'tiles.filter(t=>t.term).length'), { timeout: 20_000 }).toBeGreaterThan(0);
-    try {
-      let run = await launchApp(root, env);
-      try {
-        await expect.poll(hooked, { timeout: 10_000 }).toBe(true);
-        expect(fs.readFileSync(settings, 'utf8')).toContain('echo mine');
-        expect(JSON.parse(fs.readFileSync(path.join(sandboxData(root), 'settings.json'), 'utf8')).hooks_auto).toBe(true);
-        const { page } = run.app;
-        await started(page);
-        await page.keyboard.press('Control+Comma');
-        await page.locator('.prefs .pf-it[data-sec=agents]').click();
-        await expect(page.locator('.prefs [data-out=hooks]')).toContainText('Installed');
-        await page.locator('.prefs [data-act=hooks-uninstall]').click();
-        await page.locator('.dlg').getByRole('button', { name: 'Remove' }).click();
-        await expect.poll(hooked).toBe(false);
-      } finally {
-        await run.stop();
-      }
-      // the next start leaves the user's choice alone
-      run = await launchApp(root, env);
-      try {
-        // the startup check runs before the window opens, so by now it has decided
-        await started(run.app.page);
-        await run.app.page.keyboard.press('Control+Comma');
-        await run.app.page.locator('.prefs .pf-it[data-sec=agents]').click();
-        await expect(run.app.page.locator('.prefs [data-out=hooks]')).toContainText('Not installed');
-        expect(hooked()).toBe(false);
-      } finally {
-        await run.stop();
-      }
-    } finally {
-      await removeSandbox(root);
-    }
-  });
-
-  test('the installer puts them in, also after its own uninstall step; a removal in Settings stays', async () => {
+  test('a new Helm adds no hooks by itself; what its own uninstall took out comes back, a removal in Settings does not', async () => {
+    test.setTimeout(120_000);
     const root = makeSandbox();
     const claude = path.join(root, '.claude', 'settings.json');
     const own = path.join(sandboxData(root), 'settings.json');
-    const helm = (arg: string) => execFileSync(APP_EXE, [arg], { env: { ...process.env, HELM_E2E: '1', HELM_E2E_ROOT: root, HELM_E2E_HOOKS_AUTO: '1' } });
+    const env = { HELM_E2E_HOOKS_AUTO: '1' };
     const count = () => (fs.readFileSync(claude, 'utf8').match(/--agent-hook/g) ?? []).length;
+    const started = (page: Page) => expect.poll(() => js<number>(page, 'tiles.filter(t=>t.term).length'), { timeout: 20_000 }).toBeGreaterThan(0);
+    const start = async (then?: (page: Page) => Promise<void>) => {
+      const run = await launchApp(root, env);
+      try {
+        // the startup check runs before the window opens, so by now it has decided
+        await started(run.app.page);
+        await then?.(run.app.page);
+      } finally {
+        await run.stop();
+      }
+    };
     try {
-      // no Claude Code yet: nothing is made
-      fs.rmSync(path.dirname(claude), { recursive: true, force: true });
-      helm('--install-hooks');
-      expect(fs.existsSync(claude)).toBe(false);
       fs.mkdirSync(path.dirname(claude), { recursive: true });
       fs.writeFileSync(claude, JSON.stringify({ model: 'opus' }));
-      helm('--install-hooks');
-      expect(count()).toBe(6);
-      expect(JSON.parse(fs.readFileSync(own, 'utf8'))).toMatchObject({ hooks_auto: true, hooks_set: 2 });
-      // "Uninstall before installing", then the new version
-      helm('--remove-hooks');
+      await start(async (page) => {
+        expect(count()).toBe(0);
+        await js(page, 'desktop.helm.hooksInstall().then(()=>1)');
+        expect(count()).toBe(6);
+      });
+      execFileSync(APP_EXE, ['--remove-hooks'], { env: { ...process.env, HELM_E2E: '1', HELM_E2E_ROOT: root, ...env } });
       expect(count()).toBe(0);
-      helm('--install-hooks');
-      expect(count()).toBe(6);
-      // an update from 0.10.3, whose hooks are the first three
-      const v = JSON.parse(fs.readFileSync(claude, 'utf8'));
-      delete v.hooks.SessionStart;
-      delete v.hooks.SubagentStart;
-      delete v.hooks.SubagentStop;
-      fs.writeFileSync(claude, JSON.stringify(v));
-      fs.writeFileSync(own, JSON.stringify({ start_admin: true, hooks_auto: true }));
-      helm('--install-hooks');
-      expect(count()).toBe(6);
-      // removed in Settings (its state: chosen, none there): stays out
-      fs.writeFileSync(claude, JSON.stringify({ model: 'opus' }));
-      helm('--install-hooks');
-      expect(count()).toBe(0);
+      await start(async (page) => {
+        expect(count()).toBe(6);
+        expect(JSON.parse(fs.readFileSync(own, 'utf8'))).toMatchObject({ hooks_auto: true, hooks_back: false });
+        await js(page, 'desktop.helm.hooksUninstall().then(()=>1)');
+      });
+      await start(async () => expect(count()).toBe(0));
     } finally {
       await removeSandbox(root);
     }

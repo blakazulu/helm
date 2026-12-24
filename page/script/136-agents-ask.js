@@ -1,0 +1,155 @@
+/* ==================== agents ask each other for help (round 89 A) ====================
+   Every agent window Helm opens can have a small tool (team.rs, helm.exe --team-tool): an agent calls it, its call comes
+   here (tmRead), and it waits until tmSay answers. Nothing is typed into a terminal: the line that starts an agent
+   holds only fixed text (TM_FIRST), and tasks and answers go through the tool. They are never logged.
+   On a window: t.tmKey (its own word; a call without it is ignored), t.tmRole ('' asks; helper, or a team's member, part
+   324), t.tmHold (the call that waits: {n, tool}), t.tmQuiet (Don't ask again for this session). */
+const TM={cfg:null,pairs:[],reading:false,again:false};
+const TM_AGENT={claude:'claude',codex:'codex',opencode:'open'};
+const TM_FIRST={
+  helper:'You are helping another AI agent, inside Helm. Call the helm tool get_work now and do what it says. When you are done, call finish_work with your whole answer.',
+  manager:'You are the manager of a team of AI agents, inside Helm. Call the helm tool get_work now: it gives you the goal. Read the project, split the goal into small tasks, and give them to the builder one at a time with give_task. Each call returns the reviewer\'s findings: send the work back if it is not right, or go on to the next task. You cannot change files yourself. Call goal_met only when the whole goal is met.',
+  builder:'You are the builder in a team of AI agents, inside Helm. Call the helm tool get_work now, do the task it gives you and check your work. Then call finish_work with what you changed and how you checked it: it returns your next task. Do not commit or push.',
+  reviewer:'You are the reviewer in a team of AI agents, inside Helm. Call the helm tool get_work now and check the work it describes against its task. Read the files yourself. Never change a file. Then call finish_work with every real problem, the worst first, each with its file, and how many there are: it returns the next work.'};
+/* Helm's own switch, and only with someone to ask */
+const tmAsks=()=>SET.agentHelp!==false&&AIC.on.length>1;
+/* what goes after an agent's name in the line that starts it. Only paths every one of these shells reads as they are
+   between double quotes; no text here has a double quote, a dollar sign or a backtick */
+const tmHas=()=>[tmAsks()&&'ask',brTools()&&'browser'].filter(Boolean).join(',');
+function tmArgs(id,role,sh){
+  const c=TM.cfg;if(!c||!(role||tmHas())||!SL_SHELLS.has(shellBase(sh?.id)))return '';
+  if(![c.config,c.exe].every(p=>/^[\p{L}\p{N} _.:/()~-]+$/u.test(p)))return '';
+  const first=role?` "${TM_FIRST[role]}"`:'',reads=role==='reviewer'||role==='manager';
+  if(id==='claude')return `${first} --mcp-config "${c.config}"${reads?' --tools "Read,Grep,Glob"':''} --allowedTools mcp__helm`;
+  if(id==='codex')return ` -c "mcp_servers.helm={command='${c.exe}',args=['--team-tool'],env_vars=['HELM_AGENT_ID','HELM_AGENT_DIR','HELM_TEAM_KEY','HELM_TEAM_ROLE','HELM_AGENT_TOOLS'],tool_timeout_sec=86400,default_tools_approval_mode='approve'}"${reads?' -s read-only':''}${first}`;
+  return ' --standalone'+(role?' --prompt'+first:'');}
+/* the variables its window starts with */
+function tmEnv(t,id,role){
+  if(!TM.cfg||!(role||tmHas()))return {};
+  t.tmKey=crypto.randomUUID();t.tmRole=role||'';
+  const e={HELM_TEAM_KEY:t.tmKey,HELM_TEAM_ROLE:t.tmRole,HELM_AGENT_TOOLS:tmHas()};
+  if(id==='claude')e.MCP_TOOL_TIMEOUT='86400000';
+  if(id==='open'){const no=role==='reviewer'||role==='manager';
+    e.OPENCODE_CONFIG_CONTENT=JSON.stringify({...(no?{permission:{edit:'deny',bash:'deny',task:'deny',subagent:'deny',execute:'deny'}}:{}),
+      mcp:{servers:{helm:{type:'local',command:[TM.cfg.exe,'--team-tool'],codemode:false,timeout:{execution:86400000}}}}});}
+  return e;}
+const tmName=t=>t.kind==='agent'?'Claude':aiOf(t.ai)?.s||'Agent';
+const tmAi=t=>t.kind==='agent'?'claude':t.ai;
+/* a waiting call's answer; the program goes on with it */
+function tmSay(t,text,error=false,image=null){
+  const h=t.tmHold;if(!h)return;t.tmHold=null;
+  if(IN_TAURI)desktop.helm.teamReply(t.aid,h.n,text,error,image).catch(e=>log.warn('agents','an answer could not be handed over',{reason:e?.message??String(e)}));}
+async function tmStart(){
+  try{TM.cfg=await desktop.helm.teamConfig();}catch(e){log.warn('agents','the agents\' tool is off',{reason:e?.message??String(e)});}}
+/* the agents folder changed: every new call, in order. One look at a time */
+async function tmRead(){
+  if(!TM.cfg)return;if(TM.reading){TM.again=true;return;}TM.reading=true;
+  try{do{TM.again=false;const ids=tiles.filter(t=>t.tmKey).map(t=>t.aid);if(ids.length)for(const a of await desktop.helm.teamTake(ids))tmCall(a);}while(TM.again);}
+  catch(e){log.warn('agents','agents\' calls could not be read',{reason:e?.message??String(e)});}
+  finally{TM.reading=false;}}
+function tmCall(a){
+  const t=tiles.find(x=>x.aid===a.id&&!x.el.classList.contains('closing'));if(!t||!t.tmKey||a.key!==t.tmKey)return;
+  const x=a.args||{};t.tmMet=true;
+  if(a.tool==='off'){if(t.tmHold?.n!==a.n)return;const w=t.tmHold.tool;t.tmHold=null;if(w.startsWith('browser_'))brOff(t);else tmOff(t);return;}
+  /* a second call while one waits: the program sent two at once */
+  if(t.tmHold&&a.tool!=='get_work'){const h=t.tmHold;t.tmHold={n:a.n,tool:a.tool};tmSay(t,'Another call of yours is still waiting. Do one thing at a time.',true);t.tmHold=h;return;}
+  t.tmHold={n:a.n,tool:a.tool};log.debug('agents','an agent called',{tool:a.tool,role:t.tmRole||'none'});
+  if(a.tool.startsWith('browser_'))brCall(t,a.tool,x);
+  else if(t.tm)tmMember(t,a.tool,x);
+  else if(a.tool==='ask_agent')tmAsk(t,TM_AGENT[x.agent]||'',String(x.task||''));
+  else if(t.tmRole==='helper')tmHelper(t,a.tool,x);
+  else tmSay(t,'Nobody is waiting for this any more. Stop here.');}
+/* the program gave up on its call: Esc in its window, or it ended */
+function tmOff(t){
+  if(t.tm){tmMemberOff(t);return;}
+  const p=TM.pairs.find(p=>p.from===t&&p.st!=='done');if(p)tmDrop(p,'The agent who asked stopped waiting. Stop here.');}
+
+/* ---- a pair: the one who asks (from) and its helper. st: ask (the card waits for the user), run, done ---- */
+const tmPair=t=>TM.pairs.find(p=>p.from===t||p.helper===t);
+const tmLive=t=>!!t&&tiles.includes(t)&&!t.el.classList.contains('closing')&&t.state!=='dead';
+function tmAsk(t,to,task){
+  if(!task.trim()){tmSay(t,'The task is empty.',true);return;}
+  if(TM.pairs.some(p=>p.from===t&&p.st!=='done')){tmSay(t,'Your helper is still working.',true);return;}
+  const old=TM.pairs.find(p=>p.from===t),p={from:t,to:to||AIC.on.find(i=>i!==tmAi(t))||'',task,st:'ask',helper:null,n:0};
+  /* the same helper again, when its window still waits for work */
+  if(old){TM.pairs.splice(TM.pairs.indexOf(old),1);old.el?.remove();if(tmLive(old.helper)&&old.helper.tmHold&&tmAi(old.helper)===p.to)p.helper=old.helper;}
+  TM.pairs.push(p);
+  if(t.tmQuiet&&(p.helper||AIC.on.includes(p.to))){tmGo(p,p.to);return;}
+  tmCard(p);tmNote(t,tmName(t)+' wants help');}
+/* who can be started from the card: every agent that is on; the one that was asked for leads, the asker's own kind only if asked for */
+const tmWho=p=>aiOn().filter(a=>a.id===p.to||a.id!==tmAi(p.from)).sort((a,b)=>(b.id===p.to)-(a.id===p.to));
+function tmCard(p){
+  const t=p.from,who=tmWho(p),el=document.createElement('div');el.className='tm-ask';el.setAttribute('role','group');
+  const want=aiOf(p.to),there=who.some(a=>a.id===p.to);
+  el.innerHTML=`<b></b><p></p><div class="tm-b">${who.map((a,i)=>`<button class="mini${i?'':' pri'}" data-tm="go" data-ai-id="${a.id}">Start ${a.s}</button>`).join('')}<button class="mini" data-tm="team">Start a team...</button><button class="mini txt" data-tm="no">Not now</button></div><label><input type="checkbox" data-tm="quiet"> Don't ask again for this session</label>`;
+  el.querySelector('b').textContent=tmName(t)+' wants help'+(want?' from '+want.s:'')+(want&&!there?', which is not on':'');
+  el.querySelector('p').textContent=p.task;el.setAttribute('aria-label',el.querySelector('b').textContent);
+  el.addEventListener('pointerdown',e=>e.stopPropagation());
+  /* starting an agent is the user's own click (Nova's press is refused too, NOVA_PRESS_NEVER) */
+  el.addEventListener('click',e=>{const b=e.target.closest('button[data-tm]');if(!b||!e.isTrusted&&IN_TAURI)return;const k=b.dataset.tm;
+    if(k==='go'){t.tmQuiet=el.querySelector('[data-tm=quiet]').checked;tmGo(p,b.dataset.aiId);}
+    else if(k==='no'){tmDrop(p);tmSay(t,'The user said not now. Go on without the other agent.');}
+    else if(k==='team')teamSheet(t.cwd,p.task,()=>{tmDrop(p);tmSay(t,'The user started a team for this instead. Stop here: do not work on it yourself.');});});
+  p.card=el;t.el.appendChild(el);t.tmWait=true;ckDot(t);}
+async function tmGo(p,id){
+  tmUncard(p);p.to=id;p.st='run';const t=p.from;
+  if(!p.helper){
+    const w=await aiOpen(id,t.cwd,{role:'helper'}).catch(()=>null);
+    if(!TM.pairs.includes(p)){if(w)closeTile(w);return;}
+    if(!w){tmDrop(p);tmSay(t,aiOf(id).n+' could not be started on this PC.',true);return;}
+    p.helper=w;w.link=t;tmBadge(w,'helping '+tmName(t));
+    /* side by side; a layout that is on makes room for it by itself */
+    if(!LAY.mode&&!t.tm&&!away(t))arrange('cols',[t,w]);bringToFront(w);}
+  p.n++;log.info('agents','a helper started',{from:tmAi(t),to:id});tmMsg(p);tmGive(p);
+  if(!IN_TAURI)tmDemo(p);
+  /* it never called: a sign-in or another screen of its own is up */
+  else setTimeout(()=>{if(p.st==='run'&&TM.pairs.includes(p)&&!p.helper.tmMet&&tmLive(p.helper)){toast(tmName(p.helper)+' has not started yet. Look at its window: it may ask you something.',6000);tmNote(p.helper,tmName(p.helper)+' needs you');}},30000);}
+/* what a window is here for, on its bar */
+function tmBadge(t,word){t.el.querySelector('.bar .state').insertAdjacentHTML('beforebegin','<span class="tm-role"></span>');t.el.querySelector('.tm-role').textContent=word;}
+/* the task goes to the helper once both are there: its call and the task */
+function tmGive(p){if(p.st==='run'&&!p.given&&p.helper?.tmHold){p.given=true;tmSay(p.helper,'The task, from '+tmName(p.from)+':\n\n'+p.task);}}
+function tmHelper(t,tool,x){
+  const p=TM.pairs.find(p=>p.helper===t);if(!p){tmSay(t,'The agent who asked is gone. Stop here.');return;}
+  if(tool==='get_work'){tmGive(p);return;}
+  if(tool!=='finish_work'||p.st!=='run'){tmSay(t,'There is nothing to hand in.',true);return;}
+  /* its call now waits for more work: the same agent may ask again */
+  p.st='done';p.probs=Math.max(0,x.problems|0);tmMsg(p);
+  tmSay(p.from,tmName(t)+' answered:\n\n'+String(x.result||''));log.info('agents','a helper answered',{problems:p.probs});}
+function tmUncard(p){p.card?.remove();p.card=null;p.from.tmWait=false;ckDot(p.from);}
+function tmDrop(p,word){
+  tmUncard(p);p.el?.remove();const i=TM.pairs.indexOf(p);if(i>=0)TM.pairs.splice(i,1);
+  if(word&&p.helper)tmSay(p.helper,word);drawLinks();}
+/* a window closed or its shell ended */
+function tmGone(t){
+  brGone(t);
+  if(t.tm){tmMemberGone(t);return;}
+  const p=tmPair(t);if(!p)return;
+  if(p.from===t){tmDrop(p,'The agent who asked is gone. Stop here.');return;}
+  const run=p.st==='run';tmDrop(p);if(run)tmSay(p.from,tmName(t)+' was closed before it answered.',true);}
+/* the card on the link between the two: what was sent, then what came back */
+function tmMsg(p){
+  p.el?.remove();const done=p.st==='done',a=done?p.helper:p.from,b=done?p.from:p.helper,el=p.el=document.createElement('div');
+  el.className='tm-msg';el.style.setProperty('--c',a.color);
+  el.innerHTML='<button class="x" data-tm="x" aria-label="Hide">×</button><b></b><p></p>'+(done?'<button class="mini" data-tm="team">Make it a team...</button>':'');
+  el.querySelector('b').textContent=tmName(a)+' to '+tmName(b);
+  el.querySelector('p').textContent=done?(p.probs?p.probs+(p.probs===1?' problem':' problems'):'Answered'):p.task;
+  el.addEventListener('click',e=>{const k=e.target.closest('[data-tm]')?.dataset.tm;
+    if(k==='x'){el.remove();p.el=null;}else if(k==='team')teamSheet(p.from.cwd,p.task,()=>{p.el?.remove();p.el=null;});});
+  board.appendChild(el);tmPlaceMsg();
+  /* it covers the windows under it: gone by itself, unless the pointer is on it */
+  const go=()=>{if(p.el!==el)return;if(el.matches(':hover'))setTimeout(go,4000);else{el.remove();p.el=null;}};setTimeout(go,done?20000:8000);}
+/* with the links, one place a frame (drawLinksNow) */
+function tmPlaceMsg(){
+  for(const p of TM.pairs){if(!p.el)continue;const hide=!p.helper||p.from.mz||p.helper.mz;p.el.hidden=hide;if(hide)continue;
+    const a=center(p.from),b=center(p.helper);p.el.style.transform=`translate(${Math.round((a.x+b.x)/2)}px,${Math.round((a.y+b.y)/2)}px) translate(-50%,-50%)`;
+    p.el.style.zIndex=Math.max(+p.from.el.style.zIndex||0,+p.helper.el.style.zIndex||0);}}
+/* Helm is out of sight, or the window is: a notification with the project's name only */
+function tmNote(t,what){
+  ckPing(t,'waiting');if(SET.notify===false||!IN_TAURI||!(document.hidden||!document.hasFocus()||!ckSeen(t)))return;
+  desktop.helm.notify('waiting',baseName(t.cwd)+': '+what,'',()=>{if(tiles.includes(t))jump(t);}).catch(()=>{});}
+/* the demo: made-up answers, so the whole flow shows */
+function tmDemo(p){
+  const t=p.helper,say=s=>t.term?.write('\r\n'+s+'\r\n');p.given=true;
+  setTimeout(()=>say('  Reading src/routes/auth.ts'),900);
+  setTimeout(()=>{if(!TM.pairs.includes(p)||!tmLive(t))return;say('  2 problems. The limit resets on a restart; a blocked address has no test.');
+    t.tmHold={n:0,tool:'finish_work'};tmHelper(t,'finish_work',{result:'2 problems',problems:2});},3200);}

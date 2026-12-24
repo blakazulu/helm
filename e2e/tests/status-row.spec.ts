@@ -119,7 +119,9 @@ test.describe('the status row of a Claude window (app)', { tag: ['@app', '@cockp
     const row = page.locator('.e2e-row .ck-row');
     await expect(row).toContainText('Sonnet 5.5', { timeout: 10_000 });
     await expect(row).toContainText('41%');
-    await expect(row.locator('.lim')).toHaveText([/^5h3%/]);
+    // the limits are in the top bar in the app, not in the row (round 85)
+    await expect(row.locator('.lim')).toHaveCount(0);
+    await expect(page.locator('#tb-use .u[data-who=claude] .ul')).toHaveText([/^5h3%/]);
     const status = path.join(sandboxData(sandbox), 'agents', aid + '.status');
     expect(fs.readFileSync(status, 'utf8')).not.toContain('secret');
     // closing the window takes its file away

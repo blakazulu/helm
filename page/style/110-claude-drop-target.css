@@ -4,5 +4,5 @@
   transition:scale 300ms var(--spring),background 180ms ease-out,box-shadow 180ms ease-out,color 180ms ease-out,outline-color 180ms ease-out}
 .claude-drop .spark{width:calc(26px*var(--k));height:calc(26px*var(--k));flex:none;border-radius:50%;background:var(--claude);color:#fff;display:grid;place-items:center;font-size:calc(14px*var(--k));font-weight:700}
 .armed .claude-drop{background:rgba(217,119,87,.16);box-shadow:inset 0 0 0 1.5px var(--claude),0 0 24px rgba(217,119,87,.3);color:var(--text)}
-.claude-drop.hot{scale:1.03;background:rgba(217,119,87,.34);color:#fff;outline-color:rgba(255,255,255,.5)}
+.claude-drop.hot{scale:1.03;background:rgba(217,119,87,.34);color:var(--f1000);outline-color:var(--i500)}
 

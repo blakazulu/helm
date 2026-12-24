@@ -48,7 +48,7 @@ npm run e2e            # all: builds the debug app (e2e/tauri.e2e.json) and the 
 npm run e2e:perf       # idle CPU, memory and a 50,000-line burst (e2e/perf/perf.spec.ts says how to run it on a release build)
 ```
 
-Other checks: `node --test tools/build-site.test.mjs` (site build), `node --test tools/release-check.test.mjs` (release notes).
+Other checks: `node --test tools/build-site.test.mjs` (site build), `node --test tools/release-check.test.mjs` (release notes), `node --test tools/markdown.test.mjs tools/sheets.test.mjs` (Markdown preview; Excel times and CSV columns).
 
 ## Testing routine (every builder follows it)
 

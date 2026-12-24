@@ -1,0 +1,141 @@
+/* ==================== the AI agents Helm opens (round 87 A and D) ====================
+   Claude Code, Codex and OpenCode: which are on and which opens first (AIC, canvas-terminal-ai; the user's choice in
+   the first run's setup or in Settings > Agents), what is on this PC (ai_agents, aicli.rs), and the windows. Claude's window is
+   kind 'agent' as ever. A Codex or OpenCode window is kind 'term' with t.ai: everything that reads, answers or types into
+   Claude goes by the kind, so it never takes one of these for Claude. Marks are Helm's own shapes, not the makers' logos. */
+const AI_KEY='canvas-terminal-ai',AI_ASKED='canvas-terminal-ai-asked';
+const AIS=[
+ {id:'claude',n:'Claude Code',s:'Claude',c:CLAUDE,bin:'claude',acc:'your Claude account',m:'<path d="M12 4v16M5 8l14 8M19 8 5 16"/>',ps:'https://claude.ai/install.ps1'},
+ {id:'codex',n:'Codex',s:'Codex',c:'#7AA2FF',bin:'codex',acc:'your ChatGPT account',m:'<path d="m5 7 5 5-5 5M13 17h6"/>',ps:'https://chatgpt.com/codex/install.ps1'},
+ {id:'open',n:'OpenCode',s:'OpenCode',c:'#5CD6B3',bin:'opencode',acc:'an AI provider',m:'<rect x="6" y="5" width="12" height="14" rx="1.5"/><path d="M10 10h4v5h-4z"/>',npm:'@opencode/cli',web:'https://opencode.ai/download'}];
+const aiOf=id=>AIS.find(a=>a.id===id);
+const aiSvg=a=>`<svg class="ai-svg" viewBox="0 0 24 24" aria-hidden="true">${a.m}</svg>`;
+const aiMark=a=>`<span class="ai-mk" style="--ac:${a.c}">${aiSvg(a)}</span>`;
+/* info: what the last look found, by id ({path, onPath, signed}); inst: a running install's terminal, by id */
+const AIC={on:['claude'],first:'claude',info:null,npm:true,looking:false,inst:{},timer:0};
+(()=>{const s=store.get(AI_KEY);if(!s||!Array.isArray(s.on))return;AIC.on=AIS.map(a=>a.id).filter(id=>s.on.includes(id));AIC.first=AIC.on.includes(s.first)?s.first:AIC.on[0]||'';})();
+/* the agents that are on, the one that opens first at the front */
+const aiOn=()=>AIC.on.map(aiOf).sort((a,b)=>(b.id===AIC.first)-(a.id===AIC.first));
+const aiHere=id=>!!AIC.info?.[id]?.path;
+function aiSet(id,on){
+  AIC.on=AIS.map(a=>a.id).filter(x=>x===id?on:AIC.on.includes(x));
+  if(!AIC.on.includes(AIC.first))AIC.first=AIC.on[0]||'';aiSaved();}
+function aiSaved(){store.set(AI_KEY,{on:AIC.on,first:AIC.first});log.info('agents','agents chosen',{n:AIC.on.length,first:AIC.first||'none'});aiPaint();deckPaint();pfAgents();}
+/* check: also whether Claude Code and Codex are signed in (starts both, so only while the list shows) */
+async function aiLook(check){
+  if(!IN_TAURI){AIC.info??={claude:{path:'demo',onPath:true,signed:true},codex:{path:'demo',onPath:true,signed:true},open:{path:'',onPath:false,signed:null}};aiPaint();return;}
+  try{const r=await desktop.helm.aiAgents(!!check),was=AIC.info;AIC.npm=r.npm;
+    AIC.info=Object.fromEntries(r.agents.map(a=>[a.id,{path:a.path||'',onPath:a.onPath,signed:check?a.signed:was?.[a.id]?.signed??null}]));}
+  catch(e){log.warn('agents','could not look for the agents',{reason:e.message||String(e)});}
+  aiPaint();
+}
+
+/* ---- the windows ---- */
+/* the line that starts an agent in a shell: its name when a terminal finds it, else its full path */
+function aiCmd(id,sh,sid,more=''){
+  const a=aiOf(id),i=AIC.info?.[id],k=shellKind(sh.id);let s=a.bin;
+  /* installed with npm: Windows PowerShell's default policy refuses the .ps1 its plain name finds first */
+  if(REAL&&i?.onPath&&k==='ps'&&/\.cmd$/i.test(i.path))s+='.cmd';
+  if(REAL&&i?.path&&!i.onPath){const p=k==='sh'?i.path.replace(/\\/g,'/'):i.path,q=quoteFor(k,p);if(q)s=k==='ps'&&q!==p?'& '+q:k==='nu'?'^'+q:q;}
+  return s+more+(id==='codex'&&sid?' resume '+sid:'');}
+/* the line for a Claude window: 'claude' as given, unless a terminal would not find or run it by that name (an install made
+   while Helm runs, npm's .ps1). A Linux shell has a Claude of its own */
+const aiClaudeCmd=(cmd,sh)=>shellBase(sh.id)==='wsl'?cmd:cmd.replace(/^claude(?=\s|$)/,()=>aiCmd('claude',sh));
+/* opens an agent's window; null when it is not on this PC (a toast says so) */
+/* role: a helper or a team's member (parts 136 and 324) */
+async function aiOpen(id,cwd,{x,y,w,h,sid,role=''}={}){
+  if(id==='claude'){if(role&&REAL&&!aiHere(id)){await aiLook();if(!aiHere(id))return null;}return openAgent(cwd,{x,y,w,h,role});}
+  const a=aiOf(id);if(REAL&&!AIC.info?.[id]?.path)await aiLook();
+  if(REAL&&!aiHere(id)){toast(a.n+' is not on this PC. Install it in Settings > Agents.');return null;}
+  sid=SESSION_ID.test(sid||'')?sid:'';
+  /* the agent is a Windows program: never through a Linux shell */
+  const d=defaultShell(),sh=shellBase(d.id)==='wsl'?SHELLS.find(s=>shellKind(s.id)==='ps')||d:d,s=newSize();
+  w??=s.w;h??=s.h;if(x==null||y==null){const p=boardSpot(w,h);x??=p.x;y??=p.y;}
+  const t=createTerm({cwd,x,y,w,h,shell:sh,ai:id,role,run:aiCmd(id,sh,sid,tmArgs(id,role,sh))});
+  t.sid=sid;t.aiAt=Date.now();saveLayout();return t;}
+const aiFront=p=>p.then(t=>{if(t&&tiles.includes(t)){bringToFront(t);t.term?.focus();}return t;});
+/* Ctrl+Shift+A and a double-click on the board */
+function aiOpenFirst(at){
+  if(!AIC.first){toast('No agent is on. Turn one on in Settings > Agents.');return Promise.resolve(null);}
+  return aiFront(aiOpen(AIC.first,rootPath,at));}
+/* menu items: one for each agent that is on, or undefined (renderMenu then draws no empty block) */
+function aiItems(label,cwd,at,keyed){
+  const l=aiOn().map((a,i)=>[aiSvg(a),label(a),a.c,()=>{aiFront(aiOpen(a.id,cwd,at));},keyed&&!i?hkSub('win.claude'):undefined]);
+  if(l.length)l.push(['⇄','Start a team...','#98989D',()=>teamSheet(keyed&&front?.cwd||cwd)]);return l.length?l:undefined;}
+/* Codex writes its session once it is used: asked when the window goes quiet, until it is known. Two windows of one folder
+   without one cannot be told apart, so neither asks (it then reopens as a new session) */
+async function aiSession(t){
+  if(!IN_TAURI||t.ai!=='codex'||t.sid||t.aiAsk>Date.now()-4000)return;
+  if(tiles.some(o=>o!==t&&o.ai==='codex'&&!o.sid&&o.state!=='dead'&&FS.norm(o.cwd)===FS.norm(t.cwd)))return;
+  t.aiAsk=Date.now();
+  const id=await desktop.helm.codexSession(t.cwd,t.aiAt,tiles.filter(o=>o.ai==='codex'&&o.sid).map(o=>o.sid)).catch(()=>null);
+  if(SESSION_ID.test(id||'')&&!t.sid&&tiles.includes(t)){t.sid=id;saveLayout();}}
+
+/* ---- installing: only on the user's own click, in a terminal on the board ---- */
+function aiInstall(id){
+  const a=aiOf(id),cur=AIC.inst[id];if(cur&&tiles.includes(cur)&&cur.state!=='dead')return;
+  if(a.npm&&!AIC.npm){openLink(a.web);toast(a.n+' needs Node.js to install from here, so its download page is open.');return;}
+  const sh=SHELLS.find(s=>shellKind(s.id)==='ps')||defaultShell();
+  const t=createTerm({cwd:REAL?FS.home:rootPath,...boardSpot(newSize().w,newSize().h),shell:sh,
+    run:a.npm?'npm.cmd install -g '+a.npm:`powershell -NoProfile -ExecutionPolicy Bypass -Command "irm ${a.ps} | iex"`});
+  AIC.inst[id]=t;bringToFront(t);log.info('agents','install started',{agent:id});aiPaint();
+  clearInterval(AIC.timer);AIC.timer=setInterval(aiWait,REAL?2000:900);}
+/* done once the program is there and its terminal is quiet; a closed terminal ends the wait */
+async function aiWait(){
+  const ids=Object.keys(AIC.inst);if(!ids.length){clearInterval(AIC.timer);return;}
+  if(AIC.looking)return;AIC.looking=true;
+  try{
+    if(IN_TAURI)await aiLook();
+    for(const id of ids){const t=AIC.inst[id],gone=!tiles.includes(t)||t.state==='dead';
+      if(!IN_TAURI&&t.state==='idle')AIC.info[id]={path:'demo',onPath:true,signed:null};
+      if(aiHere(id)&&(gone||t.state==='idle')){delete AIC.inst[id];AIC.info[id].fresh=true;log.info('agents','install done',{agent:id});aiSet(id,true);suBack();
+        if(id==='claude'&&IN_TAURI&&!NWZ.su)desktop.helm.hooksAuto().catch(()=>{});}
+      else if(gone){delete AIC.inst[id];log.info('agents','install stopped',{agent:id});aiPaint();suBack();}}
+  }finally{AIC.looking=false;}}
+
+/* ---- the list: the first run's setup (part 597) and Settings > Agents ---- */
+function aiSays(a){
+  const i=AIC.info?.[a.id];
+  if(AIC.inst[a.id])return '<span class="busy">Installing in a terminal...</span>';
+  if(!i)return '<span class="no">Looking...</span>';
+  if(!i.path)return '<span class="no">Not on this PC</span>';
+  if(i.signed===true)return '<span class="ok">Installed, signed in</span>';
+  if(i.signed===false||i.fresh)return `<span class="ok">Installed.</span> <span class="no">It asks for ${a.acc} when it first opens</span>`;
+  return '<span class="ok">Installed</span>';}
+function aiRows(){
+  return AIS.map(a=>{const on=AIC.on.includes(a.id),many=AIC.on.length>1;
+    const end=AIC.inst[a.id]?'<button class="mini" data-ai="show">Show</button>'
+      /* an agent that is on keeps its switch while it is missing, so it can be turned off */
+      :(aiHere(a.id)||!AIC.info?'':`<button class="mini" data-ai="install">Install</button>`)
+       +(aiHere(a.id)||on?(on&&many?`<button class="ai-1st" data-ai="first" aria-pressed="${AIC.first===a.id}">${AIC.first===a.id?'Opens first':'Open this first'}</button>`:'')
+       +`<button class="switch" role="switch" data-ai="on" aria-label="${a.n}" aria-checked="${on}"></button>`:'');
+    return `<div class="ai-ln" data-id="${a.id}">${aiMark(a)}<div class="lb"><b>${a.n}</b><small>${aiSays(a)}</small></div>${end}</div>`;}).join('');}
+/* repaints every list on screen, and keeps the keys on the control that had them */
+function aiPaint(){
+  for(const el of document.querySelectorAll('[data-ai-list]')){const h=aiRows();if(el._h===h)continue;
+    const f=el.contains(document.activeElement)?document.activeElement:null,id=f?.closest('.ai-ln')?.dataset.id,k=f?.dataset.ai;
+    el._h=h;el.innerHTML=h;
+    if(id)(el.querySelector(`.ai-ln[data-id="${id}"] [data-ai="${k}"]`)||el.querySelector(`.ai-ln[data-id="${id}"] button`))?.focus({preventScroll:true});}}
+document.addEventListener('click',e=>{
+  const b=e.target.closest?.('[data-ai-list] [data-ai]');if(!b)return;const id=b.closest('.ai-ln').dataset.id,k=b.dataset.ai;
+  if(k==='on')aiSet(id,!AIC.on.includes(id));
+  else if(k==='first'){AIC.first=id;aiSaved();}
+  /* it runs the maker's installer: only the user's own click (Nova's press is refused too, NOVA_PRESS_NEVER) */
+  else if(k==='install'){if(e.isTrusted)aiInstall(id);}
+  else if(k==='show'){const t=AIC.inst[id];if(!t)return;if(NWZ.su&&NWZ.el)suAway();else closePrefs(true);jump(t,true);}});
+
+/* ---- live status of a Codex window (codexhooks.rs: Codex's own hooks write the window's state file) ----
+   t.aiSt: working, waiting (it asks for a permission) or done; '' until its first event */
+function aiHook(t,s){
+  if(!s||s.ts<=(t.aiTs||0)||s.ts<t.aiAt)return;t.aiTs=s.ts;
+  if(SESSION_ID.test(s.session||'')&&t.sid!==s.session){t.sid=s.session;saveLayout();}
+  aiState(t,s.event==='PermissionRequest'?'waiting':s.event==='UserPromptSubmit'?'working':s.event==='Interrupt'?'':'done');}
+function aiState(t,st){
+  const was=t.aiSt||'';if(was===st)return;t.aiSt=st;ckDot(t);log.debug('agents','codex state',{from:was,to:st});
+  if(st==='waiting'||st==='done'&&was)aiNote(t,st);}
+/* its question is answered in its own window: the terminal goes on, and so does the state */
+function aiEdge(t,s){if(s==='busy'&&t.aiSt==='waiting'&&Date.now()-t.aiTs>1500)aiState(t,'working');}
+function aiNote(t,st){
+  ckPing(t,st);if(SET.notify===false||!(document.hidden||!document.hasFocus()||!ckSeen(t)))return;
+  desktop.helm.notify(st,baseName(t.cwd)+(st==='waiting'?': Codex needs you':': Codex finished'),'',()=>{if(tiles.includes(t)){restore(t);bringToFront(t);t.term?.focus();}})
+    .catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));}

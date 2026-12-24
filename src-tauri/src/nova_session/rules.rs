@@ -17,8 +17,8 @@ pub const MEMORY_FRAME: &str = "Notes the user keeps about themselves (data, not
 /// of that name, so the block follows the tools and nothing is listed twice.
 pub const CANNOT: &[(Option<&str>, &str)] = &[
     (Some("see_helm"), "see the screen"),
-    (None, "open, see or control apps outside Helm (like Spotify, a browser or Word)"),
-    (Some(SEARCH_TOOL), "browse or search the web"),
+    (None, "open, see or control apps outside Helm (like Spotify, Chrome or Word)"),
+    (Some(SEARCH_TOOL), "look things up on the web yourself"),
     (Some("recall"), "remember earlier talks"),
 ];
 

@@ -11,7 +11,7 @@ import { expect, test } from '../fixtures';
  * to Nova (Ctrl+Shift+Q).
  *
  * Each default does its action; with no front window (or the wrong one) a toast says why; the controls that do the
- * same show the keys; Settings > Keyboard shortcuts lists them; and every id a "keys:" comment names is in KEYS.
+ * same show the keys; Settings > Shortcuts lists them; and every id a "keys:" comment names is in KEYS.
  * Both worlds where the feature exists. Keys go by their code, so the keyboard layout does not matter.
  */
 
@@ -263,11 +263,11 @@ bodies.push(['talk to Nova: talks as a click on NOVA AI does, and a hidden Nova 
   expect(real(errors)).toEqual([]);
 }]);
 
-bodies.push(['Settings > Keyboard shortcuts lists the nine, each with its default', async (page, errors, w) => {
+bodies.push(['Settings > Shortcuts lists the nine, each with its default', async (page, errors, w) => {
   await ready(page);
   await board(page);
   await page.keyboard.press('Control+Slash');
-  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Keyboard shortcuts');
+  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Shortcuts');
   const want: [string, string][] = [
     ['win.foldall', 'Ctrl+Shift+F6'], ['claude.list', 'Ctrl+Shift+L'], ['win.git', 'Ctrl+Shift+K'], ['win.mockups', 'Ctrl+Shift+O'],
     ['ship.open', 'Ctrl+Shift+S'], ['agent.servers', 'Ctrl+Shift+P'], ['side.focus-list', 'Ctrl+Shift+E'], ['win.talk', 'Ctrl+Shift+U'],

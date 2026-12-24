@@ -1,9 +1,8 @@
 /* ==================== Nova's setup wizard (round 71 A, the user's pick 2026-12-13: mockups/round71/a-setup-wizard.html) ====================
    A stepped sheet, one topic per screen: Meet Nova, Google AI key, Web search, Voice and personality, Hey Nova and alerts,
    Ready. A step list on the left; Skip this step, Set up later, Back and Continue everywhere; nothing is required and
-   everything is also in Settings > Nova and Nova API. It opens by itself once, in the app only, after the first-run tour
-   that started by itself for a new user ends (done or skipped; nwzAfterTour from onbEnd), never under automation, never
-   while Nova is switched off (NWZ_KEY remembers it was seen); again from Settings > Nova's Set up Nova and from a click on
+   everything is also in Settings > Nova and Nova keys and usage. A new user meets Nova in the first run's setup (part 597), which
+   runs this same wizard with its own steps; this one opens from Settings > Nova's Set up Nova and from a click on
    NOVA AI with no key (at the Google AI key step).
    It reuses the existing flows, never a copy: the Google key through novaAddTested (Save and test, Paste read by Rust,
    nova_key_paste), whose test now also asks whether the key can search the web (novaTestKey, novaKeySearch: one small
@@ -16,7 +15,7 @@
    own canvas, drawn at 30 frames a second only while the wizard shows (one still frame with reduced motion).
    Logs: shown (via), how it ended and the step, counts; never a key, a voice or a choice. */
 const NWZ_KEY='canvas-terminal-nova-setup',NWZ_WAIT=3000,NWZ_TRIES=20;
-const NWZ={el:null,i:0,dir:1,done:new Set(),skipped:new Set(),res:{},adding:false,adding2:false,later:false,busy:false,back:null,via:'',orb:null,greet:0,t:0,tries:0};
+const NWZ={el:null,i:0,dir:1,done:new Set(),skipped:new Set(),res:{},adding:false,adding2:false,later:false,busy:false,back:null,via:'',orb:null,greet:0,t:0,tries:0,su:false};
 const NWZ_SVG=p=>`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const NWZ_IC={
  play:'<svg viewBox="0 0 10 10"><path d="M2.5 1.5v7l6-3.5z" fill="currentColor"/></svg>',
@@ -48,17 +47,24 @@ const NWZ_PERSONAS=[
  ['coach','Coach','Upbeat and encouraging. Keeps you moving.',"Good morning! Two Claude windows are ready and helm has three changes to ship. Let's go!"],
  ['custom','Your own','Describe how Nova should talk, in your own words.','(Nova answers the way your description says.)']];
 const NWZ_STEPS=[
- {n:'Meet Nova',h:'Meet Nova, the voice inside Helm',l:'Talk to Helm instead of hunting for the button. Nova does what you ask, puts the long version on a card, and tells you when your work needs you.',body:()=>nwzMeet()},
- {n:'Google AI key',h:'Give Nova a Google AI key',l:'Nova talks through Google Gemini, on your own key. Any key works. When you test it, Helm also checks whether it can search the web, so you do not need to know what kind of key you have.',body:()=>nwzGKey()},
- {n:'Web search',h:'Let Nova look things up',l:'Your Google key cannot search the web, so Nova uses Tavily, a web search service, for that. A free key takes a minute.',body:()=>nwzWeb()},
- {n:'Voice and personality',h:'How Nova sounds and talks',l:'Pick a voice and a personality. You can change both any time, or just ask her: "Hey Nova, be a butler".',body:()=>nwzVoice()},
- {n:'Hey Nova and alerts',h:'When Nova listens and speaks up',l:'Wake her with your voice, and choose what she tells you about without being asked.',body:()=>nwzAlerts()},
- {n:'Ready',h:'Nova is set up',l:'Here is what you chose. All of it is in Settings > Nova and Nova API.',body:()=>nwzReady()}];
+ {id:'meet',n:'Meet Nova',h:'Meet Nova, the voice inside Helm',l:'Talk to Helm instead of hunting for the button. Nova does what you ask, puts the long version on a card, and tells you when your work needs you.',body:()=>nwzMeet()},
+ {id:'key',n:'Google AI key',h:'Give Nova a Google AI key',l:'Nova talks through Google Gemini, on your own key. Any key works. When you test it, Helm also checks whether it can search the web, so you do not need to know what kind of key you have.',body:()=>nwzGKey()},
+ {id:'web',n:'Web search',h:'Let Nova look things up',l:'Your Google key cannot search the web, so Nova uses Tavily, a web search service, for that. A free key takes a minute.',body:()=>nwzWeb()},
+ {id:'voice',n:'Voice and personality',h:'How Nova sounds and talks',l:'Pick a voice and a personality. You can change both any time, or just ask her: "Hey Nova, be a butler".',body:()=>nwzVoice()},
+ {id:'alerts',n:'Hey Nova and alerts',h:'When Nova listens and speaks up',l:'Wake her with your voice, and choose what she tells you about without being asked.',body:()=>nwzAlerts()},
+ {id:'ready',n:'Ready',h:'Nova is set up',l:'Here is what you chose. All of it is in Settings > Nova and Nova keys and usage.',body:()=>nwzReady()}];
+/* the first run's setup (part 597) runs this wizard with its own steps; a step there may hold several of these (also) */
+const nwzList=()=>NWZ.su?SU_STEPS:NWZ_STEPS;
+const nwzIs=(s,id)=>s.id===id||!!s.also?.includes(id);
+const nwzHas=id=>nwzIs(nwzList()[NWZ.i],id);
+const nwzMark=id=>{const i=nwzList().findIndex(s=>nwzIs(s,id));NWZ.done.add(i);NWZ.skipped.delete(i);};
+/* passed over: web search when the key can do it, the setup's Nova steps while she is off */
+const nwzPass=s=>!!s&&(s.id==='web'&&nwzCan()||!!s.off?.());
 /* the plain result of a key test: it works, and whether it can search the web (the test decides; the user need not know
    the key's kind). unknown: the check got no answer that says */
 const NWZ_RESULT={yes:{t:'Key works. Web search: yes.',s:'Nova answers from the web with Google Search. No other key needed.'},
   no:{t:'Key works. This key cannot search the web, so Nova uses a free Tavily key for that.',s:'Talking, acting, cards and alerts all work. Google refuses web search on some keys, such as keys without billing.'},
-  unknown:{t:'Key works.',s:'Helm could not check whether it can search the web. Test it again in Settings > Nova API.'}};
+  unknown:{t:'Key works.',s:'Helm could not check whether it can search the web. Test it again in Settings > Nova keys and usage.'}};
 const NWZ_REFUSED='Google refused this key. Copy it again from AI Studio and paste it here.';
 
 /* ---- state read from the flows it reuses ---- */
@@ -79,42 +85,29 @@ async function nwzKeys(){
 async function nwzLoad(){
   await Promise.allSettled([nwzKeys(),IN_TAURI?novaPrefsRead():null,IN_TAURI?novaWakeRead():null,novaWebRead()]);
   if(!NWZ.el)return;
-  if(nwzKey()?.checked)NWZ.done.add(1);
-  if(nwzTav())NWZ.done.add(2);
+  if(nwzKey()?.checked)nwzMark('key');
+  if(nwzTav()&&!NWZ.su)nwzMark('web');
   if(!NWZ.later)nwzGo(NWZ.i,0);
 }
 
 /* ---- opening and closing ---- */
-/* after the first-run tour that started by itself ends: once, in the app, never under automation (force: tests), never with
-   Nova switched off; it waits (bounded) while a question, Settings or the tour is open */
-function nwzAfterTour(force){
-  clearTimeout(NWZ.t);NWZ.tries=0;
-  if(!force&&(!IN_TAURI||E2E_ROOT||navigator.webdriver))return false;
-  if(store.get(NWZ_KEY)||SET.nova===false)return false;
-  const at=()=>{NWZ.t=0;
-    if(NWZ.el||store.get(NWZ_KEY))return;
-    if(dialogOpen||ONB||PF.el){if(++NWZ.tries<=NWZ_TRIES)NWZ.t=setTimeout(at,NWZ_WAIT);else log.info('nova','setup gave up',{tries:NWZ.tries-1});return;}
-    nwzOpen({via:'first'});};
-  NWZ.t=setTimeout(at,600);
-  return true;
-}
-/* opens the wizard (at: the step; via: first, settings, nova); true when it shows */
-function nwzOpen({at=0,via='settings'}={}){
-  if(NWZ.el){nwzGo(at,at<NWZ.i?-1:1);return true;}
+/* opens the wizard (at: the step; via: settings, nova; su: the first run's setup, part 597); true when it shows */
+function nwzOpen({at=0,via='settings',su=false}={}){
+  if(NWZ.el){if(NWZ.su)return true;nwzGo(at,at<NWZ.i?-1:1);return true;}
   if(ONB||dialogOpen)return false;
   closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);
   NWZ.back=document.activeElement;dialogOpen=true;
-  Object.assign(NWZ,{i:0,dir:1,done:new Set(at>0?[0]:[]),skipped:new Set(),res:{},adding:false,adding2:false,later:false,busy:false,via,greet:0});
-  const el=document.createElement('div');el.className='nwz';
-  el.innerHTML=`<div class="nwz-dim"></div><div class="wz glass" role="dialog" aria-modal="true" aria-label="Set up Nova">
-  <aside class="nwz-rail"><div class="orb" data-nwz="orb"></div><h2>Set up Nova</h2><p class="sub">About three minutes. Nothing here is required to use Helm.</p><ol class="steps" data-nwz="steps"></ol>
-   <div class="later"><button class="nwz-btn nwz-ghost sm" data-go="later" style="padding-left:6px">Set up later</button><p>Everything here is also in Settings &gt; Nova and Nova API.</p></div></aside>
+  Object.assign(NWZ,{i:0,dir:1,done:new Set(at>0?[0]:[]),skipped:new Set(),res:{},adding:false,adding2:false,later:false,busy:false,via,greet:0,su});
+  const el=document.createElement('div');el.className='nwz'+(su?' su':'');
+  el.innerHTML=`<div class="nwz-dim"></div><div class="wz glass" role="dialog" aria-modal="true" aria-label="${su?'Set up Helm':'Set up Nova'}">
+  <aside class="nwz-rail"><div class="orb" data-nwz="orb"></div><h2>${su?'Set up Helm':'Set up Nova'}</h2>${su?'':'<p class="sub">About three minutes. Nothing here is required to use Helm.</p>'}<ol class="steps" data-nwz="steps"></ol>
+   <div class="later"><button class="nwz-btn nwz-ghost sm" data-go="later" style="padding-left:6px">${su?'Skip to the end':'Set up later'}</button><p>${su?'You can change everything later in Settings.':'Everything here is also in Settings &gt; Nova and Nova keys and usage.'}</p></div></aside>
   <section class="main"><div class="mh"><div class="k" data-nwz="k"></div><h3 data-nwz="t"></h3><p data-nwz="l"></p></div><div class="mb" data-nwz="mb"></div>
-   <div class="mf"><button class="nwz-btn nwz-ghost" data-go="back">Back</button><span class="sp"></span><button class="nwz-btn nwz-ghost" data-go="skip">Skip this step</button><button class="nwz-btn pri" data-go="next">Continue</button></div></section></div>`;
+   <div class="mf"><button class="nwz-btn nwz-ghost" data-go="back">Back</button><span class="sp"></span><button class="nwz-btn nwz-ghost" data-go="skip">Skip this step</button><button class="nwz-btn pri" data-go="next">Continue</button></div></section></div>${su?'<button class="nwz-btn pri su-back" data-su="back">Back to the setup</button>':''}`;
   NWZ.el=el;document.body.appendChild(el);
   el.addEventListener('click',nwzClick);
   document.addEventListener('keydown',nwzKey2,true);
-  nwzOrbStart();
+  if(!su)nwzOrbStart();
   nwzGo(at,1);
   el.querySelector('[data-go=next]').focus({preventScroll:true});
   log.info('nova','setup shown',{via,step:at+1});
@@ -127,38 +120,40 @@ function nwzEnd(how){
   const el=NWZ.el;NWZ.el=null;NWZ.later=false;
   document.removeEventListener('keydown',nwzKey2,true);
   nwzOrbStop();novaPlayStop();el.remove();
-  dialogOpen=false;store.set(NWZ_KEY,1);
+  dialogOpen=false;if(!NWZ.su)store.set(NWZ_KEY,1);
   log.info('nova','setup '+how,{step:NWZ.i+1,done:NWZ.done.size,skipped:NWZ.skipped.size});
   const b=NWZ.back;NWZ.back=null;
   if(front?.term)front.term.focus();else if(b?.isConnected)b.focus?.({preventScroll:true});
+  const su=NWZ.su;NWZ.su=false;if(su&&how==='done')suDone();
 }
 
 /* ---- painting ---- */
 const nwzQ=n=>NWZ.el?.querySelector(`[data-nwz="${n}"]`);
 function nwzRail(){
   const box=nwzQ('steps');if(!box)return;
-  box.innerHTML=NWZ_STEPS.map((s,i)=>{const d=NWZ.done.has(i),k=NWZ.skipped.has(i),cov=i===2&&nwzCan();
-    return `<li><button class="${d||cov?'done':k?'skipped':''}" data-step="${i}" ${i===NWZ.i&&!NWZ.later?'aria-current="step"':''}><span class="n">${d||cov?NWZ_IC.check:i+1}</span>${s.n}${cov?'<span class="st">Covered by your key</span>':k?'<span class="st">Skipped</span>':''}</button></li>`;}).join('');
+  box.innerHTML=nwzList().map((s,i)=>{const d=NWZ.done.has(i),k=NWZ.skipped.has(i),cov=s.id==='web'&&nwzCan(),off=!!s.off?.();
+    return `<li><button class="${d||cov?'done':k?'skipped':''}" data-step="${i}"${off?' disabled':''} ${i===NWZ.i&&!NWZ.later?'aria-current="step"':''}><span class="n">${d||cov?NWZ_IC.check:i+1}</span>${s.sum?`<span class="su-t">${s.n}${d||k||off?`<small>${esc(off?'Nova is off':s.sum())}</small>`:''}</span>`:s.n}${cov?'<span class="st">Covered by your key</span>':k&&!s.sum?'<span class="st">Skipped</span>':''}</button></li>`;}).join('');
 }
 /* shows step i (dir: 1 forward, -1 back, 0 the same step again, with no motion); the web step is passed over when the key
    can search */
 function nwzGo(i,dir){
   if(!NWZ.el)return;
-  if(i===2&&nwzCan()&&dir)i+=dir>0?1:-1;
-  NWZ.later=false;NWZ.i=Math.max(0,Math.min(NWZ_STEPS.length-1,i));NWZ.dir=dir;
-  const s=NWZ_STEPS[NWZ.i],last=NWZ.i===NWZ_STEPS.length-1,el=NWZ.el,mb=nwzQ('mb');
-  nwzQ('k').textContent=last?'Done':`Step ${NWZ.i+1} of ${NWZ_STEPS.length}`;nwzQ('t').textContent=s.h;nwzQ('l').textContent=s.l;
+  const L=nwzList();while(dir&&nwzPass(L[i]))i+=dir>0?1:-1;
+  NWZ.later=false;NWZ.i=Math.max(0,Math.min(L.length-1,i));NWZ.dir=dir;
+  const s=L[NWZ.i],last=NWZ.i===L.length-1,el=NWZ.el,mb=nwzQ('mb');
+  nwzQ('k').textContent=last?'Done':`Step ${NWZ.i+1} of ${L.length}`;nwzQ('t').textContent=s.h;nwzQ('l').textContent=s.l;
   /* a field being typed into keeps its key: the step is drawn again only when the field is empty */
   const f=mb.querySelector('input[type=password]');
-  if(!(dir===0&&f&&f.value&&document.activeElement===f)){mb.className='mb'+(dir<0?' back':dir===0?' still':'');mb.innerHTML=s.body();if(dir!==0)mb.scrollTop=0;}
+  if(!(dir===0&&f&&f.value&&document.activeElement===f)){mb.className='mb'+(dir<0?' back':dir===0?' still':'');mb.innerHTML=s.body();if(dir!==0)mb.scrollTop=0;s.after?.();}
   el.querySelector('[data-go=back]').style.visibility=NWZ.i?'visible':'hidden';
-  el.querySelector('[data-go=skip]').style.display=NWZ.i===0||last?'none':'';
-  el.querySelector('[data-go=next]').textContent=last?'Start using Helm':NWZ.i===0?'Set up Nova':'Continue';
+  el.querySelector('[data-go=skip]').style.display=NWZ.i===0||last||NWZ.su?'none':'';
+  el.querySelector('[data-go=next]').textContent=last?'Start using Helm':NWZ.i===0&&!NWZ.su?'Set up Nova':'Continue';
   nwzRail();
 }
 /* Set up later: with no key it asks first (the mockup's screen); with a key nothing is left that stops Nova, so it closes */
 function nwzLater(){
   if(!NWZ.el)return;
+  if(NWZ.su){if(NWZ.i===SU_STEPS.length-1)nwzEnd('done');else nwzGo(SU_STEPS.length-1,1);return;}
   if(NWZ.later||nwzKey()){nwzEnd('later');return;}
   NWZ.later=true;
   nwzQ('t').textContent='Set up later?';nwzQ('l').textContent='Nova stays off until she has a key. Click NOVA AI at the top, or open Settings > Nova, to come back here.';
@@ -175,7 +170,7 @@ function nwzGKey(){
   const k=nwzKey(),show=k&&!NWZ.adding;
   let box='';
   if(show){
-    if(k.fail)box=`<div class="saved part"><span class="dot" style="--c:var(--orange)"></span><div class="t">Key saved. ${esc(k.fail.replace(/[.]?$/,'.'))}<small>Saved as ${esc(k.label)} <span class="ks">...${esc(k.last4)}</span>. Test it again in Settings &gt; Nova API.</small></div><button class="nwz-btn sm" data-act="gtest" data-nwz-key>Test</button><button class="nwz-btn sm" data-act="rekey" data-nwz-key>Use another key</button></div>`;
+    if(k.fail)box=`<div class="saved part"><span class="dot" style="--c:var(--orange)"></span><div class="t">Key saved. ${esc(k.fail.replace(/[.]?$/,'.'))}<small>Saved as ${esc(k.label)} <span class="ks">...${esc(k.last4)}</span>. Test it again in Settings &gt; Nova keys and usage.</small></div><button class="nwz-btn sm" data-act="gtest" data-nwz-key>Test</button><button class="nwz-btn sm" data-act="rekey" data-nwz-key>Use another key</button></div>`;
     else if(!k.checked)box=`<div class="saved part"><span class="dot" style="--c:var(--teal)"></span><div class="t">Key saved.<small>Test it so Helm can check whether it can search the web. Saved as ${esc(k.label)} <span class="ks">...${esc(k.last4)}</span>.</small></div><button class="nwz-btn sm" data-act="gtest" data-nwz-key>Test</button><button class="nwz-btn sm" data-act="rekey" data-nwz-key>Use another key</button></div>`;
     else{const r=NWZ_RESULT[k.search],can=k.search==='yes';
       box=`<div class="saved${can?'':' part'}"><span class="dot" style="--c:${can?'var(--green)':'var(--teal)'}"></span><div class="t">${r.t}<small>${r.s} Saved as ${esc(k.label)} <span class="ks">...${esc(k.last4)}</span>.</small></div><button class="nwz-btn sm" data-act="rekey" data-nwz-key>Use another key</button></div>`+
@@ -197,7 +192,7 @@ function nwzWeb(){
   if(t){const c=t.check,lim=c?.limit||1000,used=c?.used??null,p=used!=null&&lim?Math.max(0,Math.min(100,used/lim*100)):0;
     tav=`<div class="saved"><div class="ring" style="--p:${p.toFixed(1)}"><span>${used!=null?esc(wsK(used)):''}</span></div><div class="t">Tavily key works <span class="ks">tvly-...${esc(t.last4)}</span><small>${used!=null?`${esc(wsNum(used))} of ${esc(wsNum(lim))} free searches used this month. `:''}One search, one credit.</small></div><button class="nwz-btn sm" data-act="retav" data-nwz-key>Use another key</button></div>`;}
   else tav=`<div class="kf">${nwzLink('tavsite',WS_SITE,'Open tavily.com')}<button class="nwz-btn sm" data-act="tpaste" data-nwz-key>${NWZ_IC.paste} Paste</button><input class="inp" type="password" data-nwz-f="tk" placeholder="Paste your Tavily key (tvly-...)" aria-label="Tavily key" spellcheck="false" autocomplete="off"><button class="nwz-btn pri sm" data-act="tsave" data-nwz-key>Save and test</button></div><div class="nwz-msg" data-nwz="tmsg" role="status"></div>`;
-  return flow+`<div class="lane"><h4><span class="nwz-tl">T</span>Tavily <span class="pill no">Free, no card</span></h4>
+  return (NWZ.su?'':flow)+`<div class="lane"><h4><span class="nwz-tl">T</span>Tavily <span class="pill no">Free, no card</span></h4>
    <p>1,000 free searches a month. Sign up at tavily.com, copy the API key from your dashboard (it starts with tvly-) and paste it here. Skip it and Nova still talks and acts; she just says she cannot look things up.</p>${tav}
    <div class="kept">${NWZ_IC.lock}Kept in Windows Credential Manager, like the Google key.</div></div>`;
 }
@@ -226,7 +221,7 @@ function nwzReady(){
   const said=NOVA_TELL.map(([,e],i)=>[SHORT[i],dgTellMode(e)]).filter(x=>x[1]!=='off').map(x=>`${x[0]} (${x[1]})`).join(', ');
   const web=k?.search==='yes'?'Covered by your Google key':t?'Tavily, 1,000 free searches a month':'<span class="faint">Not set. Nova can talk but not look things up.</span>';
   const kv=k?`${esc(k.label)} <span class="ks">...${esc(k.last4)}</span>, ${k.search==='yes'?'works, can search the web':k.search==='no'?'works, cannot search the web':k.fail?'saved, not working yet':'saved'}`:
-    '<span class="pill warn">Skipped</span> <span class="faint">Nova needs a key to talk. Add it in Settings &gt; Nova API.</span>';
+    '<span class="pill warn">Skipped</span> <span class="faint">Nova needs a key to talk. Add it in Settings &gt; Nova keys and usage.</span>';
   return `<div class="sum">
    <div class="r"><span class="l">Google AI key</span><span class="v">${kv}</span></div>
    <div class="r"><span class="l">Web search</span><span class="v">${web}</span></div>
@@ -256,8 +251,8 @@ async function nwzGSave(paste){
       await nwzFirst(r.k.id);
       NWZ.res[r.k.id]=r.ok?{search:r.search||'unknown'}:{search:'unknown',fail:r.txt};
       NWZ.adding=false;
-      if(r.ok){NWZ.done.add(1);NWZ.skipped.delete(1);NWZ.greet=performance.now()+1800;}
-      if(NWZ.el&&NWZ.i===1&&!NWZ.later)nwzGo(1,0);
+      if(r.ok){nwzMark('key');NWZ.greet=performance.now()+1800;}
+      if(NWZ.el&&nwzHas('key')&&!NWZ.later)nwzGo(NWZ.i,0);
     }
   }catch(e){say(e.message,'bad');}
   key='';NWZ.busy=NOVA.busy=false;
@@ -277,9 +272,9 @@ async function nwzGTest(){
   if(IN_TAURI)r=await novaTestKey(k.id);
   else{await ckSleep(400);r={ok:true,search:await novaKeySearch(k.id)};}
   NWZ.res[k.id]=r.ok?{search:r.search||'unknown'}:{search:'unknown',fail:r.txt};
-  if(r.ok){NWZ.done.add(1);NWZ.skipped.delete(1);NWZ.greet=performance.now()+1800;}
+  if(r.ok){nwzMark('key');NWZ.greet=performance.now()+1800;}
   NWZ.busy=false;log.info('nova','setup key',{outcome:r.ok?'works':'test failed',paste:false});
-  if(NWZ.el&&NWZ.i===1&&!NWZ.later)nwzGo(1,0);
+  if(NWZ.el&&nwzHas('key')&&!NWZ.later)nwzGo(NWZ.i,0);
 }
 /* the Tavily key: novaWebSave (Settings' own flow) with the wizard's field and message line */
 async function nwzTSave(op){
@@ -287,7 +282,7 @@ async function nwzTSave(op){
   const say=nwzSay('tmsg');
   const outcome=await novaWebSave(op,{field:()=>NWZ.el?.querySelector('[data-nwz-f=tk]'),say:(t,c)=>say(t,c||(t==='Saving...'?'wait':''))});
   log.info('nova','setup web key',{outcome:outcome||'not saved'});
-  if(outcome==='ok'){NWZ.adding2=false;NWZ.done.add(2);NWZ.skipped.delete(2);if(NWZ.el&&NWZ.i===2&&!NWZ.later)nwzGo(2,0);}
+  if(outcome==='ok'){NWZ.adding2=false;nwzMark('web');if(NWZ.el&&nwzHas('web')&&!NWZ.later)nwzGo(NWZ.i,0);}
 }
 
 /* ---- clicks and keys ---- */
@@ -296,6 +291,7 @@ function nwzClick(e){
   const t=e.target;
   /* the key buttons act only on the user's own click (a script's click() is not trusted; use_helm refuses them too) */
   const kb=t.closest('[data-nwz-key]');if(kb&&!e.isTrusted)return;
+  if(NWZ.su&&suClick(e))return;
   const st=t.closest('[data-step]');if(st){const i=+st.dataset.step;nwzGo(i,i<NWZ.i?-1:1);return;}
   const g=t.closest('[data-go]');
   if(g){const o=g.dataset.go;
@@ -304,8 +300,9 @@ function nwzClick(e){
     if(o==='back'){nwzGo(NWZ.i-1,-1);return;}
     if(o==='skip'){NWZ.skipped.add(NWZ.i);NWZ.done.delete(NWZ.i);nwzGo(NWZ.i+1,1);return;}
     if(o==='next'){
-      if(NWZ.i===NWZ_STEPS.length-1){nwzEnd('done');return;}
-      if(NWZ.i>0){if((NWZ.i===1&&!nwzKey())||(NWZ.i===2&&!nwzTav()))NWZ.skipped.add(NWZ.i);else{NWZ.done.add(NWZ.i);NWZ.skipped.delete(NWZ.i);}}else NWZ.done.add(0);
+      if(NWZ.i===nwzList().length-1){nwzEnd('done');return;}
+      if(NWZ.su&&nwzHas('extras'))suApply();
+      if(NWZ.i>0){if((nwzHas('key')&&!nwzKey()&&SET.nova!==false)||(nwzList()[NWZ.i].id==='web'&&!nwzTav()))NWZ.skipped.add(NWZ.i);else{NWZ.done.add(NWZ.i);NWZ.skipped.delete(NWZ.i);}}else NWZ.done.add(0);
       nwzGo(NWZ.i+1,1);return;}
     return;}
   /* the voice step: Play and Hear it play what is saved; a pick saves at once (novaSet) */
@@ -322,7 +319,7 @@ function nwzClick(e){
     if(p.dataset.nwzP==='custom'&&!novaPrefs().custom)nwzSay('vmsg')('Write your own words in Settings > Nova.','wait');return;}
   const h=t.closest('[data-nwz-h]');if(h){if(!ready)return;novaSet({humor:+h.dataset.nwzH});nwzGo(NWZ.i,0);return;}
   /* Hey Nova and the five events: saved at once, as Settings' Apply saves them */
-  if(t.closest('[data-nwz=wake]')){if(!IN_TAURI||NWK.busy)return;novaWakeSet(!NWK.on).then(()=>{if(NWZ.el&&NWZ.i===4)nwzGo(4,0);});return;}
+  if(t.closest('[data-nwz=wake]')){if(!IN_TAURI||NWK.busy)return;novaWakeSet(!NWK.on).then(()=>{if(NWZ.el&&nwzHas('alerts'))nwzGo(NWZ.i,0);});return;}
   const ev=t.closest('[data-nwz-ev]');
   if(ev){const x=NOVA_TELL.find(r=>r[0]===ev.dataset.nwzEv);if(x&&NOVA_TELL_V.some(y=>y[0]===ev.dataset.v)){SET[x[5]]=ev.dataset.v;applySettings(true);nwzGo(NWZ.i,0);}return;}
   const a=t.closest('[data-act]');if(!a)return;
@@ -331,17 +328,17 @@ function nwzClick(e){
   if(act==='gsave')nwzGSave(false);
   else if(act==='gpaste')nwzGSave(true);
   else if(act==='gtest')nwzGTest();
-  else if(act==='rekey'){NWZ.adding=true;nwzGo(1,0);NWZ.el.querySelector('[data-nwz-f=gk]')?.focus({preventScroll:true});}
+  else if(act==='rekey'){NWZ.adding=true;nwzGo(NWZ.i,0);NWZ.el.querySelector('[data-nwz-f=gk]')?.focus({preventScroll:true});}
   else if(act==='tsave')nwzTSave('save');
   else if(act==='tpaste')nwzTSave('paste');
-  else if(act==='retav'){NWZ.adding2=true;nwzGo(2,0);NWZ.el.querySelector('[data-nwz-f=tk]')?.focus({preventScroll:true});}
+  else if(act==='retav'){NWZ.adding2=true;nwzGo(NWZ.i,0);NWZ.el.querySelector('[data-nwz-f=tk]')?.focus({preventScroll:true});}
 }
 /* keys: app.escape nova.keysave
    The wizard's keys, before the page's own (dialogOpen keeps the rest of Helm's keys away too): Esc is Set up later (on its
    screen it closes), Tab stays inside, Enter in a key field saves (the user's own key only), a voice row takes Enter and
    Space; nothing reaches the page behind. */
 function nwzKey2(e){
-  const el=NWZ.el;if(!el)return;
+  const el=NWZ.el;if(!el||el.classList.contains('away'))return;
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();nwzLater();return;}
   if(e.key==='Tab'){const bs=[...el.querySelectorAll('.wz button,.wz input,.wz a[href],.wz [role=button]')].filter(b=>b.offsetParent&&!b.disabled);if(!bs.length)return;
     const at=bs.indexOf(document.activeElement),n=e.shiftKey?(at<=0?bs.length-1:at-1):(at+1)%bs.length;e.preventDefault();e.stopPropagation();bs[n].focus();return;}

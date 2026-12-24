@@ -1,0 +1,9 @@
+{
+  "name": "watch",
+  "version": "0.3.0",
+  "description": "Watch pane for the session's repo name and branch, the prompt cache and auto-model, and running work, plus a band for what is waiting on you. CI, deploys, PRs and the changelog live in Helm. In a Helm window that shows this work itself, the pane and the band stay closed and Helm draws them.",
+  "author": {
+    "name": "blakazulu"
+  },
+  "types": "./types/index.d.ts"
+}

@@ -22,10 +22,10 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
     t.stop.forEach(s=>s());t.stop=[];plcStop(t);el.classList.remove('min');
     if(t.saved){Object.assign(t,t.saved);t.saved=null;el.style.width=t.w+'px';el.style.height=t.h+'px';pullIn(t);}
     else{t.saved={x:t.x,y:t.y,w:t.w,h:t.h};board.scrollLeft=board.scrollTop=0;fillBoard(t);}
-    plcNote(t);requestAnimationFrame(()=>{t.onFit();drawLinks();});fitBoardSoon();saveLayout();});
+    plcNote(t);requestAnimationFrame(()=>{t.onFit();drawLinks();});fitBoardSoon();saveLayout();layRefitSoon();});
   /* move: 1:1 with the grab offset, rubber-banded edges, then momentum + spring on release */
   const bar=el.querySelector('.bar');
-  bar.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('.lights,.tprob'))return;
+  bar.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('.lights,.tprob'))return;if(t.tm&&!t.saved){teamDrag(e);return;}
     t.stop.forEach(s=>s());t.stop=[];plcStop(t);try{bar.setPointerCapture(e.pointerId);}catch{}el.classList.add('lift');
     const ox=e.clientX-t.x,oy=e.clientY-t.y,hist=[];
     /* on a scrolling board a window may go anywhere in what can be scrolled to */
@@ -33,7 +33,7 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
     const maxX=()=>Math.max(0,(scr?Math.max(bw,board.clientWidth):board.clientWidth)-el.offsetWidth),maxY=()=>Math.max(0,(scr?Math.max(bh,boardH()):boardH())-el.offsetHeight);
     /* a real move (not the presses of a double-click) unfills a filled window, like Windows does */
     const px=e.clientX,py=e.clientY;let moved=false;
-    const mv=ev=>{moved||=ev.clientX!==px||ev.clientY!==py;if(t.saved&&Math.hypot(ev.clientX-px,ev.clientY-py)>3)t.saved=null;
+    const mv=ev=>{moved||=ev.clientX!==px||ev.clientY!==py;if((t.saved||LAY.mode)&&Math.hypot(ev.clientX-px,ev.clientY-py)>3){t.saved=null;if(layIn(t))layEnd();}
       let nx=ev.clientX-ox,ny=ev.clientY-oy;const mx=maxX(),my=maxY();
       if(nx<0)nx=-rubber(-nx,board.clientWidth);else if(nx>mx)nx=mx+rubber(nx-mx,board.clientWidth);
       if(ny<0)ny=-rubber(-ny,board.clientHeight);else if(ny>my)ny=my+rubber(ny-my,board.clientHeight);
@@ -45,7 +45,7 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
       const tx=clamp(0,t.x+project(vx),maxX()),ty=clamp(0,t.y+project(vy),maxY());
       if(moved){t.fly=2;plcNote(t,tx,ty);}
       t.stop.push(spring(t.x,tx,vx,opt,(v,done)=>{t.x=v;place(t);drawLinks();if(done){t.fly--;saveLayout();fitBoardSoon();}}));
-      t.stop.push(spring(t.y,ty,vy,opt,(v,done)=>{t.y=v;place(t);drawLinks();if(done){t.fly--;saveLayout();fitBoardSoon();}}));};
+      t.stop.push(spring(t.y,ty,vy,opt,(v,done)=>{t.y=v;place(t);drawLinks();if(done){t.fly--;saveLayout();fitBoardSoon();}}));layRefitSoon();};
     bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up);});
   /* keys: win.fill */
   bar.addEventListener('dblclick',e=>{if(!e.target.closest('.lights,.tprob'))el.querySelector('.l-max').click();});
@@ -57,17 +57,17 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
     t.stop.forEach(s=>s());t.stop=[];plcStop(t);
     const sx=e.clientX,sy=e.clientY,x0=t.x,y0=t.y,sw=el.offsetWidth,sh=el.offsetHeight,R=x0+sw,B=y0+sh,W=d.includes('w'),E=d.includes('e'),N=d[0]==='n',S=d[0]==='s';let raf=0,moved=false;
     t.w=sw;t.h=sh;rzLabel(t,e);
-    const mv=ev=>{t.saved=null;moved=true;const dx=ev.clientX-sx,dy=ev.clientY-sy;
+    const mv=ev=>{t.saved=null;moved=true;if(layIn(t))layEnd();const dx=ev.clientX-sx,dy=ev.clientY-sy;
       if(E)t.w=clamp(300,sw+dx,Math.max(board.clientWidth-t.x,sw));
       if(W){t.x=clamp(Math.min(0,x0),x0+dx,R-300);t.w=R-t.x;}
       if(S)t.h=clamp(170,sh+dy,Math.max(boardH()-t.y,sh));
       if(N){t.y=clamp(Math.min(0,y0),y0+dy,B-170);t.h=B-t.y;}
       el.style.width=t.w+'px';el.style.height=t.h+'px';place(t);drawLinks();rzLabel(t,ev);t.onFit();};
     const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);rzLabel(null);
-      if(moved)plcNote(t,t.x,t.y);t.onFit();fitBoardSoon();saveLayout();if(t.corner)dockPins();};
+      if(moved)plcNote(t,t.x,t.y);t.onFit();fitBoardSoon();saveLayout();layRefitSoon();if(t.corner)dockPins();};
     h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);});
   resize(el.querySelector('.grip'),'se');for(const z of el.querySelectorAll('.wrz'))resize(z,z.dataset.d);
-  requestAnimationFrame(drawLinks);fitBoardSoon();
+  requestAnimationFrame(drawLinks);fitBoardSoon();layRefitSoon();
   return t;
 }
 /* GPU drawing for terminals (xterm WebGL), far cheaper for heavy output. Browsers cap WebGL contexts,
@@ -107,14 +107,14 @@ function stripHint(b,t,order=hkOrder()){
   if(i>=1&&i<=9){b.dataset.key='win.jump';b.dataset.keyN=i;hkHint(b);}
   else{delete b.dataset.key;delete b.dataset.keyN;b.dataset.tip=b.dataset.tl;}
 }
-const stripTitle=t=>t.kind==='agent'?'':t.kind==='preview'?t.label+' ('+(t.pv?.mock?'mockups':svHostPort(t.pv?.url||'')||'no server')+'). Right-click for more.':t.kind==='dock'?t.label+' (Control center window). Right-click for more.':'Terminal in '+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
+const stripTitle=t=>t.kind==='agent'?'':t.ai?aiOf(t.ai).s+' in '+t.cwd+'. Right-click for more.':t.kind==='preview'?t.label+' ('+(t.pv?.mock?'mockups':svHostPort(t.pv?.url||'')||'no server')+'). Right-click for more.':t.kind==='dock'?t.label+' (Control center window). Right-click for more.':'Terminal in '+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
 /* the windows closed in this run, newest first (REOPEN_MAX): kind, folder, file, session id, preview and rect. Memory
    only, never store and never the log; Nova's reopen takes them (novaMapReopen) */
 const REOPEN=[],REOPEN_MAX=10;
 function reopenNote(t){
   if(!['term','agent','file','preview'].includes(t.kind))return;
   const e={kind:t.kind,x:t.x,y:t.y,w:t.w,h:t.h};
-  if(t.kind==='term'){e.cwd=t.cwd;e.shell=t.shellId;}
+  if(t.kind==='term'){e.cwd=t.cwd;e.shell=t.shellId;if(t.ai){e.ai=t.ai;e.sid=t.sid;}}
   else if(t.kind==='agent'){e.cwd=t.cwd;if(plcOk(t.sid))e.sid=t.sid;}
   else if(t.kind==='file')e.path=t.path;
   else{if(!t.pv)return;e.pv={k:t.pv.k,url:t.pv.url,top:t.pv.top};if(t.pv.mock&&t.pv.mockDir)e.pv.mock=t.pv.mockDir;}
@@ -126,7 +126,7 @@ function closeTile(t,nova){
   /* Nova's reopen (helm_tool reopen): what it takes to bring it back, in memory only */
   if(!t.el.classList.contains('closing'))reopenNote(t);
   if(nova||NOVA.pressing)novaClose(t);
-  t.stop.forEach(s=>s());if(t.mzA){t.mzA.onfinish=null;t.mzA.cancel();t.mzA=null;}t.onClose();t.el.classList.add('closing');
+  t.stop.forEach(s=>s());if(t.mzA){t.mzA.onfinish=null;t.mzA.cancel();t.mzA=null;}t.onClose();t.el.classList.add('closing');tmGone(t);layRefitSoon();
   if(t.aid&&IN_TAURI)desktop?.helm?.agentsForget?.(t.aid).catch(()=>{});if(CK.hc===t)ckCardHide(true);
   setTimeout(()=>{t.el.remove();qsbForget(t.el);const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();ckPaint();ckTickSync();dgGone(t);tkGone(t);},190);
 }

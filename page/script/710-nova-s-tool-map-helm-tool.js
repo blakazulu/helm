@@ -70,13 +70,20 @@ function novaMapKey(id){
 /* one map entry: details, or its args checked and run */
 async function novaMapEntry(k,a,details,ctx){
   const e=NOVA_MAP[k],schema=e.decl?.parameters||{type:'object',properties:{}},text=novaMapSchema(e);
-  if(details)return{ok:true,tool:k,description:e.decl?.description||e.line,parameters:text};
   let args=a.args;
   if(args==null||(typeof args==='string'&&!args.trim()))args={};
   else if(typeof args==='string'){const v=novaJsonLoose(args);args=v===undefined?null:v;}
+  /* Nova sometimes wraps the call in itself ({tool:"browser",args:"{...}"} as its args): what is inside is meant */
+  for(let i=0;i<3&&args&&args.tool===k&&!schema.properties?.tool;i++){
+    const {tool,details:_,args:inner,...own}=args;
+    if(inner==null){args=own;break;}
+    const v=typeof inner==='string'?(inner.trim()?novaJsonLoose(inner):{}):inner;args=v===undefined?null:v;}
   /* fields sent as null count as left out (a missing required one is still named), so entries never see null */
   if(args&&typeof args==='object'&&!Array.isArray(args))args=Object.fromEntries(Object.entries(args).filter(([,v])=>v!=null));
-  const bad=novaSchemaCheck(k,schema,args);if(bad)return{error:bad,parameters:text};
+  const bad=novaSchemaCheck(k,schema,args);
+  /* details asked for: the details, unless the call came with arguments that fit (she then says "Done", so it runs) */
+  if(details&&(bad||!Object.keys(args||{}).length))return{ok:true,tool:k,description:e.decl?.description||e.line,parameters:text};
+  if(bad)return{error:bad,parameters:text};
   if(novaMapApp(e,args)&&!IN_TAURI)return{error:NOVA_APP_ONLY};
   return await e.run(args,ctx);
 }

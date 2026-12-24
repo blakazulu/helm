@@ -259,6 +259,8 @@ const NOVA_PANELS={
     check:()=>peek?.v.dirty?{error:baseName(peek.path)+' in the peek has unsaved changes. Save them first (helm_action file.save).'}:null},
   agent_panel:{name:'the agent panel',open:()=>!!CK.panel,close:()=>ckPanel(false,true)},
   machine:{name:'the Machine dropdown',open:()=>!!MC.drop,close:()=>mdClose(true)},
+  usage:{name:'the usage card',open:()=>!!UG.card,close:()=>ugClose(true)},
+  browser:{name:'the browser',open:()=>BR.open,close:()=>brOpen(false)},
   menu:{name:'the menu',open:()=>!!menu,close:()=>closeMenu(true)}};
 Object.assign(NOVA_TOOLS,{
   /* file and folder names (fuzzy), or text inside files (kind text; search_in_files before 2026-12-10) */
@@ -388,7 +390,7 @@ Object.assign(NOVA_TOOLS,{
       return{ok:true};}},
   /* what Esc closes, by name (the user: "close the settings window"); windows close with helm_action win.close */
   close_panel:{
-    decl:{name:'close_panel',description:"Closes one of Helm's panels: Settings, Ship, the Control center, What's new, the search bar, the Claude list, the peek, the agent panel, the Machine dropdown or an open menu. Windows close with helm_action win.close.",
+    decl:{name:'close_panel',description:"Closes one of Helm's panels: Settings, Ship, the Control center, What's new, the search bar, the Claude list, the peek, the agent panel, the Machine dropdown, the browser panel or an open menu. Windows close with helm_action win.close.",
       parameters:{type:'object',properties:{what:{type:'string',enum:Object.keys(NOVA_PANELS)}},required:['what']}},
     run:async(a,ctx)=>{
       const k=novaStr(a.what).toLowerCase().replace(/[\s-]+/g,'_'),P=Object.hasOwn(NOVA_PANELS,k)?NOVA_PANELS[k]:null;
@@ -491,7 +493,7 @@ Object.assign(NOVA_TOOLS,{
       if(!did.length)return{ok:true,said:'Already so.'};
       const later=(ch.voice||ch.persona||ch.humor!=null)&&IN_TAURI&&NOVA.live?' The new voice or style is heard from your next reply.':'';
       return{ok:true,said:did.join(', ')[0].toUpperCase()+did.join(', ').slice(1)+'.'+later};}},
-  /* "how much Gemini have I used today?": read only, at once, no approval; the meter of Settings > Nova API (novaUsageRead,
+  /* "how much Gemini have I used today?": read only, at once, no approval; the meter of Settings > Nova keys and usage (novaUsageRead,
      novaUsageSay). Never a key or its label: keys by place ("Key 1") */
   nova_usage:{
     decl:{name:'nova_usage',

@@ -1,0 +1,14 @@
+/* the first run's setup (round 88 A, part 597): Nova's wizard with its own rail and rows */
+.nwz.su .orb{display:none}
+.nwz.su .nwz-rail h2{margin:6px 8px 12px}
+.nwz .su-t{display:block;min-width:0}
+.nwz .su-t small{display:block;color:var(--faint);font-size:calc(10.5px*var(--k));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.nwz .steps button:disabled{opacity:.4;pointer-events:none}
+.nwz.su .nwz-row+.nwz-row{box-shadow:inset 0 .5px 0 var(--hair)}
+.nwz .su-wrap{flex-wrap:wrap}
+.nwz .su-chips{display:flex;flex-wrap:wrap;gap:6px}
+.nwz.su .sum .r{align-items:center}.nwz.su .sum .v{flex:1}
+.nwz .su-back{display:none;position:absolute;left:50%;top:64px;translate:-50% 0;pointer-events:auto;box-shadow:0 10px 30px var(--sh500)}
+.nwz.away{pointer-events:none}.nwz.away>.nwz-dim,.nwz.away>.wz{display:none}.nwz.away>.su-back{display:block}
+.nwz .su-chips .chip{width:auto;height:calc(28px*var(--k));white-space:nowrap}
+.nwz.su .mb>*+*{margin-top:12px}

@@ -42,6 +42,8 @@ Most editors are built around the file you are editing, with an AI chat added on
 
 **Dev servers, handled.** A green dot shows which projects have a server running and on which port. Open a live preview at phone, tablet or desktop size, reload on save, or scan a QR code to open it on your phone.
 
+**A browser beside your terminals.** Open a site or a dev server in a panel at the right, point at something and tell your agent what to change. Agents can use the browser too, after you allow the site.
+
 **Your machine in view.** Live CPU, GPU, VRAM and temperature in the top bar, plus a Control center with top processes, Android devices (wireless pairing, build and install, logcat), your scheduled tasks, and watches that ping you when a command's output changes.
 
 **CI and deploys on your project rows.** A glance at the sidebar tells you whether GitHub CI passed, the Netlify site is live, and there are open pull requests.
@@ -76,13 +78,13 @@ gh attestation verify .\Helm_<version>_x64-setup.exe --repo blakazulu/helm
 3. Run the installer it made: `src-tauri\target\release\bundle\nsis\Helm_<version>_x64-setup.exe`. It installs for your user only and needs no admin rights.
 4. Open **Helm** from the Start menu.
 
-Helm starts as administrator by default, so your shells can do admin work without a prompt per window. Windows asks once when Helm opens. Prefer not to? Turn it off in Settings > Administrator.
+Helm starts as administrator by default, so your shells can do admin work without a prompt per window. Windows asks once when Helm opens. Prefer not to? Turn it off in Settings > General.
 
-The installer also adds six small hooks to Claude Code's `settings.json` (after a backup). They tell Helm when an agent is working, waiting or done and what runs in its background, and tell each Claude in a Helm window to save HTML mockups in the project's `mockups` folder, where Helm shows them. They never record your prompts. Remove them any time in Settings > Agents; uninstalling Helm removes them too.
+The installer only installs. The setup on the first start asks which agents you use and can add small hooks to Claude Code's `settings.json` (after a backup). They tell Helm when an agent is working, waiting or done and what runs in its background, and tell each Claude in a Helm window to save HTML mockups in the project's `mockups` folder, where Helm shows them. They never record your prompts. Remove them any time in Settings > Agents; uninstalling Helm removes them too.
 
 ### Updates
 
-Helm asks GitHub once when it starts whether a newer version exists. It is one anonymous request for the public release list (no account, no identifier, nothing about your PC or projects). Nothing is downloaded until you click: a popup at the bottom left offers Update now, On next close or Dismiss. Turn the check off in Settings > About, or press Check now there to ask on demand.
+Helm asks GitHub once when it starts whether a newer version exists. It is one anonymous request for the public release list (no account, no identifier, nothing about your PC or projects). Nothing is downloaded until you click: a popup at the bottom left offers Update now, On next close or Dismiss. Turn the check off in Settings > About and logs, or press Check now there to ask on demand.
 
 Before it installs anything, Helm checks that the download comes from GitHub over HTTPS, has the size GitHub lists, and matches the SHA-256 checksum GitHub publishes for that file. This catches a damaged or swapped download. It does not prove the code is safe: for that, the build record on the release page can be checked with `gh attestation verify`. Update now closes Helm (its terminals and agents end) and opens it again; On next close installs after you quit and does not open Helm again.
 

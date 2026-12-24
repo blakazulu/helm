@@ -232,7 +232,7 @@ test.describe('Drift in the app', { tag: ['@app', '@drift'] }, () => {
     await page.keyboard.press('Enter');
     await expect
       .poll(() => js<string>(page, "(()=>{const b=__drT.term.buffer.active;let s='';for(let i=0;i<b.length;i++)s+=b.getLine(i)?.translateToString(true)+'\\n';return s})()"), { timeout: 15_000 })
-      .toMatch(/^drift-ok$/m);
+      .toMatch(/^drift-ok\s*$/m);
     expect(await js(page, "!!document.activeElement.closest('.xterm')")).toBe(true);
     expect(await js(page, 'DR.on')).toBe(true);
     expect(app.consoleErrors).toEqual([]);

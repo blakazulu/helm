@@ -5,21 +5,21 @@
    var(--k). Text from Nova or the web reads in its own direction (dir="auto", unicode-bidi:plaintext). Since round 77 A
    the answer block is the web card's reader while an answer is selected (part 7690's pane host): the answer scrolls
    (.ns-an-sc), Ask more and the footer stay under it (.ns-an-bt, as the story pane's footer). ---- */
-.ns-an{--ok:#5fe08a;--ok-bg:rgba(48,209,88,.13);min-width:0;min-height:0;display:flex;flex-direction:column}
-.ns-an-sc{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.ns-an{--ok:light-dark(#1a7839,#5fe08a);--ok-bg:rgba(48,209,88,.13);min-width:0;min-height:0;display:flex;flex-direction:column}
+.ns-an-sc{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--i180) transparent}
 .ns-an-in{max-width:calc(620px*var(--s));margin:0 auto;padding:calc(14px*var(--s)) calc(18px*var(--s)) calc(14px*var(--s))}
-.ns-an-bt{flex:none;padding:0 calc(14px*var(--s)) calc(10px*var(--s));border-top:.5px solid var(--hair);background:rgba(0,0,0,.12)}
+.ns-an-bt{flex:none;padding:0 calc(14px*var(--s)) calc(10px*var(--s));border-top:.5px solid var(--hair);background:var(--w120)}
 .ns-an [hidden]{display:none}
 .ns-an-q{display:flex;align-items:center;gap:calc(7px*var(--s));min-width:0;font-size:calc(11px*var(--k));color:var(--dim)}
-.ns-an-you{display:inline-flex;align-items:center;gap:calc(4px*var(--s));color:var(--blue);font-weight:600;white-space:nowrap;flex:none}
+.ns-an-you{display:inline-flex;align-items:center;gap:calc(4px*var(--s));color:var(--blue-t);font-weight:600;white-space:nowrap;flex:none}
 .ns-an-you svg{width:calc(10px*var(--s));height:calc(10px*var(--s))}
 .ns-an-qt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);unicode-bidi:plaintext}
 .ns-an-tm{margin-left:auto;font:calc(10px*var(--k)) var(--mono);color:var(--faint);flex:none}
 .ns-an-main{margin:calc(9px*var(--s)) calc(-4px*var(--s)) 0;padding:calc(10px*var(--s)) calc(12px*var(--s));border-radius:13px;background:linear-gradient(160deg,rgba(10,132,255,.16),rgba(10,132,255,.04) 70%);box-shadow:inset 0 0 0 .5px rgba(10,132,255,.3)}
 .ns-an-a{margin:0;font-size:calc(23px*var(--k));line-height:1.12;font-weight:750;letter-spacing:-.022em;text-wrap:balance;user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
-.ns-an-m{margin:calc(7px*var(--s)) 0 0;font-size:calc(11.5px*var(--k));line-height:1.55;color:rgba(235,235,245,.74);user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-an-m{margin:calc(7px*var(--s)) 0 0;font-size:calc(11.5px*var(--k));line-height:1.55;color:var(--t740);user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
 .ns-an-c{display:inline-grid;place-items:center;min-width:calc(15px*var(--k));height:calc(15px*var(--k));padding:0 calc(3px*var(--s));margin:0 calc(1px*var(--s));border:0;border-radius:5px;vertical-align:1px;
-  background:rgba(10,132,255,.22);color:#8cc4ff;font:700 calc(9px*var(--k))/1 var(--ui);transition:background-color 120ms ease-out,color 120ms ease-out,transform 200ms var(--spring)}
+  background:rgba(10,132,255,.22);color:light-dark(#0567ce,#8cc4ff);font:700 calc(9px*var(--k))/1 var(--ui);transition:background-color 120ms ease-out,color 120ms ease-out,transform 200ms var(--spring)}
 .ns-an-c:hover,.ns-an-c.hl{background:var(--blue);color:#fff;transform:translateY(-1px)}
 .ns-an-ag{display:flex;align-items:center;gap:calc(7px*var(--s));margin-top:calc(9px*var(--s));font-size:calc(10px*var(--k));color:var(--faint);white-space:nowrap}
 .ns-an-dots{display:flex;gap:calc(3px*var(--s))}
@@ -28,39 +28,39 @@
 /* the Google Search line: the label and each query as plain text */
 .ns-an-g{display:flex;flex-wrap:wrap;align-items:center;gap:calc(4px*var(--s)) calc(6px*var(--s));margin-top:calc(6px*var(--s));font-size:calc(10px*var(--k));color:var(--faint)}
 .ns-an-g b{font-weight:600;color:var(--dim)}
-.ns-an-g span{max-width:100%;padding:0 calc(6px*var(--s));border-radius:6px;background:rgba(255,255,255,.06);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+.ns-an-g span{max-width:100%;padding:0 calc(6px*var(--s));border-radius:6px;background:var(--i060);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
 .ns-an-s{list-style:none;margin:calc(10px*var(--s)) 0 0;padding:0;display:flex;flex-direction:column;gap:calc(4px*var(--s))}
-.ns-an-s li{display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:calc(4px*var(--s)) calc(9px*var(--s));padding:calc(8px*var(--s)) calc(9px*var(--s));border-radius:11px;background-color:rgba(255,255,255,.035);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);transition:background-color 160ms ease-out,box-shadow 160ms ease-out}
+.ns-an-s li{display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:calc(4px*var(--s)) calc(9px*var(--s));padding:calc(8px*var(--s)) calc(9px*var(--s));border-radius:11px;background-color:var(--i035);box-shadow:inset 0 0 0 .5px var(--i060);transition:background-color 160ms ease-out,box-shadow 160ms ease-out}
 .ns-an-s li.hl{background-color:rgba(10,132,255,.1);box-shadow:inset 0 0 0 1px rgba(10,132,255,.55)}
 @keyframes ns-an-fl{0%{background-color:rgba(255,200,60,.30);box-shadow:inset 0 0 0 1px rgba(255,200,60,.75),0 0 18px rgba(255,200,60,.4)}
   100%{background-color:rgba(255,200,60,0);box-shadow:inset 0 0 0 1px rgba(255,200,60,0),0 0 18px rgba(255,200,60,0)}}
 .ns-an-s li.fl{animation:ns-an-fl 1.7s var(--out)}
-.ns-an-n{width:calc(17px*var(--k));height:calc(17px*var(--k));border-radius:6px;display:grid;place-items:center;font:700 calc(9.5px*var(--k))/1 var(--ui);background:rgba(10,132,255,.2);color:#8cc4ff;margin-top:calc(1px*var(--s))}
+.ns-an-n{width:calc(17px*var(--k));height:calc(17px*var(--k));border-radius:6px;display:grid;place-items:center;font:700 calc(9.5px*var(--k))/1 var(--ui);background:rgba(10,132,255,.2);color:light-dark(#0567ce,#8cc4ff);margin-top:calc(1px*var(--s))}
 .ns-an-s li.hl .ns-an-n{background:var(--blue);color:#fff}
 .ns-an-sb{min-width:0;display:flex;flex-direction:column;gap:calc(2px*var(--s))}
 .ns-an-st{display:flex;align-items:center;gap:calc(6px*var(--s));min-width:0}
 .ns-an-st b{font-size:calc(11.5px*var(--k));font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}
 .ns-an-d{font:calc(9.5px*var(--k)) var(--mono);color:var(--faint);overflow-wrap:anywhere}
-.ns-an-bk{display:block;margin-top:calc(2px*var(--s));padding-left:calc(8px*var(--s));border-left:calc(2px*var(--s)) solid rgba(255,255,255,.14);font-size:calc(10.5px*var(--k));line-height:1.45;color:var(--dim);font-style:italic;user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
-.ns-an-o{display:inline-flex;align-items:center;gap:calc(4px*var(--s));height:calc(20px*var(--k));margin-top:calc(-1px*var(--s));padding:0 calc(8px*var(--s));border-radius:6px;border:0;background:rgba(255,255,255,.07);color:var(--teal);font:600 calc(10.5px*var(--k)) var(--ui);white-space:nowrap;flex:none;transition:background-color 120ms ease-out}
-.ns-an-o:hover{background:rgba(255,255,255,.13)}
+.ns-an-bk{display:block;margin-top:calc(2px*var(--s));padding-left:calc(8px*var(--s));border-left:calc(2px*var(--s)) solid var(--i140);font-size:calc(10.5px*var(--k));line-height:1.45;color:var(--dim);font-style:italic;user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-an-o{display:inline-flex;align-items:center;gap:calc(4px*var(--s));height:calc(20px*var(--k));margin-top:calc(-1px*var(--s));padding:0 calc(8px*var(--s));border-radius:6px;border:0;background:var(--i070);color:var(--teal-t);font:600 calc(10.5px*var(--k)) var(--ui);white-space:nowrap;flex:none;transition:background-color 120ms ease-out}
+.ns-an-o:hover{background:var(--i130)}
 .ns-an-o svg{width:calc(9px*var(--s));height:calc(9px*var(--s))}
 .ns-an-more{display:grid;grid-template-rows:0fr;transition:grid-template-rows 380ms var(--spring)}
 .ns-an-more.on{grid-template-rows:1fr}
 .ns-an-mi{min-height:0;overflow:hidden}
 .ns-an-sug{display:flex;flex-wrap:wrap;gap:calc(5px*var(--s));padding-top:calc(10px*var(--s))}
-.ns-an-sug button{max-width:100%;min-height:calc(23px*var(--k));padding:calc(3px*var(--s)) calc(10px*var(--s));border:0;border-radius:999px;background:rgba(10,132,255,.12);color:#8cc4ff;font:600 calc(10.5px*var(--k)) var(--ui);text-align:start;overflow-wrap:anywhere;unicode-bidi:plaintext;box-shadow:inset 0 0 0 .5px rgba(10,132,255,.35);transition:background-color 120ms ease-out}
+.ns-an-sug button{max-width:100%;min-height:calc(23px*var(--k));padding:calc(3px*var(--s)) calc(10px*var(--s));border:0;border-radius:999px;background:rgba(10,132,255,.12);color:light-dark(#0567ce,#8cc4ff);font:600 calc(10.5px*var(--k)) var(--ui);text-align:start;overflow-wrap:anywhere;unicode-bidi:plaintext;box-shadow:inset 0 0 0 .5px rgba(10,132,255,.35);transition:background-color 120ms ease-out}
 .ns-an-sug button:hover{background:rgba(10,132,255,.24)}
 .ns-an-sug button:active{transform:scale(.96)}
 .ns-an-mi .ns-add{margin-bottom:calc(2px*var(--s))}
 .ns-an-ft{display:flex;align-items:center;gap:calc(5px*var(--s));margin-top:calc(10px*var(--s))}
 @container (max-width:540px){.ns-an-in{padding:calc(12px*var(--s)) calc(14px*var(--s))}}
-.ns-an-b{display:inline-flex;align-items:center;gap:calc(5px*var(--s));height:calc(22px*var(--k));padding:0 calc(9px*var(--s));border-radius:7px;border:0;background:rgba(255,255,255,.08);color:var(--text);font:600 calc(11px*var(--k)) var(--ui);white-space:nowrap;flex:none;transition:background-color 120ms ease-out}
-.ns-an-b:hover{background:rgba(255,255,255,.14)}
+.ns-an-b{display:inline-flex;align-items:center;gap:calc(5px*var(--s));height:calc(22px*var(--k));padding:0 calc(9px*var(--s));border-radius:7px;border:0;background:var(--i080);color:var(--text);font:600 calc(11px*var(--k)) var(--ui);white-space:nowrap;flex:none;transition:background-color 120ms ease-out}
+.ns-an-b:hover{background:var(--i140)}
 .ns-an-b:active{transform:scale(.97)}
 .ns-an-b:disabled{opacity:.45;pointer-events:none}
 .ns-an-b svg{width:calc(11px*var(--s));height:calc(11px*var(--s))}
-.ns-an-ask.on{background:rgba(10,132,255,.22);color:#8cc4ff}
+.ns-an-ask.on{background:rgba(10,132,255,.22);color:light-dark(#0567ce,#8cc4ff)}
 .ns-an-b.ok{background:var(--ok-bg);color:var(--ok)}
 .ns-an-note{margin-left:auto;font-size:calc(9.5px*var(--k));color:var(--faint);text-align:right}
 /* the letter marks of the sources (part 767's nsFav) */

@@ -622,13 +622,13 @@ bodies.push(['each code has its sentence', async (page, errors, w) => {
   await ready(page);
   const say = await SAY(page);
   expect(say).toEqual({
-    ENOKEY: 'No web search key. The user can add a free Tavily key in Settings > Nova API.',
+    ENOKEY: 'No web search key. The user can add a free Tavily key in Settings > Nova keys and usage.',
     EGROUNDED: 'Google Search is on in this talk. Answer with it, not web_search.',
     EQUERY: 'That search has a path, a key or a long code in it. Search only plain words the user asked about.',
     'ECAP:minute': "Helm's limit: at most 6 web searches a minute. Try again in a minute.",
     'ECAP:day': "Helm's limit: at most 60 web searches a day. Try again tomorrow.",
     ETURN: 'Two web searches already for this question. Answer with what you found.',
-    EREFUSED: 'Tavily refused the search key. The user can paste a new key in Settings > Nova API.',
+    EREFUSED: 'Tavily refused the search key. The user can paste a new key in Settings > Nova keys and usage.',
     ELIMIT: "The Tavily key's free searches for this month are used up. Web search works again when Tavily's month starts over.",
     ERATE: 'Tavily is busy right now. Try again in a minute.',
     ENET: 'Cannot reach Tavily. Check the internet connection.',
@@ -776,7 +776,7 @@ test.describe('Nova web search (demo)', { tag: ['@demo', '@nova', '@novasurface'
 });
 
 /**
- * Settings > Nova API, "Web answers" (Task 6, round 69 C as the user picked it; in Nova API since Task 7, round 69 E): the
+ * Settings > Nova keys and usage, "Web answers" (Task 6, round 69 C as the user picked it; in Nova API since Task 7, round 69 E): the
  * Google Search and Tavily lanes side by side, the Tavily key's states (no key, in use, used up, refused), the ring with
  * the month's credits after a check, the "Which one" line, its card title and today's searches in the use card. Key actions act at once; Paste reads the
  * clipboard in Rust (sandbox: <sandbox>\clip.txt) and the page only ever sees the last four characters. The demo acts on
@@ -793,7 +793,7 @@ async function openWeb(page: Page, w: World) {
   if (w === 'app') await keyOff(page);
   else await js(page, "Object.assign(WS.demoKey,{has:false,last4:'',state:'unknown'});WS.demoGoogle='refused';true");
   await js(page, 'WS.check=null;WS.tstate="";WS.msg="";WS.confirm=false;novaWebOpen();true');
-  await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Nova API');
+  await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Nova keys and usage');
   await expect(page.locator('.prefs [data-nv=api] [data-out=novaWeb]')).toHaveCount(1);
   await expect(pill(page, 'tavily')).toHaveText('No key');
 }
@@ -961,7 +961,7 @@ setBodies.push(["the use line shows today's searches", async (page, errors, w) =
  * grounded yet, and the web search tests after it start a grounded talk. A function declaration, so that describe can
  * name it before this part of the file is read. */
 /** The key actions Nova must never reach: use_helm's refusal for them. */
-const WS_NEVER = { error: 'Only you change the web search key: click it yourself in Settings > Nova API.' };
+const WS_NEVER = { error: 'Only you change the web search key: click it yourself in Settings > Nova keys and usage.' };
 /** The Tavily lane as the user sees it: pill, last four, message, confirm row. */
 const laneNow = (page: Page) => js<string>(page, "JSON.stringify([document.querySelector('.prefs [data-ws-lane=tavily]')?.textContent,WS.msg,WS.confirm,WS.busy])");
 

@@ -1,0 +1,33 @@
+/* ---- usage pills in the app's top bar (round 85 A2; 442-usage-pills.js) ---- */
+.tb-use{display:none}
+.tb-use:not(:empty){display:flex;flex:none;gap:calc(6px*var(--k));margin-left:auto;margin-right:calc(4px*var(--k))}
+.tauri .topbar .tb-use:not(:empty)~.tb-ctl{margin-left:0}
+.tb-use .u{display:flex;align-items:center;gap:calc(9px*var(--k));height:calc(22px*var(--k));padding:0 calc(10px*var(--k)) 0 calc(8px*var(--k));border:0;border-radius:99px;background:var(--i060);
+  box-shadow:inset 0 0 0 1px var(--i100);color:var(--dim);font:calc(10.5px*var(--k)) var(--ui);white-space:nowrap;cursor:default;transition:background 120ms ease-out,box-shadow 120ms ease-out,scale 100ms ease-out}
+.tb-use .u:hover,.tb-use .u[aria-expanded=true]{background:var(--i120)}
+.tb-use .u:active{scale:.98}
+.tb-use .u:focus-visible{outline:2px solid rgba(10,132,255,.8);outline-offset:1px}
+.tb-use .u.hot{background:color-mix(in srgb,var(--red) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--red) 50%,transparent)}
+.tb-use .n,.tb-use .ul{display:flex;align-items:center;gap:calc(5px*var(--k))}
+.tb-use .n{color:var(--text);font-weight:600}
+.tb-use .n::before,.upcard h3::before{content:"";flex:none;width:calc(7px*var(--k));height:calc(7px*var(--k));border-radius:50%;background:var(--c)}
+.tb-use .tr,.upcard .tr{display:block;overflow:hidden;border-radius:9px;background:var(--i130)}
+.tb-use .tr{width:calc(29px*var(--k));height:calc(4px*var(--k))}
+.tb-use .tr i,.upcard .tr i{display:block;height:100%;border-radius:9px;background:var(--lc)}
+.tb-use b{font:600 calc(10px*var(--k)) var(--mono);color:var(--text)}
+.tb-use b.hot,.upcard b.hot{color:var(--red-t)}
+.tb-use[data-fit="1"] .tr{width:calc(18px*var(--k))}.tb-use:is([data-fit="1"],[data-fit="2"],[data-fit="3"],[data-fit="4"]) .u{gap:calc(7px*var(--k))}
+.tb-use:is([data-fit="2"],[data-fit="3"],[data-fit="4"]) .tr{display:none}
+.tb-use:is([data-fit="3"],[data-fit="4"]) .n{font-size:0;gap:0}
+.tb-use[data-fit="4"] .ul+.ul{display:none}
+.upcard{position:fixed;z-index:110;width:calc(268px*var(--k));padding:calc(12px*var(--k)) calc(13px*var(--k));border-radius:16px;color:var(--text);font:calc(11px*var(--k))/1.45 var(--ui);
+  background:light-dark(rgba(251,251,252,.94),rgba(34,34,42,.86));backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px var(--sh600),0 30px 80px var(--sh550);opacity:0;scale:.96;transition:opacity 140ms ease-out,scale 180ms var(--out)}
+.upcard.on{opacity:1;scale:1}
+.lite .upcard{background:light-dark(#fdfdfd,rgba(40,40,48,.97))}
+.upcard h3{display:flex;align-items:center;gap:calc(7px*var(--k));margin:0;font-size:calc(11.5px*var(--k));font-weight:600}
+.up-l{display:grid;grid-template-columns:1fr auto;gap:calc(4px*var(--k)) 8px;margin-top:calc(9px*var(--k))}
+.up-l>span:first-child{color:var(--dim)}.up-l b{font:600 calc(11px*var(--k)) var(--mono)}
+.up-l .tr{grid-column:1/-1;height:calc(5px*var(--k))}
+.up-l small,.upcard p{grid-column:1/-1;margin:0;font-size:calc(10px*var(--k));color:var(--dim)}
+.upcard p{margin-top:calc(10px*var(--k));padding-top:calc(8px*var(--k));border-top:1px solid var(--i100)}

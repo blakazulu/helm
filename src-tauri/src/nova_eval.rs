@@ -86,6 +86,18 @@ pub(crate) fn catalog_from(text: &str) -> Vec<Value> {
     nova_live::tool_list(v).expect("nova_start would refuse this catalog")
 }
 
+/// The key to run with: `GEMINI_API_KEY`, else one saved in this build's Helm, the first or number
+/// `NOVA_ROUTE_KEY` (read inside this process, never printed). One key only: a free key's limit is by the
+/// minute, so a run waits for it (or keeps under it with `NOVA_ROUTE_PACE_MS`, about 7000).
+fn route_key() -> String {
+    if let Some(k) = std::env::var("GEMINI_API_KEY").ok().filter(|k| !k.trim().is_empty()) {
+        return k;
+    }
+    let n = std::env::var("NOVA_ROUTE_KEY").ok().and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(1).max(1);
+    let (id, _) = nova::usable_keys().into_iter().nth(n - 1).expect("set GEMINI_API_KEY, or save a key in Helm");
+    nova::secret(&id).expect("the saved key could not be read")
+}
+
 /// `NOVA_ROUTE_WEB`: true for `tavily` (a free key's talk with a Tavily key saved), false unset or
 /// `google`.
 fn route_web(v: Option<&str>) -> bool {
@@ -595,6 +607,13 @@ fn call_args(args: &Value) -> (Vec<String>, Vec<(String, String)>) {
     let mut names: Vec<String> = args.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
     let mut vals = text_args(args);
     if let Some(inner) = args.get("args").and_then(Value::as_str).and_then(|s| serde_json::from_str::<Value>(s).ok()) {
+        // a call wrapped in itself: the page reads what is inside (novaMapEntry)
+        let inner = match inner.get("args") {
+            Some(v) if inner.get("tool").is_some() && inner.get("tool") == args.get("tool") => {
+                v.as_str().and_then(|s| serde_json::from_str(s).ok()).unwrap_or_else(|| v.clone())
+            }
+            _ => inner,
+        };
         for (k, v) in text_args(&inner) {
             if !names.contains(&k) {
                 vals.push((k, v));
@@ -674,7 +693,7 @@ fn run_line(turns: &[TurnOut], audio: bool) -> String {
 /// and per case k/N, then the totals before and after the guard's nudge, per family (the name's
 /// first letter) and the failed cases. Environment:
 /// - `NOVA_CATALOG` (needed): a file of `novaTools(true)`'s JSON (see `live_catalog_setup`).
-/// - `GEMINI_API_KEY` (needed): never printed.
+/// - `GEMINI_API_KEY`: never printed. Without it, a key saved in this build's Helm (`route_key`).
 /// - `NOVA_ROUTE_RUNG` one ladder index; `NOVA_ROUTE_CASE` the cases whose name contains it
 ///   (several, comma separated); `NOVA_ROUTE_REPEAT` runs each case N times.
 /// - `NOVA_ROUTE_RULES` a file standing in for `ACT_RULES`; `NOVA_ROUTE_WAKE=1` a wake's talk
@@ -693,13 +712,13 @@ fn run_line(turns: &[TurnOut], audio: bool) -> String {
 ///
 /// A quota refusal waits 65 s and tries the run again (3 times at most). It reports; it never
 /// fails on a routing miss, only when nothing could run. Run it with
-/// `NOVA_CATALOG=... GEMINI_API_KEY=... cargo test --manifest-path src-tauri/Cargo.toml --lib
+/// `NOVA_CATALOG=... cargo test --manifest-path src-tauri/Cargo.toml --lib
 /// -- nova_eval::live_tool_routing --ignored --nocapture`.
 #[tokio::test]
 #[ignore]
 async fn live_tool_routing() {
     let path = std::env::var("NOVA_CATALOG").expect("set NOVA_CATALOG to the catalog file to run this test");
-    let key = std::env::var("GEMINI_API_KEY").expect("set GEMINI_API_KEY to run this test");
+    let key = route_key();
     let tools = catalog_from(&std::fs::read_to_string(&path).expect("read NOVA_CATALOG"));
     let only_rung: Option<usize> = std::env::var("NOVA_ROUTE_RUNG").ok().and_then(|v| v.trim().parse().ok());
     let only_case: Vec<String> = std::env::var("NOVA_ROUTE_CASE")
@@ -921,7 +940,7 @@ mod tests {
         let s = setup_for("m", o.searches(0), &tools, &o).to_string();
         assert!(s.contains("googleSearch") && !s.contains("web_search"), "{s}");
         let s = setup_for("m", false, &tools, &o).to_string();
-        assert!(!s.contains("googleSearch") && !s.contains("web_search") && s.contains("browse or search the web"), "{s}");
+        assert!(!s.contains("googleSearch") && !s.contains("web_search") && s.contains("look things up on the web yourself"), "{s}");
     }
 
     /// The cue cases are cues (as `Nova::cue` builds them), which the eval keeps from the guard

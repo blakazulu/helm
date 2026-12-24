@@ -85,7 +85,7 @@ test.describe("a Claude session's window comes back where it was (demo)", { tag:
     expect(await read(page, await open(page, S1))).toEqual(was1);
     expect(await read(page, await open(page, S0))).toEqual(was0);
     // a layout moves windows too: where it puts this one is its place, even when it closes on the way there
-    await js(page, `(arrange('grid'),closeTile(${win(S0)}),1)`);
+    await js(page, `(arrange('grid'),layEnd(),closeTile(${win(S0)}),1)`);
     const laid = (await kept(page, S0))!;
     expect(laid).not.toEqual(was0);
     expect(await settled(page, win(S1))).toEqual(await kept(page, S1));

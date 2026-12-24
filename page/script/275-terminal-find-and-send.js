@@ -65,6 +65,8 @@ function tfMessage(out,project){
 const TF_ERR=[/\berror\b/i,/ERR!/,/\bfailed\b/i,/Exception\b/,/^Traceback/,/panicked/,/\bfatal\b/i,/\bTS\d{3,5}:/];
 const TF_LIMIT=1000;
 /* the add-on's decorations take #RRGGBB only: Helm's yellow at about 24% over the tile, and the orange current match */
+const TF_LIGHT={matchBackground:'#FFE9A8',matchBorder:'#C99A00',matchOverviewRuler:'#C99A00',
+  activeMatchBackground:'#FFB340',activeMatchBorder:'#B86200',activeMatchColorOverviewRuler:'#B86200'};
 const TF_DECO={matchBackground:'#4A4219',matchBorder:'#8C7A1E',matchOverviewRuler:'#FFD60A',
   activeMatchBackground:'#FF9F0A',activeMatchBorder:'#FFB340',activeMatchColorOverviewRuler:'#FF9F0A'};
 const TF_IC={
@@ -154,7 +156,7 @@ function tfRun(t,dir,fresh){
   /* fresh: the add-on forgets its last term, so a changed option alone also marks the matches again (0.16 compares the
      options after it has stored the new ones, so a toggle by itself would keep the old marks and count) */
   if(fresh){f.addon.clearDecorations();t.term.clearSelection();}
-  const o={regex:f.re,caseSensitive:f.cs,decorations:TF_DECO};
+  const o={regex:f.re,caseSensitive:f.cs,decorations:lookLit(t)?TF_LIGHT:TF_DECO};
   try{if(dir<0)f.addon.findPrevious(f.q,o);else f.addon.findNext(f.q,o);}
   catch{f.bad=true;f.addon.clearDecorations();f.n=0;f.i=-1;}
   tfCount(t);
@@ -259,7 +261,7 @@ function tfFlash(t,line){
   const f=t.tf;clearTimeout(f.flT);f.fl?.dispose();f.flm?.dispose();f.fl=f.flm=null;
   if(line==null)return;
   try{const b=t.term.buffer.active,m=t.term.registerMarker(line-(b.baseY+b.cursorY));if(!m)return;
-    f.flm=m;f.fl=t.term.registerDecoration({marker:m,width:t.term.cols,backgroundColor:'#5A1F1B',layer:'bottom'});
+    f.flm=m;f.fl=t.term.registerDecoration({marker:m,width:t.term.cols,backgroundColor:lookLit(t)?'#FFD3D0':'#5A1F1B',layer:'bottom'});
     f.flT=setTimeout(()=>tfFlash(t,null),900);}catch{}
 }
 

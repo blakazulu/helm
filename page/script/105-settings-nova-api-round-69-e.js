@@ -1,4 +1,4 @@
-/* ---- Settings > Nova API (round 69 E, the user's pick 2026-12-13: mockups/round69/e-nova-api-section.html; plan
+/* ---- Settings > Nova keys and usage (round 69 E, the user's pick 2026-12-13: mockups/round69/e-nova-api-section.html; plan
    2026-12-11-nova-tavily-web-search.md, Task 7) ----
    Nova's Google AI keys, Web answers and Today's Gemini use in a section of their own, the item right after Nova: plain
    titled cards (no folds) in that order. The groups are the ones Settings > Nova had, moved as built: the key list, the
@@ -35,7 +35,7 @@ function novaApiGo(){
   b.scrollTop=Math.max(0,b.scrollTop+t.getBoundingClientRect().top-b.getBoundingClientRect().top-4);
   t.focus({preventScroll:true});
 }
-/* everything that sends the user to the keys (keys), the web key (web) or today's use (usage): Settings > Nova API at
+/* everything that sends the user to the keys (keys), the web key (web) or today's use (usage): Settings > Nova keys and usage at
    that group, from a closed sheet or any section */
 function novaApiOpen(group){
   const last=PF.last;

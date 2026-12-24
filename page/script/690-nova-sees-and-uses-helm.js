@@ -46,13 +46,14 @@ const SEE_REGIONS=[
   /* named by its title, a sub-menu by its menu's too: an approval's key and phrase say which menu (seeAsk) */
   {id:'menu',sel:'.menu',top:true,name:el=>'menu '+seeQ(seeMenuTitle(el)),short:el=>'the menu '+seeQ(seeMenuTitle(el))},
   {id:'gate',sel:'.gate',top:true,name:()=>'start-up message',short:()=>'the start-up message'},
+  {id:'setup',sel:'.nwz.su:not(.away)',name:()=>'set up Helm',short:()=>'the setup'},
   {id:'tour',sel:'.onb',name:()=>'welcome tour',short:()=>'the tour'},
   {id:'settings',sel:'.prefs',
     name:el=>{const k=el.classList.contains('ccs')?'control center':el.classList.contains('ck-ship')?'ship':'settings',h=el.querySelector('.pf-head h2')?.textContent?.trim();return k+(h&&h.toLowerCase()!==k?' > '+ndCut(h,40):'');},
     short:el=>el.classList.contains('ccs')?'the control center':el.classList.contains('ck-ship')?'ship':'settings'},
   {id:'update',sel:'.wn,#upd',name:el=>el.id==='upd'?'update card':"what's new",short:el=>el.id==='upd'?'the update card':"what's new"},
   {id:'search',sel:'.spot',name:()=>'search bar',short:()=>'the search bar'},
-  {id:'popover',sel:'#cpop,#gpop,#svcard,#clone-card,.pinpop,.cap-win,.mdrop,#rpeek,.nd,.am-p',name:el=>ndCut(el.getAttribute('aria-label')||'popover',40),short:el=>ndCut(el.getAttribute('aria-label')||'the popover',40)},
+  {id:'popover',sel:'#cpop,#gpop,#svcard,#clone-card,.pinpop,.cap-win,.mdrop,.upcard,#rpeek,.nd,.am-p',name:el=>ndCut(el.getAttribute('aria-label')||'popover',40),short:el=>ndCut(el.getAttribute('aria-label')||'the popover',40)},
   {id:'peek',sel:'.peek',name:el=>ndCut(el.getAttribute('aria-label')||'peek',60),short:()=>'the peek'},
   {id:'toast',sel:'#ck-notes,.toast',name:el=>el.id==='ck-notes'?'notifications':'toast',short:el=>el.id==='ck-notes'?'the notification':'the toast',
     info:el=>el.id==='ck-notes'?'':seeQ(el.textContent)},
@@ -240,6 +241,11 @@ function seeRef(el){for(const [r,e] of NOVA_SEE.refs)if(e===el)return r;const r=
 const NOVA_PRESS_NEVER=[
   /* the answers to Claude's question (the window's tray, the cockpit's Needs you, the work drawer): only the user */
   {sel:SEE_ANSWER,why:"That answers Claude's question, which only you do: click your answer in Helm."},
+  /* agents together (parts 136 and 324): starting an agent on another agent's request, the team's Start, an answer to a
+     member's question and Continue; they act only on the user's own click too. Her own way is helm_tool team */
+  {sel:'.tm-ask button,.tm-ask input,.tm-sheet [data-a=go],.tmg [data-g=go],.tmg [data-g=ans],.tm-msg button',why:'Only you start an agent another one asked for, or answer it: click it yourself.'},
+  /* the inner browser (parts 326 and 327): which site an agent may use, what Point sends, Take over, and what is allowed or kept in Settings */
+  {sel:'.br-ask button,.br-note button,.br-note textarea,.br-drive button,[data-sw="agentWeb"],[data-act^="web-"]',why:'Only you decide what agents do in the browser: click it yourself.'},
   /* the task card's Keep waiting (slice 6, Task 3): after a restart a stored task goes into Claude only by the user's click */
   {sel:'[data-tk="keep"]',why:'Only you let a task wait again after Helm restarted: click Keep waiting.'},
   /* NOVA AI, its key and Nova's menu item "Start a talk" / "End the talk" */
@@ -250,18 +256,21 @@ const NOVA_PRESS_NEVER=[
   {sel:'[data-mid^="hub.pos."]',why:'Only you move the Nova hub: right-click it and pick Dock: Left, Center or Right yourself.'},
   /* the top bar's close: Helm and every terminal in it close */
   {sel:'#tb-close',why:'That closes Helm with every terminal in it; only you close Helm.'},
-  /* Settings > Nova API > Web answers: the Tavily key's Paste, Save and test, Test, Remove and its confirm (ws-site, the
+  /* Settings > Nova keys and usage > Web answers: the Tavily key's Paste, Save and test, Test, Remove and its confirm (ws-site, the
      link to Tavily's site, is a link and follows the link rule); the same buttons act only on a trusted click (novaWebClick) */
-  {sel:'[data-act^="ws-"]:not([data-act="ws-site"])',why:'Only you change the web search key: click it yourself in Settings > Nova API.'},
+  {sel:'[data-act^="ws-"]:not([data-act="ws-site"])',why:'Only you change the web search key: click it yourself in Settings > Nova keys and usage.'},
   /* the Google AI keys (the user, 2026-12-13: Nova presses no API key button, not even Remove with a spoken approval):
-     Settings > Nova API's Save and test, Test, Up, Remove and its confirm, the needs-a-key strip's Save and test on
+     Settings > Nova keys and usage's Save and test, Test, Up, Remove and its confirm, the needs-a-key strip's Save and test on
      Settings > Nova, the tour's and the one-time card's Save; the same buttons and Enter in a key field act only on the
      user's own click or key (NOVA_KEY_ACTS, e.isTrusted) */
-  {sel:'[data-act="nova-save"],[data-act="nova-test"],[data-act="nova-up"],[data-act="nova-rm"],[data-act="nova-rm-yes"],[data-o="nova-save"]',why:'Only you change or test your Google AI keys: click it yourself in Settings > Nova API.'},
+  {sel:'[data-act="nova-save"],[data-act="nova-test"],[data-act="nova-up"],[data-act="nova-rm"],[data-act="nova-rm-yes"],[data-o="nova-save"]',why:'Only you change or test your Google AI keys: click it yourself in Settings > Nova keys and usage.'},
+  /* the agents list's Install runs the maker's installer (part 135); it acts only on a trusted click too */
+  {sel:'[data-act="mods-install"],[data-act="mods-remove"],[data-act="codex-hooks"],.nwz.su button',why:'Only you change what Helm adds to your agents and set Helm up: click it yourself.'},
+  {sel:'[data-ai="install"]',why:'Only you install a program: click Install yourself.'},
   /* the setup wizard's key buttons (round 71 A): the Google key's Paste, Save and test, Test and Use another key, the Tavily
      key's Paste, Save and test and Use another key; they act only on the user's own click or key (nwzClick, e.isTrusted) */
   {sel:'[data-nwz-key]',why:'Only you add or test your keys: click it yourself in the setup.'},
-  /* key fields (Settings > Nova API's, the strip's add row on Settings > Nova, the tour's): Nova never reads or types a key */
+  /* key fields (Settings > Nova keys and usage's, the strip's add row on Settings > Nova, the tour's): Nova never reads or types a key */
   {sel:'input[type=password],[data-nova=key],[data-onb-key]',why:'Nova never handles key secrets: paste the key yourself.'},
   /* the sidebar's folder field: Nova's files stay inside the sidebar folder (side.root) */
   {sel:'#root-in',type:true,why:'Nova works only inside the sidebar folder; only you change the folder.'},

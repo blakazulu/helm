@@ -7,54 +7,54 @@
    file or Nova reads in its own direction (dir="auto", unicode-bidi:plaintext). The pointer is measured in script
    (erPtr, from one ResizeObserver), never per frame; its dash flow is CSS. Reduced motion: no dash flow, no sweep.
    Reduce effects (html.lite): solid fills for the footer. ---- */
-.ns-card[data-kind=error]{--ok:#5fe08a;--ok-bg:rgba(48,209,88,.13);--bad:#ff8a80;--bad-bg:rgba(255,69,58,.15)}
-.ns-lk-b{display:inline-flex;align-items:center;gap:calc(5px*var(--s));height:calc(22px*var(--k));padding:0 calc(9px*var(--s));border-radius:7px;border:0;background:rgba(255,255,255,.08);color:var(--text);font:600 calc(11px*var(--k)) var(--ui);white-space:nowrap;flex:none;transition:background-color 120ms ease-out}
-.ns-lk-b:hover{background:rgba(255,255,255,.14)}
+.ns-card[data-kind=error]{--ok:light-dark(#1a7839,#5fe08a);--ok-bg:rgba(48,209,88,.13);--bad:light-dark(#d11505,#ff8a80);--bad-bg:rgba(255,69,58,.15)}
+.ns-lk-b{display:inline-flex;align-items:center;gap:calc(5px*var(--s));height:calc(22px*var(--k));padding:0 calc(9px*var(--s));border-radius:7px;border:0;background:var(--i080);color:var(--text);font:600 calc(11px*var(--k)) var(--ui);white-space:nowrap;flex:none;transition:background-color 120ms ease-out}
+.ns-lk-b:hover{background:var(--i140)}
 .ns-lk-b:active{transform:scale(.97)}
 .ns-lk-b.ok{background:var(--ok-bg);color:var(--ok)}
 .ns-lk-b svg{width:calc(11px*var(--s));height:calc(11px*var(--s));flex:none}
-.ns-lk-lnk{display:inline-flex;align-items:center;gap:calc(4px*var(--s));height:calc(20px*var(--k));padding:0 calc(8px*var(--s));border-radius:6px;border:0;background:rgba(255,255,255,.07);color:var(--teal);font:600 calc(10.5px*var(--k)) var(--ui);white-space:nowrap;flex:none;transition:background-color 120ms ease-out}
-.ns-lk-lnk:hover{background:rgba(255,255,255,.13)}
+.ns-lk-lnk{display:inline-flex;align-items:center;gap:calc(4px*var(--s));height:calc(20px*var(--k));padding:0 calc(8px*var(--s));border-radius:6px;border:0;background:var(--i070);color:var(--teal-t);font:600 calc(10.5px*var(--k)) var(--ui);white-space:nowrap;flex:none;transition:background-color 120ms ease-out}
+.ns-lk-lnk:hover{background:var(--i130)}
 .ns-lk-lnk.ok{background:var(--ok-bg);color:var(--ok)}
 .ns-lk-lnk svg{width:calc(11px*var(--s));height:calc(11px*var(--s))}
 .ns-lk{padding-top:calc(10px*var(--s));display:flex;flex-direction:column;gap:calc(9px*var(--s));container-type:inline-size}
 .ns-lk-top{display:flex;align-items:center;gap:calc(8px*var(--s));min-width:0}
 .ns-lk-src{display:flex;align-items:center;gap:calc(6px*var(--s));min-width:0;flex:1;font-size:calc(10.5px*var(--k))}
-.ns-lk-win{padding:1px calc(8px*var(--s));border-radius:999px;background:color-mix(in srgb,var(--wc) 24%,transparent);color:var(--wc);font-weight:650;white-space:nowrap;flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}
-.ns-lk-sh{font:600 calc(9.5px*var(--k)) var(--mono);color:var(--shc,#0A84FF);flex:none}
+.ns-lk-win{padding:1px calc(8px*var(--s));border-radius:999px;background:color-mix(in srgb,var(--wc) 24%,transparent);color:light-dark(color-mix(in srgb,var(--wc) 58%,#10121c),var(--wc));font-weight:650;white-space:nowrap;flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}
+.ns-lk-sh{font:600 calc(9.5px*var(--k)) var(--mono);color:var(--shc,light-dark(#0568cc,#0A84FF));flex:none}
 .ns-lk-src code{font:calc(10px*var(--k)) var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;unicode-bidi:plaintext}
 .ns-lk-bad{margin-left:auto;padding:0 calc(7px*var(--s));border-radius:6px;background:var(--bad-bg);color:var(--bad);font-weight:650;font-size:calc(9.5px*var(--k));line-height:1.8;white-space:nowrap;flex:none}
 .ns-lk-tm{font:calc(9.5px*var(--k)) var(--mono);color:var(--faint);flex:none}
 /* terminal lines: number gutter, error lines red, the cause outlined in gold */
-.ns-lk-ln{list-style:none;margin:0;padding:calc(6px*var(--s)) 0;border-radius:10px;background:rgba(0,0,0,.34);box-shadow:inset 0 0 0 .5px var(--hair);font:calc(10.5px*var(--k))/1.6 var(--mono);overflow:hidden;user-select:text}
+.ns-lk-ln{list-style:none;margin:0;padding:calc(6px*var(--s)) 0;border-radius:10px;background:var(--w340);box-shadow:inset 0 0 0 .5px var(--hair);font:calc(10.5px*var(--k))/1.6 var(--mono);overflow:hidden;user-select:text}
 .ns-lk-ln li{display:flex;gap:calc(10px*var(--s));padding:0 calc(10px*var(--s)) 0 0;min-width:0;position:relative}
 .ns-lk-ln i{flex:none;width:calc(30px*var(--k));text-align:right;font-style:normal;color:var(--faint);user-select:none}
-.ns-lk-ln code{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;flex:1;color:rgba(235,235,245,.66);unicode-bidi:plaintext}
+.ns-lk-ln code{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;flex:1;color:var(--t660);unicode-bidi:plaintext}
 .ns-lk-ln li.e{background:rgba(255,69,58,.11)}
-.ns-lk-ln li.e i{color:rgba(255,105,97,.75)}
-.ns-lk-ln li.e code{color:#FF7B73}
+.ns-lk-ln li.e i{color:light-dark(rgba(214,16,5,.95),rgba(255,105,97,.75))}
+.ns-lk-ln li.e code{color:light-dark(#d41105,#FF7B73)}
 .ns-lk-ln li.c{background:rgba(255,200,60,.08);box-shadow:inset 2px 0 0 var(--gold)}
-.ns-lk-ln li.c code{color:rgba(255,226,160,.95)}
-.ns-lk-ln li.c i{color:var(--gold)}
+.ns-lk-ln li.c code{color:light-dark(#8d6304,rgba(255,226,160,.95))}
+.ns-lk-ln li.c i{color:var(--gold-t)}
 /* Nova's words */
 .ns-lk-nv{padding:calc(9px*var(--s)) calc(11px*var(--s)) calc(10px*var(--s));border-radius:11px;background:linear-gradient(160deg,rgba(255,200,60,.1),rgba(255,200,60,.025) 70%);box-shadow:inset 0 0 0 .5px rgba(255,200,60,.22)}
-.ns-lk-nvh{display:inline-flex;align-items:center;gap:calc(4px*var(--s));font-size:calc(9.5px*var(--k));font-weight:700;color:var(--gold);letter-spacing:.02em}
+.ns-lk-nvh{display:inline-flex;align-items:center;gap:calc(4px*var(--s));font-size:calc(9.5px*var(--k));font-weight:700;color:var(--gold-t);letter-spacing:.02em}
 .ns-lk-nvh svg{width:calc(10px*var(--s));height:calc(10px*var(--s))}
-.ns-lk-nv p{margin:calc(4px*var(--s)) 0 0;font-size:calc(11.5px*var(--k));line-height:1.55;color:rgba(255,255,255,.86);user-select:text;text-wrap:pretty;unicode-bidi:plaintext}
+.ns-lk-nv p{margin:calc(4px*var(--s)) 0 0;font-size:calc(11.5px*var(--k));line-height:1.55;color:var(--f860);user-select:text;text-wrap:pretty;unicode-bidi:plaintext}
 /* while Nova reads: a soft gold sweep (the picture card's) */
-.ns-lk-nv.wait{background:linear-gradient(100deg,rgba(255,255,255,.03) 30%,rgba(255,200,60,.12) 50%,rgba(255,255,255,.03) 70%) 0 0/250% 100%;animation:ns-lk-sw 1.1s linear infinite}
+.ns-lk-nv.wait{background:linear-gradient(100deg,var(--i030) 30%,rgba(255,200,60,.12) 50%,var(--i030) 70%) 0 0/250% 100%;animation:ns-lk-sw 1.1s linear infinite}
 .ns-lk-nv.wait p{color:var(--dim)}
 @keyframes ns-lk-sw{from{background-position:120% 0}to{background-position:-130% 0}}
 .ns-lk-ft{display:flex;align-items:center;gap:calc(6px*var(--s));flex-wrap:wrap}
-.ns-lk-send{background:color-mix(in srgb,var(--claude) 22%,transparent);color:color-mix(in srgb,var(--claude) 70%,#fff)}
+.ns-lk-send{background:color-mix(in srgb,var(--claude) 22%,transparent);color:color-mix(in srgb,var(--claude) 70%,var(--f1000))}
 .ns-lk-send:hover{background:color-mix(in srgb,var(--claude) 34%,transparent)}
 .ns-lk-send.sent,.ns-lk-send.sent:hover{background:var(--ok-bg);color:var(--ok)}
 .ns-lk-send[aria-disabled=true]{cursor:default}
 .ns-lk-send[aria-disabled=true]:active{transform:none}
 .ns-lk-priv{margin-left:auto;font-size:calc(9.5px*var(--k));color:var(--faint);white-space:nowrap}
 /* the buttons stay in view when the card scrolls */
-.ns-lb-r>.ns-lk-ft{position:sticky;bottom:0;z-index:2;margin:0;padding:calc(8px*var(--s)) 0 calc(12px*var(--s));background:linear-gradient(rgba(30,30,38,.9),rgba(30,30,38,.98) 40%);box-shadow:0 -.5px 0 var(--hair)}
-html.lite .ns-lb-r>.ns-lk-ft{background:rgb(32,32,40)}
+.ns-lb-r>.ns-lk-ft{position:sticky;bottom:0;z-index:2;margin:0;padding:calc(8px*var(--s)) 0 calc(12px*var(--s));background:linear-gradient(light-dark(rgba(250,250,251,.98),rgba(30,30,38,.9)),light-dark(#fafafb,rgba(30,30,38,.98)) 40%);box-shadow:0 -.5px 0 var(--hair)}
+html.lite .ns-lb-r>.ns-lk-ft{background:light-dark(#fafafb,rgb(32,32,40))}
 
 /* Round 68 B: the split card */
 .ns-lb{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:calc(12px*var(--s))}
@@ -62,10 +62,10 @@ html.lite .ns-lb-r>.ns-lk-ft{background:rgb(32,32,40)}
 .ns-lb-l{position:relative;padding-left:calc(14px*var(--k))}
 .ns-lb-h{display:flex;align-items:baseline;gap:calc(7px*var(--s));font-size:calc(10px*var(--k));font-weight:700;color:var(--dim);letter-spacing:.02em}
 .ns-lb-h span{font:calc(9.5px*var(--k)) var(--mono);font-weight:400;color:var(--faint);letter-spacing:0;margin-left:auto;white-space:nowrap}
-.ns-lb-h2{margin-top:calc(6px*var(--s));font-family:var(--mono);color:rgba(255,226,160,.9);min-width:0;overflow-wrap:anywhere}
+.ns-lb-h2{margin-top:calc(6px*var(--s));font-family:var(--mono);color:light-dark(#8d6304,rgba(255,226,160,.9));min-width:0;overflow-wrap:anywhere}
 .ns-lb .ns-lk-ln{font-size:calc(10px*var(--k))}
 .ns-lb .ns-lk-ln i{width:calc(26px*var(--k))}
-.ns-lb-code{background:rgba(0,0,0,.42)}
+.ns-lb-code{background:var(--w420)}
 .ns-lb .ns-lb-code li.c{background:rgba(255,200,60,.1)}
 .ns-lb-why{margin:calc(2px*var(--s)) 0 0;font-size:calc(10.5px*var(--k));line-height:1.45;color:var(--faint)}
 /* the gold pointer line in the gutter */
@@ -74,12 +74,12 @@ html.lite .ns-lb-r>.ns-lk-ft{background:rgb(32,32,40)}
 .ns-lb-pa{fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .ns-lb-pd{fill:var(--gold)}
 @keyframes lbflow{to{stroke-dashoffset:-12}}
-.ns-lb-fix{display:flex;flex-direction:column;gap:calc(6px*var(--s));padding:calc(9px*var(--s)) calc(10px*var(--s));border-radius:11px;background:rgba(255,255,255,.035);box-shadow:inset 0 0 0 .5px var(--hair)}
+.ns-lb-fix{display:flex;flex-direction:column;gap:calc(6px*var(--s));padding:calc(9px*var(--s)) calc(10px*var(--s));border-radius:11px;background:var(--i035);box-shadow:inset 0 0 0 .5px var(--hair)}
 .ns-diff{margin:0;display:flex;flex-direction:column;border-radius:8px;overflow:hidden;font:calc(10px*var(--k))/1.65 var(--mono);user-select:text}
 .ns-diff span{display:flex;gap:calc(8px*var(--s));padding:1px calc(8px*var(--s));white-space:pre-wrap;overflow-wrap:anywhere}
 .ns-diff b{flex:none;font-weight:700}
-.ns-diff .m{background:rgba(255,69,58,.13);color:#FF9A93}
-.ns-diff .p{background:rgba(48,209,88,.13);color:#7EE6A0}
+.ns-diff .m{background:rgba(255,69,58,.13);color:light-dark(#d51305,#FF9A93)}
+.ns-diff .p{background:rgba(48,209,88,.13);color:light-dark(#1a7939,#7EE6A0)}
 .ns-lb-cf{align-self:flex-start}
 .ns-lb-r .ns-lk-ft{margin-top:2px}
 .ns-lb-r .ns-lk-priv{margin-left:0;white-space:normal}

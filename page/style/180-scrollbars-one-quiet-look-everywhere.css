@@ -18,20 +18,20 @@
 .qsb>div::before{content:"";position:absolute;border-radius:99px;background:transparent;transition:background-color 180ms ease-out}
 .qsb>.qv::before{top:0;bottom:0;right:2px;width:11px}
 .qsb>.qh::before{left:0;right:0;bottom:2px;height:11px}
-.qsb.nv>.qv::before,.qsb.dv>.qv::before,.qsb.nh>.qh::before,.qsb.dh>.qh::before{background:rgba(255,255,255,.07)}
-.qsb i{position:absolute;top:0;border-radius:99px;background:rgba(255,255,255,.34);transition:width 180ms var(--out),height 180ms var(--out),background-color 180ms ease-out}
+.qsb.nv>.qv::before,.qsb.dv>.qv::before,.qsb.nh>.qh::before,.qsb.dh>.qh::before{background:var(--i070)}
+.qsb i{position:absolute;top:0;border-radius:99px;background:var(--i340);transition:width 180ms var(--out),height 180ms var(--out),background-color 180ms ease-out}
 .qsb>.qv i{right:3px;width:var(--sbw)}
 .qsb>.qh i{left:0;top:auto;bottom:3px;height:var(--sbw)}
 .qsb.nv>.qv i,.qsb.dv>.qv i{width:9px}
 .qsb.nh>.qh i,.qsb.dh>.qh i{height:9px}
-.qsb.nv>.qv i,.qsb.nh>.qh i{background:rgba(255,255,255,.55)}
-.qsb.dv>.qv i,.qsb.dh>.qh i{background:rgba(255,255,255,.7)}
+.qsb.nv>.qv i,.qsb.nh>.qh i{background:var(--i550)}
+.qsb.dv>.qv i,.qsb.dh>.qh i{background:var(--f700)}
 /* the minimap: long code, Markdown, diffs, documents, PDFs and sheets drawn small; it is the vertical scrollbar there */
 .has-mm{margin-right:var(--mmw)!important}
-.mm{position:absolute;left:0;top:0;width:var(--mmw);z-index:6;background:rgba(0,0,0,.16);box-shadow:inset .5px 0 0 rgba(255,255,255,.08);cursor:pointer;touch-action:none;overflow:hidden}
+.mm{position:absolute;left:0;top:0;width:var(--mmw);z-index:6;background:var(--w160);box-shadow:inset .5px 0 0 var(--i080);cursor:pointer;touch-action:none;overflow:hidden}
 .mm[hidden]{display:none}
 .mm canvas{position:absolute;left:0;top:0;opacity:.9;pointer-events:none}
-.mm-w{position:absolute;left:0;top:0;width:100%;border-radius:3px;background:rgba(255,255,255,.11);box-shadow:inset 0 0 0 1px rgba(255,255,255,.34);transition:background-color 150ms ease-out,box-shadow 150ms ease-out;pointer-events:none}
-.mm:hover .mm-w{background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)}
-.mm.drag .mm-w{background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.65)}
+.mm-w{position:absolute;left:0;top:0;width:100%;border-radius:3px;background:var(--i110);box-shadow:inset 0 0 0 1px var(--i340);transition:background-color 150ms ease-out,box-shadow 150ms ease-out;pointer-events:none}
+.mm:hover .mm-w{background:var(--i160);box-shadow:inset 0 0 0 1px var(--i500)}
+.mm.drag .mm-w{background:var(--i200);box-shadow:inset 0 0 0 1.5px var(--i650)}
 

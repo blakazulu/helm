@@ -54,8 +54,11 @@ function tipPlace(){
   const el=TIP.cur,tp=TIP.el;if(!el||!tp)return;
   const r=el.getBoundingClientRect(),w=tp.offsetWidth,h=tp.offsetHeight,W=innerWidth,H=innerHeight;
   const cx=v=>Math.min(Math.max(TIP_EDGE,v),W-w-TIP_EDGE);
+  /* a website is drawn over the page (part 326): the tips of its panel go up, the others stay left of it */
+  const web=BR?.open?BR.el.getBoundingClientRect():null,inWeb=web&&BR.el.contains(el);
   let x=cx(r.left),y=r.bottom+TIP_GAP,up=false;
-  if(y+h>H-TIP_EDGE){y=r.top-TIP_GAP-h;up=true;}
+  if(y+h>H-TIP_EDGE||inWeb){y=r.top-TIP_GAP-h;up=true;}
+  if(web&&!inWeb&&r.right<=web.left&&x+w>web.left)x=Math.max(TIP_EDGE,web.left-w-TIP_EDGE);
   /* no room below or above (a control as tall as the window): by the pointer, as the browser's own tip */
   if(y<TIP_EDGE){x=cx(TIP.x);y=TIP.y+18;up=false;if(y+h>H-TIP_EDGE){y=TIP.y-12-h;up=true;}}
   /* never over the pointer */

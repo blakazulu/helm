@@ -21,7 +21,7 @@ function wgChip(t){
 }
 function wgRepo(t){return t.cwd?repoFor(t.cwd):null;}
 const wgCount=r=>REAL?r.chg.size:repoChanges(r).length;
-/* a project with more than one branch to push (Settings > Ship): how far each other one is behind the first, as last
+/* a project with more than one branch to push (Settings > Pushing): how far each other one is behind the first, as last
    fetched; at most once a minute per project, from wgPaint */
 const WG_COMP=new Map();
 async function wgCompanion(r){

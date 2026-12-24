@@ -1,5 +1,5 @@
 /* ==================== keyboard shortcuts: one table ====================
-   Every shortcut Helm has. Settings > Keyboard shortcuts is drawn from this table, and each handler names
+   Every shortcut Helm has. Settings > Shortcuts is drawn from this table, and each handler names
    the ids it serves in a "keys:" comment, so the list stays true: e2e/tests/settings-sheet.spec.ts checks
    that every id here has a handler comment and every comment names an id here.
    k: the keys ('|' between two ways reads "or", {m:...} is a mouse action). app: only in the Helm desktop app.
@@ -19,7 +19,7 @@ const KEYS=[
   {id:'nova.dock',def:'Ctrl+Shift+Comma',d:"Show or hide Nova's dock (her chips)",s:'The chips and cards Nova shows, beside her circle. Works from a terminal too'},
   {id:'nova.chime',def:'Ctrl+Shift+Semicolon',d:"Nova's chime on or off",s:'For every event set to Chime or Speak in Settings > Nova. Works from a terminal too'},
   {id:'nova.custom',k:['Ctrl','Enter'],d:"Apply your changes to Nova",s:'In Settings > Nova, in the box for your own words (Enter is a new line there). The Apply button does the same',app:true},
-  {id:'nova.keysave',k:['Enter'],d:'Save and test a Google AI key',s:'In Settings > Nova API, in a key field. Save and test does the same',app:true},
+  {id:'nova.keysave',k:['Enter'],d:'Save and test a Google AI key',s:'In Settings > Nova keys and usage, in a key field. Save and test does the same',app:true},
   {id:'nova.cardadd',k:['Enter'],d:"Add a line to Nova's pad or time card",s:"In a Nova card's field: a to-do, a timer or reminder, the pad's file name, or a note or profile sticker on the Memory card (Shift+Enter is a new line there)"},
   {id:'nova.ask',k:['Enter'],d:'Ask Nova a follow-up',s:"In the Web card's answer block, in its Ask a follow-up field. Typed words go into the talk"},
   {id:'nova.next',k:['J','|','↓'],d:'Next story',s:"In the Web card's stories, while it has the keys"},
@@ -32,20 +32,20 @@ const KEYS=[
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
   {id:'app.size0',k:['Ctrl','0'],d:'Default text size (16px)'},
-  {id:'app.escape',k:['Esc'],d:'Close the open menu, popover, peek, Settings, the Control center or the Machine dropdown',s:'Also the sidebar\'s folder filter, a problem card, the Captain\'s log and a Nova card'},
+  {id:'app.escape',k:['Esc'],d:'Close the open menu, popover, peek, Settings, the Control center, the Machine dropdown or the usage card',s:'Also the sidebar\'s folder filter, a problem card, the Captain\'s log and a Nova card'},
   {id:'app.menu-keys',k:['↑','|','↓'],d:'Move through an open menu'},
   {id:'app.sections',k:['↑','|','↓'],d:'Previous or next section',s:'In the list of sections of Settings or the Control center, while it has the keys'},
   {id:'app.dialog',k:['Enter'],d:'Answer a question with its highlighted button',s:'Esc cancels. A held key never answers the next question'},
-  {id:'clone.next',k:['Enter'],d:'Next step in Clone from GitHub',s:'Next, then Clone, then Open Claude here. A button that has the keys answers instead'},
-  {id:'clone.close',k:['Esc'],d:'Close Clone from GitHub',s:'While it clones: Do it in background, never Cancel'},
+  {id:'clone.next',k:['Enter'],d:'Next step in Clone a repository',s:'Next, then Clone, then Open Claude here. A button that has the keys answers instead'},
+  {id:'clone.close',k:['Esc'],d:'Close Clone a repository',s:'While it clones: Do it in background, never Cancel'},
   {id:'app.submenu',k:['→'],d:'Open the sub-menu of the highlighted menu item',s:'In an open menu, on an item with a sub-menu (Switch branch, Merge into). Esc closes the sub-menu'},
   {id:'app.tour',k:['←','|','→'],d:'Previous or next step of the welcome tour',s:'While the tour is open. Esc ends it'},
   {id:'app.fullscreen',k:['F11'],d:'Full screen on or off',s:'Anywhere, terminals included (a program inside a terminal never gets F11). The top bar comes back while the pointer rests at the top edge. Esc does not leave full screen'},
-  {id:'app.keytips',k:['Ctrl'],d:'Hold to show every button\'s key',s:'Hold Ctrl alone for half a second; let go and they hide. Settings > Appearance turns it off'},
+  {id:'app.keytips',k:['Ctrl'],d:'Hold to show every button\'s key',s:'Hold Ctrl alone for half a second; let go and they hide. Settings > Shortcuts turns it off'},
   {id:'app.reload',k:['F5','|','Ctrl','R'],x:['Ctrl+Shift+KeyR','Ctrl+F5','Shift+F5'],d:'Reload is turned off',s:'So no shell or unsaved edit is lost. In a terminal, Ctrl+R still goes to the shell',app:true}]},
  {area:'Windows',c:'#BF5AF2',items:[
   {id:'win.new',def:'Ctrl+Shift+KeyT',d:'New terminal in the sidebar folder',s:'With the default shell. Works from inside a terminal too'},
-  {id:'win.claude',def:'Ctrl+Shift+KeyA',d:'New Claude window in the sidebar folder',s:'Works from inside a terminal too'},
+  {id:'win.claude',def:'Ctrl+Shift+KeyA',d:'New agent window in the sidebar folder',s:'The agent that opens first in Settings > Agents. Works from inside a terminal too'},
   {id:'win.close',def:'Ctrl+Shift+KeyX',d:'Close the front window',s:'Asks first for a Claude window, a running command or unsaved changes'},
   {id:'win.fold',def:'Ctrl+Shift+KeyH',d:'Fold the front window, again to unfold it'},
   {id:'win.minimize',def:'Ctrl+Shift+KeyD',d:'Minimize the front window to the bar',s:'Like its orange light. Its button in the bar brings it back, and so do the window keys'},
@@ -62,7 +62,7 @@ const KEYS=[
   {id:'win.git',def:'Ctrl+Shift+KeyK',d:'Open the front window\'s git menu',s:'Pull, push, fetch, switch branch and merge. Works from a terminal too'},
   {id:'win.mockups',def:'Ctrl+Shift+KeyO',d:'Open this project\'s mockups',s:'The front window\'s project, in a preview window. Works from a terminal too'},
   {id:'win.talk',def:'Ctrl+Shift+KeyU',d:'Talk to Claude in the front window',s:'Starts dictation, again to send it. Works from a terminal too',app:true},
-  {id:'win.board-dbl',k:[KM('Double-click')],d:'On the board: a new Claude window right there',s:'In the sidebar folder'},
+  {id:'win.board-dbl',k:[KM('Double-click')],d:'On the board: a new agent window right there',s:'In the sidebar folder'},
   {id:'win.board-menu',k:[KM('Right-click')],d:'On the board: Claude, or pick a shell, right there'},
   {id:'win.fill',k:[KM('Double-click')],d:'On a title bar: fill the board, again to restore'},
   {id:'win.layouts',k:[KM('Right-click')],d:'On the bar: show, minimize, fold or close windows, and layouts',s:'Grid, side by side, stacked, cascade, focus'}]},
@@ -109,7 +109,7 @@ const KEYS=[
   {id:'file.loop',k:['L'],d:'Loop on or off',s:'While a video or audio preview is in front'},
   {id:'file.mute',k:['M'],d:'Sound on or off',s:'While a video or audio preview is in front'}]},
  {area:'Search',c:'#66D4CF',items:[
-  {id:'search.names',k:['Shift','Shift'],d:'Search file names',s:'Two quick taps, no other key between them. Not inside a terminal, the editor or a text field unless Settings > Search allows it'},
+  {id:'search.names',k:['Shift','Shift'],d:'Search file names',s:'Two quick taps, no other key between them. Not inside a terminal, the editor or a text field unless Settings > Terminals allows it'},
   {id:'search.content',k:['Ctrl','Shift','F'],d:'Search in files',s:'Works from a terminal too. Again or Esc closes it'},
   {id:'search.mode',k:['Tab','|','/'],d:'Switch between file names and search in files',s:'Or start with / or #'},
   {id:'search.move',k:['↑','|','↓'],d:'Move through the results'},
@@ -136,7 +136,7 @@ const KEYS=[
   {id:'side.cut',k:['Ctrl','X'],d:'Cut the selection',app:true},
   {id:'side.paste',k:['Ctrl','V'],d:'Paste into the highlighted folder',app:true},
   {id:'side.newdir',k:['Ctrl','Shift','N'],d:'New folder in the highlighted folder',app:true},
-  {id:'side.clone',k:['Ctrl','Shift','I'],d:'Clone from GitHub into the highlighted folder',s:'Opens the clone dialog; a highlighted git project stands for the folder it sits in',app:true},
+  {id:'side.clone',k:['Ctrl','Shift','I'],d:'Clone a repository into the highlighted folder',s:'Opens the clone dialog; a highlighted git project stands for the folder it sits in',app:true},
   {id:'side.delete',k:['Delete'],d:'Move to the Recycle Bin',s:'Asks first',app:true},
   {id:'side.purge',k:['Shift','Delete'],d:'Delete permanently',s:'Asks first',app:true},
   {id:'side.drag',k:[KM('Drag')],d:'Onto a folder: move it there',s:'Onto a terminal: type the path. Onto the board: open it'},
@@ -150,6 +150,16 @@ const KEYS=[
   {id:'claude.close',k:['Esc'],d:'Close the list'},
   {id:'claude.drop',k:[KM('Drag')],d:'A folder onto "Drop a folder for Claude": start Claude there'},
   {id:'claude.list',def:'Ctrl+Shift+KeyL',d:'Open the recent Claude sessions',s:'Again or Esc closes the list. Works from a terminal too'}]},
+ {area:'Browser',c:'#5E9BFF',items:[
+  {id:'br.toggle',def:'Ctrl+Shift+F7',d:'Show or hide the browser',s:'The panel at the right. The globe in the top bar does the same. Works from a terminal too'},
+  {id:'br.address',k:['Ctrl','L'],d:'Go to the address field',s:'While the browser has the keys, as every key in this group'},
+  {id:'br.new',k:['Ctrl','T'],d:'New tab'},
+  {id:'br.close',k:['Ctrl','W'],d:'Close the tab'},
+  {id:'br.reload',k:['F5'],d:'Reload the page'},
+  {id:'br.nav',k:['Alt','←','|','→'],x:['Alt+ArrowRight'],d:'Back or forward'},
+  {id:'br.go',k:['Enter'],d:'In the address field: go there, or search',s:'Esc puts back the address shown'},
+  {id:'br.width',k:['←','|','→'],d:'On the browser\'s edge: wider or narrower',s:'Or drag it. A double-click makes it half'},
+  {id:'br.note',k:['Enter'],d:'In Point\'s note: send it',s:'Shift+Enter is a new line. Esc puts Point away'}]},
  {area:'Agents',c:'#FFC53D',items:[
   {id:'agent.panel',k:['Ctrl','.'],d:'Show or hide the cockpit',s:'Needs you, Running and Ship. Works inside terminals too'},
   {id:'agent.next',k:['Ctrl','J'],d:'Next window that needs you',s:'Not inside a terminal, where Ctrl+J is a new line. The Needs you pill does the same'},
@@ -171,7 +181,7 @@ function capsHTML(k){return '<span class="keys">'+k.map((x,i)=>x==='|'?'<span cl
 function hlText(text,q){const t=esc(text);if(!q)return t;const i=text.toLowerCase().indexOf(q);if(i<0)return t;
   return esc(text.slice(0,i))+'<mark>'+esc(text.slice(i,i+q.length))+'</mark>'+esc(text.slice(i+q.length));}
 /* ---- changing shortcuts ----
-   A shortcut with a def can be changed in Settings > Keyboard shortcuts: a click on its keys records a new
+   A shortcut with a def can be changed in Settings > Shortcuts: a click on its keys records a new
    combo (Escape cancels, Backspace goes back to the default). A combo is text, the modifiers then the key's
    position (e.code), so it holds on every layout (the Hebrew one too): "Ctrl+Shift+KeyA"; "Ctrl+Shift+Digit"
    stands for the digits 1 to 9. Only changed ones are kept (canvas-terminal-keys), and every handler reads its
@@ -224,7 +234,7 @@ function hkLoad(){
 let HK_RESET=false;
 function hkHelmTakes(id,c){const save=HKB;HKB={[id]:c};try{return /is taken/.test(hkCheck(id,c).err||'');}finally{HKB=save;}}
 function hkResetNote(){if(!HK_RESET)return;HK_RESET=false;
-  setTimeout(()=>toast('Some of your shortcuts now belong to new Helm keys and were reset. See Settings > Keyboard shortcuts.',7000),900);}
+  setTimeout(()=>toast('Some of your shortcuts now belong to new Helm keys and were reset. See Settings > Shortcuts.',7000),900);}
 /* false when the browser would not keep it (storage blocked or full) */
 function hkStore(){try{localStorage.setItem(HK_KEY,JSON.stringify(HKB));return true;}catch{return false;}}
 /* the combos of a shortcut that cannot be changed, read from its keys */
@@ -276,7 +286,7 @@ let HK_BOUND=[];
 function hkApply(){
   HK_BOUND=[];
   for(const g of KEYS)for(const it of g.items)if(it.def){const c=hkGet(it.id);it.k=hkCaps(c);HK_BOUND.push([it.id,c]);}
-  hkHints();
+  hkHints();if(BR)brKeysNew();
 }
 /* ---- hints: every control that has a shortcut shows its current keys ----
    A control names its shortcut with data-key="<id>" (data-key-n: the digit of Window 1 to 9) and its own words

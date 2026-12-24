@@ -12,8 +12,8 @@
    between the bar's buttons (an inline left); too little room there too: the label goes (.short), the dot stays
    (novaBtnFit). .land: the short gold ring as the last dots of a hide land in it */
 #nova-ai{position:fixed;left:50%;top:calc(17px*var(--k));z-index:91;transform:translate(-50%,-50%);display:flex;align-items:center;gap:calc(7px*var(--k));
-  height:calc(22px*var(--k));padding:0 calc(11px*var(--k));border-radius:calc(11px*var(--k));border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);
-  color:rgba(235,235,245,.72);font:600 calc(10.5px*var(--k)) var(--ui);letter-spacing:.16em;white-space:nowrap;cursor:default;
+  height:calc(22px*var(--k));padding:0 calc(11px*var(--k));border-radius:calc(11px*var(--k));border:1px solid var(--i120);background:var(--i040);
+  color:var(--t720);font:600 calc(10.5px*var(--k)) var(--ui);letter-spacing:.16em;white-space:nowrap;cursor:default;
   transition:background .2s cubic-bezier(.23,1,.32,1),border-color .2s cubic-bezier(.23,1,.32,1),color .2s cubic-bezier(.23,1,.32,1),box-shadow .2s cubic-bezier(.23,1,.32,1)}
 .tauri .topbar #nova-ai{position:absolute;top:50%}
 #nova-ai[hidden]{display:none}
@@ -21,15 +21,15 @@
    "Mic paused until you come back" while away, "Listening" for a moment once back. Part of the button's box but never
    its click: it hangs to its right */
 #nova-ai .nmic{position:absolute;left:calc(100% + 8px*var(--k));top:50%;transform:translateY(-50%);pointer-events:none;letter-spacing:.02em;
-  font:500 calc(11px*var(--k)) var(--ui);color:rgba(235,235,245,.78);padding:calc(2px*var(--k)) calc(8px*var(--k));border-radius:calc(9px*var(--k));
-  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);opacity:0;transition:opacity .2s cubic-bezier(.23,1,.32,1)}
+  font:500 calc(11px*var(--k)) var(--ui);color:var(--t780);padding:calc(2px*var(--k)) calc(8px*var(--k));border-radius:calc(9px*var(--k));
+  background:var(--i060);border:1px solid var(--i100);opacity:0;transition:opacity .2s cubic-bezier(.23,1,.32,1)}
 #nova-ai .nmic.on{opacity:1}
-#nova-ai .nmic.away{color:#ffd60a;border-color:rgba(255,214,10,.35);background:rgba(255,214,10,.08)}
+#nova-ai .nmic.away{color:light-dark(#7c6803,#ffd60a);border-color:rgba(255,214,10,.35);background:rgba(255,214,10,.08)}
 #nova-ai i{flex:none;width:6px;height:6px;border-radius:50%;background:rgba(235,235,245,.45);transition:background .2s,box-shadow .2s}
-@media (hover:hover) and (pointer:fine){#nova-ai:hover{color:#fff;border-color:rgba(255,255,255,.3)}}
+@media (hover:hover) and (pointer:fine){#nova-ai:hover{color:var(--f1000);border-color:var(--i300)}}
 #nova-ai:active{transform:translate(-50%,-50%) scale(.97)}
 #nova-ai:focus-visible{outline:2px solid rgba(10,132,255,.8);outline-offset:1px}
-#nova-ai.on{color:#fff;background:rgba(255,59,48,.22);border-color:rgba(255,80,70,.75);box-shadow:0 0 14px rgba(255,59,48,.45),inset 0 0 8px rgba(255,59,48,.25)}
+#nova-ai.on{color:var(--f1000);background:rgba(255,59,48,.22);border-color:rgba(255,80,70,.75);box-shadow:0 0 14px rgba(255,59,48,.45),inset 0 0 8px rgba(255,59,48,.25)}
 #nova-ai.on i{background:#ff3b30;box-shadow:0 0 8px #ff3b30;animation:novaAiMic 1.4s ease-in-out infinite}
 @keyframes novaAiMic{50%{box-shadow:0 0 2px #ff3b30;opacity:.55}}
 #nova-ai.land{animation:novaLand .6s cubic-bezier(.23,1,.32,1)}
@@ -69,13 +69,13 @@
    transition), and the label at the sidebar's edge for a folder scrolled away (.nova-mvedge: opacity and transform) */
 .nova-move{position:fixed;z-index:24;pointer-events:none;display:block}
 .nova-move.top{z-index:93}
-.row.nova-ghost.nova-mv{transform-origin:100% 50%;background:rgba(52,52,64,.94);
-  box-shadow:inset 0 0 0 .5px var(--edge),0 8px 22px rgba(0,0,0,.45),0 0 14px rgba(255,200,60,.2)}
+.row.nova-ghost.nova-mv{transform-origin:100% 50%;background:light-dark(#ffffff,rgba(52,52,64,.94));
+  box-shadow:inset 0 0 0 .5px var(--edge),0 8px 22px var(--sh450),0 0 14px rgba(255,200,60,.2)}
 .row.nova-mvhl,.root.nova-mvhl{transition:background 400ms cubic-bezier(.23,1,.32,1),box-shadow 400ms cubic-bezier(.23,1,.32,1)}
 .row.nova-mvhl.nova-mvon,.root.nova-mvhl.nova-mvon{background:rgba(255,200,60,.14);box-shadow:inset 0 0 0 1.5px rgba(255,200,60,.85);transition-duration:120ms}
 .row.nova-mvhl.nova-mvsrc.nova-mvon{background:rgba(255,200,60,.07);box-shadow:inset 0 0 0 1.5px rgba(255,200,60,.42)}
 .nova-mvedge{position:fixed;z-index:24;pointer-events:none;max-width:calc(100vw - 20px);padding:2px 9px;border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  background:rgba(40,32,10,.92);color:#FFC83C;font:600 calc(11px*var(--k)) var(--ui);box-shadow:inset 0 0 0 1px rgba(255,200,60,.5),0 4px 14px rgba(0,0,0,.4);
+  background:light-dark(#fcfaf4,rgba(40,32,10,.92));color:light-dark(#8a6404,#FFC83C);font:600 calc(11px*var(--k)) var(--ui);box-shadow:inset 0 0 0 1px rgba(255,200,60,.5),0 4px 14px var(--sh400);
   opacity:0;transform:translateY(var(--dy,0px));will-change:transform,opacity;transition:opacity 200ms cubic-bezier(.23,1,.32,1),transform 200ms cubic-bezier(.23,1,.32,1)}
 .nova-mvedge.on{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.nova-mvedge{transform:none;transition-property:opacity}}
@@ -92,7 +92,7 @@
   box-shadow:inset 0 0 0 1.5px rgba(255,200,60,.9),inset 0 0 26px rgba(255,200,60,.28);transition:opacity var(--nhl,300ms) cubic-bezier(.23,1,.32,1)}
 .tile.nova-hl.nova-on::before{opacity:1}
 .nova-num{position:fixed;left:0;top:0;z-index:25;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;display:grid;place-items:center;
-  background:#FFC83C;color:#1a1200;font:700 calc(12px*var(--k))/1 var(--ui);box-shadow:0 0 0 2px rgba(0,0,0,.35),0 0 14px rgba(255,200,60,.55);
+  background:#FFC83C;color:#1a1200;font:700 calc(12px*var(--k))/1 var(--ui);box-shadow:0 0 0 2px var(--sh350),0 0 14px rgba(255,200,60,.55);
   opacity:0;pointer-events:none;transform:translate(var(--x),var(--y)) scale(.75);will-change:transform,opacity;
   transition:opacity 300ms cubic-bezier(.23,1,.32,1),transform 300ms cubic-bezier(.23,1,.32,1)}
 .nova-num.on{opacity:1;transform:translate(var(--x),var(--y)) scale(1)}
@@ -114,7 +114,7 @@
 /* Settings > Nova "Show what you and Nova say" off: your words and Nova's answer never show (notices still do) */
 .nova-cap.nocap .nova-you,.nova-cap.nocap .nova-say{display:none}
 .nova-cap{width:calc(400px*var(--k));display:flex;flex-direction:column;gap:5px;text-align:center;
-  line-height:1.45;pointer-events:none;text-shadow:0 1px 8px rgba(0,0,0,.85);opacity:0;transition:opacity .3s ease}
+  line-height:1.45;pointer-events:none;text-shadow:0 1px 8px var(--sh850);opacity:0;transition:opacity .3s ease}
 #nova .nova-cap{position:absolute;left:50%;top:84%;transform:translateX(-50%)}
 .nova-cap.on{opacity:1}
 .nova-cap>div{transition:opacity .25s ease}
@@ -123,10 +123,10 @@
 /* the label keeps its own dir (ltr), so in a right-to-left line its gap is on its left */
 .nova-cap>div:dir(rtl) b{margin-right:0;margin-left:5px}
 .nova-you{color:var(--dim);font-size:calc(13px*var(--k))}
-.nova-you b{color:var(--blue)}
+.nova-you b{color:var(--blue-t)}
 .nova-say{color:var(--text);font-size:calc(14px*var(--k))}
-.nova-say b{color:#ffc83c}
-.nova-ntc{color:var(--orange);font-size:calc(12.5px*var(--k));display:flex;gap:6px;justify-content:center;align-items:baseline}
+.nova-say b{color:light-dark(#8a6404,#ffc83c)}
+.nova-ntc{color:var(--orange-t);font-size:calc(12.5px*var(--k));display:flex;gap:6px;justify-content:center;align-items:baseline}
 .nova-ntc:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
 
 /* ---- What Nova did (round 47 A, mockups/round47/a-beside.html): a glass panel for the right side of the board, one card
@@ -135,14 +135,14 @@
    bottom of the app, its width). With the cockpit open too it sits just left of it; a board too narrow for both
    leaves the cockpit in front. In #surface over the windows, the bar of windows and the demo's banner, under
    menus, toasts and Settings ---- */
-.nd{position:absolute;z-index:41;outline:none;display:flex;flex-direction:column;border-radius:16px;background:rgba(32,32,40,.84);
+.nd{position:absolute;z-index:41;outline:none;display:flex;flex-direction:column;border-radius:16px;background:light-dark(rgba(250,250,251,.92),rgba(32,32,40,.84));
   backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
-  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 30px 80px rgba(0,0,0,.55);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px var(--sh600),0 30px 80px var(--sh550);
   transition:opacity 220ms var(--out),transform 320ms var(--out);
-  --ok:#5fe08a;--ok-bg:rgba(48,209,88,.13);--bad:#ff8a80;--bad-bg:rgba(255,69,58,.15);--ask:#ffb340;--ask-bg:rgba(255,159,10,.15);--nudge:#a9a7ff;--nudge-bg:rgba(94,92,230,.2)}
+  --ok:light-dark(#1a7839,#5fe08a);--ok-bg:rgba(48,209,88,.13);--bad:light-dark(#d11505,#ff8a80);--bad-bg:rgba(255,69,58,.15);--ask:light-dark(#985d04,#ffb340);--ask-bg:rgba(255,159,10,.15);--nudge:#a9a7ff;--nudge-bg:rgba(94,92,230,.2)}
 /* aside.nd: the panel only (the Ship sheet's flow draws its branch boxes as .nd too); it ends 12 px above the Nova hub while docked (--hubgap, 315) */
 aside.nd{top:0;right:0;bottom:var(--hubgap,0px);width:calc(340px*var(--k));max-width:100%;transform-origin:100% 50%}
-html.lite .nd{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(32,32,40)}
+html.lite .nd{backdrop-filter:none;-webkit-backdrop-filter:none;background:light-dark(#fafafb,rgb(32,32,40))}
 .nd.pre{opacity:0;transform:translateX(18px) scale(.97)}
 /* the cockpit open as well: this one stands left of it (a board too narrow for both lets the cockpit cover it) */
 .app:has(.ck-panel.on) aside.nd{right:calc(352px*var(--k));max-width:max(calc(100% - 352px*var(--k)),calc(240px*var(--k)))}
@@ -150,17 +150,17 @@ html.lite .nd{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
 .nd-h h2{margin:0;font-size:calc(15px*var(--k));font-weight:700;letter-spacing:-.01em;white-space:nowrap}
 .nd-h .x{margin-left:auto;width:calc(24px*var(--k));height:calc(24px*var(--k));border-radius:7px;border:0;background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer}
 .nd-h .x svg{width:12px;height:12px}
-@media (hover:hover) and (pointer:fine){.nd-h .x:hover{background:rgba(255,255,255,.08);color:var(--text)}}
+@media (hover:hover) and (pointer:fine){.nd-h .x:hover{background:var(--i080);color:var(--text)}}
 .nd-sw{display:flex;align-items:center;gap:10px;padding:0 18px 10px;flex:none;flex-wrap:wrap}
 .nd-sum{font-size:calc(11px*var(--k));color:var(--faint);white-space:nowrap}
 .nd-sum b{color:var(--bad);font-weight:600}.nd-sum i{font-style:normal;color:var(--ask);font-weight:600}
 .nd-b{flex:1;min-height:0;overflow:auto;padding:4px 12px 12px;box-shadow:inset 0 .5px 0 var(--hair);overscroll-behavior:contain}
-.nd-seg{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:rgba(0,0,0,.25)}
+.nd-seg{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:var(--w250)}
 .nd-seg button{display:inline-flex;align-items:center;gap:6px;height:calc(22px*var(--k));padding:0 10px;border:0;border-radius:7px;background:none;font-size:calc(11.5px*var(--k));font-weight:600;color:var(--dim);cursor:pointer;white-space:nowrap;transition:background 140ms ease,color 140ms ease}
-.nd-seg button[aria-selected=true]{background:rgba(255,255,255,.13);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.nd-seg button[aria-selected=true]{background:var(--i130);color:var(--text);box-shadow:0 1px 3px var(--sh300)}
 .nd-seg .n{font-weight:500;color:var(--faint)}
 .nd .live{width:6px;height:6px;border-radius:50%;background:#ff3b30;box-shadow:0 0 6px #ff3b30;animation:novaAiMic 1.4s ease-in-out infinite;flex:none}
-.nd-turn{position:relative;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);margin-top:8px}
+.nd-turn{position:relative;padding:10px 12px;border-radius:12px;background:var(--i040);box-shadow:inset 0 0 0 .5px var(--i060);margin-top:8px}
 .nd-turn .tm{display:flex;align-items:center;gap:8px;margin-bottom:5px}
 .nd-turn .tm time{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint)}
 .nd-you,.nd-say{min-width:0;overflow-wrap:anywhere}
@@ -169,12 +169,12 @@ html.lite .nd{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
 .nd-you .q::before,.nd-you .q::after{content:'"';color:var(--faint)}
 .nd-say{margin-top:6px;font-size:calc(12px*var(--k));color:var(--dim)}
 .nd-you b,.nd-say b{font-size:calc(10px*var(--k));font-weight:700;letter-spacing:.04em;margin-right:6px}
-.nd-you b{color:var(--blue)}.nd-say b{color:#ffc83c}
+.nd-you b{color:var(--blue-t)}.nd-say b{color:light-dark(#8a6404,#ffc83c)}
 /* the label keeps its own dir (ltr), so in a right-to-left line its gap is on its left */
 .nd-you:dir(rtl)>b,.nd-say:dir(rtl)>b{margin-right:0;margin-left:6px}
 .nd-tools{display:flex;flex-direction:column;gap:4px;margin-top:7px}
-.nd-tool{display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:9px;row-gap:3px;padding:6px 8px;border-radius:9px;background:rgba(0,0,0,.2)}
-.nd-tool .ic{width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:6px;display:grid;place-items:center;background:rgba(255,255,255,.07);color:var(--dim)}
+.nd-tool{display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:9px;row-gap:3px;padding:6px 8px;border-radius:9px;background:var(--w200)}
+.nd-tool .ic{width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:6px;display:grid;place-items:center;background:var(--i070);color:var(--dim)}
 .nd-tool .ic svg{width:10px;height:10px}
 .nd-tool.ok .ic{background:var(--ok-bg);color:var(--ok)}.nd-tool.fail .ic{background:var(--bad-bg);color:var(--bad)}.nd-tool.ask .ic{background:var(--ask-bg);color:var(--ask)}
 .nd-tool .nm{font-size:calc(12px*var(--k));font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -182,17 +182,17 @@ html.lite .nd{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
 .nd-tool .rs{grid-column:3}
 .nd-tool .ex{grid-column:2/4;display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:0}
 .nd-tool.fail{box-shadow:inset 2px 0 0 rgba(255,69,58,.6)}
-.nd .rs{display:inline-flex;align-items:center;gap:5px;padding:0 7px;border-radius:6px;font-size:calc(10.5px*var(--k));font-weight:600;line-height:1.75;white-space:nowrap;flex:none;background:rgba(255,255,255,.07);color:var(--dim)}
+.nd .rs{display:inline-flex;align-items:center;gap:5px;padding:0 7px;border-radius:6px;font-size:calc(10.5px*var(--k));font-weight:600;line-height:1.75;white-space:nowrap;flex:none;background:var(--i070);color:var(--dim)}
 .nd .rs svg{width:9px;height:9px}
 .nd .rs.ok{background:var(--ok-bg);color:var(--ok)}
 .nd .rs.fail{background:var(--bad-bg);color:var(--bad)}
 .nd .rs.ask{background:var(--ask-bg);color:var(--ask)}
-.nd .rs.nudge{background:var(--nudge-bg);color:var(--nudge)}
+.nd .rs.nudge{background:var(--nudge-bg);color:light-dark(color-mix(in srgb,var(--nudge) 58%,#10121c),var(--nudge))}
 .nd .why{color:var(--bad);font-size:calc(11px*var(--k));min-width:0;overflow-wrap:anywhere}
 .nd .why.ask{color:var(--ask)}
 .nd .why.ok,.nd .why.sent{color:var(--dim)}
 /* the future Undo ("Undo that", on the roadmap): visible, never active yet */
-.nd .undo{display:inline-flex;align-items:center;gap:5px;height:calc(20px*var(--k));padding:0 8px;border-radius:6px;border:1px dashed rgba(255,255,255,.22);background:none;color:var(--faint);font-size:calc(10.5px*var(--k));font-weight:600;cursor:not-allowed;white-space:nowrap;flex:none}
+.nd .undo{display:inline-flex;align-items:center;gap:5px;height:calc(20px*var(--k));padding:0 8px;border-radius:6px;border:1px dashed var(--i220);background:none;color:var(--faint);font-size:calc(10.5px*var(--k));font-weight:600;cursor:not-allowed;white-space:nowrap;flex:none}
 .nd .undo svg{width:10px;height:10px}
 .nd .undo em{font-style:normal;font-weight:500;opacity:.8}
 .nd-no{margin-top:6px;font-size:calc(11px*var(--k));color:var(--faint)}
@@ -210,7 +210,7 @@ html.lite .nd{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
 .nd .mini .lbl{transition:filter 180ms ease,opacity 180ms ease}
 .nd .mini.swap .lbl{filter:blur(2px);opacity:.4}
 .nd .mini.done{color:var(--ok)}
-.nd .mini.nd-line{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.nd .mini.nd-line{background:none;box-shadow:inset 0 0 0 1px var(--i160)}
 .nd-empty{display:grid;place-items:center;text-align:center;padding:40px 20px;color:var(--faint);font-size:calc(12px*var(--k))}
 .nd-empty b{display:block;color:var(--dim);font-size:calc(13px*var(--k));margin-bottom:4px}
 .nd :is(button,[tabindex]):focus-visible{outline:2px solid var(--blue);outline-offset:1px}

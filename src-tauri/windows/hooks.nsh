@@ -17,16 +17,8 @@
 ; with "Uninstall before installing" as the default.
 ;!define HELM_UPGRADE_NEEDS_UNINSTALL
 ;
-; Claude Code hooks: once Helm's files are in place (a first install or an
-; update), Helm puts its hooks into ~/.claude/settings.json (helm.exe
-; --install-hooks, after a backup). An uninstall first (a release that asks for
-; it, or the user's own choice) takes them out: they come
-; back here. It leaves them out if the user removed them in Helm's Settings,
-; and if Claude Code is not there yet (Helm's next start tries again). It
-; always exits 0.
-!macro NSIS_HOOK_POSTINSTALL
-  ExecWait '"$INSTDIR\helm.exe" --install-hooks'
-!macroend
+; The installer only installs (the user, 2026-12-24): agents, Claude Code's and Codex's hooks, Nova and the settings are
+; the first run's setup in Helm. Hooks an uninstall took out come back at the next Helm's start.
 ;
 ; Before Helm's files go (never during an update), Helm takes them out
 ; again (helm.exe --remove-hooks, after a backup), so Claude Code never runs a

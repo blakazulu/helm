@@ -152,7 +152,7 @@ function timeCatchUp(atStart){
 }
 /* what came due in one catch-up ([kind, item, late] each; an item fires once): the chip (made if needed) pings with
    its due dot, an open card gets the fresh ring, one chime, and out of sight one Windows notification for them all
-   (the app) or a toast (the demo). The notification's body holds the label or text only with Settings > Agents >
+   (the app) or a toast (the demo). The notification's body holds the label or text only with Settings > General >
    Show the message (SET.notifyText), as the agents' and the watches' do. Said aloud (Nova's surface slice 3): one item a
    kind for the speak-up queue (dgQueue: a cue in a talk, else a said line; counts only, never a label or text); at
    start only what is under TIME_SAY late */

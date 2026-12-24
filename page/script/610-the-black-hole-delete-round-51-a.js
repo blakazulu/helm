@@ -188,15 +188,15 @@ function novaHoleBtn(E,t){
   const c=E.ctx;if(!c)return;const P=E.P;
   c.clearRect(P.x-34,P.y-34,68,68);
   const o=t<E.he?NOVA_OUT(novaSeg(t,0,.3)):1-NOVA_OUT(novaSeg(t,E.he,E.dur)),hs=.3+.7*o;if(o<=.001)return;
-  c.globalCompositeOperation='lighter';
+  c.globalCompositeOperation=novaBlend();
   for(let i=0;i<44;i++){const f=(i*.618)%1,ro=(13+8*f)*hs,th=i*2.39996+t*7/(.6+f);
-    c.fillStyle=`rgba(255,${(200+40*(1-f))|0},${(60+60*(1-f))|0},${(o*(.5+.5*Math.sin(th))*.9+.1*o).toFixed(3)})`;
+    c.fillStyle=`rgba(${lookLit()?'178,118,0':`255,${(200+40*(1-f))|0},${(60+60*(1-f))|0}`},${(o*(.5+.5*Math.sin(th))*.9+.1*o).toFixed(3)})`;
     c.beginPath();c.arc(P.x+Math.cos(th)*ro,P.y+Math.sin(th)*ro*.45,1.2,0,NOVA_TAU);c.fill();}
   c.globalCompositeOperation='source-over';
   const R=10*hs,g=c.createRadialGradient(P.x,P.y,0,P.x,P.y,R*1.5);
   g.addColorStop(0,`rgba(0,0,0,${o.toFixed(3)})`);g.addColorStop(.62,`rgba(0,0,0,${o.toFixed(3)})`);g.addColorStop(1,'rgba(0,0,0,0)');
   c.fillStyle=g;c.beginPath();c.arc(P.x,P.y,R*1.5,0,NOVA_TAU);c.fill();
-  c.globalCompositeOperation='lighter';
+  c.globalCompositeOperation=novaBlend();
   c.strokeStyle=`rgba(255,234,128,${(.6*o).toFixed(3)})`;c.lineWidth=1;c.beginPath();c.arc(P.x,P.y,R*.96,0,NOVA_TAU);c.stroke();
   c.globalCompositeOperation='source-over';
 }

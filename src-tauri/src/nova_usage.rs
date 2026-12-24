@@ -1,4 +1,4 @@
-//! Nova's usage meter (Settings > Nova API, "Today's Gemini use"; Nova's `nova_usage` tool).
+//! Nova's usage meter (Settings > Nova keys and usage, "Today's Gemini use"; Nova's `nova_usage` tool).
 //!
 //! Google has no API that says how much of the free tier is left, so the meter counts what Helm
 //! itself used today, per key (its id from Helm's settings file, never the key) and per model rung:
@@ -391,7 +391,7 @@ pub struct RungUse {
 pub struct KeyUse {
     /// Its place in the failover order (1 is first); `None` for a key removed since.
     pub pos: Option<usize>,
-    /// Its label in Settings > Nova API; `None` for a key removed since.
+    /// Its label in Settings > Nova keys and usage; `None` for a key removed since.
     pub label: Option<String>,
     pub rungs: Vec<RungUse>,
 }

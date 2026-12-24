@@ -41,7 +41,7 @@ function clipMenuItems(p,dir,paths=[p]){
   return its;
 }
 const deleteMenuItem=paths=>[CLIP_ICONS.trash,'Delete',CLIP_C,()=>deleteItems(paths,false),'Del'];
-const cloneMenuItem=p=>[CLIP_ICONS.clone,'Clone from GitHub here...',CLIP_C,()=>cloneOpen(p),SIDE_FILES()?'Ctrl+Shift+I':''];
+const cloneMenuItem=p=>[CLIP_ICONS.clone,'Clone a repository here...',CLIP_C,()=>cloneOpen(p),SIDE_FILES()?'Ctrl+Shift+I':''];
 function manageItems(p,dir){
   const its=[];if(dir)its.push([CLIP_ICONS.file,'New file',CLIP_C,()=>newFileIn(p),''],[CLIP_ICONS.folder,'New folder',CLIP_C,()=>newFolderIn(p),'Ctrl+Shift+N'],cloneMenuItem(p));
   its.push([CLIP_ICONS.rename,'Rename',CLIP_C,()=>{const r=rowFor(p);if(r)startRename(r);},'F2'],deleteMenuItem([p]));

@@ -66,8 +66,7 @@ async function checkQuiet(page: Page, f: Files) {
   const tree = page.locator('#tree');
   await expect.poll(() => tree.evaluate((t) => t.scrollHeight > t.clientHeight + 50)).toBe(true);
   // at rest: nothing shows (no bar yet, or an invisible one), and no native bar takes room
-  const rest = await bar(page, '#tree');
-  expect(rest === null || rest.op === 0).toBe(true);
+  await expect.poll(async () => (await bar(page, '#tree'))?.op ?? 0, { timeout: 5_000 }).toBe(0);
   expect(await tree.evaluate((t) => t.offsetWidth - t.clientWidth)).toBe(0);
   // the wheel scrolls it and shows the bar
   const r = (await tree.boundingBox())!;

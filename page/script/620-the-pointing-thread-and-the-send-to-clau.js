@@ -156,7 +156,7 @@ function novaThreadStart(J){
 function novaThreadStep(dt){
   const E=NOVA.fx;if(!E||(E.kind!=='thread'&&E.kind!=='send'))return;
   E.t+=dt;const c=E.ctx;
-  if(c){c.clearRect(E.L,E.T,E.W,E.H);c.globalCompositeOperation='lighter';}
+  if(c){c.clearRect(E.L,E.T,E.W,E.H);c.globalCompositeOperation=novaBlend();}
   for(const q of E.ps){
     const t=E.t-q.d;if(t<0||q.over)continue;
     if(t>=q.dur){novaThreadOff(q);q.over=true;continue;}
@@ -167,7 +167,7 @@ function novaThreadStep(dt){
   if(E.kind==='send'&&!E.rm&&!E.shimAt&&E.t>=NOVA_SEND_SHIM){E.shimAt=true;const J=E.job;if(J.ok===true)novaShim(J);else if(J.ok==null)J.late=true;}
   if(E.t>=E.dur)novaThreadEnd(false);
 }
-const novaDot=(c,x,y,r,a)=>{c.fillStyle=`rgba(255,200,60,${Math.max(0,Math.min(1,a)).toFixed(3)})`;c.beginPath();c.arc(x,y,r,0,NOVA_TAU);c.fill();};
+const novaDot=(c,x,y,r,a)=>{c.fillStyle=`rgba(${novaGold()},${Math.max(0,Math.min(1,a)).toFixed(3)})`;c.beginPath();c.arc(x,y,r,0,NOVA_TAU);c.fill();};
 function novaThreadFrame(E,q,t,c){
   const rm=E.rm,send=E.kind==='send',A=NOVA_TH_ARR,F=NOVA_TH_FADE,el=q.t.el;
   /* the glow and the number: in once the thread is half way (reduced motion: at once), out over the last 300 ms */
@@ -250,7 +250,7 @@ const NOVA_CL_DOTS=380,NOVA_CL_CAP=1520,NOVA_CL_STAG=.07,NOVA_CL_SPAN=.34,NOVA_C
   NOVA_CL_NB=10,NOVA_CL_W=8;
 /* the dots (x0, y0, start, duration, sideways curve, radius, landing offset x and y), and this frame's drawn ones
    (x, y, r and their alpha step), made once on first use */
-const NOVA_CL={d:null,s:null,b:null,fill:Array.from({length:NOVA_CL_NB},(_,i)=>`rgba(255,200,60,${((i+.5)/NOVA_CL_NB*.9).toFixed(3)})`)};
+const NOVA_CL={d:null,s:null,b:null,lit:Array.from({length:NOVA_CL_NB},(_,i)=>`rgba(178,118,0,${((i+.5)/NOVA_CL_NB*.9).toFixed(3)})`),fill:Array.from({length:NOVA_CL_NB},(_,i)=>`rgba(255,200,60,${((i+.5)/NOVA_CL_NB*.9).toFixed(3)})`)};
 /* a window Nova closes (from closeTile, before it closes): its fade, and its rect for the dots */
 function novaClose(t){
   if(SET.nova===false||!NOVA.ready||document.hidden||!t?.el?.isConnected)return;
@@ -340,11 +340,11 @@ function novaCloseStep(dt){
   }
   if(E.drew){c.clearRect(E.L,E.T,E.W,E.H);E.drew=false;}
   if(m){
-    c.globalCompositeOperation='lighter';
+    c.globalCompositeOperation=novaBlend();
     for(let b=0;b<NB;b++){
       let any=false;c.beginPath();
       for(let i=0;i<m;i++)if(SB[i]===b){const j=i*3,x=S[j],y=S[j+1],r=S[j+2];c.moveTo(x+r,y);c.arc(x,y,r,0,NOVA_TAU);any=true;}
-      if(any){c.fillStyle=NOVA_CL.fill[b];c.fill();}
+      if(any){c.fillStyle=(lookLit()?NOVA_CL.lit:NOVA_CL.fill)[b];c.fill();}
     }
     c.globalCompositeOperation='source-over';E.drew=true;
   }

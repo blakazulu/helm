@@ -495,7 +495,7 @@ bodies.push(["the notification names a timer or reminder only with Show the mess
     await js(page, 'NS.skew=61000;timeCatchUp(false);true');
     if (app) await expect.poll(() => js<string[][]>(page, 'window.__nt')).toEqual([['reminder', 'Reminder', '']]);
     else await expect.poll(() => toastText(page)).toBe('Reminder: Call Dana');
-    // Settings > Agents > Show the message on: the text goes too
+    // Settings > General > Show the message on: the text goes too
     await js(page, 'SET.notifyText=true;NS.skew=0;true');
     await show(page, { minutes: 1, label: 'Tea' });
     await js(page, 'NS.skew=61000;timeCatchUp(false);true');

@@ -83,8 +83,8 @@ function cronNext(expr,from=Date.now()){
 /* @cron-end */
 
 /* ---------------- the machine: data ---------------- */
-const MX_MET={cpu:{name:'CPU',c:'#0A84FF',rgb:'10,132,255'},ram:{name:'Memory',c:'#64D2FF',rgb:'100,210,255'},gpu:{name:'GPU',c:'#30D158',rgb:'48,209,88'},
-  vram:{name:'VRAM',c:'#BF5AF2',rgb:'191,90,242'},gpuT:{name:'Temps',c:'#FF9F0A',rgb:'255,159,10'},pw:{name:'Power',c:'#FFD60A',rgb:'255,214,10'}};
+const MX_MET={cpu:{name:'CPU',c:'#0A84FF',rgb:'10,132,255'},ram:{name:'Memory',c:'#64D2FF',cl:'#1489B8',rgb:'100,210,255'},gpu:{name:'GPU',c:'#30D158',cl:'#1E9E45',rgb:'48,209,88'},
+  vram:{name:'VRAM',c:'#BF5AF2',rgb:'191,90,242'},gpuT:{name:'Temps',c:'#FF9F0A',cl:'#D97A00',rgb:'255,159,10'},pw:{name:'Power',c:'#FFD60A',cl:'#B88E00',rgb:'255,214,10'}};
 const MS_LBL={cpu:'CPU',gpu:'GPU',vram:'VRAM',gpuT:'GPU TEMP',ram:'MEM'};
 const MC={b:null,info:null,cur:{},hist:{cpu:[],ram:[],gpu:[],vram:[],gpuT:[],pw:[]},at:0,timer:0,inFlight:false,calls:0,procCalls:0,procs:null,procAt:0,
   procBy:'vram',limit:null,setting:0,powerErr:null,raf:0,drawn:-1,ms:null,drop:null,err:null};
@@ -162,13 +162,13 @@ function mxChart(c,frac){
   if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
   const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
   const keys=c.dataset.chart.split(','),big=c.hasAttribute('data-big'),spark=c.hasAttribute('data-spark'),n=big?60:28,step=w/(n-1),padT=big?6:2,padB=1;
-  if(big){g.strokeStyle='rgba(255,255,255,.05)';g.lineWidth=1;for(const q of [.25,.5,.75]){const y=Math.round(padT+(h-padT-padB)*q)+.5;g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke();}}
+  if(big){g.strokeStyle=lookLit()?'rgba(20,21,42,.08)':'rgba(255,255,255,.05)';g.lineWidth=1;for(const q of [.25,.5,.75]){const y=Math.round(padT+(h-padT-padB)*q)+.5;g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke();}}
   keys.forEach((k,ki)=>{const arr=MC.hist[k],m=MX_MET[k],L=arr.length-1;if(!arr||L<1)return;const mx=mcMax(k);
     const pts=[];for(let j=0;j<=n+1&&L-j>=0;j++){const v=arr[L-j];pts.push([w+(1-frac)*step-j*step-(big?5:1),h-padB-clamp(0,v/mx,1)*(h-padT-padB)]);}
     pts.reverse();if(pts.length<2)return;
     const path=()=>{g.beginPath();g.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length-1;i++){const x=(pts[i][0]+pts[i+1][0])/2,y=(pts[i][1]+pts[i+1][1])/2;g.quadraticCurveTo(pts[i][0],pts[i][1],x,y);}g.lineTo(pts[pts.length-1][0],pts[pts.length-1][1]);};
     if(ki===0){path();g.lineTo(pts[pts.length-1][0],h);g.lineTo(pts[0][0],h);g.closePath();const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,`rgba(${m.rgb},${big?.32:spark?.35:.4})`);gr.addColorStop(1,`rgba(${m.rgb},0)`);g.fillStyle=gr;g.fill();}
-    path();g.strokeStyle=ki?'rgba(255,55,95,.85)':m.c;g.lineWidth=big?1.75:1.4;g.lineJoin='round';g.stroke();
+    path();g.strokeStyle=ki?'rgba(255,55,95,.85)':lookLit()&&m.cl||m.c;g.lineWidth=big?1.75:1.4;g.lineJoin='round';g.stroke();
     if(big){const v=L>0?arr[L-1]+(arr[L]-arr[L-1])*frac:arr[L],y=h-padB-clamp(0,v/mx,1)*(h-padT-padB);
       g.fillStyle=`rgba(${m.rgb},.25)`;g.beginPath();g.arc(w-5,y,5,0,7);g.fill();g.fillStyle=m.c;g.beginPath();g.arc(w-5,y,2.4,0,7);g.fill();}});
 }
@@ -276,7 +276,7 @@ function mcPowerHTML(style){
   let h=style==='seg'?`<div class="pw-seg"><div class="seg" role="group" aria-label="GPU power limit">${ps.map((w,i)=>`<button data-mx="power" data-w="${w}" aria-pressed="${on(w)}" ${can&&!MC.setting?'':'disabled'} data-tip="${nm(i)}: ${w} W">${MC.setting===w?'<span class="spin"></span> ':''}${i===ps.length-1?'Default':pct[i]}<span class="n">${w} W</span></button>`).join('')}</div></div>`
     :`<div class="pw-list">${ps.map((w,i)=>`<button class="pw-card" data-mx="power" data-w="${w}" aria-pressed="${on(w)}" ${can&&!MC.setting?'':'disabled'}><b>${pct[i]}</b><span>${nm(i)}, ${w} W</span>${MC.setting===w?'<i class="spin"></i>':on(w)?mxIc('check','ok'):'<i></i>'}</button>`).join('')}</div>`;
   if(MC.powerErr)h+=`<div class="note err pw-note" data-power-err>${mxIc('warn')}<span>${esc(MC.powerErr)}</span></div>`;
-  else if(!can)h+=`<div class="note warn pw-note" data-power-err>${mxIc('shield')}<span>Helm is not running as administrator, and changing the GPU power limit needs it. Turn on Settings &gt; Administrator &gt; Start as administrator, then restart Helm.</span></div>`;
+  else if(!can)h+=`<div class="note warn pw-note" data-power-err>${mxIc('shield')}<span>Helm is not running as administrator, and changing the GPU power limit needs it. Turn on Settings &gt; General &gt; Start as administrator, then restart Helm.</span></div>`;
   else if(style!=='seg')h+=`<div class="note pw-note">${mxIc('shield')}<span>Sets the card's limit through the NVIDIA driver, as administrator. It goes back to ${Math.round(g.powerDefaultW||ps[2])} W when the PC restarts.</span></div>`;
   return h;
 }
@@ -651,7 +651,7 @@ async function wtCheck(w,manual){
   wtPaint(w.id);s.roll=false;wtSchedule();ccBadges();
 }
 /* a change: the watch's card and tile ping, the Control center button pings and shows a badge, and when Helm is
-   in the background a notification says so (the output only with Settings > Agents > Show the message) */
+   in the background a notification says so (the output only with Settings > General > Show the message) */
 function wtChanged(w){
   log.info('watches','output changed',{every:w.every});
   for(const el of document.querySelectorAll(`[data-watch="${CSS.escape(w.id)}"]`)){el.classList.remove('ping');void el.offsetWidth;el.classList.add('ping');setTimeout(()=>el.classList.remove('ping'),720);}
@@ -745,7 +745,7 @@ function ccOpen(sec,now){
   if(CC.el){ccShow(id,!now);return;}
   /* one still fading out goes at once (no second sheet) */
   if(CC.fading){clearTimeout(CC.fading.t);CC.fading.el.remove();CC.fading.sc.remove();CC.fading=null;}
-  closeMenu(true);closeCPop();hideGit();closePrefs(true);closeShip(true);ckPanel(false,true);mdClose(true);
+  closeMenu(true);closeCPop();hideGit();closePrefs(true);closeShip(true);ckPanel(false,true);mdClose(true);ugClose(true);
   CC.back=document.activeElement;
   const scrim=document.createElement('div');scrim.className='pf-scrim';
   const el=document.createElement('div');el.className='prefs ccs mx';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Control center');
@@ -811,6 +811,7 @@ function ccKey(e){
     e.preventDefault();e.stopPropagation();if(e.repeat)return true;
     HK_RUN['app.control']();return true;}
   if(e.key==='Escape'&&$('.pinpop')){e.preventDefault();e.stopPropagation();pinClose();return true;}
+  if(e.key==='Escape'&&UG.card&&!CC.el){e.preventDefault();e.stopPropagation();ugClose(true);return true;}
   if(e.key==='Escape'&&MC.drop&&!CC.el){e.preventDefault();e.stopPropagation();mdClose(true);MC.ms?.focus({preventScroll:true});return true;}
   if(!CC.el)return false;
   if(secKey(CC.el,e,id=>ccShow(id,false)))return true;

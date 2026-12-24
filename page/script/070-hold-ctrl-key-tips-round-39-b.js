@@ -8,7 +8,7 @@
    Nothing runs while Ctrl is not held: the listeners only start or clear one timer. The timer starts on a Control
    key down with no other modifier, no repeat and no pointer button held; any other key, letting go of Ctrl, a pointer down (a Ctrl+drag in
    the sidebar never shows them), the wheel, leaving the window or hiding it puts them away. Holding Ctrl in a terminal
-   is fine: Ctrl alone sends nothing, and no event is stopped here. Off: Settings > Appearance (canvas-terminal-keytips '0'). */
+   is fine: Ctrl alone sends nothing, and no event is stopped here. Off: Settings > Shortcuts (canvas-terminal-keytips '0'). */
 const KT_KEY='canvas-terminal-keytips';
 const KT={t:0,on:false,el:null,leg:null,map:new Map(),clr:0,raf:0,down:false,off:String(store.get(KT_KEY))==='0'};
 /* an open question, Settings, What's new, the Control center or the Ship sheet covers the rest: only what is inside it */

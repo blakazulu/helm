@@ -47,7 +47,7 @@ export function notes(changelog, version) {
 ## Before you install
 
 - **The installer is not signed**, so Windows may warn about an unknown publisher.
-- **Helm starts as administrator by default.** Turn it off in Settings > Administrator.
+- **Helm starts as administrator by default.** Turn it off in Settings > General.
 - **The installer adds hooks to Claude Code's settings**, after a backup. They tell Helm what each agent is doing, and tell Claude in Helm windows where to save mockups. Remove them in Settings > Agents. Uninstalling Helm removes them too.
 
 ## Check your download

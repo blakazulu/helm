@@ -1,5 +1,5 @@
 /* ==================== Ship ====================
-   One Ship action per project that follows its push convention (Settings > Ship, prefilled from the user's rules):
+   One Ship action per project that follows its push convention (Settings > Pushing, prefilled from the user's rules):
    changelog check (a warning, never a stop), commit all (only with a message you typed, after showing the files),
    pull (git pull --rebase from origin; a failed one is undone with git rebase --abort), push, merge into the second
    branch and push it, then git rev-list 0 0 for every branch involved. Each step shows its output and stops on

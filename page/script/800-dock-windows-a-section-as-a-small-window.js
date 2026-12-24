@@ -68,7 +68,7 @@ addEventListener('pointerdown',e=>{const p=$('.pinpop');if(p&&!p.contains(e.targ
 function pinTo(t,corner){
   pinClose();if(!t||!DK.t[t.sec])return;
   if(corner){t.corner=corner;t.cornerOrder=++DK.order+Date.now()%1e6;t.el.classList.remove('min');}else t.corner=null;
-  t.pinBtn.setAttribute('aria-pressed',String(!!corner));dockPins();dockSave();
+  t.pinBtn.setAttribute('aria-pressed',String(!!corner));dockPins();dockSave();layRefitSoon();
   toast(corner?'Pinned '+t.label+' to the '+DK_CORNERS[corner]+' corner':'Unpinned '+t.label);
 }
 function dockRestore(){

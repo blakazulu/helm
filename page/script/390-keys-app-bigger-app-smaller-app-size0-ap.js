@@ -20,7 +20,7 @@ function ckKey(e){
    up. Layouts glide on arrange's springs, as from the bar's menu; nothing else moves. */
 const HK_RUN={
   'win.new':()=>newTerm(),
-  'win.claude':()=>{const t=openAgent(rootPath);bringToFront(t);t.term?.focus();},
+  'win.claude':()=>{aiOpenFirst();},
   /* keys: app.drift */
   'app.drift':()=>drToggle(),
   /* keys: app.nova */
@@ -36,6 +36,8 @@ const HK_RUN={
   'win.grid':()=>arrange('grid'),'win.cols':()=>arrange('cols'),'win.rows':()=>arrange('rows'),'win.cascade':()=>arrange('cascade'),'win.focus':()=>arrange('focus'),
   'agent.inbox':()=>{ckPanel(true,true);ckTab('need');for(const p of document.querySelectorAll('.ck-pane.in'))p.classList.remove('in');
     document.querySelector('.ck-tabs [data-v=need]')?.focus({preventScroll:true});},
+  /* keys: br.toggle */
+  'br.toggle':()=>brToggle(),
   /* keys: win.foldall */
   'win.foldall':()=>hkFoldAll(),
   /* keys: claude.list */

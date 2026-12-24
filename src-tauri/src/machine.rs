@@ -47,7 +47,7 @@ use windows::core::PWSTR;
 use crate::{admin, e2e, exec};
 
 /// What the page shows when Helm cannot change the power limit for lack of rights.
-pub const NOT_ADMIN: &str = "Helm is not running as administrator, and changing the GPU power limit needs it. Turn on Settings > Administrator > Start as administrator, then restart Helm.";
+pub const NOT_ADMIN: &str = "Helm is not running as administrator, and changing the GPU power limit needs it. Turn on Settings > General > Start as administrator, then restart Helm.";
 
 // ---- what the page gets ------------------------------------------------------
 

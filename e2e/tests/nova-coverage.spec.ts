@@ -152,8 +152,8 @@ bodies.push(['the sidebar with a folder open, and the menu of a folder, of a fil
 bodies.push(['Settings, every section of this world', async (page, w) => {
   await ready(page, w);
   const ids = await js<string[]>(page, 'pfSections().map(s=>s.id)');
-  for (const id of ['appearance', 'terminal', 'search', 'shells', 'agents', 'ship', 'nova', 'novaapi', 'logs', 'about', 'keys']) expect(ids, id).toContain(id);
-  if (w === 'app') for (const id of ['admin', 'news']) expect(ids, id).toContain(id);
+  for (const id of ['general', 'appearance', 'keys', 'terminal', 'ship', 'agents', 'nova', 'novaapi', 'about']) expect(ids, id).toContain(id);
+  if (w === 'app') ids.push('news');
   for (const id of ids) {
     await call(page, 'id=>{openPrefs(id,true);pfShow(id);return true}', id);
     await clean(page, 'Settings > ' + id);

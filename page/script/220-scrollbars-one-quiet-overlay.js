@@ -180,19 +180,20 @@ function minimap({box,sc,draw,watch=true}){
     mm.addEventListener('pointermove',mv);mm.addEventListener('pointerup',up);mm.addEventListener('pointercancel',up);});
   mm.addEventListener('wheel',e=>{e.preventDefault();sc.scrollBy(0,e.deltaY*(e.deltaMode===1?16:1));},{passive:false});
   requestAnimationFrame(()=>{layout();paint();});
+  addEventListener('helm-look',redraw);
   return{el:mm,get on(){return on;},redraw,
-    destroy(){dead=true;ro.disconnect();mo?.disconnect();clearTimeout(drawT);cancelAnimationFrame(raf);cancelAnimationFrame(lraf);sc.removeEventListener('scroll',onScroll);
+    destroy(){removeEventListener('helm-look',redraw);dead=true;ro.disconnect();mo?.disconnect();clearTimeout(drawT);cancelAnimationFrame(raf);cancelAnimationFrame(lraf);sc.removeEventListener('scroll',onScroll);
       mm.remove();box.classList.remove('has-mm');delete sc.dataset.mm;}};
 }
 /* what the minimap draws: text (the editor), blocks of a page (Markdown, Word, diff, PDF), table rows (sheets) */
-const MM_TEXT='rgba(230,230,238,.5)',MM_DIM='rgba(142,142,147,.55)';
+const mmInk=a=>lookLit()?`rgba(20,21,42,${a})`:`rgba(255,255,255,${a})`,mmText0=()=>lookLit()?'rgba(40,42,62,.5)':'rgba(230,230,238,.5)',mmDim0=()=>lookLit()?'rgba(110,112,124,.5)':'rgba(142,142,147,.55)';
 /* rowsOf: the blocks of a wrapped editor's lines (or null): a line is then drawn where it is, as many rows as it takes */
 const mmText=(getText,ta,rowsOf)=>(x,{W,sy})=>{
   const cs=getComputedStyle(ta),lh=parseFloat(cs.lineHeight)||20,top=parseFloat(cs.paddingTop)||0,cw=Math.min(1.1,(W-6)/90),R=rowsOf?.();
   /* past 40,000 lines every k-th line is drawn, so the whole file is still covered */
   const lines=getText().split('\n'),n=lines.length,step=Math.ceil(n/40000),h=Math.max(1,lh*sy*.62*Math.min(step,3));
   for(let i=0;i<n;i+=step){const l=lines[i],e=R?.[i],y=(e?e.offsetTop:top+i*lh)*sy;if(!l)continue;const t=l.trimStart();
-    x.fillStyle=/^(\/\/|#|\/\*|\*|<!--|--)/.test(t)?MM_DIM:MM_TEXT;
+    x.fillStyle=/^(\/\/|#|\/\*|\*|<!--|--)/.test(t)?mmDim0():mmText0();
     /* the rows a wrapped line runs on to: full ones, then what is left */
     if(e){const rc=Math.round(e.offsetHeight/lh);for(let k=1;k<rc&&k<200;k++)x.fillRect(4,y+k*lh*sy,k<rc-1?W-8:Math.max(.6,(W-8)*.45),h);}
     if(n>6000){const a=l.length-t.length;x.fillRect(4+a*cw,y,Math.max(.6,Math.min(W-6,(t.trimEnd().length)*cw)),h);continue;}
@@ -204,30 +205,30 @@ const mmBlocks=(sel,paint)=>(x,{W,sy,sc})=>{
   for(let i=0;i<n;i+=step){const e=els[i],r=e.getBoundingClientRect();if(!r.height)continue;
     paint(x,e,{y:(r.top-oy)*sy,h:Math.max(1,r.height*sy),x0:Math.max(2,(r.left-ox)/sw*W),w:Math.max(2,r.width/sw*W),W,sy});}};
 const mmPage=(x,e,{y,h,x0,w,W})=>{const t=e.tagName;
-  if(t==='PRE'){x.fillStyle='rgba(0,0,0,.45)';x.fillRect(4,y,W-8,h);x.fillStyle='rgba(103,183,164,.6)';for(let k=1;k<h-1;k+=2.2)x.fillRect(7,y+k,(W-16)*(.35+.5*((k*7)%10)/10),1);return;}
-  if(/^H[1-6]$/.test(t)){x.fillStyle=t==='H1'?'rgba(255,255,255,.95)':'rgba(255,255,255,.75)';x.fillRect(x0+1,y+h*.2,Math.min(w-2,e.textContent.length*(t==='H1'?1.4:1.1)),Math.max(1.5,h*.6));return;}
-  if(t==='TR'){x.fillStyle='rgba(255,255,255,.22)';x.fillRect(x0+1,y+h*.3,w-2,Math.max(1,h*.4));return;}
+  if(t==='PRE'){x.fillStyle=lookLit()?'rgba(20,21,42,.08)':'rgba(0,0,0,.45)';x.fillRect(4,y,W-8,h);x.fillStyle='rgba(103,183,164,.6)';for(let k=1;k<h-1;k+=2.2)x.fillRect(7,y+k,(W-16)*(.35+.5*((k*7)%10)/10),1);return;}
+  if(/^H[1-6]$/.test(t)){x.fillStyle=t==='H1'?mmInk(.95):mmInk(.75);x.fillRect(x0+1,y+h*.2,Math.min(w-2,e.textContent.length*(t==='H1'?1.4:1.1)),Math.max(1.5,h*.6));return;}
+  if(t==='TR'){x.fillStyle=mmInk(.22);x.fillRect(x0+1,y+h*.3,w-2,Math.max(1,h*.4));return;}
   if(t==='P'&&e.parentElement?.closest('li,blockquote,td'))return;
-  const lines=Math.max(1,Math.round(h/Math.max(1.4,20*sy))),lh=h/lines;x.fillStyle=t==='BLOCKQUOTE'?'rgba(218,143,255,.5)':'rgba(255,255,255,.3)';
+  const lines=Math.max(1,Math.round(h/Math.max(1.4,20*sy))),lh=h/lines;x.fillStyle=t==='BLOCKQUOTE'?'rgba(218,143,255,.5)':mmInk(.3);
   for(let k=0;k<lines;k++)x.fillRect(x0+1+(t==='LI'?3:0),y+k*lh+lh*.25,(w-4)*(k===lines-1?.35+((e.textContent.length*13)%50)/100:.92),Math.max(.8,lh*.5));};
 const MM_MD=mmBlocks('h1,h2,h3,h4,p,li,pre,tr,blockquote',mmPage);
 const MM_DOC=mmBlocks('.dpage h1,.dpage h2,.dpage h3,.dpage p,.dpage li,.dpage tr',mmPage);
-const MM_PDF=mmBlocks('.pg',(x,e,{y,h,x0,w})=>{x.fillStyle='rgba(255,255,255,.62)';x.fillRect(x0,y,w,h);x.fillStyle='rgba(0,0,0,.28)';
+const MM_PDF=mmBlocks('.pg',(x,e,{y,h,x0,w})=>{x.fillStyle=mmInk(lookLit()?.12:.62);x.fillRect(x0,y,w,h);x.fillStyle='rgba(0,0,0,.28)';
   for(let k=h*.1;k<h*.9;k+=Math.max(2,h/22))x.fillRect(x0+w*.12,y+k,w*(.5+.26*((k*13)%10)/10),Math.max(.6,h/90));});
 const MM_DIFF=mmBlocks('.sr',(x,e,{y,h,W})=>{const add=e.querySelector('.add'),del=e.querySelector('.del');
-  if(e.classList.contains('gap')){x.fillStyle='rgba(255,255,255,.08)';x.fillRect(2,y,W-4,h);return;}
+  if(e.classList.contains('gap')){x.fillStyle=mmInk(.08);x.fillRect(2,y,W-4,h);return;}
   const tx=e.querySelectorAll('.tx'),half=(W-6)/2;
-  tx.forEach((c,i)=>{const len=c.textContent.trimEnd().length;if(!len)return;x.fillStyle=c.classList.contains('add')?'rgba(48,209,88,.8)':c.classList.contains('del')?'rgba(255,69,58,.8)':MM_TEXT;
+  tx.forEach((c,i)=>{const len=c.textContent.trimEnd().length;if(!len)return;x.fillStyle=c.classList.contains('add')?'rgba(48,209,88,.8)':c.classList.contains('del')?'rgba(255,69,58,.8)':mmText0();
     x.fillRect(3+i*(half+1),y,Math.max(.8,Math.min(half,len*.5)),Math.max(1,h*.7));});
   if(!add&&!del)return;});
 const MM_SHEET=(x,{W,sy,sc})=>{const t=sc.querySelector('table.sheet');if(!t)return;const sr=sc.getBoundingClientRect(),oy=sr.top-sc.scrollTop,tw=t.offsetWidth||1,sx=(W-4)/tw;
   const cols=[...t.querySelectorAll('col')].map(c=>c.offsetWidth||parseFloat(c.style.width)||80);
-  const head=t.tHead?.getBoundingClientRect();if(head){x.fillStyle='rgba(255,255,255,.14)';x.fillRect(0,(head.top-oy)*sy,W,Math.max(1,head.height*sy));}
+  const head=t.tHead?.getBoundingClientRect();if(head){x.fillStyle=mmInk(.14);x.fillRect(0,(head.top-oy)*sy,W,Math.max(1,head.height*sy));}
   const rows=t.tBodies[0]?.rows||[],n=rows.length,step=Math.ceil(n/5000);if(!n)return;
   const r0=rows[0].getBoundingClientRect(),rh=r0.height,y0=r0.top-oy;
   for(let i=0;i<n;i+=step){const cells=rows[i].cells,y=(y0+i*rh)*sy+rh*sy*.2,h=Math.max(.6,rh*sy*.6*Math.min(step,3));let cx=0;
     /* only the columns that land on the minimap */
     for(let c=0;c<cells.length&&c<500&&cx*sx<W;c++){const cw=cols[c]||80,len=cells[c].textContent.length;
-      if(len&&c>0){x.fillStyle=cells[c].classList.contains('n')?'rgba(100,210,255,.5)':'rgba(255,255,255,.28)';const L=Math.min(cw-12,len*6.4)*sx;x.fillRect(2+(cells[c].classList.contains('n')?cx+cw-6:cx+6)*sx-(cells[c].classList.contains('n')?L:0),y,Math.max(.5,L),h);}
+      if(len&&c>0){x.fillStyle=cells[c].classList.contains('n')?'rgba(100,210,255,.5)':mmInk(.28);const L=Math.min(cw-12,len*6.4)*sx;x.fillRect(2+(cells[c].classList.contains('n')?cx+cw-6:cx+6)*sx-(cells[c].classList.contains('n')?L:0),y,Math.max(.5,L),h);}
       cx+=cw;}}};
 

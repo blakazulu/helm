@@ -39,7 +39,7 @@ function deckMount(){
   if(brand){deckMove($('#side-btn'),brand);deckMove(document.querySelector('.side-head b'),brand);for(const id of ['set-btn','keys-btn','cc-btn'])deckMove($('#'+id),brand);}
   else deckMove($('#side-btn'),E.head,E.pill);
   deckMove($('#root-in'),E.pill);
-  for(const id of ['follow-btn','tsearch-btn','new-btn'])deckMove($('#'+id),E.head);
+  for(const id of [...(IN_TAURI?[]:['web-btn']),'follow-btn','tsearch-btn','new-btn'])deckMove($('#'+id),E.head);
   deckMove($('#chg-count'),E.meta);
   const foot=sideFull.querySelector('.side-foot');
   sideFull.insertBefore(E.head,foot);deckMove($('#tsearch'),sideFull,foot);sideFull.insertBefore(E.stage,foot);
@@ -170,10 +170,10 @@ function deckSoon(){if(!DECK.on||DECK.raf)return;DECK.raf=requestAnimationFrame(
 const deckBest=(p,items)=>{let best=null;for(const it of items)if(within(p,it.top)&&(!best||it.top.length>best.length))best=it.top;return best;};
 /* the windows on the board per project: shells, Claude windows not waiting, Claude windows waiting, file windows */
 function deckWins(items){
-  const by=new Map(items.map(it=>[FS.norm(it.top),{sh:0,cl:0,wait:0,fl:0}])),wait=new Set(ckWaiting());
+  const by=new Map(items.map(it=>[FS.norm(it.top),{sh:0,cl:0,wait:0,fl:0,ai:{}}])),wait=new Set(ckWaiting());
   for(const t of tiles){const p=t.kind==='term'||t.kind==='agent'?t.cwd:t.kind==='file'?t.path:null;if(!p)continue;
     const best=deckBest(p,items);if(!best)continue;const w=by.get(FS.norm(best));
-    if(t.kind==='file')w.fl++;else if(t.kind==='term')w.sh++;else if(wait.has(t))w.wait++;else w.cl++;}
+    if(t.kind==='file')w.fl++;else if(t.ai)w.ai[t.ai]=(w.ai[t.ai]||0)+1;else if(t.kind==='term')w.sh++;else if(wait.has(t))w.wait++;else w.cl++;}
   return by;}
 /* the groups the user folded (canvas-terminal-deck-folds: their paths as FS.norm has them, 200 at most) */
 const DECK_FOLD_KEY='canvas-terminal-deck-folds';
@@ -187,10 +187,11 @@ function deckCardHTML(it,r,chg,sv,w){
   const n=it.name,sub=r?.branch?'⎇ '+r.branch:it.git?'⎇':'folder';
   const right=(sv?`<span class="sv-badge ${esc(sv.st)}" data-svk="${esc(sv.k)}" data-tip="${sv.st==='running'?'Dev server on '+esc(svHostPort(sv.url)):'Dev server starting'}. Rest here for its card, click to preview">${esc(String(sv.port||'…'))}</span>`:'')
     +(chg?`<span class="chg-pill" data-top="${esc(it.top)}" data-tip="${chg} changed file${chg>1?'s':''}">${chg} chg</span>`:'');
+  const ais=Object.entries(w.ai).map(([k,n])=>`<span class="mini-stat ais"><i class="dot" style="background:${aiOf(k).c}"></i>${n} ${aiOf(k).s}</span>`).join('');
   const foot=(w.wait?'<span class="mini-stat wait">✻ Needs you</span>':'')+(w.sh?`<span class="mini-stat sh"><i class="dot"></i>${w.sh} shell</span>`:'')
-    +(w.cl?`<span class="mini-stat cl"><i class="dot"></i>✻ ${w.cl} Claude</span>`:'')+(!w.sh&&!w.cl&&!w.wait?'<span class="pcard-idle">Idle on board</span>':'');
+    +(w.cl?`<span class="mini-stat cl"><i class="dot"></i>✻ ${w.cl} Claude</span>`:'')+ais+(!w.sh&&!w.cl&&!w.wait&&!ais?'<span class="pcard-idle">Idle on board</span>':'');
   return `<div class="pcard-top"><div class="pchip" aria-hidden="true">${esc(chipCode(n))}</div><div class="pcard-title"><div class="pcard-name"><span class="nm">${esc(n)}</span></div><div class="pcard-sub">${esc(sub)}</div></div>`
-    +`<div class="pcard-right">${right}</div></div><div class="pcard-foot">${foot}<span class="pcard-actions"><button class="qa-btn cl" type="button" tabindex="-1" data-tip="Claude in ${esc(n)}" aria-label="Claude in ${esc(n)}">✻</button><button class="qa-btn sh" type="button" tabindex="-1" data-tip="New terminal in ${esc(n)}" aria-label="New terminal in ${esc(n)}">&gt;_</button></span></div>`;
+    +`<div class="pcard-right">${right}</div></div><div class="pcard-foot"><span class="pcard-stats">${foot}</span><span class="pcard-actions">${aiOn().map(a=>`<button class="qa-btn ai${a.id==='claude'?' cl':''}" data-aiq="${a.id}" style="--ac:${a.c}" type="button" tabindex="-1" data-tip="${a.s} in ${esc(n)}" aria-label="${a.s} in ${esc(n)}">${aiSvg(a)}</button>`).join('')}<button class="qa-btn sh" type="button" tabindex="-1" data-tip="New terminal in ${esc(n)}" aria-label="New terminal in ${esc(n)}">&gt;_</button></span></div>`;
 }
 /* patches the deck in place: each card's markup changes only when its signature does. Order (2026-12-14): the projects
    with a window open under "Open" (by name), then the root's folders in the old tree's order (a group among the projects
@@ -199,7 +200,7 @@ function deckCardHTML(it,r,chg,sv,w){
 function deckPaint(){
   if(!DECK.on||!DECK.el||!DECK.ents)return;
   const P=deckProjects(),ul=DECK.el.list,best=svBest(svState()),all=P.groups.flatMap(g=>g.items),wins=deckWins(all),folds=deckFolds(),want=[];
-  const isOpen=it=>{const w=wins.get(FS.norm(it.top));return !!(w.sh||w.cl||w.wait||w.fl);};
+  const isOpen=it=>{const w=wins.get(FS.norm(it.top));return !!(w.sh||w.cl||w.wait||w.fl||Object.keys(w.ai).length);};
   const card=(it,gk,off)=>({key:'c:'+FS.norm(it.top),it,gk:gk||'',off:!!off});
   const open=all.filter(isOpen).sort((a,b)=>NAME_CMP.compare(a.name,b.name));
   if(open.length){want.push({key:'g:#open',grp:'Open · '+open.length});for(const it of open)want.push(card(it));}
@@ -226,11 +227,11 @@ function deckPaint(){
       if(x.fold!=null){const ex=String(!x.shut);if(li.getAttribute('aria-expanded')!==ex){li.setAttribute('aria-expanded',ex);li.classList.toggle('shut',x.shut);}
         const t=(x.shut?'Show':'Hide')+' the projects in '+x.grp.split(' · ')[0];if(li.dataset.tip!==t)li.dataset.tip=t;}}
     else if(x.it){const row=li.firstChild,it=x.it,r=REPOS.get(FS.norm(it.top)),chg=r?repoChanges(r).length:0,sv=best.get(FS.norm(it.top)),w=wins.get(FS.norm(it.top)),pc=projColor(it.top);
-      const sig=[it.name,r?.branch||'',it.git,chg,sv?sv.k+sv.st+sv.port:'',w.sh,w.cl,w.wait].join('\u0001');
+      const sig=[it.name,r?.branch||'',it.git,chg,sv?sv.k+sv.st+sv.port:'',w.sh,w.cl,w.wait,JSON.stringify(w.ai),aiOn().map(a=>a.id).join()].join('\u0001');
       if(row._sig!==sig){row._sig=sig;row.innerHTML=deckCardHTML(it,r,chg,sv,w);row._rmk='';
         row.setAttribute('aria-label',it.name+(r?.branch?', branch '+r.branch:', folder')+(chg?', '+chg+' changed':'')+(w.wait?', needs you':''));}
       if(row.style.getPropertyValue('--pc')!==pc)row.style.setProperty('--pc',pc);
-      row.classList.toggle('repo',!!r);row.classList.toggle('has-win',!!(w.sh||w.cl||w.wait));
+      row.classList.toggle('repo',!!r);row.classList.toggle('has-win',!!(w.sh||w.cl||w.wait||Object.keys(w.ai).length));
       if(li.dataset.g!==x.gk)li.dataset.g=x.gk;if(li.classList.contains('fold-off')!==x.off)li.classList.toggle('fold-off',x.off);
       const nl=row.querySelector('.pcard-name');if(r)rmMarks(nl,r);else nl.querySelector(':scope>.rmk')?.remove();}
     const next=prev?prev.nextSibling:ul.firstChild;if(li!==next)ul.insertBefore(li,next);prev=li;}
@@ -280,7 +281,7 @@ function deckWire(){
     const c=e.target.closest('.pcard');if(!c)return;const top=c.dataset.path;
     if(e.target.closest('[data-svk]'))return;
     const qa=e.target.closest('.qa-btn');
-    if(qa){e.stopPropagation();if(qa.classList.contains('cl'))openAgent(top);else createTerm({cwd:top,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});return;}
+    if(qa){e.stopPropagation();if(qa.dataset.aiq)aiFront(aiOpen(qa.dataset.aiq,top));else createTerm({cwd:top,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});return;}
     if(e.detail>1||deckGuarded())return;
     if(selClick(e,top))return;
     deckCardClick(c,e);});

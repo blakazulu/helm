@@ -116,7 +116,7 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     expect(await settledWidth(page)).toBe(250);
     await dragEdge(page, 60);
     expect(await settledWidth(page)).toBe(310);
-    expect(await read(page, "store.get('canvas-terminal-side')")).toEqual({ w: 310, collapsed: false, hidden: false, deck: { view: 'deck', top: null, sub: '' } });
+    expect(await read(page, "store.get('canvas-terminal-side')")).toEqual({ w: 310, collapsed: false, hidden: false, deck: { view: 'deck', top: null, open: [] } });
     await page.reload({ waitUntil: 'load' });
     await expect(page.locator('section.tile')).toHaveCount(3);
     expect(await settledWidth(page)).toBe(310);

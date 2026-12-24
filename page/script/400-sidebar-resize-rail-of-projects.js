@@ -71,8 +71,9 @@ function sideSettled(){if(!side.moving)return;side.moving=false;clampAll();saveL
 /* windows that would end past the board's new right edge are pulled in by their own springs, from where they are */
 function pullTiles(to){
   if(NARROW.matches)return;
+  if(LAY.mode)layRefit();
   const bw=board.clientWidth-(to-SW.x);
-  for(const t of tiles){if(t.saved||t.el.classList.contains('closing'))continue;
+  for(const t of tiles){if(t.saved||t.el.classList.contains('closing')||LAY.mode&&layIn(t))continue;
     const max=Math.max(0,bw-t.el.offsetWidth);if(t.x>max){t.off=(t.off||0)+t.x-max;t.x=max;}}
 }
 /* critically damped by default; a little bounce only when a fast drag release carried momentum */
@@ -156,20 +157,21 @@ const pathColor=p=>{const r=projOf(p);return r?projColor(r.top):hashColor(baseNa
 /* the border ring color: each palette color brought to at least 3:1 against the window glass (#1c1c24), first by
    opacity, then (the dark indigo) by mixing in white */
 const PROJ_RING=new Map();
-function projRing(c){let v=PROJ_RING.get(c);if(v)return v;
+function projRing(c){let v=PROJ_RING.get(c);if(!v){v=`light-dark(${projRingOn(c,'#ffffff','black')},${projRingOn(c,'#1c1c24','white')})`;PROJ_RING.set(c,v);}return v;}
+function projRingOn(c,on,to){
   const lin=x=>{x/=255;return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4);},rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
-  const bg=rgb('#1c1c24'),L=a=>.2126*lin(a[0])+.7152*lin(a[1])+.0722*lin(a[2]),lb=L(bg),cr=a=>{const l=L(a);return(Math.max(l,lb)+.05)/(Math.min(l,lb)+.05);};
-  const col=rgb(c),mix=(a,t)=>a.map((x,i)=>x*t+bg[i]*(1-t)),white=(a,t)=>a.map(x=>x+(255-x)*t);
+  const bg=rgb(on),far=to==='white'?255:0,L=a=>.2126*lin(a[0])+.7152*lin(a[1])+.0722*lin(a[2]),lb=L(bg),cr=a=>{const l=L(a);return(Math.max(l,lb)+.05)/(Math.min(l,lb)+.05);};
+  const col=rgb(c),mix=(a,t)=>a.map((x,i)=>x*t+bg[i]*(1-t)),white=(a,t)=>a.map(x=>x+(far-x)*t);
   let alpha=.6;while(alpha<1&&cr(mix(col,alpha))<3)alpha+=.05;alpha=Math.min(1,alpha);
   let w=0;while(w<.6&&cr(white(col,w))<3)w+=.05;
-  v=w>0?`color-mix(in srgb,${c} ${Math.round((1-w)*100)}%,white)`:`color-mix(in srgb,${c} ${Math.round(alpha*100)}%,transparent)`;PROJ_RING.set(c,v);return v;}
+  return w>0?`color-mix(in srgb,${c} ${Math.round((1-w)*100)}%,${to})`:`color-mix(in srgb,${c} ${Math.round(alpha*100)}%,transparent)`;}
 /* a terminal or Claude window inside a project: the project's color on its border and its scrollbars */
 function tileProj(t){if(t.kind!=='term'&&t.kind!=='agent')return;const r=projOf(t.cwd),c=r?projColor(r.top):'';
   if(t.el.classList.contains('proj')!==!!r)t.el.classList.toggle('proj',!!r);
   if(r){if(t.el.style.getPropertyValue('--pc')!==c){t.el.style.setProperty('--pc',c);t.el.style.setProperty('--pb',projRing(c));}}
   else{t.el.style.removeProperty('--pc');t.el.style.removeProperty('--pb');}
   /* a terminal's own accent (title, link line, ping, drop highlight) is its project's color too; Claude windows keep theirs */
-  if(t.kind==='term'){const a=c||t.color0||t.color;t.color0??=t.color;if(t.color!==a){t.color=a;t.el.style.setProperty('--c',a);drawLinks();}}}
+  if(t.kind==='term'&&!t.ai){const a=c||t.color0||t.color;t.color0??=t.color;if(t.color!==a){t.color=a;t.el.style.setProperty('--c',a);drawLinks();}}}
 /* the project rows: a dot in the project's color, and --fc for the folders inside */
 function projPaint(){const tops=new Set(),rows=new Map();
   for(const row of document.querySelectorAll('#tree .row'))rows.set(FS.norm(row.dataset.path),row);

@@ -215,11 +215,11 @@ function novaMvPut(x,y,r,a,M=NOVA_MV){
 /* the frame's dots, one path per alpha step (the close's fills) */
 function novaMvFill(c,M=NOVA_MV){
   const S=M.s,SB=M.b,m=M.m;
-  c.globalCompositeOperation='lighter';
+  c.globalCompositeOperation=novaBlend();
   for(let b=0;b<NOVA_CL_NB;b++){
     let any=false;c.beginPath();
     for(let i=0;i<m;i++)if(SB[i]===b){const j=i*3,x=S[j],y=S[j+1],r=S[j+2];c.moveTo(x+r,y);c.arc(x,y,r,0,NOVA_TAU);any=true;}
-    if(any){c.fillStyle=NOVA_CL.fill[b];c.fill();}
+    if(any){c.fillStyle=(lookLit()?NOVA_CL.lit:NOVA_CL.fill)[b];c.fill();}
   }
   c.globalCompositeOperation='source-over';
 }

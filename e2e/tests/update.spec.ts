@@ -342,7 +342,7 @@ test.describe('the update popup', { tag: ['@app', '@update'] }, () => {
   });
 });
 
-test.describe('the update check and Settings > About', { tag: ['@app', '@update'] }, () => {
+test.describe('the update check and Settings > About and logs', { tag: ['@app', '@update'] }, () => {
   test.describe.configure({ mode: 'serial' });
 
   /** Counts the check calls the page makes and answers with `answer`; the switch starts as `on`. */
@@ -388,7 +388,7 @@ test.describe('the update check and Settings > About', { tag: ['@app', '@update'
     const { page } = app;
     await bridge(page, { state: 'same' }, true);
     await js(page, 'upLoad().then(()=>true)');
-    await openAbout(page);
+    await js(page, "openPrefs();pfShow('general',false);true");
     const sw = page.locator('.prefs [data-sw=updateStart]');
     await expect(sw).toHaveAttribute('aria-checked', 'true');
     await sw.click();

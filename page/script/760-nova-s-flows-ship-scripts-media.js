@@ -136,7 +136,7 @@ async function novaShipPush(p,ctx){
 }
 Object.assign(NOVA_TOOLS,{
   ship:{
-    decl:{name:'ship',description:"Ship: what is left to push, commit, or push a project. status: changed files and commits to push (no project: every project with something to push). run without message answers the changes: draft a one-line commit message, then call run with it; a card shows it and the user approves the commit. push: pushes what is committed, on its own card the user approves. hand: a Claude window pulls, commits all and pushes (asks approval).",
+    decl:{name:'ship',description:"Ship: what is left to push, commit, or push a project. status: changed files and commits to push (no project: every project with something to push). run without message answers the changes: draft a one-line commit message, then call run with it; a card shows it and the user approves the commit. push: pushes what is committed, on its own card the user approves. hand: a Claude window commits all and pushes (asks approval), only when the user wants Claude to do it. Never for \"pull\" or switching a branch: those are helm_tool git.",
       parameters:{type:'object',properties:{action:{type:'string',enum:['status','run','push','hand']},project:NOVA_PROJ,message:{type:'string',description:'The one-line commit message, for run'}},required:['action']}},
     run:(a,ctx)=>novaShip(a,ctx)}});
 
@@ -236,7 +236,7 @@ async function novaScripts(a,ctx){
 }
 Object.assign(NOVA_TOOLS,{
   scripts:{
-    decl:{name:'scripts',description:"A project's package.json scripts and dev servers. list: its scripts. run: starts a script in a terminal at once, no approval (script 'the dev server' means dev, start, preview or serve). stop: stops its server (asks approval). running: every running server. preview: opens a server's preview window. No project: the front window's.",
+    decl:{name:'scripts',description:"A project's package.json scripts and dev servers. list: its scripts. run: starts the one script the user named, in a terminal at once, no approval; for two or more jobs in one request (run the tests, then build) call the tool show with kind plan instead (script 'the dev server' means dev, start, preview or serve). stop: stops its server (asks approval). running: every running server. preview: opens a server's preview window. No project: the front window's.",
       parameters:{type:'object',properties:{action:{type:'string',enum:['list','run','stop','running','preview']},project:NOVA_PROJ,script:{type:'string',description:'The script, for run; a port, for stop or preview when several servers run'}},required:['action']}},
     run:(a,ctx)=>novaScripts(a,ctx)}});
 
@@ -290,6 +290,8 @@ async function novaMediaStep(v,dir,ctx){
   nt.stop.forEach(s=>s());nt.stop=[];nt.el.classList.remove('min');
   nt.x=r.x;nt.y=r.y;nt.w=r.w;nt.h=r.h;nt.saved=r.saved;nt.el.style.width=r.w+'px';nt.el.style.height=r.h+'px';place(nt);drawLinks();
   requestAnimationFrame(()=>nt.onFit());
+  /* it takes the old window's slot in a layout that is on */
+  const at=LAY.order.indexOf(t);if(at>=0){LAY.order=LAY.order.filter(x=>x!==nt);LAY.order.splice(at,1,nt);}
   closeTile(t);
   return{ok:true,said:'Opened '+n.name+'.'};
 }

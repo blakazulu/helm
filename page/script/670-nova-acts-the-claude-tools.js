@@ -160,7 +160,7 @@ Object.assign(NOVA_TOOLS,{
       if(!ss.length)return{ok:true,said:'No recent Claude sessions'+where+'.'};
       return{ok:true,said:novaS(ss.length,'recent session','recent sessions')+where,items:ss.map((s,i)=>(i+1)+'. '+novaSessProj(s)+': '+novaSessName(s)+', '+ago(s.modifiedMs)),count:ss.length};}},
   open_claude:{
-    decl:{name:'open_claude',description:'Opens a NEW Claude Code window in a project; with instructions, types them into Claude and presses Enter once it is ready. For a Claude window that is already open, use send_to_claude.',
+    decl:{name:'open_claude',description:'Opens a NEW Claude Code window in a project; with instructions, types them into Claude and presses Enter once it is ready. For a Claude window that is already open, use send_to_claude. A git pull or branch switch is helm_tool git, not Claude.',
       parameters:{type:'object',properties:{project:NOVA_PROJ,instructions:{type:'string',description:'What to ask Claude to do (optional)'}},required:['project']}},
     run:async(a,ctx)=>{
       const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;
@@ -174,13 +174,16 @@ Object.assign(NOVA_TOOLS,{
       return novaTypeWhenReady(t,text,m.label,ctx,x);}},
   /* the user, 2026-12-07: "open a terminal in helm" did nothing (win.new only opens the sidebar folder) */
   open_terminal:{
-    decl:{name:'open_terminal',description:'Opens a new terminal window. "Open a terminal in helm" opens it in the project helm: pass that name as project.',
-      parameters:{type:'object',properties:{project:{...NOVA_PROJ,description:'The project or folder the user named, as they said it. Leave out only when they named none (the sidebar folder is used)'}}}},
+    decl:{name:'open_terminal',description:'Opens a new terminal window, or Codex or OpenCode with agent. "Open a terminal in helm" opens it in the project helm: pass that name as project.',
+      parameters:{type:'object',properties:{agent:{type:'string',enum:['codex','opencode'],description:'Only when the user named Codex or OpenCode'},project:{...NOVA_PROJ,description:'The project or folder the user named, as they said it. Leave out only when they named none (the sidebar folder is used)'}}}},
     run:async(a,ctx)=>{
       let cwd=rootPath,label='the sidebar folder';
       if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;cwd=m.item;label=m.label;
         if(REAL&&!(await desktop.fs.exists(cwd).catch(()=>false)))return{error:'That folder is gone.'};}
       if(ctx.cancelled)return{error:'Called off.'};
+      const ai=AIS.find(x=>x.id!=='claude'&&x.bin===novaStr(a.agent).toLowerCase());
+      if(ai){const w=await aiOpen(ai.id,cwd);if(!w)return{error:ai.n+' is not on this PC. The user can install it in Settings > Agents.'};
+        bringToFront(w);ping(w);return{ok:true,said:'Opened '+ai.n+' in '+label+'.'};}
       const t=createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});bringToFront(t);ping(t);
       return{ok:true,said:'Opened a terminal in '+label+'.'};}},
   resume_claude:{

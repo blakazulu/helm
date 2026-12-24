@@ -39,7 +39,7 @@ const GOOD = [
   'gh repo clone blakazulu/showcase -- --depth 1',
   'git clone https://github.com/blakazulu/showcase.git',
 ];
-const BAD = ['', 'showcase', 'https://gitlab.com/a/b', 'a/b/c', '../x', 'a/..', 'a b/c', 'a/b:c', 'a\\b', 'gh repo view a/b'];
+const BAD = ['', 'showcase', 'a/b/c', '../x', 'a/..', 'a b/c', 'a/b:c', 'a\\b', 'gh repo view a/b'];
 
 async function parseTable(page: Page) {
   for (const t of GOOD) expect(await js(page, `cloneApi.parse(${JSON.stringify(t)})`), t).toEqual({ owner: 'blakazulu', repo: 'showcase' });
@@ -61,7 +61,7 @@ test.describe('@demo @clone clone from GitHub in the demo', () => {
     const row = page.locator('#deck-list .pcard.repo').first();
     const dir = await row.getAttribute('data-path');
     await row.click({ button: 'right' });
-    await page.locator('.menu .mi', { hasText: 'Clone from GitHub here...' }).click();
+    await page.locator('.menu .mi', { hasText: 'Clone a repository here...' }).click();
     const wz = page.locator(WZ_);
     await expect(wz).toBeVisible();
     await expect(wz.locator('.stp li.cur')).toHaveText('1Repository');
@@ -72,8 +72,12 @@ test.describe('@demo @clone clone from GitHub in the demo', () => {
     await expect(wz.locator('[data-act=next]')).toBeDisabled();
     // a bad text says why and keeps Next off
     await typeText(page, 'not a repo');
-    await expect(wz.locator('[data-info=repo] .hint')).toContainText('Not a GitHub repository');
-    await expect(wz.locator('[data-act=next]')).toBeDisabled();
+    await expect(wz.locator('[data-info=repo] .hint')).toContainText('Not a repository yet');
+    // another host's address is taken too, with no question to GitHub about it
+    await input.fill('git clone https://someone@bitbucket.org/octo-org/website.git');
+    await expect(wz.locator('[data-info=repo] .hint')).toContainText('Read as octo-org/website on bitbucket.org.');
+    await expect(wz.locator('.rcard')).toHaveCount(0);
+    await expect(wz.locator('[data-act=next]')).toBeEnabled();
     // a link is read live, its extra part named, and the repo's card shows
     await input.fill('https://github.com/octo-org/website/tree/main/site');
     await expect(wz.locator('[data-info=repo] .hint')).toContainText('Read as octo-org/website. The /tree/main/site part is left out.');

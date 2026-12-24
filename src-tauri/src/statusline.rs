@@ -236,11 +236,15 @@ fn window_settings(exe: &Path, user: Option<&Value>) -> Value {
     json!({ "statusLine": line, "voice": voice })
 }
 
-/// Writes `<dir>\settings\window.json` for this Helm and returns its path.
+/// Writes `<dir>\settings\window.json` for this Helm and returns its path, and
+/// beside it `window-light.json`: the same with Claude Code's light theme, for a
+/// light terminal (the page picks, `slCmd`). The user's own theme stays theirs.
 pub fn write_window_settings(dir: &Path, exe: &Path) -> Result<PathBuf, String> {
     let file = dir.join("settings").join("window.json");
-    let v = window_settings(exe, user_settings().as_ref());
+    let mut v = window_settings(exe, user_settings().as_ref());
     write_whole(&file, &v.to_string())?;
+    v["theme"] = json!("light");
+    write_whole(&file.with_file_name("window-light.json"), &v.to_string())?;
     Ok(file)
 }
 
@@ -482,6 +486,20 @@ mod tests {
             window_settings(exe, Some(&user))["statusLine"]["refreshInterval"],
             30
         );
+    }
+
+    #[test]
+    fn a_light_terminal_gets_its_own_settings_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_window_settings(dir.path(), Path::new(r"C:\Helm\helm.exe")).unwrap();
+        let read = |p: &Path| -> Value {
+            serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
+        };
+        let (dark, mut light) = (read(&file), read(&file.with_file_name("window-light.json")));
+        assert_eq!(light["theme"], "light");
+        assert!(dark.get("theme").is_none());
+        light.as_object_mut().unwrap().remove("theme");
+        assert_eq!(light, dark);
     }
 
     #[test]

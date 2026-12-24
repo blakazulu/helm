@@ -188,7 +188,7 @@ async function upStartCheck(){
 }
 function upSchedule(){UP.scheduled=true;upLoad();setTimeout(upStartCheck,E2E_ROOT?300:8000);}
 function upMsg(s){UPS.msg=s;for(const o of document.querySelectorAll('.prefs [data-out=updMsg]'))o.textContent=s;}
-/* Settings > About > Check now: asks whatever the switch says */
+/* Settings > About and logs > Check now: asks whatever the switch says */
 async function upCheckNow(){
   upMsg('Checking...');
   const r=await upCheck(true);

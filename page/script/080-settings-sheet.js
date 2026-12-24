@@ -1,6 +1,6 @@
 /* ==================== Settings sheet ====================
-   One glass sheet centered over a dimmed board, like System Settings: sections on the left, the chosen
-   one on the right, Keyboard shortcuts last. Built when it opens and removed when it closes, so nothing of
+   One glass sheet centered over a dimmed board (round 86 A, mockups/round86/a-grouped.html): nine sections in four
+   groups on the left, the chosen one on the right as plain rows with one short line each (the rest behind More). Built when it opens and removed when it closes, so nothing of
    it runs while it is shut. Opened from the top bar (the app) or the sidebar header and the rail (the
    demo), and with Ctrl+, (Settings) or Ctrl+/ (Keyboard shortcuts). Escape or a click on the dimmed
    board closes it. A click opens it with a spring; a key opens and closes it at once (no motion from the
@@ -9,6 +9,7 @@
 const HELM_REPO='https://github.com/blakazulu/helm';
 const PF={el:null,scrim:null,cur:'appearance',last:'appearance',back:null,raf:0,version:null,closing:null,rec:null,msg:null};
 const PF_IC={
+ web:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.6 5.4 3.6 8.5s-1.2 5.9-3.6 8.5c-2.4-2.6-3.6-5.4-3.6-8.5S9.6 6.1 12 3.5z"/></svg>',
  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
  keys:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M7.5 14h9"/></svg>',
  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
@@ -20,23 +21,29 @@ const PF_IC={
  info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 11v6M12 7.5v.01"/></svg>',
  spark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16M6.3 6.3l11.4 11.4M17.7 6.3 6.3 17.7"/></svg>',
  key:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="12" r="4.4"/><path d="M12.4 12H22M18 12v4M21.2 12v2.8"/></svg>',
+ nova:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c.8 5 4 8.2 9 9-5 .8-8.2 4-9 9-.8-5-4-8.2-9-9 5-.8 8.2-4 9-9Z"/></svg>',
+ about:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg>',
+ x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>',
  ship:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>'};
-/* k: words the left search finds a section by. app: only in the Helm desktop app */
+/* g: its group in the list. k: words the search finds a section by */
 const PF_SECTIONS=[
- {id:'appearance',name:'Appearance',c:'#0A84FF',ic:'type',k:'interface font typeface text size bigger smaller zoom sample reduce effects blur glass mica performance link flow lines dots frames cpu hold tips'},
- {id:'terminal',name:'Terminal',c:'#30D158',ic:'term',k:'code font monospace terminal history scrollback lines'},
- {id:'search',name:'Search',c:'#66D4CF',ic:'search',k:'search find file names contents shift twice terminal index ripgrep'},
- {id:'shells',name:'Shells',c:'#FF9F0A',ic:'stack',k:'default shell new terminal powershell cmd command prompt bash git wsl'},
- {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
- {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall effort slider models'},
- {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
- {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text wake word hey nova hands free background listening apply sample samples chime done finished tell do not disturb quiet hours memory remember notes profile about you folder'},
- {id:'novaapi',name:'Nova API',c:'#5E5CE6',ic:'key',k:'nova api google ai key keys gemini free paid credential manager studio usage used today limit limits quota tokens minutes tavily web search answers internet browse'},
- {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
- {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
- {id:'news',name:"What's new",c:'#BF5AF2',ic:'doc',k:'what is new changelog changes release notes history versions',app:true},
- {id:'keys',name:'Keyboard shortcuts',c:'#64D2FF',ic:'keys',k:'keyboard shortcuts hotkeys keys'}];
-const pfSections=()=>PF_SECTIONS.filter(s=>!s.app||IN_TAURI);
+ {id:'general',name:'General',g:'Helm',ic:'gear',k:'start as administrator admin elevated uac restart notifications notify message mute needs you update updates check'},
+ {id:'appearance',name:'Appearance',g:'Helm',ic:'type',k:'interface font typeface text size bigger smaller zoom sample reduce effects blur glass mica performance link flow lines dots frames cpu code font monospace'},
+ {id:'keys',name:'Shortcuts',g:'Helm',ic:'keys',k:'keyboard shortcuts hotkeys keys hold ctrl tips'},
+ {id:'terminal',name:'Terminals',g:'Work',ic:'term',k:'terminal history scrollback lines search find file names contents shift twice terminal index ripgrep default shell new terminal powershell cmd command prompt bash git wsl'},
+ {id:'browser',name:'Browser',g:'Work',ic:'web',k:'browser web links websites sites agents allowed always cookies sign in clear browsing data history'},
+ {id:'ship',name:'Pushing',g:'Work',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
+ {id:'agents',name:'Agents',g:'AI',ic:'spark',k:'agents auto-model mods watch codex opencode openai team together help manager builder reviewer install opens first default claude code hooks cockpit install uninstall effort slider models status row'},
+ {id:'nova',name:'Nova',g:'AI',ic:'nova',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text wake word hey nova hands free background listening apply sample samples chime done finished tell do not disturb quiet hours memory remember notes profile about you folder'},
+ {id:'novaapi',name:'Nova keys and usage',g:'AI',ic:'key',k:'nova api google ai key keys gemini free paid credential manager studio usage used today limit limits quota tokens minutes tavily web search answers internet browse'},
+ {id:'about',name:'About and logs',g:'Help',ic:'about',k:'about version helm source code github link reset defaults update updates check latest detailed logs log files folder copy debug what is new changelog changes release notes history versions welcome tour'}];
+/* shown without an item of their own: What's new (from About and logs) and the search's results */
+const PF_MORE=[{id:'news',name:"What's new",at:'about'},{id:'find',name:'Results',at:''}];
+/* the sections that moved into another one */
+const PF_WAS={search:'terminal',shells:'terminal',admin:'general',logs:'about'};
+const pfSections=()=>PF_SECTIONS;
+/* a row's small print: one short line, and the whole story behind More */
+const pfHint=(t,more)=>`<small>${t} <button class="pf-more" data-more aria-expanded="false">More</button></small><small class="long" hidden>${more}</small>`;
 const pfOpts=(list,cur)=>list.map(f=>`<option value="${esc(f.id)}"${String(f.id)===String(cur)?' selected':''}>${esc(f.name)}</option>`).join('');
 /* ---- the models the auto-model mod may use, and the highest effort of each (rounds 18 and 83) ----
    A choice is {models: on, efforts: {opus:'high'}, list: [{line,version}]}; efforts is null from an older mod, and then
@@ -119,41 +126,58 @@ function pfVersion(){
   window.__TAURI__.app.getVersion().then(v=>{PF.version=v;const o=PF.el?.querySelector('[data-out=version]');if(o)o.textContent='Version '+v;}).catch(()=>{});
   return 'Version';
 }
+/* a choice of two or three, all in view: data-seg is the SET key */
+const pfSeg=(k,l,name)=>`<span class="pf-seg" role="group" aria-label="${name}">${l.map(([v,n])=>`<button data-seg="${k}" data-v="${v}" aria-pressed="${SET[k]===v}">${n}</button>`).join('')}</span>`;
 const PF_ROW={
+ mode:()=>`<div class="pf-row"><div class="lb">Mode<small>Match Windows follows the light or dark setting of this PC</small></div>${pfSeg('mode',LOOK_OPTS.mode,'Mode')}</div>`,
+ look:()=>`<div class="pf-row"><div class="lb">Style<small>Glass has soft colors behind it. Quiet and flat is plain</small></div>${pfSeg('look',LOOK_OPTS.look,'Style')}</div>`,
+ term:()=>`<div class="pf-row"><div class="lb">Terminals${pfHint('Claude, Codex and OpenCode windows too','A program that is already running may keep its old colors until you start it again.')}</div>${pfSeg('term',LOOK_OPTS.term,'Terminals')}</div>`,
  ui:()=>`<div class="pf-row"><div class="lb">Interface font</div><select data-set="ui" aria-label="Interface font">${pfOpts(UI_FONTS,SET.ui)}</select></div>`,
  size:()=>`<div class="pf-row"><div class="lb">Text size<small>Ctrl+= and Ctrl+- work anywhere</small></div><div class="pf-range"><input type="range" min="11" max="24" step="1" value="${SET.size}" data-set="size" aria-label="Text size"><output data-out="size">${SET.size}px</output></div></div>`,
  sample:()=>`<div class="pf-sample"><span>Helm keeps your terminals in view.</span><span class="code">PS ~/nebula-app&gt; git status</span></div>`,
- keytips:()=>`<div class="pf-row top"><div class="lb">Hold Ctrl to show shortcut keys<small>Each button shows its key while you hold Ctrl</small></div>${pfSwitch('keytips','Hold Ctrl to show shortcut keys',!KT.off)}</div>`,
- lite:()=>`<div class="pf-row top"><div class="lb">Reduce effects<small>${IN_TAURI?'Turns off the glass blur and Mica, the heaviest things to draw.':'Turns off the glass blur, the heaviest thing to draw.'} Animations stay the same.</small></div>${pfSwitch('lite','Reduce effects',SET.lite)}</div>`,
- flow:()=>`<div class="pf-row"><div class="lb">Link flow<small>The moving dots on the lines between linked windows. Fewer frames use far less CPU while Helm sits idle.</small></div><select data-set="flow" aria-label="Link flow">${pfOpts(FLOW_OPTS,SET.flow)}</select></div>`,
+ keytips:()=>`<div class="pf-row"><div class="lb">Hold Ctrl to show shortcut keys<small>Each button shows its key while you hold Ctrl</small></div>${pfSwitch('keytips','Hold Ctrl to show shortcut keys',!KT.off)}</div>`,
+ lite:()=>`<div class="pf-row"><div class="lb">Reduce effects<small>Turns off the glass blur${IN_TAURI?' and Mica':''}. Animations stay the same</small></div>${pfSwitch('lite','Reduce effects',SET.lite)}</div>`,
+ flow:()=>`<div class="pf-row"><div class="lb">Link flow${pfHint('The moving dots between linked windows','Fewer frames use far less CPU while Helm sits idle.')}</div><select data-set="flow" aria-label="Link flow">${pfOpts(FLOW_OPTS,SET.flow)}</select></div>`,
  code:()=>`<div class="pf-row"><div class="lb">Code font<small>Terminals, the editor and diffs</small></div><select data-set="code" aria-label="Code font">${pfOpts(CODE_FONTS,SET.code)}</select></div>`,
- history:()=>`<div class="pf-row"><div class="lb">Terminal history<small>Lines each terminal keeps to scroll back</small></div><select data-set="history" aria-label="Terminal history">${pfOpts(HISTORY_OPTS.map(n=>({id:n,name:n.toLocaleString('en-US')+' lines'})),SET.history)}</select></div>`,
+ history:()=>`<div class="pf-row"><div class="lb">Terminal history<small>Lines you can scroll back to</small></div><select data-set="history" aria-label="Terminal history">${pfOpts(HISTORY_OPTS.map(n=>({id:n,name:n.toLocaleString('en-US')+' lines'})),SET.history)}</select></div>`,
  shells:()=>{const def=defaultShell().id;
   return `<div class="pf-shells">${SHELLS.map(sh=>`<div class="pf-shell" style="--c:${shellColor(sh)}"><span class="g">${esc(sh.g)}</span><span class="nm">${esc(sh.name)}</span>${sh.file?`<span class="pt" data-tip="${esc(sh.file)}">${esc(sh.file)}</span>`:''}<button class="def${sh.id===def?' on':''}" data-shell="${esc(sh.id)}" aria-pressed="${sh.id===def}" aria-label="Make ${esc(sh.name)} the default shell">${sh.id===def?'Default':'Set default'}</button></div>`).join('')}</div>`;},
  shellsFind:()=>`<div class="pf-row"><div class="lb">Look for shells again<small data-out="shellNote"${shellLost()?' class="warn"':''}>${esc(shellNote())}</small></div><button class="mini" data-act="shells-detect">Detect again</button></div>`,
  startAdmin:()=>`<div class="pf-row top"><div class="lb">Start as administrator<small data-out="adminNote">${esc(adminNote())}</small><button class="mini pri restart" data-act="restart"${adminMismatch()?'':' hidden'}>Restart now</button></div>${pfSwitch('startAdmin','Start Helm as administrator',ADMIN.start)}</div>`,
- shiftSearch:()=>`<div class="pf-row top"><div class="lb">Shift twice works inside a terminal or editor<small>Off: in a terminal, the editor or a text field, Shift goes to them and the file search stays closed</small></div>${pfSwitch('shiftSearch','Shift twice works inside a terminal or editor',SET.shiftSearch)}</div>`,
- index:()=>`<div class="pf-row top"><div class="lb">Index<small data-out="index">${esc(spIndexText())}</small></div></div>`,
- dlog:()=>`<div class="pf-row top"><div class="lb">Detailed logs<small>Adds step-by-step lines to the log. Never terminal output, file contents or anything you type.</small></div>${pfSwitch('detailedLogs','Detailed logs',SET.detailedLogs)}</div>`,
+ shiftSearch:()=>`<div class="pf-row"><div class="lb">Shift twice works inside a terminal or editor${pfHint('Opens the file search there too','While off, in a terminal, the editor or a text field, Shift goes to them and the file search stays closed.')}</div>${pfSwitch('shiftSearch','Shift twice works inside a terminal or editor',SET.shiftSearch)}</div>`,
+ index:()=>`<div class="pf-row"><div class="lb">Index<small data-out="index">${esc(spIndexText())}</small></div></div>`,
+ dlog:()=>`<div class="pf-row"><div class="lb">Detailed logs${pfHint('For finding a problem','Adds step-by-step lines to the log. Never terminal output, file contents or anything you type.')}</div>${pfSwitch('detailedLogs','Detailed logs',SET.detailedLogs)}</div>`,
  logs:()=>log.tauri?`<div class="pf-row"><div class="lb">Log files<small>One file per day, the last 14 days</small></div><button class="mini" data-act="logs">Open logs folder</button></div>`
   :`<div class="pf-row"><div class="lb">Log<small>The last 500 lines, kept while Helm is open</small></div><button class="mini" data-act="copylog">Copy log</button></div>`,
  about:()=>`<div class="pf-about"><img src="${drawIcon()}" alt=""><div><b>Helm</b><small data-out="version">${esc(pfVersion())}</small><small>Terminals, files and Claude on one board</small>${IN_TAURI?'<small data-out="wake-credit">Hey Nova listens with models from openWakeWord. The hey_nova.onnx model is CC BY-NC-SA 4.0 (non-commercial).</small>':''}</div></div>`,
- updateStart:()=>`<div class="pf-row top"><div class="lb">Check for updates when Helm starts<small>Helm asks GitHub once at start. It downloads only after you click.</small></div>${pfSwitch('updateStart','Check for updates when Helm starts',UPS.on)}</div>`,
+ updateStart:()=>`<div class="pf-row"><div class="lb">Check for updates when Helm starts${pfHint('Downloads only after you click','Helm asks GitHub once at start. It downloads only after you click.')}</div>${pfSwitch('updateStart','Check for updates when Helm starts',UPS.on)}</div>`,
  news:()=>'<div data-out="news">Loading...</div>',
+ newsRow:()=>`<div class="pf-row"><div class="lb">What's new<small>The changes in every version</small></div><button class="mini" data-sec="news" aria-label="Show what's new">Show</button></div>`,
  updateNow:()=>`<div class="pf-row"><div class="lb">Updates<small data-out="updMsg">${esc(UPS.msg)}</small></div><button class="mini" data-act="updatenow">Check now</button></div>`,
  aboutUrl:()=>`<div class="pf-row"><div class="lb">Source code<small class="url">${HELM_REPO.replace(/^https:\/\//,'')}</small></div>${IN_TAURI?'<button class="mini" data-act="openrepo">Open</button>':`<a class="mini" href="${HELM_REPO}" target="_blank" rel="noopener">Open</a>`}</div>`,
- tour:()=>`<div class="pf-row"><div class="lb">Welcome tour<small>A short walk through the board, Claude windows, the Control center and previews</small></div><button class="mini" data-act="tour">Show</button></div>`,
- reset:()=>`<div class="pf-row"><div class="lb">Reset to defaults<small>Fonts, text size, history, effects and logs</small></div><button class="mini" data-act="reset">Reset</button></div>`,
+ tour:()=>`<div class="pf-row"><div class="lb">Welcome tour<small>A short walk through Helm</small></div><button class="mini" data-act="tour">Show</button></div>`,
+ reset:()=>`<div class="pf-row"><div class="lb">Reset to defaults<small>Look, fonts, text size, history, effects and logs</small></div><button class="mini" data-act="reset">Reset</button></div>`,
  /* Agents: notifications, and Claude Code hooks (the Helm app; only on a click, after showing what changes) */
- notify:()=>`<div class="pf-row top"><div class="lb">Notifications<small>When an agent finishes, fails or starts waiting, a watch's output changes, or one of Nova's timers or reminders comes due, while Helm is in the background or its window is out of sight. The bell on a Claude window mutes that window.</small></div>${pfSwitch('notify','Notifications',SET.notify!==false)}</div>`,
-notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in notifications<small>Off: a notification says only the project and what happened ("alpha needs you"). On: it also shows the question or the last line from that Claude's screen (for a watch, its new output), which Windows may keep in its notification list.</small></div>${pfSwitch('notifyText','Show the message in notifications',SET.notifyText)}</div>`,
+ notify:()=>`<div class="pf-row"><div class="lb">Notifications${pfHint('When an agent finishes, fails or needs you and Helm is out of sight',"Also when a watch's output changes, or one of Nova's timers or reminders comes due, while Helm is in the background or its window is out of sight. The bell on a Claude window mutes that window.")}</div>${pfSwitch('notify','Notifications',SET.notify!==false)}</div>`,
+ notifyText:()=>`<div class="pf-row"><div class="lb">Show the message in notifications${pfHint('Adds the question itself, not only the project name',"Off: a notification says only the project and what happened (\"alpha needs you\"). On: it also shows the question or the last line from that Claude's screen (for a watch, its new output), which Windows may keep in its notification list.")}</div>${pfSwitch('notifyText','Show the message in notifications',SET.notifyText)}</div>`,
  /* only with the auto-model mod (AM.all): the choice for every session */
- autoModels:()=>`<div data-am="all">${AM.all?amRows(AM.all):''}</div><p class="am-n">For every Claude session and its subagents, right away, also for a session that has its own choice. The gear in a Claude window's row changes only that session, until you change this again. ${AM_MORE}</p>`,
- claudeRow:()=>`<div class="pf-row top"><div class="lb">Claude status in Helm<small>Each Claude window shows its model, context, git and your limits in a row of its own, in place of Claude Code's status line, and what runs under it in a drawer. Your own status line command still runs, unseen, in case it does more than draw. Claude Code outside Helm, and its settings, stay as they are. Applies to new Claude windows.</small></div>${pfSwitch('claudeRow','Claude status in Helm',SET.claudeRow!==false)}</div>`,
- hooks:()=>IN_TAURI?`<div class="pf-row top"><div class="lb">Claude Code hooks<small>More reliable states: Claude Code tells Helm when it starts, waits and stops (a small file per window, never your prompts). They also say which subagents and background commands run, and tell each Claude in a Helm window to save HTML mockups in the project's mockups folder, where Helm shows them. Helm's installer adds six entries to Claude Code's settings.json (or Helm does at its start), after a backup (kept with Helm's own data); nothing else changes, and an Uninstall stays. Applies to new Claude sessions.</small><small data-out="hooks">Checking…</small></div><button class="mini" data-act="hooks-install" hidden>Install…</button><button class="mini" data-act="hooks-uninstall" hidden>Uninstall</button></div>`
+ autoModels:()=>`<div data-am="all">${AM.all?amRows(AM.all):''}</div><p class="am-n">For every Claude session. The gear in a Claude window changes only that one. <button class="pf-more" data-more aria-expanded="false">More</button></p><p class="am-n long" hidden>This applies right away, to subagents too, and also to a session that has its own choice. ${AM_MORE}</p>`,
+ ais:()=>{aiLook(true);return `<div class="ai-list" data-ai-list>${aiRows()}</div>`;},
+ claudeRow:()=>`<div class="pf-row"><div class="lb">Claude status in Helm${pfHint('Model, context and what is running, under each Claude window',"It takes the place of Claude Code's status line, and your limits are at the top of Helm. Your own status line command still runs, unseen, in case it does more than draw. Claude Code outside Helm, and its settings, stay as they are. Applies to new Claude windows.")}</div>${pfSwitch('claudeRow','Claude status in Helm',SET.claudeRow!==false)}</div>`,
+ hooks:()=>IN_TAURI?`<div class="pf-row top"><div class="lb">Claude Code hooks${pfHint('Claude tells Helm the moment it needs you',"Claude Code tells Helm when it starts, waits and stops (a small file per window, never your prompts). The hooks also say which subagents and background commands run, and tell each Claude in a Helm window to save HTML mockups in the project's mockups folder, where Helm shows them. Install adds six entries to Claude Code's settings.json, after a backup (kept with Helm's own data); nothing else changes. Applies to new Claude sessions.")}<small data-out="hooks">Checking…</small></div><button class="mini" data-act="hooks-install" hidden>Install…</button><button class="mini" data-act="hooks-uninstall" hidden>Uninstall</button></div>`
   :`<div class="pf-row top"><div class="lb">Claude Code hooks<small>In the Helm desktop app, Claude Code hooks can tell Helm when an agent waits. Here Helm reads each Claude window's screen.</small></div></div>`,
- conv:()=>`<div class="ck-conv"><div class="ck-conv-row h"><span>Project folder</span><span>Branches, in order</span><span>Before the push</span><span>Push twice</span><span></span></div>${SHIPCONV.map((r,i)=>`<div class="ck-conv-row"><input data-conv="${i}" data-f="p" value="${esc(r.p||'')}" aria-label="Project folder" spellcheck="false"><input data-conv="${i}" data-f="br" value="${esc(r.br||'')}" placeholder="main" aria-label="Branches" spellcheck="false"><input data-conv="${i}" data-f="before" value="${esc(r.before||'')}" placeholder="nothing" aria-label="Command before the push" spellcheck="false"><label><input type="checkbox" data-conv="${i}" data-f="twice"${r.twice?' checked':''}> twice</label><button class="rm" data-act="conv-rm" data-i="${i}" data-tip="Remove" aria-label="Remove ${esc(r.p||'this row')}">×</button></div>`).join('')}</div>`,
- convBtns:()=>`<div class="pf-row"><div class="lb">Other projects<small>Push their current branch only. "Push twice": the project's pre-push hook stops the first push by design.</small></div><button class="mini" data-act="conv-add">Add project</button><button class="mini" data-act="conv-reset">Reset</button></div>`,
+ /* only with more than one agent on (part 136) */
+ agentHelp:()=>`<div class="pf-row"><div class="lb">Agents can ask each other for help${pfHint('Tell one agent to get help from another, and Helm opens it','Helm asks you before a second agent starts. Each agent window Helm opens gets a small tool for this; the settings of the agents themselves do not change. Applies to new windows.')}</div>${pfSwitch('agentHelp','Agents can ask each other for help',SET.agentHelp!==false)}</div>`,
+ /* the inner browser (parts 326 and 327) */
+ webIn:()=>`<div class="pf-row"><div class="lb">Open web links in Helm<small>Off: they open in your own browser</small></div>${pfSwitch('webIn','Open web links in Helm',SET.webIn)}</div>`,
+ agentWeb:()=>`<div class="pf-row"><div class="lb">Agents can use the browser${pfHint('Claude, Codex and OpenCode ask you first, for each site','They open pages, read them, click and type, in a tab of their own beside their window. You can take over at any time. Applies to new windows.')}</div>${pfSwitch('agentWeb','Agents can use the browser',SET.agentWeb!==false)}</div>`,
+ webSites:()=>BR.ok.length?BR.ok.map((s,i)=>`<div class="pf-row"><div class="lb">${esc(s.replace(/^https?:\/\//,''))}<small>Agents use it without asking</small></div><button class="mini" data-act="web-forget" data-i="${i}" aria-label="Ask again on ${esc(s)}">Ask again</button></div>`).join(''):'<div class="pf-row"><div class="lb"><small>None. Choose Always on this site when an agent asks</small></div></div>',
+ webClear:()=>`<div class="pf-row"><div class="lb">Browsing data<small>Sign-ins, saved passwords and Recent. Your own browser shares nothing with it</small></div><button class="mini" data-act="web-clear">Clear...</button></div>`,
+ codexHooks:()=>`<div class="pf-row top"><div class="lb">Codex live status${pfHint('Helm knows when Codex works, finishes or needs you','Adds Helm to the hooks.json of Codex, next to your own hooks, after a backup. Codex asks you once to trust them. New Codex windows use them.')}<small data-out="codexhooks">Looking...</small></div><button class="mini" data-act="codex-hooks" hidden></button></div>`,
+ /* auto-model and the watch mod (the app; only on a click) */
+ mods:()=>`<div class="pf-row top"><div class="lb">Auto-model${pfHint('Picks the right Claude model and effort for each task','Installs two small Claude Code mods, auto-model and watch, in the mods folder of Claude Code and adds them to its settings after a backup. They work in every Claude session, also outside Helm. A quick call to Haiku picks the model for each new task. Watch tells Helm what runs under a Claude window. New Claude windows use them.')}<small data-out="mods">Looking...</small></div><button class="mini" data-act="mods-install" hidden>Install</button><button class="mini" data-act="mods-remove" hidden>Remove</button></div>`,
+ conv:()=>`<div class="ck-conv"><div class="ck-conv-row h"><span>Project folder</span><span>Branches, in order</span><span>Before the push</span><span data-tip="For a project whose pre-push hook stops the first push by design">Push twice</span><span></span></div>${SHIPCONV.map((r,i)=>`<div class="ck-conv-row"><input data-conv="${i}" data-f="p" value="${esc(r.p||'')}" aria-label="Project folder" spellcheck="false"><input data-conv="${i}" data-f="br" value="${esc(r.br||'')}" placeholder="main" aria-label="Branches" spellcheck="false"><input data-conv="${i}" data-f="before" value="${esc(r.before||'')}" placeholder="nothing" aria-label="Command before the push" spellcheck="false"><label><input type="checkbox" data-conv="${i}" data-f="twice"${r.twice?' checked':''}> twice</label><button class="rm" data-act="conv-rm" data-i="${i}" data-tip="Remove" aria-label="Remove ${esc(r.p||'this row')}">×</button></div>`).join('')}</div>`,
+ convBtns:()=>`<div class="pf-row"><div class="lb">Other projects<small>Push the branch they are on</small></div><button class="mini" data-act="conv-add">Add project</button><button class="mini" data-act="conv-reset">Reset</button></div>`,
  /* Nova (see "Settings > Nova" below): the whole page, round 44 A (the state strip, the try-out row, Voice and Personality, the folded groups) */
  novaPage:()=>novaPageHTML(),
  /* Nova API (round 69 E, part 105): the Google AI keys, Web answers and Today's Gemini use as plain titled cards */
@@ -165,6 +189,28 @@ async function pfHooks(){
     out.textContent=p.other?'Installed for another Helm program ('+p.other.replace(/\s+--agent-hook$/,'')+'). Install points them at this one. '+p.path:(p.installed?'Installed':p.partial?'Partly installed':'Not installed')+' in '+p.path;
     PF.el.querySelector('[data-act=hooks-install]').hidden=p.installed;PF.el.querySelector('[data-act=hooks-uninstall]').hidden=!p.installed&&!p.partial;}
   catch(e){out.textContent='Cannot read Claude Code settings: '+(e.message||e);}
+}
+async function pfMods(l){
+  if(!IN_TAURI||!PF.el)return;const q=s=>PF.el?.querySelector(s);if(!q('[data-out=mods]'))return;
+  try{l=l||await desktop.helm.modsLook();}catch(e){const o=q('[data-out=mods]');if(o)o.textContent='Cannot read Claude Code settings: '+(e.message||e);return;}
+  const o=q('[data-out=mods]');if(!o)return;const n=s=>l.filter(m=>m.state===s).length;
+  o.textContent=n('own')===l.length?'You have your own copies. Helm leaves them alone':n('off')?(n('on')||n('own')?'Partly installed':'Not installed'):'Installed'+(n('own')?', next to your own copy':'');
+  q('[data-act=mods-install]').hidden=!n('off');q('[data-act=mods-remove]').hidden=!n('on');
+}
+async function pfCodex(on){
+  if(!IN_TAURI||!PF.el?.querySelector('[data-out=codexhooks]'))return;let bad='';
+  try{on=on??await desktop.helm.codexHooksLook();}catch(e){bad='Cannot read the hooks of Codex: '+(e.message||e);}
+  const o=PF.el?.querySelector('[data-out=codexhooks]'),b=PF.el?.querySelector('[data-act=codex-hooks]');if(!o)return;
+  o.textContent=bad||(on?'Installed':'Not installed');b.hidden=!!bad;b.textContent=on?'Remove':'Install';b.dataset.on=on?'1':'';
+}
+async function codexHooksDo(on){
+  try{pfCodex(await desktop.helm.codexHooksSet(on));toast(on?'Installed. The next Codex window asks you once to trust it':'Removed from Codex',5000);}
+  catch(e){toast('Could not change the hooks of Codex: '+(e.message||e),6000);}
+}
+async function modsDo(on){
+  if(!on&&await askChoice('Remove auto-model?','Helm backs up Claude Code\'s settings.json, then takes out only the mods it installed. Files you changed stay.',[['cancel','Cancel'],['remove','Remove',true]])!=='remove')return;
+  try{pfMods(await(on?desktop.helm.modsInstall():desktop.helm.modsRemove()));toast(on?'Auto-model installed. New Claude windows use it':'Auto-model removed. Open Claude windows keep it until they close',5000);}
+  catch(e){toast((on?'Could not install auto-model: ':'Could not remove auto-model: ')+(e.message||e),6000);}
 }
 async function hooksInstall(){
   let p;try{p=await desktop.helm.hooksPlan();}catch(e){toast('Cannot read Claude Code settings: '+(e.message||e),5000);return;}
@@ -179,12 +225,27 @@ async function hooksUninstall(){
   try{const d=await desktop.helm.hooksUninstall();log.info('agents','hooks removed',{backup:!!d.backup});toast('Hooks removed'+(d.backup?'. Backup: '+baseName(d.backup):''),5000);}
   catch(e){toast('Could not remove the hooks: '+(e.message||e),6000);}
 }
+/* Settings > Agents: an agent's own settings show only while it is on. Auto-model and its models are Claude Code's */
+function pfAgentGroups(){
+  const on=id=>AIC.on.includes(id);
+  return [...(on('claude')?[['Claude Code',['claudeRow','hooks',...(IN_TAURI?['mods']:[])]],...(AM.all?[[AM.all.efforts?'Highest effort for each Claude model':'Claude models auto-model may use',['autoModels']]]:[])]:[]),
+    ...(on('codex')&&IN_TAURI?[['Codex',['codexHooks']]]:[]),...(AIC.on.length>1?[['Working together',['agentHelp']]]:[])];}
+const pfGroupHTML=([t,rows])=>(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`;
+/* an agent was turned on or off while its page shows: only what is under the list changes, so the switch keeps the focus */
+function pfAgents(){
+  const card=PF.cur==='agents'&&PF.el?.querySelector('[data-ai-list]')?.closest('.pf-card');if(!card)return;
+  while(card.nextSibling)card.nextSibling.remove();
+  card.insertAdjacentHTML('afterend',pfAgentGroups().map(pfGroupHTML).join(''));pfHooks();pfMods();pfCodex();amRead();}
 const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
-  return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite','flow']],['Shortcut keys',['keytips']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
-    shells:[[REAL?'Shells found on this computer':'Shells',REAL?['shells','shellsFind']:['shells']]],
-    news:[['Versions',['news']]],
-    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaPage']]],novaapi:[[null,['novaApi']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
+  return {general:[...(IN_TAURI?[['Start',['startAdmin','updateStart']]]:[]),['Notifications',['notify','notifyText']]],
+    appearance:[['Look',['mode','look','term']],['Text',['ui','code','size','sample']],['Effects',['lite','flow']]],
+    terminal:[['',['history']],[REAL?'Shells on this computer':'Shells',REAL?['shells','shellsFind']:['shells']],['Search',['shiftSearch','index']]],
+    news:[['',['news']]],
+    browser:[['',['webIn','agentWeb']],['Sites agents may always use',['webSites']],['Privacy',['webClear']]],
+    agents:[['Your agents',['ais']],...pfAgentGroups()],
+    ship:[['Rules for each project',['conv','convBtns']]],nova:[[null,['novaPage']]],novaapi:[[null,['novaApi']]],
+    about:[['',['about']],['Helm',[...(IN_TAURI?['updateNow','newsRow']:[]),'tour','aboutUrl']],['Logs',['logs','dlog']],['Reset',['reset']]]}[id];
 }
 /* the sheet is at least 1024 x 768 (less only when the window is smaller) and grows from a corner grip; it stays centered, so a drag changes each side by half. Kept in canvas-terminal-prefs-size */
 const PF_SIZE='canvas-terminal-prefs-size';
@@ -203,7 +264,8 @@ function pfSync(){
   const el=PF.el;if(!el)return;
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,nova:SET.nova!==false,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
+  for(const b of el.querySelectorAll('[data-seg]'))b.setAttribute('aria-pressed',String(SET[b.dataset.seg]===b.dataset.v));
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,agentHelp:SET.agentHelp!==false,agentWeb:SET.agentWeb!==false,webIn:!!SET.webIn,nova:SET.nova!==false,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
   for(const b of el.querySelectorAll('[data-sw]'))if(Object.hasOwn(on,b.dataset.sw))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   /* Nova's page: its switches show the draft, which follows what changed outside where the user did not touch it */
   novaPaint();novaNavDot();
@@ -212,33 +274,51 @@ function pfSync(){
   const def=defaultShell().id;
   for(const b of el.querySelectorAll('[data-shell]')){const d=b.dataset.shell===def;b.classList.toggle('on',d);b.textContent=d?'Default':'Set default';b.setAttribute('aria-pressed',String(d));}
 }
+/* ---- the search over all sections: the rows that match, under their section's name, and they work right there. A
+   section with a page of its own (Nova's, the shortcuts, the push rules, the models) gives a row that opens it */
+const PF_FIND_OUT=['ais','sample','about','conv','convBtns','autoModels','news','novaPage','novaApi'];
+const pfText=h=>{const d=document.createElement('template');d.innerHTML=h;return d.content.textContent.toLowerCase();};
+function pfFind(q){
+  return pfSections().map(s=>{
+    const named=s.name.toLowerCase().includes(q),keys=s.id==='keys'?KEYS.reduce((n,g)=>n+keysHere(g).filter(it=>(it.d+' '+keyText(it.k)).toLowerCase().includes(q)).length,0):0;
+    const ids=s.id==='keys'?['keytips']:pfGroups(s.id).flatMap(x=>x[1]).filter(x=>!PF_FIND_OUT.includes(x));
+    const rows=ids.map(x=>PF_ROW[x]()).filter(h=>named||pfText(h).includes(q));
+    /* found by its words only, or it has more than plain rows: a way in */
+    if(keys||!rows.length&&(named||s.k.includes(q)))rows.push(`<div class="pf-row"><div class="lb">${s.name}${keys?`<small>${keys} ${keys===1?'shortcut matches':'shortcuts match'}</small>`:''}</div><button class="mini" data-sec="${s.id}" aria-label="Open ${s.name}">Open</button></div>`);
+    return {s,rows};}).filter(x=>x.rows.length);
+}
+function pfFindClear(){const i=PF.el?.querySelector('[data-navq]');if(i)i.value='';for(const b of PF.el?.querySelectorAll('.pf-it.dim')||[])b.classList.remove('dim');}
 /* the buttons that open the sheet show which part is open */
 function pfButtons(){
   const s=!!PF.el&&PF.cur!=='keys',k=!!PF.el&&PF.cur==='keys';
   for(const id of ['tb-set','set-btn','rail-set'])document.getElementById(id)?.setAttribute('aria-expanded',String(s));
   for(const id of ['tb-keys','keys-btn'])document.getElementById(id)?.setAttribute('aria-expanded',String(k));
 }
-function pfShow(id,anim){
-  const el=PF.el,sec=PF_SECTIONS.find(s=>s.id===id);PF.cur=id;novaUsageStop();if(id!=='keys')PF.last=id;PF.rec=PF.msg=null;
-  for(const b of el.querySelectorAll('.pf-it'))b.setAttribute('aria-current',String(b.dataset.sec===id));
+function pfShow(id,anim,q){
+  id=PF_WAS[id]||id;
+  const el=PF.el,sec=PF_SECTIONS.find(s=>s.id===id)||PF_MORE.find(s=>s.id===id),at=sec.at??id;PF.cur=id;novaUsageStop();if(id!=='keys'&&at)PF.last=at;PF.rec=PF.msg=null;
+  for(const b of el.querySelectorAll('.pf-it'))b.setAttribute('aria-current',String(b.dataset.sec===at));
   el.querySelector('.pf-head h2').textContent=sec.name;
   el.setAttribute('aria-label',id==='keys'?'Keyboard shortcuts':'Settings');
   const ks=el.querySelector('.pf-head .pf-search'),body=el.querySelector('.pf-body');ks.hidden=id!=='keys';
-  body.innerHTML=`<div class="pf-pane${anim?' in':''}">`+(id==='keys'?`<div class="pf-keys-top"><small>To change a window, layout or Needs you shortcut, click its keys and press new ones. Keys go by their position on the keyboard.</small><button class="mini" data-act="keys-reset"${Object.keys(HKB).length?'':' disabled'}>Reset all</button></div><div class="pf-keys">${keysHTML('')}</div>`:
+  /* Nova's page keeps its own look (round 44 A); every other one is plain rows */
+  body.innerHTML=`<div class="pf-pane${anim?' in':''}${id==='nova'?'':' flat'}">`+(id==='find'?q.map(({s,rows})=>`<div class="pf-card-t">${s.name}</div><div class="pf-card">${rows.join('')}</div>`).join('')||'<div class="pf-empty">No setting matches</div>':
+    id==='keys'?`<div class="pf-card">${PF_ROW.keytips()}</div><div class="pf-keys-top"><small>To change a window, layout or Needs you shortcut, click its keys and press new ones. Keys go by their position on the keyboard.</small><button class="mini" data-act="keys-reset"${Object.keys(HKB).length?'':' disabled'}>Reset all</button></div><div class="pf-keys">${keysHTML('')}</div>`:
     /* a group titled null is drawn without a card (Settings > Nova's studio and Nova API draw their own) */
-    pfGroups(id).map(([t,rows])=>t===null?rows.map(r=>PF_ROW[r]()).join(''):(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`).join(''))+'</div>';
+    pfGroups(id).map(g=>g[0]===null?g[1].map(r=>PF_ROW[r]()).join(''):pfGroupHTML(g)).join(''))+'</div>';
   body.scrollTop=0;
   /* Nova's on/off switch sits in the head, by the name; its page has the Apply bar at the sheet's bottom */
   /* Settings > Nova's head: Set up Nova (the wizard again, round 71 A) beside the switch */
-  el.querySelector('.pf-head .pf-hsw').innerHTML=id==='nova'?'<button class="mini nv-setup" data-act="nova-setup">Set up Nova</button>'+pfSwitch('nova','Nova on',SET.nova!==false):'';
+  el.querySelector('.pf-head .pf-hsw').innerHTML=id==='nova'?'<button class="mini nv-setup" data-act="nova-setup">Set up Nova</button>'+pfSwitch('nova','Nova on',SET.nova!==false):id==='news'?'<button class="mini" data-sec="about">Back</button>':'';
   el.querySelector('.nv-abwrap')?.remove();body.classList.toggle('hasbar',id==='nova');
   if(id==='nova')el.querySelector('.pf-main').insertAdjacentHTML('beforeend','<div class="nv-abwrap"><div class="nv-ab" role="region" aria-label="Changes not applied" aria-hidden="true"><span class="ad"></span><div class="at"><b data-nv-abt></b><small data-nv-abs></small></div><button class="mini" data-act="nova-discard">Discard</button><button class="mini pri" data-act="nova-apply">Apply</button></div></div>');
   if(id!=='nova')novaPlayStop();
   if(id==='keys'){const i=ks.querySelector('input');i.value='';}
   if(id==='news')pfNews();
-  if(id==='agents'){pfHooks();amRead();}
+  if(id==='agents'){pfHooks();pfMods();pfCodex();amRead();}
+  if(id==='find'){pfHooks();pfMods();pfCodex();}
   /* a shell installed since Helm started shows up here (pfShells repaints the list when it changed) */
-  if(id==='shells')shellsDetect();
+  if(id==='terminal')shellsDetect();
   if(id==='nova'){novaStudioLoad();mcdLoad();novaListScroll();if(NOVA.fold)requestAnimationFrame(()=>{if(PF.el&&PF.cur==='nova'&&NOVA.fold)novaFoldGo(NOVA.fold);});}
   if(id==='novaapi')novaApiPaint();
   novaNavDot();
@@ -253,22 +333,21 @@ function openPrefs(which,now){
   /* a Nova draft kept from a forced close: Settings opens at Nova, with the Apply bar */
   if(which!=='keys'&&novaChanged().length)PF.last='nova';
   const id=which==='keys'?'keys':PF.last;
-  if(PF.el){pfShow(id,!now);if(id==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
-  wnClose();closeMenu(true);closeCPop();hideGit();ccClose(true);mdClose(true);amClose(true);
-  const focus=()=>PF.el&&(PF.cur==='keys'?PF.el.querySelector('[data-keyq]'):PF.el.querySelector('.pf-it[aria-current=true]')).focus({preventScroll:true});
+  if(PF.el){pfFindClear();pfShow(id,!now);if(id==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
+  wnClose();closeMenu(true);closeCPop();hideGit();ccClose(true);mdClose(true);ugClose(true);amClose(true);
+  const focus=()=>PF.el&&(PF.cur==='keys'?PF.el.querySelector('[data-keyq]'):PF.el.querySelector('.pf-it[aria-current=true]'))?.focus({preventScroll:true});
   /* opened again while it fades out: the same sheet turns back from where it is (no second sheet or scrim) */
   if(PF.closing){const c=PF.closing;PF.closing=null;clearTimeout(c.t);
-    PF.el=c.el;PF.scrim=c.sc;PF.back=c.back;$('#app').inert=true;pfShow(id,false);
+    PF.el=c.el;PF.scrim=c.sc;PF.back=c.back;$('#app').inert=true;pfFindClear();pfShow(id,false);
     for(const x of [c.el,c.sc])x.classList.toggle('now',!!now);c.el.classList.remove('out');c.el.classList.add('on');c.sc.classList.add('on');focus();
     if(now)requestAnimationFrame(()=>{c.el.classList.remove('now');c.sc.classList.remove('now');});
     return;}
   PF.back=document.activeElement;
   const scrim=document.createElement('div');scrim.className='pf-scrim';
-  const el=document.createElement('div');el.className='prefs';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
-  el.innerHTML=`<nav class="pf-nav" aria-label="Settings sections"><div class="pf-lights"><button class="x" data-close data-tip="Close (Esc)" aria-label="Close Settings"></button><span></span><span></span></div>`+
-    `<label class="pf-search">${PF_IC.search}<input data-navq placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label>`+
-    pfSections().map(s=>(s.id==='keys'?'<hr>':'')+`<button class="pf-it" data-sec="${s.id}" aria-current="false" style="--c:${s.c}"><span class="sq">${PF_IC[s.ic]}</span>${esc(s.name)}${s.id==='nova'?'<span class="nd"></span>':''}</button>`).join('')+
-    `</nav><div class="pf-main"><div class="pf-head"><h2></h2><span class="pf-hsw"></span><label class="pf-search" hidden>${PF_IC.search}<input data-keyq placeholder="Search shortcuts" aria-label="Search shortcuts" spellcheck="false" autocomplete="off"></label></div>`+
+  const el=document.createElement('div');el.className='prefs set';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
+  el.innerHTML=`<nav class="pf-nav" aria-label="Settings sections"><label class="pf-search">${PF_IC.search}<input data-navq placeholder="Search settings" aria-label="Search settings" spellcheck="false" autocomplete="off"></label>`+
+    pfSections().map((s,i,l)=>(s.g!==l[i-1]?.g?`<div class="pf-ng">${s.g}</div>`:'')+`<button class="pf-it" data-sec="${s.id}" aria-current="false"><span class="sq">${PF_IC[s.ic]}</span>${esc(s.name)}${s.id==='nova'?'<span class="nd"></span>':''}</button>`).join('')+
+    `</nav><div class="pf-main"><div class="pf-head"><h2></h2><span class="pf-hsw"></span><label class="pf-search" hidden>${PF_IC.search}<input data-keyq placeholder="Search shortcuts" aria-label="Search shortcuts" spellcheck="false" autocomplete="off"></label><button class="pf-x" data-close data-tip="Close (Esc)" aria-label="Close Settings">${PF_IC.x}</button></div>`+
     `<div class="pf-body"></div><div class="toast" role="status"></div></div>`;
   const grip=document.createElement('div');grip.className='pf-grip';grip.setAttribute('aria-hidden','true');el.append(grip);pfGrip(el,grip);
   const sz=store.get(PF_SIZE);if(sz&&sz.w>=1024&&sz.h>=768){el.style.setProperty('--pfw',sz.w+'px');el.style.setProperty('--pfh',sz.h+'px');}
@@ -319,12 +398,11 @@ function pfInput(e){
   const t=e.target;
   if(t.matches('[data-keyq]')){PF.el.querySelector('.pf-keys').innerHTML=keysHTML(t.value);return;}
   if(t.matches('[data-navq]')){
-    /* the left search finds a section by its words (and Keyboard shortcuts by any shortcut) and shows the first one found */
-    const q=t.value.trim().toLowerCase();let first=null;
-    for(const b of PF.el.querySelectorAll('.pf-it')){const s=PF_SECTIONS.find(x=>x.id===b.dataset.sec);
-      const hit=!q||s.name.toLowerCase().includes(q)||s.k.includes(q)||(s.id==='keys'&&KEYS.some(g=>keysHere(g).some(it=>it.d.toLowerCase().includes(q))));
-      b.classList.toggle('dim',!hit);if(hit&&!first)first=s.id;}
-    if(q&&first&&first!==PF.cur)pfShow(first,false);
+    /* the results replace the page while something is typed; emptied, the page comes back */
+    const q=t.value.trim().toLowerCase();
+    if(!q){pfFindClear();if(PF.cur==='find')pfShow(PF.last,false);return;}
+    const l=pfFind(q);pfShow('find',false,l);
+    for(const b of PF.el.querySelectorAll('.pf-it'))b.classList.toggle('dim',!l.some(x=>x.s.id===b.dataset.sec));
     return;}
   if(t.matches('[data-nv-custom]')){if(novaReady())novaEdit('custom',t.value.slice(0,NOVA_CUSTOM_MAX));return;}
   if(t.matches('[data-nv-dev]'))return;
@@ -345,15 +423,26 @@ function pfClick(e){
   const rb=t.closest('[data-rb]');
   if(rb){const id=rb.dataset.rb;PF.rec=PF.rec===id?null:id;PF.msg=null;hkPaint();return;}
   if(PF.rec){PF.rec=null;hkPaint();}
-  const sec=t.closest('[data-sec]');if(sec){if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);if(PF.cur==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
+  const mo=t.closest('[data-more]');
+  if(mo){const l=mo.parentElement.nextElementSibling;l.hidden=!l.hidden;mo.textContent=l.hidden?'More':'Less';mo.setAttribute('aria-expanded',String(!l.hidden));return;}
+  const sec=t.closest('[data-sec]');
+  if(sec){const q=PF.cur==='find'?PF.el.querySelector('[data-navq]').value:'',inNav=sec.matches('.pf-it');pfFindClear();
+    if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);
+    if(PF.cur==='keys'){const i=PF.el.querySelector('[data-keyq]');if(q&&!inNav){i.value=q;PF.el.querySelector('.pf-keys').innerHTML=keysHTML(q);}i.focus({preventScroll:true});}
+    else if(!inNav)PF.el.querySelector('.pf-it[aria-current=true]')?.focus({preventScroll:true});
+    return;}
   const am=t.closest('[data-am-m]');if(am){amAllClick(am.dataset.amM);return;}
   if(novaStudioClick(t,e))return;
+  const sg=t.closest('[data-seg]');if(sg){SET[sg.dataset.seg]=sg.dataset.v;applySettings(true);return;}
   const sw=t.closest('[data-sw]');
   if(sw){const k=sw.dataset.sw;
     if(k==='lite'||k==='detailedLogs'||k==='shiftSearch'){SET[k]=!SET[k];applySettings(true);}
     else if(k==='notify'){SET.notify=SET.notify===false;applySettings(true);}
     else if(k==='notifyText'){SET.notifyText=!SET.notifyText;applySettings(true);}
-    else if(k==='claudeRow'){SET.claudeRow=SET.claudeRow===false;applySettings(true);}
+    else if(k==='agentHelp'){SET.agentHelp=SET.agentHelp===false;applySettings(true);}
+    else if(k==='agentWeb'){SET.agentWeb=SET.agentWeb===false;applySettings(true);}
+    else if(k==='webIn'){SET.webIn=!SET.webIn;applySettings(true);}
+    else if(k==='claudeRow'){SET.claudeRow=SET.claudeRow===false;applySettings(true);ugPaint();}
     else if(k==='nova'){SET.nova=SET.nova===false;applySettings(true);}
     /* Nova's page: into the draft (Apply sets them) */
     else if(k==='novaShow'||k==='novaCaps'){const f=k==='novaShow'?'show':'caps';novaEdit(f,!novaDraft()[f]);}
@@ -387,6 +476,11 @@ function pfClick(e){
   else if(a==='restart')restartApp();
   else if(a==='hooks-install')hooksInstall();
   else if(a==='hooks-uninstall')hooksUninstall();
+  else if(a==='codex-hooks')codexHooksDo(!t.closest('[data-act]').dataset.on);
+  else if(a==='web-forget'){BR.ok.splice(+t.closest('[data-act]').dataset.i,1);brSave();pfShow('browser');}
+  else if(a==='web-clear')brClear();
+  else if(a==='mods-install')modsDo(true);
+  else if(a==='mods-remove')modsDo(false);
   else if(a==='nova-save')novaSave(t);
   else if(a==='nova-test')novaTest(t.closest('[data-act]').dataset.id);
   else if(a==='nova-rm')novaRemoveAsk(t.closest('[data-act]').dataset.id);

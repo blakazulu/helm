@@ -1,20 +1,24 @@
-function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null,home=null}){
+function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null,home=null,ai=null,role=''}){
   const sh=shell||defaultShell();
   if(w==null||h==null){const s=newSize();w??=s.w;h??=s.h;}
   /* the link comes from the folder, not from the window that happened to be in front (the passed link is ignored) */
-  const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:hashColor(baseName(cwd)),x,y,w,h,link:homeTerm(cwd)});
+  /* ai: Codex or OpenCode in a terminal of its own (part 135) */
+  const aiA=ai?aiOf(ai):null;
+  const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):aiA?aiA.s+' · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:aiA?aiA.c:hashColor(baseName(cwd)),x,y,w,h,link:homeTerm(cwd)});
   /* home: a session's place as it was left (this board may clamp it); one that filled the board fills it again */
   if(agent){t.home=home||{x:t.x,y:t.y,w:t.w,h:t.h,full:false};
     if(t.home.full){t.saved={x:home.x,y:home.y,w:t.w,h:t.h};board.scrollLeft=board.scrollTop=0;fillBoard(t);}}
-  t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);tileProj(t);relinkUnder(t);sideFollow(t);
+  t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':aiA?aiA.s+' · ':'')+baseName(cwd);
+  if(aiA){t.ai=ai;t.el.classList.add('k-ai');t.el.style.setProperty('--ac',aiA.c);t.el.querySelector('.bar b').insertAdjacentHTML('beforebegin',aiMark(aiA));}
+  tileProj(t);relinkUnder(t);sideFollow(t);
   /* each window's id for Claude Code hooks (HELM_AGENT_ID on its shell); the hook writes <dir>\<id>.json */
   t.aid='w'+Date.now().toString(36)+'-'+(++ckIds);
-  const env=CK.dir?{HELM_AGENT_ID:t.aid,HELM_AGENT_DIR:CK.dir}:null,run0=agentCmd||'claude';
+  const env=CK.dir?{HELM_AGENT_ID:t.aid,HELM_AGENT_DIR:CK.dir,...(ai==='codex'?{HELM_AI:'codex'}:{}),...(agent||ai?tmEnv(t,agent?'claude':ai,role):{})}:null,run0=agentCmd||'claude';
   /* a window with a status row also shows what runs under it: a mod that would show it leaves it to Helm (wkTake) */
   if(env&&agent&&slCmd(run0,sh)!==run0){env.HELM_WORK='1';t.wkOn=true;}
   if(agent)ckWindow(t);
   const host=document.createElement('div');host.className='term';t.body.appendChild(host);
-  const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},theme:TERM_THEME,
+  const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},...termLook(),
     /* the search add-on's match decorations (terminal find) use xterm's decoration API, which is a proposed API */
     allowProposedApi:true,
     /* links a program prints (OSC 8, as Claude Code does): straight to the browser, no confirm() (xterm's own handler asks,
@@ -45,12 +49,12 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   const tag=document.createElement('span');tag.className='sh';tag.textContent=sh.name;tag.style.color=SHELL_C[shellBase(sh.id)]||'';
   t.el.querySelector('.bar b').after(tag);
   if(t.elevated){const a=document.createElement('span');a.className='adm';a.textContent='ADMIN';a.dataset.tip='Running as administrator';tag.after(a);}
-  wgChip(t);capWin(t);if(!agent)tfBarBtn(t);
-  sess.onState(s=>setState(t,s));
+  wgChip(t);capWin(t);if(!agent&&!ai)tfBarBtn(t);
+  sess.onState(s=>{setState(t,s);if(ai==='codex'){aiEdge(t,s);if(s==='idle')aiSession(t);}});
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */
   /* each chunk is acknowledged once xterm has parsed it (the Helm app's flow control; elsewhere ack is absent) */
   let ran=!run;sess.onData(d=>{if(sess.ack)term.write(d,()=>sess.ack(d.byteLength??d.length));else term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(()=>{tfMark(t,'\r',true);sess.write(run+'\r');},REAL?500:300);}});
-  sess.onExit(()=>{setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';t.dev='';if(t.ag){t.ag.st='ended';t.ag.ask=null;CK.sess.delete(t.aid);ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
+  sess.onExit(()=>{setState(t,'idle');t.state='dead';tmGone(t);t.el.querySelector('.bar .state').className='state dead';t.dev='';if(t.ag){t.ag.st='ended';t.ag.ask=null;CK.sess.delete(t.aid);ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
   sess.onProblem?.(m=>termProblem(t,m));
   sess.onError(e=>{log.error('term','shell could not start',{shell:sh.id,cwd,reason:String(e&&e.message||e)});setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';if(t.ag){t.ag.st='ended';ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;255;69;58mCould not start a shell here: '+(e&&e.message||e)+'\x1b[0m\r\n');});
   /* Ctrl+V in the Helm app: files on the clipboard (copied or cut in Explorer) paste as quoted paths;
@@ -134,16 +138,18 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   requestAnimationFrame(()=>{t.onFit();drawLinks();});
   renderStrip();saveLayout();return t;
 }
-function openAgent(cwd,{x,y,w,h,cmd,resumed}={}){
+/* the center of the visible board for a new window, stepped 28 px down-right past any window already there */
+function boardSpot(w,h){
+  const W=board.clientWidth,H=boardH();let cx=board.scrollLeft+Math.max(0,(W-w)/2),cy=board.scrollTop+Math.max(0,(H-h)/2);
+  for(let i=0;i<8&&tiles.some(o=>!away(o)&&Math.abs(o.x-cx)<8&&Math.abs(o.y-cy)<8);i++){cx+=28;cy+=28;}
+  return{x:Math.round(cx),y:Math.round(cy)};}
+function openAgent(cwd,{x,y,w,h,cmd,resumed,role=''}={}){
   const W=board.clientWidth,s=newSize(),id=plcId(cmd),p=plcFor(id),home=[x,y,w,h].every(v=>v==null)?p:null;
   /* a session opened again: its last place (plcFor), but whatever the caller gives wins */
   if(p){x??=p.x;y??=p.y;w??=clamp(300,p.w,W);h??=clamp(170,p.h,boardH());}
   w??=s.w;h??=s.h;
-  /* no place given: the center of the visible board, stepped 28 px down-right past any window already there */
-  if(x==null||y==null){const H=boardH();let cx=board.scrollLeft+Math.max(0,(W-w)/2),cy=board.scrollTop+Math.max(0,(H-h)/2);
-    for(let i=0;i<8&&tiles.some(o=>!away(o)&&Math.abs(o.x-cx)<8&&Math.abs(o.y-cy)<8);i++){cx+=28;cy+=28;}
-    x??=Math.round(cx);y??=Math.round(cy);}
-  const t=createTerm({cwd,x,y,w,h,home,agent:true,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd?null:demoTask(cwd).ask});
+  if(x==null||y==null){const p=boardSpot(w,h);x??=p.x;y??=p.y;}
+  const t=createTerm({cwd,x,y,w,h,home,agent:true,role,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd?null:demoTask(cwd).ask});
   plcSession(t,id);return t;
 }
 

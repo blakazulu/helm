@@ -45,6 +45,10 @@ test.describe('offline (files)', { tag: ['@demo', '@boot'] }, () => {
       expect(createHash('sha384').update(bytes).digest('base64'), name).toBe(sha);
     }
     expect(fs.readFileSync(path.join(REPO, 'lib', 'xterm', 'LICENSE'), 'utf8')).toContain('xterm.js authors');
+    // the Markdown library: loaded on first use (mdLib)
+    const md = fs.readFileSync(path.join(REPO, 'lib', 'markdown-it', 'markdown-it.umd.min.js'));
+    expect(createHash('sha384').update(md).digest('base64')).toBe('Hlgz7R2Lk01L9TD3h52pc/FbF9dJ6vsMPQS5LX0wQVbWFrlwL/rgbylThVQ7lKO1');
+    expect(fs.readFileSync(path.join(REPO, 'lib', 'markdown-it', 'LICENSE'), 'utf8')).toContain('Permission is hereby granted');
     // the page loads nothing from elsewhere at the start
     const html = pageSource();
     expect([...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1])).toEqual(AT_START.map((n) => 'lib/xterm/' + n));

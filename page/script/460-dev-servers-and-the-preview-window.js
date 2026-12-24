@@ -136,8 +136,8 @@ function svState(){
   /* a fresh port list (the app's, which has every port under a Helm terminal) tells a server that stopped listening */
   const fresh=SV.b?.kind==='tauri'&&SV.portsAt&&now-SV.portsAt<10000;
   for(const t of tiles){
-    /* a Claude window's own servers (started by Claude in its shell): listed from the ports, never stopped with Ctrl+C */
-    if(t.kind==='agent'){const tid=t.sess?.pid,mine=tid!=null?byTerm.get(tid)||[]:[];if(t.state==='dead')continue;
+    /* an agent window's own servers (started by the agent in its shell): listed from the ports, never stopped with Ctrl+C */
+    if(t.kind==='agent'||t.ai){const tid=t.sess?.pid,mine=tid!=null?byTerm.get(tid)||[]:[];if(t.state==='dead')continue;
       for(const p of mine){used.add(p);const top=svTopOf(t.cwd);
         servers.push({k:'a'+t.aid+':'+p.port,t,p,url:'http://localhost:'+p.port+'/',port:p.port,st:'running',top,name:baseName(top||t.cwd),fw:'',cmd:p.cmd||'',
           local:p.localOnly,since:svTicksMs(p.started),nets:[],agent:true});}
@@ -176,7 +176,7 @@ function svDetected(t,was){
 
 /* ---- polling: only while something shows ports, and only while Helm has the focus ---- */
 const svPreviews=()=>tiles.filter(t=>t.kind==='preview'&&!t.el.classList.contains('closing'));
-function svNeed(){return !document.hidden&&document.hasFocus()&&((CK.panel&&CK.tab==='servers')||!!SV.card||svPreviews().length>0);}
+function svNeed(){return !document.hidden&&document.hasFocus()&&((CK.panel&&CK.tab==='servers')||!!SV.card||svPreviews().length>0||(BR.open&&!!BR.cur&&!BR.cur.id&&!BR.cur.url));}
 function svSync(){
   const on=!!SV.b&&SV.b.every>0&&svNeed();
   if(on&&!SV.timer){SV.timer=setInterval(svPoll,SV.b.every);svPoll();}

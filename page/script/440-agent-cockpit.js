@@ -323,11 +323,12 @@ function ckApply(t,p){
 }
 /* the window's dot and its bar button follow the agent's state (amber while it waits) */
 function ckDot(t){
-  const a=t.ag,extra=a&&(a.st==='waiting'?' waiting':a.st==='failed'?' failed':'');
+  brTold(t);
+  const a=t.ag,wait=(a?.st||t.aiSt)==='waiting'||!!t.tmWait,extra=wait?' waiting':a?.st==='failed'?' failed':'';
   const d=t.el.querySelector('.bar .state');if(d)d.className='state '+t.state+(t.state==='dead'?'':extra||'');
   const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);
-  if(b){b.querySelector('.state').className='state '+t.state+(t.state==='dead'?'':extra||'');b.classList.toggle('waiting',a?.st==='waiting');b.classList.toggle('failed',a?.st==='failed');}
-  t.el.classList.toggle('need',a?.st==='waiting');
+  if(b){b.querySelector('.state').className='state '+t.state+(t.state==='dead'?'':extra||'');b.classList.toggle('waiting',wait);b.classList.toggle('failed',a?.st==='failed');}
+  t.el.classList.toggle('need',wait);
 }
 /* ---- hooks (Helm app): one state file per window under the agents folder, watched ---- */
 async function ckHooksRead(){
@@ -346,13 +347,15 @@ async function ckHooksRead(){
       const w=tiles.find(x=>x.aid===s.id);if(w&&s.ts>(w.slFrom||0))plcSession(w,CK.sess.get(s.id));
       next.set(s.id,s);}
     CK.hooks=next;
-    for(const t of ckAgents())if(CK.hooks.has(t.aid))ckScan(t);}
+    for(const t of ckAgents())if(CK.hooks.has(t.aid))ckScan(t);
+    for(const t of tiles)if(t.ai==='codex')aiHook(t,next.get(t.aid));}
   catch(e){log.warn('agents','hook states could not be read',{reason:e?.message??String(e)});}
 }
 async function ckHooksStart(){
   if(!IN_TAURI)return;
-  try{const i=await desktop.helm.agentsInfo();CK.dir=i.dir;SL.path=i.settings||'';
-    amRead();const read=async()=>{await ckHooksRead();slRead();wkRead();};
+  cxStart();
+  try{const i=await desktop.helm.agentsInfo();CK.dir=i.dir;SL.path=i.settings||'';await tmStart();
+    amRead();const read=async()=>{tmRead();await ckHooksRead();slRead();wkRead();};
     let t=0;await desktop.helm.agentsWatch(()=>{clearTimeout(t);t=setTimeout(read,60);});read();}
   catch(e){log.warn('agents','hook watcher failed',{reason:e?.message??String(e)});}
 }
@@ -367,7 +370,7 @@ const SL_SHELLS=new Set(['pwsh','powershell','cmd','gitbash','vsps','vscmd']);
    Windows path, and only a path every one of them reads as it is between double quotes */
 function slCmd(cmd,sh){
   if(SET.claudeRow===false||!SL.path||!SL_SHELLS.has(shellBase(sh?.id))||!/^claude(?:\.exe|\.cmd)?(?=\s|$)/i.test(cmd)||/\s--settings\b/.test(cmd))return cmd;
-  const p=SL.path.replace(/\\/g,'/');if(!/^[\p{L}\p{N} _.:/()~-]+$/u.test(p))return cmd;
+  const p=(lookTerm()==='light'?SL.path.replace(/window\.json$/,'window-light.json'):SL.path).replace(/\\/g,'/');if(!/^[\p{L}\p{N} _.:/()~-]+$/u.test(p))return cmd;
   return cmd.replace(/^\S+/,m=>`${m} --settings "${p}"`);
 }
 /* ---- the mic button beside Claude's prompt (round 23, variant 3) ----
@@ -473,7 +476,7 @@ function slTake(list){
   for(const s of list){const t=ckAgents().find(x=>x.aid===s.id);
     if(!t||s.ts<=(t.slFrom||0)||s.ts<=(t.sl?.ts||0))continue;
     t.sl=s;ckOf(t).ctx=Math.round(s.pct);micAdd(t);}
-  ckPaint();
+  ckPaint();ugPaint();
 }
 async function slRead(){
   if(!IN_TAURI||!SL.path)return;
@@ -498,11 +501,13 @@ function slPaint(t){
   const s=t.sl;let el=t.slEl;
   if(!s&&!t.wk||!t.term){if(el){t.slRO?.disconnect();t.slRO=null;el.remove();t.slEl=t.wkChip=null;t.slH='';t.body.style.removeProperty('--rowh');t.onFit();}return;}
   const p=s?Math.round(s.pct):0,h=[s?esc(s.model):'',s?`<span data-tip="Context: ${p}% full" style="display:contents">${ckRing(p,slCol(p))}</span>`:'',s?.size?`${slNum(s.used)} / ${slNum(s.size)}`:'',
-    slLimit('5h',SL.lim?.five)+slLimit('7d',SL.lim?.seven)],sig=h.join('\u0001');
+    /* in the app the limits are in the top bar (442); the demo has none */
+    IN_TAURI?'':slLimit('5h',SL.lim?.five)+slLimit('7d',SL.lim?.seven)],sig=h.join('\u0001');
   if(el&&sig===t.slH)return;
   if(!el){el=document.createElement('div');el.className='ck-row';el.setAttribute('role','group');el.setAttribute('aria-label','Claude status');
     el.innerHTML=`<div><span class="mo"></span><span class="ck-cx"></span><span class="tok"></span>${WK_CELLS}<span class="lims"></span></div>`;
-    (t.picEl||t.term.element.closest('.term')).after(el);t.slEl=el;t.wkChip=el.querySelector('.wk-chip');micMount(t);
+    /* the window closed meanwhile */
+    const at=t.picEl||t.term?.element?.closest('.term');if(!at)return;at.after(el);t.slEl=el;t.wkChip=el.querySelector('.wk-chip');micMount(t);
     el.addEventListener('click',e=>wkRowClick(t,e));
     for(const x of t.wkList||[])if(!x.kind&&!x.gone)wkFace(t,x,false);wkChipPaint(t);
     /* the row wraps and unwraps: the terminal gets the rest, and the tray and the drawer sit above it */

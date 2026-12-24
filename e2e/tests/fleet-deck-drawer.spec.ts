@@ -110,7 +110,8 @@ const both: [string, Body][] = [
       await stepIn(page, w.proj);
       await drawerRow(page, w.sub).click();
       await expect(drawerRow(page, w.file)).toBeVisible();
-      await page.waitForTimeout(300);
+      // the folder has slid open (its list is held to the sliding height until then)
+      await expect.poll(() => js<boolean>(page, `!rowFor(DECK.top+FS.sep+${JSON.stringify(w.sub)}).parentElement.querySelector(':scope>ul')._fold`)).toBe(true);
       const r = await js<{ top: number; shift: number; under: number }>(
         page,
         `(()=>{const t=$('#tree'),row=rowFor(DECK.top+FS.sep+${JSON.stringify(w.sub)}),ul=row.parentElement.querySelector(':scope>ul'),names=[...Array(60)].map((_,i)=>'many-'+i+'.txt');
@@ -394,8 +395,11 @@ const reachIn: [string, Body][] = [
       const top = await js<string>(page, `rootPath+FS.sep+${JSON.stringify(d.other)}`);
       await js(page, `window.__ft=createTerm({cwd:${JSON.stringify(top)},x:80,y:80,type:REAL?null:'ls'});bringToFront(window.__ft);true`);
       await expect.poll(() => js<boolean>(page, 'front===window.__ft')).toBe(true);
-      await js(page, 'followArmed=true;treeTouch=0;sideFollow(window.__ft)');
-      await expect(card(page, d.other)).toHaveClass(/\bfol\b/);
+      // (nothing in the sidebar has the keys: a test before leaves them on a card, and then nothing follows)
+      await expect(async () => {
+        await js(page, 'document.activeElement?.blur(),bringToFront(window.__ft),followArmed=true,treeTouch=0,sideFollow(window.__ft)');
+        await expect(card(page, d.other)).toHaveClass(/\bfol\b/, { timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
       expect(await js<string>(page, 'DECK.view')).toBe('deck');
       // a drawer open on another project steps to the window's project
       await js(page, `deckStep(rootPath+FS.sep+${JSON.stringify(d.proj)},'','click')`);

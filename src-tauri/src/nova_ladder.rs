@@ -275,7 +275,7 @@ impl Ladder {
                     ),
                     None => notice(
                         "refused",
-                        "Google refused your key. Check it in Settings > Nova API."
+                        "Google refused your key. Check it in Settings > Nova keys and usage."
                             .to_string(),
                     ),
                 }
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(n.kind, "refused");
         assert_eq!(
             n.text,
-            "Google refused your key. Check it in Settings > Nova API."
+            "Google refused your key. Check it in Settings > Nova keys and usage."
         );
         assert_eq!(l.pick(&ks, NOON), Pick::NoKeys);
     }

@@ -27,7 +27,7 @@ export async function sideOpen(page: Page, dir: string) {
     page,
     `(async()=>{const p=${JSON.stringify(dir)};
       if(isRoot(p)){for(let i=0;i<12&&deckBack();i++);await new Promise(r=>setTimeout(r,0));return DECK.view==='deck';}
-      const top=deckTopOf(p);if(!top)return false;await deckStep(top,deckRel(top,p),'reveal');
+      const top=deckTopOf(p);if(!top)return false;if(FS.norm(top)!==FS.norm(p)&&DECK.view!=='deck'&&!rowFor(p))await reloadDir(FS.parent(p));await deckStep(top,deckRel(top,p),'reveal');
       return FS.norm(top)===FS.norm(p)?deckAt(top):!!rowFor(p)?.classList.contains('open');})()`,
   );
   expect(ok, `sideOpen ${dir}`).toBe(true);

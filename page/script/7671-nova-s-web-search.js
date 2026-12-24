@@ -13,7 +13,7 @@
    (entry, ok, ms) and the sources' counts; never the query, a title, an address, a host or a snippet. */
 const WS_PER_TURN=2,WS_ANSWER=3000,WS_TIMES=['day','week','month','year'],WS_WAIT=16000,WS_TITLE=200,WS_SNIPPET=300,WS_KEEP=32;
 /* turns: searches per NOVA.sess + turn; key: the last key state read ({has, state}); demoKey: the demo's key.
-   Settings > Nova API's Web answers (part 100, Task 6; in Nova API since Task 7, part 105): view (Rust's nova_search_key, or the demo's: {has, last4,
+   Settings > Nova keys and usage's Web answers (part 100, Task 6; in Nova API since Task 7, part 105): view (Rust's nova_search_key, or the demo's: {has, last4,
    missing, unreadable, state, google, google_key}), tstate (what the last key check said: ok, refused, limit; '' after a
    key change), check (the month's credits from the last ok check {used, limit, at}), checkAt (when the last check was
    answered: the group's open checks again only after WS_CHECK_EVERY), msg/cls (the group's message), busy (a key action
@@ -24,13 +24,13 @@ const WS_AUTO_SOON=1000,WS_AUTO_NEWS=6000,WS_AUTO_AGAIN=1500;
 const WS={turns:new Map(),key:null,demoKey:{has:true,last4:'k3Qf',state:'ok'},
   view:null,tstate:'',check:null,checkAt:0,msg:'',cls:'',busy:false,confirm:false,demoGoogle:'refused',auto:null,autoMs:WS_AUTO_SOON};
 const WS_SAY={
-  ENOKEY:'No web search key. The user can add a free Tavily key in Settings > Nova API.',
+  ENOKEY:'No web search key. The user can add a free Tavily key in Settings > Nova keys and usage.',
   EGROUNDED:'Google Search is on in this talk. Answer with it, not web_search.',
   EQUERY:'That search has a path, a key or a long code in it. Search only plain words the user asked about.',
   'ECAP:minute':"Helm's limit: at most 6 web searches a minute. Try again in a minute.",
   'ECAP:day':"Helm's limit: at most 60 web searches a day. Try again tomorrow.",
   ETURN:'Two web searches already for this question. Answer with what you found.',
-  EREFUSED:'Tavily refused the search key. The user can paste a new key in Settings > Nova API.',
+  EREFUSED:'Tavily refused the search key. The user can paste a new key in Settings > Nova keys and usage.',
   ELIMIT:"The Tavily key's free searches for this month are used up. Web search works again when Tavily's month starts over.",
   ERATE:'Tavily is busy right now. Try again in a minute.',
   ENET:'Cannot reach Tavily. Check the internet connection.',

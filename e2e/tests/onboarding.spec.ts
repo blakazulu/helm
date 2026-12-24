@@ -3,7 +3,7 @@ import { expect, test, typeText } from '../fixtures';
 
 /**
  * The first-run tour (mockups/onboarding/a-spotlight-tour.html): six steps over the real page, skippable at any
- * step, replayed from Settings > About. It never starts by itself in a test (sandbox mode and browsers under
+ * step, replayed from Settings > About and logs. It never starts by itself in a test (sandbox mode and browsers under
  * automation skip it), so these tests start it with onbStart(true). Whether a new user gets it is a rule on the
  * saved layout and the flag, checked by reading them.
  *
@@ -120,7 +120,7 @@ test.describe('first-run tour', { tag: ['@onboarding', '@demo'] }, () => {
   test('the Nova step spotlights Nova, and in the demo says keys are added in the Helm app', async ({ preview }) => {
     const { page } = preview;
     await toNova(page);
-    await expect(page.locator('.onb .onb-demo')).toContainText('Keys are added in the Helm app, in Settings > Nova API.');
+    await expect(page.locator('.onb .onb-demo')).toContainText('Keys are added in the Helm app, in Settings > Nova keys and usage.');
     await expect(page.locator('.onb [data-onb-key]')).toHaveCount(0);
     await expect(page.locator('.onb .onb-steps a')).toHaveAttribute('target', '_blank');
     await page.keyboard.press('Escape');
@@ -128,7 +128,7 @@ test.describe('first-run tour', { tag: ['@onboarding', '@demo'] }, () => {
     await novaStep(page);
     expect(preview.consoleErrors).toEqual([]);
   });
-  test('Settings > About replays it', async ({ preview }) => {
+  test('Settings > About and logs replays it', async ({ preview }) => {
     const { page } = preview;
     await page.locator('#set-btn').click();
     await expect(page.locator('.prefs')).toHaveClass(/\bon\b/);
@@ -188,9 +188,9 @@ test.describe('first-run tour in the app', { tag: ['@onboarding', '@app'] }, () 
       expect(await js<boolean>(page, "/ok-1234|bad-1/.test(document.body.innerHTML+JSON.stringify(localStorage))")).toBe(false);
       await page.keyboard.press('Escape');
       await expect(tour(page)).toHaveCount(0);
-      // the key is in Settings > Nova API's keys
+      // the key is in Settings > Nova keys and usage's keys
       await js(page, 'closePrefs(true);novaKeysOpen();true');
-      await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova API');
+      await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova keys and usage');
       await expect(page.locator('.prefs [data-nova-id]').filter({ hasText: '1234' })).toHaveCount(1);
       await expect(page.locator('.prefs [data-nova-id]')).toHaveCount(1);
       await js(page, 'closePrefs(true);true');

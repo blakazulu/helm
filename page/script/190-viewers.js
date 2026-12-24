@@ -237,6 +237,22 @@ async function parseDelimited(text,sep,dead){
   if(f!==''||row.length){row.push(f);rows.push(row);}
   return rows;
 }
+/* what splits a .csv file: Excel writes semicolons where the comma is the decimal sign. Excel's own "sep=;" line says it;
+   else the character the first lines hold as often as the header does (outside quotes), the comma unless another does
+   better. skip: the length of the sep= line, which is no row */
+function csvSep(text){
+  const at=text.charCodeAt(0)===0xFEFF?1:0,own=/^"?sep=([,;|\t])"?(?:\r\n|\n|\r|$)/i.exec(text.slice(at,at+12));
+  if(own)return{sep:own[1],skip:at+own[0].length};
+  const seps=[',',';','\t','|'],end=Math.min(text.length,65536),lines=[];let q=false,n=[0,0,0,0],any=false;
+  for(let i=at;i<end&&lines.length<20;i++){const c=text[i];
+    if(c==='"')q=!q;else if(!q&&(c==='\n'||c==='\r')){if(any)lines.push(n);n=[0,0,0,0];any=false;continue;}
+    else if(!q){const k=seps.indexOf(c);if(k>=0)n[k]++;}
+    any=true;}
+  if(any&&lines.length<20&&(end===text.length||!lines.length))lines.push(n);
+  let best=0,top=0;
+  seps.forEach((_,k)=>{const h=lines[0]?.[k];if(!h)return;const same=lines.filter(l=>l[k]===h).length/lines.length;if(same>top){top=same;best=k;}});
+  return{sep:seps[best],skip:0};
+}
 const NUM_RE=/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][-+]?\d+)?$/,DATE_RE=/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/;
 /* rows of cell values (the first is the header) into a sheet: column types (text, number, date, true/false) and widths */
 function makeSheet(name,rows){
@@ -248,7 +264,8 @@ function makeSheet(name,rows){
       const k=typeof x==='number'?'num':typeof x==='boolean'?'bool':x instanceof Date?'date':NUM_RE.test(x)?'num':DATE_RE.test(x)?'date':'text';
       if(t===null)t=k;else if(t!==k){t='text';break;}}
     cols.push({n:head[c]!=null&&String(head[c]).trim()?String(head[c]):'Column '+String.fromCharCode(65+c%26)+(c>=26?Math.floor(c/26):''),t:t||'text'});}
-  const iso=d=>{const s=d.toISOString();return s.slice(11,19)==='00:00:00'?s.slice(0,10):s.slice(0,16).replace('T',' ');};
+  /* to the second: Excel's times are fractions of a day, so 14:30 can arrive as 14:29:59.999 */
+  const iso=d=>{const s=new Date(Math.round(d/1000)*1000).toISOString();return s.slice(11,19)==='00:00:00'?s.slice(0,10):s.slice(0,16).replace('T',' ');};
   const out=body.map((r,i)=>{const o=new Array(w);for(let c=0;c<w;c++){let x=r[c];if(x==null||x===''){o[c]=null;continue;}const t=cols[c].t;
       if(x instanceof Date)x=iso(x);if(t==='num')x=typeof x==='number'?x:+x;else if(t==='bool')x=!!x;else if(t!=='date')x=typeof x==='boolean'?(x?'TRUE':'FALSE'):String(x);o[c]=x;}
     o.i=i;return o;});
@@ -262,7 +279,8 @@ const TYPE_TAG={text:['ABC','#98989D'],num:['123','#64D2FF'],date:['DATE','#BF5A
 const TYPE_NAME={text:'Text',num:'Number',date:'Date',bool:'True or false'};
 async function csvBook(host){
   const t0=performance.now(),text=host.text??new TextDecoder().decode(host.bytes);
-  const rows=await parseDelimited(text,host.kind==='tsv'?'\t':',',host.dead);if(!rows)return null;
+  const {sep,skip}=host.kind==='tsv'?{sep:'\t',skip:0}:csvSep(text);
+  const rows=await parseDelimited(skip?text.slice(skip):text,sep,host.dead);if(!rows)return null;
   if(host.partial&&rows.length>2)rows.pop();
   log.info('preview','opened',{type:host.kind,bytes:host.size,rows:rows.length,partial:host.partial||null,ms:Math.round(performance.now()-t0)});
   return{sheets:[makeSheet(host.name,rows)],csv:true};

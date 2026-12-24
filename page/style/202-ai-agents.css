@@ -1,0 +1,27 @@
+/* the AI agents (round 87 A and D, part 135): marks, the list, the windows, the cards */
+.ai-svg{fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;display:block}
+.ai-mk{display:grid;place-items:center;flex:none;width:1.7em;height:1.7em;border-radius:.5em;background:color-mix(in srgb,var(--ac) 22%,transparent);color:light-dark(color-mix(in srgb,var(--ac) 58%,#10121c),var(--ac))}
+.ai-mk .ai-svg{width:62%;height:62%}
+.ai-list{width:100%}
+.ai-ln{display:flex;align-items:center;gap:calc(10px*var(--k));min-height:calc(52px*var(--k));padding:calc(6px*var(--k)) 0}
+.ai-ln+.ai-ln{box-shadow:inset 0 .5px 0 var(--hair)}
+.ai-ln>.ai-mk{font-size:calc(16px*var(--k))}
+.ai-ln .lb{flex:1;min-width:0;font-size:calc(13px*var(--k))}.ai-ln .lb b{font-weight:600}
+.ai-ln .lb small{display:block;font-size:calc(11.5px*var(--k));color:var(--dim)}
+.ai-ln .ok{color:light-dark(#187837,#5fe38a)}.ai-ln .busy{color:light-dark(#985a04,#ffc069)}
+.ai-1st{border:0;background:none;color:var(--dim);font:inherit;font-size:calc(11px*var(--k));padding:calc(4px*var(--k)) calc(8px*var(--k));border-radius:7px;cursor:pointer;white-space:nowrap}
+.ai-1st:hover{background:var(--i080);color:var(--text)}
+.ai-1st[aria-pressed=true]{color:light-dark(#0567cd,#6cb4ff);background:rgba(10,132,255,.15);font-weight:600}
+.ai-1st:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+/* the windows and their bar buttons */
+.tile.k-ai{background:color-mix(in srgb,light-dark(rgba(251,251,252,.8),rgba(36,36,44,.72)) 88%,var(--ac))}
+.lite .tile.k-ai{background:color-mix(in srgb,light-dark(#fbfbfc,rgba(34,34,42,.95)) 88%,var(--ac))}
+.tile .bar>.ai-mk{font-size:calc(11px*var(--k))}
+.strip .g .ai-svg{width:calc(13px*var(--k));height:calc(13px*var(--k))}
+/* a project card: a small button for each agent, always there, full on hover (D) */
+.pcard-stats{flex:1;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden}
+.pcard-foot .pcard-actions{opacity:1;gap:2px}
+.qa-btn.ai{display:grid;place-items:center;padding:0;width:calc(22px*var(--q));height:calc(20px*var(--q));background:color-mix(in srgb,var(--ac) 22%,transparent);color:light-dark(color-mix(in srgb,var(--ac) 58%,#10121c),var(--ac));opacity:.55;transition:opacity 120ms ease-out}
+.qa-btn.ai .ai-svg{width:calc(13px*var(--q));height:calc(13px*var(--q))}
+.pcard:hover .qa-btn.ai,.pcard:focus-within .qa-btn.ai{opacity:.9}.qa-btn.ai:hover{opacity:1}
+.qa-btn.sh{display:none}.pcard:hover .qa-btn.sh,.pcard:focus-within .qa-btn.sh{display:block}

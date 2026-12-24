@@ -3,11 +3,12 @@ async function offerRestore(saved,home){
   saved=saved.slice(0,12);
   const names=[...new Set(saved.map(s=>baseName(String(s.cwd||''))||'~'))];
   const list=names.slice(0,4).join(', ')+(names.length>4?' and '+(names.length-4)+' more':'');
-  const na=saved.filter(s=>s.agent).length,nt=saved.length-na,what=[nt?nt+(nt===1?' terminal':' terminals'):'',na?na+(na===1?' Claude window':' Claude windows'):''].filter(Boolean).join(' and ');
+  const cnt=(n,w)=>n?n+' '+w+(n===1?'':'s'):'',of=k=>saved.filter(s=>(s.agent?'claude':aiOf(s.ai)?s.ai:'')===k).length;
+  const what=[cnt(of(''),'terminal'),...AIS.map(a=>cnt(of(a.id),a.s+' window'))].filter(Boolean).join(', ').replace(/, ([^,]*)$/,' and $1');
   const r=await askChoice('Open your last windows?',`${what} ${saved.length===1?'was':'were'} open when Helm closed (${list}).`,[['empty','Start empty'],['open','Open '+(saved.length===1?'it':'them'),true]]);
-  if(r!=='open'){store.set('canvas-terminal-layout',[]);log.info('restore','declined',{n:saved.length});return;}
-  const made=[];for(const s of saved){let cwd=s.cwd;try{if(!(await desktop.fs.exists(cwd)))cwd=home;}catch{cwd=home;}made.push(s.agent?openAgent(cwd,{x:s.x,y:s.y,w:s.w,h:s.h,...(SESSION_ID.test(s.sid||'')?{cmd:'claude --resume '+s.sid}:{})}):createTerm({cwd,x:s.x,y:s.y,w:s.w,h:s.h,shell:shellById(s.shell)}));}
-  saved.forEach((s,i)=>{if(s.link>=0&&made[s.link])made[i].link=made[s.link];});drawLinks();saveLayout();front?.term?.focus();
+  if(r!=='open'){store.set('canvas-terminal-layout',[]);store.set(LAY_KEY,null);log.info('restore','declined',{n:saved.length});return;}
+  const made=[];for(const s of saved){let cwd=s.cwd;try{if(!(await desktop.fs.exists(cwd)))cwd=home;}catch{cwd=home;}made.push(s.ai&&aiOf(s.ai)&&(await aiOpen(s.ai,cwd,{x:s.x,y:s.y,w:s.w,h:s.h,sid:s.sid}))||(s.agent?openAgent(cwd,{x:s.x,y:s.y,w:s.w,h:s.h,...(SESSION_ID.test(s.sid||'')?{cmd:'claude --resume '+s.sid}:{})}):createTerm({cwd,x:s.x,y:s.y,w:s.w,h:s.h,shell:shellById(s.shell)})));}
+  saved.forEach((s,i)=>{if(s.link>=0&&made[s.link])made[i].link=made[s.link];});drawLinks();layRestore(made,saved.map(s=>s.o));saveLayout();front?.term?.focus();
   log.info('restore','reopened',{n:made.length});
 }
 async function startReal(){
@@ -55,7 +56,7 @@ async function startReal(){
     s.elevated=ADMIN.mode==='elevated';return s;};
   /* start claude once the shell has printed something (after any admin approval) */
   makeAgent=(cwd,cols,rows,sh,cmd,resumed,env)=>{const s=makeSession(cwd,cols,rows,sh,env);const on=s.onData;let sent=false;
-    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write(slCmd(cmd||'claude',sh||defaultShell())+'\r'),600);}f(d);});return s;};
+    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write(aiClaudeCmd(slCmd(cmd||'claude',sh||defaultShell()),sh||defaultShell())+(env?.HELM_TEAM_KEY&&/^claude(\s|$)/.test(cmd||'claude')?tmArgs('claude',env.HELM_TEAM_ROLE,sh||defaultShell()):'')+'\r'),600);}f(d);});return s;};
   /* the sidebar starts on the Code folder (all projects); falls back to home.
      In the end-to-end sandbox it is always the sandbox folder, and no saved layout comes back. */
   let root=E2E_ROOT||store.get('canvas-terminal-root');
@@ -64,11 +65,13 @@ async function startReal(){
   setRoot(root);
   /* a terminal opened before this moment starts its real shell now */
   REAL_READY=true;realUp();
+  aiLook();
   /* the last terminals come back only when the user says so, and the board never starts with a blank one (the
      end-to-end sandbox still gets one: its tests start from a terminal) */
   const saved=E2E_ROOT?null:store.get('canvas-terminal-layout');
   if(E2E_ROOT)createTerm({cwd:root,x:28,y:56});
   else if(Array.isArray(saved)&&saved.length)offerRestore(saved,home);
+  else store.set(LAY_KEY,null);
   front?.term?.focus();
   mxStart();
   phase('startReal',{ms:Math.round(performance.now()-t0),shells:SHELLS.length,terminals:tiles.filter(t=>t.term).length});

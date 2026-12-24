@@ -1,5 +1,6 @@
 head.html
 style/010-style-base.css
+style/012-look.css
 style/020-sidebar-heavy-material.css
 style/030-sidebar-resizable-folds-to-a-rail.css
 style/035-the-fleet-deck.css
@@ -22,6 +23,10 @@ style/170-gate-banner-toast.css
 style/180-scrollbars-one-quiet-look-everywhere.css
 style/190-media-previews-images-video-and-audio.css
 style/200-helm-app-tauri-window.css
+style/201-usage-pills.css
+style/202-ai-agents.css
+style/203-agents-together.css
+style/204-inner-browser.css
 style/210-captain-s-log-round-26.css
 style/220-the-machine-android-jobs-and-watches-rou.css
 style/230-dev-servers-and-the-preview-window-round.css
@@ -42,12 +47,14 @@ style/279-nova-s-command-round-68-e.css
 style/280-nova-s-task-round-68-f.css
 style/281-nova-s-check-round-81-b.css
 style/282-nova-setup-wizard-round-71-a.css
+style/283-first-run-setup.css
 body/010-close-style.html
 body/020-script-src-lib-xterm-xterm-js.html
 body/030-div-class-app-id-app.html
 script/010-log.js
 script/020-helpers.js
 script/030-syntax-colors-markdown-diff.js
+script/032-markdown-preview.js
 script/040-demo-world.js
 script/050-settings-fonts-and-size.js
 script/060-keyboard-shortcuts-one-table.js
@@ -60,6 +67,8 @@ script/105-settings-nova-api-round-69-e.js
 script/110-settings-nova-today-s-gemini-use.js
 script/120-shells.js
 script/130-shared-state.js
+script/135-ai-agents.js
+script/136-agents-ask.js
 script/140-changed-files.js
 script/150-the-file-watcher-helm-app-only.js
 script/160-file-view-preview-edit-diff.js
@@ -81,6 +90,10 @@ script/300-replace-in-files-round-60-c.js
 script/310-mission-control-strip.js
 script/315-the-nova-hub.js
 script/320-function-arrange.js
+script/322-sticky-layouts.js
+script/324-teams.js
+script/326-inner-browser.js
+script/327-agents-in-the-browser.js
 script/330-unsaved-edits-ask-before-a-file-closes.js
 script/340-closing-a-working-claude-window-always-a.js
 script/350-drops.js
@@ -95,6 +108,7 @@ script/410-git-changes-popover.js
 script/420-remote-status-round-13.js
 script/430-claude-popover.js
 script/440-agent-cockpit.js
+script/442-usage-pills.js
 script/450-the-drawer-and-its-cards.js
 script/460-dev-servers-and-the-preview-window.js
 script/470-the-strip-mockups-phone-server.js
@@ -111,6 +125,7 @@ script/570-start-of-the-app-asks-whether-to-bring-b.js
 script/580-first-run-tour.js
 script/590-nova-in-the-tour-and-the-one-time-card.js
 script/595-nova-setup-wizard-round-71-a.js
+script/597-first-run-setup-round-88-a.js
 script/600-nova-on-the-board-round-34-c.js
 script/605-nova-in-the-hub.js
 script/610-the-black-hole-delete-round-51-a.js
@@ -130,6 +145,8 @@ script/730-the-map-s-entries-reopen-terminal-git.js
 script/740-the-map-s-entry-new-file.js
 script/750-the-map-s-entry-replace-in-files.js
 script/755-nova-s-claude-limits-and-model.js
+script/757-nova-s-team.js
+script/758-nova-s-browser.js
 script/760-nova-s-flows-ship-scripts-media.js
 script/762-nova-s-surface-the-dock-round-65-b.js
 script/763-nova-s-surface-in-the-hub.js

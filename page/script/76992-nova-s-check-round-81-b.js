@@ -13,7 +13,7 @@
 /* w: the callers waiting for the run in flight (nkWait) */
 const NK={rows:[],at:0,busy:false,w:[]};
 const NK_NAME={key:'Google AI key',web:'Web search',mic:'Microphone',spk:'Speaker',wake:'Hey Nova',use:"Today's Gemini use",net:'Connection'};
-const NK_FIX={keys:'Add a key',api:'Open Nova API',search:'Add a search key',win:'Open Windows settings',set:'Open Settings',
+const NK_FIX={keys:'Add a key',api:'Open Nova keys',search:'Add a search key',win:'Open Windows settings',set:'Open Settings',
   wake:'Try again',second:'Add a second key',again:'Check again'};
 const NK_DEMO_CHECK=()=>({mic:'allowed',inputs:[],outputs:[],pick:{kind:'live',model:'Gemini 4 Live'},reset_at:0,net_ms:38});
 const NK_IN_APP='In the Helm app.',NK_UNCHECKED='Helm could not check this.';

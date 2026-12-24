@@ -1,17 +1,17 @@
 /* ---- windows ---- */
 .tile{--c:var(--blue);position:absolute;left:0;top:0;border-radius:14px;display:flex;flex-direction:column;min-width:300px;min-height:170px;
   background:var(--glass-tile);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
-  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.55),0 18px 40px rgba(0,0,0,.4);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px var(--sh550),0 18px 40px var(--sh400);
   animation:tileIn 360ms var(--spring) both;transition:box-shadow 240ms ease-out,opacity 180ms ease-out}
 @keyframes tileIn{from{opacity:0;filter:blur(8px)}to{opacity:1;filter:none}}
-.tile.front{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent),0 24px 54px rgba(0,0,0,.5)}
-.tile.lift{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent),0 36px 74px rgba(0,0,0,.6)}
+.tile.front{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent),0 24px 54px var(--sh500)}
+.tile.lift{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent),0 36px 74px var(--sh600)}
 .tile.over{box-shadow:0 0 0 2px var(--c),0 18px 50px color-mix(in srgb,var(--c) 35%,transparent)}
 .tile.closing{opacity:0}
 /* a window inside a project: the project's color on its border and its scrollbar thumbs (glass and glows as before) */
-.tile.proj{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px var(--pb,var(--pc)),0 18px 40px rgba(0,0,0,.4)}
-.tile.proj.front{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--pb,var(--pc)),0 0 0 3px color-mix(in srgb,var(--pc) 18%,transparent),0 24px 54px rgba(0,0,0,.5)}
-.tile.proj.lift{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--pb,var(--pc)),0 36px 74px rgba(0,0,0,.6)}
+.tile.proj{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px var(--pb,var(--pc)),0 18px 40px var(--sh400)}
+.tile.proj.front{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--pb,var(--pc)),0 0 0 3px color-mix(in srgb,var(--pc) 18%,transparent),0 24px 54px var(--sh500)}
+.tile.proj.lift{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--pb,var(--pc)),0 36px 74px var(--sh600)}
 .tile.proj.over{box-shadow:0 0 0 2px var(--c),0 18px 50px color-mix(in srgb,var(--c) 35%,transparent)}
 .tile.proj .xterm .xterm-scrollable-element>.scrollbar>.slider{background:color-mix(in srgb,var(--pc) 65%,transparent)!important}
 .tile.proj .xterm .xterm-scrollable-element>.scrollbar>.slider:hover,.tile.proj .xterm .xterm-scrollable-element>.scrollbar>.slider.active{background:color-mix(in srgb,var(--pc) 90%,transparent)!important}
@@ -20,13 +20,13 @@
 .tile.proj .qsb.dv>.qv i,.tile.proj .qsb.dh>.qh i{background:var(--pc)}
 .tile.ping::after{content:"";position:absolute;inset:-3px;border-radius:17px;box-shadow:0 0 0 2px var(--c);pointer-events:none;animation:ping 700ms ease-out forwards}
 @keyframes ping{from{opacity:1;scale:1}to{opacity:0;scale:1.04}}
-.tile.k-agent{background:color-mix(in srgb,rgba(36,36,44,.72) 88%,var(--claude))}
+.tile.k-agent{background:color-mix(in srgb,light-dark(rgba(251,251,252,.8),rgba(36,36,44,.72)) 88%,var(--claude))}
 .bar{display:flex;align-items:center;gap:8px;height:calc(34px*var(--k));padding:0 12px;flex:none;cursor:default;touch-action:none;user-select:none}
 .lights{display:flex;gap:7px}
-.lights button{width:12px;height:12px;border-radius:50%;border:0;padding:0;cursor:pointer;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25);font-size:calc(8px*var(--k));line-height:12px;color:transparent;text-align:center}
+.lights button{width:12px;height:12px;border-radius:50%;border:0;padding:0;cursor:pointer;box-shadow:inset 0 0 0 .5px var(--sh250);font-size:calc(8px*var(--k));line-height:12px;color:transparent;text-align:center}
 .lights:hover button{color:rgba(0,0,0,.6)}
 .lights .l-close{background:#FF5F57}.lights .l-min{background:#FEBC2E}.lights .l-max{background:#28C840}
-.bar b{font-size:calc(12px*var(--k));font-weight:600;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--c) 26%,transparent);color:#fff;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar b{font-size:calc(12px*var(--k));font-weight:600;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--c) 26%,transparent);color:var(--f1000);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar .path{margin-left:auto;font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;min-width:0}
 .state{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
 .state.busy{background:var(--orange);animation:pulse 1s ease-in-out infinite}
@@ -37,7 +37,7 @@
 .term{flex:1;min-height:0;padding:2px 4px 8px 12px;position:relative}
 .tile.min .body,.tile.min .grip{display:none}
 .tile.min{min-height:0;height:auto!important}
-.grip{position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:12;background:linear-gradient(135deg,transparent 55%,rgba(255,255,255,.25) 55% 62%,transparent 62% 72%,rgba(255,255,255,.25) 72% 79%,transparent 79%)}
+.grip{position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:12;background:linear-gradient(135deg,transparent 55%,var(--i250) 55% 62%,transparent 62% 72%,var(--i250) 72% 79%,transparent 79%)}
 /* resize from every edge and corner: thin zones on the frame, mostly outside it. Inside they reach at most 3 px
    (1 px at the top, which is the title bar's drag region; 8 px in the corners), so the lights, the scrollbars, the
    minimap and a terminal's text never lose a click to them. The corner grip above keeps its look. */
@@ -56,8 +56,8 @@
 .tile.eb .wrz[data-d=s]{bottom:0;height:5px}
 .tile.eb .wrz[data-d=sw],.tile.eb .wrz[data-d=se]{bottom:0;height:8px}
 /* while resizing: the window's size next to the pointer (rzLabel), in board pixels */
-.rzl{position:fixed;left:0;top:0;z-index:140;pointer-events:none;padding:calc(4px*var(--k)) calc(9px*var(--k));border-radius:8px;background:rgba(44,44,54,.82);
-  backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);box-shadow:0 0 0 .5px rgba(255,255,255,.14),0 8px 20px rgba(0,0,0,.4);
+.rzl{position:fixed;left:0;top:0;z-index:140;pointer-events:none;padding:calc(4px*var(--k)) calc(9px*var(--k));border-radius:8px;background:light-dark(rgba(254,254,254,.9),rgba(44,44,54,.82));
+  backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);box-shadow:0 0 0 .5px var(--i140),0 8px 20px var(--sh400);
   font:600 calc(11.5px*var(--k)) var(--ui);font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap;opacity:0;transition:opacity 120ms ease-out}
 .rzl.on{opacity:1;transition-duration:90ms}
 /* minimized to the bar (minimize): not drawn at all; once minimized, showing it again never replays tileIn */
@@ -68,45 +68,45 @@
    padding keeps the close button clear of the resize grip; its corners stay 14px, the window's own fixed radius),
    and the red ticks of error lines over the terminal's own scrollbar ---- */
 .bar .tf-bb{flex:none;width:calc(22px*var(--k));height:calc(20px*var(--k));border:0;border-radius:calc(6px*var(--k));background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer;padding:0;margin-left:calc(2px*var(--k));transition:background-color 120ms ease-out,color 120ms ease-out,transform 100ms ease-out}
-.bar .tf-bb:hover,.bar .tf-bb[aria-pressed=true]{background:rgba(255,255,255,.08);color:var(--text)}
+.bar .tf-bb:hover,.bar .tf-bb[aria-pressed=true]{background:var(--i080);color:var(--text)}
 .bar .tf-bb:active{transform:scale(.94)}
 .bar .tf-bb svg{width:calc(14px*var(--k));height:calc(14px*var(--k))}
 .tf-strip{flex:none;display:flex;align-items:center;gap:calc(3px*var(--k));height:calc(42px*var(--k));padding:0 calc(18px*var(--k)) 0 calc(12px*var(--k));min-width:0;overflow:hidden;container-type:inline-size;
-  border-top:calc(.5px*var(--k)) solid var(--hair);background:rgba(255,255,255,.035);border-radius:0 0 14px 14px;transition:opacity 160ms var(--out),transform 160ms var(--out)}
+  border-top:calc(.5px*var(--k)) solid var(--hair);background:var(--i035);border-radius:0 0 14px 14px;transition:opacity 160ms var(--out),transform 160ms var(--out)}
 .tf-strip[hidden]{display:none}
 .tf-strip.in{opacity:0;transform:translateY(calc(6px*var(--k)))}
-.tf-box{display:flex;align-items:center;gap:calc(3px*var(--k));height:calc(28px*var(--k));padding:0 calc(4px*var(--k)) 0 calc(10px*var(--k));border-radius:calc(8px*var(--k));background:rgba(0,0,0,.22);
-  box-shadow:inset 0 0 0 calc(.5px*var(--k)) rgba(255,255,255,.12);flex:0 1 calc(330px*var(--k));min-width:calc(140px*var(--k));transition:box-shadow 120ms ease-out}
+.tf-box{display:flex;align-items:center;gap:calc(3px*var(--k));height:calc(28px*var(--k));padding:0 calc(4px*var(--k)) 0 calc(10px*var(--k));border-radius:calc(8px*var(--k));background:var(--w220);
+  box-shadow:inset 0 0 0 calc(.5px*var(--k)) var(--i120);flex:0 1 calc(330px*var(--k));min-width:calc(140px*var(--k));transition:box-shadow 120ms ease-out}
 .tf-box:focus-within{box-shadow:inset 0 0 0 calc(1px*var(--k)) color-mix(in srgb,var(--blue) 70%,transparent),0 0 0 calc(3px*var(--k)) color-mix(in srgb,var(--blue) 18%,transparent)}
 .tf-box>svg{width:calc(13px*var(--k));height:calc(13px*var(--k));flex:none;margin-right:calc(4px*var(--k));color:var(--faint)}
 .tf-q{flex:1;min-width:0;background:transparent;border:0;outline:0;padding:0;font:calc(13px*var(--k)) var(--mono);color:var(--text)}
 .tf-q::placeholder{color:var(--faint)}
-.tf-q.bad{color:#FF6961}
+.tf-q.bad{color:light-dark(#d61005,#FF6961)}
 .tf-cnt{margin:0 calc(4px*var(--k));font:calc(10.5px*var(--k)) var(--ui);font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap;flex:none}
-.tf-cnt.none{color:#FF6961}
+.tf-cnt.none{color:light-dark(#d61005,#FF6961)}
 .tf-ib{width:calc(24px*var(--k));height:calc(24px*var(--k));border:0;border-radius:calc(6px*var(--k));background:transparent;color:var(--dim);display:grid;place-items:center;padding:0;flex:none;cursor:pointer;
   transition:background-color 120ms ease-out,color 120ms ease-out}
-.tf-ib:hover{background:rgba(255,255,255,.08);color:var(--text)}
+.tf-ib:hover{background:var(--i080);color:var(--text)}
 .tf-ib:active{transform:scale(.94)}
 .tf-ib svg{width:calc(14px*var(--k));height:calc(14px*var(--k))}
 .tf-tg{font:600 calc(11px*var(--k)) var(--mono);letter-spacing:-.02em}
-.tf-tg[aria-pressed=true]{background:color-mix(in srgb,var(--blue) 26%,transparent);color:#fff;box-shadow:inset 0 0 0 calc(1px*var(--k)) color-mix(in srgb,var(--blue) 70%,transparent)}
+.tf-tg[aria-pressed=true]{background:color-mix(in srgb,var(--blue) 26%,transparent);color:var(--f1000);box-shadow:inset 0 0 0 calc(1px*var(--k)) color-mix(in srgb,var(--blue) 70%,transparent)}
 .tf-sep{width:calc(1px*var(--k));height:calc(16px*var(--k));background:var(--hair);flex:none;margin:0 calc(5px*var(--k))}
-.tf-eb{height:calc(24px*var(--k));border:0;border-radius:calc(6px*var(--k));background:rgba(255,69,58,.12);color:#FF6961;display:flex;align-items:center;gap:calc(5px*var(--k));padding:0 calc(8px*var(--k)) 0 calc(6px*var(--k));flex:none;cursor:pointer;
+.tf-eb{height:calc(24px*var(--k));border:0;border-radius:calc(6px*var(--k));background:rgba(255,69,58,.12);color:light-dark(#d61005,#FF6961);display:flex;align-items:center;gap:calc(5px*var(--k));padding:0 calc(8px*var(--k)) 0 calc(6px*var(--k));flex:none;cursor:pointer;
   font:600 calc(10.5px*var(--k)) var(--ui);white-space:nowrap;transition:background-color 120ms ease-out}
 .tf-eb:hover{background:rgba(255,69,58,.22)}
 .tf-eb:active{transform:scale(.96)}
 .tf-eb svg{width:calc(13px*var(--k));height:calc(13px*var(--k))}
-.tf-eb.none{background:rgba(255,255,255,.05);color:var(--faint)}
+.tf-eb.none{background:var(--i050);color:var(--faint)}
 .tf-acts{margin-left:auto;display:flex;align-items:center;gap:calc(6px*var(--k));flex:none}
 .tf-act{height:calc(28px*var(--k));border:0;border-radius:calc(8px*var(--k));display:flex;align-items:center;gap:calc(6px*var(--k));padding:0 calc(11px*var(--k)) 0 calc(9px*var(--k));cursor:pointer;
   font:600 calc(10.5px*var(--k)) var(--ui);white-space:nowrap;transition:background-color 120ms ease-out,opacity 120ms ease-out}
 .tf-act:active:not(:disabled){transform:scale(.97)}
 .tf-act svg{width:calc(13px*var(--k));height:calc(13px*var(--k));flex:none}
-.tf-act.tf-claude{background:color-mix(in srgb,var(--claude) 22%,transparent);color:#F2B49B;box-shadow:inset 0 0 0 calc(.5px*var(--k)) color-mix(in srgb,var(--claude) 55%,transparent)}
+.tf-act.tf-claude{background:color-mix(in srgb,var(--claude) 22%,transparent);color:light-dark(#b4481c,#F2B49B);box-shadow:inset 0 0 0 calc(.5px*var(--k)) color-mix(in srgb,var(--claude) 55%,transparent)}
 .tf-act.tf-claude:hover:not(:disabled){background:color-mix(in srgb,var(--claude) 32%,transparent)}
-.tf-act.tf-ghost{background:rgba(255,255,255,.06);color:var(--text)}
-.tf-act.tf-ghost:hover:not(:disabled){background:rgba(255,255,255,.11)}
+.tf-act.tf-ghost{background:var(--i060);color:var(--text)}
+.tf-act.tf-ghost:hover:not(:disabled){background:var(--i110)}
 .tf-act:disabled{opacity:.45;cursor:default}
 /* a narrow window keeps the actions' icons only */
 @container (max-width:620px){.tf-act span{display:none}.tf-act{padding:0 calc(8px*var(--k))}}

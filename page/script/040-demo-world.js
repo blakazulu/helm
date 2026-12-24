@@ -102,6 +102,7 @@ function demoSession(cwd,cols,rows,sh){
           if(fw)return demoServe(baseName(cwd),rest[1]+' '+sc,{vite:5173,next:3000,astro:4321,node:3000}[fw],fw,/--host\b/.test(a));
           return C('#98989D','> '+baseName(cwd)+' '+rest[1])+'\r\n'+C('#98989D','> '+sc)+'\r\n\r\n'+C('#FFD60A','Demo: scripts run for real in the Helm app.');}
         return C('#FFD60A','Demo: '+cmd+' runs for real in the Helm app.');
+      case 'codex':case 'opencode':return C(aiOf(cmd==='codex'?'codex':'open').c,cmd==='codex'?'Codex':'OpenCode')+'\r\n'+C('#98989D','It runs for real in the Helm app.');
       default:return C('#98989D',cmd+': not in the demo. Get the Helm app to run real commands.');
     }
   }

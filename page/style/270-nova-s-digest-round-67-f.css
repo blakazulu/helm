@@ -4,7 +4,7 @@
    .ns-dg-ob and .ns-dg-ok, its .ib as .ns-dg-ib. Box sizes the mockup scaled with the text keep var(--k), its plain
    pixels take var(--s); text sizes var(--k). Claude's question and options and the window names read in their own
    direction (dir="auto", unicode-bidi:plaintext). Reduced motion: no pulse, no expand spring, no hover lift. ---- */
-.ns-card[data-kind=digest]{--ok:#5fe08a}
+.ns-card[data-kind=digest]{--ok:light-dark(#1a7839,#5fe08a)}
 .ns-dg{padding-top:calc(10px*var(--s))}
 .ns-dg-hi{font-size:calc(15px*var(--k));font-weight:750;letter-spacing:-.012em}
 .ns-dg-sub{font-size:calc(10.5px*var(--k));color:var(--faint)}
@@ -13,16 +13,16 @@
   background:linear-gradient(160deg,color-mix(in srgb,var(--dc) 24%,transparent),color-mix(in srgb,var(--dc) 7%,transparent));
   box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dc) 38%,transparent);transition:box-shadow 200ms var(--out),background-color 160ms ease-out,transform 260ms var(--spring)}
 button.ns-dg-tile{cursor:pointer}
-button.ns-dg-tile:hover{transform:translateY(-1px);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dc) 60%,transparent),0 8px 20px rgba(0,0,0,.25)}
+button.ns-dg-tile:hover{transform:translateY(-1px);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dc) 60%,transparent),0 8px 20px var(--sh250)}
 button.ns-dg-tile:active{transform:scale(.97)}
 .ns-dg-tile.on{box-shadow:inset 0 0 0 1.5px var(--dc),0 0 18px color-mix(in srgb,var(--dc) 35%,transparent)}
-.ns-dg-tile.all{background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1)}
-.ns-dg-tile.all.on{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5)}
+.ns-dg-tile.all{background:var(--i040);box-shadow:inset 0 0 0 .5px var(--i100)}
+.ns-dg-tile.all.on{box-shadow:inset 0 0 0 1.5px var(--i500)}
 /* nothing of that kind: dimmed, not a button */
 .ns-dg-tile.off{opacity:.42}
-.ns-dg-ic{position:absolute;right:calc(8px*var(--s));top:calc(8px*var(--s));width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:6px;display:grid;place-items:center;color:var(--dc);background:color-mix(in srgb,var(--dc) 18%,transparent)}
+.ns-dg-ic{position:absolute;right:calc(8px*var(--s));top:calc(8px*var(--s));width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:6px;display:grid;place-items:center;color:light-dark(color-mix(in srgb,var(--dc) 58%,#10121c),var(--dc));background:color-mix(in srgb,var(--dc) 18%,transparent)}
 .ns-dg-ic svg{width:calc(10px*var(--s));height:calc(10px*var(--s))}
-.ns-dg-n{font:750 calc(27px*var(--k))/1 var(--ui);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--dc) 55%,#fff)}
+.ns-dg-n{font:750 calc(27px*var(--k))/1 var(--ui);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--dc) 55%,var(--f1000))}
 .ns-dg-l{font-size:calc(10px*var(--k));font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .ns-dg-tile.hot::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1.5px var(--orange);animation:pulse 1.8s ease-in-out infinite}
 /* a tile's rows open under the tiles with the 380 ms spring */
@@ -30,22 +30,22 @@ button.ns-dg-tile:active{transform:scale(.97)}
 .ns-dg-x.on{grid-template-rows:1fr}
 .ns-dg-xi{min-height:0;overflow:hidden}
 .ns-dg-ph{display:flex;align-items:center;gap:calc(8px*var(--s));margin:calc(10px*var(--s)) calc(2px*var(--s)) calc(4px*var(--s))}
-.ns-dg-ph b{font-size:calc(11.5px*var(--k));font-weight:700;color:color-mix(in srgb,var(--dc) 65%,#fff)}
+.ns-dg-ph b{font-size:calc(11.5px*var(--k));font-weight:700;color:color-mix(in srgb,var(--dc) 65%,var(--f1000))}
 .ns-dg-ph span{font-size:calc(10px*var(--k));color:var(--faint)}
 .ns-dg-ph .ns-dg-ib{margin-left:auto}
-.ns-dg-ib{width:calc(22px*var(--k));height:calc(22px*var(--k));border:0;padding:0;border-radius:7px;background:rgba(255,255,255,.06);color:var(--dim);display:grid;place-items:center;flex:none;
+.ns-dg-ib{width:calc(22px*var(--k));height:calc(22px*var(--k));border:0;padding:0;border-radius:7px;background:var(--i060);color:var(--dim);display:grid;place-items:center;flex:none;
   transition:background-color 120ms ease-out,color 120ms ease-out}
-.ns-dg-ib:hover{background:rgba(255,255,255,.13);color:var(--text)}
+.ns-dg-ib:hover{background:var(--i130);color:var(--text)}
 .ns-dg-ib:active{transform:scale(.92)}
 .ns-dg-ib svg{width:calc(11px*var(--s));height:calc(11px*var(--s))}
 .ns-dg-rl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:calc(3px*var(--s))}
-.ns-dg-r{border-radius:10px;background:rgba(255,255,255,.035);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.05);transition:background-color 120ms ease-out}
-.ns-dg-r:hover{background:rgba(255,255,255,.07)}
+.ns-dg-r{border-radius:10px;background:var(--i035);box-shadow:inset 0 0 0 .5px var(--i050);transition:background-color 120ms ease-out}
+.ns-dg-r:hover{background:var(--i070)}
 .ns-dg-row{display:grid;grid-template-columns:calc(8px*var(--s)) 1fr auto;align-items:start;gap:calc(9px*var(--s));width:100%;padding:calc(7px*var(--s)) calc(9px*var(--s));border:0;border-radius:10px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
 .ns-dg-d{width:calc(7px*var(--s));height:calc(7px*var(--s));margin-top:calc(6px*var(--s));border-radius:50%;background:var(--dc);box-shadow:0 0 8px color-mix(in srgb,var(--dc) 70%,transparent)}
 .ns-dg-m{min-width:0}
 .ns-dg-m b{display:block;font-size:calc(11.5px*var(--k));font-weight:600;line-height:1.35}
-.ns-dg-w{display:inline-block;max-width:100%;margin-right:calc(6px*var(--s));padding:0 calc(6px*var(--s));border-radius:999px;font-size:calc(9.5px*var(--k));line-height:1.7;background:rgba(255,255,255,.08);color:var(--dim);vertical-align:1px;
+.ns-dg-w{display:inline-block;max-width:100%;margin-right:calc(6px*var(--s));padding:0 calc(6px*var(--s));border-radius:999px;font-size:calc(9.5px*var(--k));line-height:1.7;background:var(--i080);color:var(--dim);vertical-align:1px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
 .ns-dg-m small{display:block;font-size:calc(10.5px*var(--k));color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ns-dg-r.seen:not(:has(.ns-dg-qb)) .ns-dg-m b{color:var(--dim)}
@@ -54,11 +54,11 @@ button.ns-dg-tile:active{transform:scale(.97)}
 .ns-dg-q{margin:0 calc(9px*var(--s)) calc(8px*var(--s)) calc(26px*var(--s));padding:calc(8px*var(--s)) calc(10px*var(--s)) calc(9px*var(--s));border-radius:10px;background:rgba(255,159,10,.08);box-shadow:inset 0 0 0 .5px rgba(255,159,10,.35)}
 .ns-dg-q q{display:block;font-size:calc(11.5px*var(--k));line-height:1.4;color:var(--text);quotes:"\201C" "\201D";user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
 .ns-dg-qb{display:flex;flex-wrap:wrap;gap:calc(5px*var(--s));margin-top:calc(8px*var(--s))}
-.ns-dg-ob{--kc:var(--orange);display:inline-flex;align-items:center;gap:calc(5px*var(--s));max-width:100%;min-height:calc(23px*var(--k));padding:0 calc(9px*var(--s));border-radius:7px;border:0;background:rgba(255,255,255,.08);color:var(--text);
+.ns-dg-ob{--kc:var(--orange);display:inline-flex;align-items:center;gap:calc(5px*var(--s));max-width:100%;min-height:calc(23px*var(--k));padding:0 calc(9px*var(--s));border-radius:7px;border:0;background:var(--i080);color:var(--text);
   font:600 calc(11px*var(--k)) var(--ui);text-align:start;overflow-wrap:anywhere;unicode-bidi:plaintext;transition:background-color 120ms ease-out}
-.ns-dg-ob:hover{background:rgba(255,255,255,.14)}
+.ns-dg-ob:hover{background:var(--i140)}
 .ns-dg-ob:active{transform:scale(.97)}
-.ns-dg-ob.pri{background:color-mix(in srgb,var(--kc) 22%,transparent);color:color-mix(in srgb,var(--kc) 70%,#fff)}
+.ns-dg-ob.pri{background:color-mix(in srgb,var(--kc) 22%,transparent);color:color-mix(in srgb,var(--kc) 70%,var(--f1000))}
 .ns-dg-ob:disabled{opacity:.45;pointer-events:none}
 .ns-dg-qn{display:block;margin-top:calc(6px*var(--s));font-size:calc(9.5px*var(--k));color:var(--faint)}
 .ns-dg-ok{display:inline-flex;align-items:center;gap:calc(5px*var(--s));margin-top:calc(6px*var(--s));font-size:calc(10.5px*var(--k));font-weight:600;color:var(--ok)}
@@ -66,7 +66,7 @@ button.ns-dg-tile:active{transform:scale(.97)}
 .ns-dg-ok span{unicode-bidi:plaintext}
 .ns-dg-ft{display:flex;align-items:center;gap:calc(8px*var(--s));margin-top:calc(10px*var(--s));padding-top:calc(8px*var(--s));border-top:.5px solid var(--hair);font-size:calc(10px*var(--k));color:var(--faint)}
 .ns-dg-ft span{flex:1;min-width:0}
-.ns-dg-ft .ns-dg-ib.on{color:var(--gold);background:rgba(255,200,60,.13)}
+.ns-dg-ft .ns-dg-ib.on{color:var(--gold-t);background:rgba(255,200,60,.13)}
 @media (prefers-reduced-motion:reduce){.ns-dg-x,.ns-dg-tile{transition:none}.ns-dg-tile.hot::after{animation:none}button.ns-dg-tile:hover{transform:none}}
 /* the quiet done (plan Task 5, the mockup's qglow and .qt): the digest chip (or the tab or tray it hides in) and NOVA
    AI glow green twice; one line beside the chip, or along the top of the open card (.inc), fades. Reduced motion: a
@@ -77,15 +77,15 @@ button.ns-dg-tile:active{transform:scale(.97)}
 /* NOVA AI glows on its own layer, so its talk (.on), landing (.land) and failure (.fail) looks stay exactly as they are */
 #nova-ai.qglow::after,.hubdock .hub.qglow::after{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;animation:qglow 2.4s var(--out)}
 .ns-qt{position:absolute;left:0;top:0;z-index:36;display:flex;align-items:center;gap:calc(7px*var(--s));max-width:calc(340px*var(--s));padding:calc(7px*var(--s)) calc(12px*var(--s));border-radius:11px;pointer-events:none;white-space:nowrap;box-sizing:border-box;
-  background:rgba(40,40,50,.94);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 12px 30px rgba(0,0,0,.5);
+  background:light-dark(#fdfdfd,rgba(40,40,50,.94));backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px var(--sh600),0 12px 30px var(--sh500);
   font:calc(11.5px*var(--k)) var(--ui);color:var(--text);opacity:0;translate:0 0;transition:opacity 700ms var(--out),translate 500ms var(--spring)}
 .ns-qt[data-side=left]{translate:6px 0}.ns-qt[data-side=right]{translate:-6px 0}.ns-qt[data-side=below]{translate:0 -6px}.ns-qt[data-side=above]{translate:0 6px}
 .ns-qt.on{opacity:1;translate:0 0;transition-duration:220ms,420ms}
 .ns-qt b{font-weight:700;min-width:0;max-width:60%;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}
-.ns-qt.inc{max-width:none;box-shadow:inset 0 1px 0 var(--edge),inset 0 0 0 1px rgba(48,209,88,.45),0 12px 30px rgba(0,0,0,.5)}
+.ns-qt.inc{max-width:none;box-shadow:inset 0 1px 0 var(--edge),inset 0 0 0 1px rgba(48,209,88,.45),0 12px 30px var(--sh500)}
 .ns-qt>span:last-child{flex:1;min-width:0;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
 .ns-qt-d{width:calc(8px*var(--s));height:calc(8px*var(--s));border-radius:50%;flex:none;box-shadow:0 0 8px currentColor}
-html.lite .ns-qt{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(40,40,50)}
+html.lite .ns-qt{backdrop-filter:none;-webkit-backdrop-filter:none;background:light-dark(#fdfdfd,rgb(40,40,50))}
 @media (prefers-reduced-motion:reduce){
   .ns-chip.qglow,.ns-tray.qglow,#nova-ai.qglow::after,.hubdock .hub.qglow::after{animation:none;box-shadow:0 0 0 1.5px rgba(95,224,138,.9),0 0 10px rgba(48,209,88,.35)}
   .ns-qt{transition:opacity 200ms linear;translate:0 0!important}}

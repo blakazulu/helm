@@ -19,9 +19,10 @@
 //!   reading the screen.
 //! - **Installing the hooks** merges one entry per event into Claude Code's
 //!   `settings.json` (never removing anything), after a backup; uninstalling
-//!   removes exactly those entries, again after a backup. Helm installs them
-//!   by itself once: the installer does it (`helm.exe --install-hooks`), or
-//!   Helm's first start (`auto_install`). When a new Helm has more hooks
+//!   removes exactly those entries, again after a backup. They go in from the
+//!   first-run setup or Settings, never by themselves (the user, 2026-12-24);
+//!   `auto_install` only keeps them: back after Helm's own uninstall, and
+//!   when a new Helm has more hooks
 //!   (`HOOKS_SET`), it adds them once where Helm's hooks are still in; after
 //!   an Uninstall it adds nothing.
 //! - **Notifications** go out through the Tauri notification plugin; in
@@ -34,22 +35,21 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::{claude, e2e, settings, work};
+use crate::{claude, codexhooks, e2e, settings, work};
 
 /// The argument that starts hook mode.
 pub const HOOK_ARG: &str = "--agent-hook";
 /// The argument the uninstaller runs Helm with: take Helm's hooks out of
 /// Claude Code's settings, then exit.
 pub const REMOVE_ARG: &str = "--remove-hooks";
-/// The argument the installer runs Helm with: put Helm's hooks into Claude
-/// Code's settings (the same rules as at Helm's start), then exit.
-pub const INSTALL_ARG: &str = "--install-hooks";
 /// The window this shell belongs to (set by Helm on every terminal it starts).
 pub const ENV_ID: &str = "HELM_AGENT_ID";
 /// The folder the state files go to.
 pub const ENV_DIR: &str = "HELM_AGENT_DIR";
 /// The hook events that tell Helm a window's state.
 const STATE_EVENTS: [&str; 3] = ["Notification", "Stop", "UserPromptSubmit"];
+/// Codex's own two (codexhooks.rs).
+const CODEX_EVENTS: [&str; 2] = ["PermissionRequest", "Interrupt"];
 /// The hook events that get `MOCKUPS_NOTE`.
 const NOTE_EVENTS: [&str; 2] = ["SessionStart", "SubagentStart"];
 /// The hook events Helm installs. When this list grows, raise `HOOKS_SET`.
@@ -103,7 +103,7 @@ pub struct HookState {
 pub fn state_from_input(id: &str, input: &str, ts: u64) -> Option<HookState> {
     let v: Value = serde_json::from_str(input).ok()?;
     let event = v.get("hook_event_name")?.as_str()?;
-    if !STATE_EVENTS.contains(&event) {
+    if !STATE_EVENTS.contains(&event) && !CODEX_EVENTS.contains(&event) {
         return None;
     }
     let kind = if event == "Notification" {
@@ -123,6 +123,8 @@ pub fn state_from_input(id: &str, input: &str, ts: u64) -> Option<HookState> {
         } else {
             "other"
         }
+    } else if event == "PermissionRequest" {
+        "permission"
     } else {
         ""
     };
@@ -171,8 +173,14 @@ pub fn write_state(dir: &Path, state: &HookState) -> Result<(), String> {
 /// Hook mode: `Some(exit code)` when Helm was started as Claude Code's hook
 /// (the caller exits with it), `None` for a normal launch.
 pub fn hook_main() -> Option<i32> {
-    if std::env::args().nth(1).as_deref() != Some(HOOK_ARG) {
+    let arg = std::env::args().nth(1)?;
+    let codex = arg == codexhooks::ARG;
+    if !codex && arg != HOOK_ARG {
         return None;
+    }
+    // a Codex inside a Claude window, or a Claude inside a Codex window, is not that window's agent
+    if codex != (std::env::var("HELM_AI").as_deref() == Ok("codex")) {
+        return Some(0);
     }
     let (Some(id), Some(dir)) = (std::env::var(ENV_ID).ok(), std::env::var_os(ENV_DIR)) else {
         // Claude Code outside Helm: nothing to tell.
@@ -184,7 +192,9 @@ pub fn hook_main() -> Option<i32> {
     let mut input = String::new();
     let _ = std::io::stdin().take(STDIN_CAP).read_to_string(&mut input);
     // What runs under this session, for the window's drawer (work.rs).
-    let _ = work::from_hook(Path::new(&dir), &id, &input, now_ms() as u64);
+    if !codex {
+        let _ = work::from_hook(Path::new(&dir), &id, &input, now_ms() as u64);
+    }
     if let Some(state) = state_from_input(&id, &input, now_ms() as u64) {
         let _ = write_state(Path::new(&dir), &state);
     } else if let Some(note) = note_for_input(&input) {
@@ -255,7 +265,8 @@ pub fn hook_command(exe: &Path) -> String {
 
 /// True for a hook command Helm installed (any Helm build or path).
 fn is_ours(cmd: &str) -> bool {
-    cmd.trim_end().ends_with(HOOK_ARG) && cmd.to_lowercase().contains("helm")
+    let c = cmd.trim_end();
+    (c.ends_with(HOOK_ARG) || c.ends_with(codexhooks::ARG)) && cmd.to_lowercase().contains("helm")
 }
 
 fn entry(cmd: &str) -> Value {
@@ -272,7 +283,7 @@ pub fn additions(cmd: &str) -> Value {
 }
 
 /// Helm's hook commands found for `event` (any Helm path).
-fn ours_for(settings: &Value, event: &str) -> Vec<String> {
+pub(crate) fn ours_for(settings: &Value, event: &str) -> Vec<String> {
     let mut out = Vec::new();
     for g in settings
         .get("hooks")
@@ -335,7 +346,11 @@ fn drop_ours(list: &mut Vec<Value>, keep_first: bool) -> bool {
 /// Helm left (for any Helm path) is pointed at this one, and duplicates go.
 /// Everything else stays. Also returns the events whose list Helm created, so
 /// Uninstall removes only those lists.
-pub fn merge(mut settings: Value, cmd: &str) -> Result<(Value, Vec<String>), String> {
+pub fn merge(settings: Value, cmd: &str) -> Result<(Value, Vec<String>), String> {
+    merge_for(settings, &EVENTS, &entry(cmd))
+}
+
+pub(crate) fn merge_for(mut settings: Value, events: &[&str], entry: &Value) -> Result<(Value, Vec<String>), String> {
     let root = settings
         .as_object_mut()
         .ok_or("settings.json is not a JSON object")?;
@@ -346,7 +361,7 @@ pub fn merge(mut settings: Value, cmd: &str) -> Result<(Value, Vec<String>), Str
         .as_object_mut()
         .ok_or("\"hooks\" in settings.json is not an object")?;
     let mut created = Vec::new();
-    for ev in EVENTS {
+    for ev in events.iter().copied() {
         if !hooks.contains_key(ev) {
             created.push(ev.to_string());
         }
@@ -367,12 +382,12 @@ pub fn merge(mut settings: Value, cmd: &str) -> Result<(Value, Vec<String>), Str
                 .and_then(Value::as_str)
                 .is_some_and(is_ours)
             {
-                h["command"] = Value::String(cmd.to_string());
+                h["command"] = entry["hooks"][0]["command"].clone();
                 present = true;
             }
         }
         if !present {
-            list.push(entry(cmd));
+            list.push(entry.clone());
         }
     }
     Ok((settings, created))
@@ -382,11 +397,15 @@ pub fn merge(mut settings: Value, cmd: &str) -> Result<(Value, Vec<String>), Str
 /// removal left empty goes with them, and an event list only when Helm
 /// created it (`created`) and it is now empty. A user's own empty lists and
 /// groups, and the `hooks` object, stay.
-pub fn unmerge(mut settings: Value, created: &[String]) -> Value {
+pub fn unmerge(settings: Value, created: &[String]) -> Value {
+    unmerge_for(settings, &EVENTS, created)
+}
+
+pub(crate) fn unmerge_for(mut settings: Value, events: &[&str], created: &[String]) -> Value {
     let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) else {
         return settings;
     };
-    for ev in EVENTS {
+    for ev in events.iter().copied() {
         let drop_ev = match hooks.get_mut(ev).and_then(Value::as_array_mut) {
             Some(list) => {
                 drop_ours(list, false);
@@ -419,7 +438,7 @@ pub struct HooksPlan {
 }
 
 /// The text of a settings file, without a UTF-8 byte order mark.
-fn read_settings(path: &Path) -> Result<(Value, bool), String> {
+pub(crate) fn read_settings(path: &Path) -> Result<(Value, bool), String> {
     match std::fs::read_to_string(path) {
         Ok(t) => {
             let t = t.strip_prefix('\u{feff}').unwrap_or(&t);
@@ -461,12 +480,18 @@ const BACKUPS: usize = 3;
 
 /// Copies `path` into `dir` as `claude-settings-<ms>.json`, keeps the newest
 /// `BACKUPS` there, and returns the backup's path (`None` with no file).
-fn backup(path: &Path, dir: &Path) -> Result<Option<String>, String> {
+pub(crate) fn backup(path: &Path, dir: &Path) -> Result<Option<String>, String> {
+    backup_as(path, dir, CLAUDE_BACKUP)
+}
+
+const CLAUDE_BACKUP: &str = "claude-settings-";
+
+pub(crate) fn backup_as(path: &Path, dir: &Path, name: &str) -> Result<Option<String>, String> {
     if !path.exists() {
         return Ok(None);
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
-    let b = dir.join(format!("claude-settings-{}.json", now_ms()));
+    let b = dir.join(format!("{name}{}.json", now_ms()));
     std::fs::copy(path, &b).map_err(|e| format!("could not back up {}: {e}", path.display()))?;
     let mut old: Vec<PathBuf> = std::fs::read_dir(dir)
         .map(|rd| {
@@ -475,7 +500,7 @@ fn backup(path: &Path, dir: &Path) -> Result<Option<String>, String> {
                 .filter(|p| {
                     p.file_name()
                         .and_then(|n| n.to_str())
-                        .is_some_and(|n| n.starts_with("claude-settings-") && n.ends_with(".json"))
+                        .is_some_and(|n| n.starts_with(name) && n.ends_with(".json"))
                 })
                 .collect()
         })
@@ -500,7 +525,7 @@ fn real_target(path: &Path) -> PathBuf {
     }
 }
 
-fn write_settings(path: &Path, v: &Value) -> Result<(), String> {
+pub(crate) fn write_settings(path: &Path, v: &Value) -> Result<(), String> {
     let path = real_target(path);
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -531,8 +556,8 @@ fn created_file(backups: &Path) -> PathBuf {
     backups.join("hooks-created.json")
 }
 
-fn read_created(backups: &Path) -> Vec<String> {
-    std::fs::read_to_string(created_file(backups))
+pub(crate) fn read_created(note: &Path) -> Vec<String> {
+    std::fs::read_to_string(note)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
@@ -543,45 +568,48 @@ pub fn install(path: &Path, exe: &Path, backups: &Path) -> Result<HooksDone, Str
     let (merged, created) = merge(v, &hook_command(exe))?;
     let backup = backup(path, backups)?;
     write_settings(path, &merged)?;
-    let mut all = read_created(backups);
+    note_created(&created_file(backups), created)?;
+    Ok(HooksDone { backup })
+}
+
+pub(crate) fn note_created(note: &Path, created: Vec<String>) -> Result<(), String> {
+    let mut all = read_created(note);
     for c in created {
         if !all.contains(&c) {
             all.push(c);
         }
     }
-    std::fs::create_dir_all(backups).map_err(|e| e.to_string())?;
+    if let Some(d) = note.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
     std::fs::write(
-        created_file(backups),
+        note,
         serde_json::to_string(&all).unwrap_or_default(),
     )
-    .map_err(|e| format!("could not note what Install added: {e}"))?;
-    Ok(HooksDone { backup })
+    .map_err(|e| format!("could not note what Install added: {e}"))
 }
 
-/// Helm puts its hooks in by itself once (the user's choice, 2026-11-29).
-/// `app.hooks_auto` remembers that it did, or found them there, so an
-/// Uninstall in Settings > Agents stays uninstalled. `app.hooks_set` is the
-/// `HOOKS_SET` last dealt with: when this Helm has more hooks, they are added
-/// once, but only while some of Helm's hooks are still there. A settings file
-/// Helm cannot read is left alone, and the next start tries again.
-///
-/// `installer`: called from the installer. Up to 0.10.3 an update that ran the
-/// old uninstaller first (the installer's default choice) took the hooks out
-/// and left `hooks_auto` on, just like an Uninstall in Settings. Those versions
-/// have no `hooks_set`, so the installer then puts the hooks back, once.
+/// Keeps the hooks as the user left them. `app.hooks_auto` says the user decided (the first-run setup, Settings, or a
+/// Helm before 2026-12-24, which put them in by itself); before that nothing goes in, except when Helm's own uninstall
+/// took them out (`app.hooks_back`, or its backup from a Helm that did not note it), or `asked`: Helm just installed Claude Code at the user's click in Settings.
+/// `app.hooks_set` is the `HOOKS_SET` last dealt with: when this Helm has more hooks, they are added once, but only
+/// while some of Helm's hooks are still there. A settings file Helm cannot read is left alone.
 pub fn auto_install(
     path: &Path,
     exe: &Path,
     backups: &Path,
     app: &mut settings::AppSettings,
-    installer: bool,
+    asked: bool,
 ) -> Result<Option<HooksDone>, String> {
     if app.hooks_auto && app.hooks_set >= HOOKS_SET {
         return Ok(None);
     }
     let p = plan(path, exe)?;
-    let lost_in_update = installer && app.hooks_set == 0;
-    let removed = app.hooks_auto && !p.installed && !p.partial && !lost_in_update;
+    let none = !p.installed && !p.partial;
+    if none && !app.hooks_auto && !app.hooks_back && !asked {
+        return Ok(None);
+    }
+    let removed = app.hooks_auto && none;
     let done = if p.installed || removed {
         None
     } else {
@@ -589,6 +617,7 @@ pub fn auto_install(
     };
     app.hooks_auto = true;
     app.hooks_set = HOOKS_SET;
+    app.hooks_back = false;
     Ok(done)
 }
 
@@ -605,24 +634,38 @@ pub fn auto_install_at_start() {
     auto_install_here(false);
 }
 
-/// At startup and for `--install-hooks` (`installer`): `auto_install` for this Helm, then Helm's
-/// settings file notes it. Skipped while Claude Code's folder does not exist
-/// (it runs again on a later start), in debug builds, and in sandbox mode,
-/// unless `HELM_E2E_HOOKS_AUTO` is set (the other tests start with no hooks).
-fn auto_install_here(installer: bool) {
+/// `auto_install` for this Helm (`asked`: the user just installed Claude Code from Settings), then the mods and Codex's
+/// hooks. Skipped while there is neither Claude Code nor its folder, in debug builds, and in sandbox mode, unless
+/// `HELM_E2E_HOOKS_AUTO` is set.
+pub fn auto_install_here(fresh: bool) {
     let asked = std::env::var_os("HELM_E2E_HOOKS_AUTO").is_some();
     if !auto_allowed(e2e::active(), cfg!(debug_assertions), asked) {
         return;
     }
+    if let (Some(path), Ok(exe)) = (codexhooks::file(), std::env::current_exe())
+        && let Err(e) = settings::update(|app| codexhooks::keep(&path, &exe, &backups_dir(), app))
+    {
+        tracing::warn!(area = "agents", reason = e.as_str(), "codex hooks not put back");
+    }
     let (Some(path), Ok(exe)) = (claude_settings(), std::env::current_exe()) else {
         return;
     };
-    if !path.parent().is_some_and(Path::is_dir) {
+    // Claude Code makes its folder on its first run: installed but never opened, it gets one now, so its very first
+    // session already has the hooks. In sandbox mode only the test's own folder counts.
+    if let Some(dir) = path.parent().filter(|d| !d.is_dir())
+        && (e2e::active() || !crate::aicli::claude_here() || std::fs::create_dir_all(dir).is_err())
+    {
         return;
     }
     // Under the settings lock: a settings file that cannot be read stops it (it would read as
     // "never installed"), and what it notes is saved only when the install went through.
-    match settings::update(|app| auto_install(&path, &exe, &backups_dir(), app, installer)) {
+    match settings::update(|app| {
+        // a Helm up to 0.19 did not note that its uninstall took them out, but it left a backup
+        if !app.hooks_auto && !app.setup_seen && has_backup(&backups_dir()) {
+            app.hooks_back = true;
+        }
+        auto_install(&path, &exe, &backups_dir(), app, fresh)
+    }) {
         Ok(done) => {
             if let Some(d) = done {
                 tracing::info!(
@@ -638,22 +681,18 @@ fn auto_install_here(installer: bool) {
             "hooks auto-install failed"
         ),
     }
-}
-
-/// True for `helm.exe --install-hooks`.
-pub fn wants_install_hooks(args: impl IntoIterator<Item = String>) -> bool {
-    args.into_iter().nth(1).as_deref() == Some(INSTALL_ARG)
-}
-
-/// `helm.exe --install-hooks`, run by the installer once Helm's files are in
-/// place (a first install and an update). Always exits 0, so it never stops an
-/// install; what it could not do, Helm's next start tries again.
-pub fn install_hooks_main() -> Option<i32> {
-    if !wants_install_hooks(std::env::args()) {
-        return None;
+    // the mods the user turned on (mods.rs): back after an uninstall, and as new as this Helm
+    if let Some(home) = path.parent() {
+        match settings::update(|app| crate::mods::keep(home, &backups_dir(), app)) {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(area = "agents", mods = n, "mods updated"),
+            Err(e) => tracing::warn!(area = "agents", reason = e.as_str(), "mods update failed"),
+        }
     }
-    auto_install_here(true);
-    Some(0)
+}
+
+fn has_backup(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|l| l.flatten().any(|e| e.file_name().to_string_lossy().starts_with(CLAUDE_BACKUP)))
 }
 
 /// True for `helm.exe --remove-hooks`.
@@ -668,9 +707,20 @@ pub fn remove_hooks_main() -> Option<i32> {
     if !wants_remove_hooks(std::env::args()) {
         return None;
     }
+    if let Some(path) = codexhooks::file() {
+        let _ = settings::update(|app| {
+            codexhooks::remove_with_helm(&path, &backups_dir(), app);
+            Ok(())
+        });
+    }
     if let Some(path) = claude_settings() {
         // saved only when it changed (update writes a changed file only)
-        let _ = settings::update(|app| Ok(remove_with_helm(&path, &backups_dir(), app)));
+        let _ = settings::update(|app| {
+            if let Some(home) = path.parent() {
+                crate::mods::remove_with_helm(home, &backups_dir(), app);
+            }
+            Ok(remove_with_helm(&path, &backups_dir(), app))
+        });
     }
     Some(0)
 }
@@ -687,6 +737,7 @@ fn remove_with_helm(path: &Path, backups: &Path, app: &mut settings::AppSettings
     }
     app.hooks_auto = false;
     app.hooks_set = 0;
+    app.hooks_back = true;
     true
 }
 
@@ -696,7 +747,7 @@ pub fn uninstall(path: &Path, backups: &Path) -> Result<HooksDone, String> {
         return Ok(HooksDone { backup: None });
     }
     let backup = backup(path, backups)?;
-    write_settings(path, &unmerge(v, &read_created(backups)))?;
+    write_settings(path, &unmerge(v, &read_created(&created_file(backups))))?;
     let _ = std::fs::remove_file(created_file(backups));
     Ok(HooksDone { backup })
 }
@@ -769,6 +820,15 @@ mod tests {
         assert_eq!(EVENTS[3..5], NOTE_EVENTS);
         assert_eq!(EVENTS[5..], ["SubagentStop"]);
         assert!(note_for_input(r#"{"hook_event_name":"SubagentStop"}"#).is_none());
+    }
+
+    #[test]
+    fn codex_events_say_that_it_asks_or_stopped() {
+        let s = |e: &str| state_from_input("w1", &json!({"hook_event_name": e, "session_id": "s", "tool_input": "secret"}).to_string(), 5);
+        assert_eq!(s("PermissionRequest").unwrap().kind, "permission");
+        assert_eq!(s("Interrupt").unwrap().kind, "");
+        assert!(!serde_json::to_string(&s("PermissionRequest")).unwrap().contains("secret"));
+        assert!(s("PostToolUse").is_none());
     }
 
     #[test]
@@ -893,39 +953,14 @@ mod tests {
         auto_install(&path, exe, &bk, &mut app, true).unwrap();
         assert!(remove_with_helm(&path, &bk, &mut app));
         assert!(!app.hooks_auto && !plan(&path, exe).unwrap().installed);
-        auto_install(&path, exe, &bk, &mut app, true).unwrap();
+        auto_install(&path, exe, &bk, &mut app, false).unwrap();
         assert!(plan(&path, exe).unwrap().installed);
         // taken out in Settings first: Helm's own uninstall and install keep that
         uninstall(&path, &bk).unwrap();
         assert!(!remove_with_helm(&path, &bk, &mut app));
         assert!(app.hooks_auto);
-        let again = auto_install(&path, exe, &bk, &mut app, true).unwrap();
+        let again = auto_install(&path, exe, &bk, &mut app, false).unwrap();
         assert!(again.is_none() && !plan(&path, exe).unwrap().installed);
-    }
-
-    // 0.10.3's uninstaller took the hooks out and left hooks_auto on.
-    #[test]
-    fn the_installer_puts_back_what_an_older_update_took_out() {
-        let dir = tempfile::tempdir().unwrap();
-        let (path, bk, exe) = auto_setup(dir.path());
-        let mut app = older_app();
-        assert!(
-            auto_install(&path, exe, &bk, &mut app, true)
-                .unwrap()
-                .is_some()
-        );
-        assert!(plan(&path, exe).unwrap().installed && app.hooks_set == HOOKS_SET);
-    }
-
-    #[test]
-    fn install_hooks_is_its_own_argument() {
-        assert!(wants_install_hooks(
-            ["helm.exe", "--install-hooks"].map(String::from)
-        ));
-        assert!(!wants_install_hooks(["helm.exe"].map(String::from)));
-        assert!(!wants_install_hooks(
-            ["helm.exe", "--remove-hooks"].map(String::from)
-        ));
     }
 
     #[test]
@@ -933,7 +968,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (path, bk, exe) = auto_setup(dir.path());
         let mut app = crate::settings::AppSettings::default();
-        let done = auto_install(&path, exe, &bk, &mut app, false).unwrap();
+        // a new Helm waits for the first-run setup
+        assert!(auto_install(&path, exe, &bk, &mut app, false).unwrap().is_none());
+        assert!(!app.hooks_auto && !plan(&path, exe).unwrap().installed);
+        let done = auto_install(&path, exe, &bk, &mut app, true).unwrap();
         assert!(done.unwrap().backup.is_some());
         assert!(app.hooks_auto);
         assert!(plan(&path, exe).unwrap().installed);
@@ -955,7 +993,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (path, bk, exe) = auto_setup(dir.path());
         let mut app = crate::settings::AppSettings::default();
-        auto_install(&path, exe, &bk, &mut app, false).unwrap();
+        auto_install(&path, exe, &bk, &mut app, true).unwrap();
         uninstall(&path, &bk).unwrap();
         assert!(
             auto_install(&path, exe, &bk, &mut app, false)

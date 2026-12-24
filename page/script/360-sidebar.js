@@ -461,6 +461,7 @@ function linkDefault(p,kind){if(kind==='dir'){if(!sideShow(p))explorerShow(p,tru
    Nova's cards, whose host Rust does not log (open_link's quiet) */
 function openLink(uri,quiet=false){
   if(!/^https?:\/\//i.test(uri||''))return;
+  if(SET.webIn&&brSite(uri)){brTo(uri);return;}
   if(IN_TAURI)desktop.helm.openLink(uri,quiet).catch(e=>toast('Could not open: '+e.message));
   else window.open(uri,'_blank','noopener,noreferrer');
 }
@@ -550,7 +551,7 @@ $('#tsearch-in').addEventListener('input',treeFilter);
 /* keys: app.escape */
 $('#tsearch-in').addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();treeSearch(false);}});
 const newTerm=sh=>createTerm({cwd:rootPath,x:40+tiles.length*28,y:56+tiles.length*28,link:front,shell:sh});
-/* + opens the shell picker: click a shell to open it (the default one is marked; Settings > Shells changes it) */
+/* + opens the shell picker: click a shell to open it (the default one is marked; Settings > Terminals changes it) */
 let menu=null;
 /* a sub-menu opens on top of the menu that opened it; closing the parent closes both */
 let subMenu=null;
@@ -573,7 +574,8 @@ function renderMenu(m,ctx){
   if(ctx.before){ctx.before.forEach(x=>item(...x));if(!ctx.noShells||ctx.groups?.length)m.insertAdjacentHTML('beforeend','<hr>');}
   if(ctx.groups)ctx.groups.forEach((gr,i)=>{if(i)m.insertAdjacentHTML('beforeend','<hr>');hd(gr.title);gr.items.forEach(x=>item(...x));});
   if(ctx.noShells)return;
-  /* the default shell is marked; Settings > Shells changes it (the administrator switch is in Settings too) */
+  /* the default shell is marked; Settings > Terminals changes it (the administrator switch is in Settings too) */
+  if(ctx.shellsTitle){m.insertAdjacentHTML('beforeend','<hr>');hd(ctx.shellsTitle);}
   for(const sh of SHELLS){const b=document.createElement('button');b.className='mi';b.setAttribute('role','menuitem');b.style.setProperty('--c',shellColor(sh));
     b.innerHTML='<span class="g"></span><span class="nm"></span>';b.querySelector('.g').textContent=sh.g;b.querySelector('.nm').textContent=sh.name;
     if(sh.id===def.id)b.insertAdjacentHTML('beforeend','<span class="def on" data-tip="New terminals use this shell. Change it in Settings, under Shells">Default</span>');
@@ -597,11 +599,13 @@ function openMenu(x,y,ctx){
 }
 /* the sidebar header's Settings and Keyboard shortcuts buttons (the demo; the app has them in its top bar) */
 $('#set-btn').addEventListener('click',()=>togglePrefs('settings'));
+/* the globe outside the app (the app has it in its top bar) */
+for(const id of ['web-btn','rail-web'])$('#'+id).addEventListener('click',()=>brToggle());
 $('#keys-btn').addEventListener('click',()=>togglePrefs('keys'));
 $('#new-btn').addEventListener('click',e=>{
   e.stopPropagation();if(menu&&menu.dataset.from==='plus'){closeMenu();return;}
-  const r=$('#new-btn').getBoundingClientRect();
-  const m=openMenu(r.left,r.bottom+6,{title:'New terminal in '+baseName(rootPath),open:sh=>newTerm(sh)});
+  const r=$('#new-btn').getBoundingClientRect(),ai=aiItems(a=>a.n,rootPath,undefined,true);
+  const m=openMenu(r.left,r.bottom+6,{...(ai?{title:'New in '+baseName(rootPath),groups:[{title:'Agents',items:ai}],shellsTitle:'Terminals'}:{title:'New terminal in '+baseName(rootPath)}),open:sh=>newTerm(sh)});
   m.dataset.from='plus';$('#new-btn').setAttribute('aria-expanded','true');
 });
 document.addEventListener('pointerdown',e=>{
@@ -612,7 +616,7 @@ document.addEventListener('pointerdown',e=>{
 board.addEventListener('contextmenu',e=>{if(e.target!==board&&e.target!==svg&&!(DR?.canvas&&e.target===DR.canvas))return;const pt=boardPoint(e);if(pt.onBar)return;e.preventDefault();
   const bx=pt.x,by=pt.y;
   openMenu(e.clientX,e.clientY,{title:'New window here, in '+baseName(rootPath),
-    before:[['✻','Claude here',CLAUDE,()=>openAgent(rootPath,{x:bx-20,y:by-17}),hkSub('win.claude')]],
+    before:aiItems(a=>a.s+' here',rootPath,{x:bx-20,y:by-17},true),
     open:sh=>createTerm({cwd:rootPath,x:bx-20,y:by-17,link:nearestTile(bx,by),shell:sh}),
     after:[fullMenuItem()]});});
 /* right-click on a sidebar row: open things in that folder (or the file's folder) */
@@ -649,7 +653,7 @@ async function sideCtxMenu(e){if(e.target.closest('input'))return;let row=e.targ
   const at=()=>({x:40+tiles.length*28,y:56+tiles.length*28}),x=e.clientX,y=e.clientY;
   /* empty sidebar space stands for the sidebar's own folder (the root; in the deck's drawer, the folder it shows), like the background of an Explorer window */
   if(!row){if(!SIDE_FILES())return;e.preventDefault();selectRow(null);
-    const m=openMenu(x,y,{title:'Open in '+baseName(here),before:[['✻','Open with Claude',CLAUDE,()=>openAgent(here)]],
+    const m=openMenu(x,y,{title:'Open in '+baseName(here),before:aiItems(a=>'Open with '+a.s,here),
       open:sh=>createTerm({cwd:here,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
       after:[['↗','Show in File Explorer','#64D2FF',()=>explorerShow(here,true)],'-',...rootMenuItems(here),'-',sideHideItem()]});
     armPaste(m);return;}
@@ -668,7 +672,7 @@ async function sideCtxMenu(e){if(e.target.closest('input'))return;let row=e.targ
   if(dir){
     /* opens at once; the dev server items (they read package.json) join it when they are ready */
     const ctx={title:'Open in '+baseName(p),
-    before:[['✻','Open with Claude',CLAUDE,()=>openAgent(cwd)]],
+    before:aiItems(a=>'Open with '+a.s,cwd),
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
     after:[...search,['↗','Show in File Explorer','#64D2FF',()=>explorerShow(p,false)],...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]};
     const m=openMenu(x,y,ctx);if(SIDE_FILES())armPaste(m);

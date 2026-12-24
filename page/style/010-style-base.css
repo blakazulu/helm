@@ -1,12 +1,14 @@
 /* Glass file sidebar on the left; a free board of floating terminal and Claude windows on the right.
    Click a file for a quick peek (preview, edit, diff); pin it to keep it on the board.
-   Single deliberate dark look (a terminal), so no light theme. */
+   Three looks to choose, each on its own (012-look.css): light or dark, glass or flat, light or dark terminals. */
 :root{
   color-scheme:dark;
-  --blue:#0A84FF;--purple:#BF5AF2;--pink:#FF375F;--green:#30D158;--orange:#FF9F0A;--yellow:#FFD60A;--teal:#64D2FF;--indigo:#5E5CE6;--gray:#98989D;--red:#FF453A;--claude:#D97757;
-  --ground:#0b0b14;--text:rgba(255,255,255,.92);--dim:rgba(235,235,245,.6);--faint:rgba(235,235,245,.32);
-  --hair:rgba(255,255,255,.08);--edge:rgba(255,255,255,.14);
-  --glass-heavy:rgba(28,28,34,.64);--glass:rgba(22,22,30,.42);--glass-tile:rgba(36,36,44,.72);
+  --blue:light-dark(#0A6CFF,#0A84FF);--purple:light-dark(#9B3FD1,#BF5AF2);--pink:light-dark(#E0264D,#FF375F);--green:light-dark(#1E9E45,#30D158);--orange:light-dark(#DE7E00,#FF9F0A);--yellow:light-dark(#D9A800,#FFD60A);--teal:light-dark(#1489B8,#64D2FF);--indigo:light-dark(#5350D6,#5E5CE6);--gray:light-dark(#74757F,#98989D);--red:light-dark(#DE2F28,#FF453A);--claude:light-dark(#C2552F,#D97757);
+  /* the same colors as text: dark enough to read on a light page */
+  --blue-t:light-dark(#0A5AD6,#0A84FF);--purple-t:light-dark(#8430B8,#BF5AF2);--pink-t:light-dark(#C2183F,#FF375F);--green-t:light-dark(#157A33,#30D158);--orange-t:light-dark(#955000,#FF9F0A);--yellow-t:light-dark(#7A5D00,#FFD60A);--teal-t:light-dark(#0B6A8F,#64D2FF);--indigo-t:light-dark(#4744C4,#5E5CE6);--gray-t:light-dark(#5F606B,#98989D);--red-t:light-dark(#BE241D,#FF453A);--claude-t:light-dark(#AC441C,#D97757);--gold-t:light-dark(#8a5f00,#FFC83C);--amber-t:light-dark(#8a5f00,#FFC53D);
+  --ground:light-dark(#eceef8,#0b0b14);--text:light-dark(#1b1c28,rgba(255,255,255,.92));--dim:light-dark(#545666,rgba(235,235,245,.6));--faint:light-dark(#686a79,rgba(235,235,245,.32));
+  --hair:light-dark(rgba(42,44,74,.12),rgba(255,255,255,.08));--edge:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.14));
+  --glass-heavy:light-dark(rgba(255,255,255,.6),rgba(28,28,34,.64));--glass:light-dark(rgba(255,255,255,.34),rgba(22,22,30,.42));--glass-tile:light-dark(rgba(255,255,255,.93),rgba(36,36,44,.72));
   --mono:"Cascadia Code","SF Mono",ui-monospace,Menlo,Consolas,monospace;
   --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
   --spring:cubic-bezier(.32,.72,0,1);
@@ -23,8 +25,8 @@ html,body{height:100%;margin:0;overflow:clip}
 body{background:var(--ground);color:var(--text);font:calc(13px*var(--k))/1.45 var(--ui);overflow:clip;contain:paint;-webkit-font-smoothing:antialiased}
 button,input,textarea{font:inherit;color:inherit}
 .app{display:flex;height:100%;padding:12px;gap:12px;background:
-  radial-gradient(60% 70% at 12% 8%,rgba(94,92,230,.55),transparent 60%),
-  radial-gradient(50% 60% at 92% 12%,rgba(255,55,95,.4),transparent 60%),
-  radial-gradient(60% 60% at 80% 95%,rgba(255,159,10,.3),transparent 60%),
-  radial-gradient(55% 60% at 8% 95%,rgba(100,210,255,.33),transparent 60%),var(--app-ground,var(--ground))}
+  radial-gradient(60% 70% at 12% 8%,light-dark(#b9b8ff,rgba(94,92,230,.55)),transparent 60%),
+  radial-gradient(50% 60% at 92% 12%,light-dark(#ffc4d2,rgba(255,55,95,.4)),transparent 60%),
+  radial-gradient(60% 60% at 80% 95%,light-dark(#ffdcae,rgba(255,159,10,.3)),transparent 60%),
+  radial-gradient(55% 60% at 8% 95%,light-dark(#b4e6ff,rgba(100,210,255,.33)),transparent 60%),var(--app-ground,var(--ground))}
 

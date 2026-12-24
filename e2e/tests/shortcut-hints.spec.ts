@@ -7,7 +7,7 @@ import { expect, test } from '../fixtures';
  * The bar's right-click menu shows keys in its right column (Arrange, Minimize, Fold, Close, Fold all), the
  * window lights have tooltips with their keys, the bar's window buttons end with their Window 1 to 9 keys, the
  * fixed controls (Settings, Keyboard shortcuts, Control center, sidebar fold, cockpit) show theirs, and a changed
- * shortcut (Settings > Keyboard shortcuts) shows its new keys in all of them: tooltips, aria-keyshortcuts, menus.
+ * shortcut (Settings > Shortcuts) shows its new keys in all of them: tooltips, aria-keyshortcuts, menus.
  *
  * Both worlds. Nothing here presses a window key into a terminal.
  */
@@ -53,7 +53,7 @@ const row = (page: Page, id: string) => page.locator(`.prefs .hk[data-key="${id}
 async function openKeys(page: Page) {
   await board(page);
   await page.keyboard.press('Control+Slash');
-  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Keyboard shortcuts');
+  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Shortcuts');
 }
 
 bodies.push(['hints show the keys', async (page, errors, w) => {
@@ -160,7 +160,7 @@ bodies.push(['hints follow a rebind', async (page, errors) => {
   await ready(page);
   await openKeys(page);
 
-  // rebind Close to Ctrl+Shift+W through Settings > Keyboard shortcuts
+  // rebind Close to Ctrl+Shift+W through Settings > Shortcuts
   await row(page, 'win.close').locator('.hk-k').click();
   await page.keyboard.press('Control+Shift+KeyW');
   await expect(row(page, 'win.close').locator('.keys kbd')).toHaveText(['Ctrl', 'Shift', 'W']);
@@ -179,10 +179,10 @@ bodies.push(['hints follow a rebind', async (page, errors) => {
   // the Needs you tab follows agent.inbox
   await openKeys(page);
   await row(page, 'agent.inbox').locator('.hk-k').click();
-  await page.keyboard.press('Control+Shift+F7');
+  await page.keyboard.press('Control+Shift+F9');
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
-  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').dataset.tip")).toBe('Needs you (Ctrl+Shift+F7)');
+  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').dataset.tip")).toBe('Needs you (Ctrl+Shift+F9)');
 
   // another change: New terminal (the sentence template) and Window 1 to 9 (the digit)
   await openKeys(page);

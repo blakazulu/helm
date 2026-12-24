@@ -1,7 +1,7 @@
 /* ==================== first-run tour ====================
    The user's pick (mockups/onboarding/a-spotlight-tour.html, variant A): six steps over the real page, a cutout round
-   the part being shown, skippable at any step (Skip, Esc), replayed from Settings > About. Shown once, only to a user
-   with no saved layout and no flag (an update never shows it to someone already using Helm), never in the end-to-end
+   the part being shown, skippable at any step (Skip, Esc), replayed from Settings > About and logs. Started from the first run's setup
+   (part 597, Show me around); in the demo shown once, only to a user with no saved layout and no flag (an update never shows it to someone already using Helm), never in the end-to-end
    sandbox or a browser under automation (tests call onbStart(true)). Targets are real elements, and a step whose
    target is not on screen (a folded sidebar) shows its card in the middle. Logs carry step numbers only.
    The Nova step (round 36 C, mockups/round36/c-setup-inside.html) spotlights Nova's sphere with a round cutout (round:
@@ -24,14 +24,13 @@ const ONB_STEPS=[
  {t:null,side:'center',n:'Previews',h:'Mockups and phone, live',p:'Save an HTML mockup in your project\'s mockups folder and it opens in a preview window. Switch to Phone to see it at phone size, or to Server for your dev server.',
   art:'<div class="onb-pv"><div class="onb-strip"><span class="on">Mockups</span><span>Phone</span><span>Server</span></div><div class="onb-pvb"><div class="onb-mock"><i class="h"></i><i></i><i style="width:70%"></i></div><div class="onb-phone"><i class="h"></i><i></i></div></div></div>'},
  ONB_NOVA,
- {t:null,side:'center',n:'You are ready',h:'That is all you need',p:'Press + to open your first terminal. You can replay this tour any time from Settings > About.'}];
+ {t:null,side:'center',n:'You are ready',h:'That is all you need',p:'Press + to open your first terminal. You can replay this tour any time from Settings > About and logs.'}];
 let ONB=null;
 /* intro: the one-time Nova card instead of the tour (only the Nova step, no pips, Back, Skip or Next) */
 function onbStart(force,intro){
   if(ONB||(dialogOpen&&!force))return;
   const steps=intro?[ONB_NOVA]:ONB_STEPS;
-  /* first: the tour started by itself for a new user (boot's onbLater); its end opens the Nova setup wizard (round 71 A) */
-  ONB={i:0,back:document.activeElement,steps,intro:!!intro,held:false,first:!force&&!intro};
+  ONB={i:0,back:document.activeElement,steps,intro:!!intro,held:false};
   const el=document.createElement('div');el.className='onb now'+(intro?' intro':'');el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label',intro?'Meet Nova':'Welcome to Helm');
   el.innerHTML=`<div class="onb-hole none"></div><div class="onb-card"><div class="onb-n"></div><h3></h3><p></p><div class="onb-art"></div>`+
     `<div class="onb-foot"><div class="onb-pips">${intro?'':steps.map(()=>'<i></i>').join('')}</div><button class="skip" data-o="skip">Skip tour</button><button data-o="back">Back</button><button data-o="later">Later</button><button class="pri" data-o="next">Next</button></div></div>`;
@@ -114,13 +113,12 @@ function onbEnd(how){
   if(o.intro){store.set(NOVA_INTRO_KEY,1);log.info('nova','intro card '+how);}
   else{store.set(ONB_KEY,1);log.info('onboarding',how,{step:o.i+1});}
   if(front?.term)front.term.focus();else if(o.back?.isConnected)o.back.focus?.({preventScroll:true});
-  if(o.first)nwzAfterTour();
 }
 async function boot(){
   /* a new user: no flag and no saved layout (read before the first window saves one) */
   ONB_OLD=onbOldUser();
   const onbNew=!ONB_OLD&&!navigator.webdriver;
-  const onbLater=()=>{if(onbNew&&!E2E_ROOT)setTimeout(()=>onbStart(),1200);};
+  const onbLater=()=>{if(!E2E_ROOT&&!navigator.webdriver)setTimeout(()=>{if(IN_TAURI)suMaybe(onbNew);else if(onbNew)onbStart();},1200);};
   /* the Helm desktop app: no install banner, access gate or window options, straight to real mode */
   if(IN_TAURI){
     E2E_ROOT=(await window.__TAURI__.core.invoke('helm_e2e').catch(()=>null))?.root??null;

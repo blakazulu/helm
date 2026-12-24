@@ -82,7 +82,7 @@ async function menuAndKeys(page: Page, errors: string[], w: World) {
   expect(await js<string>(page, "hkCheck('win.new','F11').err")).toBe('F11 is taken: Full screen on or off. Pick other keys');
   await js(page, 'void document.activeElement?.blur()');
   await page.keyboard.press('Control+Slash');
-  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Keyboard shortcuts');
+  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Shortcuts');
   await expect(page.locator('.prefs .hk[data-key="app.fullscreen"]')).toContainText('Full screen on or off');
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);

@@ -115,6 +115,17 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - Keys go by position (`e.code`), so they work on the Hebrew layout. From the keyboard nothing moves beyond what the mouse does: layouts glide on arrange's springs, and the cockpit shows at once.
 - In a browser (the demo) the browser may keep some Ctrl+Shift keys for itself; the Helm app gets them all.
 
+## A layout stays on (2026-12-23)
+
+- **Grid, side by side, stacked and focus stay on until the user moves or resizes a window** (the user, about Padius: windows in a grid remember it and fit when the sidebar is minimized, "until you catucally move one"). They fit again when the sidebar, Helm's window or the set of windows changes, in the same order. Cascade is laid out once.
+- A click, a change of focus and filling a window do not end it. A filled window goes back to its slot. It ends when the last window closes, and comes back with the windows after a restart.
+- Watch cards and windows pinned to a corner stay out of it.
+
+## Markdown preview (2026-12-23)
+
+- Rendered with markdown-it, part of Helm. HTML in a file stays text, and pictures from the web are not loaded (their text links to them).
+- A link to a file opens it in Helm and never runs it, scripts included. Nothing on a network share is read, since that would send the user's Windows login to that host.
+
 ## Window edges and minimize
 
 - Every window resizes from all four edges and all four corners, with a "W × H" label (board pixels) next to the pointer while it does. The zones sit mostly outside the frame so the lights, the drag region, scrollbars, the minimap and terminal selection keep their clicks. Same limits as the old corner grip, which keeps its look.
@@ -199,6 +210,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 ## Claude's status in Helm (round 16)
 
 - Three places were mocked (`mockups/round16`: a row under each window, the limits once in the sidebar, details on hover). **Picked: Row under each window, for everyone, with a switch that is on by default** (2026-11-30, the user). It replaces Claude Code's status line in Claude windows that Helm opens.
+- **The limits moved to the top of the app** (2026-12-23, the user; `mockups/round85`: two bars, one pill, an edge line; picked A as `a2-pill-per-ai`): one pill for each AI, Claude and Codex, on the right before the window buttons, each with its own 5-hour and 7-day bars; a click opens that AI's card. They left the row under each window; model, context and cache stay there. A pill shows only once there is a reading; a limit that started over shows a dash until the next one. Codex's numbers are read from its own session files, with no sign-in. The demo has no top bar, so its row keeps the limits.
 - The status line is the only place Claude Code gives the limits and the context, so it has to keep running: Helm's prints nothing, and runs the user's own unseen (the user's saves the limits for Prism).
 - **The user's Claude Code settings are never changed for this**: each window starts with `claude --settings <file>`. An update cannot lose anything, Claude Code outside Helm is untouched, and an older Helm is never started with an argument it does not know (it would open its window).
 - Checked in Claude Code 2.1.332: a status line that prints nothing still takes one empty line.
@@ -225,7 +237,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 ## A session's place
 
 - **A Claude session opened again comes back at its last position and size** (2026-11-30, the user: "i opened a lot of sessions and when i open them again - i want them in the last position and size that they were"). Kept by session id, never by folder. Helm does not open sessions by itself at the start.
-- Only the user changes a place: a move, a throw (where it lands), a resize, filling, and an Arrange layout, since the windows really go there. A smaller board, the sidebar, minimizing and folding do not. A session that filled the board fills it again, and its green button gives back the normal size. It never comes back minimized or folded.
+- Only the user changes a place: a move, a throw (where it lands), a resize, filling, and an Arrange layout, since the windows really go there. A smaller board, the sidebar, minimizing and folding do not, and neither does a layout that Helm fits again by itself (see A layout stays on). A session that filled the board fills it again, and its green button gives back the normal size. It never comes back minimized or folded.
 - Open twice (Helm still allows it): the second window opens like any new one, and only the first keeps the place, until it closes or its Claude ends. After `/clear`, the old session keeps its last place and the new one starts with the window's.
 - Only Claude windows count, not a `claude` typed into a plain terminal.
 
@@ -582,6 +594,7 @@ The user asked for an easter egg on three clicks of Helm's name or icon and pick
 - The builder's calls: `gh` first (the user's login, private repos), `git clone` as the fallback; no header button (the menu, the key and paste cover it); the paste offer is a question dialog (toasts have no buttons); the demo has the menu and paste, not the key; closing Helm with a clone running asks first.
 - **The user, 2026-12-08: picked round 48 A, a popup wizard** (`mockups/round48/a-dialog.html`; B, one sheet that unfolds, and C, a command palette, were not picked). It replaces round 45 C's row under the folder and its finished card: Helm's glass dialog with a three-step indicator (Repository, Destination, Clone), one step at a time; progress, the calm Done step (a small check, the full path, Open Claude here first) and the errors (not found, already exists, gh not signed in) stay in the same dialog, and the destination step warns about a folder inside another git project. "Do it in background" keeps round 46 B's bar button and status card; the card's second button is "Open the dialog" (the tree row it used to show is gone), and a finished clone on the button opens its Done step. A paste opens the dialog with the repo filled in instead of asking first.
 - The builder's calls (round 48): Change folder... is Windows' own folder picker (`IFileOpenDialog`, a new Rust command; Helm had no folder picker), and the demo lists its folders inside the dialog instead; the repo suggestions come from `gh repo list` and the repo card from `gh repo view`, both run by Rust without a shell; Enter and Esc in the dialog are `clone.next` and `clone.close` in KEYS; opened with Ctrl+Shift+I the dialog appears without motion, as the mockup says.
+- Any Git host works, not only GitHub (2026-12-24, a Bitbucket address was refused): `git clone` with the user's own sign-in; the size and branch lookup stays GitHub's.
 
 ## Ship pulls, commits all and pushes (2026-12-09)
 
@@ -814,3 +827,56 @@ The user picked round 81 B (`mockups/round81/b-nova-card.html`): the check is on
 
 - **The user's call:** in the right-click menu of the bar and of Nova on the hub, "Dock size: Small, Normal, Large" and "Dock: Left, Center, Right" are no longer six flat items. There are two items, **Dock size** and **Dock position**, each opening an inner menu (`hubBarItems`, `hubMenuWire`; hover or the right arrow opens it, as in the window's git menu). The one in use is checked.
 - Nova still never moves the dock: the three position items keep `data-mid="hub.pos.l|c|r"` and stay in `NOVA_PRESS_NEVER`.
+
+
+## Agents working together (the user, 2026-12-24)
+
+Picked from round 89: linked windows (A) with a team (C) on top. Design: `docs/superpowers/specs/2026-12-24-agents-together-design.md`.
+
+- An agent never starts another one by itself: the user clicks Start, or ticked "Don't ask again for this session" for that window. The card offers every other agent that is on, a team, and Not now.
+- A team is a manager (makes the tasks and decides), a builder and a reviewer (cannot change files). Any agent in any role. Rounds go on until the goal is met, unless the user picks 3, 5 or 10.
+- The group has the three window buttons (close asks first), and the window of the member at work stands out.
+- Builder's calls: one team at a time; one helper at a time for each window; a helper cannot ask for help; a team does not come back after a restart; the same problem three times asks the user; a member that stops early turns the group orange with Continue. Nothing is committed or pushed.
+- Settings > Agents follows the agents that are on (the user, 2026-12-24): Claude's rows and models only with Claude on, Codex's only with Codex on, "Working together" only with two or more.
+
+## First run, and the mods for everyone (the user, 2026-12-24)
+
+- Helm brings the user's auto-model and watch mods to everyone, as a choice, never by itself (`mods.rs`, `src-tauri/mods`). A copy Helm did not install is never touched.
+- **The installer only installs.** The first run sets up everything else: agents, Claude's hooks, auto-model, Nova, the Gemini key and the main settings. Picked from round 88: **A**, one step at a time (not one page, not two screens with the rest on a card).
+
+## Codex and OpenCode (the user, 2026-12-23)
+
+- Picked from round 87: **A** for the first launch (one checklist; not cards, not inside the tour) and **D** for every day (every agent in the menus and on the cards; not one default agent behind one button).
+- The first-launch sheet became the agents step of the first run's setup (2026-12-24). Everyone else turns agents on in Settings > Agents.
+- The user has only the OpenCode app (2026-12-24): it counts as installed, through the command-line program inside it.
+- An agent is installed only by the user's own click, in a terminal they can see. Nova never presses Install.
+- Marks are Helm's own shapes, not the makers' logos.
+- Codex has live status and alerts too (the user, 2026-12-24: "why just claude and not openai as well?"); answers from Helm and a status row stay Claude's. OpenCode has no live status yet: its windows share one background server, so Helm could not say which window an event is from.
+
+## The inner browser (round 91, the user, 2026-12-24)
+
+Options: A a window on the board, B a side panel, C shared with the agent. The pick is D: the side panel (B) that agents share (C). Design: `docs/superpowers/specs/2026-12-24-inner-browser-design.md`.
+
+- One panel at the right of Helm's window for all projects, never inside a terminal window. The globe beside the window buttons opens and closes it completely; no thin strip is left. The user sets its width.
+- An agent asks in its own window before it uses a site: Yes (this session), Always on this site, No. While it works its window fills the board beside the panel; when it is done the windows go back and the browser stays open.
+- If the user is typing in another window at that moment, the windows stay as they are and only the browser opens.
+- The preview window stays, for mockups and phone sizes. Web links keep opening in the user's own browser until they turn on Open web links in Helm.
+
+## Light mode (round 90, the user, 2026-12-24)
+
+Shown as three light looks; the user asked for both glass and flat in light and in dark, and light or dark terminals in each ("i want both dark/light modes to have the option for light/dark teminals"). Mockups: `mockups/round90/`.
+
+- **Three choices, each on its own:** Mode (Light, Dark, Match Windows), Style (Glass, Quiet and flat), Terminals (Same as Helm, Light, Dark). Settings > Appearance, and the first run's setup ("this new appearance should also be in the onboarding").
+- **The default is the look Helm always had:** dark, glass, terminals the same.
+- File windows follow Helm's mode; terminals and agent windows follow Terminals.
+- Builder's calls: Quiet and flat also turns the blur and Mica off; the Captain's log and Drift stay dark scenes; Nova's star is painted deeper on a light page, in the same state colors.
+
+## The settings screen (the user, 2026-12-23)
+
+The user found another app's settings better organized and cleaner, and picked round 86 A (`mockups/round86/a-grouped.html`) over one long page and an overview of tiles.
+
+- **Nine sections in four groups** in place of thirteen: Helm (General, Appearance, Shortcuts), Work (Terminals, Pushing), AI (Agents, Nova, Nova keys and usage), Help (About and logs). What's new opens from About and logs.
+- **Plain rows** with a thin line between them, no boxes and no colored icons. Each row has one short line; the longer text is behind More.
+- **The search shows the settings themselves** from every section, and they work right there.
+- Nova keeps everything she has, on her own page as picked in round 44 A.
+- Builder's calls: Settings still opens on Appearance the first time; the switch for the key tips is on Shortcuts, notifications and the start switches are on General.
