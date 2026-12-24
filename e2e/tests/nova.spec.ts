@@ -2006,10 +2006,10 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
       const listen = await settle('listening', true);
       expect(listen).toBeGreaterThan(0.25);
       expect(listen).toBeLessThan(0.31);
-      expect(await js<number[]>(page, 'NOVA.hot.map(Math.round)')).toEqual([128, 255, 255]);
+      await expect.poll(() => js<number[]>(page, 'NOVA.hot.map(Math.round)')).toEqual([128, 255, 255]);
       expect((await middleLight(page)).hue).toBeGreaterThan(rest + 20);
       expect(await settle('thinking', true)).toBeCloseTo(listen, 2);
-      expect(await js<number[]>(page, 'NOVA.hot.map(Math.round)')).toEqual([255, 192, 128]);
+      await expect.poll(() => js<number[]>(page, 'NOVA.hot.map(Math.round)')).toEqual([255, 192, 128]);
       // speaking: brighter, and her voice lifts it
       const quiet = await settle('speaking', true, 0);
       await expect.poll(() => js<number>(page, 'NOVA.geo.disp'), { timeout: 3000 }).toBeLessThan(0.01);

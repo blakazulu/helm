@@ -18,6 +18,8 @@ async function ready(page: Page) {
   await expect
     .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
+  // Helm fades in at the start: nothing counts as visible, and the dock may still move, until that is over
+  await expect.poll(() => js<string>(page, 'getComputedStyle(surface).opacity')).toBe('1');
 }
 /** Starts a test docked, with Nova on and nothing open over the board. */
 async function reset(page: Page) {
@@ -464,11 +466,9 @@ const panels: [string, Body][] = [
             t=[...document.querySelectorAll('#keytips .keytip')].find(e=>e.dataset.k==='win.jump'&&e.dataset.n==='1');return !!t&&Math.abs(parseFloat(t.style.left)-(r.left+r.width/2))<1;})()`),
         ).toBe(true);
         // the legend: centered on the dock, its bottom 16 px above the hub button's top (it rises over the dock)
-        const g = await js<{ cx: number; bottom: number; hcx: number; top: number }>(
-          page,
-          "(()=>{const l=document.querySelector('#keytips .kt-leg').getBoundingClientRect(),h=HUB.el.getBoundingClientRect();return{cx:l.left+l.width/2,bottom:l.bottom,hcx:h.left+h.width/2,top:h.top}})()",
-        );
-        expect(Math.abs(g.cx - g.hcx)).toBeLessThanOrEqual(1);
+        await expect
+          .poll(() => js<number>(page, "(()=>{const l=document.querySelector('#keytips .kt-leg').getBoundingClientRect(),h=HUB.el.getBoundingClientRect();return Math.abs(l.left+l.width/2-(h.left+h.width/2))})()"))
+          .toBeLessThanOrEqual(1);
         await expect.poll(() => js<number>(page, "(()=>{const l=document.querySelector('#keytips .kt-leg').getBoundingClientRect();return Math.round(Math.min(HUB.el.getBoundingClientRect().top,HUB.core.getBoundingClientRect().top)-16-l.bottom)})()")).toBe(0);
       } finally {
         await js(page, 'keyTipsHide(true);1');

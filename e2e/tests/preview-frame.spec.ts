@@ -22,8 +22,18 @@ async function apart(page: Page) {
     bringToFront(t);t.term.focus();})()`);
 }
 const clickFrame = async (page: Page) => {
-  const box = (await page.locator('section.tile.k-preview .wv-frame').boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  // while the window still opens, its middle can be a mockup's thumbnail: click once the frame is there and holds still
+  let last = '', at = [0, 0];
+  await expect
+    .poll(async () => {
+      const m = await js<number[] | null>(page, `(()=>{const f=svPreviews()[0].el.querySelector('.wv-frame iframe'),r=f?.getBoundingClientRect(),x=r&&r.left+r.width/2,y=r&&r.top+r.height/2;return f&&document.elementFromPoint(x,y)===f?[x,y]:null})()`);
+      const still = !!m && last === String(m);
+      last = String(m);
+      if (m) at = m;
+      return still;
+    })
+    .toBe(true);
+  await page.mouse.click(at[0], at[1]);
 };
 async function clickBringsFront(page: Page) {
   await apart(page);
