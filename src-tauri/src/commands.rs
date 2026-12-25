@@ -1205,6 +1205,87 @@ pub async fn team_remove(top: String, team: String, name: String, force: bool) -
     .await?
 }
 
+/// Merges a builder's work into the team's merge worktree.
+#[tauri::command]
+pub async fn team_merge(top: String, team: String, name: String) -> Result<team_git::Merge, String> {
+    blocking(move || {
+        timed_slow("team", "merge", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
+            let r = team_git::merge(&top, &team, &name)?;
+            merge_counts(kv, &r);
+            Ok(r)
+        })
+    })
+    .await?
+}
+
+/// Merges what the user changed in the project into the team's merge worktree.
+#[tauri::command]
+pub async fn team_absorb(top: String, team: String) -> Result<team_git::Merge, String> {
+    blocking(move || {
+        timed_slow("team", "absorb", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
+            let r = team_git::absorb(&top, &team)?;
+            merge_counts(kv, &r);
+            Ok(r)
+        })
+    })
+    .await?
+}
+
+fn merge_counts(kv: &mut logging::Fields, r: &team_git::Merge) {
+    match r {
+        team_git::Merge::Done { files, .. } => kv.num("files", files.len()),
+        team_git::Merge::Clash { files } => kv.num("clash", files.len()),
+    };
+}
+
+/// Commits what the git reviewer left in the merge worktree.
+#[tauri::command]
+pub async fn team_settle(top: String, team: String) -> Result<team_git::Settled, String> {
+    blocking(move || {
+        timed_slow("team", "settle", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
+            let r = team_git::settle(&top, &team)?;
+            kv.num("left", r.left_markers.len()).num("missing", r.missing.len());
+            Ok(r)
+        })
+    })
+    .await?
+}
+
+/// Brings the merge worktree back to its head before the last merge, and gives it.
+#[tauri::command]
+pub async fn team_undo(top: String, team: String) -> Result<String, String> {
+    blocking(move || timed_slow("team", "undo", OkLevel::Info, TEAM_GIT_SLOW_MS, |_| team_git::undo(&top, &team))).await?
+}
+
+/// Gives a builder's worktree the merged files for its next task; `None` when its own work is not merged.
+#[tauri::command]
+pub async fn team_next(top: String, team: String, name: String) -> Result<Option<String>, String> {
+    blocking(move || {
+        timed_slow("team", "next", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
+            let r = team_git::next(&top, &team, &name)?;
+            kv.num("ready", u8::from(r.is_some()));
+            Ok(r)
+        })
+    })
+    .await?
+}
+
+/// Puts the team's work into the project, as changes that are not committed.
+#[tauri::command]
+pub async fn team_result(top: String, team: String) -> Result<team_git::Outcome, String> {
+    blocking(move || {
+        timed_slow("team", "result", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
+            let r = team_git::result(&top, &team)?;
+            match &r {
+                team_git::Outcome::Put { files, failed, .. } => kv.num("files", files.len()).num("failed", failed.len()),
+                team_git::Outcome::Clash { files } => kv.num("clash", files.len()),
+            };
+            Ok(r)
+        })
+    })
+    .await?
+}
+
 /// The hook state watcher: a change in the agents folder streams to
 /// `on_change`. Separate from the project watcher, which ignores Helm's own
 /// data folder.
