@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-25
+
 ### Added
 - Teams show one agent at a time. Only the manager opens at the start; it splits your goal into tasks, and they show in a list with how far each one is. The builder comes up when it gets a task and goes away when it is done, then the reviewer, and the manager stays. Click Builder or Reviewer at the top to look at a hidden window.
 - Auto-model for Codex: Helm can pick the model and effort for each message in the Codex windows it opens. Turn it on in Settings > Agents, choose which models it may use and the highest effort of each. A follow-up keeps its model, and a model you choose with /model stays for that conversation. It is off until you turn it on, and Nova can turn it on or off.
