@@ -4,7 +4,7 @@
 
 /* @tmr-start: the pure team rules (no DOM, no globals, no storage); e2e/team-rules.test.mjs runs them in Node */
 const TMR=(()=>{
-  const TASKS=30,ROUNDS=3,/* GB that stay free for the rest of the PC */KEEP=2;
+  const TASKS=30,/* reviews of one task */ROUNDS=3,/* GB that stay free for the rest of the PC */KEEP=2;
   /* a path as Windows compares it; '' is the project folder itself, null is no path inside it */
   const path=p=>{
     const s=String(p??'').trim().replace(/\\/g,'/').toLowerCase();
@@ -35,6 +35,8 @@ const TMR=(()=>{
       if(!t.files.length)return no(`There are no files in ${name(t)}. Name the files or folders it owns.`);
       const bad=t.files.filter(f=>path(f)===null);
       if(bad.length)return no(`The files of ${name(t)} must be paths inside the project, from its folder on. These are not: ${quote(bad)}.`);
+      const wild=t.files.filter(f=>/[*?]/.test(f));
+      if(wild.length)return no(`The files of ${name(t)} cannot be patterns: ${quote(wild)}. Name the folder instead, for example src and not src/**.`);
       by.set(t.id,t);}
     for(const t of L){const bad=t.needs.filter(n=>!by.has(n));if(bad.length)return no(`What ${name(t)} needs is not in the plan: ${quote(bad)}.`);}
     /* all that a task waits for, also through other tasks */
@@ -85,6 +87,6 @@ const TMR=(()=>{
     if(a.step==='stopped')return'Stopped';
     if(a.waits)return WAITS[a.waits];
     return STEPS[a.role][a.step]+(a.step==='review'?`, round ${a.round} of ${ROUNDS}`:'');}
-  return{path,overlap,plan,ready,outside,place,memory,step};
+  return{ROUNDS,path,overlap,plan,ready,outside,place,memory,step};
 })();
 /* @tmr-end */

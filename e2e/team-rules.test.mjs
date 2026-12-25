@@ -64,6 +64,12 @@ test('a circle, an unknown task and a path outside are refused', () => {
   refused([task('1', ['a'], ['9'])], 'T1', '9');
   for (const p of ['../x', 'C:/x', 'src/../x', '']) refused([task('1', ['a', p])], 'T1', `"${p}"`);
 });
+test('a pattern is refused, a name with square brackets is not', () => {
+  refused([task('1', ['lib', 'src/**', 'a?.ts'])], 'T1', '"src/**"', '"a?.ts"', 'folder');
+  assert.ok(!TMR.plan([task('1', ['lib', 'src/**'])]).why.includes('"lib"'));
+  refused([task('1', ['*'])], 'T1', '"*"');
+  assert.equal(TMR.plan([task('1', ['pages/[id].ts', 'pages/[...slug]'])]).ok, true);
+});
 test('a plan that is not complete is refused', () => {
   for (const none of [[], null, undefined, 'x']) refused(none);
   const many = (n) => Array.from({ length: n }, (_, i) => task(String(i + 1), ['f' + i]));
@@ -170,6 +176,7 @@ test("every step in the design's words", () => {
   for (const [role, steps] of Object.entries(all)) for (const [step, words] of Object.entries(steps)) assert.equal(TMR.step({ role, step }), words);
   assert.equal(TMR.step({ role: 'builder', step: 'review', round: 1 }), 'In review, round 1 of 3');
   assert.equal(TMR.step({ role: 'builder', step: 'review', round: 3 }), 'In review, round 3 of 3');
+  assert.equal(TMR.ROUNDS, 3);
 });
 test('waiting comes before the step, and stopped before both', () => {
   const b = { role: 'builder', step: 'building' };
