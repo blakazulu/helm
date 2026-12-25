@@ -485,19 +485,22 @@ impl Repo {
         ok(self.git(&["clean", "--quiet", how], &[], LONG_MS)?, STILL_USED).map(|_| ())
     }
 
-    /// Whether `commit` is in the team's merge worktree: as a commit, or as the same files.
+    /// Whether `commit` is in the team's merge worktree to stay: as a commit, or as the same files. Not while that is half
+    /// way, as only `undo` can follow then, and it may take the work out; and with a clash that is not settled only what was
+    /// there before it, though an agent may have committed the merge.
     fn merged(&self, team: &str, commit: &str) -> Result<bool, String> {
         let m = place(team, MERGE)?;
-        if !m.is_dir() {
+        if !m.is_dir() || is_half(&m) {
             return Ok(false);
         }
         self.worktree(&m)?;
-        let Some(m) = self.tree(&m)? else { return Ok(false) };
-        if self.git(&["merge-base", "--is-ancestor", commit, &m.head], &[], SHORT_MS)?.code == Some(0) {
+        let Some(t) = self.tree(&m)? else { return Ok(false) };
+        let head = if clash_file(&m).exists() { good_head(&m)? } else { t.head };
+        if self.git(&["merge-base", "--is-ancestor", commit, &head], &[], SHORT_MS)?.code == Some(0) {
             return Ok(true);
         }
         let files = |c: &str| self.line(&["rev-parse", "--verify", &format!("{c}^{{tree}}")], &[], UNREADABLE);
-        Ok(files(commit)? == files(&m.head)?)
+        Ok(files(commit)? == files(&head)?)
     }
 }
 
@@ -846,6 +849,10 @@ pub fn remove(top: &str, team: &str, name: &str, force: bool) -> Result<bool, St
     if is_making(&dir) {
         return Err(STILL_MADE.into());
     }
+    if name == MERGE {
+        // a file of the project may be missing since a `result` was cut off, and only what is beside `m` knows it
+        g.clear(&dir)?;
+    }
     let known = g.tree(&dir)?;
     let there = !dir.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
     let start = fs::read_to_string(start_file(&dir)).unwrap_or_default();
@@ -950,7 +957,7 @@ fn unlink(links: &[PathBuf]) -> Result<(), String> {
 
 /// Removes the files Helm keeps beside a worktree.
 fn forget(dir: &Path) {
-    for x in ["start", "env", "head", "good", "half", "clash", "taken", "before", "put", "writing", "next", "saving"] {
+    for x in ["start", "env", "head", "good", "half", "clash", "taken", "before", "part", "put", "writing", "kept", "next", "saving"] {
         let _ = fs::remove_file(dir.with_extension(x));
     }
 }
@@ -969,7 +976,8 @@ fn tidy(dir: &Path) {
 // the head Helm gave it last, `m.good` the one before the last call that merged or tried to (`undo` goes back there),
 // `m.half` is there while git changes its files, and stays when that was cut off, `m.clash` is there while a clash is open,
 // `m.taken` lists the versions of the project the team's work already contains, `m.put` holds the head that was last put into
-// the project, `m.before` the project as it was before that, and `m.writing` is there while the files are written.
+// the project, `m.before` the project as it was before that, `m.part` is there while only a part of it is written and
+// `m.writing` while files are written, and `m.kept` lists what other programs saved at that moment and Helm set aside.
 
 const UNSOLVED: &str = "The last merge is not finished yet. Settle or undo it first.";
 const NOT_THE_MERGE: &str = "The merge Helm started is no longer open in the merge folder. Undo it and merge again.";
@@ -1164,7 +1172,7 @@ impl Repo {
             return Err("This team has no merge folder.".into());
         }
         let m = self.worktree(&dir)?;
-        if !half_file(&dir).symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+        if is_half(&dir) {
             return Err(HALF.into());
         }
         let head = m.line(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], &[], NOT_AS_LEFT)?;
@@ -1455,7 +1463,7 @@ pub fn undo(top: &str, team: &str) -> Result<String, String> {
     m.line(&["rev-parse", "--verify", "--quiet", &format!("{good}^{{commit}}")], &[], NO_VERSION)?;
     let put = fs::read_to_string(put_file(&dir)).unwrap_or_default();
     if !put.is_empty() && !m.is_ancestor(&put, &good)? {
-        if !half_file(&dir).exists() && m.is_ancestor(&put, "HEAD").unwrap_or(false) {
+        if !is_half(&dir) && m.is_ancestor(&put, "HEAD").unwrap_or(false) {
             return Err(IN_PROJECT.into());
         }
         // an agent moved `m` away from it: back to what the project has
@@ -1537,10 +1545,27 @@ const TRIES: usize = 4;
 pub enum Outcome {
     /// `files` were written or deleted. `failed` were not: one that is known before leaves every file as it was. `modes` are
     /// files the team made executable, or no longer: Windows keeps no such mark on a file, so it has to be set in Git
-    /// (`git update-index --chmod`); each is named once. `before` is a commit of the project as it was, for the way back.
-    Put { files: Vec<String>, failed: Vec<Failed>, modes: Vec<String>, before: String },
+    /// (`git update-index --chmod`); each is named once. `before` is a commit of the project as it was, for the way back:
+    /// when an earlier call wrote only a part, as it was before that one.
+    Put { files: Vec<String>, failed: Vec<Failed>, modes: Vec<String>, before: String, kept: Vec<Kept> },
     /// The user changed the same lines. Nothing was written.
-    Clash { files: Vec<String> },
+    Clash { files: Vec<String>, kept: Vec<Kept> },
+}
+
+/// What another program saved as `file` just when Helm wrote it, and could not get its place back. It is in the project as
+/// `at`, beside it, and named in every result until the user takes it away.
+#[derive(Debug, PartialEq, Serialize, serde::Deserialize)]
+pub struct Kept {
+    pub file: String,
+    pub at: String,
+}
+
+/// What `clear` needs of a `result` that was cut off.
+#[derive(Serialize, serde::Deserialize)]
+struct Writing {
+    top: String,
+    /// Each file with the hash of what was there and of what Helm puts there; `None`: no file, or a link.
+    files: Vec<(String, Option<String>, Option<String>)>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -1559,6 +1584,8 @@ const STAYED: &str = "Helm deleted it, but it is still there: another program ha
 const SAVED: &str = "Another program changed it at the last moment. It is as that program left it.";
 const MISSING: &str = "Windows stopped half way, and the file is missing now. Its old version is in the snapshot named with this result.";
 const BESIDE: &str = "Another program changed it at the last moment. A newer version is beside it, in a file whose name begins with .helm.";
+const TAKEN_BESIDE: &str = "There is a file beside it whose name begins with .helm. Look at it, and move or delete it first.";
+const NOT_CLEARED: &str = "Another program has a file open that the last result left in the project. Close it and try again.";
 
 /// What is on disk where a file of the result goes.
 #[derive(PartialEq)]
@@ -1589,23 +1616,25 @@ struct Step {
 pub fn result(top: &str, team: &str) -> Result<Outcome, String> {
     let g = fit_repo(top)?;
     let _lock = lock(team)?;
+    g.clear(&place(team, MERGE)?)?;
     let t = g.team(team)?;
-    g.clear(&t.dir)?;
     let base = g.base(&t)?;
     for _ in 0..TRIES {
         let s = g.snap()?;
         let mix = g.mix(&g.since(&base, &s.commit)?, &t.head)?;
         if let Some(files) = mix.clash {
-            return Ok(Outcome::Clash { files });
+            return Ok(Outcome::Clash { files, kept: g.kept(&t.dir) });
         }
         let Some((files, failed, modes)) = g.put(&s, &mix.tree, &t)? else { continue };
+        let first = first_before(&t.dir);
         if failed.is_empty() {
             // The project has all of it: what the user changes from now on is a change to the team's work, no clash with it.
             // The files are written, so a note that fails is no error: the next result then compares with an older version
             let _ = note_taken(&t.dir, &t.head);
             let _ = save(&put_file(&t.dir), &t.head);
+            let _ = fs::remove_file(part_file(&t.dir));
         }
-        return Ok(Outcome::Put { files, failed, modes, before: s.commit });
+        return Ok(Outcome::Put { files, failed, modes, before: first.unwrap_or(s.commit), kept: g.kept(&t.dir) });
     }
     Err("The project keeps changing. Wait until nothing writes there, and try again.".into())
 }
@@ -1651,7 +1680,12 @@ impl Repo {
         // has. One that is written can still be replaced as a whole by another program: `swap` sees that
         let mut held = Vec::new();
         for s in steps {
-            match hold(&top.join(&s.path), &s) {
+            let at = top.join(&s.path);
+            if s.new.is_some() && !is_free(&at) {
+                failed.push(Failed { file: s.path, why: TAKEN_BESIDE.into() });
+                continue;
+            }
+            match hold(&at, &s) {
                 Ok(Some(f)) => held.push((s, f)),
                 Ok(None) => return Ok(None),
                 Err(why) => failed.push(Failed { file: s.path, why: why.into() }),
@@ -1663,12 +1697,21 @@ impl Repo {
         // An entry in the reflog of `m` (its own, in no list of the user's) keeps Git's cleaning away from it for a month. An
         // older Git cannot write one: then it stays for Git's usual two weeks
         let _ = t.m.git(&["reflog", "write", "HEAD", &s.commit, &s.commit, "Helm: the project before a result"], &[], SHORT_MS);
-        // Helm may end before it can tell the caller
-        save(&t.dir.with_extension("before"), &s.commit)?;
+        // Helm may end before it can tell the caller. After a call that wrote only a part, the way back is the one from then
+        if first_before(&t.dir).is_none() {
+            save(&before_file(&t.dir), &s.commit)?;
+            save(&part_file(&t.dir), "")?;
+        }
         save(&put_file(&t.dir), &t.head)?;
         // and between two files, or within the replacement of one: what `clear` needs
-        let there: Vec<_> = held.iter().map(|(s, _)| (&s.path, if let There::File(h) = &s.was { Some(h) } else { None })).collect();
-        save(&writing_file(&t.dir), &json!(there).to_string())?;
+        let id = |t: There| if let There::File(h) = t { Some(h) } else { None };
+        let mut all = Writing { top: self.top.clone(), files: Vec::new() };
+        for (s, _) in &held {
+            let was = if let There::File(h) = &s.was { Some(h.clone()) } else { None };
+            let ours = s.new.as_deref().map(look_at).transpose().map_err(|_| DATA_FAILED)?.and_then(id);
+            all.files.push((s.path.clone(), was, ours));
+        }
+        save(&writing_file(&t.dir), &json!(all).to_string())?;
         // what goes comes first: a folder may take the place of a file. Links last: they may lead to a new folder
         held.sort_by_key(|(s, _)| (s.new.is_some(), s.new.as_deref().is_some_and(is_link)));
         let mut files = Vec::new();
@@ -1678,9 +1721,10 @@ impl Repo {
                 Err(why) => failed.push(Failed { file: s.path, why }),
             }
         }
-        // one whose old version is still beside it: the next `result` brings that back
-        if !failed.iter().any(|f| beside(&top.join(&f.file)).1.exists()) {
-            let _ = fs::remove_file(writing_file(&t.dir));
+        // what is still beside a file; when that fails, the next `result` does it first
+        let _ = self.clear(&t.dir);
+        for f in failed.iter_mut().filter(|f| f.why == MISSING && top.join(&f.file).symlink_metadata().is_ok()) {
+            f.why = NOT_WRITTEN.into();
         }
         files.sort();
         let odd = |p: &str, e: &Entry| e.how != 'D' && (e.mode == "100755") != (e.old == "100755") && !failed.iter().any(|f| f.file == p);
@@ -1688,26 +1732,60 @@ impl Repo {
         Ok(Some((files, failed, modes)))
     }
 
-    /// Clears what a `result` that was cut off left beside the files it wrote, by the list in `m.writing`. A file that was
-    /// just being replaced and is missing gets its old version back.
+    /// Clears what a `result` left beside the files it wrote, by the list in `m.writing`. A file that was just being replaced
+    /// and is missing gets its old version back. What another program saved there meanwhile gets a name of its own, and is
+    /// noted for `kept`. After an error the list is still there.
     fn clear(&self, m: &Path) -> Result<(), String> {
         let Ok(b) = fs::read(writing_file(m)) else { return Ok(()) };
-        for (path, was) in serde_json::from_slice::<Vec<(String, Option<String>)>>(&b).unwrap_or_default() {
+        let all: Writing = serde_json::from_slice(&b).map_err(|_| DATA_FAILED)?;
+        if real(Path::new(&all.top)) != real(Path::new(&self.top)) {
+            return Err(NOT_A_TREE.into());
+        }
+        for (path, was, ours) in &all.files {
             if !self.links(path.rsplit_once('/').map(|(up, _)| up).into_iter()).is_empty() {
                 continue;
             }
-            let at = Path::new(&self.top).join(&path);
+            let at = Path::new(&self.top).join(path);
             let (new, old) = beside(&at);
-            if let Ok(b) = fs::read(&old) {
-                if at.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
-                    shift(&old, &at).map_err(|_| "Windows could not bring back a file of a result that was cut off. Try again.")?;
-                } else if was.is_some_and(|w| w == hash(&b)) {
-                    let _ = fs::remove_file(&old);
-                }
+            let see = |p: &Path| look_at(p).map_err(|_| NOT_CLEARED);
+            match see(&old)? {
+                There::Nothing => {}
+                _ if see(&at)? == There::Nothing => shift(&old, &at).map_err(|_| NOT_CLEARED)?,
+                There::File(h) if Some(&h) == was.as_ref() => fs::remove_file(&old).map_err(|_| NOT_CLEARED)?,
+                _ => self.set_aside(m, path, &old)?,
             }
-            let _ = unlink(&[new]);
+            match (see(&new)?, was, ours) {
+                (There::Nothing, ..) => {}
+                // Not what Helm made, or only half of it. The file itself is not the old one: a save may have come out here
+                (There::File(h), Some(was), Some(ours)) if h != *ours && see(&at)? != There::File(was.clone()) => self.set_aside(m, path, &new)?,
+                _ => unlink(&[new]).map_err(|_| NOT_CLEARED)?,
+            }
         }
         fs::remove_file(writing_file(m)).map_err(|_| DATA_FAILED.into())
+    }
+
+    /// Gives a file beside `path` a name nothing has yet, and notes it.
+    fn set_aside(&self, m: &Path, path: &str, from: &Path) -> Result<(), String> {
+        let up = path.rsplit_once('/').map_or("", |(up, _)| up);
+        let mut n = 1;
+        let name = loop {
+            let name = from.with_extension(format!("saved{n}"));
+            match shift(from, &name) {
+                Ok(()) => break name,
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
+                Err(_) => return Err(NOT_CLEARED.into()),
+            }
+        };
+        let name = name.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut all = self.kept(m);
+        all.push(Kept { file: path.into(), at: if up.is_empty() { name } else { format!("{up}/{name}") } });
+        save(&kept_file(m), &json!(all).to_string())
+    }
+
+    /// What `clear` set aside and is still there.
+    fn kept(&self, m: &Path) -> Vec<Kept> {
+        let all: Vec<Kept> = fs::read(kept_file(m)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        all.into_iter().filter(|k| Path::new(&self.top).join(&k.at).symlink_metadata().is_ok()).collect()
     }
 
     /// Writes the new files of `tree` into a folder of Helm's own, as a checkout would: with the line ends and filters of
@@ -1848,6 +1926,9 @@ fn write(top: &Path, s: &Step, held: Option<File>) -> Result<(), String> {
         }
         return if at.symlink_metadata().is_ok() { Err(STAYED.into()) } else { Ok(()) };
     };
+    if !is_free(&at) {
+        return Err(TAKEN_BESIDE.into());
+    }
     let (tmp, old) = beside(&at);
     let link = is_link(new);
     let mut ours = String::new();
@@ -1860,7 +1941,7 @@ fn write(top: &Path, s: &Step, held: Option<File>) -> Result<(), String> {
         }
         let b = fs::read(new)?;
         ours = hash(&b);
-        let mut f = File::create(&tmp)?;
+        let mut f = File::create_new(&tmp)?;
         f.write_all(&b)?;
         // on the disk before it gets its name, or a power cut could leave an empty file there
         f.sync_all()
@@ -1902,8 +1983,20 @@ fn beside(at: &Path) -> (PathBuf, PathBuf) {
     (at.with_file_name(format!("{name}.new")), at.with_file_name(format!("{name}.old")))
 }
 
+/// Whether nothing has the names `beside` gives: Windows would write over it without a word.
+fn is_free(at: &Path) -> bool {
+    let (new, old) = beside(at);
+    [new, old].iter().all(|p| p.symlink_metadata().is_err_and(|e| matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)))
+}
+
+/// The project as it was before the first of the calls that together write one result.
+fn first_before(m: &Path) -> Option<String> {
+    let c = fs::read_to_string(before_file(m)).ok()?;
+    (part_file(m).exists() && valid_commit(&c).is_ok()).then_some(c)
+}
+
 /// Puts `new` in the place of `at`. What was there must be `was`: when another program put its own file there at the last
-/// moment, that one goes back.
+/// moment, that one goes back. What stays beside it after an error is for `clear`.
 fn swap(at: &Path, new: &Path, old: &Path, was: &str, ours: &str) -> Result<(), &'static str> {
     let is = |p: &Path, h: &str| fs::read(p).is_ok_and(|b| hash(&b) == h);
     if replace(at, new, old).is_err() {
@@ -1926,8 +2019,6 @@ fn swap(at: &Path, new: &Path, old: &Path, was: &str, ours: &str) -> Result<(), 
         return Err(BESIDE);
     }
     if !is(new, ours) {
-        // under a name `clear` does not know
-        let _ = shift(new, &new.with_extension("saved"));
         return Err(BESIDE);
     }
     let _ = fs::remove_file(new);
@@ -1991,12 +2082,26 @@ fn delete(f: File) -> io::Result<()> {
 
 // ---- the files beside a worktree -----------------------------------------------------
 
+fn before_file(dir: &Path) -> PathBuf {
+    dir.with_extension("before")
+}
 fn good_file(dir: &Path) -> PathBuf {
     dir.with_extension("good")
 }
 /// There while the files of `m` are changed: until it is gone nothing may be taken from them.
 fn half_file(dir: &Path) -> PathBuf {
     dir.with_extension("half")
+}
+fn is_half(dir: &Path) -> bool {
+    !half_file(dir).symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+}
+/// There from the first file a `result` writes until one has written all of them: `m.before` is the way back for them all.
+fn part_file(dir: &Path) -> PathBuf {
+    dir.with_extension("part")
+}
+/// The files of other programs that `clear` set aside.
+fn kept_file(dir: &Path) -> PathBuf {
+    dir.with_extension("kept")
 }
 /// The head that was last put into the project.
 fn put_file(dir: &Path) -> PathBuf {
@@ -3069,6 +3174,13 @@ mod tests {
                 c => panic!("{c:?}"),
             }
         }
+        /// The list a `result` that was cut off leaves: each file with what was there and what was to be.
+        fn cut_off(&self, files: &[(&str, Option<&str>, &str)]) {
+            let id = |t: &str| hash(t.as_bytes());
+            let files = files.iter().map(|(p, was, ours)| (p.to_string(), was.map(id), Some(id(ours)))).collect();
+            let all = Writing { top: self.t().into(), files };
+            fs::write(self.at("m").with_extension("writing"), json!(all).to_string()).unwrap();
+        }
         /// A result that finds `file` in the way, and writes nothing.
         #[track_caller]
         fn blocked(&self, file: &str) -> String {
@@ -3426,6 +3538,41 @@ mod tests {
         assert!(!b.join("gone.txt").exists());
     }
 
+    /// While `m` is half way, or has a clash that is not settled, `undo` can still take work out of it: until then the
+    /// builder's own copy is the only one that is safe.
+    #[test]
+    fn work_that_undo_would_take_out_is_not_merged() {
+        let l = Lab::new();
+        l.put("z.txt", "z\n");
+        l.commit("second");
+        let m = l.team();
+        let (a, b, c) = (l.builder("b1"), l.builder("b2"), l.builder("b3"));
+        put(&a, "a.txt", "team\n");
+        put(&a, "z.txt", "team\n");
+        l.merged("b1");
+        let open = grip(&m.join("z.txt"));
+        assert!(undo(l.t(), "t1").is_err());
+        assert_eq!(remove(l.t(), "t1", "b1", false), Ok(false));
+        assert!(next(l.t(), "t1", "b1").is_err());
+        drop(open);
+        assert_eq!(remove(l.t(), "t1", "b1", false), Ok(false));
+        undo(l.t(), "t1").unwrap();
+        assert_eq!(remove(l.t(), "t1", "b1", false), Ok(false));
+        assert_eq!(l.merged("b1"), ["a.txt", "z.txt"]);
+        // the git reviewer committed the merge itself, and nobody has looked at it yet
+        put(&b, "b.txt", "one\n");
+        put(&c, "b.txt", "two\n");
+        l.merged("b2");
+        l.clashed("b3");
+        put(&m, "b.txt", "both\n");
+        git(&m, &["add", "-A"]);
+        git(&m, &["commit", "--quiet", "-m", "by the agent"]);
+        assert_eq!(remove(l.t(), "t1", "b3", false), Ok(false));
+        assert_eq!(remove(l.t(), "t1", "b2", false), Ok(true), "that one stays whatever happens");
+        settle(l.t(), "t1").unwrap();
+        assert_eq!(remove(l.t(), "t1", "b3", false), Ok(true));
+    }
+
     /// Helm ended while git wrote the files of a merge: they are no repair to take in.
     #[test]
     fn a_merge_that_was_cut_off_waits_for_undo() {
@@ -3778,7 +3925,7 @@ mod tests {
         l.merged("b1");
         l.put("b.txt", "mine, later\n");
         let before = state(&l.top);
-        assert_eq!(result(l.t(), "t1"), Ok(Outcome::Clash { files: vec!["b.txt".into()] }));
+        assert_eq!(result(l.t(), "t1"), Ok(Outcome::Clash { files: vec!["b.txt".into()], kept: vec![] }));
         same(&l.top, &before);
         // the git reviewer solves it in `m`, and then it fits
         assert_eq!(absorb(l.t(), "t1"), Ok(Merge::Clash { files: vec!["b.txt".into()] }));
@@ -3980,7 +4127,7 @@ mod tests {
             put(edits, "a.txt", "edited\n");
             l.merged("b1");
             let before = state(&l.top);
-            assert_eq!(result(l.t(), "t1"), Ok(Outcome::Clash { files: vec!["a.txt".into()] }));
+            assert_eq!(result(l.t(), "t1"), Ok(Outcome::Clash { files: vec!["a.txt".into()], kept: vec![] }));
             same(&l.top, &before);
         }
         // both deleted it, or both made the same file: no clash
@@ -3997,7 +4144,7 @@ mod tests {
         put(&a, "other.txt", "team\n");
         l.merged("b1");
         l.put("other.txt", "mine\n");
-        assert_eq!(result(l.t(), "t1"), Ok(Outcome::Clash { files: vec!["other.txt".into()] }));
+        assert_eq!(result(l.t(), "t1"), Ok(Outcome::Clash { files: vec!["other.txt".into()], kept: vec![] }));
         assert_eq!(read(l.top.join("other.txt")), "mine\n");
     }
 
@@ -4215,6 +4362,117 @@ mod tests {
         assert_eq!(git(&l.top, &["status", "--porcelain", "-uall"]), " M a.txt\n");
     }
 
+    /// Helm ended with a save of the user's under a name of its own: it is kept under another one, told, and never written over.
+    #[test]
+    fn a_save_that_was_set_aside_is_kept_and_told() {
+        let l = Lab::new();
+        l.team();
+        let a = l.builder("b1");
+        put(&a, "a.txt", "team\n");
+        put(&a, "src/c.txt", "team\n");
+        l.merged("b1");
+        l.put("a.txt", "team\n");
+        l.put("src/c.txt", "saved first\n");
+        // stopped before it went back, and while it went back
+        fs::write(beside(&l.top.join("a.txt")).1, "the user's save\n").unwrap();
+        fs::write(beside(&l.top.join("src/c.txt")).0, "saved last\n").unwrap();
+        l.cut_off(&[("a.txt", Some("a\n"), "team\n"), ("src/c.txt", Some("c\n"), "team\n")]);
+        let Outcome::Clash { files, kept } = result(l.t(), "t1").unwrap() else { panic!() };
+        assert_eq!(files, ["src/c.txt"]);
+        let there = |kept: &[Kept]| kept.iter().map(|k| (k.file.clone(), read(l.top.join(&k.at)))).collect::<Vec<_>>();
+        let both = [("a.txt".to_string(), "the user's save\n".to_string()), ("src/c.txt".into(), "saved last\n".into())];
+        assert_eq!(there(&kept), both);
+        assert!(!beside(&l.top.join("a.txt")).1.exists());
+        // the next results write the same files, and still tell it until the user took them away
+        l.put("src/c.txt", "c\n");
+        l.put("a.txt", "a\n");
+        let Outcome::Put { files, failed, kept, .. } = result(l.t(), "t1").unwrap() else { panic!() };
+        assert_eq!((files, failed), (vec!["a.txt".to_string(), "src/c.txt".into()], vec![]));
+        assert_eq!(there(&kept), both);
+        // one more under the same name
+        fs::write(beside(&l.top.join("a.txt")).1, "another save\n").unwrap();
+        l.cut_off(&[("a.txt", Some("a\n"), "team\n")]);
+        let Outcome::Put { kept, .. } = result(l.t(), "t1").unwrap() else { panic!() };
+        assert_eq!(there(&kept).len(), 3);
+        for k in &kept {
+            fs::remove_file(l.top.join(&k.at)).unwrap();
+        }
+        assert!(matches!(result(l.t(), "t1").unwrap(), Outcome::Put { kept, .. } if kept.is_empty()));
+    }
+
+    /// Something has a name Helm would use beside a file: it stays, and nothing is written.
+    #[test]
+    fn a_name_beside_a_file_that_is_taken() {
+        let l = Lab::new();
+        let new = l.dir.path().join("new");
+        put(l.dir.path(), "new", "team\n");
+        l.team();
+        let a = l.builder("b1");
+        put(&a, "a.txt", "team\n");
+        put(&a, "b.txt", "team\n");
+        l.merged("b1");
+        let at = l.top.join("a.txt");
+        for taken in [beside(&at).0, beside(&at).1] {
+            fs::write(&taken, "somebody's\n").unwrap();
+            let s = Step { path: "a.txt".into(), new: Some(new.clone()), was: There::File(hash(b"a\n")) };
+            let held = hold(&at, &s).unwrap().unwrap();
+            assert!(write(&l.top, &s, held).is_err());
+            assert_eq!((read(at.clone()), read(taken.clone())), ("a\n".into(), "somebody's\n".into()));
+            l.blocked("a.txt");
+            fs::remove_file(&taken).unwrap();
+        }
+        assert_eq!(l.put_result(), ["a.txt", "b.txt"]);
+    }
+
+    /// The team goes after a result that was cut off: the user's file comes back first.
+    #[test]
+    fn removing_the_merge_folder_repairs_a_result_that_was_cut_off() {
+        let l = Lab::new();
+        l.team();
+        let a = l.builder("b1");
+        put(&a, "a.txt", "team\n");
+        l.merged("b1");
+        let old = beside(&l.top.join("a.txt")).1;
+        fs::rename(l.top.join("a.txt"), &old).unwrap();
+        l.cut_off(&[("a.txt", Some("a\n"), "team\n")]);
+        // not while it cannot: another program has it open
+        let open = grip(&old);
+        assert!(remove(l.t(), "t1", "m", true).is_err());
+        assert!(l.at("m").with_extension("writing").exists());
+        drop(open);
+        assert_eq!(remove(l.t(), "t1", "m", true), Ok(true));
+        assert_eq!(read(l.top.join("a.txt")), "a\n");
+        assert_eq!(git(&l.top, &["status", "--porcelain", "-uall"]), "");
+    }
+
+    /// A result that needs a second call has one way back: to before the first.
+    #[test]
+    fn the_way_back_is_to_before_the_first_try() {
+        let l = Lab::new();
+        l.put("shut/x.txt", "x\n");
+        l.commit("second");
+        l.team();
+        let a = l.builder("b1");
+        put(&a, "a.txt", "team\n");
+        put(&a, "shut/new.txt", "team\n");
+        l.merged("b1");
+        let first = snapshot(l.t()).unwrap();
+        let shut = l.top.join("shut");
+        let rights = |args: &[&str]| assert!(Command::new("icacls").arg(&shut).args(args).output().unwrap().status.success());
+        // no new file can be made there
+        rights(&["/deny", "*S-1-1-0:(WD)"]);
+        let r = result(l.t(), "t1");
+        rights(&["/remove:d", "*S-1-1-0"]);
+        let Outcome::Put { files, failed, before, .. } = r.unwrap() else { panic!() };
+        assert_eq!((files, failed.len(), &before), (vec!["a.txt".to_string()], 1, &first));
+        let Outcome::Put { files, failed, before, .. } = result(l.t(), "t1").unwrap() else { panic!() };
+        assert_eq!((files, failed, &before), (vec!["shut/new.txt".to_string()], vec![], &first));
+        assert_eq!(read(l.at("m").with_extension("before")), first);
+        // all of it is there: the next result is another one
+        let now = snapshot(l.t()).unwrap();
+        assert!(matches!(result(l.t(), "t1").unwrap(), Outcome::Put { before, .. } if before == now));
+    }
+
     /// Helm ended while it wrote: no file is half written, and the next result first clears what was left.
     #[test]
     fn a_result_that_was_cut_off_is_finished() {
@@ -4232,8 +4490,7 @@ mod tests {
         fs::rename(l.top.join("b.txt"), beside("b.txt").1).unwrap();
         l.put("b.txt", "team\n");
         fs::write(beside("new.txt").0, "te").unwrap();
-        let list = json!([["a.txt", hash(b"a\n")], ["b.txt", hash(b"b\n")], ["new.txt", null]]);
-        fs::write(m.with_extension("writing"), list.to_string()).unwrap();
+        l.cut_off(&[("a.txt", Some("a\n"), "team\n"), ("b.txt", Some("b\n"), "team\n"), ("new.txt", None, "team\n")]);
         assert_eq!(l.put_result(), ["a.txt", "new.txt"]);
         for f in ["a.txt", "b.txt", "new.txt"] {
             assert_eq!(read(l.top.join(f)), "team\n");

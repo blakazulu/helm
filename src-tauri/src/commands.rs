@@ -1277,10 +1277,10 @@ pub async fn team_result(top: String, team: String) -> Result<team_git::Outcome,
         timed_slow("team", "result", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
             let r = team_git::result(&top, &team)?;
             match &r {
-                team_git::Outcome::Put { files, failed, modes, .. } => {
-                    kv.num("files", files.len()).num("failed", failed.len()).num("modes", modes.len())
+                team_git::Outcome::Put { files, failed, modes, kept, .. } => {
+                    kv.num("files", files.len()).num("failed", failed.len()).num("modes", modes.len()).num("kept", kept.len())
                 }
-                team_git::Outcome::Clash { files } => kv.num("clash", files.len()),
+                team_git::Outcome::Clash { files, kept } => kv.num("clash", files.len()).num("kept", kept.len()),
             };
             Ok(r)
         })
