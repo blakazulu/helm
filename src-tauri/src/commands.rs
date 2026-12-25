@@ -1194,12 +1194,12 @@ pub async fn team_changed(dir: String, base: String) -> Result<Vec<String>, Stri
 
 /// Removes a worktree; `false` when it holds work that is not merged (`force`: the user said yes).
 #[tauri::command]
-pub async fn team_remove(top: String, team: String, name: String, force: bool) -> Result<bool, String> {
+pub async fn team_remove(top: String, team: String, name: String, force: bool) -> Result<team_git::Removed, String> {
     blocking(move || {
         timed_slow("team", "worktree remove", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
-            let gone = team_git::remove(&top, &team, &name, force)?;
-            kv.num("removed", u8::from(gone)).num("force", u8::from(force));
-            Ok(gone)
+            let r = team_git::remove(&top, &team, &name, force)?;
+            kv.num("removed", u8::from(r.gone)).num("kept", r.kept.len()).num("force", u8::from(force));
+            Ok(r)
         })
     })
     .await?
