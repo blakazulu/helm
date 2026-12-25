@@ -2,7 +2,7 @@
 
 Round 89, the user's pick: linked windows (A) with a team on top (C). The user then asked for a manager and for no round limit unless one is set: `mockups/round89/e-team-with-a-manager.html`. OpenCode takes part like Claude and Codex.
 
-**Why:** the user wants to open one agent and have it bring in another and get its results back, as in Padius, but inside Helm's real windows.
+**Why:** the user wants to open one agent and have it bring in another and get its results back, as in another app, but inside Helm's real windows.
 
 ## What the user gets
 - An agent asks for help. A card in its window offers Start for every other installed agent (the one it asked for first), Start a team, Not now, and a tick: Don't ask again for this session. The tick lasts until that window closes.

@@ -117,7 +117,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 
 ## A layout stays on (2026-12-23)
 
-- **Grid, side by side, stacked and focus stay on until the user moves or resizes a window** (the user, about Padius: windows in a grid remember it and fit when the sidebar is minimized, "until you catucally move one"). They fit again when the sidebar, Helm's window or the set of windows changes, in the same order. Cascade is laid out once.
+- **Grid, side by side, stacked and focus stay on until the user moves or resizes a window** (the user: windows in a grid remember it and fit when the sidebar is minimized, "until you catucally move one"). They fit again when the sidebar, Helm's window or the set of windows changes, in the same order. Cascade is laid out once.
 - A click, a change of focus and filling a window do not end it. A filled window goes back to its slot. It ends when the last window closes, and comes back with the windows after a restart.
 - Watch cards and windows pinned to a corner stay out of it.
 

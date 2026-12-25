@@ -1,6 +1,6 @@
 # Markdown viewer and sticky layouts
 
-Approved by the user on 2026-12-23. The first two of seven items the user picked after looking at Padius; the other five (usage at the top, Codex and OpenCode, agents working together, light mode, inner browser) are separate projects.
+Approved by the user on 2026-12-23. The first two of seven items the user picked after looking at another app; the other five (usage at the top, Codex and OpenCode, agents working together, light mode, inner browser) are separate projects.
 
 ## 1. Markdown viewer
 
@@ -26,7 +26,7 @@ Approved by the user on 2026-12-23. The first two of seven items the user picked
 
 ## 2. Sticky layouts
 
-**Why:** the user likes that Padius windows stay in their grid and refit when the sidebar folds, until one is moved. Helm's `arrange` is one-time.
+**Why:** the user likes that windows in another app stay in their grid and refit when the sidebar folds, until one is moved. Helm's `arrange` is one-time.
 
 **Goal:** Helm remembers the chosen layout and keeps the windows fitted to it.
 
