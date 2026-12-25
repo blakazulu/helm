@@ -3,20 +3,25 @@
 //! This runs on the user's own repositories, so nothing of theirs ever changes: not their files, index, stash, branches,
 //! HEAD, reflog or config. A snapshot is a commit nothing points to, made through a copy of the index in Helm's own
 //! folder; Git's own cleaning removes it once no worktree needs it. A worktree has no branch and lies in
-//! `<app data>\worktrees\<team>\<name>`; `<name>.start` beside it holds the commit it began with. `m` is the one the
-//! others are merged in.
+//! `<app data>\worktrees\<team>\<name>`; `<name>.start` beside it holds the commit it began with, `<name>.env` the hashes
+//! of the `.env` files Helm copied, and `<name>.making` is there only while it is made. `m` is the one the others are
+//! merged in.
 //!
 //! All of it goes through `git` below, never through Ship's `git::run`. An error is a sentence for the user or an agent:
 //! no path, no file name and nothing of what Git said.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Write};
 use std::os::windows::fs::{FileTypeExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
-use windows::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT};
+use serde::Serialize;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use windows::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_DELETE_ON_CLOSE, FILE_FLAG_OPEN_REPARSE_POINT, FILE_WRITE_DATA};
 
 use crate::exec::{self, ExecResult};
 
@@ -54,6 +59,7 @@ const NOT_READ: &str = "Git could not take in all files of this project. One may
 const NO_VERSION: &str = "That version is not in this project.";
 const NOT_A_TREE: &str = "That is not a worktree Helm made for this project.";
 const STILL_USED: &str = "A program still uses this worktree. Close it and try again.";
+const STILL_MADE: &str = "This worktree is still being made. Try again in a moment.";
 const DATA_FAILED: &str = "Helm could not write to its own data folder.";
 
 #[cfg(not(test))]
@@ -92,6 +98,8 @@ fn git(cwd: &str, args: &[&str], env: &[(&str, &str)], limit_ms: u64) -> Result<
         "core.longpaths=true".into(),
         // the copy of the index is whole, and leaves the shared part beside the user's alone
         "core.splitIndex=false".into(),
+        // `true` would hide the edits of every file it checks out
+        "core.ignoreStat=false".into(),
         // line ends are changed as the user set it; only the refusal is off
         "core.safecrlf=false".into(),
         "commit.gpgsign=false".into(),
@@ -111,6 +119,9 @@ fn git(cwd: &str, args: &[&str], env: &[(&str, &str)], limit_ms: u64) -> Result<
         ("GIT_AUTHOR_EMAIL", "helm@helm.invalid"),
         ("GIT_COMMITTER_NAME", "Helm"),
         ("GIT_COMMITTER_EMAIL", "helm@helm.invalid"),
+        // `ok` reads git's reasons in English. Not plain `C`: the user's own filters would lose UTF-8
+        ("LC_ALL", "C.UTF-8"),
+        ("LANGUAGE", "en"),
     ];
     vars.extend(env);
     let r = exec::run_program_without("git", &all, Some(cwd), &vars, NOT_OURS, CAP, limit_ms);
@@ -214,6 +225,97 @@ impl Repo {
         Ok(())
     }
 
+    fn is_helms(&self) -> bool {
+        real(Path::new(&self.top)).starts_with(&format!("{}/", real(&root())))
+    }
+
+    /// Git projects inside this one that are not part of it: Git names only their folder (`folder/`). Their files cannot
+    /// come along, and `add` fails on one without a commit.
+    fn inner(&self, env: &[(&str, &str)]) -> Result<Vec<String>, String> {
+        let new = ok(self.git(&["ls-files", "-o", "--exclude-standard", "-z"], env, LONG_MS)?, UNREADABLE)?;
+        Ok(new.split('\0').filter(|p| p.ends_with('/')).map(String::from).collect())
+    }
+
+    /// Takes the marks that hide a file's edits from git (`assume-unchanged`, `skip-worktree`) off the copied index. A
+    /// file that is not on disk keeps its mark: a sparse checkout left it out, and it is not deleted.
+    fn show_hidden(&self, env: &[(&str, &str)]) -> Result<(), String> {
+        let all = ok(self.git(&["ls-files", "-v", "-z"], env, LONG_MS)?, UNREADABLE)?;
+        // `h file` is assume-unchanged, `S file` skip-worktree, `s file` both
+        let marked: Vec<(char, &str)> = all
+            .split('\0')
+            .filter_map(|l| Some((l.chars().next()?, l.get(2..)?)))
+            .filter(|(c, p)| (c.is_ascii_lowercase() || *c == 'S') && Path::new(&self.top).join(p).symlink_metadata().is_ok())
+            .collect();
+        // git does only the first when one call asks for both
+        for (off, has) in [("--no-assume-unchanged", (|c| c.is_ascii_lowercase()) as fn(char) -> bool), ("--no-skip-worktree", |c| matches!(c, 's' | 'S'))] {
+            let mut left = marked.iter().filter(|(c, _)| has(*c)).map(|(_, p)| *p).peekable();
+            while left.peek().is_some() {
+                // Windows takes a command line of 32,767 characters
+                let (mut args, mut len) = (vec!["update-index", off, "--"], 0);
+                while let Some(p) = left.next_if(|p| len == 0 || len + p.len() < 20_000) {
+                    len += p.len() + 3;
+                    args.push(p);
+                }
+                ok(self.git(&args, env, LONG_MS)?, UNREADABLE)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether files have rules that change them on the way in or out (`text`, `eol`, a filter). Files committed before
+    /// such a rule do not agree with it: git leaves them alone here, and would call them changed in a fresh worktree.
+    fn has_rules(&self, env: &[(&str, &str)]) -> Result<bool, String> {
+        // `text=auto` is not one: git keeps what was committed
+        let line_ends = [":(attr:text)", ":(attr:eol=lf !text)", ":(attr:eol=crlf !text)", ":(attr:crlf)", ":(attr:crlf=input)", ":(attr:ident)"];
+        let filters = [".", ":(exclude,attr:!filter !working-tree-encoding)"];
+        for paths in [&line_ends[..], &filters] {
+            let mut ask = vec!["ls-files", "-z", "--"];
+            ask.extend(paths);
+            if !ok(self.git(&ask, env, LONG_MS)?, UNREADABLE)?.is_empty() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The `.env` and `.env.*` files Git ignores, outside ignored folders.
+    fn env_files(&self) -> Result<Vec<String>, String> {
+        let ask = [
+            "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching", "--no-renames", "--ignore-submodules=all",
+            "--", ":(glob,icase)**/.env", ":(glob,icase)**/.env.*",
+        ];
+        let said = ok(self.git(&ask, &[], LONG_MS)?, UNREADABLE)?;
+        // a folder ends with a slash
+        let is_env = |p: &&str| {
+            let name = p.rsplit('/').next().unwrap_or("").to_lowercase();
+            name == ".env" || name.starts_with(".env.")
+        };
+        Ok(said.split('\0').filter_map(|l| l.strip_prefix("!! ")).filter(is_env).map(String::from).collect())
+    }
+
+    /// Whether every ignored `.env` file here is as Helm copied it.
+    fn env_as_copied(&self) -> Result<bool, String> {
+        let top = Path::new(&self.top);
+        let had = copied(top);
+        Ok(self.env_files()?.iter().all(|p| !is_link(&top.join(p)) && fs::read(top.join(p)).is_ok_and(|b| had.get(p) == Some(&hash(&b)))))
+    }
+
+    /// Whether `dir`, which is no worktree any more, is what is left of one Helm made for this repository: it began with a
+    /// commit of this one, and has no `.git`, or one that leads to a worktree git has forgotten.
+    fn is_left_over(&self, dir: &Path, start: &str) -> bool {
+        let known = valid_commit(start).is_ok()
+            && self.line(&["rev-parse", "--verify", "--quiet", &format!("{start}^{{commit}}")], &[], NO_VERSION).is_ok();
+        let at = dir.join(".git");
+        known
+            && match at.symlink_metadata() {
+                Err(e) => e.kind() == io::ErrorKind::NotFound,
+                Ok(m) => m.is_file() && fs::read_to_string(&at).is_ok_and(|t| {
+                    let to = PathBuf::from(t.trim_start_matches("gitdir:").trim());
+                    to.is_absolute() && !to.exists() && real(&to).starts_with(&format!("{}/worktrees/", real(&self.common)))
+                }),
+            }
+    }
+
     fn snap(&self) -> Result<Snap, String> {
         if self.is_locked() {
             return Err(LOCKED.into());
@@ -228,10 +330,14 @@ impl Repo {
         if !copy_index(&self.own.join("index"), &index).map_err(|_| UNREADABLE)? {
             ok(self.git(&["read-tree", head], &env, LONG_MS)?, UNREADABLE)?;
         }
-        // Git projects inside this one that are not part of it: Git names only their folder. Their files cannot come
-        // along, and `add` fails on one without a commit
-        let new = ok(self.git(&["ls-files", "-o", "--exclude-standard", "-z"], &env, LONG_MS)?, UNREADABLE)?;
-        let inner: Vec<String> = new.split('\0').filter(|p| p.ends_with('/')).map(String::from).collect();
+        self.show_hidden(&env)?;
+        let inner = self.inner(&env)?;
+        // a worktree of Helm's comes from a snapshot that already agrees with its rules
+        if !self.is_helms() && self.has_rules(&env)? {
+            // older than every file: `add` compares them all by their bytes, not only those git thinks were touched
+            let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1);
+            File::options().write(true).open(&index).and_then(|f| f.set_modified(old)).map_err(|_| DATA_FAILED)?;
+        }
         // `--sparse`: also files outside the part of a project the user has on disk; what is not on disk stays as it is
         let mut add = vec!["add", "-A", "--sparse"];
         let list = tmp.0.join("paths");
@@ -265,7 +371,7 @@ impl Repo {
             .split("\0\0")
             .filter_map(|e| {
                 let get = |k: &str| e.split('\0').find_map(|l| l.strip_prefix(k));
-                Some(Tree { path: real(Path::new(get("worktree ")?)), head: get("HEAD ").unwrap_or("").into(), locked: get("locked").is_some() })
+                Some(Tree { path: real(Path::new(get("worktree ")?)), head: get("HEAD ").unwrap_or("").into(), lock: get("locked").map(|l| l.trim().into()) })
             })
             .collect())
     }
@@ -307,7 +413,8 @@ struct Snap {
 struct Tree {
     path: String,
     head: String,
-    locked: bool,
+    /// The reason it is locked for, which may be empty.
+    lock: Option<String>,
 }
 
 /// A folder of Helm's own for the copy of an index; gone when dropped.
@@ -318,6 +425,12 @@ impl Tmp {
         static N: AtomicU64 = AtomicU64::new(0);
         let at = root().join(".tmp");
         fs::create_dir_all(&at)?;
+        // what a crash left
+        for e in fs::read_dir(&at)?.flatten() {
+            if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d.as_secs() > 86_400)) {
+                let _ = fs::remove_dir_all(e.path());
+            }
+        }
         loop {
             let p = at.join(format!("{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
             match fs::create_dir(&p) {
@@ -393,6 +506,40 @@ fn place(team: &str, name: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// A file beside a worktree that is there, and held, only while Helm makes it; Windows removes it also when Helm ends.
+fn making(dir: &Path) -> io::Result<File> {
+    File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .access_mode(FILE_WRITE_DATA.0 | DELETE.0)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0)
+        .open(dir.with_extension("making"))
+}
+
+fn is_making(dir: &Path) -> bool {
+    let file = dir.with_extension("making");
+    match File::options().access_mode(DELETE.0).open(&file) {
+        // the PC went off meanwhile: nobody holds it
+        Ok(_) => fs::remove_file(&file).is_err(),
+        Err(e) => e.kind() != io::ErrorKind::NotFound,
+    }
+}
+
+fn hash(b: &[u8]) -> String {
+    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// The `.env` files Helm copied into a worktree, with the hash of each as it was then.
+fn copied(dir: &Path) -> BTreeMap<String, String> {
+    fs::read(env_file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn env_file(dir: &Path) -> PathBuf {
+    dir.with_extension("env")
+}
+
 /// The commit a worktree began with, in a file beside it.
 fn start_file(dir: &Path) -> PathBuf {
     dir.with_extension("start")
@@ -417,9 +564,16 @@ fn fit_repo(top: &str) -> Result<Repo, String> {
     Ok(g)
 }
 
+/// What the start window shows about a project several builders can work in.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Fit {
+    /// Git projects inside this one that are not part of it: the worktrees do not have them.
+    pub inner: usize,
+}
+
 /// Whether several builders can work in the project at `top`; the text says why not (the start window shows it).
-pub fn can(top: &str) -> Result<(), String> {
-    fit_repo(top).map(|_| ())
+pub fn can(top: &str) -> Result<Fit, String> {
+    Ok(Fit { inner: fit_repo(top)?.inner(&[])?.len() })
 }
 
 /// A commit of the project as it is on disk, with what is not committed, and without what Git ignores. Nothing points to
@@ -439,6 +593,7 @@ pub fn add(top: &str, team: &str, name: &str, commit: &str) -> Result<PathBuf, S
         return Err(TAKEN.into());
     }
     fs::create_dir_all(dir.parent().unwrap_or(&dir)).map_err(|_| DATA_FAILED)?;
+    let held = making(&dir).map_err(|_| STILL_MADE)?;
     // the empty folder is ours from here on: of two calls with one name, one stops here
     fs::create_dir(&dir).map_err(|e| if e.kind() == io::ErrorKind::AlreadyExists { TAKEN } else { DATA_FAILED })?;
     let path = dir.to_string_lossy();
@@ -449,9 +604,10 @@ pub fn add(top: &str, team: &str, name: &str, commit: &str) -> Result<PathBuf, S
     if let Err(e) = made {
         // what a stopped git left of it: nobody has worked there yet
         if g.tree(&dir).is_ok_and(|t| t.is_some()) {
-            let _ = clear_links(&dir).and_then(|()| g.git(&["worktree", "remove", "--force", "--force", &path], &[], LONG_MS));
+            let _ = look(&dir).and_then(|l| unlink(&l)).and_then(|()| g.git(&["worktree", "remove", "--force", "--force", &path], &[], LONG_MS));
         }
         let _ = fs::remove_dir(&dir);
+        drop(held);
         tidy(&dir);
         return Err(e);
     }
@@ -469,54 +625,52 @@ pub fn ready(top: &str, dir: &str) -> Result<usize, String> {
         return Err(NOT_A_TREE.into());
     }
     let d = g.worktree(&at)?;
-    let ask = [
-        "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching", "--no-renames", "--ignore-submodules=all",
-        "--", ":(glob,icase)**/.env", ":(glob,icase)**/.env.*",
-    ];
-    let said = ok(g.git(&ask, &[], LONG_MS)?, UNREADABLE)?;
-    // a folder ends with a slash
-    let found: Vec<&str> = said
-        .split('\0')
-        .filter_map(|l| l.strip_prefix("!! "))
-        .filter(|p| {
-            let name = p.rsplit('/').next().unwrap_or("").to_lowercase();
-            name == ".env" || name.starts_with(".env.")
-        })
-        .collect();
+    let found = g.env_files()?;
+    let mut had = copied(&at);
     let mut n = 0;
-    for some in found.chunks(50) {
+    let mut copy = |some: &[String]| -> Result<(), String> {
         // one the worktree does not ignore would end up in a commit
         let mut ask = vec!["check-ignore", "--"];
-        ask.extend(some);
+        ask.extend(some.iter().map(String::as_str));
         let r = d.git(&ask, &[], SHORT_MS)?;
         let there = if r.code == Some(1) { String::new() } else { ok(r, UNREADABLE)? };
-        for p in there.lines().filter(|p| some.contains(p)) {
-            n += usize::from(copy_new(Path::new(top), &at, p).map_err(|_| "Helm could not copy the project's .env files.")?);
+        for p in some.iter().filter(|p| there.lines().any(|l| l == *p)) {
+            if let Some(h) = copy_new(Path::new(top), &at, p).map_err(|_| "Helm could not copy the project's .env files.")? {
+                had.insert(p.clone(), h);
+                n += 1;
+            }
         }
+        Ok(())
+    };
+    let done = found.chunks(50).try_for_each(&mut copy);
+    // also after an error, for those that were copied. Without it `remove` takes them for the agent's work, and asks
+    if n > 0 {
+        let _ = fs::write(env_file(&at), json!(had).to_string());
     }
-    Ok(n)
+    done.map(|()| n)
 }
 
-/// Copies `name` from one folder to the same place in another; `false` when a link is in the way or it is there already.
-fn copy_new(from: &Path, to: &Path, name: &str) -> io::Result<bool> {
+/// Copies `name` from one folder to the same place in another and gives its hash; `None` when a link is in the way or it is
+/// there already.
+fn copy_new(from: &Path, to: &Path, name: &str) -> io::Result<Option<String>> {
     let name = Path::new(name);
     let linked = |top: &Path| name.ancestors().filter(|a| !a.as_os_str().is_empty()).any(|a| is_link(&top.join(a)));
     if !name.components().all(|c| matches!(c, Component::Normal(_))) || linked(from) || linked(to) {
-        return Ok(false);
+        return Ok(None);
     }
     let target = to.join(name);
-    let mut f = File::open(from.join(name))?;
+    let bytes = fs::read(from.join(name))?;
     fs::create_dir_all(target.parent().unwrap_or(to))?;
     let mut copy = match File::create_new(&target) {
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Ok(false),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Ok(None),
         c => c?,
     };
-    if let Err(e) = io::copy(&mut f, &mut copy) {
+    if let Err(e) = copy.write_all(&bytes) {
         drop(copy);
         let _ = fs::remove_file(&target);
         return Err(e);
     }
-    Ok(true)
+    Ok(Some(hash(&bytes)))
 }
 
 /// The files in `dir` that are not as in the commit `base`: changed, new and deleted ones (a renamed file is both), with
@@ -533,46 +687,76 @@ pub fn changed(dir: &str, base: &str) -> Result<Vec<String>, String> {
 }
 
 /// Removes a worktree. `false`, and nothing is deleted, when it holds work that is not merged and `force` is off; also
-/// when Helm cannot tell. The merge worktree itself is never "merged": its caller knows when the project has its work.
+/// when Helm cannot tell. An ignored `.env` file that is new or not as Helm copied it is such work. Other files Git
+/// ignores (build output, installed packages) are not: they go with the worktree. The merge worktree itself is never
+/// "merged": its caller knows when the project has its work.
 pub fn remove(top: &str, team: &str, name: &str, force: bool) -> Result<bool, String> {
     let dir = place(team, name)?;
     let g = Repo::open(top)?;
+    if is_making(&dir) {
+        return Err(STILL_MADE.into());
+    }
     let known = g.tree(&dir)?;
     let there = !dir.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
     let start = fs::read_to_string(start_file(&dir)).unwrap_or_default();
-    let safe = |commit: &str| (!start.is_empty() && commit == start) || (name != MERGE && g.merged(team, commit).unwrap_or(false));
     let Some(known) = known else {
-        if there {
+        // an empty one: Helm ended before git began
+        if !there || fs::remove_dir(&dir).is_ok() {
+            tidy(&dir);
+            return Ok(true);
+        }
+        // git stopped half way in an earlier `remove`
+        if !g.is_left_over(&dir, &start) {
             return Err(NOT_A_TREE.into());
         }
+        if !force {
+            return Ok(false);
+        }
+        unlink(&look(&dir)?)?;
+        fs::remove_dir_all(&dir).map_err(|_| STILL_USED)?;
         tidy(&dir);
         return Ok(true);
     };
-    if there {
-        match g.worktree(&dir) {
-            Err(_) if !force => return Ok(false),
-            Err(e) => return Err(e),
-            Ok(d) if !force => {
-                // the whole of it, also what the agent put into a commit of its own
-                let s = d.fit().and_then(|()| d.snap());
-                if !s.is_ok_and(|s| s.inner.is_empty() && safe(&s.commit)) {
-                    return Ok(false);
-                }
-            }
-            Ok(_) => {}
-        }
-    } else if !force && !safe(&known.head) {
-        return Ok(false);
-    }
-    if known.locked {
+    // Helm ended while git made it: git's own lock is still there, and nobody was ever told of it
+    let cut_off = start.is_empty() && known.lock.as_deref() == Some("initializing");
+    if known.lock.is_some() && !cut_off {
         return Err("This worktree is locked in Git, so Helm leaves it.".into());
     }
+    let safe = |commit: &str| (!start.is_empty() && commit == start) || (name != MERGE && g.merged(team, commit).unwrap_or(false));
     if there {
-        clear_links(&dir)?;
+        let links = look(&dir)?;
+        let tree = g.worktree(&dir);
+        if !force && !cut_off {
+            let Ok(d) = &tree else { return Ok(false) };
+            if d.fit().is_err() || !d.env_as_copied().unwrap_or(false) {
+                return Ok(false);
+            }
+            // the whole of it, also what the agent put into a commit of its own; last, so nothing is written after it
+            if !d.snap().is_ok_and(|s| s.inner.is_empty() && safe(&s.commit)) {
+                return Ok(false);
+            }
+        }
+        if let Err(e) = tree {
+            // its `.git` is gone, so git would refuse; the list says it is this repository's
+            if !cut_off && !g.is_left_over(&dir, &start) {
+                return Err(e);
+            }
+            unlink(&links)?;
+            fs::remove_dir_all(&dir).map_err(|_| STILL_USED)?;
+        } else {
+            unlink(&links)?;
+        }
+    } else if !force && !cut_off && !safe(&known.head) {
+        return Ok(false);
     }
     // git checks once more that it is a worktree, and never takes the project's own folder
-    let r = g.git(&["worktree", "remove", "--force", &dir.to_string_lossy()], &[], LONG_MS)?;
-    ok(r, "Git could not remove all of this worktree. A program may still use a file there.")?;
+    let path = dir.to_string_lossy();
+    let mut ask = vec!["worktree", "remove", "--force"];
+    if cut_off {
+        ask.push("--force");
+    }
+    ask.push(&path);
+    ok(g.git(&ask, &[], LONG_MS)?, "Git could not remove all of this worktree. A program may still use a file there.")?;
     if dir.symlink_metadata().is_ok() {
         return Err("Some of this worktree is still there. A program may still use a file in it.".into());
     }
@@ -580,30 +764,40 @@ pub fn remove(top: &str, team: &str, name: &str, force: bool) -> Result<bool, St
     Ok(true)
 }
 
-/// Takes the links out of a worktree that is about to go, so nothing deletes through one. Before it touches anything it
-/// looks whether a program still uses a file or folder there: git would stop half way.
-fn clear_links(dir: &Path) -> Result<(), String> {
+/// The links in a worktree that is about to go. An error when a program still uses a file or folder there: git would stop
+/// half way. Changes nothing.
+fn look(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut links = Vec::new();
     let mut todo = vec![dir.to_path_buf()];
     while let Some(p) = todo.pop() {
         let m = fs::symlink_metadata(&p).map_err(|_| STILL_USED)?;
-        // asks for the right to delete it (the item itself, not where it leads), and deletes nothing
-        File::options()
-            .access_mode(DELETE.0)
-            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0)
-            .open(&p)
-            .map_err(|_| STILL_USED)?;
+        // asks for the right to change it (the item itself, not where it leads), and does nothing with it
+        let may = |access: u32| {
+            File::options().access_mode(access).custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0).open(&p).map(|_| ())
+        };
+        let free = if m.is_file() {
+            // a program that runs can be opened to delete it, but not to write; a read-only file never to write
+            may(DELETE.0 | FILE_WRITE_DATA.0).or_else(|e| if e.kind() == io::ErrorKind::PermissionDenied { may(DELETE.0) } else { Err(e) })
+        } else {
+            may(DELETE.0)
+        };
+        free.map_err(|_| STILL_USED)?;
         if m.is_symlink() {
-            links.push((p, m.file_type().is_symlink_dir()));
+            links.push(p);
         } else if m.is_dir() {
             for e in fs::read_dir(&p).map_err(|_| STILL_USED)? {
                 todo.push(e.map_err(|_| STILL_USED)?.path());
             }
         }
     }
-    for (p, folder) in links {
-        // both remove the link only
-        if folder { fs::remove_dir(&p) } else { fs::remove_file(&p) }.map_err(|_| STILL_USED)?;
+    Ok(links)
+}
+
+/// Removes links themselves, so nothing deletes through one.
+fn unlink(links: &[PathBuf]) -> Result<(), String> {
+    for p in links {
+        let folder = fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink_dir());
+        if folder { fs::remove_dir(p) } else { fs::remove_file(p) }.map_err(|_| STILL_USED)?;
     }
     Ok(())
 }
@@ -611,6 +805,7 @@ fn clear_links(dir: &Path) -> Result<(), String> {
 /// What Helm keeps beside a worktree that is gone, and the team's folder once it is empty.
 fn tidy(dir: &Path) {
     let _ = fs::remove_file(start_file(dir));
+    let _ = fs::remove_file(env_file(dir));
     if let Some(team) = dir.parent() {
         let _ = fs::remove_dir(team);
     }
@@ -1049,7 +1244,7 @@ mod tests {
         assert!(can(l.t()).unwrap_err().contains("commit"));
         assert!(snapshot(l.t()).is_err());
         let l = Lab::new();
-        assert_eq!(can(l.t()), Ok(()));
+        assert_eq!(can(l.t()), Ok(Fit { inner: 0 }));
         // inside a project is not its top, and a plain folder has none
         assert!(can(s(&l.top.join("src"))).is_err());
         assert!(can(s(&l.top.join(".git"))).is_err());
@@ -1065,7 +1260,7 @@ mod tests {
         for a in [&["add", "x"][..], &["-c", "user.name=x", "-c", "user.email=x", "commit", "--quiet", "-m", "x"]] {
             git(&l.top.join("sub"), a);
         }
-        assert_eq!(can(l.t()), Ok(()));
+        assert_eq!(can(l.t()), Ok(Fit { inner: 1 }));
         git(&l.top, &["add", "sub"]);
         assert!(can(l.t()).unwrap_err().contains("submodules"));
     }
@@ -1085,7 +1280,7 @@ mod tests {
             assert!(can(l.t()).is_err() && snapshot(l.t()).is_err(), "{start:?}");
             same(&l.top, &before);
             git(&l.top, &end);
-            assert_eq!(can(l.t()), Ok(()));
+            assert_eq!(can(l.t()), Ok(Fit { inner: 0 }));
         }
         // a stash that clashed leaves no merge, only the clash
         l.put("a.txt", "stashed\n");
@@ -1210,6 +1405,8 @@ mod tests {
         git(&l.top.join("with"), &["add", "-A"]);
         git(&l.top.join("with"), &["-c", "user.name=x", "-c", "user.email=x", "commit", "--quiet", "-m", "x"]);
         l.put("new.txt", "x\n");
+        // the start window can say so
+        assert_eq!(can(l.t()), Ok(Fit { inner: 2 }));
         let (d, _) = l.tree("b1");
         assert!(d.join("new.txt").exists() && !d.join("with").exists() && !d.join("empty [1]").exists());
         // alone, it is no change
@@ -1306,6 +1503,288 @@ mod tests {
         snapshot(l.t()).unwrap();
         std::thread::sleep(Duration::from_millis(1));
         assert_eq!(fs::read_dir(l.data().join("worktrees/.tmp")).unwrap().count(), 0, "nothing is left behind");
+    }
+
+    /// Gives every file at the top an old time, so git trusts what its index says about them.
+    fn age(top: &Path) {
+        for e in fs::read_dir(top).unwrap().flatten().filter(|e| e.path().is_file()) {
+            fs::File::options().write(true).open(e.path()).unwrap().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000)).unwrap();
+        }
+    }
+
+    /// Committed before the rules for them were: git does not look at them again, but a fresh worktree would.
+    #[test]
+    fn files_that_do_not_match_their_own_rules_are_no_change() {
+        let l = Lab::new();
+        for i in 0..50 {
+            l.put(&format!("f{i}.txt"), "one\r\ntwo\r\n");
+        }
+        l.put("raw.big", "hello\n");
+        l.put("eol.md", "one\r\n");
+        age(&l.top);
+        l.commit("as they are");
+        l.put(".gitattributes", "*.txt text\n*.big filter=swap\n*.md eol=lf\n");
+        for (k, v) in [("clean", "tr a-z A-Z"), ("smudge", "tr A-Z a-z"), ("required", "true")] {
+            git(&l.top, &["config", &format!("filter.swap.{k}"), v]);
+        }
+        age(&l.top);
+        git(&l.top, &["add", ".gitattributes"]);
+        git(&l.top, &["commit", "--quiet", "-m", "the rules"]);
+        assert_eq!(git(&l.top, &["status", "--porcelain"]), "");
+        let before = state(&l.top);
+        for n in ["b1", "b2"] {
+            let (d, c) = l.tree(n);
+            assert_eq!(changed(s(&d), &c).unwrap(), Vec::<String>::new());
+            assert_eq!(read(d.join("raw.big")), "hello\n");
+            put(&d, "raw.big", "bye\n");
+            assert_eq!(changed(s(&d), &c).unwrap(), ["raw.big"]);
+            put(&d, "raw.big", "hello\n");
+            assert_eq!(remove(l.t(), "t1", n, false), Ok(true));
+        }
+        same(&l.top, &before);
+    }
+
+    /// CRLF committed with Git for Windows' own setting is stable as it is: the snapshot is still the user's commit.
+    #[test]
+    fn committed_crlf_without_rules_stays() {
+        let l = Lab::empty("proj");
+        l.put("a.txt", "one\r\n");
+        l.commit("first");
+        l.put(".gitattributes", "*.big text\n*.txt text=auto\n");
+        l.put("x.big", "x\n");
+        l.commit("second");
+        git(&l.top, &["config", "core.autocrlf", "true"]);
+        let (d, c) = l.tree("b1");
+        assert_eq!(c, l.head());
+        assert!(changed(s(&d), &c).unwrap().is_empty());
+        assert_eq!(read(d.join("a.txt")), "one\r\n");
+    }
+
+    #[test]
+    fn env_work_is_kept() {
+        let l = Lab::new();
+        l.put(".env", "K=1");
+        l.put("app/.env.local", "K=2");
+        let (d, _) = l.tree("b1");
+        assert_eq!(ready(l.t(), s(&d)), Ok(2));
+        // changed by the agent, new, and new in a folder of its own
+        for (f, back) in [(".env", Some("K=1")), (".env.test", None), ("new/.env", None)] {
+            put(&d, f, "agent");
+            assert_eq!(remove(l.t(), "t1", "b1", false), Ok(false), "{f}");
+            assert_eq!(read(d.join(f)), "agent");
+            match back {
+                Some(t) => put(&d, f, t),
+                None => fs::remove_file(d.join(f)).unwrap(),
+            }
+        }
+        // the user's own later edit is not the agent's work, nor is build output; a second look copies what is new
+        l.put(".env", "K=mine");
+        l.put(".env.more", "K=3");
+        assert_eq!(ready(l.t(), s(&d)), Ok(1));
+        put(&d, "target/out.txt", "x");
+        put(&d, "debug.log", "x");
+        assert_eq!(remove(l.t(), "t1", "b1", false), Ok(true));
+        assert_eq!(read(l.top.join(".env")), "K=mine");
+        assert!(!l.data().join("worktrees/t1").exists());
+        // never made ready, so any is the agent's
+        let (d, _) = l.tree("b1");
+        put(&d, ".env", "K=mine");
+        assert_eq!(remove(l.t(), "t1", "b1", false), Ok(false));
+        assert_eq!(remove(l.t(), "t1", "b1", true), Ok(true));
+    }
+
+    /// `assume-unchanged` and `skip-worktree` hide an edit from git, not from the project.
+    #[test]
+    fn hidden_edits_are_in_the_snapshot() {
+        let l = Lab::new();
+        l.put("קובץ.txt", "1\n");
+        l.put("gone.txt", "1\n");
+        l.commit("second");
+        git(&l.top, &["update-index", "--assume-unchanged", "a.txt", "קובץ.txt"]);
+        git(&l.top, &["update-index", "--skip-worktree", "b.txt", "gone.txt"]);
+        git(&l.top, &["update-index", "--assume-unchanged", "--skip-worktree", "src/c.txt"]);
+        for f in ["a.txt", "קובץ.txt", "b.txt", "src/c.txt"] {
+            l.put(f, "hidden\n");
+        }
+        fs::remove_file(l.top.join("gone.txt")).unwrap();
+        assert_eq!(git(&l.top, &["status", "--porcelain"]), "");
+        let before = state(&l.top);
+        let flags = git(&l.top, &["ls-files", "-v"]);
+        let (d, _) = l.tree("b1");
+        assert_eq!(changed(s(&d), &l.head()).unwrap(), ["a.txt", "b.txt", "src/c.txt", "קובץ.txt"]);
+        same(&l.top, &before);
+        assert_eq!(git(&l.top, &["ls-files", "-v"]), flags);
+        // an agent cannot hide its work from `remove` this way
+        git(&d, &["update-index", "--assume-unchanged", "a.txt"]);
+        put(&d, "a.txt", "agent\n");
+        assert_eq!(remove(l.t(), "t1", "b1", false), Ok(false));
+    }
+
+    /// A setting that hides every edit, and more files than one command line holds.
+    #[test]
+    fn hidden_edits_of_many_files() {
+        let l = Lab::new();
+        git(&l.top, &["config", "core.ignoreStat", "true"]);
+        let name = |i: usize| format!("{}{i:03}.txt", "long".repeat(25));
+        (0..400).for_each(|i| l.put(&name(i), "1\n"));
+        l.commit("many");
+        assert!(git(&l.top, &["ls-files", "-v"]).lines().filter(|x| x.starts_with('h')).count() >= 400);
+        (0..400).for_each(|i| l.put(&name(i), "22\n"));
+        let before = state(&l.top);
+        let (d, c) = l.tree("b1");
+        same(&l.top, &before);
+        assert_eq!(changed(s(&d), &l.head()).unwrap().len(), 400);
+        put(&d, "a.txt", "agent\n");
+        assert_eq!(changed(s(&d), &c).unwrap(), ["a.txt"]);
+    }
+
+    #[test]
+    fn a_hidden_edit_in_a_sparse_project() {
+        let l = Lab::new();
+        l.put("out/x.txt", "x\n");
+        l.put("out/y.txt", "y\n");
+        l.commit("second");
+        git(&l.top, &["sparse-checkout", "set", "src"]);
+        // the user put one back by hand
+        l.put("out/y.txt", "mine\n");
+        let before = state(&l.top);
+        let c = snapshot(l.t()).unwrap();
+        same(&l.top, &before);
+        assert_eq!(git(&l.top, &["diff-tree", "-r", "--name-status", "HEAD", &c]), "M\tout/y.txt\n");
+    }
+
+    /// Helm was ended while git made the worktree: git keeps it locked.
+    #[test]
+    fn an_add_that_was_cut_off_can_be_removed() {
+        let l = Lab::new();
+        let (d, c) = l.tree("b1");
+        let lock = l.top.join(".git/worktrees/b1/locked");
+        fs::write(&lock, "initializing").unwrap();
+        // it was finished: whoever locked it, it is not a cut off one
+        assert!(remove(l.t(), "t1", "b1", true).is_err());
+        fs::remove_file(d.with_extension("start")).unwrap();
+        fs::remove_file(d.join("b.txt")).unwrap();
+        // still being made
+        let held = making(&d).unwrap();
+        assert!(remove(l.t(), "t1", "b1", true).is_err());
+        assert!(d.join("a.txt").exists());
+        drop(held);
+        assert_eq!(remove(l.t(), "t1", "b1", false), Ok(true));
+        assert!(!l.data().join("worktrees/t1").exists());
+        assert_eq!(git(&l.top, &["worktree", "list"]).lines().count(), 1);
+        // locked by somebody else, for a reason of their own
+        add(l.t(), "t1", "b1", &c).unwrap();
+        fs::write(&lock, "mine").unwrap();
+        fs::remove_file(d.with_extension("start")).unwrap();
+        assert!(remove(l.t(), "t1", "b1", true).is_err());
+        assert!(d.join("a.txt").exists());
+        // cut off before git began
+        let empty = l.data().join("worktrees/t2/b1");
+        fs::create_dir_all(&empty).unwrap();
+        assert_eq!(remove(l.t(), "t2", "b1", false), Ok(true));
+        assert!(!empty.exists());
+    }
+
+    /// A program that runs from the worktree: nothing is half deleted.
+    #[test]
+    fn remove_waits_for_a_program_that_runs_from_there() {
+        let l = Lab::new();
+        let (d, _) = l.tree("b1");
+        put(&d, "node_modules/p/fixed.txt", "x");
+        let fixed = d.join("node_modules/p/fixed.txt");
+        let mut p = fs::metadata(&fixed).unwrap().permissions();
+        p.set_readonly(true);
+        fs::set_permissions(&fixed, p).unwrap();
+        let exe = d.join("node_modules/p/tool.exe");
+        fs::copy(Path::new(&std::env::var("SystemRoot").unwrap()).join("System32/ping.exe"), &exe).unwrap();
+        let mut run = Command::new(&exe).args(["-n", "30", "127.0.0.1"]).current_dir(&l.top).stdout(std::process::Stdio::null()).spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(run.try_wait().unwrap().is_none(), "it runs");
+        let r = remove(l.t(), "t1", "b1", true);
+        run.kill().unwrap();
+        run.wait().unwrap();
+        assert!(r.is_err());
+        assert!(d.join("a.txt").exists() && d.join(".git").exists() && exe.exists());
+        assert_eq!(git(&l.top, &["worktree", "list"]).lines().count(), 2);
+        // a file that is read-only is no program
+        assert_eq!(remove(l.t(), "t1", "b1", true), Ok(true));
+    }
+
+    /// Git stopped half way and forgot the worktree: what is left is Helm's own.
+    #[test]
+    fn remove_finishes_what_git_left() {
+        let l = Lab::new();
+        let far = l.dir.path().join("far");
+        put(&far, "precious.txt", "p\n");
+        for keep_git in [false, true] {
+            let (d, _) = l.tree("b1");
+            junction(&d.join("far"), &far);
+            fs::remove_dir_all(l.top.join(".git/worktrees")).unwrap();
+            if !keep_git {
+                fs::remove_file(d.join(".git")).unwrap();
+            }
+            assert_eq!(remove(l.t(), "t1", "b1", false), Ok(false));
+            // another project's: not this one's to delete
+            let other = Lab::empty("proj");
+            other.put("z.txt", "z\n");
+            other.commit("other");
+            DATA.set(l.data());
+            assert!(remove(other.t(), "t1", "b1", true).is_err());
+            assert!(d.join("a.txt").exists());
+            assert_eq!(remove(l.t(), "t1", "b1", true), Ok(true));
+            assert!(!d.exists() && far.join("precious.txt").exists());
+        }
+        // an agent took its `.git` away: still known to git, and still Helm's
+        let (d, _) = l.tree("b1");
+        fs::remove_file(d.join(".git")).unwrap();
+        assert_eq!(remove(l.t(), "t1", "b1", false), Ok(false));
+        assert_eq!(remove(l.t(), "t1", "b1", true), Ok(true));
+        assert_eq!(git(&l.top, &["worktree", "list"]).lines().count(), 1);
+        // without the file beside it Helm cannot know
+        let (d, _) = l.tree("b1");
+        fs::remove_dir_all(l.top.join(".git/worktrees")).unwrap();
+        fs::remove_file(d.join(".git")).unwrap();
+        fs::remove_file(d.with_extension("start")).unwrap();
+        assert!(remove(l.t(), "t1", "b1", true).is_err());
+        assert!(d.join("a.txt").exists());
+    }
+
+    /// A "no" leaves the worktree as it was, links too.
+    #[test]
+    fn a_refused_remove_changes_nothing() {
+        let l = Lab::new();
+        let (d, _) = l.tree("b1");
+        l.put("node_modules/i.js", "x");
+        junction(&d.join("node_modules"), &l.top.join("node_modules"));
+        put(&d, "new.txt", "work\n");
+        let before = files(&d, &["node_modules"]);
+        assert_eq!(remove(l.t(), "t1", "b1", false), Ok(false));
+        assert_eq!(files(&d, &["node_modules"]), before);
+        assert!(is_link(&d.join("node_modules")));
+    }
+
+    #[test]
+    fn copies_of_the_index_a_crash_left_go_after_a_day() {
+        let l = Lab::new();
+        let at = l.data().join("worktrees/.tmp");
+        for n in ["1-1", "1-2"] {
+            put(&at, &format!("{n}/index"), "x");
+        }
+        let day = SystemTime::now() - Duration::from_secs(90_000);
+        File::options().write(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0).open(at.join("1-1")).unwrap().set_modified(day).unwrap();
+        snapshot(l.t()).unwrap();
+        assert!(!at.join("1-1").exists() && at.join("1-2/index").exists());
+    }
+
+    /// Helm reads git's reasons in English; a filter still gets UTF-8.
+    #[test]
+    fn git_speaks_english() {
+        let l = Lab::new();
+        l.put(".gitattributes", "*.big filter=say\n");
+        git(&l.top, &["config", "filter.say.clean", "cat >/dev/null; printf '%s %s' \"$LC_ALL\" \"$LANGUAGE\"; printf 'שלום' | sed 's/./x/g'"]);
+        l.put("x.big", "x\n");
+        let c = snapshot(l.t()).unwrap();
+        assert_eq!(git(&l.top, &["cat-file", "-p", &format!("{c}:x.big")]).trim(), "C.UTF-8 enxxxx");
     }
 
     fn junction(at: &Path, to: &Path) {

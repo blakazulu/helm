@@ -101,7 +101,7 @@ function tauriDesktop(){
       /* Helm's two Claude Code mods, auto-model and watch: [{name, state: on|own|off}] */
       /* Codex's own hooks (live status of its windows), and that the first run's setup was opened */
       teamConfig:()=>call('team_config'),teamTake:ids=>call('team_take',{ids}),teamReply:(id,n,text,error,image)=>call('team_reply',{id,n,text,error,image:image??null}),
-      /* a team's worktrees (team_git.rs): teamCan's error says why several builders cannot work here; teamRemove gives false when work is not merged */
+      /* a team's worktrees (team_git.rs): teamCan gives {inner}, how many git projects inside this one are left out, and its error says why several builders cannot work here; teamRemove gives false when work is not merged */
       teamCan:top=>call('team_can',{top}),teamSnapshot:top=>call('team_snapshot',{top}),teamAdd:(top,team,name,commit)=>call('team_add',{top,team,name,commit}),teamReady:(top,dir)=>call('team_ready',{top,dir}),teamChanged:(dir,base)=>call('team_changed',{dir,base}),teamRemove:(top,team,name,force=false)=>call('team_remove',{top,team,name,force}),
       /* the inner browser (browser.rs): each website in a view of its own, outside Helm's page */
       browserStart:(onEvent,keys)=>{const ch=new Channel();ch.onmessage=onEvent;return call('browser_start',{onEvent:ch,keys});},browserKeys:keys=>call('browser_keys',{keys}),

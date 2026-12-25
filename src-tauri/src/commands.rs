@@ -1135,11 +1135,14 @@ const TEAM_GIT_SLOW_MS: u128 = 15_000;
 /// Whether a team with several builders can work in this project; the error says why not. That is an answer, so it is
 /// not logged as a failure.
 #[tauri::command]
-pub async fn team_can(top: String) -> Result<(), String> {
+pub async fn team_can(top: String) -> Result<team_git::Fit, String> {
     blocking(move || {
         timed_slow("team", "can", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
             let r = team_git::can(&top);
             kv.num("yes", u8::from(r.is_ok()));
+            if let Ok(f) = &r {
+                kv.num("inner", f.inner);
+            }
             Ok(r)
         })
     })
