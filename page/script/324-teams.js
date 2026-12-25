@@ -1,15 +1,16 @@
-/* ==================== a team: manager, builder and reviewer (round 89 C, E and F; the flow: round 93 C) ====================
-   Three agents in one group on the board. Only the manager opens at the start. It splits the user's goal into tasks
-   (TEAM.plan); each goes to the builder, its result to the reviewer, the review back to the manager, until the manager
+/* ==================== a team: orchestrator, builder and reviewer (round 89 C, E and F; the flow: round 93 C) ====================
+   Three agents in one group on the board. Only the orchestrator opens at the start. It splits the user's goal into tasks
+   (TEAM.plan); each goes to the builder, its result to the reviewer, the review back to the orchestrator, until the orchestrator
    says the goal is met. A member's window is started the first time it is needed, and shows only while it is at work:
    after that it is hidden, still running (teamSees says who shows, teamShow makes it so). The tasks sit between the two.
    Their calls come through the agents' tool (part 136); here Helm passes the work on (TEAM.next holds what each is to
    get, teamGive hands it over once that member's call waits). One member works at a time (TEAM.turn). One team at a time.
    TEAM.st: run, paused, stuck (the same problem 3 times), limit (the rounds the user set are over), check (the project's check failed 3 times), cant (a member could
    not be started), met, stopped. TEAM.mode: open, fold (only its bar), fill (the whole board) or min (one button in the
-   bar of windows). Only the manager can have the work committed and pushed (teamShip), and Helm asks the user first. */
+   bar of windows). Only the orchestrator can have the work committed and pushed (teamShip), and Helm asks the user first. */
 let TEAM=null;
-const TM_ROLE={manager:['Manager','Plans the tasks and decides what happens next'],builder:['Builder','Writes the code and runs the tests'],reviewer:['Reviewer','Checks finished work, cannot change files']};
+/* the orchestrator's inner key is 'manager': saved teams and HELM_TEAM_ROLE hold it */
+const TM_ROLE={manager:['Orchestrator','Plans the tasks and decides what happens next'],builder:['Builder','Writes the code and runs the tests'],reviewer:['Reviewer','Checks finished work, cannot change files']};
 const TM_KEYS=Object.keys(TM_ROLE),TM_BAR=74,TM_PAD=8,TM_STUCK=3,/* questions the builder may ask about one task */TM_ASKS=3,TM_GAP=10,/* the lowest it can be made */TM_LOW=320,/* from here on the tasks show with their titles, not only as dots */TM_WIDE=940;
 const teamOver=()=>!TEAM||TEAM.st==='met'||TEAM.st==='stopped';
 /* who was picked last, by role */
@@ -33,13 +34,13 @@ function teamSheet(cwd,goal='',then){
   const scrim=document.createElement('div');scrim.className='peek-scrim dlg-scrim';
   const d=document.createElement('div');d.className='dlg tm-sheet';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','Start a team');
   const seg=(k,list,v)=>`<div class="tm-seg" role="group" aria-label="${k}">${list.map(([id,h])=>`<button data-k="${k}" data-v="${id}" aria-pressed="${String(id)===String(v)}">${h}</button>`).join('')}</div>`;
-  d.innerHTML=`<h3>Start a team</h3><p>Say what must be true when it is done. The manager works towards that.</p><textarea aria-label="Goal" rows="3" spellcheck="true" placeholder="For example: limit login to 5 tries a minute. It must survive a restart, and all tests must pass."></textarea>`
+  d.innerHTML=`<h3>Start a team</h3><p>Say what must be true when it is done. The orchestrator works towards that.</p><textarea aria-label="Goal" rows="3" spellcheck="true" placeholder="For example: limit login to 5 tries a minute. It must survive a restart, and all tests must pass."></textarea>`
     +TM_KEYS.map(k=>`<div class="tm-ln"><div><b>${TM_ROLE[k][0]}</b><small>${TM_ROLE[k][1]}</small></div>${seg(k,on.map(a=>[a.id,aiMark(a)+a.s]),who[k])}</div>`).join('')
     +`<label class="tm-ln"><div><b>Check before each review</b><small>Helm runs it when the builder is done. Leave it empty for none</small></div><input class="tm-chk" type="text" spellcheck="false" autocomplete="off" placeholder="npm test"></label>`
     +`<div class="tm-ln"><div><b>Rounds</b><small data-rn></small></div>${seg('rounds',[[0,'Until done'],[3,'3'],[5,'5'],[10,'10']],rounds)}</div><small class="tm-n">Helm asks you when the same problem comes back ${TM_STUCK} times, and before anything is committed or pushed.</small><div class="acts"><button class="btn ghosty" data-a="no">Cancel</button><button class="btn" data-a="go"></button></div>`;
   const ck=d.querySelector('.tm-chk'),kept=(store.get(TM_CHECKS)||{})[FS.norm(cwd)];ck.value=kept??'';
   if(kept==null&&REAL)teamCheckGuess(cwd).then(c=>{if(c&&!ck.value&&document.activeElement!==ck)ck.value=c;});
-  const ta=d.querySelector('textarea'),go=d.querySelector('[data-a=go]'),rn=()=>d.querySelector('[data-rn]').textContent=rounds?'Asks you after this many, even if there is more to fix':'Goes on until the manager says the goal is met';
+  const ta=d.querySelector('textarea'),go=d.querySelector('[data-a=go]'),rn=()=>d.querySelector('[data-rn]').textContent=rounds?'Asks you after this many, even if there is more to fix':'Goes on until the orchestrator says the goal is met';
   ta.value=goal;go.textContent='Start in '+baseName(cwd);rn();const ok=()=>go.disabled=!ta.value.trim();ok();ta.oninput=ok;
   const done=()=>{dialogOpen=false;document.removeEventListener('keydown',key,true);for(const e of [scrim,d])e.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);};
   /* keys: app.dialog */
@@ -61,7 +62,7 @@ async function teamStart(cwd,goal,who,max,check='',kept=null){
   const no=REAL&&TM_KEYS.find(k=>!aiHere(who[k]));
   if(no){toast(aiOf(who[no]).n+' is not on this PC, so the team did not start. Install it in Settings > Agents.',5000);return null;}
   if(TEAM)return null;
-  const T=TEAM={cwd,goal,who,max,st:'run',mode:'open',t:{},next:{},turn:'manager',rd:0,plan:[],cur:-1,msg:null,task:null,review:null,ship:null,look:'',sees:'',quiet:0,rect:null,el:null,sig:'',check,fails:0,again:0,nudged:0,gaveAt:0,sids:{},brief:{},/* the builder's question that waits for the manager */q:null,asks:0};
+  const T=TEAM={cwd,goal,who,max,st:'run',mode:'open',t:{},next:{},turn:'manager',rd:0,plan:[],cur:-1,msg:null,task:null,review:null,ship:null,look:'',sees:'',quiet:0,rect:null,el:null,sig:'',check,fails:0,again:0,nudged:0,gaveAt:0,sids:{},brief:{},/* the builder's question that waits for the orchestrator */q:null,asks:0};
   if(kept)teamTake(T,kept);else{T.next.manager='The goal, from the user:\n\n'+goal;T.work={k:'manager',text:T.next.manager};}
   teamFrame();teamFit();
   if(!await teamOpen('manager')){if(TEAM===T){if(kept)teamUngroup(true);else teamClose();}return null;}
@@ -89,7 +90,7 @@ async function teamOpen(k){
    before one; tries: how many times it went to the builder ---- */
 const tmTask=title=>({title,st:'next',n:-1,tries:0}),tmDone=()=>TEAM.plan.filter(p=>p.st==='done').length;
 const tmTitle=v=>String(v||'').replace(/\s+/g,' ').trim().slice(0,120);
-/* the manager's plan, or a new one: a task that is still in it keeps how far it is */
+/* the orchestrator's plan, or a new one: a task that is still in it keeps how far it is */
 function teamPlan(list){
   const T=TEAM,old=T.plan,was=old[T.cur],used=new Set();
   const same=title=>old.find(p=>!used.has(p)&&p.title===title);
@@ -121,7 +122,7 @@ function teamDrop(k){const T=TEAM,t=T.t[k];delete T.t[k];if(T.rest)T.rest[k]=fal
 /* a member that stopped when the goal was met is told to take its work again (T.rest) */
 function teamWake(k){const T=TEAM,t=T.t[k];if(!T.rest?.[k])return;T.rest[k]=false;if(!t||t.tmHold)return;tmType(t,'There is new work for the team. Call the helm tool get_work.');}
 function tmType(t,x){t.sess?.write(x);setTimeout(()=>t.sess?.write('\r'),120);}
-/* the goal was met and the user asked the manager for more: the same team goes on, with a round count of its own */
+/* the goal was met and the user asked the orchestrator for more: the same team goes on, with a round count of its own */
 function teamMore(goal){
   const T=TEAM;Object.assign(T,{st:'run',rd:0,plan:[],cur:-1,planned:false,more:true,review:null,ship:null,sum:'',report:null,quiet:0,q:null,asks:0,rest:{builder:true,reviewer:true}});if(goal)T.goal=goal;
   clearInterval(T.timer);T.timer=setInterval(teamTick,1000);log.info('agents','team goes on after its goal');}
@@ -132,10 +133,11 @@ function tmMember(t,tool,x){
     else if(tool==='ship'){teamShip(t,text(x.message));return;}
     else{tmSay(t,'The goal is met. When the user asks you for more in this window, call set_plan or give_task and the team goes on.');return;}}
   if(!T||T.t[k]!==t||teamOver()){tmSay(t,T?.st==='met'?'The goal is met. Stop here. Helm calls you when there is more.':'This team was stopped. Stop here. For more work the user starts a new team: right-click the project, Start a team.');return;}
-  /* a manager that asks for work while a question waits gets the question again */
+  /* an orchestrator that asks for work while a question waits gets the question again */
   if(tool==='get_work'){if(k==='manager'&&T.q&&T.turn===k&&T.next.manager==null)T.next.manager=T.q.say;teamGive(k);teamPaint();return;}
   if(k==='manager'&&T.turn!==k&&(tool==='give_task'||tool==='goal_met'||tool==='ship')){tmSay(t,TM_ROLE[T.turn][0]+' is still at work. Call get_work to wait for the review.',true);return;}
-  if(tool==='ask_manager'&&k==='builder'&&T.turn===k&&T.task&&!T.handing){teamQuestion(t,text(x.question));return;}
+  /* ask_manager: a window opened before the rename still calls it so */
+  if((tool==='ask_orchestrator'||tool==='ask_manager')&&k==='builder'&&T.turn===k&&T.task&&!T.handing){teamQuestion(t,text(x.question));return;}
   if(tool==='answer_builder'&&k==='manager'){teamAnswer(t,text(x.answer));return;}
   if(T.q&&k==='manager'&&(tool==='ship'||tool==='goal_met')){tmSay(t,'The builder waits for your answer. Call answer_builder first.',true);return;}
   if(tool==='set_plan'&&k==='manager'){
@@ -149,7 +151,7 @@ function tmMember(t,tool,x){
     T.next.manager=null;T.task={title:tmTitle(x.title)||'Next task',task:text(x.task)};
     const go=()=>{T.rd++;T.review=null;T.q=null;T.asks=0;const was=T.plan[T.cur];teamTask(n(x.number),T.task.title);T.fails=0;if(T.plan[T.cur]!==was)T.again=0;teamPass('manager','builder',T.task.title+'\n\n'+T.task.task,T.task.title);};
     const at=T.plan[n(x.number)-1]||T.plan.find(p=>p.title===T.task.title);
-    /* Helm's own count (teamHandIn, the review) beside the manager's */
+    /* Helm's own count (teamHandIn, the review) beside the orchestrator's */
     if(n(x.same_problem)>=TM_STUCK||T.again>=TM_STUCK&&at&&at===T.plan[T.cur])teamAsk('stuck',()=>{T.again=0;go();});else if(T.max&&T.rd>=T.max)teamAsk('limit',()=>{T.max=0;go();});else go();
     return;}
   if(tool==='goal_met'&&k==='manager'){
@@ -166,17 +168,17 @@ function tmMember(t,tool,x){
     T.again=p&&(n(x.still)||T.same)?T.again+1:0;if(T.plan[T.cur])T.plan[T.cur].n=p;
     teamPass('reviewer','manager',`The builder's report:\n${r}\n\nThe review (${p} ${p===1?'problem':'problems'}):\n${text(x.result)}`,p?p+(p===1?' problem':' problems')+' in '+T.task.title:'Nothing to fix in '+T.task.title);return;}
   tmSay(t,'It is not your turn for that. Call get_work.',true);}
-/* the builder asks the manager about its task, and its call waits for the answer. The manager's own call (give_task) waits
+/* the builder asks the orchestrator about its task, and its call waits for the answer. The orchestrator's own call (give_task) waits
    for the review: it returns with the question, and answer_builder waits for the review in its place */
 function teamQuestion(t,q){
   const T=TEAM;if(!q){tmSay(t,'The question is empty.',true);return;}
   if(T.asks>=TM_ASKS){tmSay(t,'You asked '+TM_ASKS+' times about this task. Do it with what you know, and say in finish_work what is still open.',true);return;}
   T.asks++;T.q={text:q,say:'The builder has a question about its task ('+T.task.title+') and waits for you:\n\n'+q+'\n\nAnswer with answer_builder. If only the user can say, ask the user here first. If the task itself has to change, call give_task with the whole new task instead.'};
-  log.info('agents','the builder asks the manager',{n:T.asks});
+  log.info('agents','the builder asks the orchestrator',{n:T.asks});
   teamPass('builder','manager',T.q.say,'a question about '+T.task.title);}
 function teamAnswer(t,a){
   const T=TEAM,q=T.q;if(!q){tmSay(t,'The builder asked nothing.',true);return;}if(!a){tmSay(t,'The answer is empty.',true);return;}
-  T.q=null;const s='The manager answers:\n\n'+a+'\n\nGo on with your task, then call finish_work.',whole=T.task.title+'\n\n'+T.task.task+'\n\nYou asked the manager:\n'+q.text+'\n\n'+s;
+  T.q=null;const s='The orchestrator answers:\n\n'+a+'\n\nGo on with your task, then call finish_work.',whole=T.task.title+'\n\n'+T.task.task+'\n\nYou asked the orchestrator:\n'+q.text+'\n\n'+s;
   /* a window that starts new (Helm was closed) knows nothing of its task */
   const had=!!T.t.builder;teamPass('manager','builder',had?s:whole,'the answer');if(TEAM===T)T.work={k:'builder',text:whole};}
 /* the builder hands in: the project's check first (T.check, the user's own command), then the review. What fails goes
@@ -204,7 +206,7 @@ async function teamHandIn(result){
   }finally{T.handing=T.checking=false;if(TEAM===T)teamPaint();}}
 const tmList=v=>Array.isArray(v)?v.map(tmTitle).filter(Boolean).slice(0,30):[];
 
-/* ---- commit and push: only the manager asks for it, only the user's own click does it, and Helm does the work the way
+/* ---- commit and push: only the orchestrator asks for it, only the user's own click does it, and Helm does the work the way
    Settings > Pushing says (part 490; never a force push). T.ship: {st: ask or run, top, branch, files, msg} ---- */
 async function teamShip(t,msg){
   const T=TEAM,no=x=>tmSay(t,x,true);
@@ -263,7 +265,7 @@ function teamNudge(){
   const h=t.kind==='agent'?CK.hooks.get(t.aid):{event:t.aiEv,ts:t.aiTs};if(h?.event!=='Stop'||!(h.ts>T.gaveAt)||(t.ag?.st||t.aiSt)!=='done')return;
   if(Date.now()-(t.tmKeyAt||0)<60000||document.hasFocus()&&t.el.contains(document.activeElement))return;
   T.nudged++;T.quiet=0;T.gaveAt=Date.now();log.info('agents','team member reminded',{role:T.turn,n:T.nudged});
-  tmType(t,T.turn==='builder'&&T.next.builder!=null?'The manager answered you. Call the helm tool get_work.':T.turn==='manager'&&T.q?'Your turn ended, but the builder waits for your answer. Call answer_builder.':T.turn==='manager'?'Your turn ended, but the team waits for you. Go on: call give_task for the next task, or goal_met if the whole goal is met.':'Your turn ended without handing in. If your work is done, call the helm tool finish_work now. If not, go on with it.');}
+  tmType(t,T.turn==='builder'&&T.next.builder!=null?'The orchestrator answered you. Call the helm tool get_work.':T.turn==='manager'&&T.q?'Your turn ended, but the builder waits for your answer. Call answer_builder.':T.turn==='manager'?'Your turn ended, but the team waits for you. Go on: call give_task for the next task, or goal_met if the whole goal is met.':'Your turn ended without handing in. If your work is done, call the helm tool finish_work now. If not, go on with it.');}
 /* the program gave up on its call: a push that waited for the user is off */
 function tmMemberOff(t){if(TEAM?.t.manager===t&&TEAM.ship?.st!=='run')TEAM.ship=null;teamPaint();}
 function tmMemberGone(t){
@@ -303,7 +305,7 @@ function teamTake(T,r){
   if(r.report!=null)T.report=r.report;T.next[r.work.k]=r.work.text;
   /* the next task gets a new reviewer anyway */
   if(r.work.k!=='reviewer'&&T.revOf!==T.plan[T.cur])delete T.sids.reviewer;}
-/* what a manager that starts new must know */
+/* what an orchestrator that starts new must know */
 function teamBrief(){
   const T=TEAM;return 'This team was at work before, and Helm was restarted. The goal, from the user:\n'+T.goal+(T.plan.length?'\n\nThe plan so far:\n'+T.plan.map((p,i)=>`${i+1}. ${p.title} (${p.st==='done'?'done':p.st==='now'?'at work':'next'})`).join('\n'):'')+'\n\nGo on from here:';}
 const teamResume=()=>{const r=teamKept();return r?teamStart(r.cwd,r.goal,r.who,r.max||0,r.check||'',r):Promise.resolve(null);};
@@ -366,7 +368,7 @@ function teamRoom(a,n){
   if(T.mode==='fold'){T.lay={x:a.x,y:a.y,w:a.w,h:a.h};teamFit();return{x:a.x,y:a.y+TM_BAR+g,w:a.w,h:Math.max(170,a.h-TM_BAR-g)};}
   const w=n?Math.round(Math.max(Math.min(640,a.w-310),a.w*.68)):a.w;T.lay={x:a.x,y:a.y,w,h:a.h};teamFit();
   return{x:a.x+w+g,y:a.y,w:Math.max(300,a.w-w-g),h:a.h};}
-/* ---- who shows: the manager always, over the whole group until there are tasks; beside it the tasks and the member at
+/* ---- who shows: the orchestrator always, over the whole group until there are tasks; beside it the tasks and the member at
    work, or the review, the question about a push or the summary as text ---- */
 const teamAlone=()=>!TEAM.plan.length&&TEAM.turn==='manager'&&!TEAM.look&&!TEAM.ship;
 /* the demo's Claude asks a made-up question in every window: that holds no team up */
@@ -438,9 +440,9 @@ function teamPaint(){
   const T=TEAM;if(!T?.el)return;if(T.sees!==teamSees()||T.alone!==teamAlone()){teamShow();teamRaise();}
   const need=teamNeeds(),over=teamOver(),wait=need||T.st==='check'||T.st==='stuck'||T.st==='limit'||T.st==='cant',t=T.t[T.turn],name=TM_ROLE[T.turn][0];
   const ask=need==='ask'&&t.ag?.ask?.menu?t.ag.ask:null;
-  const now=need==='ship'?'The manager wants to commit and push. Only you can say yes.':T.ship?.st==='run'?'Helm commits and pushes.':T.checking?'Helm runs the check: '+T.check:T.st==='check'?`The check failed ${TM_STUCK} times. Continue, or stop and look.`:T.st==='cant'?name+' could not be started. Continue tries again.':T.st==='met'?'Goal reached. '+(T.sum||''):T.st==='stopped'?'Stopped. Files already changed stay as they are.':T.st==='paused'?(t?.tmHold?'Paused.':'Paused. '+name+' finishes what it does now.')
+  const now=need==='ship'?'The orchestrator wants to commit and push. Only you can say yes.':T.ship?.st==='run'?'Helm commits and pushes.':T.checking?'Helm runs the check: '+T.check:T.st==='check'?`The check failed ${TM_STUCK} times. Continue, or stop and look.`:T.st==='cant'?name+' could not be started. Continue tries again.':T.st==='met'?'Goal reached. '+(T.sum||''):T.st==='stopped'?'Stopped. Files already changed stay as they are.':T.st==='paused'?(t?.tmHold?'Paused.':'Paused. '+name+' finishes what it does now.')
     :T.st==='stuck'?`The same problem came back ${TM_STUCK} times. Continue, or stop and look.`:T.st==='limit'?T.max+' rounds are over and there is more to do. Continue until done?'
-    :need==='ask'?name+' asks you something. Only you can answer it.':need==='look'?name+' has not started yet. Look at its window: it may ask you something.':need==='quiet'?name+' stopped before it finished.':T.msg?.to?TM_ROLE[T.msg.from][0]+' to '+TM_ROLE[T.msg.to][0].toLowerCase()+': '+T.msg.line:'The manager reads the project and plans.';
+    :need==='ask'?name+' asks you something. Only you can answer it.':need==='look'?name+' has not started yet. Look at its window: it may ask you something.':need==='quiet'?name+' stopped before it finished.':T.msg?.to?TM_ROLE[T.msg.from][0]+' to '+TM_ROLE[T.msg.to][0].toLowerCase()+': '+T.msg.line:'The orchestrator reads the project and plans.';
   const num=(T.plan.length?`${tmDone()} of ${T.plan.length} tasks`:'')+(T.rd?(T.plan.length?', ':'')+'round '+T.rd+(T.max?' of '+T.max:''):'');
   const sig=[T.st,T.mode,T.turn,need,now,num,ask&&t.ag.askKey,T.look,T.sees,T.cur,T.ship?.st,T.fails,TM_KEYS.map(k=>T.t[k]?.sid||+!!T.t[k]).join(),T.plan.map(p=>p.title+p.st+p.n+p.tries).join('|')].join('|');if(sig===T.sig)return;T.sig=sig;teamSave();
   const q=s=>T.el.querySelector(s);q('.tm-now').textContent=now;q('.tm-num').textContent=num;
@@ -450,14 +452,14 @@ function teamPaint(){
     +(over?b('diff','See changes'):(need==='ship'||T.ship?.st==='run'?'':T.st==='run'&&need!=='quiet'?b('pause','Pause'):b('go','Continue','pri'))+b('stop','Stop'))+b('fold',T.mode==='fold'?'Open':'Fold');
   for(const k of TM_KEYS){const w=T.t[k],act=!over&&k===T.turn,p=q(`.tm-who [data-k=${k}]`);
     p.classList.toggle('on',act);p.classList.toggle('off',!w);p.setAttribute('aria-disabled',String(!w));p.setAttribute('aria-pressed',String(T.look===k));
-    p.dataset.tip=!w?TM_ROLE[k][0]+' opens when it is called':k==='manager'?'Go to the manager':T.look===k?'Hide its window again':'Look at its window';
+    p.dataset.tip=!w?TM_ROLE[k][0]+' opens when it is called':k==='manager'?'Go to the orchestrator':T.look===k?'Hide its window again':'Look at its window';
     if(w){w.el.classList.toggle('tm-act',act);w.el.classList.toggle('tm-need',act&&need!==''&&need!=='ship');w.el.classList.toggle('tm-rest',!act&&!over);}}
   teamTasks(!!wait,over);teamRead();const sb=strip.querySelector('.tm-sb');if(sb)sb.lastChild.textContent=teamShort();sb?.classList.toggle('waiting',!!wait);}
 /* the tasks. On a narrow group only their dots, with the words as a tip */
 function teamTasks(wait,over){
   const T=TEAM,ol=T.el.querySelector('.tm-plan ol'),wide=T.el.classList.contains('wide'),R=TM_ROLE[T.turn][0];
   const sub=(p,i)=>p.st==='done'?'Done and checked':p.st==='left'?'Left out':p.st==='next'?'Next':over?'Stopped here':wait?'Waits for you'
-    :T.checking?'Helm checks it':T.turn==='builder'?(T.fails?'The check failed, builder fixes it':p.tries>1?'Builder fixes it, try '+p.tries:'Builder works on it'):T.turn==='reviewer'?'Reviewer checks it':T.q?'Builder asked the manager':p.n>0?p.n+(p.n===1?' problem':' problems')+' found':p.n===0?'Nothing to fix':'Manager decides';
+    :T.checking?'Helm checks it':T.turn==='builder'?(T.fails?'The check failed, builder fixes it':p.tries>1?'Builder fixes it, try '+p.tries:'Builder works on it'):T.turn==='reviewer'?'Reviewer checks it':T.q?'Builder asked the orchestrator':p.n>0?p.n+(p.n===1?' problem':' problems')+' found':p.n===0?'Nothing to fix':'Orchestrator decides';
   ol.replaceChildren(...T.plan.map((p,i)=>{const li=document.createElement('li'),at=p.st==='now'&&!over;
     li.className=p.st+(at&&p.n>0&&!wait?' bad':'');if(at){li.setAttribute('aria-current','step');li.style.setProperty('--c',wait?'var(--amber)':aiOf(T.who[T.turn]).c);}
     li.innerHTML='<i></i><div><span></span><small></small></div>';li.firstChild.textContent=p.st==='done'?'✓':i+1;li.querySelector('span').textContent=p.title;li.querySelector('small').textContent=sub(p,i);
@@ -475,10 +477,10 @@ function teamRead(){
     if(S.files.length){const root=S.top+FS.sep,ul=add('ul','');for(const f of S.files.slice(0,200)){const li=document.createElement('li');li.textContent=f.startsWith(root)?f.slice(root.length):f;ul.append(li);}if(S.files.length>200)add('p','','and '+(S.files.length-200)+' more');}
     const a=add('div','tm-b');a.innerHTML='<button class="mini pri" data-g="push">Push</button><button class="mini" data-g="nopush">Not now</button>';}
   else if(key==='shiprun'){add('h3','','Pushing');add('p','','Helm commits and pushes to '+S.branch+'.');}
-  else if(key==='met'){add('h3','','Goal reached');add('p','',T.sum||'The manager says the goal is met.');add('p','dim','Want more? Write to the manager, and the same team goes on.');}
-  else if(T.q){add('h3','','The builder asks');add('p','',T.q.text);if(T.st!=='stopped')add('p','dim','The manager answers, and asks you if only you can say.');}
-  else if(T.review){const n=T.review.n;add('h3','','The review of '+T.review.title);add('b',n?'bad':'good',n?n+(n===1?' problem':' problems'):'Nothing to fix');add('p','',T.review.text);if(T.st!=='stopped')add('p','dim','The manager decides what happens next.');}
-  else{add('h3','',T.st==='stopped'?'Stopped':'The plan is ready');add('p','',T.st==='stopped'?'Files already changed stay as they are.':'The manager gives the builder the first task.');}}
+  else if(key==='met'){add('h3','','Goal reached');add('p','',T.sum||'The orchestrator says the goal is met.');add('p','dim','Want more? Write to the orchestrator, and the same team goes on.');}
+  else if(T.q){add('h3','','The builder asks');add('p','',T.q.text);if(T.st!=='stopped')add('p','dim','The orchestrator answers, and asks you if only you can say.');}
+  else if(T.review){const n=T.review.n;add('h3','','The review of '+T.review.title);add('b',n?'bad':'good',n?n+(n===1?' problem':' problems'):'Nothing to fix');add('p','',T.review.text);if(T.st!=='stopped')add('p','dim','The orchestrator decides what happens next.');}
+  else{add('h3','',T.st==='stopped'?'Stopped':'The plan is ready');add('p','',T.st==='stopped'?'Files already changed stay as they are.':'The orchestrator gives the builder the first task.');}}
 const teamShort=()=>'Team: '+(TEAM.st==='met'?'goal reached':TEAM.st==='stopped'?'stopped':TEAM.el.classList.contains('need')?'needs you':TEAM.st==='paused'?'paused':TM_ROLE[TEAM.turn][0].toLowerCase()+' at work');
 /* its button in the bar of windows, in place of its three windows' */
 function teamStrip(box){
@@ -490,7 +492,7 @@ function teamDemo(T){
   const task=(number,title,same=0)=>['manager','give_task',{title,task:title,number,same_problem:same}],plan=['Limit login to 5 tries a minute','Test a blocked address'];
   const steps=[['manager','set_plan',{tasks:plan}],task(1,plan[0]),['builder','finish_work',{result:'Done, 18 tests pass'}],['reviewer','finish_work',{result:'The limit resets on a restart: it is only kept in memory.',problems:1}],
     task(1,'Keep the count in the database'),['builder','finish_work',{result:'Done'}],['reviewer','finish_work',{result:'The count survives a restart.',problems:0}],
-    task(2,plan[1]),['builder','ask_manager',{question:'Is an address blocked for good, or only for the minute?'}],['manager','answer_builder',{answer:'Only for the minute.'}],['builder','finish_work',{result:'19 tests pass'}],['reviewer','finish_work',{result:'Good',problems:0}],['manager','goal_met',{summary:'Login stops after 5 tries a minute, also after a restart. 19 tests pass.'}]];
+    task(2,plan[1]),['builder','ask_orchestrator',{question:'Is an address blocked for good, or only for the minute?'}],['manager','answer_builder',{answer:'Only for the minute.'}],['builder','finish_work',{result:'19 tests pass'}],['reviewer','finish_work',{result:'Good',problems:0}],['manager','goal_met',{summary:'Login stops after 5 tries a minute, also after a restart. 19 tests pass.'}]];
   let i=0;const step=()=>{if(TEAM!==T||teamOver())return;if(T.st==='run'&&T.t[steps[i][0]]){const [k,tool,x]=steps[i++];say(k,'  '+(x.title||x.question||x.answer||x.result||x.summary||x.tasks.map((s,i)=>i+1+'. '+s).join('\r\n  ')));call(k,tool,x);if(i>=steps.length)return;}T.dt=setTimeout(step,TEAM_DEMO_MS);};
   T.dt=setTimeout(step,TEAM_DEMO_MS);}
 let TEAM_DEMO_MS=3200;

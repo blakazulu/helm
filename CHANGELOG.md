@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Teams: the Manager is now called the Orchestrator, in the team's windows, its texts and what Nova says.
+
 ## [0.20.1] - 2026-12-25
 
 ### Added

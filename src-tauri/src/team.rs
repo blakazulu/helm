@@ -173,7 +173,7 @@ fn tools(role: &str, has: &str) -> Value {
         if role.is_empty() && !has("ask") {
             l.clear();
         }
-        // a manager only plans
+        // an orchestrator only plans
         if has("browser") && !matches!(role, "manager" | "none") {
             l.extend(browser_tools());
         }
@@ -254,8 +254,8 @@ fn role_tools(role: &str) -> Value {
             ]);
             if let ("builder", Some(l)) = (role, l.as_array_mut()) {
                 l.push(tool(
-                    "ask_manager",
-                    "Ask the manager about your task and wait for the answer. Only when the task is unclear or two parts of it do not fit, and the files do not tell you. The manager does not see what you see: put what you found, and the choices, in the question.",
+                    "ask_orchestrator",
+                    "Ask the orchestrator about your task and wait for the answer. Only when the task is unclear or two parts of it do not fit, and the files do not tell you. The orchestrator does not see what you see: put what you found, and the choices, in the question.",
                     json!({ "question": text("The whole question") }),
                     &["question"]
                 ));
@@ -504,7 +504,7 @@ mod tests {
         assert_eq!(names("manager"), ["get_work", "set_plan", "give_task", "answer_builder", "ship", "goal_met"]);
         let give = tools("manager", "").as_array().unwrap()[2]["inputSchema"].clone();
         assert!(give["properties"]["number"].is_object() && give["properties"]["tasks_total"].is_null());
-        assert_eq!(names("builder"), ["get_work", "finish_work", "ask_manager"]);
+        assert_eq!(names("builder"), ["get_work", "finish_work", "ask_orchestrator"]);
         for r in ["helper", "reviewer"] {
             assert_eq!(names(r), ["get_work", "finish_work"]);
         }

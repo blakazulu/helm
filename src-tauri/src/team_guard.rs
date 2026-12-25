@@ -1,4 +1,4 @@
-//! Commit and push are the manager's alone in a team (the user, 2026-12-24). Claude Code runs this in a builder's or a
+//! Commit and push are the orchestrator's alone in a team (the user, 2026-12-24). Claude Code runs this in a builder's or a
 //! reviewer's window before every shell command (`helm.exe --team-guard`, the hook in that window's settings file): it
 //! reads the command from stdin and answers "deny" for a `git commit` or `git push`. Outside a team (no
 //! `HELM_TEAM_ROLE` of builder or reviewer) it says nothing and lets everything through. The command is never logged.
@@ -7,7 +7,7 @@ use std::io::Read;
 
 pub const ARG: &str = "--team-guard";
 const ENV_ROLE: &str = "HELM_TEAM_ROLE";
-const WHY: &str = "In a team only the manager commits and pushes. Hand your work to the reviewer with finish_work; the user decides what is pushed.";
+const WHY: &str = "In a team only the orchestrator commits and pushes. Hand your work to the reviewer with finish_work; the user decides what is pushed.";
 
 /// Whether `command` runs `git commit` or `git push`, in any segment of a chain (`&&`, `;`, `|`, a newline, a
 /// subshell). Git's own options before the subcommand (`-C dir`, `-c key=value`, `--no-pager`) are skipped.

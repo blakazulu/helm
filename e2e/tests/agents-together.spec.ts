@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Agents together (round 89, parts 136 and 324): one agent asks another for help, and a team of a manager, a builder
+ * Agents together (round 89, parts 136 and 324): one agent asks another for help, and a team of an orchestrator, a builder
  * and a reviewer. The app's tests write the request files helm.exe --team-tool writes and read its replies.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -54,7 +54,7 @@ test.describe('Agents ask each other (app)', { tag: ['@app', '@agents'] }, () =>
     await expect(page.locator('.tm-msg')).toContainText('1 problem');
   });
 
-  test("the team's push: Helm commits and pushes for real after the click, and a failed push goes back to the manager", async ({ app, sandbox }) => {
+  test("the team's push: Helm commits and pushes for real after the click, and a failed push goes back to the orchestrator", async ({ app, sandbox }) => {
     const { page } = app;
     await ready(page);
     const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' });
@@ -80,7 +80,7 @@ test.describe('Agents ask each other (app)', { tag: ['@app', '@agents'] }, () =>
     await call('builder', 'finish_work', { result: 'Done' });
     await expect.poll(() => js(page, '!!TEAM.t.reviewer')).toBe(true);
     await call('reviewer', 'finish_work', { result: 'Good', problems: 0 });
-    // the remote is gone: the step that failed goes back to the manager
+    // the remote is gone: the step that failed goes back to the orchestrator
     git(dir, 'remote', 'set-url', 'origin', path.join(sandbox, '.remotes', 'gone.git'));
     await call('manager', 'ship', { message: 'Add b' });
     const pane = page.locator('.tm-read');
@@ -98,7 +98,7 @@ test.describe('Agents ask each other (app)', { tag: ['@app', '@agents'] }, () =>
 });
 
 test.describe('A team that holds up on its own (app)', { tag: ['@app', '@agents'] }, () => {
-  test('the builder asks the manager about its task, and goes on with the answer', async ({ app, sandbox }) => {
+  test('the builder asks the orchestrator about its task, and goes on with the answer', async ({ app, sandbox }) => {
     const { page } = app;
     await ready(page);
     const dir = path.join(sandbox, 'teamask');
@@ -117,15 +117,15 @@ test.describe('A team that holds up on its own (app)', { tag: ['@app', '@agents'
     await expect.poll(() => js(page, '!!TEAM.t.builder'), { timeout: 20_000 }).toBe(true);
     await call('builder', 'get_work');
 
-    // the question comes back from the manager's waiting call, and the user can read it
-    await call('builder', 'ask_manager', { question: 'Red or blue?' });
+    // the question comes back from the orchestrator's waiting call, and the user can read it
+    await call('builder', 'ask_orchestrator', { question: 'Red or blue?' });
     expect(await turn()).toBe('run manager');
     expect(await said()).toMatch(/^manager: [^]*Red or blue\?[^]*answer_builder/);
-    expect(await js(page, 'TEAM.t.builder.tmHold.tool')).toBe('ask_manager');
+    expect(await js(page, 'TEAM.t.builder.tmHold.tool')).toBe('ask_orchestrator');
     await expect(read).toContainText('The builder asks');
     await expect(read).toContainText('Red or blue?');
-    await expect(page.locator('.tm-now')).toHaveText('Builder to manager: a question about A');
-    expect(((await js(page, "novaRunTool('helm_tool',{tool:'team',args:'{}'})")) as { said: string }).said).toContain('asked the manager a question');
+    await expect(page.locator('.tm-now')).toHaveText('Builder to orchestrator: a question about A');
+    expect(((await js(page, "novaRunTool('helm_tool',{tool:'team',args:'{}'})")) as { said: string }).said).toContain('asked the orchestrator a question');
     // nothing is pushed or ended over it, and asking for work gives it again
     for (const [tool, x] of [['ship', { message: 'x' }], ['goal_met', { summary: 'x' }]] as const) {
       await call('manager', tool, x);
@@ -139,27 +139,27 @@ test.describe('A team that holds up on its own (app)', { tag: ['@app', '@agents'
     })();
     await call('manager', 'answer_builder', { answer: 'Blue' });
     expect(await turn()).toBe('run builder');
-    expect(await said()).toMatch(/^builder: The manager answers:\n\nBlue/);
+    expect(await said()).toMatch(/^builder: The orchestrator answers:\n\nBlue/);
     expect(await js(page, 'TEAM.rd+","+!!TEAM.q+","+TEAM.t.manager.tmHold.tool')).toBe('1,false,answer_builder');
 
     // three for one task; a new task in place of an answer reaches the builder too, and starts the count again
     for (const a of ['b', 'c']) {
-      await call('builder', 'ask_manager', { question: a + '?' });
+      await call('builder', 'ask_orchestrator', { question: a + '?' });
       await call('manager', 'answer_builder', { answer: a });
     }
-    await call('builder', 'ask_manager', { question: 'd?' });
+    await call('builder', 'ask_orchestrator', { question: 'd?' });
     expect(await said()).toContain('builder ERR: You asked 3 times');
     expect(await turn()).toBe('run builder');
     await js(page, 'TEAM.asks=2;1');
-    await call('builder', 'ask_manager', { question: 'e?' });
+    await call('builder', 'ask_orchestrator', { question: 'e?' });
     await call('manager', 'give_task', { title: 'A', task: 'Do A in green', number: 1, same_problem: 0 });
     expect(await said()).toContain('builder: A\n\nDo A in green');
     expect(await js(page, '!TEAM.q&&TEAM.asks===0')).toBe(true);
-    // the work goes on as always: the review ends the manager's wait
+    // the work goes on as always: the review ends the orchestrator's wait
     await call('builder', 'finish_work', { result: 'Done' });
     await expect.poll(() => js(page, '!!TEAM.t.reviewer'), { timeout: 20_000 }).toBe(true);
 
-    // Helm closed with the question open: the manager answers after the restart, and a new builder gets the whole task
+    // Helm closed with the question open: the orchestrator answers after the restart, and a new builder gets the whole task
     await js(page, '(teamStop(),teamClose(),1)');
     await start(kept.replace(/"sids":\{[^}]*\}/, '"sids":{}'));
     await call('manager', 'get_work');
@@ -219,7 +219,7 @@ test.describe('A team that holds up on its own (app)', { tag: ['@app', '@agents'
     await has('reviewer');
     expect(await js(page, 'TEAM.next.reviewer')).toContain('it passed');
 
-    // the problem is still there twice, and once the fix changed nothing: the user is asked, whatever the manager counts
+    // the problem is still there twice, and once the fix changed nothing: the user is asked, whatever the orchestrator counts
     await js(page, '(globalThis.__r=TEAM.t.reviewer,1)');
     await call('reviewer', 'finish_work', { result: 'Bad', problems: 1, still: 0 });
     expect(await js(page, 'TEAM.again')).toBe(0);
@@ -270,7 +270,7 @@ test.describe('A team that holds up on its own (app)', { tag: ['@app', '@agents'
     expect(await js(page, 'TEAM.plan.map(p=>p.title+p.st).join()+TEAM.check+TEAM.goal')).toBe('Anow,Bnexttype ok.txtHold up');
     await call('builder', 'get_work');
     expect(await said()).toContain('builder: A\n\nDo A');
-    // the manager came back in its session, so it gets no summary; a new one does
+    // the orchestrator came back in its session, so it gets no summary; a new one does
     expect(await js(page, 'TEAM.brief.manager||false')).toBe(false);
     // stopped by the user: nothing is kept
     await js(page, '(teamStop(),teamClose(),1)');
@@ -300,10 +300,10 @@ for (const w of ['app', 'demo'] as const)
       await expect.poll(() => js(page, "Object.keys(TEAM?.t||{}).join()"), { timeout: 20_000 }).toBe('manager');
       expect(await js(page, 'TEAM.who.builder')).toBe('codex');
       const has = (k: string) => expect.poll(() => js(page, `!!TEAM.t.${k}`), { timeout: 20_000 }).toBe(true);
-      // the member that shows beside the manager, '' when none does
+      // the member that shows beside the orchestrator, '' when none does
       const shows = (k: string) => expect.poll(() => js(page, "['builder','reviewer'].filter(k=>TEAM.t[k]&&!TEAM.t[k].mz).join()"), { timeout: 10_000 }).toBe(k);
       const tasks = () => js<string>(page, "[...TEAM.el.querySelectorAll('.tm-plan li')].map(l=>l.className+':'+l.querySelector('span').textContent+':'+l.querySelector('small').textContent).join('|')");
-      // only the manager, over the whole group; the other two do nothing yet
+      // only the orchestrator, over the whole group; the other two do nothing yet
       await expect(page.locator('.tile.tm')).toHaveCount(1);
       expect(await js(page, 'TEAM.t.manager.w>TEAM.rect.w-20')).toBe(true);
       await expect(page.locator('.tm-plan')).toBeHidden();
@@ -318,7 +318,7 @@ for (const w of ['app', 'demo'] as const)
       await expect(page.locator('.tmg [data-g=go]')).toHaveCount(0);
       await js(page, 'TEAM.quiet=0');
       await call('manager', 'get_work');
-      // the plan: the manager moves aside, the tasks show
+      // the plan: the orchestrator moves aside, the tasks show
       await call('manager', 'set_plan', { tasks: ['One', 'Two', ' ', 'Three'] });
       await expect(page.locator('.tm-read')).toContainText('The plan is ready');
       expect(await js(page, 'TEAM.t.manager.w<TEAM.rect.w/2')).toBe(true);
@@ -429,7 +429,7 @@ for (const w of ['app', 'demo'] as const)
       await expect.poll(turn).toBe('run reviewer');
       await has('reviewer');
       await call('reviewer', 'finish_work', { result: 'Good', problems: 0 });
-      // the push: the user's click only, Helm does it, and the manager hears how it went
+      // the push: the user's click only, Helm does it, and the orchestrator hears how it went
       await js(page, "(globalThis.__was=[tmSay,shipRun,refreshFor],globalThis.__said=[],globalThis.__ran=0,tmSay=(t,x)=>{t.tmHold=null;__said.push(x);},shipRun=async()=>{__ran++;return true;},1)");
       const top = await js<string | null>(page, "(REPOS.size||REPOS.set(FS.norm(rootPath),{top:rootPath,branch:'main',chg:new Map(),ahead:1}),r=>r.ahead=r.ahead||1)([...REPOS.values()][0]),TEAM.cwd=[...REPOS.values()][0].top");
       expect(top).toBeTruthy();
@@ -453,7 +453,7 @@ for (const w of ['app', 'demo'] as const)
       await expect(page.locator('.tm-now')).toContainText('Goal reached. All green');
       await expect(ask).toContainText('All green');
       expect(await tasks()).toBe('done:One:Done and checked|left:Two and more:Left out|left:Three:Left out|left:Four:Left out');
-      // the user asks the manager for more: the same team goes on, and the resting builder is called once
+      // the user asks the orchestrator for more: the same team goes on, and the resting builder is called once
       await js(page, 'globalThis.__sent=[];for(const k of TM_KEYS)TEAM.t[k].sess={...TEAM.t[k].sess,write:x=>__sent.push(k+":"+x)};1');
       await call('builder', 'get_work');
       expect(await turn()).toContain('met');
