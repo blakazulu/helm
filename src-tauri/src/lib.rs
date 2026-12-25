@@ -59,6 +59,7 @@ mod servers;
 mod settings;
 mod statusline;
 mod team;
+mod team_git;
 mod team_guard;
 mod transfer;
 mod update;
@@ -671,6 +672,12 @@ pub fn run() {
             commands::team_config,
             commands::team_take,
             commands::team_reply,
+            commands::team_can,
+            commands::team_snapshot,
+            commands::team_add,
+            commands::team_ready,
+            commands::team_changed,
+            commands::team_remove,
             commands::mods_look,
             commands::mods_install,
             commands::mods_remove,

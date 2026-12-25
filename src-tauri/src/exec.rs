@@ -63,15 +63,15 @@ struct Captured {
 
 type Sink = Arc<Mutex<Captured>>;
 
-/// Reads a stream to the end into `sink`, keeping at most `OUTPUT_CAP` bytes.
-fn drain(mut stream: impl Read, sink: Sink) {
+/// Reads a stream to the end into `sink`, keeping at most `cap` bytes.
+fn drain(mut stream: impl Read, sink: Sink, cap: usize) {
     let mut buf = vec![0u8; 64 * 1024];
     loop {
         match stream.read(&mut buf) {
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 let mut c = sink.lock().unwrap_or_else(|e| e.into_inner());
-                let room = OUTPUT_CAP.saturating_sub(c.bytes.len());
+                let room = cap.saturating_sub(c.bytes.len());
                 if n > room {
                     c.truncated = true;
                 }
@@ -118,12 +118,30 @@ pub fn run_program(
     env: &[(&str, &str)],
     timeout_ms: u64,
 ) -> ExecResult {
+    run_program_without(program, args, cwd, env, &[], OUTPUT_CAP, timeout_ms)
+}
+
+/// `run_program` for a program that must not see some of Helm's own variables
+/// (`without`, taken out before `env` is added), keeping at most `cap` bytes
+/// of each stream.
+pub fn run_program_without(
+    program: &str,
+    args: &[String],
+    cwd: Option<&str>,
+    env: &[(&str, &str)],
+    without: &[&str],
+    cap: usize,
+    timeout_ms: u64,
+) -> ExecResult {
     let mut cmd = Command::new(program);
     cmd.args(args);
+    for k in without {
+        cmd.env_remove(k);
+    }
     for (k, v) in env {
         cmd.env(k, v);
     }
-    run_with(cmd, program, cwd, timeout_ms, true)
+    run_with(cmd, program, cwd, timeout_ms, true, cap)
 }
 
 /// `own_job` false skips the per-command job, so a timeout ends only cmd.exe
@@ -131,7 +149,7 @@ pub fn run_program(
 fn run(command: &str, cwd: Option<&str>, timeout_ms: u64, own_job: bool) -> ExecResult {
     let mut cmd = Command::new("cmd.exe");
     cmd.raw_arg(format!("/d /s /c \"{command}\""));
-    run_with(cmd, "cmd.exe", cwd, timeout_ms, own_job)
+    run_with(cmd, "cmd.exe", cwd, timeout_ms, own_job, OUTPUT_CAP)
 }
 
 fn run_with(
@@ -140,6 +158,7 @@ fn run_with(
     cwd: Option<&str>,
     timeout_ms: u64,
     own_job: bool,
+    cap: usize,
 ) -> ExecResult {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -181,7 +200,7 @@ fn run_with(
     ] {
         let tx = done_tx.clone();
         thread::spawn(move || {
-            drain(stream, sink);
+            drain(stream, sink, cap);
             let _ = tx.send(());
         });
     }
@@ -327,6 +346,18 @@ mod tests {
         let r = run_program("no-such-program-helm", &[], None, &[], 5_000);
         assert_eq!(r.code, None);
         assert!(r.failure.is_some());
+    }
+
+    #[test]
+    fn run_program_without_hides_a_variable_and_has_its_own_cap() {
+        let args = ["/d", "/c", "echo [%USERNAME%][%HELM_X%]"].map(String::from);
+        let run = |without: &[&str], cap| {
+            run_program_without("cmd.exe", &args, None, &[("HELM_X", "1")], without, cap, 30_000)
+        };
+        assert!(!run(&[], 1024).stdout.contains("%USERNAME%"));
+        assert_eq!(run(&["USERNAME", "HELM_X"], 1024).stdout.trim(), "[%USERNAME%][1]");
+        let cut = run(&[], 3);
+        assert!(cut.truncated && cut.stdout.len() == 3);
     }
 
     // A command that exits shortly before its deadline reports its exit code.

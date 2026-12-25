@@ -63,6 +63,7 @@
     "clone.rs": { "tags": ["@clone", "@sidebar"] },
     "aicli.rs": { "tags": ["@agents"] },
     "team.rs": { "tags": ["@agents"] },
+    "team_git.rs": { "tags": ["@agents"] },
     "team_guard.rs": { "tags": ["@agents"] },
     "codexhooks.rs": { "tags": ["@agents", "@settings"] },
     "codexauto.rs": { "tags": ["@agents", "@settings"] },

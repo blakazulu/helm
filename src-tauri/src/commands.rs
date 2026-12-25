@@ -37,6 +37,7 @@ use crate::nova_wake;
 use crate::os::{self, OsInfo};
 use crate::settings;
 use crate::statusline;
+use crate::team_git;
 use crate::work::{self, Click};
 use crate::transfer::{self, Progress, TransferItem, TransferSummary};
 use crate::watch::{SetResult, WatchEvent, Watcher};
@@ -1122,6 +1123,83 @@ pub async fn team_take(ids: Vec<String>) -> Result<Vec<crate::team::Ask>, String
 #[tauri::command]
 pub async fn team_reply(id: String, n: u64, text: String, error: bool, image: Option<String>) -> Result<(), String> {
     blocking(move || crate::team::reply(&agents::dir(), &id, n, text, error, image)).await?
+}
+
+// ---- a team's worktrees (team_git.rs) ------------------------------------------------
+//
+// Logged: counts and times. Never a path, a file name or a commit. Large projects take seconds.
+
+/// A team's git call slower than this is logged as a warning.
+const TEAM_GIT_SLOW_MS: u128 = 15_000;
+
+/// Whether a team with several builders can work in this project; the error says why not. That is an answer, so it is
+/// not logged as a failure.
+#[tauri::command]
+pub async fn team_can(top: String) -> Result<(), String> {
+    blocking(move || {
+        timed_slow("team", "can", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
+            let r = team_git::can(&top);
+            kv.num("yes", u8::from(r.is_ok()));
+            Ok(r)
+        })
+    })
+    .await??
+}
+
+/// The project as it is, as a commit nothing points to.
+#[tauri::command]
+pub async fn team_snapshot(top: String) -> Result<String, String> {
+    blocking(move || timed_slow("team", "snapshot", OkLevel::Info, TEAM_GIT_SLOW_MS, |_| team_git::snapshot(&top))).await?
+}
+
+/// Makes a worktree and gives its folder.
+#[tauri::command]
+pub async fn team_add(top: String, team: String, name: String, commit: String) -> Result<String, String> {
+    blocking(move || {
+        timed_slow("team", "worktree add", OkLevel::Info, TEAM_GIT_SLOW_MS, |_| {
+            team_git::add(&top, &team, &name, &commit).map(|p| p.to_string_lossy().into_owned())
+        })
+    })
+    .await?
+}
+
+/// Copies the `.env` files Git ignores into a worktree; how many.
+#[tauri::command]
+pub async fn team_ready(top: String, dir: String) -> Result<usize, String> {
+    blocking(move || {
+        timed_slow("team", "worktree ready", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
+            let n = team_git::ready(&top, &dir)?;
+            kv.num("copied", n);
+            Ok(n)
+        })
+    })
+    .await?
+}
+
+/// The files that differ from the commit `base`.
+#[tauri::command]
+pub async fn team_changed(dir: String, base: String) -> Result<Vec<String>, String> {
+    blocking(move || {
+        timed_slow("team", "changed", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
+            let l = team_git::changed(&dir, &base)?;
+            kv.num("files", l.len());
+            Ok(l)
+        })
+    })
+    .await?
+}
+
+/// Removes a worktree; `false` when it holds work that is not merged (`force`: the user said yes).
+#[tauri::command]
+pub async fn team_remove(top: String, team: String, name: String, force: bool) -> Result<bool, String> {
+    blocking(move || {
+        timed_slow("team", "worktree remove", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
+            let gone = team_git::remove(&top, &team, &name, force)?;
+            kv.num("removed", u8::from(gone)).num("force", u8::from(force));
+            Ok(gone)
+        })
+    })
+    .await?
 }
 
 /// The hook state watcher: a change in the agents folder streams to
