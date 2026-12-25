@@ -1280,7 +1280,7 @@ pub async fn team_result(top: String, team: String) -> Result<team_git::Outcome,
                 team_git::Outcome::Put { files, failed, modes, kept, .. } => {
                     kv.num("files", files.len()).num("failed", failed.len()).num("modes", modes.len()).num("kept", kept.len())
                 }
-                team_git::Outcome::Clash { files, kept } => kv.num("clash", files.len()).num("kept", kept.len()),
+                team_git::Outcome::Clash { files, kept, .. } => kv.num("clash", files.len()).num("kept", kept.len()),
             };
             Ok(r)
         })
