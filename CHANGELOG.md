@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-25
+
+### Added
+- Teams: when a task is unclear, the builder can ask the manager and go on with the answer, instead of guessing. The question shows in the team, and the manager asks you when only you can say.
+- A file name on its own in a terminal, such as `cart.js`, can be clicked too. When several files in the project have that name, a list asks which one.
+
+### Fixed
+- A file an agent names by only the last part of its path, such as `evidence\picture.jpg`, can be clicked in the terminal: Helm finds it in the project, also in folders Git ignores. When several files match, it takes the newest.
+
 ## [0.20.0] - 2026-12-25
 
 ### Added

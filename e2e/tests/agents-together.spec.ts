@@ -98,6 +98,79 @@ test.describe('Agents ask each other (app)', { tag: ['@app', '@agents'] }, () =>
 });
 
 test.describe('A team that holds up on its own (app)', { tag: ['@app', '@agents'] }, () => {
+  test('the builder asks the manager about its task, and goes on with the answer', async ({ app, sandbox }) => {
+    const { page } = app;
+    await ready(page);
+    const dir = path.join(sandbox, 'teamask');
+    fs.mkdirSync(dir, { recursive: true });
+    await js(page, "(globalThis.__k=[aiLook,AIC.info,aiCmd,tmSay,tmType],aiLook=async()=>{},AIC.info={claude:{path:'claude',onPath:true},codex:{path:'codex',onPath:true},open:{path:''}},aiCmd=()=>'echo x',aiSet('codex',true),globalThis.__said=[],globalThis.__typed=[],tmSay=(t,x,e)=>{if(!t.tmHold)return;t.tmHold=null;__said.push(t.tm+(e?' ERR: ':': ')+x);},tmType=(t,x)=>__typed.push(t.tm+': '+x),1)");
+    const call = (k: string, tool: string, x: object = {}) => js(page, `(t=>{t.tmMet=true;t.tmHold={n:1,tool:'${tool}'};tmMember(t,'${tool}',${JSON.stringify(x)})})(TEAM.t.${k})`);
+    const turn = () => js<string>(page, 'TEAM.st+" "+TEAM.turn');
+    const said = () => js<string>(page, '__said.at(-1)||""');
+    const start = (kept = 'null') => js(page, `teamStart(${JSON.stringify(dir)},'Ask first',{manager:'codex',builder:'codex',reviewer:'codex'},0,'',${kept}).then(()=>1)`);
+    const read = page.locator('.tm-read');
+    await start();
+    await call('manager', 'set_plan', { tasks: ['A'] });
+    await call('manager', 'answer_builder', { answer: 'early' });
+    expect(await said()).toContain('manager ERR: The builder asked nothing');
+    await call('manager', 'give_task', { title: 'A', task: 'Do A', number: 1, same_problem: 0 });
+    await expect.poll(() => js(page, '!!TEAM.t.builder'), { timeout: 20_000 }).toBe(true);
+    await call('builder', 'get_work');
+
+    // the question comes back from the manager's waiting call, and the user can read it
+    await call('builder', 'ask_manager', { question: 'Red or blue?' });
+    expect(await turn()).toBe('run manager');
+    expect(await said()).toMatch(/^manager: [^]*Red or blue\?[^]*answer_builder/);
+    expect(await js(page, 'TEAM.t.builder.tmHold.tool')).toBe('ask_manager');
+    await expect(read).toContainText('The builder asks');
+    await expect(read).toContainText('Red or blue?');
+    await expect(page.locator('.tm-now')).toHaveText('Builder to manager: a question about A');
+    expect(((await js(page, "novaRunTool('helm_tool',{tool:'team',args:'{}'})")) as { said: string }).said).toContain('asked the manager a question');
+    // nothing is pushed or ended over it, and asking for work gives it again
+    for (const [tool, x] of [['ship', { message: 'x' }], ['goal_met', { summary: 'x' }]] as const) {
+      await call('manager', tool, x);
+      expect(await said()).toContain('manager ERR: The builder waits');
+    }
+    await call('manager', 'get_work');
+    expect(await said()).toContain('Red or blue?');
+    const kept = await (async () => {
+      await expect.poll(() => js(page, '!!teamKept()?.q')).toBe(true);
+      return js<string>(page, 'JSON.stringify(teamKept())');
+    })();
+    await call('manager', 'answer_builder', { answer: 'Blue' });
+    expect(await turn()).toBe('run builder');
+    expect(await said()).toMatch(/^builder: The manager answers:\n\nBlue/);
+    expect(await js(page, 'TEAM.rd+","+!!TEAM.q+","+TEAM.t.manager.tmHold.tool')).toBe('1,false,answer_builder');
+
+    // three for one task; a new task in place of an answer reaches the builder too, and starts the count again
+    for (const a of ['b', 'c']) {
+      await call('builder', 'ask_manager', { question: a + '?' });
+      await call('manager', 'answer_builder', { answer: a });
+    }
+    await call('builder', 'ask_manager', { question: 'd?' });
+    expect(await said()).toContain('builder ERR: You asked 3 times');
+    expect(await turn()).toBe('run builder');
+    await js(page, 'TEAM.asks=2;1');
+    await call('builder', 'ask_manager', { question: 'e?' });
+    await call('manager', 'give_task', { title: 'A', task: 'Do A in green', number: 1, same_problem: 0 });
+    expect(await said()).toContain('builder: A\n\nDo A in green');
+    expect(await js(page, '!TEAM.q&&TEAM.asks===0')).toBe(true);
+    // the work goes on as always: the review ends the manager's wait
+    await call('builder', 'finish_work', { result: 'Done' });
+    await expect.poll(() => js(page, '!!TEAM.t.reviewer'), { timeout: 20_000 }).toBe(true);
+
+    // Helm closed with the question open: the manager answers after the restart, and a new builder gets the whole task
+    await js(page, '(teamStop(),teamClose(),1)');
+    await start(kept.replace(/"sids":\{[^}]*\}/, '"sids":{}'));
+    await call('manager', 'get_work');
+    expect(await said()).toContain('Red or blue?');
+    await call('manager', 'answer_builder', { answer: 'Blue' });
+    await expect.poll(() => js(page, '!!TEAM.t.builder'), { timeout: 20_000 }).toBe(true);
+    await call('builder', 'get_work');
+    expect(await said()).toMatch(/Do A[^]*Red or blue\?[^]*Blue/);
+    await js(page, '(teamStop(),teamClose(),[aiLook,AIC.info,aiCmd,tmSay,tmType]=__k,1)');
+  });
+
   test('the check before a review, a loop Helm sees itself, the reminder, and a team that goes on after a restart', async ({ app, sandbox }) => {
     const { page } = app;
     await ready(page);

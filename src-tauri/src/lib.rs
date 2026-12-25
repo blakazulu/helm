@@ -50,6 +50,7 @@ mod os;
 mod patch_check;
 mod perf;
 mod preview;
+mod pathtail;
 mod pty;
 mod remote;
 mod replace;
@@ -521,6 +522,7 @@ pub fn run() {
             commands::helm_readdir,
             commands::helm_stat,
             commands::helm_path_kind,
+            commands::helm_path_tail,
             commands::helm_exists,
             commands::helm_path_state,
             commands::helm_read_file,

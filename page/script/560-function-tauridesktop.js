@@ -55,7 +55,7 @@ function tauriDesktop(){
     live.add(p);return p;
   }
   return{
-    fs:{readdir:path=>call('helm_readdir',{path}),stat:path=>call('helm_stat',{path}),kind:path=>call('helm_path_kind',{path}),exists:path=>call('helm_exists',{path}),state:path=>call('helm_path_state',{path}),
+    fs:{readdir:path=>call('helm_readdir',{path}),stat:path=>call('helm_stat',{path}),kind:path=>call('helm_path_kind',{path}),tail:(dir,tails)=>call('helm_path_tail',{dir,tails}),exists:path=>call('helm_exists',{path}),state:path=>call('helm_path_state',{path}),
       readFile:(path,encoding='utf8')=>call('helm_read_file',{path,encoding}),writeFile:(path,data)=>call('helm_write_file',{path,data})},
     /* cmd.exe itself not starting comes back as code and signal both null (reason in stderr):
        that rejects, like a failed exec in the Claude API; a non-zero code or a timeout resolves */

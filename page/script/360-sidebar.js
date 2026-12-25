@@ -343,6 +343,26 @@ function pathKind(p){
     e.kind=kind;e.at=Date.now();e.ask=null;return kind;})();
   return e.ask;
 }
+/* The end of a path whose start the agent left out ("evidence\a.jpg" for one deep in the project): the file in the window's
+   project that ends with it, the newest of several. Only for a folder and a file name with an extension that names nothing
+   from the window's folder. And a file name alone ("cart.js"): every file in the project with that name (at most 12), and a
+   click asks which. One question for all of a hover's words (at most TL_TAILS), kept for a few seconds */
+const TL_NAME=/(?<![\p{L}\p{N}_\\/.:@+\-])[\p{L}\p{N}_][\p{L}\p{N}_.+@\-]*\.[A-Za-z][A-Za-z0-9]{0,7}(?![\p{L}\p{N}_\\/@\-])/gu;
+const TL_TAILS=24,TL_TAIL=new Map(),TL_FILE=/^(?!\.\.)[^:]+[\\/][^\\/]*\.[\p{L}\p{N}]{1,8}$/u;
+async function pathTails(cwd,tails){
+  const key=x=>FS.norm(cwd)+'|'+FS.norm(x),now=Date.now(),miss=[...new Set(tails)].filter(x=>!(now-TL_TAIL.get(key(x))?.at<8000)).slice(0,TL_TAILS);
+  if(TL_TAIL.size>400)TL_TAIL.clear();
+  if(miss.length){const ask=(REAL?desktop.fs.tail(cwd,miss):demoTails(cwd,miss)).catch(()=>[]);
+    miss.forEach((x,i)=>TL_TAIL.set(key(x),{at:now,p:ask.then(l=>l[i]||[])}));}
+  return Promise.all(tails.map(x=>TL_TAIL.get(key(x))?.p||[]));
+}
+async function demoTails(dir,tails){
+  const got=tails.map(()=>[]),dirs=[dir];
+  for(let n=0;dirs.length&&n<200;n++){for(const x of await FS.list(dirs.shift()).catch(()=>[])){
+    if(x.dir){if(!/^(\.git|node_modules)$/.test(x.name))dirs.push(x.path);continue;}
+    tails.forEach((s,i)=>{if(got[i].length<12&&FS.norm(x.path).endsWith(FS.norm(FS.sep+s)))got[i].push(x.path);});}}
+  return got;
+}
 /* A path with spaces in it ("C:\Work\Hotjar recordings - by area.xlsx") reads as several words. A word that starts a path
    also gets longer forms, across single spaces: at most TL_WORDS words each (a word of punctuation only, " - ", is not one
    of them) and TL_MORE forms a line (rooted ones first), and a hover asks about at most TL_BASE different words as they
@@ -430,7 +450,10 @@ function termLinks(t,term,host){
     const joined=joinedLine(buf,own,cols);if(joined)add(joined,joined.at,true,2);
     const spaced=joined&&joinedLine(buf,own,cols,' ');if(spaced)add(spaced,spaced.at,true,1);
     add(own,i=>({x:i%cols+1,y:own.s+Math.floor(i/cols)+1}),false,0);
-    if(!found.length)return cb(undefined);
+    const root=t.cwd?FS.norm(t.cwd)+FS.sep:'';
+    const names=root?[...own.text.slice(0,800).matchAll(TL_NAME)].map(m=>{const i=m.index,at=i=>({x:i%cols+1,y:own.s+Math.floor(i/cols)+1});
+      return {x:m[0],text:m[0],a:at(i),b:at(i+m[0].length-1)};}).filter(l=>y>=l.a.y&&y<=l.b.y):[];
+    if(!found.length&&!names.length)return cb(undefined);
     (async()=>{
       /* as they stand: at most TL_BASE different words a hover, the row's own line first, then rooted ones; a word
          past that is no link this time and gets no longer forms */
@@ -447,11 +470,20 @@ function termLinks(t,term,host){
       await Promise.all(tests);
       const n=p=>(p.y-1)*cols+p.x,kept=[];
       found.forEach((f,i)=>{f.hit=base[i]?(f.span&&{...f.span,kind:base[i]}):f.more.find(m=>m.kind);});
+      /* what names nothing from here may be the end of a path in this project */
+      const ends=[];
+      if(root)found.forEach((f,i)=>{if(base[i]||f.hit||f.rooted)return;
+        for(const s of [f.span,...f.more])if(s&&FS.norm(s.path).startsWith(root)){const x=s.path.slice(root.length);if(TL_FILE.test(x))ends.push({f,s,x});}});
+      if(ends.length||names.length){const got=await pathTails(t.cwd,[...ends,...names].map(e=>e.x));
+        ends.forEach((e,i)=>{if(got[i].length&&!e.f.hit)e.f.hit={...e.s,path:got[i][0],kind:'file'};});
+        /* the one in the window's own folder first */
+        names.forEach((l,i)=>{const here=p=>FS.norm(p)===root+FS.norm(l.x),all=got[ends.length+i].slice().sort((a,b)=>here(b)-here(a));
+          if(all.length)found.push({hit:{...l,path:all[0],kind:'file',all}});});}
       for(const l of [...found.filter(f=>f.rooted),...found.filter(f=>!f.rooted)].map(f=>f.hit))
         if(l&&!kept.some(k=>n(l.a)<=n(k.b)&&n(l.b)>=n(k.a)))kept.push(l);
-      return kept.map(({a,b,path,text,kind})=>({range:{start:a,end:b},text,decorations:{underline:true,pointerCursor:true},
-        hover:()=>{t.hoverLink={path,kind};},leave:()=>{if(t.hoverLink?.path===path)t.hoverLink=null;},
-        activate:(ev)=>{if(ev.button!==0||!(ev.ctrlKey||ev.metaKey))return;linkDefault(path,kind);}}));
+      return kept.map(({a,b,path,text,kind,all})=>({range:{start:a,end:b},text,decorations:{underline:true,pointerCursor:true},
+        hover:()=>{t.hoverLink={path,kind,all};},leave:()=>{if(t.hoverLink?.path===path)t.hoverLink=null;},
+        activate:(ev)=>{if(ev.button!==0||!(ev.ctrlKey||ev.metaKey))return;if(all?.length>1)linkWhich(ev.clientX,ev.clientY,t,all,p=>linkOpen(p));else linkDefault(path,kind);}}));
     })().then(cb,()=>cb(undefined));}});
   /* The menu comes from a plain click only: a drag selects text, Shift+click extends a selection and a double-click selects
      the word (so the click waits a beat for a second one, as the sidebar's file rows do). Listened for on the way down, since
@@ -461,7 +493,7 @@ function termLinks(t,term,host){
     down=h&&ev.button===0&&ev.detail<2&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey&&!ev.altKey?{x:ev.clientX,y:ev.clientY,h}:null;},true);
   host.addEventListener('click',ev=>{const d=down;down=null;
     if(!d||ev.button!==0||Math.hypot(ev.clientX-d.x,ev.clientY-d.y)>4||term.hasSelection())return;
-    wait=setTimeout(()=>{if(tiles.includes(t)&&!dialogOpen&&!SP.open&&!term.hasSelection())linkMenu(d.x,d.y,t,d.h.path,d.h.kind);},220);},true);
+    wait=setTimeout(()=>{if(tiles.includes(t)&&!dialogOpen&&!SP.open&&!term.hasSelection()){const h=d.h;if(h.all?.length>1)linkWhich(d.x,d.y,t,h.all,p=>linkMenu(d.x,d.y,t,p,'file'));else linkMenu(d.x,d.y,t,h.path,h.kind);}},220);},true);
 }
 /* Ctrl+click: a folder is shown in the sidebar (else in Explorer); a file opens */
 function linkDefault(p,kind){if(kind==='dir'){if(!sideShow(p))explorerShow(p,true);}else linkOpen(p);}
@@ -514,6 +546,13 @@ function explorerShow(p,dir){
   if(!REAL){toast('Explorer opens in the installed Helm.');return;}
   if(dir)desktop.shell.openPath(p).catch(e=>toast('Could not open: '+e.message));
   else desktop.childProcess.exec('explorer.exe /select,"'+p+'"',{timeout:8000}).catch(()=>{});
+}
+/* several files have the name that was clicked: which one. Each row is the file's folder, seen from the window's */
+function linkWhich(x,y,t,all,pick){
+  const top=all.map(FS.parent).reduce((a,b)=>{while(!within(b,a)&&FS.parent(a)!==a)a=FS.parent(a);return a;});
+  const label=p=>{const d=FS.parent(p);if(FS.norm(d)===FS.norm(t.cwd))return 'This folder';
+    const r=d.slice(top.length).split(/[\\/]/).filter(Boolean);return r.length?(r.length>4?'...'+FS.sep:'')+r.slice(-4).join(FS.sep):baseName(top);};
+  openMenu(x,y,{title:'Which '+baseName(all[0])+'?',noShells:true,groups:[{items:all.map(p=>['◉',label(p),fileColor(p),()=>pick(p)])}]});
 }
 function linkMenu(x,y,t,p,kind){
   const dir=kind==='dir',c=dir?hashColor(baseName(p)):fileColor(p),cwd=dir?p:FS.parent(p),items=[];

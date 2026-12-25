@@ -100,6 +100,20 @@ pub async fn helm_path_kind(path: String) -> Result<Option<String>, String> {
     .await?
 }
 
+/// For the ends of paths and the file names in terminal output: the files in `dir`'s project each may be, newest first
+/// (pathtail.rs). The log gets only how many were found.
+#[tauri::command]
+pub async fn helm_path_tail(dir: String, tails: Vec<String>) -> Result<Vec<Vec<String>>, String> {
+    blocking(move || {
+        timed_with("fs", "path tail", OkLevel::Silent, |kv| {
+            let got = crate::pathtail::find(std::path::Path::new(&dir), &tails);
+            kv.num("found", got.iter().filter(|g| !g.is_empty()).count());
+            Ok(got.into_iter().map(|g| g.iter().map(|p| p.to_string_lossy().into_owned()).collect()).collect())
+        })
+    })
+    .await?
+}
+
 #[tauri::command]
 pub async fn helm_exists(path: String) -> Result<bool, String> {
     blocking(move || {

@@ -368,3 +368,99 @@ test.describe('paths in terminal output (app)', { tag: ['@app', '@terminal'] }, 
     expect(app.consoleErrors).toEqual([]);
   });
 });
+
+/** Writes the lines on a clear screen of a new terminal in `cwd`; the links on row y: their text and the file they open. */
+const linksIn = (page: Page, cwd: string, lines: string[], y: number) => {
+  const ESC = String.fromCharCode(27);
+  const out = `${ESC}[2J${ESC}[3J${ESC}[H${lines.join(String.fromCharCode(13, 10))}`;
+  return js<[string, string][]>(
+    page,
+    `new Promise(done=>{const t=createTerm({cwd:${JSON.stringify(cwd)},x:60,y:70,w:900,h:420,link:front,type:null}),term=t.term;
+      term.write(${JSON.stringify(out)},()=>{let p;const real=term.registerLinkProvider,o={cwd:t.cwd};term.registerLinkProvider=x=>{p=x;};termLinks(o,term,document.createElement('div'));term.registerLinkProvider=real;
+        p.provideLinks(${y},ls=>{const got=(ls||[]).map(l=>{l.hover();return [l.text,o.hoverLink.path];});closeTile(t);done(got);});});})`,
+  );
+};
+
+test.describe('the end of a path in terminal output', { tag: ['@demo', '@terminal'] }, () => {
+  test('a folder and file from deeper in the project is a link to it', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
+    const top = await js<string>(page, `dfull('nebula-app')`);
+    await js(page, `FS.write(${JSON.stringify(top + '/notes/2026/evidence/a.jpg')},'x')`);
+    const line = 'The comparison is in evidence\\a.jpg. It and/or evidence\\none.jpg';
+    expect(await linksIn(page, top, [line], 1)).toEqual([['evidence\\a.jpg', top + '/notes/2026/evidence/a.jpg']]);
+  });
+
+  test('a file name alone is a link; several files with that name: a click asks which', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
+    const top = await js<string>(page, `dfull('nebula-app')`);
+    const files = ['/shop/cart.js', '/cart.js', '/admin/cart.js', '/shop/only.js'].map((f) => top + f);
+    await js(page, `Promise.all(${JSON.stringify(files)}.map(f=>FS.write(f,'x')))`);
+    // one file; not a sentence's words, a version, an address, a mail address, a longer path or a name nothing has
+    const line = 'Fixed only.js:42. See e.g. v1.2.3, https://x.io/only.js, a@only.js, nope/only.js and none.js';
+    expect(await linksIn(page, top, [line], 1)).toEqual([['only.js', top + '/shop/only.js']]);
+    // several: the window's own folder first
+    expect(await linksIn(page, top, ['in (cart.js),'], 1)).toEqual([['cart.js', top + '/cart.js']]);
+    await js(page, `(()=>{const t=createTerm({cwd:${JSON.stringify(top)},x:60,y:70,w:760,h:420,link:front,type:null});globalThis.nameTile=t;})()`);
+    await js(page, `new Promise(r=>nameTile.term.write(${JSON.stringify('\u001b[2J\u001b[Hcart.js')},r))`);
+    const at = await js<{ x: number; y: number }>(page, `(()=>{const r=nameTile.term.element.querySelector('.xterm-screen').getBoundingClientRect();return {x:r.left+20,y:r.top+8};})()`);
+    const hover = async () => {
+      // a closing menu fades out on top of the link
+      await expect(page.locator('.menu')).toHaveCount(0);
+      await page.mouse.move(at.x + 4, at.y + 120);
+      await page.mouse.move(at.x, at.y);
+      await expect.poll(() => js(page, `nameTile.hoverLink?.all?.length`), { timeout: 5000 }).toBe(3);
+    };
+    const row = (s: string) => page.locator('.menu .mi', { hasText: s });
+    await hover();
+    await page.mouse.click(at.x, at.y);
+    await expect(page.locator('.menu .hd')).toHaveText('Which cart.js?');
+    expect((await page.locator('.menu .mi .nm').allTextContents()).map((s) => s.trim()).sort()).toEqual(['This folder', 'admin', 'shop']);
+    await expect(page.locator('.menu .mi .nm').first()).toHaveText('This folder');
+    // the pick gets the usual menu
+    await row('admin').click();
+    await expect(row('Copy path')).toBeVisible();
+    await page.keyboard.press('Escape');
+    // Ctrl+click: the pick opens at once
+    await hover();
+    await page.keyboard.down('Control');
+    await page.mouse.click(at.x, at.y);
+    await page.keyboard.up('Control');
+    await row('shop').click();
+    await expect(page.locator('.peek')).toBeVisible();
+  });
+});
+
+test.describe('the end of a path in terminal output (app)', { tag: ['@app', '@terminal'] }, () => {
+  test('is found in a git-ignored folder, the newest of several, and opens on a click', async ({ app, sandbox }) => {
+    const { page } = app;
+    await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+    const top = path.join(sandbox, 'beta');
+    const name = 'polish-07-crest-pictures-mockup-against-game.txt';
+    const put = (run: string, age: number) => {
+      const f = path.join(top, '.agent-notes', run, 'evidence', name);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, run);
+      const at = Date.now() / 1000 - age;
+      fs.utimesSync(f, at, at);
+      return f;
+    };
+    fs.appendFileSync(path.join(top, '.gitignore'), '\n.agent-notes/\n');
+    put('old', 900);
+    const file = put('new', 5);
+    // the user's case, as Claude Code prints it: colored, on an indented second row
+    const said = `evidence\\${name}`;
+    const rows = ['- Crest pictures: they are redrawn with smooth curves and sit close to the mockup. It is a', `  sharp star again. The comparison is in \u001b[34m${said}\u001b[39m.`];
+    expect(await linksIn(page, top, rows, 2)).toEqual([[said, file]]);
+    // a file that is there from the window's folder still wins
+    fs.mkdirSync(path.join(top, 'evidence'));
+    fs.writeFileSync(path.join(top, 'evidence', name), 'here');
+    await js(page, 'TL_SEEN.clear()');
+    expect(await linksIn(page, top, rows, 2)).toEqual([[said, path.join(top, 'evidence', name)]]);
+    fs.rmSync(path.join(top, 'evidence'), { recursive: true });
+    await js(page, `TL_SEEN.clear();linkDefault(${JSON.stringify(file)},'file')`);
+    await expect(page.locator('.peek')).toBeVisible();
+    await page.keyboard.press('Escape');
+  });
+});

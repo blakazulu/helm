@@ -217,6 +217,12 @@ fn role_tools(role: &str) -> Value {
                 &["title", "task", "number", "same_problem"]
             ),
             tool(
+                "answer_builder",
+                "Answer the builder's question about its task, and wait for the review as with give_task. Only when Helm gave you a question.",
+                json!({ "answer": text("Your whole answer. The builder sees only this text") }),
+                &["answer"]
+            ),
+            tool(
                 "ship",
                 "Commit all changes in the project and push them. Helm does it, the way the user set for this project, and asks the user first: they may say no. Only after the last review found nothing left to fix. Waits for the answer.",
                 json!({ "message": text("The commit message, in the style of the project's earlier ones") }),
@@ -237,7 +243,7 @@ fn role_tools(role: &str) -> Value {
                 props["still"] = int("If you reviewed this task before: how many of the problems you found then are still there; else 0");
                 need.push("still");
             }
-            json!([
+            let mut l = json!([
                 get(),
                 tool(
                     "finish_work",
@@ -245,7 +251,16 @@ fn role_tools(role: &str) -> Value {
                     props,
                     &need
                 )
-            ])
+            ]);
+            if let ("builder", Some(l)) = (role, l.as_array_mut()) {
+                l.push(tool(
+                    "ask_manager",
+                    "Ask the manager about your task and wait for the answer. Only when the task is unclear or two parts of it do not fit, and the files do not tell you. The manager does not see what you see: put what you found, and the choices, in the question.",
+                    json!({ "question": text("The whole question") }),
+                    &["question"]
+                ));
+            }
+            l
         }
         _ => json!([]),
     }
@@ -483,13 +498,14 @@ mod tests {
         assert_eq!(names(""), ["ask_agent"]);
         assert!(with("", "").is_empty());
         assert_eq!(with("", "browser")[0], "browser_open");
-        assert_eq!((with("", "ask,browser").len(), with("builder", "browser").len()), (9, 10));
+        assert_eq!((with("", "ask,browser").len(), with("builder", "browser").len()), (9, 11));
         assert!(with("none", "ask,browser").is_empty());
         assert_eq!(with("manager", "browser"), names("manager"));
-        assert_eq!(names("manager"), ["get_work", "set_plan", "give_task", "ship", "goal_met"]);
+        assert_eq!(names("manager"), ["get_work", "set_plan", "give_task", "answer_builder", "ship", "goal_met"]);
         let give = tools("manager", "").as_array().unwrap()[2]["inputSchema"].clone();
         assert!(give["properties"]["number"].is_object() && give["properties"]["tasks_total"].is_null());
-        for r in ["helper", "builder", "reviewer"] {
+        assert_eq!(names("builder"), ["get_work", "finish_work", "ask_manager"]);
+        for r in ["helper", "reviewer"] {
             assert_eq!(names(r), ["get_work", "finish_work"]);
         }
         // only the reviewer says what is still not fixed

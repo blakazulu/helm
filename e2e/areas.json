@@ -66,6 +66,7 @@
     "team_guard.rs": { "tags": ["@agents"] },
     "codexhooks.rs": { "tags": ["@agents", "@settings"] },
     "codexauto.rs": { "tags": ["@agents", "@settings"] },
+    "pathtail.rs": { "tags": ["@terminal"] },
     "codexhelper.rs": { "tags": ["@agents", "@settings"] },
     "codexmodels.rs": { "tags": ["@agents", "@settings"] },
     "mods.rs": { "tags": ["@agents", "@settings"] },
