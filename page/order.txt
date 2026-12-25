@@ -92,6 +92,7 @@ script/310-mission-control-strip.js
 script/315-the-nova-hub.js
 script/320-function-arrange.js
 script/322-sticky-layouts.js
+script/323-team-rules.js
 script/324-teams.js
 script/326-inner-browser.js
 script/327-agents-in-the-browser.js

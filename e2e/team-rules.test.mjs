@@ -1,0 +1,182 @@
+// Run from the repo root: node --test e2e/team-rules.test.mjs
+// The pure rules for a team with several builders (TMR in page/script/323-team-rules.js), cut out between its markers.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const src = readFileSync(new URL('../page/script/323-team-rules.js', import.meta.url), 'utf8');
+const from = src.indexOf('/* @tmr-start');
+const to = src.indexOf('/* @tmr-end */');
+if (from < 0 || to < from) throw new Error('TMR markers not found in the part');
+const TMR = new Function(src.slice(from, to) + ';return TMR;')();
+
+const task = (id, files, needs = [], more = {}) => ({ id, title: 'T' + id, task: 'do ' + id, files, needs, ...more });
+const refused = (tasks, ...words) => {
+  const r = TMR.plan(tasks);
+  assert.equal(r.ok, false);
+  for (const w of words) assert.ok(r.why.includes(w), `"${r.why}" does not name ${w}`);
+};
+
+test('a path is compared as Windows does', () => {
+  assert.equal(TMR.path('Src\\Login\\A.ts'), 'src/login/a.ts');
+  assert.equal(TMR.path('./src/login/'), 'src/login');
+  assert.equal(TMR.path('.\\src//login\\.\\a.ts'), 'src/login/a.ts');
+  assert.equal(TMR.path('מסמכים\\דוח.md'), 'מסמכים/דוח.md');
+  assert.equal(TMR.path('.env'), '.env');
+  assert.equal(TMR.path('src/a..b'), 'src/a..b');
+});
+test('a path outside the project is no path', () => {
+  for (const p of ['/x', '\\x', '\\\\pc\\share', 'C:/x', 'c:x', '..', '../x', 'src/../../x', 'src\\..\\lib', 'src/..', '', '  ', null, undefined]) assert.equal(TMR.path(p), null, String(p));
+});
+test('the project folder itself is the empty path', () => {
+  assert.equal(TMR.path('.'), '');
+  assert.equal(TMR.path('./'), '');
+});
+
+test('overlap is by folder, without case', () => {
+  assert.deepEqual(TMR.overlap(['Src\\Login'], ['src/login/a.ts']), ['src/login/a.ts']);
+  assert.deepEqual(TMR.overlap(['src/log'], ['src/login']), []);
+});
+test('overlap works both ways, names each entry once and as it was written', () => {
+  assert.deepEqual(TMR.overlap(['src/Login/a.ts'], ['SRC/']), ['src/Login/a.ts']);
+  assert.deepEqual(TMR.overlap(['Src/A.ts'], ['src\\a.ts']), ['Src/A.ts']);
+  assert.deepEqual(TMR.overlap(['src', 'src/a.ts'], ['src/a.ts', 'src/b.ts', 'lib']), ['src/a.ts', 'src/b.ts']);
+  assert.deepEqual(TMR.overlap(['תיקייה'], ['תיקייה/קובץ.txt']), ['תיקייה/קובץ.txt']);
+  assert.deepEqual(TMR.overlap(['.'], ['src/a.ts']), ['src/a.ts']);
+  assert.deepEqual(TMR.overlap([], ['src']), []);
+  assert.deepEqual(TMR.overlap(['../x', ''], ['../x', '']), []);
+});
+
+test('a plan is refused for shared files unless one waits for the other', () => {
+  const a = { id: '1', title: 'A', task: 'a', files: ['src/a'], needs: [] };
+  assert.equal(TMR.plan([a, { ...a, id: '2' }]).ok, false);
+  assert.equal(TMR.plan([a, { ...a, id: '2', needs: ['1'] }]).ok, true);
+});
+test('waiting through other tasks counts, waiting for the same task does not', () => {
+  assert.equal(TMR.plan([task('1', ['src']), task('2', ['lib'], ['1']), task('3', ['src/a.ts'], ['2'])]).ok, true);
+  assert.equal(TMR.plan([task('3', ['src/a.ts'], ['2']), task('2', ['lib'], ['1']), task('1', ['src'])]).ok, true);
+  refused([task('1', ['lib']), task('2', ['src'], ['1']), task('3', ['Src\\A.ts'], ['1'])], 'T2', 'T3', 'Src\\A.ts');
+});
+test('a circle, an unknown task and a path outside are refused', () => {
+  refused([task('1', ['a'], ['2']), task('2', ['b'], ['1']), task('3', ['c'], ['1'])], 'T1', 'T2');
+  assert.ok(!TMR.plan([task('1', ['a'], ['2']), task('2', ['b'], ['1']), task('3', ['c'], ['1'])]).why.includes('T3'));
+  refused([task('1', ['a'], ['1'])], 'T1');
+  refused([task('1', ['a'], ['9'])], 'T1', '9');
+  for (const p of ['../x', 'C:/x', 'src/../x', '']) refused([task('1', ['a', p])], 'T1', `"${p}"`);
+});
+test('a plan that is not complete is refused', () => {
+  for (const none of [[], null, undefined, 'x']) refused(none);
+  const many = (n) => Array.from({ length: n }, (_, i) => task(String(i + 1), ['f' + i]));
+  assert.equal(TMR.plan(many(30)).ok, true);
+  refused(many(31), '30', '31');
+  refused([task('1', ['a'], [], { title: ' ' })], '1', 'title');
+  refused([task('1', ['a'], [], { task: '' })], 'T1');
+  refused([task('1', [])], 'T1', 'files');
+  refused([task('1', undefined)], 'T1', 'files');
+  refused([task('1', ['a']), task('1', ['b'], [], { title: 'Other' })], 'T1', 'Other');
+  refused([task('', ['a'])], 'id');
+  refused([null], 'id');
+});
+test('a good plan comes back clean, with only the fields of a task', () => {
+  const r = TMR.plan([{ id: 1, title: ' A ', task: ' a ', files: [' Src\\A.ts '], st: 'done' }, task(2, ['b'], [1])]);
+  assert.deepEqual(r, { ok: true, tasks: [{ id: '1', title: 'A', task: 'a', files: ['Src\\A.ts'], needs: [] }, { id: '2', title: 'T2', task: 'do 2', files: ['b'], needs: ['1'] }] });
+});
+test('one task may own the whole project, and then nothing runs beside it', () => {
+  assert.equal(TMR.plan([task('1', ['.'])]).ok, true);
+  assert.equal(TMR.plan([task('1', ['src']), task('2', ['.'], ['1'])]).ok, true);
+  refused([task('1', ['src']), task('2', ['.'])], 'T1', 'T2', 'src');
+});
+
+test('ready: what waits for nothing that is not done, in the order of the plan', () => {
+  const t = (id, st, needs = []) => ({ id, st, needs });
+  assert.deepEqual(TMR.ready([t('3', 'next'), t('1', 'next'), t('2', 'next', ['1'])]), ['3', '1']);
+  assert.deepEqual(TMR.ready([t('1', 'now'), t('2', 'next', ['1']), t('3', 'next')]), ['3']);
+  assert.deepEqual(TMR.ready([t('1', 'done'), t('2', 'next', ['1']), t('3', 'next', ['1', '2'])]), ['2']);
+  assert.deepEqual(TMR.ready([t('1', 'done')]), []);
+  assert.deepEqual(TMR.ready([]), []);
+});
+
+test('outside: every changed file that nobody gave the builder, but no mockups', () => {
+  assert.deepEqual(TMR.outside(['Src/Login/A.ts', 'src/log.ts', 'package.json'], ['src\\login\\']), ['src/log.ts', 'package.json']);
+  assert.deepEqual(TMR.outside(['mockups/r1/a.html', 'Mocks/b.html', 'src/mockups/c.html', 'mockups.md'], ['lib']), ['src/mockups/c.html', 'mockups.md']);
+  assert.deepEqual(TMR.outside(['דוחות/א.md', 'דוחות2/ב.md'], ['דוחות']), ['דוחות2/ב.md']);
+  assert.deepEqual(TMR.outside(['a', 'b/c'], ['.']), []);
+  assert.deepEqual(TMR.outside(['a'], ['']), ['a']);
+  assert.deepEqual(TMR.outside(['a', '../b'], []), ['a', '../b']);
+  assert.deepEqual(TMR.outside([], ['a']), []);
+});
+
+const team = (...rows) => [{ id: 'o', role: 'orchestrator' }, ...rows.map(([id, opener]) => ({ id, role: id[0] === 'b' ? 'builder' : id[0] === 'r' ? 'reviewer' : 'git', opener: opener || 'o' }))];
+test('the last place is kept for a reviewer', () => {
+  const lim = { builders: 4, reviewers: 1, all: 6 };
+  const four = [{ role: 'orchestrator' }, ...['b1', 'b2', 'b3', 'b4'].map((id) => ({ id, role: 'builder' }))];
+  assert.equal(TMR.place(four, lim, 'builder', 'o'), 'wait');
+  assert.equal(TMR.place(four, lim, 'reviewer', 'b1'), 'ok');
+});
+test('a builder leaves the last place to a builder that has no reviewer yet', () => {
+  const lim = { builders: 4, reviewers: 1, all: 6 };
+  assert.equal(TMR.place(team(['b1'], ['r1', 'b1'], ['b2'], ['b3']), lim, 'builder', 'o'), 'wait');
+  assert.equal(TMR.place(team(['b1'], ['r1', 'b1'], ['b2'], ['r2', 'b2']), lim, 'builder', 'o'), 'ok');
+  assert.equal(TMR.place(team(['b1'], ['b2'], ['b3']), lim, 'builder', 'o'), 'ok');
+});
+test('places: each number, and the whole', () => {
+  const lim = { builders: 2, reviewers: 2, all: 6 };
+  assert.equal(TMR.place(team(), lim, 'builder', 'o'), 'ok');
+  assert.equal(TMR.place(team(['b1'], ['b2']), lim, 'builder', 'o'), 'wait');
+  assert.equal(TMR.place(team(['b1'], ['b2'], ['r1', 'b1'], ['r2', 'b1']), lim, 'reviewer', 'b1'), 'wait');
+  assert.equal(TMR.place(team(['b1'], ['b2'], ['r1', 'b1'], ['r2', 'b1']), lim, 'reviewer', 'b2'), 'ok');
+  const full = team(['b1'], ['b2'], ['r1', 'b1'], ['r2', 'b1'], ['r3', 'b2']);
+  assert.equal(TMR.place(full, lim, 'reviewer', 'b2'), 'wait');
+  assert.equal(TMR.place(full, lim, 'git'), 'wait');
+  assert.equal(TMR.place(full.slice(0, -1), lim, 'git'), 'ok');
+});
+test('for every size the start window offers, builders alone never fill the team', () => {
+  for (const builders of [2, 3, 4, 5]) for (const reviewers of [1, 2, 3]) for (const all of [6, 8, 12]) {
+    if (all < builders + 2) continue;
+    const lim = { builders, reviewers, all }, open = team();
+    while (TMR.place(open, lim, 'builder', 'o') === 'ok') open.push({ id: 'b' + open.length, role: 'builder', opener: 'o' });
+    assert.equal(open.length, builders + 1);
+    assert.equal(TMR.place(open, lim, 'reviewer', 'b1'), 'ok');
+  }
+});
+
+const GB = { claude: 0.9, codex: 0.35, open: 1 };
+test('memory of the default team', () => {
+  const m = TMR.memory({ orchestrator: 'claude', builder: 'claude', reviewer: 'codex' }, { builders: 3, reviewers: 1, all: 8 }, { claude: .9, codex: .35, open: 1 }, 21);
+  assert.equal(m.use.toFixed(1), '5.0'); assert.equal(m.fits, true);
+  assert.equal(m.free, 21);
+});
+test('memory keeps 2 GB for the rest of the PC', () => {
+  const at = (free) => TMR.memory({ orchestrator: 'claude', builder: 'claude', reviewer: 'codex' }, { builders: 3, reviewers: 1, all: 8 }, GB, free).fits;
+  assert.equal(at(7), true);
+  assert.equal(at(6.9), false);
+});
+test('memory counts no more agents than there are places', () => {
+  const use = (builders, reviewers, all, who) => TMR.memory({ orchestrator: 'claude', builder: 'claude', reviewer: 'codex', ...who }, { builders, reviewers, all }, GB, 21).use.toFixed(2);
+  /* the team of today: no place for a git reviewer */
+  assert.equal(use(1, 1, 3), '2.15');
+  assert.equal(use(4, 1, 6), '4.85');
+  /* reviewers that take more than builders: 3 builders and 4 reviewers use more than 5 and 2 */
+  assert.equal(use(5, 1, 8, { builder: 'codex', reviewer: 'open' }), '5.95');
+});
+
+test("every step in the design's words", () => {
+  const all = {
+    orchestrator: { reading: 'Reading the project', planning: 'Planning', watching: 'Watching', deciding: 'Deciding', finishing: 'Finishing' },
+    builder: { preparing: 'Getting ready', building: 'Building', checking: 'Checking', fixing: 'Fixing', merging: 'Merging', merged: 'Merged' },
+    reviewer: { reading: 'Reading', reported: 'Reported' },
+    git: { solving: 'Solving a clash', checking: 'Checking the result', done: 'Done' },
+  };
+  for (const [role, steps] of Object.entries(all)) for (const [step, words] of Object.entries(steps)) assert.equal(TMR.step({ role, step }), words);
+  assert.equal(TMR.step({ role: 'builder', step: 'review', round: 1 }), 'In review, round 1 of 3');
+  assert.equal(TMR.step({ role: 'builder', step: 'review', round: 3 }), 'In review, round 3 of 3');
+});
+test('waiting comes before the step, and stopped before both', () => {
+  const b = { role: 'builder', step: 'building' };
+  assert.equal(TMR.step({ ...b, waits: 'place' }), 'Waiting for a place');
+  assert.equal(TMR.step({ ...b, waits: 'memory' }), 'Waiting for memory');
+  assert.equal(TMR.step({ ...b, waits: 'user' }), 'Waits for you');
+  assert.equal(TMR.step({ ...b, waits: 'answer' }), 'Waits for an answer');
+  assert.equal(TMR.step({ ...b, waits: '' }), 'Building');
+  for (const role of ['orchestrator', 'builder', 'reviewer', 'git']) assert.equal(TMR.step({ role, step: 'stopped', waits: 'user' }), 'Stopped');
+});
