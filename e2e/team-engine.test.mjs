@@ -20,20 +20,22 @@ afterEach(() => { const l = broken; broken = []; assert.deepEqual(l, []); });
    `merge` leaves the good head as it was, and `undo` refuses to take out what the project has. In the merge folder a file
    is a name and who changed it: tree by commit, now what is on the disk */
 function world(opts = {}) {
-  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: () => true, toasts: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, copied: [], cards: [], shown: [], logs: [], clock: 1000 };
+  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: null, toasts: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, copied: [], cards: [], shown: [], logs: [], asked: [], picks: [], trees: new Set(), kept: {}, gen: 0, clock: 1000 };
   /* no two moments are the same, so what came before a call and what came after it never mix */
   const now = () => ++w.clock;
   let busy = 0, heavy = 0;
-  const m = (w.m = { log: ['c0'], good: 'c0', open: false, n: 0, has: new Set(), put: '', tree: { c0: {} }, now: {} });
-  const head = () => m.log.at(-1), commit = () => { const c = 'c' + ++m.n; m.log.push(c); m.tree[c] = { ...m.now }; return c; };
+  const m = (w.m = { log: ['c0'], good: 'c0', open: false, n: 0, has: new Set(), had: { c0: new Set() }, put: '', part: false, writing: false, tree: { c0: {} }, now: {} });
+  const head = () => m.log.at(-1), commit = () => { const c = 'c' + ++m.n; m.log.push(c); m.tree[c] = { ...m.now }; m.had[c] = new Set(m.has); return c; };
   const diff = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((f) => a[f] !== b[f]).sort(), loose = () => diff(m.tree[head()], m.now).length > 0;
   const was = {};
   const nameOf = (dir) => dir.split('/').pop();
+  /* a Helm that was closed never hears of what it began (w.restart) */
+  const never = () => new Promise(() => {}), alive = (gen, v) => (gen === w.gen ? v : never());
   const git = (name, f) => async (...a) => {
-    calls.push([name, ...a.slice(1)].join(' '));
+    const gen = w.gen; calls.push([name, ...a.slice(1)].join(' '));
     rule(busy++ === 0, 'two git calls at once: ' + name);
-    await new Promise((r) => setImmediate(r));
-    try { if (m.half && name !== 'undo' && name !== 'remove') throw new Error('The merge folder was left half way.'); return f(...a); } finally { busy--; }
+    await new Promise((r) => setImmediate(r)); if (gen !== w.gen) return never();
+    try { if (m.half && !['undo', 'remove', 'at', 'left'].includes(name)) throw new Error('The merge folder was left half way.'); const x = f(...a); return x; } finally { if (gen === w.gen) busy--; }
   };
   const begin = () => {
     if (w.early) { const e = w.early; w.early = null; throw new Error(e); }
@@ -54,7 +56,13 @@ function world(opts = {}) {
     teamOwn: async () => { if (!w.own) throw new Error('Not read.'); return w.own; },
     teamCan: git('can', () => { if (opts.cannot) throw new Error(opts.cannot); return { inner: 0 }; }),
     teamSnapshot: git('snapshot', (dir) => { const n = nameOf(dir); if (dir === 'C:/p') return 'c0'; (was[n] ??= {})[ver(n)] = [...(w.changed[n] ?? [])]; return ver(n); }),
-    teamAdd: git('add', (top, team, name) => `C:/w/${team}/${name}`),
+    teamAdd: git('add', (top, team, name, c) => {
+      if (w.trees.has(name)) throw new Error('There is already a worktree with this name.');
+      rule(m.tree[c], 'no such commit: ' + c); w.trees.add(name); return `C:/w/${team}/${name}`;
+    }),
+    /* a folder that somebody deleted (w.trees) is not in the list, one that leads nowhere has no top */
+    teamLeft: git('left', () => [...(w.others_left ?? []), ...[...w.trees].sort().map((name) => ({ team: w.E.TT?.id ?? w.id, name, dir: `C:/w/${w.E.TT?.id ?? w.id}/${name}`, top: 'C:/p' }))]),
+    teamAt: git('at', (top, team, c) => { if (!w.trees.has('m')) throw new Error('This team has no merge folder.'); return { head: head(), clean: !m.open && !m.half && !m.writing && !loose(), has: m.log.includes(c) }; }),
     teamReady: git('ready', () => 0),
     teamChanged: git('changed', (dir, base) => {
       const n = nameOf(dir); if (n === 'm') { rule(m.tree[base], 'no such commit: ' + base); return diff(m.tree[base], m.now); }
@@ -71,7 +79,7 @@ function world(opts = {}) {
     teamUndo: git('undo', () => {
       if (m.put && m.log.indexOf(m.put) > m.log.indexOf(m.good)) throw new Error('The project has this work.');
       m.half = true; if (w.undoFails) { w.undoFails--; throw new Error('In use.'); }
-      while (head() !== m.good) m.log.pop(); m.now = { ...m.tree[head()] }; m.open = m.half = false; return head();
+      while (head() !== m.good) m.log.pop(); m.has = new Set(m.had[head()]); m.writing = false; m.now = { ...m.tree[head()] }; m.open = m.half = false; return head();
     }),
     teamNext: git('next', (top, team, n) => {
       rule(!m.open, 'next in an open clash'); if (w.next) return w.next(n); if (!m.has.has(n + '@' + ver(n)) && w.ver[n]) return null;
@@ -85,43 +93,59 @@ function world(opts = {}) {
       rule(top === 'C:/p' && TMR.path(folder) !== null && !folder.includes('/'), 'copied to ' + folder); if (w.noCopy) throw new Error('No place.');
       return [...new Set((w.mocks[nameOf(dir)] ?? []).filter((x) => x.t > ms).map((x) => x.f))].sort().map((file) => { const at = `mockups/${folder}/${file.slice(8)}`; w.copied.push(at); return { file, at }; });
     }),
-    teamResult: git('result', () => { const r = w.results.shift() ?? { t: 'put', files: ['a.txt'], failed: [], modes: [], before: 'before1', kept: [] }; if (r.t === 'put' && r.files.length) m.put = head(); return r; }),
-    teamRemove: git('remove', (top, team, n) => ({ gone: w.gone(n), kept: [], before: n === 'm' ? 'before1' : null })),
+    teamResult: git('result', () => { const r = w.results.shift() ?? { t: 'put', files: ['a.txt'], failed: [], modes: [], before: 'before1', kept: [] }; if (r.t === 'put') { m.writing = false; m.part = r.failed.length > 0; if (r.files.length) m.put = head(); } return r; }),
+    /* without force: only what is merged, or has nothing in it; and the merge folder when the project has all of it */
+    teamRemove: git('remove', (top, team, n, force) => {
+      if (w.inUse?.(n)) throw new Error('A program still uses it.');
+      const at = (name) => !w.trees.has(name) || ver(name) === 'v0' || !m.half && m.log.includes(ver(name)) || !m.half && w.trees.has('m') && m.has.has(name + '@' + ver(name));
+      const gone = w.gone ? w.gone(n) : force || (n === 'm' ? !w.trees.has('m') || !loose() && !m.open && (head() === m.log[0] || m.put === head() && !m.part) : at(n));
+      if (gone) w.trees.delete(n); else rule(!force, 'forced, and still there: ' + n); return { gone, kept: [], before: n === 'm' ? 'before1' : null };
+    }),
   };
-  const tiles = [];
+  const boot = () => {
+  const gen = w.gen, tiles = [], mine = Object.fromEntries(Object.entries(helm).map(([k, f]) => [k, async (...a) => { if (gen !== w.gen) return never(); const x = await f(...a); return alive(gen, x); }]));
   const P = {
-    TMR, tiles, REAL: true, IN_TAURI: true, TEAM: null, TM: { free: false }, TM_STUCK: 3, SESSION_ID: /^s\d+$/, desktop: { helm },
+    TMR, tiles, REAL: true, IN_TAURI: true, TEAM: null, TM: { free: false }, TM_KEPT: 'canvas-terminal-team-kept', TM_STUCK: 3, SESSION_ID: /^s\d+$/, desktop: { helm: mine },
     log: { debug: (...a) => w.logs.push(a), info: (...a) => w.logs.push(a), warn: (...a) => { w.logs.push(a); calls.push('WARN ' + a[1]); } }, Date: { now },
     tmUserCard: (t, x, f) => { const c = { t, ...x, f }; w.cards.push(c); return () => w.cards.splice(w.cards.indexOf(c), 1); },
     /* the cockpit's own: what it types into a window counts */
     ckTryAnswer: new Function('ckScan,ckDot,ckPaint,ckSleep,ckSoon,dgAnswered,toast,log', part('450-the-drawer-and-its-cards.js').match(/function ckTryAnswer[^]*?(?=\nfunction ckFocus)/)[0] + ';return ckTryAnswer;')((t) => w.scan?.(t), () => {}, () => {}, async () => {}, () => {}, () => {}, () => {}, { info() {} }),
     svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/' }, toast: (x) => w.toasts.push(x), aiHere: () => true, aiLook: async () => {}, aiOf: (id) => ({ n: id, s: id }),
     aiOpen: async (id, cwd, { role, sid }) => {
-      if (w.noWindow?.(role)) return null;
+      if (gen !== w.gen) return never(); if (w.noWindow?.(role)) return null;
       const t = { id: tiles.length, cwd, role, sid: sid || 's' + tiles.length, resumed: sid, tmHold: null, state: 'idle', kind: 'term', ai: id, el: { addEventListener() {}, contains: () => false, classList: { contains: () => false } }, sess: { write: (x) => w.typed.push([t.role, x]) } };
-      tiles.push(t); w.opened.push(role); return t;
+      tiles.push(t); w.opened.push(role); (w.sids ??= []).push(role + ':' + sid); return t;
     },
     closeTile: (t) => { tiles.splice(tiles.indexOf(t), 1); w.closed.push(t.role); },
     tmSay: (t, text, error = false) => { if (!t.tmHold) return; const h = t.tmHold; t.tmHold = null; (t.said ??= []).push({ n: h.n, tool: h.tool, text, error }); },
     tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), tmAsking: (t) => t.ag?.st === 'waiting' || t.aiSt === 'waiting', tmRests: (t) => t.state !== 'busy', tmStopped: (t) => !!t.stopped, tmKeys: () => false,
-    tailOf: (s) => s, performance, setInterval: () => 0, clearInterval() {}, setTimeout: (f) => setImmediate(f),
-    shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.now['made.log'] = 'check'; return { out: '', ...r }; } },
+    tailOf: (s) => s, performance, setInterval: () => 0, clearInterval() {}, setTimeout: (f) => setImmediate(() => gen === w.gen && f()), clearTimeout() {},
+    /* what Helm keeps in its settings, as text; what the user is asked, and what they click (w.picks, in turn) */
+    store: { get: (k) => JSON.parse(w.kept[k] ?? 'null'), set: (k, v) => { w.kept[k] = JSON.stringify(v); } }, baseName: (p) => p.split('/').pop(),
+    askChoice: async (title, text, buttons) => { w.asked.push({ title, text, buttons }); const x = w.picks.shift(); return typeof x === 'function' ? x() : x ?? 'cancel'; },
+    shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); if (gen !== w.gen) return never(); if (w.long) await w.long; heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.now['made.log'] = 'check'; return { out: '', ...r }; } },
     teamShipAsk: (T, t, msg) => { T.ship = { st: 'ask', n: t.tmHold.n, msg }; }, teamPushOf: async (T, t, yes) => w.pushes.push(yes),
   };
-  const E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + ';return{ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,get TT(){return TT;},fits:f=>{ttFits=f;}};')(...Object.values(P));
-  w.E = E; w.P = P;
+  w.P = P;
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + ';return{ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;}};')(...Object.values(P));
+  };
+  boot();
+  /* Helm is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
+  w.restart = () => { w.id = w.E.TT?.id ?? w.id; w.gen++; busy = heavy = 0; w.cards = []; w.opened = []; w.sids = []; boot(); return w.E.ttKept(); };
+  /* the same in the middle of git call `name`, once: 'before' it did anything, or 'after' all of it, or what `how` does */
+  w.dies = (name, how) => { const f = w.P.desktop.helm[name]; w.died = false; w.P.desktop.helm[name] = async (...a) => { if (how === 'after') await f(...a); else if (how !== 'before') how(); w.died = true; return never(); }; };
   /* waits until nothing happens any more */
   w.rest = async () => { for (let i = 0, n = 0; i < 5000 && n < 40; i++) { const c = calls.length + w.opened.length + w.checks.length; await new Promise((r) => setImmediate(r)); n = c === calls.length + w.opened.length + w.checks.length ? n + 1 : 0; } };
-  w.a = (id) => E.TT.agents.find((a) => a.id === id);
+  w.a = (id) => w.E.TT.agents.find((a) => a.id === id);
   let n = 0;
   /* a call of an agent, and what it was answered ('' while it waits) */
   w.call = async (id, tool, args = {}) => {
     const a = w.a(id), t = a.t; assert.ok(t, id + ' has no window'); t.tmMet = true; const k = ++n; t.tmHold = { n: k, tool };
-    E.ttCall(a, tool, args); await w.rest(); return t.said?.find((s) => s.n === k) ?? { text: '', error: false };
+    w.E.ttCall(a, tool, args); await w.rest(); return t.said?.find((s) => s.n === k) ?? { text: '', error: false };
   };
   w.get = async (id) => (await w.call(id, 'get_work')).text;
   w.start = async (tasks, o = {}) => {
-    await E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: 'test', ...o });
+    await w.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: 'test', ...o });
     await w.get('o'); if (tasks) { const r = await w.call('o', 'set_plan', { goal_facts: 'Use tabs', tasks }); assert.equal(r.error, false, r.text); }
     return w;
   };
@@ -130,10 +154,10 @@ function world(opts = {}) {
   /* its review, by its one reviewer */
   w.review = async (id, problems = 0, still = 0) => {
     if (w.a(id).ask) { await w.get(id); const r = await w.call(id, 'open_reviewers', { looks_at: ['the logic'] }); assert.equal(r.error, false, r.text); }
-    const r = E.TT.agents.find((a) => a.opener === id && a.t); await w.get(r.id); return w.call(r.id, 'finish_work', { result: 'Found ' + problems, problems, still });
+    const r = w.E.TT.agents.find((a) => a.opener === id && a.t); await w.get(r.id); return w.call(r.id, 'finish_work', { result: 'Found ' + problems, problems, still });
   };
   w.whole = async (id, v, files) => { await w.hand(id, v, files); await w.review(id); };
-  w.st = (id) => E.TT.tasks.find((t) => t.id === id).st;
+  w.st = (id) => w.E.TT.tasks.find((t) => t.id === id).st;
   return w;
 }
 const step = (w, id) => TMR.step(w.a(id));
@@ -1365,4 +1389,368 @@ test('the question of a merged builder outlives its program, and its answer lets
   assert.deepEqual([v.st('3'), v.a('b1').gone, v.opened.length], ['next', true, n]);
   /* stopped after its program ended */
   const u = await blocked(); u.E.ttWindowGone(u.a('b1')); await u.rest(); u.E.ttStop(u.a('b1')); await u.rest(); await goes(u, 'does not wait for the user any more');
+});
+
+/* ---- after a restart, stop and close ---- */
+test('a close or a stop while the first snapshot is taken makes no merge folder afterwards', async () => {
+  for (const how of ['close', 'stop', 'close in add']) {
+    const w = world(), g = hold(w, how === 'close in add' ? 'teamAdd' : 'teamSnapshot'); let end;
+    await w.E.ttStart({ cwd: 'C:/p', goal: 'x', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' } }); await w.get('o');
+    w.call('o', 'set_plan', { tasks: [task('1', 'a')] }); await spin(() => g.in);
+    if (how === 'stop') w.E.ttStop(); else w.E.ttClose().then((r) => (end = r));
+    g.go(); await w.rest();
+    if (how === 'stop') { assert.equal(w.trees.size, 0, how); end = await w.E.ttClose(); }
+    assert.deepEqual([[...w.trees], end.stay], [[], []], how);
+    assert.ok(!w.calls.some((c) => c.startsWith('ready')), how);
+  }
+});
+
+const KEPT = 'canvas-terminal-team-kept', kept = (w) => JSON.parse(w.kept[KEPT] ?? 'null');
+/* Helm closes, starts again, and the user says Go on */
+const goOn = async (w) => { if (!w.died) await tick(w, 1); const r = w.restart(); assert.ok(r, 'a team is kept'); assert.equal(await w.E.ttResume(r), ''); await w.rest(); return w; };
+/* every agent does its work until the team is over, or Helm is gone (w.died) */
+async function play(w, n = 80) {
+  const over = () => w.died || !w.E.TT || w.E.TT.st !== 'run';
+  for (let i = 0; i < n && !over(); i++) for (const { id } of [...w.E.TT.agents]) {
+    if (over()) return; const a = w.a(id); if (!a?.t || a.gone || a.step === 'stopped') continue;
+    if (a.box.some((m) => m.kind !== 'note')) { await w.get(id); continue; }
+    if (a.waits) continue; const T = w.E.TT, t = T.tasks.find((x) => x.id === a.task), bad = T.tasks.find((x) => x.held || x.decide);
+    if (a.role === 'orchestrator') {
+      if (!T.tasks.length) await w.call('o', 'set_plan', { tasks: w.plan });
+      else if (bad) await w.call('o', 'change_task', { task: bad.id, text: 'Do ' + bad.id + ' again' });
+      else if (T.tasks.every((x) => x.st === 'done') && !T.finish) await w.call('o', 'goal_met', { summary: 'Done' });
+      else if (!a.t.tmHold) await w.get('o');
+    } else if (a.role === 'builder' && ['building', 'fixing'].includes(a.step)) { w.ver[id] = 'v' + ++w.clock; w.changed[id] = [...t.files]; await w.call(id, 'finish_work', { result: 'Did it' }); }
+    else if (a.role === 'builder' && a.ask) await w.call(id, 'open_reviewers', { looks_at: ['the logic'] });
+    else if (a.role === 'reviewer' && a.step === 'reading') await w.call(id, 'finish_work', { result: 'Fine', problems: 0, still: 0 });
+    else if (a.role === 'git' && a.step === 'solving') await w.call(id, 'finish_work', { result: 'Solved' });
+    else if (!a.t.tmHold) await w.get(id);
+  }
+}
+
+test('what is kept is plain data, holds the whole team, and is forgotten when it is over', async () => {
+  const w = await two({ setup: 'install', free: true, lim: { builders: 2, reviewers: 1, all: 6 } });
+  await w.whole('b1', 'v1', ['a']); await w.get('b2'); await w.call('b2', 'ask_user', { question: 'Which?', choices: ['A', 'B'] });
+  const k = kept(w), T = w.E.TT, b2 = k.agents.find((a) => a.id === 'b2');
+  assert.deepEqual([k.v, k.id, k.cwd, k.goal, k.free, k.setup, k.check, k.facts, k.lim.all, k.head, k.m], [2, T.id, 'C:/p', 'All good', true, 'install', 'test', 'Use tabs', 6, 'c1', T.m]);
+  assert.deepEqual(k.tasks.map((t) => [t.id, t.st]), [['1', 'done'], ['2', 'now']]);
+  assert.deepEqual([b2.opener, b2.task, b2.dir, b2.step, b2.waits, b2.sid, b2.base], ['o', '2', w.a('b2').dir, 'building', 'user', w.a('b2').t.sid, 'c0']);
+  assert.deepEqual(k.asks.filter((q) => q.st === 'open').map((q) => [q.from, q.text, q.choices]), [['b2', 'Which?', ['A', 'B']]]);
+  assert.ok(k.trees.includes('b2') && k.trees.includes('m') && !('t' in b2) && !('git' in k));
+  assert.ok(!/Which|Use tabs|C:\/|All good/.test(JSON.stringify(w.logs)));
+  w.E.ttStop(); await w.rest(); assert.equal(kept(w), null);
+  const v = await world().start([task('1', 'a')]); await v.whole('b1', 'v1', ['a']); assert.ok(kept(v)); await v.get('o');
+  await v.call('o', 'goal_met', { summary: 'x' }); assert.deepEqual([v.E.TT.st, kept(v)], ['met', null]);
+  const u = await two(); await u.rest(); await u.E.ttClose(); await u.rest(); assert.equal(kept(u), null);
+});
+
+test('go on: the orchestrator first, then the others with their sessions, and each hears where it was', async () => {
+  const w = await two({ free: true }); await w.get('b1'); await w.get('b2');
+  await w.hand('b1', 'v1', ['a']); await w.get('b1'); await w.call('b1', 'open_reviewers', { looks_at: ['the logic'] }); await w.get('r1');
+  const sid = Object.fromEntries(['o', 'b1', 'b2', 'r1'].map((id) => [id, w.a(id).t.sid])), id = w.E.TT.id;
+  await goOn(w);
+  assert.deepEqual(w.sids, ['lead:' + sid.o, 'maker:' + sid.b1, 'maker:' + sid.b2, 'checker:' + sid.r1]);
+  assert.deepEqual([w.E.TT.id, w.P.TM.free, w.E.TT.st], [id, true, 'run']);
+  has(await w.get('o'), 'All good', 'task 1 ("T1"): at work', 'Use tabs');
+  has(await w.get('b2'), 'Do 2', 'task 1 ("T1")', w.a('b2').dir);
+  has(await w.get('b1'), 'Do 1', 'handed in');
+  has(await w.get('r1'), 'Do 1', 'the logic', 'v1');
+  await play(w); assert.deepEqual([w.E.TT.st, w.m.put], ['met', w.m.log.at(-1)]);
+});
+
+test('a message that was handed over but never surely read comes again, and one that was read does not', async () => {
+  const w = await two(); await w.get('b1'); await w.call('o', 'tell', { agent: 'b1', text: 'Mind the gap' }); has(await w.get('b1'), 'Mind the gap');
+  await goOn(w); has(texts(w, 'b1'), 'Mind the gap');
+  const v = await two(); await v.get('b1'); await v.call('o', 'tell', { agent: 'b1', text: 'Mind the gap' }); await v.get('b1'); await v.get('b1');
+  await goOn(v); assert.ok(!texts(v, 'b1').includes('Mind the gap'));
+});
+
+test('a restart with an open question: it is shown again, and the answer reaches the one who asked', async () => {
+  for (const id of ['b1', 'o']) {
+    const w = await two(); await w.get(id); await w.call(id, 'ask_user', { question: 'Which?', choices: ['A', 'B'] }); assert.equal(w.cards.length, 1);
+    await goOn(w);
+    assert.deepEqual(w.cards.map((c) => [c.text, c.choices]), [['Which?', ['A', 'B']]], id); assert.ok(w.a('o').t, 'the orchestrator is there in any case');
+    if (id === 'o') await w.get('o');
+    assert.equal(await answer(w, w.cards[0].id, { pick: 1 }), true); assert.equal(w.cards.length, 0);
+    const said = w.a(id).t.said?.map((s) => s.text).join('|') ?? ''; has(said + (await w.get(id)), 'Which?', 'B');
+    await play(w); assert.equal(w.E.TT.st, 'met');
+  }
+});
+
+test('a question of an own program ends with the program, and an agent that waits for another agent goes on waiting', async () => {
+  const w = await two(); await w.get('b1'); await w.get('b2'); w.a('b1').t.aiSt = 'waiting'; await tick(w, 1); await w.call('b2', 'ask_opener', { question: 'Tabs?' });
+  assert.equal(TMR.asks(w.E.TT).length, 1); await goOn(w); assert.equal(TMR.asks(w.E.TT).length, 0);
+  const t = await w.get('o'); has(t + (await w.get('o')), 'Tabs?'); const q = w.E.TT.asks.find((q) => q.text === 'Tabs?'); await w.get('b2');
+  await w.call('o', 'answer', { id: q.id, text: 'Yes' }); has((await w.get('b2')) + w.a('b2').t.said.map((s) => s.text).join('|'), 'Yes');
+});
+
+test('a merge that was cut off: undone before anything else, and then done again', async () => {
+  const cuts = { before: 'before', 'half way': (w) => { w.m.now.a = 'half'; w.m.half = true; }, after: 'after' };
+  for (const [name, how] of Object.entries(cuts)) {
+    const w = await two(); w.dies('teamMerge', typeof how === 'string' ? how : () => how(w)); await w.whole('b1', 'v1', ['a']); assert.ok(w.died);
+    const n = w.calls.length; await goOn(w);
+    const l = w.calls.slice(n).map((c) => c.split(' ')[0]), i = l.indexOf('undo'), j = l.indexOf('merge');
+    if (name !== 'before') assert.ok(i >= 0 && i < j, name + ': ' + l);
+    assert.deepEqual([w.st('1'), w.m.log.length, w.E.TT.head, w.E.TT.short], ['done', 2, w.m.log.at(-1), undefined], name);
+    w.died = false; await play(w); assert.deepEqual([w.E.TT.st, w.m.now.a?.slice(0, 2), w.m.now.b?.slice(0, 2)], ['met', 'b1', 'b2']);
+  }
+});
+
+test('a merge that was good when Helm closed stays in, also when it was not marked yet', async () => {
+  for (const how of ['before', 'after']) {
+    const w = await two(); const real = w.P.desktop.helm.teamMerge; let n = 0;
+    w.P.desktop.helm.teamMerge = async (...a) => { if (++n < 2) return real(...a); if (how === 'after') await real(...a); w.died = true; return new Promise(() => {}); };
+    await w.whole('b1', 'v1', ['a']); assert.ok(w.died); await goOn(w);
+    assert.deepEqual([w.st('1'), w.m.log, w.m.good, w.E.TT.head], ['done', ['c0', 'c1'], 'c1', 'c1'], how);
+  }
+});
+
+test('a clash that was open: undone, merged again, and the same git reviewer goes on, with its question', async () => {
+  for (const asks of [false, true]) {
+    const w = world(); w.clash.b1 = ['a']; await w.start([task('1', 'a'), task('2', 'b')]); await w.whole('b1', 'v1', ['a']); await w.get('g1'); const sid = w.a('g1').t.sid;
+    if (asks) await w.call('g1', 'ask_user', { question: 'Whose?', choices: ['Mine'] });
+    await goOn(w); assert.ok(w.m.open); assert.equal(w.E.TT.agents.filter((a) => a.role === 'git').length, 1);
+    if (asks) { assert.equal(w.a('g1').t, null); assert.equal(await answer(w, w.cards[0].id, { pick: 0 }), true); }
+    assert.ok(w.sids.includes('joiner:' + sid)); has(texts(w, 'g1'), 'Two changes clash', 'begun again', ...(asks ? ['Mine'] : []));
+    w.clash = {}; await play(w); assert.deepEqual([w.E.TT.st, w.m.now.a], ['met', 'solved']);
+  }
+});
+
+test('a check that was cut off runs again by itself, on the work as it is', async () => {
+  const w = await two(); let stop; w.long = new Promise((r) => (stop = r)); await w.hand('b1', 'v1', ['a']); assert.deepEqual([step(w, 'b1'), w.checks], ['Checking', []]);
+  w.long = null; stop = null; await goOn(w);
+  assert.deepEqual(w.checks, ['b1:test']); assert.equal(step(w, 'b1'), 'In review, round 1 of 3'); has(await w.get('b1'), 'open_reviewers', 'Do 1');
+  await w.call('b1', 'open_reviewers', { looks_at: ['x'] }); has(await w.get(w.E.TT.agents.at(-1).id), 'Did it', 'v1');
+});
+
+test('an install command that was cut off runs again in the same copy, and a copy that was cut off is made again', async () => {
+  { const w = world(); w.long = new Promise(() => {}); await w.start([task('1', 'a')], { setup: 'install' }); assert.equal(step(w, 'b1'), 'Getting ready'); w.long = null;
+    await goOn(w); assert.deepEqual([step(w, 'b1'), w.checks, w.calls.filter((c) => /^add \S+ b1/.test(c)).length], ['Building', ['b1:install'], 1]); }
+  for (const how of ['before', 'after']) for (const name of ['m', 'b1']) {
+    const w = world(); const real = w.P.desktop.helm.teamAdd;
+    w.P.desktop.helm.teamAdd = async (...a) => { if (a[2] !== name) return real(...a); if (how === 'after') await real(...a); w.died = true; return new Promise(() => {}); };
+    await w.start([task('1', 'a')]); assert.ok(w.died); await goOn(w);
+    assert.deepEqual([step(w, 'b1'), [...w.trees].sort(), w.E.TT.head], ['Building', ['b1', 'm'], 'c0'], how + ' ' + name);
+  }
+});
+
+test('a result that was cut off is written to its end; what is there already is told all the same', async () => {
+  const put = (files) => ({ t: 'put', files, failed: [], modes: [], before: files.length ? 'before1' : 'late', kept: [] });
+  for (const how of ['before', 'half way', 'after']) {
+    const w = await world().start([task('1', 'a')]); await w.whole('b1', 'v1', ['a']); await w.get('o');
+    w.results = how === 'after' ? [put(['a']), put([])] : [put(['a'])];
+    w.dies('teamResult', how === 'half way' ? () => { w.m.writing = true; } : how); await w.call('o', 'goal_met', { summary: 'All of it' }); assert.ok(w.died);
+    await goOn(w); assert.deepEqual([w.E.TT.st, w.E.TT.sum, w.E.TT.put, w.m.put], ['met', 'All of it', ['a'], 'c1'], how);
+    has(await w.get('o'), "in the user's project, 1 file");
+    const end = await w.E.ttClose(); assert.deepEqual([end.stay, end.before], [[], 'before1'], how);
+  }
+});
+
+test("the user's own changes that were being brought in: the result brings them again", async () => {
+  for (const [name, how] of [['teamAbsorb', 'before'], ['teamAbsorb', 'after'], ['teamResult', 'before']]) {
+    const w = await world().start([task('1', 'a')]); await w.whole('b1', 'v1', ['a']); await w.get('o'); w.user = ['u'];
+    w.results = [{ t: 'clash', files: ['a'], kept: [], before: null }]; const real = w.P.desktop.helm.teamResult; let n = 0;
+    if (name === 'teamAbsorb') w.dies(name, how); else w.P.desktop.helm.teamResult = async (...a) => (++n < 2 ? real(...a) : ((w.died = true), new Promise(() => {})));
+    await w.call('o', 'goal_met', { summary: 'x' }); assert.ok(w.died); if (name === 'teamAbsorb') w.results = [{ t: 'clash', files: ['a'], kept: [], before: null }];
+    await goOn(w); assert.deepEqual([w.E.TT.st, w.E.TT.short, w.m.now.u?.slice(0, 4), w.m.put], ['met', undefined, 'user', w.m.log.at(-1)], name + ' ' + how);
+  }
+});
+
+test('a builder that was taking its next task: the task is built, once', async () => {
+  for (const how of ['before', 'after']) {
+    const w = await world().start([task('1', 'a'), task('2', 'b', ['1'])]); w.dies('teamNext', how); await w.whole('b1', 'v1', ['a']); assert.ok(w.died);
+    await goOn(w); w.died = false; await play(w); assert.deepEqual([w.E.TT.st, w.m.log.length, w.E.TT.agents.filter((a) => a.task === '2' && a.role === 'builder').length], ['met', 3, 1], how);
+    assert.deepEqual((await w.E.ttClose()).stay, []);
+  }
+});
+
+test('an undo that failed is no start: the team stays kept, says why, and the next try goes on', async () => {
+  const w = await two(); w.dies('teamMerge', 'after'); await w.whole('b1', 'v1', ['a']); const r = w.restart(); w.undoFails = 9;
+  has(await w.E.ttResume(r), 'In use.'); assert.deepEqual([w.E.TT, w.opened, w.P.TM.free], [null, [], false]); assert.ok(kept(w));
+  w.undoFails = 0; assert.equal(await w.E.ttResume(w.E.ttKept()), ''); await w.rest(); assert.equal(w.st('1'), 'done');
+});
+
+test('folders that are gone: a builder ends and its task waits, an empty merge folder is made again, a full one stops the team', async () => {
+  { const w = await two(); await w.get('b1'); w.trees.delete('b1'); await goOn(w); assert.equal(step(w, 'b1'), 'Stopped'); has(await w.get('o'), 'its folder is gone', 'change_task'); assert.ok(w.a('b2').t); w.died = false; await play(w); assert.equal(w.E.TT.st, 'met'); }
+  { const w = await two(); w.trees.delete('m'); await goOn(w); assert.ok(w.trees.has('m')); await play(w); assert.equal(w.E.TT.st, 'met'); }
+  { const w = await two(); await w.whole('b1', 'v1', ['a']); w.trees.delete('m'); const r = w.restart(); has(await w.E.ttResume(r), 'merge folder'); assert.equal(w.E.TT, null); assert.ok(kept(w)); }
+});
+
+test('a session that cannot be resumed counts as a crash, and the third window starts new', async () => {
+  const w = await two(); await w.get('b1'); const sid = w.a('b1').t.sid; await goOn(w);
+  for (let i = 0; i < 2; i++) { w.E.ttWindowGone(w.a('b1')); await w.rest(); }
+  assert.deepEqual(w.sids.filter((s) => s.startsWith('maker:' + sid)).length, 2); assert.equal(w.sids.at(-1), 'maker:'); has(await w.get('b1'), 'Do 1');
+});
+
+test('approved work that waits for a word of its builder waits after the restart too', async () => {
+  const w = await two(); await w.hand('b1', 'v1', ['a']); await w.review('b1', 1).catch(() => {}); await w.get('b1');
+  await w.hand('b1', 'v2', ['a']); await w.get('b1'); await w.call('b1', 'ask_user', { question: 'Q?', choices: ['A'] }); await w.review('b1');
+  await answer(w, 'q1', { pick: 0 }); assert.ok(w.a('b1').sure); await goOn(w); assert.equal(w.st('1'), 'now'); has(await w.get('b1'), 'approved', 'call get_work'); assert.equal(w.st('1'), 'now');
+  await w.get('b1'); assert.equal(w.st('1'), 'done');
+});
+
+test('a review that was reported counts after the restart, while the other reviewer still reads', async () => {
+  const w = await two({ lim: { builders: 2, reviewers: 2, all: 8 } }); await w.hand('b1', 'v1', ['a']); await w.get('b1'); await w.call('b1', 'open_reviewers', { looks_at: ['x', 'y'] });
+  await w.get('r1'); await w.call('r1', 'finish_work', { result: 'Broken', problems: 2 }); await goOn(w); has(await w.get('r1'), 'handed in');
+  await w.get('r2'); await w.call('r2', 'finish_work', { result: 'Fine', problems: 0 }); has(texts(w, 'b1') + w.a('b1').last, 'Broken'); assert.equal(step(w, 'b1'), 'Fixing');
+});
+
+test('windows come back only while there is memory, and the first of each kind always', async () => {
+  const w = await two(); await w.get('b1'); await w.get('b2'); const r = w.restart(); let room = false; w.E.fits(async () => room); await w.E.ttResume(r); await w.rest();
+  assert.deepEqual([!!w.a('o').t, !!w.a('b1').t, !!w.a('b2').t], [true, true, false]); room = true; await tick(w, 1); assert.ok(w.a('b2').t);
+});
+
+test('one team at a time, also with one that is kept', async () => {
+  const w = await two(); const r = w.restart(); const go = w.E.ttResume(r);
+  assert.equal(await w.E.ttStart({ cwd: 'C:/q', goal: 'x', who: {} }), null); assert.equal(w.E.ttKept(), null); await go; has(await w.E.ttResume(r), 'already'); assert.equal(w.E.TT.cwd, 'C:/p');
+  const v = world(); for (const bad of [{ v: 2 }, { ...r, id: '../x' }, { ...r, agents: [] }, { ...r, who: { ...r.who, builder: 5 } }, { ...r, tasks: 'x' }]) { v.kept[KEPT] = JSON.stringify(bad); assert.equal(v.E.ttKept(), null); }
+});
+
+/* Helm ends in the middle of any call to git, and the user goes on */
+test('wherever Helm ends, the team goes on to its goal, and no work is lost or merged twice', async () => {
+  const kinds = { plain: {}, clash: { clash: true }, setup: { setup: 'install' }, needs: { needs: true }, user: { user: true } };
+  let runs = 0;
+  for (const [kind, k] of Object.entries(kinds)) for (const how of ['before', 'after', 'half', 1, 2, 3]) for (let at = 1; at < 400; at++) {
+    const w = world(), where = `${kind}, ${how} call ${at}`; w.plan = [task('1', 'a'), task('2', 'b', k.needs ? ['1'] : [])]; if (k.clash) w.clash.b2 = ['a'];
+    if (k.user) { w.user = ['u']; w.results = [{ t: 'clash', files: ['a'], kept: [], before: null }]; }
+    let n = 0; const H = w.P.desktop.helm, saves = []; let name = '';
+    const set = w.P.store.set; w.P.store.set = (key, v) => { if (key === KEPT) saves.push(w.kept[KEPT]); set(key, v); };
+    for (const f of Object.keys(H)) { const real = H[f]; H[f] = async (...a) => {
+      if (w.died) return new Promise(() => {}); if (++n !== at) return real(...a);
+      name = f; if (how === 'after' || how > 0) await real(...a).catch(() => {}); if (how === 'half' && ['teamMerge', 'teamAbsorb', 'teamUndo'].includes(f)) {
+        /* the head from before is noted first, and work that is in already is never half way */
+        if (f !== 'teamUndo') w.m.good = w.m.log.at(-1); if (f !== 'teamMerge' || !w.m.has.has(a[2] + '@' + w.ver[a[2]])) { w.m.now.a = 'half'; w.m.half = true; } }
+      w.died = true; return new Promise(() => {}); }; }
+    w.E.ttStart({ cwd: 'C:/p', goal: 'x', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: 'test', setup: k.setup ?? '' }); await w.rest(); await play(w);
+    if (!w.died) { assert.equal(w.E.TT.st, 'met', where); break; }
+    /* the last saves (how) did not reach the disk */
+    if (how > 0 && saves.length > how) w.kept[KEPT] = saves.at(-how) ?? 'null';
+    if (n <= 2 || !kept(w)) continue;
+    runs++; w.died = false; const was = where + ' ' + name; if (k.user && name === 'teamAbsorb') w.results = [{ t: 'clash', files: ['a'], kept: [], before: null }];
+    const r = w.restart(); assert.ok(r, was); assert.equal(await w.E.ttResume(r), '', was); await w.rest(); await play(w);
+    const T = w.E.TT; assert.deepEqual([T.st, !!T.short, !!w.m.now.a, !!w.m.now.b, w.m.half || w.m.open, w.m.put === w.m.log.at(-1)], ['met', false, true, true, false, true], was);
+    /* a builder that began its next task after the last save: its copy stays */
+    const { stay } = await w.E.ttClose(); assert.ok(!stay.length || how > 0 && k.needs && !stay.includes('m'), was + ' ' + stay);
+  }
+  assert.ok(runs > 500, 'only ' + runs);
+});
+
+/* one task merged, one at work */
+const half = async (o) => { const w = await two(o); await w.whole('b1', 'v1', ['a']); await w.get('b2'); w.ver.b2 = 'v2'; w.changed.b2 = ['b']; await w.rest(); return w; };
+const removed = (w, n) => w.calls.filter((c) => c.startsWith('remove ') && c.split(' ')[2] === n);
+
+test('Stop and Close ask once about merged work, with what would be thrown away; not now changes nothing', async () => {
+  for (const f of ['ttAskStop', 'ttAskClose']) {
+    const w = await half(), T = w.E.TT, n = w.calls.length; w.picks = ['cancel'];
+    await w.E[f](); await w.rest(); assert.deepEqual([T.st, w.E.TT, w.asked.length, w.calls.length], ['run', T, 1, n], f);
+    has(w.asked[0].text, '1 task', '1 changed file', 'not in your project', 'for good', 'Work that is not merged stays');
+    assert.deepEqual(w.asked[0].buttons.map((b) => [b[0], !!b[4]]), [['cancel', false], ['drop', true], ['keep', true], ['put', true]], 'only a real click deletes or writes');
+  }
+  /* nothing merged: Stop just stops, Close asks as the other team does */
+  const v = await two(); v.picks = ['cancel']; await v.E.ttAskClose(); assert.deepEqual([v.E.TT.st, v.asked.length, v.asked[0].buttons.length], ['run', 1, 2]);
+  await v.E.ttAskStop(); assert.deepEqual([v.E.TT.st, v.asked.length], ['stopped', 1]);
+  /* one agent: no question about the team */
+  const u = await half(); await u.E.ttAskStop(u.a('b2')); assert.deepEqual([u.E.TT.st, step(u, 'b2'), u.asked.length], ['run', 'Stopped', 0]);
+});
+
+test('put it in the project: at Stop and at Close, and the way back is told', async () => {
+  for (const f of ['ttAskStop', 'ttAskClose']) {
+    const w = await half(), T = w.E.TT; w.picks = ['put']; const r = await w.E[f](); await w.rest();
+    assert.deepEqual([w.m.put, T.put, T.st], ['c1', ['a.txt'], 'met'], f);
+    const end = f === 'ttAskStop' ? await (await w.E.ttAskClose()).end : await r.end;
+    assert.deepEqual([end.stay, end.before, w.asked.length, w.trees.has('m')], [['b2'], 'before1', 1, false], f);
+    has(w.toasts.join('|'), "The team's work is in your project: 1 file", 'C:/w/' + T.id + '/b2', 'before1');
+    assert.ok(!removed(w, 'b2').some((c) => c.endsWith('true')), 'work that is not merged is never forced away');
+  }
+});
+
+test('put it in, but the user changed the same lines or a file is in the way: it stays, and Close asks again', async () => {
+  for (const r of [{ t: 'clash', files: ['a'], kept: [], before: null }, { t: 'put', files: [], failed: [{ file: 'a', why: 'In use.' }], modes: [], before: 'x', kept: [] }]) {
+    const w = await half(), dir = w.E.TT.m; w.results = [r, r, r]; w.picks = ['put', 'keep']; await w.E.ttAskStop(); await w.rest();
+    has(w.toasts.join('|'), r.t === 'clash' ? 'same lines' : 'in the way: a', dir); assert.equal(w.E.TT.st, 'stopped');
+    const end = await (await w.E.ttAskClose()).end; assert.deepEqual([w.asked.length, end.stay.sort(), end.before, w.trees.has('m')], [2, ['b2', 'm'], null, true]);
+  }
+});
+
+test('keep it: the merge folder stays and is named, and nobody asks again', async () => {
+  const w = await half(), dir = w.E.TT.m; w.picks = ['keep']; await w.E.ttAskStop(); const end = await (await w.E.ttAskClose()).end;
+  assert.deepEqual([w.asked.length, end.stay.sort(), removed(w, 'm')], [1, ['b2', 'm'], []]); has(w.toasts.at(-1), dir); assert.ok(end.dirs.includes(dir));
+});
+
+test('throw it away: only the merged work goes, at Stop and at Close; a folder in use is tried again at Close', async () => {
+  for (const f of ['ttAskStop', 'ttAskClose', 'in use']) {
+    const w = await half(), T = w.E.TT; w.picks = ['drop']; if (f === 'in use') w.inUse = (n) => n === 'm';
+    const r = await w.E[f === 'in use' ? 'ttAskStop' : f](); await w.rest();
+    if (f === 'in use') { has(w.toasts.at(-1), 'could not be thrown away', T.m); assert.ok(w.trees.has('m')); w.inUse = null; } else assert.ok(!w.trees.has('m'), f);
+    const end = f === 'ttAskClose' ? await r.end : await (await w.E.ttAskClose()).end;
+    assert.deepEqual([end.stay, [...w.trees], w.asked.length, w.m.put], [['b2'], ['b2'], 1, ''], f);
+  }
+});
+
+test('more was merged while the question stood: the click does not count, and it asks with the new numbers', async () => {
+  const w = await half(); w.picks = [async () => { await w.whole('b2', 'v3', ['b']); return 'drop'; }, 'keep']; await w.E.ttAskClose(); await w.rest();
+  assert.equal(w.asked.length, 2); has(w.asked[1].text, 'these 2 tasks', '2 files'); assert.ok(w.trees.has('m'));
+});
+
+test('the last window of a stopped team closes: the question comes then, and without a click the work stays', async () => {
+  const w = await half(); w.E.ttStop(); await w.rest(); for (const a of [...w.E.TT.agents].filter((a) => a.t)) w.E.ttWindowGone(a); await w.rest();
+  assert.deepEqual([w.asked.length, w.E.TT, w.trees.has('m')], [1, null, true]); assert.equal(w.asked[0].buttons[0][1], 'Not now');
+});
+
+test('a close does not wait for a running command: the team is gone at once, its folder is named after it', async () => {
+  const w = await two(); let done; w.long = new Promise((r) => (done = r)); await w.hand('b1', 'v1', ['a']); w.inUse = (n) => n === 'b1' && !!w.long;
+  w.picks = ['close']; const { end } = await w.E.ttAskClose(); assert.equal(w.E.TT, null); assert.equal(kept(w), null);
+  assert.deepEqual([(await end).stay, w.P.tiles.length], [['b1'], 0]); has(w.toasts.at(-1), '/b1'); done();
+});
+
+test('mockups that were copied into the project are named when the team ends, and stay', async () => {
+  const w = await two(); await w.get('b1'); mock(w, 'b1', 'x.html'); await w.get('b1'); await w.E.ttClose(); has(w.toasts.at(-1), 'mockups/T1');
+});
+
+test('let it go: the merge that was open goes back, the same question, and only unmerged work stays', async () => {
+  const w = await half(); w.dies('teamMerge', 'after'); await w.hand('b2', 'v2', ['b']); await w.review('b2'); assert.ok(w.died);
+  const r = w.restart(); w.picks = ['put']; const end = await w.E.ttLetGo(r); await w.rest();
+  assert.deepEqual([w.E.TT, kept(w), end.stay, w.m.put, w.opened], [null, null, ['b2'], 'c1', []]); has(w.asked[0].text, '1 task');
+  /* nothing merged: no question */
+  const v = await two(); const q = v.restart(); assert.deepEqual([(await v.E.ttLetGo(q)).stay, v.asked.length, v.trees.size], [[], 0, 0]);
+  /* what cannot be brought in order is only named */
+  const u = await half(); u.dies('teamMerge', 'after'); await u.hand('b2', 'v2', ['b']); await u.review('b2'); const p = u.restart(); u.undoFails = 99; const last = await u.E.ttLetGo(p);
+  assert.deepEqual([last.stay.sort(), u.asked.length], [['b2', 'm'], 0]);
+});
+
+test('at a start only folders that hold nothing go; the rest is named once, and a kept team is left alone', async () => {
+  const w = await half(); w.E.ttStop(); await w.rest(); w.restart(); const n = w.calls.length; w.toasts = [];
+  await w.E.ttSweep(); assert.deepEqual([[...w.trees].sort()], [['b2', 'm']]); has(w.toasts[0], '/b2', '/m'); assert.ok(!w.calls.slice(n).some((c) => c.endsWith('true')), 'never forced');
+  await w.E.ttSweep(); assert.equal(w.toasts.length, 1);
+  assert.ok(!/C:\//.test(JSON.stringify(w.logs)));
+  /* one that leads to no project any more is named and not touched */
+  w.others_left = [{ team: 'told', name: 'b1', dir: 'C:/w/told/b1', top: '' }]; const k = w.calls.length; await w.E.ttSweep(); has(w.toasts.at(-1), 'C:/w/told/b1'); assert.ok(!w.calls.slice(k).some((c) => c.includes('told')));
+  const v = await two(); await tick(v, 1); v.restart(); await v.E.ttSweep(); assert.deepEqual([[...v.trees].sort(), v.toasts], [['b1', 'b2', 'm'], []]);
+  await v.E.ttResume(v.E.ttKept()); await v.rest(); await v.E.ttSweep(); assert.equal(v.trees.size, 3);
+});
+
+test('the close light of the orchestrator asks, and that of another agent does not', async () => {
+  const w = await half(); const E = w.E, close = (t) => E.ttCloseOne(t);
+  w.picks = ['cancel']; assert.equal(await close(w.a('o').t), false); assert.equal(w.E.TT.st, 'run'); assert.equal(await close(w.a('b2').t), true); assert.equal(w.asked.length, 1);
+  w.picks = ['keep']; assert.equal(await close(w.a('o').t), true); assert.equal(w.E.TT.st, 'stopped');
+  const v = await two(); v.picks = ['close']; assert.equal(await v.E.ttCloseOne(v.a('o').t), true); has(v.asked[0].title, 'orchestrator');
+});
+
+test("the user's changes were in, and the check left a file beside them: they go out and come in again", async () => {
+  const w = await world().start([task('1', 'a')]); await w.whole('b1', 'v1', ['a']); await w.get('o'); w.user = ['u']; const clash = () => ({ t: 'clash', files: ['a'], kept: [], before: null });
+  w.results = [clash()]; w.check = (n) => ({ code: 0, loose: n === 'm' }); const real = w.P.desktop.helm.teamResult; let n = 0;
+  w.P.desktop.helm.teamResult = async (...a) => (++n < 2 ? real(...a) : ((w.died = true), new Promise(() => {})));
+  await w.call('o', 'goal_met', { summary: 'x' }); assert.ok(w.died); assert.equal(kept(w).was, 'c1'); w.check = () => ({ code: 0 }); w.results = [clash()];
+  await goOn(w); assert.deepEqual([w.E.TT.st, !!w.E.TT.short, w.m.now['made.log'], w.m.now.u?.slice(0, 4)], ['met', false, undefined, 'user']);
+});
+
+test('a git reviewer from before the restart leaves when its merge does not come any more', async () => {
+  const w = world(); w.clash.b1 = ['a']; await w.start([task('1', 'a'), task('2', 'b')]); await w.whole('b1', 'v1', ['a']); await w.call('g1', 'ask_user', { question: 'Whose?', choices: ['Mine'] });
+  w.ver.b1 = 'v9'; w.changed.b1 = ['a', 'a/more']; await goOn(w); assert.deepEqual([w.a('g1').gone, w.cards.length, step(w, 'b1')], [true, 0, 'Building']); has(texts(w, 'b1'), 'changed after the review');
+});
+
+test('merged work is thrown away with the copy of a builder that waited for its next task', async () => {
+  const w = await world().start([task('1', 'a'), task('2', 'b'), task('3', 'c', ['2'])]); await w.whole('b1', 'v1', ['a']); assert.ok(w.a('b1').t && !w.a('b1').gone);
+  w.ver.b2 = 'v2'; w.changed.b2 = ['b']; w.picks = ['drop']; await w.E.ttAskStop(); await w.rest(); assert.deepEqual([...w.trees], ['b2']);
+  assert.deepEqual((await (await w.E.ttAskClose()).end).stay, ['b2']);
 });

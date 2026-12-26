@@ -683,6 +683,8 @@ pub fn run() {
             commands::team_mockups,
             commands::team_mockups_copy,
             commands::team_remove,
+            commands::team_left,
+            commands::team_at,
             commands::team_merge,
             commands::team_absorb,
             commands::team_settle,

@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * A team with several builders (parts 323 and 3241, team_git.rs) on a real git project: the tests are the agents. They write
+ * A team with several builders (parts 323, 3241 and 3242, team_git.rs) on a real git project: the tests are the agents. They write
  * the request files helm.exe --team-tool writes, change files in the builders' worktrees, and read the replies.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -84,6 +84,13 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
     fs.rmSync(out);
     return a.text;
   };
+  /** Helm closes and starts again: the windows and all that was at work are gone, the settings and the folders stay */
+  const restart = async () => {
+    await js(page, "(ttSave(true),clearInterval(TT.timer),TT=null,ttCards(),[...tiles].filter(t=>t.ai).forEach(t=>closeTile(t)),1)");
+    await expect.poll(() => js(page, 'tiles.filter(t=>t.ai).length')).toBe(0);
+    await js(page, '(teamOffer(),1)');
+    return page.locator('.dlg.on');
+  };
   let ended = false;
   const end = async () => {
     if (ended) return;
@@ -93,7 +100,7 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
     await js(page, 'Promise.resolve(TT&&ttClose()).then(()=>1)');
     await js(page, '([aiLook,AIC.info,aiCmd]=__k,1)');
   };
-  return { dir, git, agent, ask, call, step, at, st, merged, told, write, approve, card, reply, end };
+  return { dir, git, agent, ask, call, step, at, st, merged, told, write, approve, card, reply, restart, end };
 }
 /** the team and the replaced start line never outlive the test, also when it fails (then the first error counts) */
 async function withTeam(page: Page, sandbox: string, name: string, lim: object, run: (t: Awaited<ReturnType<typeof team>>) => Promise<void>) {
@@ -284,5 +291,87 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect(await t.call('b1', 'finish_work', { result: 'Done' })).not.toMatch(/^ERR/);
       await t.at('b1', 'In review');
     });
+  });
+
+  test('a restart in the middle of a merge and with an open question: both go on', async ({ app, sandbox }) => {
+    const { page } = app;
+    await withTeam(page, sandbox, 'tree-again', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
+      await t.call('o', 'get_work');
+      await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
+      for (const id of ['b1', 'b2']) await t.call(id, 'get_work');
+      await t.ask('b2', 'ask_user', { question: 'Which color?', choices: ['Red', 'Blue'] });
+      await t.at('b2', 'Waits for you');
+      // git merges, and Helm never hears of it
+      await js(page, '(__m=desktop.helm.teamMerge,__cut=0,desktop.helm.teamMerge=async(...a)=>{await __m(...a);__cut=1;return new Promise(()=>{});},1)');
+      try {
+        await t.write('b1', 'a.txt', 'a two\n');
+        await t.call('b1', 'finish_work', { result: 'Done' });
+        await t.at('b1', 'In review');
+        await t.approve('b1');
+        await expect.poll(() => js(page, '__cut'), { timeout: 60_000 }).toBe(1);
+      } finally {
+        await js(page, '(desktop.helm.teamMerge=__m,1)');
+      }
+      const dlg = await t.restart();
+      await expect(dlg).toContainText('0 of 2 tasks merged');
+      await expect(dlg).toContainText('1 question waits for you');
+      expect(await js(page, '!TT')).toBe(true);
+      await dlg.getByRole('button', { name: 'Go on' }).click();
+      await expect.poll(() => js(page, 'TT?.st'), { timeout: 60_000 }).toBe('run');
+      await t.merged('1');
+      expect(await t.call('o', 'get_work')).toMatch(/All parts are done[^]*task 1/);
+      // the question is in the orchestrator's window until its own agent is back
+      await js(page, '(jump(ttLead().t,true),1)');
+      const card = page.locator('.tm-user').filter({ hasText: '(b2) asks you' });
+      await expect(card).toHaveCount(1);
+      await card.getByRole('button', { name: 'Blue' }).click();
+      expect(await t.call('b2', 'get_work')).toMatch(/Do part 2[^]*Which color\?[^]*Blue/);
+      await t.write('b2', 'b.txt', 'b two\n');
+      await t.call('b2', 'finish_work', { result: 'Done' });
+      await t.at('b2', 'In review');
+      await t.approve('b2');
+      await t.merged('2');
+      await t.told('o', 'Every task is merged');
+      await t.call('o', 'get_work');
+      expect(await t.call('o', 'goal_met', { summary: 'Done' })).toContain("in the user's project");
+      expect(['a.txt', 'b.txt'].map((f) => fs.readFileSync(path.join(t.dir, f), 'utf8'))).toEqual(['a two\n', 'b two\n']);
+      expect(await js(page, 'store.get(TM_KEPT)')).toBeNull();
+    });
+  });
+
+  test('stop with merged work: one question, and only a real click puts it in, keeps it or throws it away', async ({ app, sandbox }) => {
+    const { page } = app;
+    for (const how of ['put', 'keep', 'drop'])
+      await withTeam(page, sandbox, 'tree-stop-' + how, { builders: 2, reviewers: 1, all: 6 }, async (t) => {
+        await t.call('o', 'get_work');
+        await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
+        for (const id of ['b1', 'b2']) await t.call(id, 'get_work');
+        await t.write('b2', 'b.txt', 'not merged\n');
+        await t.write('b1', 'a.txt', 'a two\n');
+        await t.call('b1', 'finish_work', { result: 'Done' });
+        await t.at('b1', 'In review');
+        await t.approve('b1');
+        await t.merged('1');
+        const m = await js<string>(page, 'TT.m'), b2 = await t.agent<string>('b2', 'a.dir');
+
+        await js(page, '(ttAskStop(),1)');
+        const dlg = page.locator('.dlg.on'), pick = dlg.locator(`[data-ans=${how}]`);
+        await expect(dlg).toContainText('1 task is merged, but not in your project yet: 1 changed file');
+        await pick.evaluate((b) => (b as HTMLElement).click());
+        await expect(dlg).toHaveCount(1);
+        expect(await js(page, 'TT.st')).toBe('run');
+        await pick.click();
+        await expect.poll(() => js(page, "TT.st!=='run'")).toBe(true);
+        await js(page, 'Promise.resolve(TT.ending).then(()=>1)');
+        // asked once: the close says nothing more
+        await js(page, 'ttAskClose().then(r=>r.end).then(()=>1)');
+        await expect(page.locator('.dlg')).toHaveCount(0);
+        expect(fs.readFileSync(path.join(t.dir, 'a.txt'), 'utf8')).toBe(how === 'put' ? 'a two\n' : 'a one\n');
+        expect(fs.existsSync(m)).toBe(how === 'keep');
+        expect(fs.readFileSync(path.join(b2, 'b.txt'), 'utf8')).toBe('not merged\n');
+        // the next start of Helm takes nothing of that away
+        await js(page, 'ttSweep().then(()=>1)');
+        expect([fs.existsSync(m), fs.existsSync(b2)]).toEqual([how === 'keep', true]);
+      });
   });
 });

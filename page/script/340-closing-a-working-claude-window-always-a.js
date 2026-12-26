@@ -4,6 +4,7 @@
 const stillRunning=(t,key)=>t.state!=='dead'&&(t.kind==='agent'?key||t.ag?.st==='working':t.ai?key||t.state==='busy':key&&t.kind==='term'&&t.state==='busy');
 async function requestClose(t,key,nova){
   if(t.tm)return teamCloseOne(t);
+  if(ttOf(t)?.role==='orchestrator'&&!ttOver()){if(await ttCloseOne(t)&&tiles.includes(t))closeTile(t);return;}
   /* Nova's close (round 54 A) stays hers through the question, which only the user answers */
   nova=!!(nova||NOVA.pressing);
   if(t.kind==='file'&&t.view?.dirty){const r=await askSave(baseName(t.path));if(r==='cancel')return;if(r==='save'&&!(await t.view.save()))return;}

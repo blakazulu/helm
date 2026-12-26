@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Start a team has a new switch, "Allow multiple builders". Several builders then work at the same time, each in its own copy of the project, and the team opens its own agents. You choose how many, or keep the default of 3 builders with 1 reviewer each and 8 agents in all. The switch is off until you turn it on, and Helm remembers it and the team size for next time.
 - Start a team shows how much memory each agent takes on your PC and whether the whole team fits in what is free. With several builders, an agent waits when less than 2 GB would stay free for the rest of your PC.
 - With several builders you can let them work without asking for permission. This is off for every new team until you turn it on.
+- A team with several builders goes on after Helm was closed: at the next start Helm offers it, with its plan, its windows and the questions that wait for you. When you stop or close a team and merged work is not in your project yet, Helm asks whether to put it in, keep it or throw it away. Folders with work that is not merged stay, and Helm tells you where they are.
 
 ### Changed
 - Teams: the Manager is now called the Orchestrator, in the team's windows, its texts and what Nova says.

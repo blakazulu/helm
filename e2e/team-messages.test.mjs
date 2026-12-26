@@ -214,7 +214,7 @@ test('an agent that is gone is not at work, whatever its last step was', () => {
 const page = () => {
   const said = [];
   const tmSay = (t, text, error = false) => { if (!t.tmHold) return; said.push([t.id, t.tmHold.n, text, error]); t.tmHold = null; };
-  const P = new Function('TMR', 'tmSay', part('3241-a-team-with-several-builders.js') + ';return{set:x=>{TT=x;},ttOf,ttSend,ttTake,ttOpen,ttTalk,ttOff,ttGone,ttCall};')(TMR, tmSay);
+  const P = new Function('TMR', 'tmSay', part('3241-a-team-with-several-builders.js') + ';function ttSave(){}return{set:x=>{TT=x;},ttOf,ttSend,ttTake,ttOpen,ttTalk,ttOff,ttGone,ttCall};')(TMR, tmSay);
   const x = team();
   for (const a of x.S.agents) a.t = { id: a.id, tmHold: null };
   P.set(x.S);
@@ -305,7 +305,7 @@ test('tmCall: an off that comes late, and a get_work beside a question', () => {
   const said = [], x = team(), tiles = [];
   for (const a of x.S.agents) tiles.push((a.t = { aid: a.id, tmKey: 'k', tmRole: 'x', tmHold: null, el: { classList: { contains: () => false } } }));
   const desktop = { helm: { teamReply: (id, n, text, error) => { said.push([id, n, text, error]); return Promise.resolve(); } } };
-  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';return{tmCall,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
+  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';function ttSave(){}return{tmCall,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
   P.set(x.S);
   const call = (id, n, tool, args, key = 'k') => P.tmCall({ id, n, key, tool, args });
   P.ttSend(x.b1, { kind: 'work', from: '', text: 'Do it' });
@@ -619,7 +619,7 @@ const wire = (fails = () => false) => {
   const said = [], x = team(), tiles = [];
   for (const a of x.S.agents) tiles.push((a.t = { aid: a.id, tmKey: 'k', tmRole: 'x', tmHold: null, el: { classList: { contains: () => false } } }));
   const desktop = { helm: { teamReply: (id, n, text, error) => { if (fails(id)) return Promise.reject(new Error('disk')); said.push([id, n, text, error]); return Promise.resolve(); } } };
-  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';return{TM,tmCall,tmSay,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
+  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';function ttSave(){}return{TM,tmCall,tmSay,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
   P.set(x.S);
   return { ...P, ...x, said, call: (id, n, tool, args = {}) => P.tmCall({ id, n, key: 'k', tool, args }), of: (n) => said.filter((s) => s[1] === n) };
 };

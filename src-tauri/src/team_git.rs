@@ -411,6 +411,12 @@ impl Repo {
         Ok(Snap { commit, inner })
     }
 
+    /// The main folder of the project: git names it first.
+    fn main(&self) -> Result<String, String> {
+        let said = ok(self.git(&["worktree", "list", "--porcelain", "-z"], &[], SHORT_MS)?, UNREADABLE)?;
+        said.split('\0').next().and_then(|l| l.strip_prefix("worktree ")).map(String::from).ok_or_else(|| UNREADABLE.into())
+    }
+
     /// All worktrees git knows of this repository.
     fn trees(&self) -> Result<Vec<Tree>, String> {
         let said = ok(self.git(&["worktree", "list", "--porcelain", "-z"], &[], SHORT_MS)?, UNREADABLE)?;
@@ -911,10 +917,78 @@ pub fn changed(dir: &str, base: &str) -> Result<Vec<String>, String> {
     Ok(l)
 }
 
+/// A worktree in Helm's data.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Left {
+    pub team: String,
+    pub name: String,
+    pub dir: String,
+    /// The main folder of its project; empty when it leads to none any more.
+    pub top: String,
+}
+
+/// Every worktree Helm made and that is still there, of all teams. Nothing else that lies there, no link, and none that is
+/// just being made. Changes nothing.
+pub fn left() -> Vec<Left> {
+    let names = |dir: &Path| -> Vec<String> {
+        let all = if is_link(dir) { None } else { fs::read_dir(dir).ok() };
+        let mut l: Vec<String> = all.into_iter().flatten().filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
+        l.sort();
+        l
+    };
+    let mut all = Vec::new();
+    for team in names(&root()) {
+        for name in names(&root().join(&team)) {
+            let Ok(dir) = place(&team, &name) else { continue };
+            // an empty one: Helm ended before git began, or right after it was done
+            if is_making(&dir) || names(&dir).is_empty() {
+                continue;
+            }
+            let dir = dir.to_string_lossy().into_owned();
+            all.push(Left { team: team.clone(), name, top: Repo::open(&dir).and_then(|d| d.main()).unwrap_or_default(), dir });
+        }
+    }
+    all
+}
+
+/// Where the merge worktree is.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct At {
+    pub head: String,
+    /// Nothing there is half done: no clash, no merge or result that was cut off, no loose file, and the head Helm left.
+    pub clean: bool,
+    /// Whether the commit that was asked about is in it.
+    pub has: bool,
+}
+
+/// Where `m` is, for a Helm that was started again: what it remembers can be older than what was done. Changes nothing.
+pub fn merged_at(top: &str, team: &str, commit: &str) -> Result<At, String> {
+    valid_commit(commit)?;
+    let dir = place(team, MERGE)?;
+    let g = Repo::open(top)?;
+    let _lock = lock(team)?;
+    if is_making(&dir) {
+        return Err(STILL_MADE.into());
+    }
+    if !dir.is_dir() {
+        return Err("This team has no merge folder.".into());
+    }
+    let m = g.worktree(&dir)?;
+    let head = m.line(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], &[], NOT_AS_LEFT)?;
+    let left = fs::read_to_string(head_file(&dir)).or_else(|_| fs::read_to_string(start_file(&dir))).unwrap_or_default();
+    let open = [half_file(&dir), clash_file(&dir), writing_file(&dir)].iter().any(|f| f.symlink_metadata().is_ok())
+        || ["MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD", "index.lock"].iter().any(|x| m.own.join(x).exists());
+    let ask = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=all"];
+    let clean = !open && left == head && ok(m.git(&ask, &[], LONG_MS)?, UNREADABLE)?.is_empty();
+    // a version that is not there at all is not in it either
+    let has = m.git(&["merge-base", "--is-ancestor", commit, &head], &[], SHORT_MS)?.code == Some(0);
+    Ok(At { head, clean, has })
+}
+
 /// Removes a worktree. `false`, and nothing is deleted, when it holds work that is not merged and `force` is off; also
 /// when Helm cannot tell. An ignored `.env` file that is new or not as Helm copied it is such work. Other files Git
-/// ignores (build output, installed packages) are not: they go with the worktree. The merge worktree itself is never
-/// "merged": its caller knows when the project has its work.
+/// ignores (build output, installed packages) are not: they go with the worktree. The work in the merge worktree itself is
+/// safe once the project has all of it (`is_put`).
 ///
 /// Before `m` goes, a `result` that was cut off is cleared up in the project: a file may be missing there, and only what is
 /// beside `m` knows it.
@@ -975,7 +1049,12 @@ impl Repo {
         if known.lock.is_some() && !cut_off {
             return Err("This worktree is locked in Git, so Helm leaves it.".into());
         }
-        let safe = |commit: &str| (!start.is_empty() && commit == start) || (name != MERGE && self.merged(team, commit).unwrap_or(false));
+        let safe = |commit: &str| {
+            if !start.is_empty() && commit == start {
+                return true;
+            }
+            if name == MERGE { is_put(dir, commit) } else { self.merged(team, commit).unwrap_or(false) }
+        };
         if there {
             let links = look(dir)?;
             let tree = self.worktree(dir);
@@ -2622,6 +2701,10 @@ fn is_half(dir: &Path) -> bool {
 /// There from the first file a `result` writes until one has written all of them: `m.before` is the way back for them all.
 fn part_file(dir: &Path) -> PathBuf {
     dir.with_extension("part")
+}
+/// Whether the project got the whole of `commit`, the head of `m`: `m.put` alone says only that it was begun.
+fn is_put(m: &Path, commit: &str) -> bool {
+    !part_file(m).exists() && !writing_file(m).exists() && fs::read_to_string(put_file(m)).is_ok_and(|c| c == commit)
 }
 /// The files of other programs that `clear` set aside.
 fn kept_file(dir: &Path) -> PathBuf {
@@ -5449,6 +5532,104 @@ mod tests {
         assert_eq!(remove(l.t(), "t1", "m", true), Ok(true));
         assert_eq!(read(l.top.join("a.txt")), "a\n");
         assert_eq!(git(&l.top, &["status", "--porcelain", "-uall"]), "");
+    }
+
+    /// What Helm finds at its start: every worktree it made, with the project it belongs to, and nothing else.
+    #[test]
+    fn worktrees_of_every_team_are_found() {
+        let l = Lab::named("My proj ש");
+        assert_eq!(left(), []);
+        let (m, c) = l.tree("m");
+        l.builder("b1");
+        add(l.t(), "t2", "b1", &c).unwrap();
+        let root = l.data().join("worktrees");
+        // nothing Helm made: a name of another kind, a file, a link, an empty folder
+        fs::create_dir_all(root.join(".tmp").join("x")).unwrap();
+        fs::create_dir_all(root.join("Not Helm").join("b1")).unwrap();
+        put(&root.join("t2"), "note", "x");
+        fs::create_dir(root.join("t2").join("b9")).unwrap();
+        let mine = l.dir.path().join("mine");
+        put(&mine, "keep.txt", "mine\n");
+        symlink_dir(&mine, root.join("t2").join("b8")).unwrap();
+        let found: Vec<_> = left().into_iter().map(|x| (x.team, x.name, real(Path::new(&x.top)) == real(&l.top), x.dir)).collect();
+        let at = |t: &str, n: &str| (t.to_string(), n.to_string(), true, s(&root.join(t).join(n)).to_string());
+        assert_eq!(found, [at("t1", "b1"), at("t1", "m"), at("t2", "b1")]);
+        // one that leads nowhere any more is named without a project
+        fs::remove_file(m.join(".git")).unwrap();
+        assert_eq!(left()[1], Left { team: "t1".into(), name: "m".into(), dir: s(&m).into(), top: String::new() });
+        // not while it is made
+        let held = making(&root.join("t2").join("b1")).unwrap();
+        assert_eq!(left().len(), 2);
+        drop(held);
+        assert_eq!(read(mine.join("keep.txt")), "mine\n");
+    }
+
+    /// After a restart: where the merge folder is, whatever Helm remembers of it.
+    #[test]
+    fn where_the_merge_folder_is_after_a_restart() {
+        let l = Lab::new();
+        let start = snapshot(l.t()).unwrap();
+        assert!(merged_at(l.t(), "t1", &start).is_err(), "there is none");
+        let m = l.team();
+        let head = || git(&m, &["rev-parse", "HEAD"]).trim().to_string();
+        assert_eq!(merged_at(l.t(), "t1", &start), Ok(At { head: start.clone(), clean: true, has: true }));
+        let (a, b) = (l.builder("b1"), l.builder("b2"));
+        put(&a, "a.txt", "one\n");
+        l.merged("b1");
+        let one = head();
+        assert_eq!(merged_at(l.t(), "t1", &start), Ok(At { head: one.clone(), clean: true, has: true }));
+        // what a check left there
+        put(&m, "made.txt", "x\n");
+        assert_eq!(merged_at(l.t(), "t1", &one), Ok(At { head: one.clone(), clean: false, has: true }));
+        fs::remove_file(m.join("made.txt")).unwrap();
+        // an open clash; and after the undo the merge that was not marked as good is out too
+        put(&b, "a.txt", "two\n");
+        l.clashed("b2");
+        assert_eq!(merged_at(l.t(), "t1", &one), Ok(At { head: one.clone(), clean: false, has: true }));
+        assert_eq!(undo(l.t(), "t1").unwrap(), one);
+        assert_eq!(undo(l.t(), "t1").unwrap(), one);
+        // cut off half way
+        fs::write(m.with_extension("half"), "").unwrap();
+        assert!(!merged_at(l.t(), "t1", &one).unwrap().clean);
+        undo(l.t(), "t1").unwrap();
+        // a head that is not in it any more
+        git(&m, &["reset", "--quiet", "--hard", &start]);
+        assert_eq!(merged_at(l.t(), "t1", &one), Ok(At { head: start.clone(), clean: false, has: false }));
+        // a result that was cut off
+        git(&m, &["reset", "--quiet", "--hard", &one]);
+        assert!(merged_at(l.t(), "t1", &one).unwrap().clean);
+        l.cut_off(&[("a.txt", Some("a\n"), "one\n")]);
+        assert!(!merged_at(l.t(), "t1", &one).unwrap().clean);
+        assert!(merged_at(l.t(), "t1", "HEAD").is_err());
+    }
+
+    /// The merge folder can go without a question once the project has all of it, and only then.
+    #[test]
+    fn a_merge_folder_the_project_has_can_go() {
+        let l = Lab::new();
+        let m = l.team();
+        let a = l.builder("b1");
+        put(&a, "a.txt", "team\n");
+        put(&a, "new.txt", "team\n");
+        l.merged("b1");
+        assert_eq!(remove(l.t(), "t1", "m", false), Ok(false));
+        l.put_result();
+        // only a part of it is there
+        fs::write(m.with_extension("part"), "").unwrap();
+        assert_eq!(remove(l.t(), "t1", "m", false), Ok(false));
+        fs::remove_file(m.with_extension("part")).unwrap();
+        // something was added there since
+        put(&m, "more.txt", "x\n");
+        assert_eq!(remove(l.t(), "t1", "m", false), Ok(false));
+        fs::remove_file(m.join("more.txt")).unwrap();
+        // more was merged since
+        put(&a, "b.txt", "team\n");
+        l.merged("b1");
+        assert_eq!(remove(l.t(), "t1", "m", false), Ok(false));
+        l.put_result();
+        let r = super::remove(l.t(), "t1", "m", false).unwrap();
+        assert!(r.gone && r.before.is_some());
+        assert_eq!(read(l.top.join("new.txt")), "team\n");
     }
 
     /// A result that needs a second call has one way back: to before the first.

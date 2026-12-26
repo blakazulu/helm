@@ -70,8 +70,8 @@ async function startReal(){
      end-to-end sandbox still gets one: its tests start from a terminal) */
   const saved=E2E_ROOT?null:store.get('canvas-terminal-layout');
   if(E2E_ROOT)createTerm({cwd:root,x:28,y:56});
-  else if(Array.isArray(saved)&&saved.length)offerRestore(saved,home).finally(teamOffer);
-  else{store.set(LAY_KEY,null);teamOffer();}
+  else if(Array.isArray(saved)&&saved.length)offerRestore(saved,home).finally(teamBack);
+  else{store.set(LAY_KEY,null);teamBack();}
   front?.term?.focus();
   mxStart();
   phase('startReal',{ms:Math.round(performance.now()-t0),shells:SHELLS.length,terminals:tiles.filter(t=>t.term).length});

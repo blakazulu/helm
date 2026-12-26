@@ -490,3 +490,33 @@ test('folder: a task title as one folder name that Windows takes', () => {
   assert.equal(TMR.folder({ id: '../x', title: '' }), 'task-x');
   for (const t of ['a', '..', 'x. .', '\u0000', '\u202e/', 'mockups/../..']) { const f = TMR.folder({ id: '', title: t }); assert.ok(f && TMR.path(f) !== null && !/[\\/:]/.test(f), t + ' ' + f); }
 });
+
+const has = (s, ...words) => { for (const w of words) assert.ok(String(s).includes(w), `"${s}" does not name ${w}`); };
+/* a team at work, as the engine has it */
+const crew = (more = {}) => ({
+  id: 't1abc234', cwd: 'C:/p', goal: 'g', who: { orchestrator: 'claude', builder: 'claude', reviewer: 'codex', git: 'claude' }, lim: TMR.limits({}), free: false, setup: '', check: '', facts: '', st: 'run', m: 'C:/w/m', start: 'c0', head: 'c1', n: {},
+  tasks: [T('1', 'a', { st: 'done' }), T('2', 'b', { st: 'now' })], asks: [], work: ['a'], put: [], before: null, kept: [], modes: [], sum: '', finish: false, refused: false, trees: new Set(['m', 'b2']), job: null, queue: [],
+  agents: [A('o', 'orchestrator', { t: { sid: 's1' }, box: [] }), A('b1', 'builder', { step: 'merged', gone: true, last: 'long', box: [{ kind: 'work', text: 'x' }] }), A('b2', 'builder', { opener: 'o', t: { sid: 's2' }, box: [], mark: 3, quiet: 9 })], ...more });
+test('keep: the team as plain data, without what a window or a moment is', () => {
+  const S = crew(), b2 = S.agents[2]; S.queue = [b2]; S.job = { kind: 'merge', a: b2, g: null, undo: Promise.resolve(), text: 'x' };
+  const k = TMR.keep(S, (a) => a.t.sid), r = JSON.parse(JSON.stringify(k));
+  assert.deepEqual([k.v, k.trees, k.queue, k.job, k.agents.map((a) => a.sid)], [2, ['m', 'b2'], ['b2'], { kind: 'merge', a: 'b2', g: '' }, ['s1', undefined, 's2']]);
+  assert.ok(!('t' in k.agents[2]) && !('mark' in k.agents[2]) && !('quiet' in k.agents[2]) && k.agents[1].box.length === 0 && !('last' in k.agents[1]));
+  assert.ok(TMR.kept(r));
+  for (const bad of [null, {}, { ...r, v: 1 }, { ...r, id: '..' }, { ...r, cwd: '' }, { ...r, tasks: null }, { ...r, agents: r.agents.slice(1) }, { ...r, agents: [{ ...r.agents[0], step: 'stopped' }] }]) assert.equal(!!TMR.kept(bad), false);
+});
+test('offer: says how far it was, what waits, and that the builders do not ask', () => {
+  const k = TMR.keep(crew(), () => ''); has(TMR.offer(k, 'shop'), 'in shop', '1 of 2 tasks merged'); assert.ok(!/without asking|waits/.test(TMR.offer(k, 'shop')));
+  has(TMR.offer({ ...k, free: true }, 'shop'), '"Builders do not ask for permission" is on for this team', 'work without asking');
+  has(TMR.offer({ ...k, asks: [{ id: 'q1', from: 'b2', to: 'user', kind: 'ask', st: 'open', at: 1 }] }, 'shop'), '1 question waits for you');
+  has(TMR.offer(k, 'shop', 'In use.'), 'could not go on. In use.');
+});
+test('endAsk: how many tasks and files go, and only what the project does not have', () => {
+  const S = crew({ work: ['a', 'b', 'c'], put: ['A'] }), x = TMR.endAsk(S, true); has(x.title, 'Stop'); has(x.text, '1 task ', '2 changed files', '1 file is in your project already', 'this task in 2 files for good');
+  const y = TMR.endAsk(crew({ st: 'stopped' }), false); has(y.title, 'Close'); assert.equal(y.buttons[0][1], 'Not now'); assert.ok(!/not merged stays/.test(y.text));
+  for (const q of [x, y]) { assert.equal(q.buttons.find((b) => b[3])[0], 'cancel'); assert.ok(!/[\u2013\u2014]/.test(q.text)); }
+});
+test('ended and putLine: each folder and version once, and nothing to say is no text', () => {
+  assert.equal(TMR.ended({}), ''); has(TMR.ended({ stay: ['C:/w/b2'], kept: [{ at: 'a.helm' }], before: ['0123456789abcdef'], shown: ['mockups/x'] }), 'C:/w/b2.', 'a.helm', '0123456789ab.', 'mockups/x');
+  has(TMR.putLine(1, '', 'D'), '1 file, not committed'); has(TMR.putLine(0, 'In use.', 'D'), 'is not in your project', 'In use.', 'still in D'); has(TMR.putLine(2, 'In use.', 'D'), 'Only a part', '2 files');
+});

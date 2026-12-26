@@ -1277,6 +1277,32 @@ pub async fn team_remove(top: String, team: String, name: String, force: bool) -
     .await?
 }
 
+/// The worktrees that are there, of all teams.
+#[tauri::command]
+pub async fn team_left() -> Result<Vec<team_git::Left>, String> {
+    blocking(move || {
+        timed_slow("team", "worktrees", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
+            let l = team_git::left();
+            kv.num("found", l.len());
+            Ok(l)
+        })
+    })
+    .await?
+}
+
+/// Where the team's merge worktree is, after a restart.
+#[tauri::command]
+pub async fn team_at(top: String, team: String, commit: String) -> Result<team_git::At, String> {
+    blocking(move || {
+        timed_slow("team", "merge folder", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
+            let r = team_git::merged_at(&top, &team, &commit)?;
+            kv.num("clean", u8::from(r.clean)).num("has", u8::from(r.has));
+            Ok(r)
+        })
+    })
+    .await?
+}
+
 /// Merges a builder's work into the team's merge worktree.
 #[tauri::command]
 pub async fn team_merge(top: String, team: String, name: String) -> Result<team_git::Merge, String> {
