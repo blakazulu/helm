@@ -30,9 +30,9 @@ const CAP: usize = 256 * 1024;
 const PICTURE: usize = 3 * 1024 * 1024;
 const POLL: Duration = Duration::from_millis(250);
 /// A step in the browser is quick, and there are many of them.
+const POLL_STEP: Duration = Duration::from_millis(80);
 /// How long after its answer a call can still be given up: the two may cross on the way.
 const LATE: Duration = Duration::from_secs(2);
-const POLL_STEP: Duration = Duration::from_millis(80);
 /// A program that takes progress messages hears from a waiting call this often, so it does not give up.
 const ALIVE: Duration = Duration::from_secs(20);
 

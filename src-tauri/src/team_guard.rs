@@ -44,6 +44,8 @@ struct Reader<'a> {
     i: usize,
     power: bool,
     deep: usize,
+    /// How many `$(` are open.
+    subst: usize,
     /// The heredocs whose text starts on the next line: the end word, and whether tabs may stand before it (`<<-`).
     docs: Vec<(String, bool)>,
     /// How often the end of such a text was not found. Looking for it takes time, so only some times.
@@ -53,7 +55,7 @@ struct Reader<'a> {
 
 fn scan(text: &str, power: bool, deep: usize, calls: &mut Vec<Call>) {
     if deep <= DEEP {
-        let mut r = Reader { c: text.chars().collect(), i: 0, power, deep, docs: Vec::new(), lost: 0, calls };
+        let mut r = Reader { c: text.chars().collect(), i: 0, power, deep, subst: 0, docs: Vec::new(), lost: 0, calls };
         while r.i < r.c.len() {
             r.block(None);
         }
@@ -85,6 +87,19 @@ impl Reader<'_> {
         let mut doc = None;
         while let Some(c) = self.next() {
             let from = self.i - 1;
+            // PowerShell's `<# ... #>` stands between words. It is read by itself, as a `#` comment is
+            if self.power && c == '<' && self.peek() == Some('#') && self.lost < 50 {
+                if let Some(n) = self.c[self.i..].windows(2).position(|w| *w == ['#', '>']) {
+                    if let Some(w) = word.take() {
+                        self.word(w, std::mem::take(&mut file), doc.take(), &mut words);
+                    }
+                    let note: String = self.c[self.i + 1..(self.i + n).max(self.i + 1)].iter().collect();
+                    self.i += n + 2;
+                    self.scan(&note);
+                    continue;
+                }
+                self.lost += 1;
+            }
             // the line goes on
             let escape = c == if self.power { '`' } else { '\\' };
             if escape && self.peek() == Some('\n') {
@@ -173,10 +188,11 @@ impl Reader<'_> {
                     w.text.push_str("{}");
                 }
                 '(' | '{' => {
+                    let subst = c == '(' && w.text.ends_with('$');
                     if w.text.ends_with(['$', '@']) {
                         w.text.pop();
                     }
-                    w.text.push(self.group(if c == '(' { ')' } else { '}' }));
+                    w.text.push(self.group(if c == '(' { ')' } else { '}' }, subst));
                 }
                 _ => w.text.push(c),
             }
@@ -202,15 +218,19 @@ impl Reader<'_> {
 
     /// The texts of the heredocs of the line that ended here, each up to its end word. A text is read by itself, since a
     /// shell may get it (`bash <<EOF`), so a quote in it takes nothing of what follows. Without an end word it is no text.
+    /// In `$(...)` Bash also takes `EOF)` for the end, and goes on at the `)`.
     fn bodies(&mut self) {
         for (end, tabs) in std::mem::take(&mut self.docs) {
             let mut at = self.i;
             while at < self.c.len() && self.lost < 50 {
                 let to = self.c[at..].iter().position(|c| *c == '\n').map_or(self.c.len(), |n| at + n);
                 let line: String = self.c[at..to].iter().collect();
-                if (if tabs { line.trim_start_matches('\t') } else { &line }) == end {
+                let word = if tabs { line.trim_start_matches('\t') } else { &line };
+                let shut = self.subst > 0 && word.strip_prefix(end.as_str()).is_some_and(|r| r.starts_with(')'));
+                if word == end || shut {
                     let body: String = self.c[self.i..at].iter().collect();
-                    self.i = (to + 1).min(self.c.len());
+                    let before = (line.len() - word.len()) + end.chars().count();
+                    self.i = if shut { at + before } else { (to + 1).min(self.c.len()) };
                     self.scan(&body);
                     break;
                 }
@@ -241,9 +261,11 @@ impl Reader<'_> {
         Some(s)
     }
 
-    fn group(&mut self, close: char) -> char {
+    fn group(&mut self, close: char, subst: bool) -> char {
         self.deep += 1;
+        self.subst += usize::from(subst);
         let found = self.block(Some(close));
+        self.subst -= usize::from(subst);
         self.deep -= 1;
         if found { FOUND_GIT } else { UNKNOWN }
     }
@@ -298,7 +320,7 @@ impl Reader<'_> {
                 '`' => s.push(self.ticks()),
                 '$' if self.peek() == Some('(') && self.deep < DEEP => {
                     self.i += 1;
-                    s.push(self.group(')'));
+                    s.push(self.group(')', true));
                 }
                 '$' if self.peek() == Some('{') => {
                     self.i += 1;
@@ -948,6 +970,12 @@ mod tests {
                 "cat <<EOF | grep x && git push 'x'\ngrep doesn't\nEOF",
                 "bash <<EOF\ngit push\nEOF",
                 "cat <<EOF\ngrep $(git push)\nEOF",
+                // Bash also ends it at the end word before the `)` of its `$(...)`
+                "x=$(cat <<EOF\ngrep doesn't\nEOF)\ngit push 'x'",
+                "git log \"$(cat <<-'EOF'\n\tgrep doesn't\n\tEOF)\"; git push 'x'",
+                // but only there, not in a plain `(...)`
+                "(cat <<EOF\nEOF) grep doesn't\nEOF\n) && git push 'x'",
+                "cat <<EOF\nEOF) grep doesn't\nEOF\ngit push 'x'",
                 // no text at all: a shift, and an end word that never comes
                 "echo $((1<<2))\ngit push",
                 "cat << ; git push",
@@ -957,6 +985,10 @@ mod tests {
                 "grep it's a\ngit push",
                 "git log \"x\ngit push",
                 "rg 'x src; git commit -m y",
+                "<# grep doesn't #> git push 'x'",
+                "<#\ngrep doesn't\n#>\ngit commit -m 'x'",
+                "git <# it's #> push 'x'",
+                "ls; <# never closed, grep doesn't\ngit push 'x'",
                 "Set-Content a @'\ndon't\n'@\ngit commit -m 'x'",
                 "Select-String @\"\nsay \"hi\n\"@ a; git push \"x\"",
             ]
@@ -966,7 +998,7 @@ mod tests {
         for c in &l {
             for r in ["builder", "reviewer", "maker", "checker", "joiner"] {
                 // here-strings are PowerShell's, the rest is Bash's
-                if !held_in(if c.contains("@'") || c.contains("@\"") { "PowerShell" } else { "Bash" }, r, c) {
+                if !held_in(if ["@'", "@\"", "<#"].iter().any(|p| c.contains(p)) { "PowerShell" } else { "Bash" }, r, c) {
                     wrong.push(format!("{r}: {c:?}"));
                 }
             }
@@ -993,6 +1025,9 @@ mod tests {
             for r in SEVERAL {
                 assert!(!held(r, c), "{r}: {c}");
             }
+        }
+        for c in ["<# it's (a) \"note #> git status", "<#\nwhat's here\n#>\ngit branch", "git branch <# it's #>"] {
+            assert!(!held_in("PowerShell", "maker", c), "{c}");
         }
         // here --help is the title
         assert!(held("maker", "gh pr create --title --help"));
@@ -1109,7 +1144,7 @@ mod tests {
 
     #[test]
     fn a_strange_command_ends_the_guard_in_time() {
-        for c in ["<<a\n", "@'\n", "$'", "<<a b\na\n", "(", "{", "$(", "${", "\"$(", "'", "`", "\"", "\\", "((git push", "\"$(\"'"] {
+        for c in ["<#", "$(<<a\n", "<<a\n", "@'\n", "$'", "<<a b\na\n", "(", "{", "$(", "${", "\"$(", "'", "`", "\"", "\\", "((git push", "\"$(\"'"] {
             for t in ["Bash", "PowerShell"] {
                 let t0 = std::time::Instant::now();
                 held_in(t, "maker", &c.repeat(60_000 / c.len()));

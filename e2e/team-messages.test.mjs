@@ -348,7 +348,7 @@ test('only builders work without asking, and only with the switch on', () => {
     assert.equal(free.test(tmArgs(id, r, sh)), r === 'maker', id + r);
     TM.free = false;
   }
-  assert.match(tmArgs('codex', 'maker', sh, false, true), / -a never -s workspace-write -c "[a-z_.]+=false" "You are/);
+  assert.match(tmArgs('codex', 'maker', sh, false, true), / -a never -s workspace-write -c "[^"]+" -c "[^"]+" "You are/);
   assert.match(tmArgs('open', 'maker', sh, false, true), /^ --standalone --auto --prompt "You are/);
 });
 test('the team of today starts as it did', () => {
@@ -520,7 +520,7 @@ test('Codex keeps a builder and a git reviewer in its sandbox, whether it asks o
   for (const r of ['maker', 'joiner']) for (const free of [false, true]) {
     const c = tmArgs('codex', r, sh, false, free);
     assert.equal(c.split(' -s ').length, 2, c);
-    assert.match(c, / -s workspace-write -c "sandbox_workspace_write\.network_access=false" "You are/);
+    assert.match(c, / -s workspace-write -c "sandbox_workspace_write\.network_access=false" -c "sandbox_workspace_write\.writable_roots=\[\]" "You are/);
     assert.equal(/ -a never/.test(c), free && r === 'maker');
   }
   for (const r of ['builder', 'helper']) assert.doesNotMatch(tmArgs('codex', r, sh), / -s /);

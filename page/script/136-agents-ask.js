@@ -36,7 +36,7 @@ const TM_ALONE={claude:' --disallowedTools "Agent,Task,Workflow,EnterWorktree,Mo
 /* its builders with the user's yes to work without asking */
 const TM_FREE={claude:' --dangerously-skip-permissions',codex:' -a never',open:' --auto'};
 /* what holds a builder and a git reviewer back from git, whether they ask or not. Claude Code: the guard. Codex: its
-   sandbox, which keeps .git read-only, without the network. That takes the place of the user's own Codex settings: with
+   sandbox, which keeps .git read-only, without the network or other folders to write in. That takes the place of the user's own Codex settings: with
    read-only they can write in their folder here, with full access or the network on they have less. OpenCode: these rules for its shell. * is any text and ? one
    character; the last rule that fits wins, so what only reads comes after; --auto never overrides a deny. A command inside
    a chain is looked at by itself, but a script can hide one */
@@ -52,7 +52,7 @@ function tmArgs(id,role,sh,again=false,free=TM.free){
   const c=TM.cfg;if(!c||!(role||tmHas())||!SL_SHELLS.has(shellBase(sh?.id)))return '';
   if(![c.config,c.exe].every(p=>/^[\p{L}\p{N} _.:/()~-]+$/u.test(p)))return '';
   const first=role?` "${TM_FIRST[again?'again':role]}"`:'',reads=tmReads(role),kind=TMR.roleOf(role),
-    more=(kind&&TM_ALONE[id]||'')+(kind==='builder'&&free?TM_FREE[id]:'')+(id==='codex'&&kind&&!reads?' -s workspace-write -c "sandbox_workspace_write.network_access=false"':'');
+    more=(kind&&TM_ALONE[id]||'')+(kind==='builder'&&free?TM_FREE[id]:'')+(id==='codex'&&kind&&!reads?' -s workspace-write -c "sandbox_workspace_write.network_access=false" -c "sandbox_workspace_write.writable_roots=[]"':'');
   if(id==='claude')return `${first} --mcp-config "${c.config}"${reads?' --tools "Read,Grep,Glob"':''}${more} --allowedTools mcp__helm`;
   if(id==='codex')return ` -c "mcp_servers.helm=${tmCodexHelm(c.exe)}"${reads?' -s read-only':''}${more}${first}`;
   return ' --standalone'+more+(role?' --prompt'+first:'');}
