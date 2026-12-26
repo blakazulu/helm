@@ -145,9 +145,10 @@ const TMR=(()=>{
     for(const o of a.out||[]){o.age=(o.age||0)+1;for(const m of o.l)m.st='read';}
     for(const q of S.asks)if(q.from===a.id&&q.n!==n)q.n=null;
     if(a.waits==='answer')a.waits='';}
-  /* the program gave up on call n: what the call got never arrived, so it goes back, also when a later call came first */
+  /* the program gave up on call n: what the call got never arrived, so it goes back, also when the next call came first.
+     After a second call it was read for sure */
   function off(S,a,n){
-    const q=asked(S,a,n),i=(a.out||[]).findIndex(o=>o.n===n);
+    const q=asked(S,a,n),i=(a.out||[]).findIndex(o=>o.n===n&&!(o.age>1));
     if(q){q.n=null;if(a.waits==='answer')a.waits='';}
     if(i<0)return;const [o]=a.out.splice(i,1);for(const m of o.l)m.st='waiting';a.box=[...o.l,...(a.box||[])];}
   /* a's question, in its call n, to the one who opened it. The same words again, after the call was given up: the same

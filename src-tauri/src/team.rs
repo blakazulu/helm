@@ -30,6 +30,8 @@ const CAP: usize = 256 * 1024;
 const PICTURE: usize = 3 * 1024 * 1024;
 const POLL: Duration = Duration::from_millis(250);
 /// A step in the browser is quick, and there are many of them.
+/// How long after its answer a call can still be given up: the two may cross on the way.
+const LATE: Duration = Duration::from_secs(2);
 const POLL_STEP: Duration = Duration::from_millis(80);
 /// A program that takes progress messages hears from a waiting call this often, so it does not give up.
 const ALIVE: Duration = Duration::from_secs(20);
@@ -470,11 +472,14 @@ fn wait(w: &Window, n: u64, p: &Value, out: &Out, off: &dyn Fn() -> bool) -> Opt
 }
 
 /// The calls of the program. Every one it gave up on is told to Helm once, also when its answer was written to the
-/// program a moment before: a program that cancels a call drops an answer that comes later.
+/// program a moment before: a program that cancels a call drops an answer that comes later. An answer counts as read when
+/// the next call comes, or after `LATE`: a cancel then would bring it a second time.
 #[derive(Default)]
 struct Calls {
-    /// The number of each call, by the program's id for it.
+    /// The number of each call that waits, by the program's id for it.
     n: HashMap<String, u64>,
+    /// The calls answered since the last one came, and when.
+    answered: HashMap<String, (u64, Instant)>,
     /// The numbers of those it gave up on.
     gone: HashSet<u64>,
     /// The program is gone.
@@ -482,23 +487,28 @@ struct Calls {
 }
 
 fn cancel(w: &Window, calls: &Mutex<Calls>, id: &Value) {
-    if let Ok(mut c) = calls.lock()
-        && let Some(n) = c.n.remove(&id.to_string())
-    {
+    let Ok(mut c) = calls.lock() else { return };
+    let id = id.to_string();
+    if let Some(n) = c.n.remove(&id) {
         c.gone.insert(n);
+        tell_off(w, n);
+    } else if let Some((n, _)) = c.answered.remove(&id).filter(|(_, at)| at.elapsed() < LATE) {
         tell_off(w, n);
     }
 }
 
 /// The end of call `n`. The lock is held while the answer is written, so a cancel comes before it or after it.
 fn finish(w: &Window, calls: &Mutex<Calls>, out: &Out, id: &Value, n: u64, r: Option<Value>) {
-    let Ok(c) = calls.lock() else { return };
+    let Ok(mut c) = calls.lock() else { return };
     // `cancel` has told Helm
-    if c.gone.contains(&n) {
+    if c.gone.remove(&n) {
         return;
     }
+    c.n.remove(&id.to_string());
     let sent = !c.ended && r.is_some_and(|r| send(out, &json!({ "jsonrpc": "2.0", "id": id, "result": r })));
-    if !sent {
+    if sent {
+        c.answered.insert(id.to_string(), (n, Instant::now()));
+    } else {
         tell_off(w, n);
     }
 }
@@ -524,6 +534,9 @@ fn serve(w: Window, input: impl BufRead, out: Out) {
             "tools/list" => ok(json!({ "tools": tools(&w.role, &w.has) })),
             "tools/call" => {
                 n += 1;
+                if let Ok(mut c) = calls.lock() {
+                    c.answered.clear();
+                }
                 // here and not in the thread: Helm finds the calls and their cancels in the order the program sent them
                 if let Err(r) = begin(&w, n, &m["params"]) {
                     ok(r);
@@ -716,6 +729,42 @@ mod tests {
             drop(tx);
             h.join().unwrap();
         }
+    }
+
+    #[test]
+    fn a_late_cancel_of_answered_calls_tells_nothing() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut tx, r, h) = server(t.path(), "maker");
+        let cancel = |id: u64| format!(r#"{{"jsonrpc":"2.0","method":"notifications/cancelled","params":{{"requestId":{id}}}}}"#);
+        let one = |tx: &mut std::io::PipeWriter, id: u64, answered: bool| {
+            writeln!(tx, r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"get_work"}}}}"#).unwrap();
+            let n = wait_take(t.path()).n;
+            if answered {
+                reply(t.path(), "w1-1", n, "the task".into(), false, None).unwrap();
+                assert_eq!(line(&r)["id"], id);
+            }
+            n
+        };
+        for id in 1..=3 {
+            one(&mut tx, id, true);
+        }
+        let n = one(&mut tx, 4, false);
+        // the next call came, so the program had read these; and the one that waits goes on
+        for id in 1..=3 {
+            writeln!(tx, "{}", cancel(id)).unwrap();
+        }
+        assert_eq!(told(t.path()), []);
+        reply(t.path(), "w1-1", n, "the last".into(), false, None).unwrap();
+        assert_eq!(line(&r)["id"], 4);
+        // no next call, but long after its answer
+        std::thread::sleep(LATE + Duration::from_millis(200));
+        for id in 1..=4 {
+            writeln!(tx, "{}", cancel(id)).unwrap();
+        }
+        assert_eq!(told(t.path()), []);
+        drop(tx);
+        h.join().unwrap();
+        assert_eq!(told(t.path()), []);
     }
 
     #[test]

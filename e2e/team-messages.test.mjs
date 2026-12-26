@@ -348,7 +348,7 @@ test('only builders work without asking, and only with the switch on', () => {
     assert.equal(free.test(tmArgs(id, r, sh)), r === 'maker', id + r);
     TM.free = false;
   }
-  assert.match(tmArgs('codex', 'maker', sh, false, true), / -a never -s workspace-write "You are/);
+  assert.match(tmArgs('codex', 'maker', sh, false, true), / -a never -s workspace-write -c "[a-z_.]+=false" "You are/);
   assert.match(tmArgs('open', 'maker', sh, false, true), /^ --standalone --auto --prompt "You are/);
 });
 test('the team of today starts as it did', () => {
@@ -421,23 +421,69 @@ test('a question that is asked again after its answer came to the box gets that 
   assert.deepEqual([p.last()[0], p.last()[1], p.last()[3]], ['b1', m, false]);
   has(p.last()[2], 'yes');
 });
-test('a reply that could not be handed over puts its message back', async () => {
-  const x = team(), tiles = [], said = [];
+test('a reply that could not be handed over is tried again, and then its message goes back', async () => {
+  const wait = () => new Promise((r) => setTimeout(r, 20));
+  let fails = 1;
+  const p = wire((id) => id === 'b1' && fails-- > 0);
+  p.TM.retry = 1;
+  p.call('b1', 1, 'get_work');
+  p.ttSend(p.b1, { kind: 'work', from: '', text: 'Do it' });
+  await wait();
+  assert.deepEqual([p.said.length, p.b1.box.length, p.b1.t.tmHold], [1, 0, null]);
+  /* it fails for good. Its program still waits in that call: the next message brings both */
+  fails = 3;
+  p.call('b1', 2, 'get_work');
+  p.ttSend(p.b1, { kind: 'work', from: '', text: 'More' });
+  await wait();
+  assert.deepEqual(p.b1.box.map((m) => [m.text, m.st]), [['More', 'waiting']]);
+  p.ttSend(p.b1, { kind: 'work', from: '', text: 'And this' });
+  await wait();
+  has(p.of(2)[0][2], 'More', 'And this');
+  /* the same in a call that is no get_work */
+  p.call('b1', 3, 'ask_opener', { question: 'x' });
+  fails = 3;
+  p.call('o', 4, 'answer', { id: 'q1', text: 'yes' });
+  await wait();
+  assert.equal(p.of(3).length, 0);
+  p.ttSend(p.b1, { kind: 'work', from: '', text: 'Go on' });
+  await wait();
+  has(p.of(3)[0][2], 'yes', 'Go on');
+});
+test('a call whose off has come is never waited in again', async () => {
+  const wait = () => new Promise((r) => setTimeout(r, 40));
   let broken = true;
-  for (const a of x.S.agents) tiles.push((a.t = { aid: a.id, tmKey: 'k', tmRole: 'x', tmHold: null, el: { classList: { contains: () => false } } }));
-  const desktop = { helm: { teamReply: (id, n, text) => (broken ? Promise.reject(new Error('disk')) : (said.push([id, n, text]), Promise.resolve())) } };
-  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';return{tmCall,tmSay,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
-  P.set(x.S);
-  P.tmCall({ id: 'b1', n: 1, key: 'k', tool: 'get_work' });
-  P.ttSend(x.b1, { kind: 'work', from: '', text: 'Do it' });
-  await new Promise((r) => setTimeout(r));
-  assert.deepEqual(x.b1.box.map((m) => [m.text, m.st]), [['Do it', 'waiting']]);
+  const p = wire(() => broken);
+  p.TM.retry = 5;
+  p.call('b1', 1, 'get_work');
+  p.ttSend(p.b1, { kind: 'work', from: '', text: 'Do it' });
+  p.call('b1', 1, 'off');
+  await wait();
+  assert.equal(p.b1.t.tmHold, null);
   broken = false;
-  /* its program still waits in that call: the next message brings both */
-  P.ttSend(x.b1, { kind: 'work', from: '', text: 'And this' });
-  assert.equal(said.length, 1);
-  assert.deepEqual(said[0].slice(0, 2), ['b1', 1]);
-  has(said[0][2], 'Do it', 'And this');
+  p.ttSend(p.b1, { kind: 'work', from: '', text: 'More' });
+  assert.deepEqual([p.said.length, p.b1.box.map((m) => m.text).join()], [0, 'Do it,More']);
+  /* its next call comes while the answer to the one before still fails */
+  broken = true;
+  p.call('b1', 2, 'get_work');
+  p.call('b1', 3, 'get_work');
+  broken = false;
+  await wait();
+  const got = p.said.filter((x) => /Do it/.test(x[2]));
+  assert.equal(got.length, 1);
+  assert.equal(p.b1.box.length, 0);
+});
+test('offs of calls before the last one bring nothing old', () => {
+  const p = wire();
+  p.ttSend(p.b1, { kind: 'work', from: '', text: 'The task' });
+  p.call('b1', 1, 'get_work');
+  p.call('b1', 2, 'ask_opener', { question: 'x' });
+  p.call('o', 3, 'answer', { id: 'q1', text: 'yes' });
+  p.call('b1', 4, 'tell', {});
+  p.call('b1', 5, 'get_work');
+  for (const n of [1, 2]) p.call('b1', n, 'off');
+  assert.deepEqual([p.of(5).length, p.b1.box.length, p.b1.t.tmHold.n], [0, 0, 5]);
+  p.ttSend(p.b1, { kind: 'work', from: '', text: 'New' });
+  assert.equal(p.of(5)[0][2], 'New');
 });
 
 /* how OpenCode reads a rule for a command (its docs, Permissions): * is any text, ? is one character, " *" at the end also
@@ -474,7 +520,7 @@ test('Codex keeps a builder and a git reviewer in its sandbox, whether it asks o
   for (const r of ['maker', 'joiner']) for (const free of [false, true]) {
     const c = tmArgs('codex', r, sh, false, free);
     assert.equal(c.split(' -s ').length, 2, c);
-    assert.match(c, / -s workspace-write "You are/);
+    assert.match(c, / -s workspace-write -c "sandbox_workspace_write\.network_access=false" "You are/);
     assert.equal(/ -a never/.test(c), free && r === 'maker');
   }
   for (const r of ['builder', 'helper']) assert.doesNotMatch(tmArgs('codex', r, sh), / -s /);
@@ -547,11 +593,11 @@ test('asked again: other messages of the first call stay, and an answer in parts
   assert.equal(S.asks.length, 2);
 });
 /* the calls as team.rs hands them over, and what each call of a program got: [window, call, text, error] */
-const wire = () => {
+const wire = (fails = () => false) => {
   const said = [], x = team(), tiles = [];
   for (const a of x.S.agents) tiles.push((a.t = { aid: a.id, tmKey: 'k', tmRole: 'x', tmHold: null, el: { classList: { contains: () => false } } }));
-  const desktop = { helm: { teamReply: (id, n, text, error) => { said.push([id, n, text, error]); return Promise.resolve(); } } };
-  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';return{tmCall,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
+  const desktop = { helm: { teamReply: (id, n, text, error) => { if (fails(id)) return Promise.reject(new Error('disk')); said.push([id, n, text, error]); return Promise.resolve(); } } };
+  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';return{TM,tmCall,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
   P.set(x.S);
   return { ...P, ...x, said, call: (id, n, tool, args = {}) => P.tmCall({ id, n, key: 'k', tool, args }), of: (n) => said.filter((s) => s[1] === n) };
 };

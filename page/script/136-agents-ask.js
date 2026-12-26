@@ -5,7 +5,7 @@
    On a window: t.tmKey (its own word; a call without it is ignored), t.tmRole ('' asks; helper, or a team's member: part
    324, or with several builders part 3241), t.tmHold (the call that waits: {n, tool}), t.tmQuiet (Don't ask again for this session). */
 /* free: the builders of the team that is open do not ask for permission (part 3241; the user's switch) */
-const TM={cfg:null,pairs:[],reading:false,again:false,free:false};
+const TM={cfg:null,pairs:[],reading:false,again:false,free:false,/* ms */retry:300};
 const TM_AGENT={claude:'claude',codex:'codex',opencode:'open'};
 const TM_FIRST={
   again:'Helm was restarted, and your team goes on where it was. Your job in it is the same. Call the helm tool get_work now and go on.',
@@ -36,7 +36,8 @@ const TM_ALONE={claude:' --disallowedTools "Agent,Task,Workflow,EnterWorktree,Mo
 /* its builders with the user's yes to work without asking */
 const TM_FREE={claude:' --dangerously-skip-permissions',codex:' -a never',open:' --auto'};
 /* what holds a builder and a git reviewer back from git, whether they ask or not. Claude Code: the guard. Codex: its
-   sandbox, which keeps .git read-only and has no network. OpenCode: these rules for its shell. * is any text and ? one
+   sandbox, which keeps .git read-only, without the network. That takes the place of the user's own Codex settings: with
+   read-only they can write in their folder here, with full access or the network on they have less. OpenCode: these rules for its shell. * is any text and ? one
    character; the last rule that fits wins, so what only reads comes after; --auto never overrides a deny. A command inside
    a chain is looked at by itself, but a script can hide one */
 const TM_GIT=(()=>{
@@ -51,7 +52,7 @@ function tmArgs(id,role,sh,again=false,free=TM.free){
   const c=TM.cfg;if(!c||!(role||tmHas())||!SL_SHELLS.has(shellBase(sh?.id)))return '';
   if(![c.config,c.exe].every(p=>/^[\p{L}\p{N} _.:/()~-]+$/u.test(p)))return '';
   const first=role?` "${TM_FIRST[again?'again':role]}"`:'',reads=tmReads(role),kind=TMR.roleOf(role),
-    more=(kind&&TM_ALONE[id]||'')+(kind==='builder'&&free?TM_FREE[id]:'')+(id==='codex'&&kind&&!reads?' -s workspace-write':'');
+    more=(kind&&TM_ALONE[id]||'')+(kind==='builder'&&free?TM_FREE[id]:'')+(id==='codex'&&kind&&!reads?' -s workspace-write -c "sandbox_workspace_write.network_access=false"':'');
   if(id==='claude')return `${first} --mcp-config "${c.config}"${reads?' --tools "Read,Grep,Glob"':''}${more} --allowedTools mcp__helm`;
   if(id==='codex')return ` -c "mcp_servers.helm=${tmCodexHelm(c.exe)}"${reads?' -s read-only':''}${more}${first}`;
   return ' --standalone'+more+(role?' --prompt'+first:'');}
@@ -71,10 +72,18 @@ const tmName=t=>t.kind==='agent'?'Claude':aiOf(t.ai)?.s||'Agent';
 const tmAi=t=>t.kind==='agent'?'claude':t.ai;
 /* a waiting call's answer; the program goes on with it */
 function tmSay(t,text,error=false,image=null){
-  const h=t.tmHold;if(!h)return;t.tmHold=null;
-  if(IN_TAURI)desktop.helm.teamReply(t.aid,h.n,text,error,image).catch(e=>{log.warn('agents','an answer could not be handed over',{reason:e?.message??String(e)});
-    /* its message goes back into the box, and comes with the next one: the program still waits in that call */
-    const g=ttOf(t);if(g){TMR.off(TT,g,h.n);t.tmHold??=h;}});}
+  const h=t.tmHold;if(!h)return;t.tmHold=null;if(IN_TAURI)tmHand(t,h,[text,error,image]);}
+/* h: the call. off (tmCall): the program gave it up meanwhile */
+async function tmHand(t,h,a){
+  (t.tmSent??=new Set()).add(h);
+  for(let i=0;!h.off;i++)try{await desktop.helm.teamReply(t.aid,h.n,...a);break;}
+  catch(e){
+    if(i<2){await new Promise(r=>setTimeout(r,TM.retry));continue;}
+    log.warn('agents','an answer could not be handed over',{reason:e?.message??String(e)});
+    /* its message goes back into the box. The program still waits in that call, whatever its tool is: any message ends it */
+    const g=!h.off&&ttOf(t);if(g){TMR.off(TT,g,h.n);if(t.tmHold)ttTake(g,true);else t.tmHold={...h,any:true};}
+    break;}
+  t.tmSent.delete(h);}
 async function tmStart(){
   try{TM.cfg=await desktop.helm.teamConfig();}catch(e){log.warn('agents','the agents\' tool is off',{reason:e?.message??String(e)});}}
 /* the agents folder changed: every new call, in order. One look at a time */
@@ -86,7 +95,7 @@ async function tmRead(){
 function tmCall(a){
   const t=tiles.find(x=>x.aid===a.id&&!x.el.classList.contains('closing'));if(!t||!t.tmKey||a.key!==t.tmKey)return;
   const x=a.args||{},g=ttOf(t);t.tmMet=true;
-  if(a.tool==='off'){const w=t.tmHold?.n===a.n?t.tmHold.tool:'';if(w)t.tmHold=null;if(g)ttOff(g,a.n);
+  if(a.tool==='off'){for(const h of t.tmSent||[])if(h.n===a.n)h.off=true;const w=t.tmHold?.n===a.n?t.tmHold.tool:'';if(w)t.tmHold=null;if(g)ttOff(g,a.n);
     if(w.startsWith('browser_'))brOff(t);else if(w&&!g)tmOff(t);return;}
   /* a second call while one waits: the program sent two at once */
   const again=!!t.tmHold&&!!g&&ttAgain(g,a.tool,x);

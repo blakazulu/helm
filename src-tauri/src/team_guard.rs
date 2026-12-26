@@ -37,19 +37,23 @@ struct Call {
     args: Vec<String>,
 }
 
-/// Reads a command as Bash or PowerShell does, near enough: quotes, groups, substitutions and redirections. Each command
-/// in it, at any depth, goes to `calls`.
+/// Reads a command as Bash or PowerShell does, near enough: quotes, groups, substitutions, redirections and texts of many
+/// lines (heredocs, here-strings). Each command in it, at any depth, goes to `calls`.
 struct Reader<'a> {
     c: Vec<char>,
     i: usize,
     power: bool,
     deep: usize,
+    /// The heredocs whose text starts on the next line: the end word, and whether tabs may stand before it (`<<-`).
+    docs: Vec<(String, bool)>,
+    /// How often the end of such a text was not found. Looking for it takes time, so only some times.
+    lost: usize,
     calls: &'a mut Vec<Call>,
 }
 
 fn scan(text: &str, power: bool, deep: usize, calls: &mut Vec<Call>) {
     if deep <= DEEP {
-        let mut r = Reader { c: text.chars().collect(), i: 0, power, deep, calls };
+        let mut r = Reader { c: text.chars().collect(), i: 0, power, deep, docs: Vec::new(), lost: 0, calls };
         while r.i < r.c.len() {
             r.block(None);
         }
@@ -77,6 +81,8 @@ impl Reader<'_> {
         let (mut words, mut word, mut found) = (Vec::new(), None::<Word>, false);
         // the next word is a redirection's file
         let mut file = false;
+        // it is a heredoc's end word (true: after `<<-`)
+        let mut doc = None;
         while let Some(c) = self.next() {
             let from = self.i - 1;
             // the line goes on
@@ -93,20 +99,30 @@ impl Reader<'_> {
             }
             if cut || shut || arrow || c == '&' || c.is_whitespace() {
                 if let Some(w) = word.take() {
-                    self.word(w, std::mem::take(&mut file), &mut words);
+                    self.word(w, std::mem::take(&mut file), doc.take(), &mut words);
                 }
                 if cut || shut {
-                    file = false;
+                    (file, doc) = (false, None);
                     found |= self.command(std::mem::take(&mut words));
                 }
                 if Some(c) == close {
                     return found;
                 }
+                if c == '\n' {
+                    self.bodies();
+                }
                 if arrow {
-                    let mut last = c;
+                    let mut run = String::from(c);
                     while let Some(n) = self.peek().filter(|n| matches!(n, '<' | '>' | '&' | '|')) {
-                        last = n;
+                        run.push(n);
                         self.i += 1;
+                    }
+                    let last = if run.ends_with('&') { '&' } else { c };
+                    doc = None;
+                    if run == "<<" && !self.power {
+                        let tabs = self.peek() == Some('-');
+                        self.i += usize::from(tabs);
+                        doc = Some(tabs);
                     }
                     // `2>&1` has no file
                     file = !(last == '&' && self.peek().is_some_and(|n| n.is_ascii_digit() || n == '-'));
@@ -124,9 +140,25 @@ impl Reader<'_> {
             let w = word.get_or_insert_default();
             match c {
                 '\'' | '"' => {
-                    let q = if c == '"' { self.double() } else { self.single() };
+                    let here = if self.power && w.raw.ends_with('@') { self.here(c) } else { None };
+                    // Bash's $'it\'s'
+                    let escapes = c == '\'' && !self.power && w.raw.ends_with('$') && !w.raw.ends_with("\\$");
+                    if here.is_some() || escapes {
+                        w.text.pop();
+                    }
+                    let (q, closed) = match here {
+                        Some(h) => (h, true),
+                        None if escapes => self.escapes(),
+                        None if c == '"' => self.double(),
+                        None => self.single(),
+                    };
                     w.text.push_str(&q);
-                    w.quoted.push(q);
+                    if closed {
+                        w.quoted.push(q);
+                    } else {
+                        // it was no quote, so what is in it may run
+                        self.scan(&q);
+                    }
                 }
                 _ if escape => w.text.extend(self.next()),
                 '`' => w.text.push(self.ticks()),
@@ -152,18 +184,61 @@ impl Reader<'_> {
             w.raw.extend(&self.c[from..to]);
         }
         if let Some(w) = word {
-            self.word(w, file, &mut words);
+            self.word(w, file, doc, &mut words);
         }
         self.command(words) || found
     }
 
     /// A word is over. A redirection's file is no word of the command, but `bash <<< "git push"` runs it.
-    fn word(&mut self, w: Word, file: bool, words: &mut Vec<Word>) {
-        if file {
+    fn word(&mut self, w: Word, file: bool, doc: Option<bool>, words: &mut Vec<Word>) {
+        if let Some(tabs) = doc {
+            self.docs.push((w.text, tabs));
+        } else if file {
             w.quoted.iter().for_each(|q| self.scan(q));
         } else {
             words.push(w);
         }
+    }
+
+    /// The texts of the heredocs of the line that ended here, each up to its end word. A text is read by itself, since a
+    /// shell may get it (`bash <<EOF`), so a quote in it takes nothing of what follows. Without an end word it is no text.
+    fn bodies(&mut self) {
+        for (end, tabs) in std::mem::take(&mut self.docs) {
+            let mut at = self.i;
+            while at < self.c.len() && self.lost < 50 {
+                let to = self.c[at..].iter().position(|c| *c == '\n').map_or(self.c.len(), |n| at + n);
+                let line: String = self.c[at..to].iter().collect();
+                if (if tabs { line.trim_start_matches('\t') } else { &line }) == end {
+                    let body: String = self.c[self.i..at].iter().collect();
+                    self.i = (to + 1).min(self.c.len());
+                    self.scan(&body);
+                    break;
+                }
+                at = to + 1;
+            }
+            if at >= self.c.len() {
+                self.lost += 1;
+            }
+        }
+    }
+
+    /// PowerShell's `@'` with a text of many lines, up to a line that starts with `'@`.
+    fn here(&mut self, quote: char) -> Option<String> {
+        let blank = self.c[self.i..].iter().take_while(|c| matches!(c, ' ' | '\t')).count();
+        let from = self.i + blank;
+        if self.c.get(from) != Some(&'\n') || self.lost >= 50 {
+            return None;
+        }
+        let Some(n) = self.c[from..].windows(3).position(|w| *w == ['\n', quote, '@']) else {
+            self.lost += 1;
+            return None;
+        };
+        let s: String = self.c[from..from + n].iter().collect();
+        self.i = from + n + 3;
+        if quote == '"' {
+            self.scan(&s); // `$(...)` in it runs
+        }
+        Some(s)
     }
 
     fn group(&mut self, close: char) -> char {
@@ -173,7 +248,8 @@ impl Reader<'_> {
         if found { FOUND_GIT } else { UNKNOWN }
     }
 
-    fn single(&mut self) -> String {
+    /// What is between quotes, and whether they close.
+    fn single(&mut self) -> (String, bool) {
         let mut s = String::new();
         while let Some(c) = self.next() {
             if c != '\'' {
@@ -182,13 +258,29 @@ impl Reader<'_> {
                 self.i += 1;
                 s.push('\'');
             } else {
-                break;
+                return (s, true);
             }
         }
-        s
+        (s, false)
     }
 
-    fn double(&mut self) -> String {
+    fn escapes(&mut self) -> (String, bool) {
+        let mut s = String::new();
+        while let Some(c) = self.next() {
+            match c {
+                '\'' => return (s, true),
+                '\\' => s.extend(self.next().map(|n| match n {
+                    'n' => '\n',
+                    't' => '\t',
+                    n => n,
+                })),
+                _ => s.push(c),
+            }
+        }
+        (s, false)
+    }
+
+    fn double(&mut self) -> (String, bool) {
         let mut s = String::new();
         while let Some(c) = self.next() {
             match c {
@@ -196,7 +288,7 @@ impl Reader<'_> {
                     self.i += 1;
                     s.push('"');
                 }
-                '"' => break,
+                '"' => return (s, true),
                 '\\' if !self.power => match self.next() {
                     Some('\n') | None => {}
                     Some(n @ ('"' | '\\' | '$' | '`')) => s.push(n),
@@ -216,7 +308,7 @@ impl Reader<'_> {
                 _ => s.push(c),
             }
         }
-        s
+        (s, false)
     }
 
     /// Bash's old form of `$(...)`.
@@ -416,6 +508,10 @@ fn changes_shared(c: &Call) -> bool {
     let mut plain = args.iter().enumerate().filter(|(i, a)| !a.starts_with('-') && !(*i > 0 && matches!(args[i - 1].as_str(), "--ref" | "-R" | "--repo"))).map(|(_, a)| a.as_str());
     let verb = plain.next().unwrap_or("");
     if c.gh {
+        // `gh pr checkout 12 --help` only tells; after another option it may be that one's value
+        if args.iter().enumerate().any(|(i, a)| matches!(a.as_str(), "-h" | "--help") && (i == 0 || !args[i - 1].starts_with('-'))) {
+            return false;
+        }
         let to = plain.next().unwrap_or("");
         return match verb {
             "pr" => matches!(to, "checkout" | "co" | "create" | "new" | "merge" | "update-branch" | "revert"),
@@ -831,6 +927,78 @@ mod tests {
     }
 
     #[test]
+    fn a_text_or_a_quote_before_it_hides_no_commit() {
+        let notes = |end: &str| format!("cat >> notes.md <<'EOF'\ngit log shows what's new\nEOF\n{end}");
+        let grep = |end: &str| format!("cat > notes.md <<EOF\ngrep doesn't find it\nEOF\n{end}");
+        let here = |end: &str| format!("Select-String -Pattern @'\ndoesn't\n'@ a.md; {end}");
+        let ends = ["git add notes.md && git commit -m 'notes'", "git push", "git push origin 'a b'", "git commit -F 'msg.txt'", "git commit -m \"it's\""];
+        let mut l: Vec<String> = ends.iter().flat_map(|e| [notes(e), grep(e), here(e)]).collect();
+        l.extend(
+            [
+                r"rg -n $'\'' src || git commit -am x",
+                r"git log --format=$'%h it\'s %s' -1; git push",
+                r"git log --format=$'%h it\'s %s' -1; git push origin 'x'",
+                r"git $'push'",
+                // the text of two, one with tabs, one in a substitution, and one that a shell runs
+                "cat <<A <<'B'\nwhat's\nA\nisn't it\nB\ngit push 'x'",
+                "cat <<-EOF\n\tgit log what's new\n\tEOF\ngit push 'x'",
+                "cat <<\\EOF > a\ngrep doesn't\nEOF\ngit push 'x'",
+                "cat << \"END OF\" > a\ngrep doesn't\nEND OF\ngit push 'x'",
+                "x=$(cat <<'EOF'\ngrep doesn't\nEOF\n); git push 'x'",
+                "cat <<EOF | grep x && git push 'x'\ngrep doesn't\nEOF",
+                "bash <<EOF\ngit push\nEOF",
+                "cat <<EOF\ngrep $(git push)\nEOF",
+                // no text at all: a shift, and an end word that never comes
+                "echo $((1<<2))\ngit push",
+                "cat << ; git push",
+                "cat << > a; git push",
+                "cat <<EOF\ngrep doesn't\ngit push",
+                // a quote that never closes
+                "grep it's a\ngit push",
+                "git log \"x\ngit push",
+                "rg 'x src; git commit -m y",
+                "Set-Content a @'\ndon't\n'@\ngit commit -m 'x'",
+                "Select-String @\"\nsay \"hi\n\"@ a; git push \"x\"",
+            ]
+            .map(String::from),
+        );
+        let mut wrong = Vec::new();
+        for c in &l {
+            for r in ["builder", "reviewer", "maker", "checker", "joiner"] {
+                // here-strings are PowerShell's, the rest is Bash's
+                if !held_in(if c.contains("@'") || c.contains("@\"") { "PowerShell" } else { "Bash" }, r, c) {
+                    wrong.push(format!("{r}: {c:?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        for r in SEVERAL {
+            assert!(held(r, &notes("git stash")) && held(r, &grep("git branch 'x'")) && held(r, r"rg $'\'' a; git tag 'v1'"), "{r}");
+        }
+    }
+
+    #[test]
+    fn a_text_for_a_file_is_no_reason_to_refuse() {
+        for c in [
+            "cat >> notes.md <<'EOF'\ngit log shows what's new\nEOF\ngit status",
+            "cat > a.md <<EOF\nit's (not) \"done\nEOF\nnpm test && git diff",
+            "cat <<A <<B\nwhat's\nA\nisn't\nB\ngit branch",
+            r"rg -n $'\'' src || git stash list",
+            "git log --format=$'%h\\t%s' -3",
+            "gh pr checkout --help",
+            "gh pr checkout -h",
+            "gh pr checkout 12 --help",
+            "gh release create --help",
+        ] {
+            for r in SEVERAL {
+                assert!(!held(r, c), "{r}: {c}");
+            }
+        }
+        // here --help is the title
+        assert!(held("maker", "gh pr create --title --help"));
+    }
+
+    #[test]
     fn a_bracket_or_an_arrow_in_an_argument_ends_nothing() {
         let mut wrong = Vec::new();
         for c in [
@@ -941,7 +1109,7 @@ mod tests {
 
     #[test]
     fn a_strange_command_ends_the_guard_in_time() {
-        for c in ["(", "{", "$(", "${", "\"$(", "'", "`", "\"", "\\", "((git push", "\"$(\"'"] {
+        for c in ["<<a\n", "@'\n", "$'", "<<a b\na\n", "(", "{", "$(", "${", "\"$(", "'", "`", "\"", "\\", "((git push", "\"$(\"'"] {
             for t in ["Bash", "PowerShell"] {
                 let t0 = std::time::Instant::now();
                 held_in(t, "maker", &c.repeat(60_000 / c.len()));

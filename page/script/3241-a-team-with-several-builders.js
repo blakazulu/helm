@@ -9,9 +9,9 @@ let TT=null;
 const ttOf=t=>TT?.agents.find(a=>a.t===t);
 /* m: {kind, from, id?, text}; from is an agent's id, or '' for Helm. kind note wakes nobody */
 function ttSend(to,m){TMR.send(TT,to,m);ttTake(to);}
-/* all that waits for a, if its get_work does; fresh: that call came just now */
+/* all that waits for a, if its get_work does (any: a call whose answer failed); fresh: that call came just now */
 function ttTake(a,fresh=false){
-  const h=a.t?.tmHold;if(h?.tool!=='get_work')return false;
+  const h=a.t?.tmHold;if(h?.tool!=='get_work'&&!h?.any)return false;
   const s=TMR.take(a,h.n,fresh);if(s===null)return false;tmSay(a.t,s);return true;}
 const ttOpen=a=>TMR.open(TT,a);
 /* an answer (TMR.answer, TMR.gone) on its way to the one who asked */
