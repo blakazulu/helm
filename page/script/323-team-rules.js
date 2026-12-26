@@ -66,7 +66,9 @@ const TMR=(()=>{
     if(t.st==='done')return no(`There is nothing to add to ${name(t)}: it is done. Give the files to another task.`);
     const bad=wrong(files,name(t));if(bad)return no(bad);
     const more=files.map(str).filter(f=>!t.files.some(o=>within(path(f),path(o))));
-    return plan(tasks.map(x=>x===t?{...t,files:[...t.files,...more]}:x));}
+    const r=plan(tasks.map(x=>x===t?{...t,files:[...t.files,...more]}:x));
+    /* plan gives its own fields only; the engine keeps more on a task */
+    return r.ok?{ok:true,tasks:r.tasks.map((x,i)=>({...tasks[i],...x}))}:r;}
   /* a task here has st: next, now or done */
   function ready(tasks){
     const done=new Set(tasks.filter(t=>t.st==='done').map(t=>t.id));
@@ -109,7 +111,7 @@ const TMR=(()=>{
 
   /* ---- the agents' messages. S: {agents, asks}, all plain data. On an agent: box (what it has not got yet), out (what its
      last calls got, by the call's number n) and waits. A message: {kind, from, who, id, text, st}, st being waiting,
-     delivered or read; from is an agent's id, or '' for Helm. An ask: {id, from, to, n, text, st}, st being open or done, n
+     delivered or read; from is an agent's id, or '' for Helm; an answer also has asked, the question's text. An ask: {id, from, to, n, text, st}, st being open or done, n
      the call that waits for its answer, or null when it was given up ---- */
   const who=a=>{const n=a.role==='git'?'':/\d+$/.exec(a.id)?.[0];return ROLES[a.role].name+(n?' '+n:'')+` (${a.id})`;};
   const live=a=>!!a&&a.step!=='stopped',here=(S,id)=>S.agents.find(a=>a.id===id&&live(a));
@@ -117,8 +119,21 @@ const TMR=(()=>{
   function send(S,to,m){(to.box??=[]).push(message(S,m));}
   const HEAD={question:m=>`Question ${m.id} from ${m.who}. Answer it with the tool answer and the id ${m.id}:\n\n`,answer:m=>`${m.who} answers your question ${m.id}.\n\n`,note:m=>`A note from ${m.who}:\n\n`};
   const words=l=>(l.length>1?`You have ${l.length} messages.\n\n`:'')+l.map(m=>(HEAD[m.kind]?.(m)??(m.from?`From ${m.who}:\n\n`:''))+m.text).join('\n\n---\n\n');
+  /* team.rs cuts an answer at 128 KB (131,072 bytes), so only what fits goes, and the rest stays in the box. One message
+     that alone is too long goes in parts */
+  const MOST=130000,MORE='\n\n---\n\nThis is not all. Call get_work for the rest.',size=l=>new TextEncoder().encode(words(l)+MORE).length;
+  function fit(l){
+    let k=l.length;while(k>1&&size(l.slice(0,k))>MOST)k--;
+    if(k>1||size(l.slice(0,1))<=MOST)return[l.slice(0,k),l.slice(k)];
+    const [m]=l,part=n=>[{...m,text:m.text.slice(0,n)}];let n=m.text.length;
+    while(size(part(n))>MOST)n=Math.floor(n*MOST/size(part(n)))-1;
+    if(/[\uD800-\uDBFF]/.test(m.text[n-1]))n--;
+    return[part(n),[{...m,text:m.text.slice(n)},...l.slice(1)]];}
   /* messages go with the answer to call n, and stay in out until it is sure that they arrived (off) */
-  function hand(a,n,l){for(const m of l)m.st='delivered';a.out=[...(a.out||[]),{n,l}].slice(-4);return words(l);}
+  function hand(a,n,all){
+    const [l,rest]=fit(all);for(const m of l)m.st='delivered';
+    if(rest.length)a.box=[...rest,...(a.box||[])];
+    a.out=[...(a.out||[]),{n,l}].slice(-4);return words(l)+(rest.length?MORE:'');}
   /* all that waits for a, as the answer to its get_work n, or null. A note alone wakes nobody: it comes with the next
      message, or when the call is a fresh one */
   function take(a,n,fresh=false){
@@ -135,8 +150,11 @@ const TMR=(()=>{
     const q=asked(S,a,n),i=(a.out||[]).findIndex(o=>o.n===n);
     if(q){q.n=null;if(a.waits==='answer')a.waits='';}
     if(i<0)return;const [o]=a.out.splice(i,1);for(const m of o.l)m.st='waiting';a.box=[...o.l,...(a.box||[])];}
-  /* a's question, in its call n, to the one who opened it. The same words again, after the call was given up: the same question */
+  /* a's question, in its call n, to the one who opened it. The same words again, after the call was given up: the same
+     question, or its answer (say) when that is in the box by now */
   function ask(S,a,n,text){
+    const got=(a.box||[]).find(m=>m.kind==='answer'&&m.asked===text);
+    if(got){a.box=a.box.filter(m=>m!==got);return{ok:true,say:hand(a,n,[got])};}
     const to=here(S,a.opener);
     if(!to)return no('Nobody is there to ask. Decide it yourself, and say so when you hand in your work.');
     if(!text)return no('The question is empty.');
@@ -155,7 +173,7 @@ const TMR=(()=>{
     if(q?.to!==a.id)return no(`Nobody asked you a question with the id ${id||'you gave (it is empty)'}.`);
     if(q.st!=='open')return no(`Question ${id} is answered already.`);
     if(!text)return no('The answer is empty.');
-    return close(S,q,{kind:'answer',from:a.id,text:`You asked:\n${q.text}\n\nThe answer:\n${text}`})||no('The one who asked is gone.');}
+    return close(S,q,{kind:'answer',from:a.id,asked:q.text,text:`You asked:\n${q.text}\n\nThe answer:\n${text}`})||no('The one who asked is gone.');}
   /* a note: from the one who opened an agent, between the orchestrator and any reviewer, and no other way */
   function tell(S,a,id,text){
     const may=x=>live(x)&&(x.opener===a.id||a.role==='orchestrator'&&x.role==='reviewer'||a.role==='reviewer'&&x.role==='orchestrator');

@@ -443,15 +443,19 @@ fn call(w: &Window, n: u64, p: &Value, out: &Out, off: &dyn Fn() -> bool) -> Opt
     let token = &p["_meta"]["progressToken"];
     let (t0, mut told) = (Instant::now(), Instant::now());
     loop {
-        if let Some(r) = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Answer>(&t).ok()) {
+        let got = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Answer>(&t).ok());
+        if got.is_some() {
             let _ = std::fs::remove_file(&file);
-            return Some(result(&r.text, r.error, r.image));
         }
+        // also with an answer: the program drops it, so Helm must know that it did not arrive
         if off() {
             a.tool = "off".into();
             a.args = Value::Null;
             let _ = ask(&w.dir, &a);
             return None;
+        }
+        if let Some(r) = got {
+            return Some(result(&r.text, r.error, r.image));
         }
         if !token.is_null() && told.elapsed() >= ALIVE {
             told = Instant::now();
@@ -630,6 +634,18 @@ mod tests {
         drop(tx);
         h.join().unwrap();
         assert_eq!(wait_take(t.path()).tool, "off");
+    }
+
+    #[test]
+    fn an_answer_that_comes_as_the_program_gives_up_is_told_to_helm() {
+        let t = tempfile::tempdir().unwrap();
+        let w = Window { dir: t.path().into(), id: "t1".into(), key: "k".into(), role: "maker".into(), has: String::new() };
+        let out: Out = Arc::new(Mutex::new(Box::new(std::io::sink())));
+        reply(t.path(), "t1", 7, "the task".into(), false, None).unwrap();
+        assert_eq!(call(&w, 7, &json!({ "name": "get_work" }), &out, &|| true), None);
+        let l = take(t.path(), &["t1".into()]);
+        assert_eq!(l.iter().map(|a| (a.n, a.tool.as_str())).collect::<Vec<_>>(), [(7, "get_work"), (7, "off")]);
+        assert!(!t.path().join("t1.7.ans").exists());
     }
 
     #[test]

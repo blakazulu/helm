@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Teams: the Manager is now called the Orchestrator, in the team's windows, its texts and what Nova says.
 
+### Fixed
+- Teams: a builder or reviewer that runs in Claude Code is now also stopped from committing or pushing when "Claude status in Helm" is off in Settings, and when it writes the command in a more unusual way. Searching the project for words such as "git push" is no longer stopped.
+
 ## [0.20.1] - 2026-12-25
 
 ### Added

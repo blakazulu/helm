@@ -360,3 +360,137 @@ test('the team of today starts as it did', () => {
   assert.equal(JSON.parse(tmEnv({}, 'open', 'builder').OPENCODE_CONFIG_CONTENT).permission, undefined);
   assert.deepEqual(JSON.parse(tmEnv({}, 'open', 'reviewer').OPENCODE_CONFIG_CONTENT).permission, { edit: 'deny', bash: 'deny', task: 'deny', subagent: 'deny', execute: 'deny' });
 });
+
+/* the second review of the messages */
+test('a reply that is too long hands over what fits, and the rest comes with the next call', () => {
+  const { S, b1, o } = team(), size = (s) => Buffer.byteLength(s), CUT = 128 * 1024;
+  for (const c of ['a', 'b', 'c']) TMR.send(S, b1, { kind: 'work', from: '', text: c.repeat(60000) });
+  const one = TMR.take(b1, 1);
+  assert.ok(size(one) < CUT);
+  has(one, 'aaaa', 'bbbb', 'get_work');
+  assert.ok(!one.includes('cccc'));
+  assert.deepEqual(b1.box.map((m) => [m.text[0], m.st]), [['c', 'waiting']]);
+  /* given up: all of it comes back, in order */
+  TMR.off(S, b1, 1);
+  assert.equal(b1.box.map((m) => m.text[0]).join(''), 'abc');
+  /* one message that alone is too long, in letters of three bytes, comes in parts */
+  b1.box = [];
+  const long = '\u05d0\u20ac'.repeat(50000);
+  TMR.send(S, b1, { kind: 'work', from: '', text: long });
+  let got = '', n = 1;
+  while (b1.box.length) { const s = TMR.take(b1, ++n, true); assert.ok(size(s) < CUT); got += s.replace(/[^\u05d0\u20ac]/g, ''); assert.ok(n < 9); }
+  assert.equal(got, long);
+  /* an answer that goes straight to its call too */
+  TMR.ask(S, b1, 20, 'x');
+  const r = TMR.answer(S, o, 'q1', 'z'.repeat(200000));
+  assert.ok(size(r.say) < CUT);
+  assert.equal(b1.box.length, 1);
+});
+test('a part never cuts a character in two', () => {
+  const { S, b1 } = team();
+  TMR.send(S, b1, { kind: 'work', from: '', text: 'x' + '\u{1f600}'.repeat(60000) });
+  let n = 0;
+  while (b1.box.length) assert.ok(TMR.take(b1, ++n, true).isWellFormed());
+  assert.ok(n > 1);
+});
+test('a question that is asked again after its answer came to the box gets that answer', () => {
+  const { S, o, b1 } = team();
+  TMR.ask(S, b1, 5, 'Which port?');
+  TMR.off(S, b1, 5);
+  TMR.send(S, b1, { kind: 'work', from: '', text: 'other' });
+  TMR.answer(S, o, 'q1', '5517');
+  o.box = [];
+  const r = TMR.ask(S, b1, 6, 'Which port?');
+  assert.equal(r.ok, true);
+  has(r.say, '5517');
+  assert.deepEqual([S.asks.length, o.box.length, b1.waits, b1.box.map((m) => m.text).join()], [1, 0, '', 'other']);
+  /* that call can be given up too */
+  TMR.off(S, b1, 6);
+  has(TMR.take(b1, 7), '5517');
+  /* read, so asked again it is a new question */
+  TMR.called(S, b1, 8);
+  assert.equal(TMR.ask(S, b1, 8, 'Which port?').say, undefined);
+  assert.equal(S.asks.length, 2);
+  const p = page();
+  const n = p.call(p.b1, 'ask_opener', { question: 'x' });
+  p.b1.t.tmHold = null;
+  p.ttOff(p.b1, n);
+  p.call(p.o, 'answer', { id: 'q1', text: 'yes' });
+  const m = p.call(p.b1, 'ask_opener', { question: 'x' });
+  assert.deepEqual([p.last()[0], p.last()[1], p.last()[3]], ['b1', m, false]);
+  has(p.last()[2], 'yes');
+});
+test('a reply that could not be handed over puts its message back', async () => {
+  const x = team(), tiles = [], said = [];
+  let broken = true;
+  for (const a of x.S.agents) tiles.push((a.t = { aid: a.id, tmKey: 'k', tmRole: 'x', tmHold: null, el: { classList: { contains: () => false } } }));
+  const desktop = { helm: { teamReply: (id, n, text) => (broken ? Promise.reject(new Error('disk')) : (said.push([id, n, text]), Promise.resolve())) } };
+  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';return{tmCall,tmSay,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
+  P.set(x.S);
+  P.tmCall({ id: 'b1', n: 1, key: 'k', tool: 'get_work' });
+  P.ttSend(x.b1, { kind: 'work', from: '', text: 'Do it' });
+  await new Promise((r) => setTimeout(r));
+  assert.deepEqual(x.b1.box.map((m) => [m.text, m.st]), [['Do it', 'waiting']]);
+  broken = false;
+  /* its program still waits in that call: the next message brings both */
+  P.ttSend(x.b1, { kind: 'work', from: '', text: 'And this' });
+  assert.equal(said.length, 1);
+  assert.deepEqual(said[0].slice(0, 2), ['b1', 1]);
+  has(said[0][2], 'Do it', 'And this');
+});
+
+/* how OpenCode reads a rule for a command (its docs, Permissions): * is any text, ? is one character, " *" at the end also
+   nothing, and the last rule that fits wins. Undefined: no rule of ours, so --auto or the user decides */
+const opencode = (rules, cmd) => {
+  let is;
+  for (const [p, effect] of Object.entries(rules)) {
+    let r = p.replaceAll('\\', '/').replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+    if (r.endsWith(' .*')) r = r.slice(0, -3) + '( .*)?';
+    if (new RegExp('^' + r + '$', 'si').test(cmd.replaceAll('\\', '/'))) is = effect;
+  }
+  return is;
+};
+test('OpenCode refuses the git writes of a builder and a git reviewer, also when it does not ask', () => {
+  const { TM, tmEnv } = start();
+  for (const free of [false, true]) for (const r of ['maker', 'joiner']) {
+    TM.free = free;
+    const text = tmEnv({}, 'open', r).OPENCODE_CONFIG_CONTENT, c = JSON.parse(text), rules = c.permission.bash;
+    /* a variable of a Windows process has 32,767 characters at most */
+    assert.ok(text.length < 24000, String(text.length));
+    /* the rules of an agent come after all others, so the user's own for build cannot win */
+    assert.deepEqual(c.agent.build.permission, c.permission);
+    for (const x of ['git push', 'git push origin main', 'git commit -m x', 'git -C ../a push', 'git -c a.b=c commit -m x', 'git --no-pager push', '"C:\\Program Files\\Git\\bin\\git.exe" push', 'git.exe push', '& "git" push', 'bash -c "git push"', "bash -c 'git stash'", 'FOO=1 git push', 'git -c alias.p=push p',
+      'git stash', 'git stash -u', 'git stash pop', 'git stash drop', 'git -C x stash', 'git branch new', 'git branch -D old', 'git branch -m a b', 'git tag v1', 'git tag -d v1', 'git worktree add ../x', 'git worktree remove x', 'git config user.name x', 'git config --global a.b c', 'git remote add x y', 'git checkout main', 'git checkout -b new', 'git switch -c new', 'git merge main', 'git merge', 'git rebase main', 'git cherry-pick a', 'git revert HEAD', 'git pull', 'git fetch', 'git reflog expire --all', 'git gc', 'git update-ref a b', 'git symbolic-ref HEAD refs/heads/x', 'git notes add -m x', 'git submodule update --init', 'git sparse-checkout set x', 'git lfs install', 'git send-pack x', 'gh pr checkout 1', 'gh pr create', '$(which git) stash'])
+      assert.equal(opencode(rules, x), 'deny', x);
+    for (const x of ['git status', 'git diff', 'git diff src/push.ts', 'git log --oneline -5', 'git show HEAD:a.ts', 'git merge-base a b', 'git stash list', 'git stash show -p', 'git branch', 'git branch -a', 'git branch --show-current', 'git branch --list x', 'git tag', 'git tag -l v1', 'git worktree list', 'git config --get user.name', 'git config --list', 'git remote -v', 'git checkout -- a.ts', 'git checkout HEAD -- a.ts', 'git checkout .', 'git restore a.ts', 'git add a.ts', 'git blame a.ts', 'npm test', 'git submodule status', 'git reflog'])
+      assert.notEqual(opencode(rules, x), 'deny', x);
+    /* nothing is let through that the user's own rules would ask about, but reading git */
+    for (const [p, effect] of Object.entries(rules)) assert.ok(effect === 'deny' || effect === 'allow' && /^git (?:stash|branch|tag|worktree|config|remote|notes|symbolic-ref|checkout|submodule|sparse-checkout|lfs)\b/.test(p), p);
+  }
+});
+test('Codex keeps a builder and a git reviewer in its sandbox, whether it asks or not', () => {
+  const { tmArgs } = start();
+  for (const r of ['maker', 'joiner']) for (const free of [false, true]) {
+    const c = tmArgs('codex', r, sh, false, free);
+    assert.equal(c.split(' -s ').length, 2, c);
+    assert.match(c, / -s workspace-write "You are/);
+    assert.equal(/ -a never/.test(c), free && r === 'maker');
+  }
+  for (const r of ['builder', 'helper']) assert.doesNotMatch(tmArgs('codex', r, sh), / -s /);
+});
+
+/* part 440: the settings a Claude window starts with */
+test('a team\'s window gets the guard also with the status row off, and then nothing else of it', () => {
+  const s = part('440-agent-cockpit.js'), a = s.indexOf('const SL_SHELLS'), b = s.indexOf('/* ---- the mic button');
+  const SET = {}, SL = { path: 'C:\\h\\settings\\window.json' };
+  const slCmd = new Function('SET', 'SL', 'shellBase', 'lookTerm', s.slice(a, b) + ';return slCmd;')(SET, SL, (x) => x, () => 'dark');
+  assert.equal(slCmd('claude', sh), 'claude --settings "C:/h/settings/window.json"');
+  assert.equal(slCmd('claude', sh, 'builder'), 'claude --settings "C:/h/settings/window.json"');
+  SET.claudeRow = false;
+  for (const r of [undefined, '', 'helper']) assert.equal(slCmd('claude', sh, r), 'claude');
+  for (const r of ['manager', 'builder', 'reviewer', ...NEW]) assert.equal(slCmd('claude --resume a', sh, r), 'claude --settings "C:/h/settings/window-team.json" --resume a', r);
+  assert.equal(slCmd('claude --settings x', sh, 'builder'), 'claude --settings x');
+  /* where the line is typed, and where the row is switched on */
+  assert.match(part('570-start-of-the-app-asks-whether-to-bring-b.js'), /slCmd\(cmd\|\|'claude',sh\|\|defaultShell\(\),env\?\.HELM_TEAM_ROLE\)/);
+  assert.match(part('270-function-createterm.js'), /slCmd\(run0,sh\)!==run0/);
+});

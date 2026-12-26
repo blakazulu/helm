@@ -233,22 +233,29 @@ fn window_settings(exe: &Path, user: Option<&Value>) -> Value {
         .unwrap_or_else(|| json!({}));
     voice["enabled"] = json!(true);
     voice["mode"] = json!("tap");
-    /* the team's guard (team_guard.rs): before each shell command, only a builder's or reviewer's window denies a commit
-       or a push; every other window passes it. This window's file only, never the user's own hooks. */
+    json!({ "statusLine": line, "voice": voice, "hooks": guard_hooks(exe) })
+}
+
+/// The team's guard (team_guard.rs): before each shell command, only a builder's or reviewer's window denies a commit
+/// or a push; every other window passes it. This window's file only, never the user's own hooks.
+fn guard_hooks(exe: &Path) -> Value {
     let guard = format!("\"{}\" {}", exe.to_string_lossy().replace('\\', "/"), crate::team_guard::ARG);
-    let hooks = json!({ "PreToolUse": [ { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command", "command": guard } ] } ] });
-    json!({ "statusLine": line, "voice": voice, "hooks": hooks })
+    json!({ "PreToolUse": [ { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command", "command": guard } ] } ] })
 }
 
 /// Writes `<dir>\settings\window.json` for this Helm and returns its path, and
 /// beside it `window-light.json`: the same with Claude Code's light theme, for a
 /// light terminal (the page picks, `slCmd`). The user's own theme stays theirs.
+/// `window-team.json` has only the team's guard, for a team's window when the
+/// status row is off.
 pub fn write_window_settings(dir: &Path, exe: &Path) -> Result<PathBuf, String> {
     let file = dir.join("settings").join("window.json");
     let mut v = window_settings(exe, user_settings().as_ref());
     write_whole(&file, &v.to_string())?;
     v["theme"] = json!("light");
     write_whole(&file.with_file_name("window-light.json"), &v.to_string())?;
+    let team = json!({ "hooks": guard_hooks(exe) });
+    write_whole(&file.with_file_name("window-team.json"), &team.to_string())?;
     Ok(file)
 }
 
@@ -506,6 +513,16 @@ mod tests {
         assert!(dark.get("theme").is_none());
         light.as_object_mut().unwrap().remove("theme");
         assert_eq!(light, dark);
+    }
+
+    #[test]
+    fn a_teams_window_without_the_status_row_gets_the_guard_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_window_settings(dir.path(), Path::new(r"C:\Helm\helm.exe")).unwrap();
+        let read = |p: &Path| -> Value { serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap() };
+        let team = read(&file.with_file_name("window-team.json"));
+        assert_eq!(team, json!({ "hooks": read(&file)["hooks"] }));
+        assert_eq!(team["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "\"C:/Helm/helm.exe\" --team-guard");
     }
 
     #[test]

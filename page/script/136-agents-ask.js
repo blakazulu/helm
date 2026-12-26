@@ -33,13 +33,25 @@ const tmReads=role=>['reviewer','manager','checker','lead'].includes(role);
    was called Task; Workflow starts agents too, EnterWorktree makes a branch, and Monitor runs commands past the guard
    (team_guard.rs sees Bash and PowerShell). Codex's features.multi_agent is only its old switch */
 const TM_ALONE={claude:' --disallowedTools "Agent,Task,Workflow,EnterWorktree,Monitor"',codex:' -c "agents.enabled=false" -c "features.multi_agent_v2=false"'};
-/* its builders with the user's yes to work without asking. Codex stays in its sandbox: the folder it is in, no network */
-const TM_FREE={claude:' --dangerously-skip-permissions',codex:' -a never -s workspace-write',open:' --auto'};
+/* its builders with the user's yes to work without asking */
+const TM_FREE={claude:' --dangerously-skip-permissions',codex:' -a never',open:' --auto'};
+/* what holds a builder and a git reviewer back from git, whether they ask or not. Claude Code: the guard. Codex: its
+   sandbox, which keeps .git read-only and has no network. OpenCode: these rules for its shell. * is any text and ? one
+   character; the last rule that fits wins, so what only reads comes after; --auto never overrides a deny. A command inside
+   a chain is looked at by itself, but a script can hide one */
+const TM_GIT=(()=>{
+  const o={},put=(is,l)=>{for(const p of l)o[p]=is;};
+  const writes='push*,commit*,stash*,branch*,tag*,worktree*,config*,remote*,merge *,rebase*,cherry-pick*,revert*,am *,pull*,fetch*,update-ref*,replace*,gc*,prune*,repack*,switch*,checkout*,notes*,symbolic-ref*,submodule*,sparse-checkout*,lfs*,maintenance*,pack-refs*,filter-branch*,fast-import*,send-pack*,subtree*,reflog expire*,reflog delete*'.split(',');
+  /* also with options before the word, and as "git" or a path to git.exe */
+  for(const g of['git ','git? ','git -* ','git? -* ','git.exe* '])put('deny',writes.map(w=>'*'+g+w));
+  put('deny',['*git* -c alias.*','*git*--config-env*alias.*',...'pr checkout,pr co,pr create,pr merge,repo sync,issue develop,release create,release delete'.split(',').map(w=>'*gh '+w+' *')]);
+  put('allow','stash list *,stash show *,branch,branch -a,branch -r,branch -v,branch -vv,branch -av,branch --show-current,branch --list *,branch -l *,tag,tag -n,tag --list *,tag -l *,worktree list *,config -l,config --list *,config --get *,config --get-all *,config --get-regexp *,config get *,config list *,remote,remote -v,remote get-url *,remote show *,notes list *,notes show *,symbolic-ref HEAD,symbolic-ref --short HEAD,submodule,submodule status *,sparse-checkout list,lfs ls-files *,lfs status *,checkout .,checkout -- *,checkout HEAD -- *'.split(',').map(w=>'git '+w));
+  return o;})();
 function tmArgs(id,role,sh,again=false,free=TM.free){
   const c=TM.cfg;if(!c||!(role||tmHas())||!SL_SHELLS.has(shellBase(sh?.id)))return '';
   if(![c.config,c.exe].every(p=>/^[\p{L}\p{N} _.:/()~-]+$/u.test(p)))return '';
   const first=role?` "${TM_FIRST[again?'again':role]}"`:'',reads=tmReads(role),kind=TMR.roleOf(role),
-    more=(kind&&TM_ALONE[id]||'')+(kind==='builder'&&free?TM_FREE[id]:'');
+    more=(kind&&TM_ALONE[id]||'')+(kind==='builder'&&free?TM_FREE[id]:'')+(id==='codex'&&kind&&!reads?' -s workspace-write':'');
   if(id==='claude')return `${first} --mcp-config "${c.config}"${reads?' --tools "Read,Grep,Glob"':''}${more} --allowedTools mcp__helm`;
   if(id==='codex')return ` -c "mcp_servers.helm=${tmCodexHelm(c.exe)}"${reads?' -s read-only':''}${more}${first}`;
   return ' --standalone'+more+(role?' --prompt'+first:'');}
@@ -49,8 +61,10 @@ function tmEnv(t,id,role){
   t.tmKey=crypto.randomUUID();t.tmRole=role||'';
   const e={HELM_TEAM_KEY:t.tmKey,HELM_TEAM_ROLE:t.tmRole,HELM_AGENT_TOOLS:tmHas()};
   if(id==='claude')e.MCP_TOOL_TIMEOUT='86400000';
-  if(id==='open'){const no=tmReads(role),alone={task:'deny',subagent:'deny'};
-    e.OPENCODE_CONFIG_CONTENT=JSON.stringify({...(no?{permission:{edit:'deny',bash:'deny',...alone,execute:'deny'}}:TMR.roleOf(role)?{permission:alone}:{}),
+  if(id==='open'){const no=tmReads(role),kind=TMR.roleOf(role),alone={task:'deny',subagent:'deny'},
+      permission=no?{edit:'deny',bash:'deny',...alone,execute:'deny'}:{bash:TM_GIT,...alone};
+    /* also as build's own rules, the agent it starts with: those count after all others, the user's too */
+    e.OPENCODE_CONFIG_CONTENT=JSON.stringify({...(no||kind?{permission}:{}),...(kind?{agent:{build:{permission}}}:{}),
       mcp:{servers:{helm:{type:'local',command:[TM.cfg.exe,'--team-tool'],codemode:false,timeout:{execution:86400000}}}}});}
   return e;}
 const tmName=t=>t.kind==='agent'?'Claude':aiOf(t.ai)?.s||'Agent';
@@ -58,7 +72,9 @@ const tmAi=t=>t.kind==='agent'?'claude':t.ai;
 /* a waiting call's answer; the program goes on with it */
 function tmSay(t,text,error=false,image=null){
   const h=t.tmHold;if(!h)return;t.tmHold=null;
-  if(IN_TAURI)desktop.helm.teamReply(t.aid,h.n,text,error,image).catch(e=>log.warn('agents','an answer could not be handed over',{reason:e?.message??String(e)}));}
+  if(IN_TAURI)desktop.helm.teamReply(t.aid,h.n,text,error,image).catch(e=>{log.warn('agents','an answer could not be handed over',{reason:e?.message??String(e)});
+    /* its message goes back into the box, and comes with the next one: the program still waits in that call */
+    const g=ttOf(t);if(g){TMR.off(TT,g,h.n);t.tmHold??=h;}});}
 async function tmStart(){
   try{TM.cfg=await desktop.helm.teamConfig();}catch(e){log.warn('agents','the agents\' tool is off',{reason:e?.message??String(e)});}}
 /* the agents folder changed: every new call, in order. One look at a time */

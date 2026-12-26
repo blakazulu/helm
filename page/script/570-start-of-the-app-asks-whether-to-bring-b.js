@@ -56,7 +56,7 @@ async function startReal(){
     s.elevated=ADMIN.mode==='elevated';return s;};
   /* start claude once the shell has printed something (after any admin approval) */
   makeAgent=(cwd,cols,rows,sh,cmd,resumed,env)=>{const s=makeSession(cwd,cols,rows,sh,env);const on=s.onData;let sent=false;
-    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write(aiClaudeCmd(slCmd(cmd||'claude',sh||defaultShell()),sh||defaultShell())+(env?.HELM_TEAM_KEY&&/^claude(\s|$)/.test(cmd||'claude')?tmArgs('claude',env.HELM_TEAM_ROLE,sh||defaultShell(),/\s--resume\s/.test(cmd||'')):'')+'\r'),600);}f(d);});return s;};
+    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write(aiClaudeCmd(slCmd(cmd||'claude',sh||defaultShell(),env?.HELM_TEAM_ROLE),sh||defaultShell())+(env?.HELM_TEAM_KEY&&/^claude(\s|$)/.test(cmd||'claude')?tmArgs('claude',env.HELM_TEAM_ROLE,sh||defaultShell(),/\s--resume\s/.test(cmd||'')):'')+'\r'),600);}f(d);});return s;};
   /* the sidebar starts on the Code folder (all projects); falls back to home.
      In the end-to-end sandbox it is always the sandbox folder, and no saved layout comes back. */
   let root=E2E_ROOT||store.get('canvas-terminal-root');

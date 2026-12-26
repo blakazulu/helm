@@ -367,10 +367,12 @@ async function ckHooksStart(){
 const SL={path:'',lim:null,timer:0};
 const SL_SHELLS=new Set(['pwsh','powershell','cmd','gitbash','vsps','vscmd']);
 /* the line typed to start Claude. Only a plain `claude ...` with no --settings of its own, in a shell that takes a
-   Windows path, and only a path every one of them reads as it is between double quotes */
-function slCmd(cmd,sh){
-  if(SET.claudeRow===false||!SL.path||!SL_SHELLS.has(shellBase(sh?.id))||!/^claude(?:\.exe|\.cmd)?(?=\s|$)/i.test(cmd)||/\s--settings\b/.test(cmd))return cmd;
-  const p=(lookTerm()==='light'?SL.path.replace(/window\.json$/,'window-light.json'):SL.path).replace(/\\/g,'/');if(!/^[\p{L}\p{N} _.:/()~-]+$/u.test(p))return cmd;
+   Windows path, and only a path every one of them reads as it is between double quotes. role: the window's word in a team.
+   Such a window always gets the team's guard, with the row off by a file that has only that (statusline.rs) */
+function slCmd(cmd,sh,role=''){
+  const off=SET.claudeRow===false;
+  if(off&&(!role||role==='helper')||!SL.path||!SL_SHELLS.has(shellBase(sh?.id))||!/^claude(?:\.exe|\.cmd)?(?=\s|$)/i.test(cmd)||/\s--settings\b/.test(cmd))return cmd;
+  const p=(off?SL.path.replace(/window\.json$/,'window-team.json'):lookTerm()==='light'?SL.path.replace(/window\.json$/,'window-light.json'):SL.path).replace(/\\/g,'/');if(!/^[\p{L}\p{N} _.:/()~-]+$/u.test(p))return cmd;
   return cmd.replace(/^\S+/,m=>`${m} --settings "${p}"`);
 }
 /* ---- the mic button beside Claude's prompt (round 23, variant 3) ----

@@ -28,7 +28,7 @@ function ttGone(a){TMR.gone(TT,a).forEach(ttReply);}
 function ttTalk(a,tool,x){
   const t=a.t,n=t.tmHold.n,text=v=>String(v??'').trim(),bad=why=>tmSay(t,why,true);TMR.called(TT,a,n);
   if(tool==='get_work')ttTake(a,true);
-  else if(tool==='ask_opener'){const r=TMR.ask(TT,a,n,text(x.question));if(r.ok)ttTake(r.to);else bad(r.why);}
+  else if(tool==='ask_opener'){const r=TMR.ask(TT,a,n,text(x.question));if(!r.ok)bad(r.why);else if(r.say)tmSay(t,r.say);else ttTake(r.to);}
   else if(tool==='answer'){const r=TMR.answer(TT,a,text(x.id),text(x.text));if(r.ok){tmSay(t,'Your answer is on its way. Go on, or call get_work.');ttReply(r);}else bad(r.why);}
   else if(tool==='tell'){const r=TMR.tell(TT,a,text(x.agent),text(x.text));if(r.ok){tmSay(t,'It gets your note with its next call. Go on, or call get_work.');ttTake(r.to);}else bad(r.why);}
   else{const l=tool==='finish_work'||tool==='goal_met'?ttOpen(a):[];if(!l.length)return false;bad(TMR.still(l));}

@@ -87,6 +87,12 @@ test('a changed plan: what is done stands in the way of nothing, and st stays', 
   assert.equal('st' in TMR.plan([task('1', ['a'])]).tasks[0], false);
   assert.equal('st' in TMR.plan([task('1', ['a'], [], { st: 'over' })]).tasks[0], false);
 });
+test('give: what the engine keeps on a task stays', () => {
+  const l = [{ id: '1', title: 'A', task: 'x', files: ['a'], needs: [], st: 'now', agent: 'b1', tries: 2 }, { id: '2', title: 'B', task: 'y', files: ['b'], needs: ['1'], st: 'next', note: 'n' }];
+  const r = TMR.give(l, '1', ['c']);
+  assert.deepEqual(r.tasks, [{ ...l[0], files: ['a', 'c'] }, l[1]]);
+  assert.deepEqual(l[0].files, ['a']);
+});
 test('give: a task gets more files, by the rules of the plan', () => {
   const l = [task('1', ['src/a'], [], { st: 'now' }), task('2', ['src/b'], [], { st: 'now' }), task('3', ['lib'], [], { st: 'done' })];
   const no = (id, files, ...words) => { const r = TMR.give(l, id, files); assert.equal(r.ok, false); for (const w of words) assert.ok(r.why.includes(w), `"${r.why}" does not name ${w}`); };

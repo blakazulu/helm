@@ -4,7 +4,7 @@
 //! (`maker`, `checker` and `joiner`, the words of `TMR.ROLES`) it also denies what changes the things all worktrees of a
 //! project share, the user's own folder included: the stash list, branches, tags, the config. Outside a team it says
 //! nothing and lets everything through. The command is never logged.
-//! It reads commands as people write them; an alias or a script can hide one, so it is a guard and not a wall.
+//! It reads commands as people write them; an alias in the config or a script can hide one, so it is a guard and not a wall.
 
 use std::io::Read;
 
@@ -13,88 +13,344 @@ const ENV_ROLE: &str = "HELM_TEAM_ROLE";
 const WHY: &str = "In a team only the orchestrator commits and pushes. Hand your work to the reviewer with finish_work; the user decides what is pushed.";
 const WHY_SEVERAL: &str = "In a team Helm keeps every version, so you cannot commit or push. You also cannot change the stash, branches, tags, worktrees or the config, or switch to a branch: the user's own project shares them. Your files are safe as they are; hand your work in with finish_work. Reading works: git status, diff, log, show, branch --list, stash list. To put a file back, use git restore <file>.";
 
-/// What splits commands, as a token of its own.
-const END: &str = "\n";
+/// A value that is only known when the command runs, and a command that looks git up (`$(which git)`).
+const UNKNOWN: char = '\u{1}';
+const FOUND_GIT: char = '\u{2}';
+/// Groups and quotes in each other, at most.
+const DEEP: usize = 40;
 
-/// The words of a command line. A quote does not hold a separator back, so a command inside `bash -c "..."` is seen too.
-fn tokens(command: &str) -> Vec<String> {
-    // a line that goes on: bash's backslash, PowerShell's backtick
-    let command = command.replace("\r\n", "\n").replace("\\\n", " ").replace("`\n", " ");
-    let mut out = vec![String::new()];
-    for c in command.chars() {
-        if matches!(c, '\n' | '\r' | ';' | '|' | '&' | '(' | ')' | '`' | '{' | '}') {
-            out.extend([END.to_string(), String::new()]);
-        } else if c.is_whitespace() {
-            out.push(String::new());
-        } else if let Some(t) = out.last_mut() {
-            t.push(c);
+#[derive(Default)]
+struct Word {
+    /// As the program gets it, without its quotes.
+    text: String,
+    /// What was between quotes: it may be a command itself (`bash -c "..."`).
+    quoted: Vec<String>,
+    /// As it was written.
+    raw: String,
+}
+
+struct Call {
+    gh: bool,
+    /// It gives a git command another name (`-c alias.x=...`), so what it runs is not known.
+    alias: bool,
+    sub: String,
+    args: Vec<String>,
+}
+
+/// Reads a command as Bash or PowerShell does, near enough: quotes, groups, substitutions and redirections. Each command
+/// in it, at any depth, goes to `calls`.
+struct Reader<'a> {
+    c: Vec<char>,
+    i: usize,
+    power: bool,
+    deep: usize,
+    calls: &'a mut Vec<Call>,
+}
+
+fn scan(text: &str, power: bool, deep: usize, calls: &mut Vec<Call>) {
+    if deep <= DEEP {
+        let mut r = Reader { c: text.chars().collect(), i: 0, power, deep, calls };
+        while r.i < r.c.len() {
+            r.block(None);
         }
     }
-    out.retain(|t| !t.is_empty());
-    out
+}
+
+impl Reader<'_> {
+    fn next(&mut self) -> Option<char> {
+        let c = self.c.get(self.i).copied();
+        self.i += 1;
+        c
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.c.get(self.i).copied()
+    }
+
+    /// Text that may hold commands.
+    fn scan(&mut self, text: &str) {
+        scan(text, self.power, self.deep + 1, self.calls);
+    }
+
+    /// The commands up to `close`. Whether one of them looks git up.
+    fn block(&mut self, close: Option<char>) -> bool {
+        let (mut words, mut word, mut found) = (Vec::new(), None::<Word>, false);
+        // the next word is a redirection's file
+        let mut file = false;
+        while let Some(c) = self.next() {
+            let from = self.i - 1;
+            // the line goes on
+            let escape = c == if self.power { '`' } else { '\\' };
+            if escape && self.peek() == Some('\n') {
+                self.i += 1;
+                continue;
+            }
+            let cut = matches!(c, ';' | '|' | '\n') || c == '&' && self.peek() != Some('>') || c == '#' && word.is_none();
+            let shut = matches!(c, ')' | '}') || matches!(c, '(' | '{') && self.deep >= DEEP;
+            let arrow = matches!(c, '<' | '>');
+            if arrow && word.as_ref().is_some_and(|w| w.raw.chars().all(|c| c.is_ascii_digit() || c == '*')) {
+                word = None; // the 2 of 2>
+            }
+            if cut || shut || arrow || c == '&' || c.is_whitespace() {
+                if let Some(w) = word.take() {
+                    self.word(w, std::mem::take(&mut file), &mut words);
+                }
+                if cut || shut {
+                    file = false;
+                    found |= self.command(std::mem::take(&mut words));
+                }
+                if Some(c) == close {
+                    return found;
+                }
+                if arrow {
+                    let mut last = c;
+                    while let Some(n) = self.peek().filter(|n| matches!(n, '<' | '>' | '&' | '|')) {
+                        last = n;
+                        self.i += 1;
+                    }
+                    // `2>&1` has no file
+                    file = !(last == '&' && self.peek().is_some_and(|n| n.is_ascii_digit() || n == '-'));
+                    while !file && self.peek().is_some_and(|n| n.is_ascii_digit() || n == '-') {
+                        self.i += 1;
+                    }
+                }
+                if c == '#' {
+                    let line: String = self.c[self.i..].iter().take_while(|c| **c != '\n').collect();
+                    self.i += line.chars().count();
+                    self.scan(&line);
+                }
+                continue;
+            }
+            let w = word.get_or_insert_default();
+            match c {
+                '\'' | '"' => {
+                    let q = if c == '"' { self.double() } else { self.single() };
+                    w.text.push_str(&q);
+                    w.quoted.push(q);
+                }
+                _ if escape => w.text.extend(self.next()),
+                '`' => w.text.push(self.ticks()),
+                '{' if w.text.ends_with('$') => {
+                    w.text.pop();
+                    let v = self.variable();
+                    w.text.push_str(&v);
+                }
+                // `{}` is xargs' and find's word for a file
+                '{' if self.peek() == Some('}') => {
+                    self.i += 1;
+                    w.text.push_str("{}");
+                }
+                '(' | '{' => {
+                    if w.text.ends_with(['$', '@']) {
+                        w.text.pop();
+                    }
+                    w.text.push(self.group(if c == '(' { ')' } else { '}' }));
+                }
+                _ => w.text.push(c),
+            }
+            let to = self.i.min(self.c.len());
+            w.raw.extend(&self.c[from..to]);
+        }
+        if let Some(w) = word {
+            self.word(w, file, &mut words);
+        }
+        self.command(words) || found
+    }
+
+    /// A word is over. A redirection's file is no word of the command, but `bash <<< "git push"` runs it.
+    fn word(&mut self, w: Word, file: bool, words: &mut Vec<Word>) {
+        if file {
+            w.quoted.iter().for_each(|q| self.scan(q));
+        } else {
+            words.push(w);
+        }
+    }
+
+    fn group(&mut self, close: char) -> char {
+        self.deep += 1;
+        let found = self.block(Some(close));
+        self.deep -= 1;
+        if found { FOUND_GIT } else { UNKNOWN }
+    }
+
+    fn single(&mut self) -> String {
+        let mut s = String::new();
+        while let Some(c) = self.next() {
+            if c != '\'' {
+                s.push(c);
+            } else if self.power && self.peek() == Some('\'') {
+                self.i += 1;
+                s.push('\'');
+            } else {
+                break;
+            }
+        }
+        s
+    }
+
+    fn double(&mut self) -> String {
+        let mut s = String::new();
+        while let Some(c) = self.next() {
+            match c {
+                '"' if self.power && self.peek() == Some('"') => {
+                    self.i += 1;
+                    s.push('"');
+                }
+                '"' => break,
+                '\\' if !self.power => match self.next() {
+                    Some('\n') | None => {}
+                    Some(n @ ('"' | '\\' | '$' | '`')) => s.push(n),
+                    Some(n) => s.extend(['\\', n]),
+                },
+                '`' if self.power => s.extend(self.next()),
+                '`' => s.push(self.ticks()),
+                '$' if self.peek() == Some('(') && self.deep < DEEP => {
+                    self.i += 1;
+                    s.push(self.group(')'));
+                }
+                '$' if self.peek() == Some('{') => {
+                    self.i += 1;
+                    let v = self.variable();
+                    s.push_str(&v);
+                }
+                _ => s.push(c),
+            }
+        }
+        s
+    }
+
+    /// Bash's old form of `$(...)`.
+    fn ticks(&mut self) -> char {
+        let mut s = String::new();
+        while let Some(c) = self.next().filter(|c| *c != '`') {
+            if c == '\\' && matches!(self.peek(), Some('`' | '\\' | '$')) {
+                s.extend(self.next());
+            } else {
+                s.push(c);
+            }
+        }
+        self.scan(&s);
+        if s.split_whitespace().next().is_some_and(looks_up) && s.split_whitespace().any(is_git) { FOUND_GIT } else { UNKNOWN }
+    }
+
+    /// `${name}` as `$name`. Any other form is only known when it runs.
+    fn variable(&mut self) -> String {
+        let (mut s, mut open) = (String::new(), 1);
+        while let Some(c) = self.next() {
+            open += i32::from(c == '{') - i32::from(c == '}');
+            if open == 0 {
+                break;
+            }
+            s.push(c);
+        }
+        if s.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            return format!("${s}");
+        }
+        self.scan(&s);
+        UNKNOWN.to_string()
+    }
+
+    /// One command is over: its git and gh calls. Whether it looks git up.
+    fn command(&mut self, words: Vec<Word>) -> bool {
+        let skip = words.iter().take_while(|w| matches!(w.text.as_str(), "if" | "elif" | "while" | "until" | "then" | "do" | "else" | "!" | "time")).count();
+        let Some(first) = words.get(skip).map(|w| name(&w.text)) else { return false };
+        // from here on the words are only something to look for: `grep "git stash"`
+        let mut text = words.len();
+        let runs = |l: &[Word], o: &[&str]| l.iter().any(|w| o.iter().any(|o| w.text.starts_with(o)));
+        if matches!(first.as_str(), "grep" | "egrep" | "fgrep" | "zgrep" | "rg" | "ag" | "ack" | "findstr" | "select-string" | "sls") && !runs(&words, &["--pre", "--pager"]) {
+            text = skip;
+        }
+        let mut i = skip;
+        while i < text {
+            if is_git(&words[i].text) {
+                if let Some((call, sub)) = git_call(&words, i) {
+                    if matches!(call.sub.as_str(), "grep" | "log" | "show" | "diff") && !runs(&words[sub..], &["-O", "--open"]) {
+                        text = text.min(sub + 1);
+                    }
+                    self.calls.push(call);
+                }
+            } else if name(&words[i].text) == "gh" {
+                let args = words[i + 1..].iter().map(|w| w.text.clone()).collect();
+                self.calls.push(Call { gh: true, alias: false, sub: String::new(), args });
+            }
+            i += 1;
+        }
+        if matches!(first.as_str(), "start-process" | "saps" | "start") {
+            self.started(&words[skip + 1..]);
+        }
+        for q in words[..text].iter().flat_map(|w| &w.quoted) {
+            self.scan(q);
+        }
+        looks_up(&first) && words.iter().any(|w| is_git(&w.text))
+    }
+
+    /// PowerShell's `Start-Process git -ArgumentList 'push','origin'`: the arguments are a list, in some form.
+    fn started(&mut self, words: &[Word]) {
+        if !words.iter().any(|w| is_git(&w.text)) {
+            return;
+        }
+        let list = words.iter().position(|w| w.text.len() > 1 && "-argumentlist".starts_with(&w.text.to_ascii_lowercase()) || w.text.eq_ignore_ascii_case("-args"));
+        let raw = words[list.map_or(0, |i| i + 1)..].iter().map(|w| w.raw.as_str()).collect::<Vec<_>>().join(" ");
+        let args = raw.split(|c: char| c.is_whitespace() || "'\"`,()@".contains(c)).filter(|t| !t.is_empty() && !is_git(t));
+        let l: Vec<Word> = std::iter::once("git").chain(args).map(|t| Word { text: t.into(), ..Default::default() }).collect();
+        self.calls.extend(git_call(&l, 0).map(|c| c.0));
+        // a folder with a space moves the words
+        self.calls.extend(l.iter().filter(|w| matches!(w.text.as_str(), "commit" | "push")).map(|w| Call { gh: false, alias: false, sub: w.text.clone(), args: Vec::new() }));
+    }
+}
+
+/// The program a word names: `"C:\Program Files\Git\bin\git.exe"`, `$x=git` and `$git` are all git.
+fn name(word: &str) -> String {
+    let n = bare(bare(word).rsplit(['/', '\\', '=']).next().unwrap_or("")).trim_start_matches('$').to_ascii_lowercase();
+    n.strip_suffix(".exe").map(str::to_string).unwrap_or(n)
+}
+
+fn is_git(word: &str) -> bool {
+    word.contains(FOUND_GIT) || name(word) == "git"
+}
+
+fn looks_up(word: &str) -> bool {
+    matches!(name(word).as_str(), "which" | "where" | "command" | "type" | "get-command" | "gcm")
 }
 
 fn bare(t: &str) -> &str {
     t.trim_matches(['"', '\'', '\\'])
 }
 
-/// Where the option's value that starts at `i` is over: it may be a quoted path with spaces.
-fn after_value(tokens: &[String], i: usize) -> usize {
-    let mut quote = None;
-    for (j, t) in tokens.iter().enumerate().skip(i) {
-        for c in t.chars() {
-            match quote {
-                Some(q) if c == q => quote = None,
-                None if matches!(c, '"' | '\'') => quote = Some(c),
-                _ => {}
-            }
-        }
-        if quote.is_none() {
-            return j + 1;
+/// The git call at `words[i]`, and where its subcommand is. Git's own options before that (`-C dir`, `-c key=value`,
+/// `--no-pager`) are skipped, and so is a variable: it may hold some.
+fn git_call(words: &[Word], i: usize) -> Option<(Call, usize)> {
+    let (mut j, mut alias) = (i + 1, false);
+    let names = |v: &str| v.to_ascii_lowercase().starts_with("alias.");
+    loop {
+        let u = bare(&words.get(j)?.text);
+        if matches!(u, "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace" | "--config-env" | "--super-prefix" | "--attr-source") {
+            alias |= matches!(u, "-c" | "--config-env") && words.get(j + 1).is_some_and(|v| names(&v.text));
+            j += 2;
+        } else if u.starts_with(['-', '$', UNKNOWN]) {
+            alias |= u.strip_prefix("--config-env=").is_some_and(names);
+            j += 1;
+        } else {
+            let args = words[j + 1..].iter().map(|w| w.text.clone()).collect();
+            return Some((Call { gh: false, alias, sub: u.to_string(), args }, j));
         }
     }
-    i + 1
 }
 
-/// Every git call in `command`: its subcommand and what follows it, without redirections. Git's own options before the
-/// subcommand (`-C dir`, `-c key=value`, `--no-pager`) are skipped.
-fn git_calls(command: &str) -> Vec<(String, Vec<String>)> {
-    let tokens = tokens(command);
+/// Every git and gh call in `command`. A command can hold one for another shell (`pwsh -c "..."`), so it is read both ways.
+fn calls(command: &str) -> Vec<Call> {
+    let command = command.replace("\r\n", "\n").replace('\r', "\n");
     let mut out = Vec::new();
-    for (i, t) in tokens.iter().enumerate() {
-        // `"C:\Program Files\Git\bin\git.exe" push`, `"git" push` and `$x=git push` are git too: the file name only
-        let program = bare(bare(t).rsplit(['/', '\\', '=']).next().unwrap_or(t)).to_ascii_lowercase();
-        if !matches!(program.as_str(), "git" | "git.exe") {
-            continue;
-        }
-        let mut j = i + 1;
-        while let Some(u) = tokens.get(j).map(|u| bare(u)).filter(|u| u.starts_with('-')) {
-            j = match u {
-                "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace" | "--config-env" | "--super-prefix" => after_value(&tokens, j + 1),
-                // `--git-dir="a b"`
-                _ => after_value(&tokens, j),
-            };
-        }
-        let Some(sub) = tokens.get(j).filter(|s| *s != END) else { continue };
-        let mut args = Vec::new();
-        let mut rest = tokens[j + 1..].iter().take_while(|a| *a != END && !a.starts_with('#'));
-        while let Some(a) = rest.next() {
-            if a.contains(['<', '>']) {
-                if a.ends_with(['<', '>']) {
-                    rest.next();
-                }
-            } else {
-                args.push(bare(a).to_string());
-            }
-        }
-        out.push((bare(sub).to_string(), args));
-    }
+    scan(&command, false, 0, &mut out);
+    scan(&command, true, 0, &mut out);
+    // `git stash --help` and `-h` only tell
+    out.retain(|c| c.alias || c.args.first().is_none_or(|a| a != "--help") && c.args != ["-h"]);
     out
 }
 
 /// Whether `command` runs `git commit` or `git push`, in any part of a chain (`&&`, `;`, `|`, a newline, a subshell).
 pub fn runs_commit_or_push(command: &str) -> bool {
-    git_calls(command).iter().any(|(sub, _)| matches!(sub.as_str(), "commit" | "push"))
+    calls(command).iter().any(|c| c.alias || matches!(c.sub.as_str(), "commit" | "push"))
 }
 
 /// `git branch` and `git tag` only list. `plain` and `lists` are their short options that read; with one of `lists` a
@@ -141,7 +397,7 @@ fn only_reads_config(args: &[String]) -> bool {
                     l.next();
                 }
             }
-            "--global" | "--system" | "--local" | "--worktree" | "--show-origin" | "--show-scope" | "-z" | "--null" | "--name-only" | "--includes" | "--no-includes" | "--bool" | "--int" | "--bool-or-int" | "--path" | "--expiry-date" | "--no-type" | "--all" => {}
+            "--global" | "--system" | "--local" | "--worktree" | "--show-origin" | "--show-scope" | "--show-names" | "-z" | "--null" | "--name-only" | "--includes" | "--no-includes" | "--bool" | "--int" | "--bool-or-int" | "--path" | "--expiry-date" | "--no-type" | "--all" => {}
             o if o.starts_with('-') => return false,
             _ => names.push(a.as_str()),
         }
@@ -153,17 +409,35 @@ fn only_reads_config(args: &[String]) -> bool {
     }
 }
 
-/// Whether one git call changes what the project's worktrees share, or makes a commit under another name.
-fn changes_shared(sub: &str, args: &[String]) -> bool {
-    let verb = args.iter().find(|a| !a.starts_with('-')).map_or("", String::as_str);
-    match sub {
-        "commit" | "push" | "commit-tree" | "merge" | "rebase" | "cherry-pick" | "revert" | "am" | "pull" | "fetch" => true,
+/// Whether one call changes what the project's worktrees share, or makes a commit under another name.
+fn changes_shared(c: &Call) -> bool {
+    let args = &c.args;
+    // the words that are no options; the value of `--ref`, `-R` and `--repo` is none either
+    let mut plain = args.iter().enumerate().filter(|(i, a)| !a.starts_with('-') && !(*i > 0 && matches!(args[i - 1].as_str(), "--ref" | "-R" | "--repo"))).map(|(_, a)| a.as_str());
+    let verb = plain.next().unwrap_or("");
+    if c.gh {
+        let to = plain.next().unwrap_or("");
+        return match verb {
+            "pr" => matches!(to, "checkout" | "co" | "create" | "new" | "merge" | "update-branch" | "revert"),
+            "repo" => matches!(to, "sync" | "set-default" | "fork" | "rename"),
+            "issue" => to == "develop",
+            "release" => !matches!(to, "" | "list" | "ls" | "view" | "download" | "verify"),
+            _ => false,
+        };
+    }
+    match c.sub.as_str() {
+        _ if c.alias => true,
+        "commit" | "push" | "commit-tree" | "merge" | "rebase" | "cherry-pick" | "revert" | "am" | "pull" | "fetch" | "send-pack" | "subtree" => true,
         "update-ref" | "replace" | "filter-branch" | "fast-import" | "gc" | "prune" | "repack" | "pack-refs" | "maintenance" | "switch" => true,
-        "stash" => !matches!(verb, "list" | "show"),
+        // `git stash -m list` makes one
+        "stash" => !matches!(args.first().map(String::as_str), Some("list" | "show")),
         "worktree" => verb != "list",
         "remote" => !matches!(verb, "" | "show" | "get-url"),
         "notes" => !matches!(verb, "" | "list" | "show" | "get-ref"),
         "reflog" => matches!(verb, "expire" | "delete" | "drop" | "write"),
+        "sparse-checkout" => !matches!(verb, "" | "list" | "check-rules"),
+        "submodule" => !matches!(verb, "" | "status" | "summary" | "foreach" | "update") || args.iter().any(|a| a == "--init"),
+        "lfs" => matches!(verb, "install" | "uninstall" | "update" | "push" | "lock" | "unlock" | "prune" | "migrate"),
         "symbolic-ref" => args.iter().any(|a| a == "-d" || a == "--delete") || args.iter().filter(|a| !a.starts_with('-')).count() > 1,
         "branch" => !only_lists(args, "arvqi", "l"),
         "tag" => !only_lists(args, "qi", "lnv"),
@@ -171,7 +445,7 @@ fn changes_shared(sub: &str, args: &[String]) -> bool {
         // only files: after `--`, or the whole folder
         "checkout" => {
             let at = args.iter().position(|a| a == "--").unwrap_or(args.len());
-            let files = at + 1 < args.len() || args == ["."];
+            let files = at + 1 < args.len() || *args == ["."];
             !files || args[..at].iter().any(|a| matches!(a.as_str(), "-b" | "-B" | "-t" | "--track" | "-d" | "--detach" | "--orphan"))
         }
         _ => false,
@@ -190,7 +464,7 @@ pub fn verdict(role: &str, input: &str) -> Option<String> {
     }
     let cmd = v["tool_input"]["command"].as_str()?;
     let (held, why) = if several {
-        (git_calls(cmd).iter().any(|(sub, args)| changes_shared(sub, args)), WHY_SEVERAL)
+        (calls(cmd).iter().any(changes_shared), WHY_SEVERAL)
     } else {
         (runs_commit_or_push(cmd), WHY)
     };
@@ -500,5 +774,179 @@ mod tests {
         assert!(verdict("builder", r#"{"tool_name":"Edit","tool_input":{"command":"git push"}}"#).is_none());
         assert!(verdict("builder", "not json").is_none());
         assert!(verdict("builder", r#"{"tool_name":"Bash","tool_input":{}}"#).is_none());
+    }
+
+    fn held_in(tool: &str, role: &str, command: &str) -> bool {
+        verdict(role, &serde_json::json!({ "tool_name": tool, "tool_input": { "command": command } }).to_string()).is_some()
+    }
+
+    #[test]
+    fn a_variable_or_a_command_as_a_value_hides_no_push() {
+        let mut wrong = Vec::new();
+        for c in [
+            "git -C ${WT} push",
+            "git --git-dir=${G} push",
+            "git --git-dir ${G} push",
+            "git -C ${env:WT} commit -m x",
+            r#"git -C "${WT}/a b" push"#,
+            "git -C $(git rev-parse --show-toplevel) push",
+            r#"git -C "$(git rev-parse --show-toplevel)" push"#,
+            "git -C `pwd` push",
+            "git -C (Get-Location) push",
+            "git -C (Join-Path $a 'b c') push",
+            "git -c user.name=$(whoami) commit -m x",
+            "git -C {} push",
+            "ls | xargs -I{} git -C {} push",
+            "git $OPTS push",
+            r#"git -C "C:\work\" commit -m "x""#,
+            "git --attr-source HEAD push",
+            "git -c alias.p=push p",
+            "git -c alias.p='!git push' p",
+            "git -c Alias.p=push p",
+            "git --config-env=alias.p=P p",
+            "$(which git) push",
+            r#""$(command -v git)" push"#,
+            "& (Get-Command git).Source push",
+            "Start-Process git -ArgumentList 'push','origin'",
+            "Start-Process -FilePath git -ArgumentList \"push origin\" -Wait",
+            "Start-Process git -ArgumentList @('-C', 'x', 'commit')",
+            "Start-Process git push",
+            "git log # it's\ngit push",
+            "echo \"it's\"; git push",
+            "bash <<< 'git push'",
+            "git submodule foreach 'git push'",
+            r#"grep "$(git push)" a"#,
+            "grep x a && git push",
+            "git log --oneline; git push",
+        ] {
+            for t in ["Bash", "PowerShell"] {
+                for r in ["builder", "reviewer", "maker", "checker", "joiner"] {
+                    if !held_in(t, r, c) {
+                        wrong.push(format!("{t} {r}: {c}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_bracket_or_an_arrow_in_an_argument_ends_nothing() {
+        let mut wrong = Vec::new();
+        for c in [
+            "git -C ${WT} stash",
+            "git branch --format='%(refname)' -D old",
+            r#"git branch --format="%(refname)" -D old"#,
+            "git branch --format=%(refname) -D old",
+            "git tag `date +%s`",
+            "git tag $(date +%s)",
+            "git tag (Get-Date)",
+            "git branch ${NAME}",
+            "git config user.name `whoami`",
+            "git config user.name $(whoami)",
+            "git config user.name (whoami)",
+            r#"git config user.email "<a@b>""#,
+            "git config user.email '<a@b>'",
+            "git branch 2>/dev/null new",
+            "git branch >out.txt new",
+            "git branch > 'my file' new",
+            "git stash -m list",
+            "git -c alias.b=branch b new",
+            "git sparse-checkout set src",
+            "git sparse-checkout init",
+            "git sparse-checkout disable",
+            "git submodule init",
+            "git submodule update --init",
+            "git submodule update --init --recursive",
+            "git submodule sync",
+            "git submodule deinit -f x",
+            "git lfs install",
+            "git lfs install --local",
+            "git lfs push origin main",
+            "git send-pack origin main",
+            "git --attr-source HEAD stash",
+            "gh pr checkout 12",
+            "gh pr co 12",
+            "gh -R o/r pr checkout 12",
+            "gh.exe pr merge 12",
+            "$(which git) stash",
+            "Start-Process git -ArgumentList 'stash'",
+            "Start-Process git -ArgumentList 'branch','new' -NoNewWindow",
+            "git grep x; git stash",
+            "grep x a | xargs git stash",
+            "if grep -q x a; then git stash; fi",
+        ] {
+            for t in ["Bash", "PowerShell"] {
+                for r in SEVERAL {
+                    if !held_in(t, r, c) {
+                        wrong.push(format!("{t} {r}: {c}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn words_to_look_for_and_help_are_no_commands() {
+        let mut wrong = Vec::new();
+        for c in [
+            r#"grep -rn "git stash" src"#,
+            r#"grep -n "git config user" README.md"#,
+            "grep -rn 'git push' docs | head",
+            "rg 'git commit' src",
+            r#"Select-String -Path README.md -Pattern "git branch x""#,
+            r#"Get-Content a.md | Select-String "git stash""#,
+            "if grep -q 'git stash' a; then echo yes; fi",
+            "git grep -n 'git stash'",
+            r#"git log --grep "git stash""#,
+            r#"git log -S"git push" --oneline"#,
+            "git stash --help",
+            "git stash -h",
+            "git branch --help",
+            "git help stash",
+            "git config --show-names --get-regexp x",
+            "git notes --ref x list",
+            "git notes --ref=x show",
+            "git checkout HEAD@{1} -- a.ts",
+            "git stash show 'stash@{0}'",
+            "git diff HEAD@{1}",
+            "git sparse-checkout list",
+            "git submodule",
+            "git submodule status",
+            "git submodule update",
+            "git lfs ls-files",
+            "gh pr view 12",
+            "gh pr diff 12",
+            "gh pr list",
+            "git log --format='<%an> (%h)'",
+            "git -C ${WT} status",
+            "git -C $(git rev-parse --show-toplevel) log",
+            "git branch --list $(cat x)",
+            "Start-Process git -ArgumentList 'status'",
+            "$(which git) status",
+            "git branch 2>&1 | Out-String",
+            "git branch &> x",
+        ] {
+            for t in ["Bash", "PowerShell"] {
+                for r in SEVERAL {
+                    if held_in(t, r, c) {
+                        wrong.push(format!("{t} {r}: {c}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_strange_command_ends_the_guard_in_time() {
+        for c in ["(", "{", "$(", "${", "\"$(", "'", "`", "\"", "\\", "((git push", "\"$(\"'"] {
+            for t in ["Bash", "PowerShell"] {
+                let t0 = std::time::Instant::now();
+                held_in(t, "maker", &c.repeat(60_000 / c.len()));
+                assert!(t0.elapsed().as_secs() < 5, "{c}");
+            }
+        }
     }
 }
