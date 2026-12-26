@@ -11,6 +11,10 @@ import { expect, test } from '../fixtures';
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const task = (id: string, files: string[], needs: string[] = []) => ({ id, title: 'Task ' + id, task: 'Do part ' + id, files, needs });
 
+/* WebView2 runs Tauri's start-up scripts in every frame; the mockup preview's frames (without allow-scripts) refuse them and say
+   so in the console: the sandbox at work, not an error of Helm's (as in previews.spec.ts) */
+const SANDBOX_NOTE = /^Blocked script execution in 'http:\/\/helmpreview\.localhost\/\w+(?:\/[^']+)?' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
+
 async function team(page: Page, sandbox: string, name: string, lim: object, manager = 'codex') {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
   const dir = path.join(sandbox, name);
@@ -120,7 +124,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
   test.setTimeout(240_000);
   // the tree is drawn beside the engine: what throws there shows only as an error of the page
   test.beforeEach(({ app }) => { app.consoleErrors.length = 0; });
-  test.afterEach(({ app }) => { expect(app.consoleErrors).toEqual([]); });
+  test.afterEach(({ app }) => { expect(app.consoleErrors.filter((e) => !SANDBOX_NOTE.test(e))).toEqual([]); });
 
   test('two builders to the goal: a refused plan, a file outside, and the work in the project at the end', async ({ app, sandbox }) => {
     const { page } = app;
@@ -292,21 +296,45 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       // Send in the preview that Helm opened would answer it: not by Nova, and not by a script's click
       const two = "[...svPreviews()[0]?.el.querySelectorAll('.sv-mk')??[]].find(b=>b.dataset.mk.endsWith('two.html'))", send = "svPreviews()[0].el.querySelector('[data-wv=send]')";
       await expect.poll(() => js(page, `!!${two}`)).toBe(true);
-      await js(page, `(${two}.click(),1)`);
+      // the first click shows a mockup, the second one picks it
+      const pick = async () => {
+        await js(page, `(${two}.click(),1)`);
+        await expect.poll(() => js(page, `${two}.classList.contains('cur')`)).toBe(true);
+        expect(await js(page, `${send}.disabled`)).toBe(true);
+        await js(page, `(${two}.click(),1)`);
+      };
+      await pick();
       await expect.poll(() => js(page, `${send}.disabled`)).toBe(false);
       expect((await js<{ error?: string }>(page, `novaRunTool('use_helm',{action:'press',ref:seeRef(${send})})`)).error).toContain('only you choose');
       await js(page, `(${send}.click(),1)`);
       await t.at('b1', 'Waits for you');
       const card = await t.card('b1');
       await expect(card.getByRole('button')).toHaveText(['Open the mockups', 'one.html', 'two.html', 'Write an answer']);
+      // the preview opened over the whole board: the team's button in the bar brings the team back over it
+      await page.locator('.tm-sb').click();
       await card.getByRole('button', { name: 'Write an answer' }).click();
       await card.getByRole('textbox').fill('but rounder');
       await card.getByRole('button', { name: 'two.html' }).click();
       expect(await t.reply(out)).toMatch(/mockups\/two\.html[^]*but rounder[^]*finish_work was not carried out/);
+      // it changed them, and is asked about them again: the user's own click on Send answers too
+      await page.waitForTimeout(50);
+      await t.write('b1', 'mockups/one.html', '<p>one, rounder</p>\n');
+      await t.write('b1', 'mockups/two.html', '<p>two, rounder</p>\n');
+      const again = await t.ask('b1', 'finish_work', { result: 'Done' });
+      await t.at('b1', 'Waits for you');
+      await t.card('b1');
+      await expect.poll(() => js(page, `!!${two}&&!${two}.classList.contains('cur')`)).toBe(true);
+      await pick();
+      await page.locator('.k-preview [data-wv=send]').click();
+      expect(await t.reply(again)).toMatch(/mockups\/two\.html[^]*finish_work was not carried out/);
+      expect(await js(page, `${send}.disabled`)).toBe(true);
       // chosen: now it can hand in
       expect(await t.call('b1', 'finish_work', { result: 'Done' })).not.toMatch(/^ERR/);
       await t.at('b1', 'In review');
     });
+    // the tests after this one share the app: the preview goes too (its Tablet button is what Nova finds for "A table")
+    await js(page, '(svPreviews().forEach((t)=>closeTile(t)),1)');
+    await expect.poll(() => js(page, "tiles.filter(t=>t.kind==='preview').length")).toBe(0);
   });
 
   test('the tree on the board: its rows, the shown window, and Stop for one agent', async ({ app, sandbox }) => {

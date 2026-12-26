@@ -2466,3 +2466,15 @@ test('merged work that is gone from the merge folder: the user hears it in plain
   /* a merge folder that is only a step behind what git has is no loss */
   const x = await half(); await tick(x, 1); r = x.restart(); x.toasts = []; await x.E.ttResume(r); await x.rest(); assert.equal(told(x).length, 0);
 });
+/* minimize of part 240, which ttShow uses to hide a window of the group */
+test('a window of an open team that hides gives the front only to another one of its group, so the result is never covered', () => {
+  const src = at(240).match(/^function minimize\([^]*?\n}/m)[0];
+  const run = (mode, tms, swap = true) => {
+    const el = (z) => ({ style: { zIndex: String(z) }, classList: { add() {}, remove() {}, contains: () => false }, contains: () => false }), raised = [];
+    const tiles = tms.map((tm, i) => ({ id: i, tm, stop: [], el: el(9 - i) })), P = { tiles, canMin: () => true, teamOn: () => ({ swap, mode }), teamMode: (m) => raised.push(m), plcStop() {}, mzMark() {}, mzClean() {}, document: {}, strip: { querySelectorAll: () => [] }, railCur() {}, drawLinks() {}, layRefitSoon() {}, fitBoardSoon() {}, ckTimerSync() {}, bringToFront: (t) => raised.push(t.id) };
+    new Function(...Object.keys(P), 'let front=tiles[0];' + src + 'minimize(tiles[0],true);')(...Object.values(P)); return raised;
+  };
+  assert.deepEqual(run('open', ['b1', '', 'o']), [2]); assert.deepEqual(run('open', ['b1', '']), []); assert.deepEqual(run('fill', ['b1', '']), []);
+  /* folded or in the bar the group gives its place up, and so does any other window */
+  assert.deepEqual(run('fold', ['b1', '']), [1]); assert.deepEqual(run('min', ['b1', '']), [1]); assert.deepEqual(run('open', ['', '', 'o']), [1]); assert.deepEqual(run('open', ['b1', ''], false), ['min']);
+});

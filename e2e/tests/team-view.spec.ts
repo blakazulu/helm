@@ -39,7 +39,10 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
 
   test('a run: the tree, a question that is answered once, and the end', async ({ preview }) => {
     const { page } = preview;
+    const size = page.viewportSize()!;
     try {
+      // a board wide enough for the orchestrator's own window beside the tree (TT_WIDE); at 1280 it is a row of the tree
+      await page.setViewportSize({ width: 1600, height: 900 });
       await toQuestion(page);
       const g = page.locator('.tmg.ttg'), ask = page.locator('.tt-ask');
       await expect(g).toHaveClass(/\bneed\b/);
@@ -63,6 +66,7 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await expect(g.locator('.tm-read')).toContainText('not committed');
       await expect(g.locator('.tm-acts button')).toHaveText(['See changes', 'Fold']);
     } finally {
+      await page.setViewportSize(size);
       await over(page);
     }
   });
@@ -174,6 +178,28 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await expect(page.locator('.tm-read')).toContainText('Stopped');
       await expect(page.locator('.tm-read')).not.toContainText('Goal reached');
       await expect(page.locator('.tm-acts button').last()).toHaveText('Fold');
+    } finally {
+      await over(page);
+    }
+  });
+
+  test('another window on the board never covers the text that takes the place of a window', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      // narrow: no window of the group is left when the text shows
+      await expect(row(page, 'Orchestrator')).toBeVisible();
+      await js(page, "(globalThis.__w=createTerm({cwd:DEMO_TOP+'/pixel-notes',x:0,y:0}),fillBoard(__w),bringToFront(__w),bringToFront(TT.agents.find(a=>a.id==='b2').t),1)");
+      const onTop = () => js(page, "(r=>!!document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.tm-read'))(document.querySelector('.tm-read').getBoundingClientRect())");
+      await page.locator('.tm-acts [data-g=stop]').click();
+      await expect(page.locator('.tm-read')).toContainText('Stopped');
+      expect(await js(page, '[!!__w.mz,TT.agents.some(a=>a.t&&!a.t.mz)]')).toEqual([false, false]);
+      expect(await onTop()).toBe(true);
+      // from there a window of the team comes back, and goes again
+      await row(page, 'Orchestrator').click();
+      await expect(page.locator('.tm-read')).not.toHaveClass(/\bon\b/);
+      await row(page, 'Result').click();
+      await expect.poll(onTop).toBe(true);
     } finally {
       await over(page);
     }

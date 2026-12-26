@@ -177,7 +177,9 @@ function minimize(t,instant){
   const el=t.el;t.stop.forEach(s=>s());t.stop=[];plcStop(t);t.mz=true;el.classList.add('mzd');mzMark(t);
   if(el.contains(document.activeElement))document.activeElement.blur();
   if(front===t){el.classList.remove('front');front=null;
-    const nx=tiles.filter(x=>!x.mz&&x.kind!=='watch'&&!x.el.classList.contains('closing')).sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
+    /* a member that hides while its group stays open: only another one of the group takes the front. Any other window would rise
+       over the group, and over the text that shows there now */
+    const own=g&&(g.mode==='open'||g.mode==='fill'),nx=tiles.filter(x=>!x.mz&&(!own||x.tm)&&x.kind!=='watch'&&!x.el.classList.contains('closing')).sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
     if(nx)bringToFront(nx);else{strip.querySelectorAll('.items button').forEach(b=>b.classList.remove('cur'));railCur();}}
   drawLinks();layRefitSoon();
   const done=()=>{if(!t.mz)return;mzClean(t);
