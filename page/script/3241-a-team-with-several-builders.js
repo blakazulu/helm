@@ -13,7 +13,9 @@ function ttSend(to,m){TMR.send(TT,to,m);ttTake(to);}
 /* all that waits for a, if its get_work does (any: a call whose answer failed); fresh: that call came just now */
 function ttTake(a,fresh=false){
   const h=a.t?.tmHold;if(h?.tool!=='get_work'&&!h?.any)return false;
-  const s=TMR.take(a,h.n,fresh);if(s===null)return false;tmSay(a.t,s);return true;}
+  const s=TMR.take(a,h.n,fresh);if(s===null)return false;
+  /* it has something new: what it owes from here on is told again (ttDue) */
+  a.due=0;tmSay(a.t,s);return true;}
 const ttOpen=a=>TMR.open(TT,a);
 /* an answer (TMR.answer, TMR.gone) on its way to the one who asked */
 function ttReply(r){
@@ -30,7 +32,7 @@ const ttAgain=(a,tool,x)=>tool==='ask_opener'&&TT.asks.some(q=>q.st==='open'&&q.
 /* the calls that are messages, and the end of work that is still open. false: the call is the engine's */
 function ttTalk(a,tool,x){
   const t=a.t,n=t.tmHold.n,text=v=>String(v??'').trim(),bad=why=>tmSay(t,why,true);TMR.called(TT,a,n);
-  if(tool==='get_work'){if(ttTake(a,true))a.due=0;else ttDue(a);}
+  if(tool==='get_work'){if(!ttTake(a,true))ttDue(a);}
   else if(tool==='ask_opener'){const r=TMR.ask(TT,a,n,text(x.question));if(!r.ok)bad(r.why);else if(r.say)tmSay(t,r.say);else ttTake(r.to);}
   else if(tool==='answer'){const r=TMR.answer(TT,a,text(x.id),text(x.text));if(r.ok){tmSay(t,'Your answer is on its way. Go on, or call get_work.');ttReply(r);}else bad(r.why);}
   else if(tool==='tell'){const r=TMR.tell(TT,a,text(x.agent),text(x.text));if(r.ok){tmSay(t,'It gets your note with its next call. Go on, or call get_work.');ttTake(r.to);}else bad(r.why);}

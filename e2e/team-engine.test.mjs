@@ -780,3 +780,32 @@ test('an early error of a merge: the undo after it takes no earlier work out', a
   await w.whole('b2', 'v2', ['b']);
   assert.deepEqual([w.st('2'), w.E.TT.short, !!w.m.now.a, !!w.m.now.b], ['done', undefined, true, true]);
 });
+
+/* ---- review 2 ---- */
+test('a question that comes after the third reminder, into a call that waits, is not forgotten', async () => {
+  const w = await world().start([task('1', 'a'), task('2', 'b')]);
+  w.E.ttStop(w.a('b1')); await w.rest(); await w.get('o');
+  /* it puts the held task off until it waits, and the user was called about that */
+  for (let i = 0; i < 4; i++) await w.get('o');
+  assert.deepEqual([w.a('o').t.tmHold?.tool, w.notes.length], ['get_work', 1]);
+  await w.get('b2'); await w.call('b2', 'ask_opener', { question: 'Which?' });
+  has(w.a('o').t.said.at(-1).text, 'Which?');
+  for (let i = 0; i < 3; i++) has(await w.get('o'), 'First answer', 'q1', 'Which?');
+  assert.equal(await w.get('o'), '');
+  assert.equal(w.notes.length, 2, 'the user is called about this one too');
+});
+
+test("a file that an earlier task changed too, put back to that task's version, needs a reason", async () => {
+  const w = await world().start([task('1', 's'), task('2', 's', ['1'])]);
+  await w.whole('b1', 'v1', ['s']);
+  let bad = 1; w.check = (d) => (d === 'm' && bad-- > 0 ? { code: 1, out: 'red' } : { code: 0 });
+  await w.whole('b1', 'v2', ['s']);
+  assert.equal(w.m.now.s, 'b1@v2');
+  /* still different from the start, so only what this merge brought in can show it */
+  w.m.now.s = 'b1@v1';
+  await w.get('g1'); await w.call('g1', 'finish_work', { result: 'x', left_out: [] });
+  assert.equal(w.st('2'), 'now');
+  has(await w.get('g1'), 'not in the result', '- s');
+  await w.call('g1', 'finish_work', { result: 'x', left_out: [{ file: 's', reason: 'It broke the build' }] });
+  assert.equal(w.st('2'), 'done');
+});
