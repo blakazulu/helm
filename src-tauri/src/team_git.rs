@@ -1266,10 +1266,70 @@ impl Repo {
         fs::read_to_string(start_file(&t.dir)).map_err(|_| NOT_A_TREE.into())
     }
 
-    /// The project's files as a commit on top of `base`, so that a merge compares both sides with that.
+    /// The project's files (a commit or a tree) as a commit on top of `base`, so that a merge compares both sides with that.
     fn since(&self, base: &str, commit: &str) -> Result<String, String> {
         let tree = self.tree_of(commit)?;
         if tree == self.tree_of(base)? { Ok(base.into()) } else { self.commit(&tree, &[base], "Helm: the project as it is") }
+    }
+
+    /// The files of `commit`, the project as it is, as a tree to merge with the team's `head`; that as a commit on top of
+    /// `base`; and what the merge gives. A name that `base` has stays as it is, so that the merge follows what the team made of
+    /// it; when it cannot, and gives one name in two spellings, all get the team's: then it is a clash like any other.
+    fn meet(&self, commit: &str, base: &str, head: &str) -> Result<(String, String, Mix), String> {
+        let mut all = false;
+        loop {
+            let ours = self.spelled(commit, base, head, all)?;
+            let theirs = self.since(base, &ours)?;
+            let mix = self.mix(&theirs, head)?;
+            if all || self.no_twins(&mix.tree, &self.entries(head, &mix.tree)?).is_ok() {
+                return Ok((ours, theirs, mix));
+            }
+            all = true;
+        }
+    }
+
+    /// The files of `commit` with the spelling of `base`, or else of `head`, where only capital letters differ. Git's index
+    /// keeps the old letters of a folder, also for new files in it, and a merge would take one file for two. With `all` the
+    /// spelling of `head` comes first, also for names that `base` has.
+    fn spelled(&self, commit: &str, base: &str, head: &str, all: bool) -> Result<String, String> {
+        let tree = self.tree_of(commit)?;
+        let (by_base, by_head) = (self.entries(commit, base)?, self.entries(commit, head)?);
+        let is = |of: &BTreeMap<String, Entry>, p: &str, how: char| of.get(p).is_some_and(|e| e.how == how);
+        let names = |of: &BTreeMap<String, Entry>| Names::of(of.iter().filter(|(_, e)| e.how == 'A').map(|(p, _)| p.as_str()));
+        let (in_base, in_head) = (names(&by_base), names(&by_head));
+        // the file itself; a folder in its place; or a file where one of its folders is
+        let to = |names: &Names, p: &str| {
+            let to = names.at_or_above(p).or_else(|| names.folders.get(&p.to_lowercase()).map(String::as_str))?;
+            Some(to.split('/').chain(p.split('/').skip(to.split('/').count())).collect::<Vec<_>>().join("/"))
+        };
+        let (mut old, mut put, mut had) = (Vec::new(), Vec::new(), BTreeSet::new());
+        for (p, e) in if all { &by_head } else { &by_base }.iter().filter(|(_, e)| e.how == 'D') {
+            let name = if all { to(&in_head, p) } else { to(&in_base, p).or_else(|| to(&in_head, p).filter(|_| is(&by_head, p, 'D'))) };
+            // never two files into one
+            if let Some(name) = name.filter(|n| n != p && !is(&by_base, n, 'D') && !is(&by_head, n, 'D'))
+                && had.insert(name.clone())
+            {
+                old.push(p.clone());
+                put.push(format!("{},{},{name}", e.old, e.old_id));
+            }
+        }
+        if old.is_empty() {
+            return Ok(tree);
+        }
+        let tmp = Tmp::new().map_err(|_| DATA_FAILED)?;
+        let index = tmp.0.join("index");
+        let env = [("GIT_INDEX_FILE", &*index.to_string_lossy())];
+        ok(self.git(&["read-tree", &tree], &env, LONG_MS)?, UNREADABLE)?;
+        for (how, each, list) in [("--force-remove", None, old), ("--add", Some("--cacheinfo"), put)] {
+            // Windows takes a command line of 32,767 characters; one name can have some hundreds
+            for some in list.chunks(50) {
+                let mut ask = vec!["-c", "core.ignoreCase=false", "update-index", how];
+                ask.extend(if each.is_none() { Some("--") } else { None });
+                ask.extend(some.iter().flat_map(|x| each.into_iter().chain([x.as_str()])));
+                ok(self.git(&ask, &env, LONG_MS)?, UNREADABLE)?;
+            }
+        }
+        Ok(ok(self.git(&["write-tree"], &env, LONG_MS)?, UNREADABLE)?.trim().to_string())
     }
 
     /// Lines git leaves in a file that clashes, and that neither side had.
@@ -1431,7 +1491,7 @@ pub fn absorb(top: &str, team: &str) -> Result<Merge, String> {
     g.clear(&place(team, MERGE)?)?;
     let t = g.team(team)?;
     t.begin()?;
-    let theirs = g.since(&g.base(&t)?, &g.snap()?.commit)?;
+    let (_, theirs, _) = g.meet(&g.snap()?.commit, &g.base(&t)?, &t.head)?;
     // before the merge: `base` looks whether it is really in
     note_taken(&t.dir, &theirs)?;
     t.take(&theirs)
@@ -1516,7 +1576,8 @@ pub fn settle(top: &str, team: &str) -> Result<Settled, String> {
 
 /// Brings `m` back to its head before the last merge (also one that was refused or had nothing to merge), whatever state it
 /// is in, and gives that head. What was made there since is gone, except for files Git ignores. An error, and nothing
-/// changes, when that would take out work the project has: it would stay there and then clash with the team's.
+/// changes, when that would take out work the project has: it would stay there and then clash with the team's. In the project it
+/// only clears up after a `result` that was cut off, as that would do.
 pub fn undo(top: &str, team: &str) -> Result<String, String> {
     let dir = place(team, MERGE)?;
     let g = Repo::open(top)?;
@@ -1528,6 +1589,8 @@ pub fn undo(top: &str, team: &str) -> Result<String, String> {
         return Err("This team has no merge folder.".into());
     }
     let m = g.worktree(&dir)?;
+    // after a `result` that ended before it wrote anything `m.put` is wrong. When it cannot be cleared, this refuses as before
+    let _ = g.clear(&dir);
     let mut good = good_head(&dir)?;
     m.line(&["rev-parse", "--verify", "--quiet", &format!("{good}^{{commit}}")], &[], NO_VERSION)?;
     let put = fs::read_to_string(put_file(&dir)).unwrap_or_default();
@@ -1637,6 +1700,28 @@ struct Writing {
     top: String,
     /// Each file with what was there and what Helm puts there.
     files: Vec<(String, There, There)>,
+    /// The notes as they were before, for when nothing of it was written.
+    had: Option<Had>,
+}
+
+#[derive(Serialize, serde::Deserialize)]
+struct Had {
+    /// Whether no earlier call wrote a part.
+    first: bool,
+    before: Option<String>,
+    put: Option<String>,
+}
+
+impl Had {
+    /// Nothing was written: `undo` takes nothing out that the project has, and the way back is the last one.
+    fn restore(&self, m: &Path) {
+        let back = |f: PathBuf, had: &Option<String>| if let Some(h) = had { save(&f, h) } else { fs::remove_file(&f).map_err(|_| String::new()) };
+        if self.first {
+            let _ = fs::remove_file(part_file(m));
+            let _ = back(before_file(m), &self.before);
+        }
+        let _ = back(put_file(m), &self.put);
+    }
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -1691,16 +1776,15 @@ struct Step {
 struct Names {
     /// Each in small letters, and as it is.
     files: BTreeMap<String, String>,
-    folders: BTreeSet<String>,
+    folders: BTreeMap<String, String>,
 }
 
 impl Names {
     fn of<'a>(paths: impl Iterator<Item = &'a str>) -> Names {
-        let mut n = Names { files: BTreeMap::new(), folders: BTreeSet::new() };
+        let mut n = Names { files: BTreeMap::new(), folders: BTreeMap::new() };
         for p in paths {
-            let low = p.to_lowercase();
-            n.folders.extend(low.match_indices('/').map(|(i, _)| low[..i].to_string()));
-            n.files.insert(low, p.into());
+            n.folders.extend(p.match_indices('/').map(|(i, _)| (p[..i].to_lowercase(), p[..i].to_string())));
+            n.files.insert(p.to_lowercase(), p.into());
         }
         n
     }
@@ -1711,19 +1795,23 @@ impl Names {
         low.match_indices('/').map(|(i, _)| &low[..i]).chain([low.as_str()]).find_map(|p| self.files.get(p)).map(String::as_str)
     }
 
-    /// Whether one of these and `path` cannot both be there.
+    /// The first folder above `path`, counted from 0, that one of these has in other capital letters.
+    fn respelled(&self, path: &str) -> Option<usize> {
+        path.match_indices('/').position(|(i, _)| self.folders.get(&path[..i].to_lowercase()).is_some_and(|f| *f != path[..i]))
+    }
+
+    /// Whether one of these and `path` cannot both be there. In a folder that gets other capital letters none can: it has the
+    /// old ones until it is empty.
     fn meets(&self, path: &str) -> bool {
-        self.at_or_above(path).is_some() || self.folders.contains(&path.to_lowercase())
+        self.at_or_above(path).is_some() || self.folders.contains_key(&path.to_lowercase()) || self.respelled(path).is_some()
     }
 
     /// Where the old file `path` waits when one of these takes its place: beside it, as `beside` says; or, when its folder has
     /// to make way too, outside of that. `clear` finds it again with the same list.
     fn aside(&self, top: &Path, path: &str) -> PathBuf {
         let parts: Vec<&str> = path.split('/').collect();
-        let stays = self.at_or_above(path).map_or(parts.len() - 1, |new| {
-            let new: Vec<&str> = new.split('/').collect();
-            parts.iter().zip(&new[..new.len() - 1]).take_while(|(a, b)| a == b).count()
-        });
+        let stays = self.at_or_above(path).map_or(parts.len(), |new| new.split('/').count()).min(parts.len()) - 1;
+        let stays = self.respelled(path).map_or(stays, |n| n.min(stays));
         let name = hash(parts[stays..].join("/").to_lowercase().as_bytes());
         parts[..stays].iter().fold(top.to_path_buf(), |p, x| p.join(x)).join(format!(".helm-{}.old", &name[..16]))
     }
@@ -1745,11 +1833,21 @@ pub fn result(top: &str, team: &str) -> Result<Outcome, String> {
     let base = g.base(&t)?;
     for _ in 0..TRIES {
         let s = g.snap()?;
-        let mix = g.mix(&g.since(&base, &s.commit)?, &t.head)?;
+        let (ours, _, mix) = g.meet(&s.commit, &base, &t.head)?;
         if let Some(files) = mix.clash {
             return Ok(Outcome::Clash { files, kept: g.kept(&t.dir).unwrap_or_default(), before: first_before(&t.dir) });
         }
-        let Some((files, failed, modes)) = g.put(&s, &mix.tree, &t)? else { continue };
+        if let Some(o) = g.carry(&s, &ours, &mix.tree, &t)? {
+            return Ok(o);
+        }
+    }
+    Err("The project keeps changing. Wait until nothing writes there, and try again.".into())
+}
+
+impl Repo {
+    /// `put`, and what is noted when all of it is written.
+    fn carry(&self, s: &Snap, ours: &str, tree: &str, t: &Team) -> Result<Option<Outcome>, String> {
+        let Some((files, failed, modes)) = self.put(s, ours, tree, t)? else { return Ok(None) };
         let first = first_before(&t.dir);
         if failed.is_empty() {
             // The project has all of it: what the user changes from now on is a change to the team's work, no clash with it.
@@ -1758,17 +1856,14 @@ pub fn result(top: &str, team: &str) -> Result<Outcome, String> {
             let _ = save(&put_file(&t.dir), &t.head);
             let _ = fs::remove_file(part_file(&t.dir));
         }
-        return Ok(Outcome::Put { files, failed, modes, before: first.unwrap_or(s.commit), kept: g.kept(&t.dir).unwrap_or_default() });
+        Ok(Some(Outcome::Put { files, failed, modes, before: first.unwrap_or_else(|| s.commit.clone()), kept: self.kept(&t.dir).unwrap_or_default() }))
     }
-    Err("The project keeps changing. Wait until nothing writes there, and try again.".into())
-}
 
-impl Repo {
-    /// Makes the project's files those of `tree`, where they differ from the snapshot `s` of it. `None`, and nothing is
-    /// written, when the project is no longer as in `s`.
-    fn put(&self, s: &Snap, tree: &str, t: &Team) -> Result<Option<Written>, String> {
+    /// Makes the project's files those of `tree`, where they differ from `ours`: the files of the snapshot `s` of it, as
+    /// `meet` gives them. `None`, and nothing is written, when the project is no longer as in `s`.
+    fn put(&self, s: &Snap, ours: &str, tree: &str, t: &Team) -> Result<Option<Written>, String> {
         let top = Path::new(&self.top);
-        let list = self.entries(&s.commit, tree)?;
+        let list = self.entries(ours, tree)?;
         if list.is_empty() {
             return Ok(Some((vec![], vec![], vec![])));
         }
@@ -1785,8 +1880,14 @@ impl Repo {
         let twins: BTreeSet<String> =
             if gone.is_empty() { gone.clone() } else { self.names(tree)?.into_iter().filter(|p| gone.contains(p) && !added.contains(p)).collect() };
         let (mut steps, mut failed) = (Vec::new(), Vec::new());
+        let mut done = BTreeMap::new();
         for (path, e) in &list {
             let new = (e.how != 'D').then(|| out.join(path));
+            // and when both go, or both get the same, that is one step
+            let to = (e.how, new.as_deref().and_then(|n| look_at(n).ok()));
+            if e.how != 'A' && done.insert(path.to_lowercase(), to.clone()).is_some_and(|had| had == to) {
+                continue;
+            }
             let same = |was: &There| new.as_ref().is_some_and(|n| look_at(n).is_ok_and(|n| n == *was));
             match self.in_the_way(path, e.how, &gone, &s.inner) {
                 // it is there already, or was never on disk (a sparse checkout)
@@ -1832,24 +1933,16 @@ impl Repo {
         // An entry in the reflog of `m` (its own, in no list of the user's) keeps Git's cleaning away from it for a month. An
         // older Git cannot write one: then it stays for Git's usual two weeks
         let _ = t.m.git(&["reflog", "write", "HEAD", &s.commit, &s.commit, "Helm: the project before a result"], &[], SHORT_MS);
-        let mut all = Writing { top: self.top.clone(), files: Vec::new() };
+        // Helm may end before it can tell the caller. After a call that wrote only a part, the way back is the one from then
+        let note = |f: PathBuf| fs::read_to_string(&f).ok();
+        let had = Had { first: first_before(&t.dir).is_none(), before: note(before_file(&t.dir)), put: note(put_file(&t.dir)) };
+        let is_first = had.first;
+        let mut all = Writing { top: self.top.clone(), files: Vec::new(), had: Some(had) };
         for (s, _) in &held {
             let ours = s.new.as_deref().map(look_at).transpose().map_err(|_| DATA_FAILED)?.unwrap_or(There::Nothing);
             all.files.push((s.path.clone(), s.was.clone(), ours));
         }
-        // Helm may end before it can tell the caller. After a call that wrote only a part, the way back is the one from then
-        let had = |f: PathBuf| fs::read_to_string(&f).ok();
-        let (had_put, had_before) = (had(put_file(&t.dir)), had(before_file(&t.dir)));
-        let is_first = first_before(&t.dir).is_none();
-        // when nothing is written after all, `undo` takes nothing out that the project has, and the way back is the last one
-        let unnote = || {
-            let back = |f: PathBuf, had: &Option<String>| if let Some(h) = had { save(&f, h) } else { fs::remove_file(&f).map_err(|_| String::new()) };
-            if is_first {
-                let _ = fs::remove_file(part_file(&t.dir));
-                let _ = back(before_file(&t.dir), &had_before);
-            }
-            let _ = back(put_file(&t.dir), &had_put);
-        };
+        let unnote = || all.had.iter().for_each(|h| h.restore(&t.dir));
         let first = || if is_first { save(&before_file(&t.dir), &s.commit).and_then(|()| save(&part_file(&t.dir), "")) } else { Ok(()) };
         // the last is for a stop between two files, or within the replacement of one: what `clear` needs
         let noted = first().and_then(|()| save(&put_file(&t.dir), &t.head)).and_then(|()| save(&writing_file(&t.dir), &json!(all).to_string()));
@@ -1991,11 +2084,22 @@ impl Repo {
             let here = now(path);
             if there == *was && (whole || here.as_ref() == Some(was)) {
                 drop_it(&old, was)?;
-            } else if here == Some(There::Nothing) && at.parent().is_some_and(|up| fs::create_dir_all(up).is_ok()) {
+            } else if here == Some(There::Nothing) && {
+                // a folder made for what did not come may have other capital letters
+                drop_folders(top, path);
+                at.parent().is_some_and(|up| fs::create_dir_all(up).is_ok())
+            } {
                 shift(&old, &at).map_err(|_| NOT_CLEARED)?;
             } else {
                 self.set_aside(m, path, &old)?;
             }
+        }
+        // It ended before the first file: the project has nothing of it. A new file counts as there unless something else is
+        let not_ours = |p: &str, ours: &There| now(p).map_or_else(|| !linked(p) && top.join(p).is_dir(), |n| n != *ours);
+        if let Some(had) = &all.had
+            && all.files.iter().all(|(p, was, ours)| if *was == There::Nothing { not_ours(p, ours) } else { now(p).as_ref() == Some(was) })
+        {
+            had.restore(m);
         }
         fs::remove_file(writing_file(m)).map_err(|_| DATA_FAILED.into())
     }
@@ -2062,8 +2166,8 @@ impl Repo {
         ok(self.git(&["add", "-A", "--sparse", &from, "--pathspec-file-nul"], &env, LONG_MS)?, NOT_READ)?;
         let said = ok(self.git(&["ls-files", "-s", "-z"], &env, LONG_MS)?, UNREADABLE)?;
         // `100644 <id> 0<tab>path`
-        let now: BTreeMap<&str, &str> = said.split('\0').filter_map(|l| l.split_once('\t')).filter_map(|(x, p)| Some((p, x.split(' ').nth(1)?))).collect();
-        Ok(odd.into_iter().filter(|(p, id)| now.get(p) != Some(id)).map(|(p, _)| p.to_string()).collect())
+        let now: BTreeSet<(String, &str)> = said.split('\0').filter_map(|l| l.split_once('\t')).filter_map(|(x, p)| Some((p.to_lowercase(), x.split(' ').nth(1)?))).collect();
+        Ok(odd.into_iter().filter(|(p, id)| !now.contains(&(p.to_lowercase(), *id))).map(|(p, _)| p.to_string()).collect())
     }
 
     /// Gives a file beside `path` a name nothing has yet. It is noted first: a note without the file does no harm.
@@ -2385,7 +2489,8 @@ fn replace(at: &Path, new: &Path, old: &Path) -> io::Result<()> {
             let _ = shift(old, at);
         });
     }
-    let (a, n, o) = (wide(at)?, wide(new)?, wide(old)?);
+    // by the name it has on the disk: the capital letters are the user's
+    let (a, n, o) = (HSTRING::from(fs::canonicalize(at)?.as_os_str()), wide(new)?, wide(old)?);
     let mut tries = 0;
     loop {
         // SAFETY: three strings that live as long as the call
@@ -3557,7 +3662,7 @@ mod tests {
         fn cut_off(&self, files: &[(&str, Option<&str>, &str)]) {
             let id = |t: &str| There::File(hash(t.as_bytes()));
             let files = files.iter().map(|(p, was, ours)| (p.to_string(), was.map_or(There::Nothing, id), id(ours))).collect();
-            let all = Writing { top: self.t().into(), files };
+            let all = Writing { top: self.t().into(), files, had: None };
             fs::write(self.at("m").with_extension("writing"), json!(all).to_string()).unwrap();
         }
         /// A result that finds `file` in the way, and writes nothing.
@@ -4092,8 +4197,9 @@ mod tests {
         // against a new file of the user's
         l.put("NOTES.md", "mine\n");
         let before = state(&l.top);
-        assert!(result(l.t(), "t1").is_err());
+        assert_eq!(result(l.t(), "t1"), Ok(Outcome::Clash { files: vec!["Notes.md".into()], kept: vec![], before: None }));
         same(&l.top, &before);
+        assert_eq!(absorb(l.t(), "t1"), Ok(Merge::Clash { files: vec!["Notes.md".into()] }));
         // a new name in other letters: the file is not lost
         let l = Lab::new();
         l.team();
@@ -5224,7 +5330,7 @@ mod tests {
         fs::write(m.with_extension("part"), "").unwrap();
         let id = |t: &str| There::File(hash(t.as_bytes()));
         let list = vec![("src/ten.txt".into(), There::Nothing, id(&mine("ten"))), ("ten.txt".into(), id(&mine("ten")), There::Nothing)];
-        fs::write(m.with_extension("writing"), json!(Writing { top: l.t().into(), files: list }).to_string()).unwrap();
+        fs::write(m.with_extension("writing"), json!(Writing { top: l.t().into(), files: list, had: None }).to_string()).unwrap();
         assert!(matches!(result(l.t(), "t1").unwrap(), Outcome::Put { files, before, .. } if files == ["ten.txt"] && before == first));
         assert_eq!(read(l.top.join("src/ten.txt")), mine("ten"));
         assert!(!l.top.join("ten.txt").exists());
@@ -5325,7 +5431,7 @@ mod tests {
                 ("part/one.txt".into(), There::Nothing, id("one\n")), ("was".into(), There::Nothing, id("was\n")),
                 ("was/a/x.txt".into(), id("the user's x\n"), There::Nothing),
             ];
-            fs::write(m.with_extension("writing"), json!(Writing { top: l.t().into(), files: list }).to_string()).unwrap();
+            fs::write(m.with_extension("writing"), json!(Writing { top: l.t().into(), files: list, had: None }).to_string()).unwrap();
             let kept = super::remove(l.t(), "t1", "m", true).unwrap().kept;
             let kept = told(&l, &kept);
             if !placed {
@@ -5356,14 +5462,15 @@ mod tests {
         let news = Names::of(w.files.iter().filter(|(_, _, ours)| *ours != There::Nothing).map(|(p, ..)| p.as_str()));
         w.files.iter().map(|(p, ..)| s(news.aside(&l.top, p).strip_prefix(&l.top).unwrap()).replace('\\', "/")).collect()
     }
-    fn copy_all(from: &Path, to: &Path) {
+    /// Copies a folder, without `but` at its top.
+    fn copy_but(from: &Path, to: &Path, but: &[&str]) {
         fs::create_dir_all(to).unwrap();
-        for e in fs::read_dir(from).unwrap().flatten() {
+        for e in fs::read_dir(from).unwrap().flatten().filter(|e| but.iter().all(|b| e.file_name() != *b)) {
             let to = to.join(e.file_name());
             if is_link(&e.path()) {
                 symlink_dir(fs::read_link(e.path()).unwrap(), &to).unwrap();
             } else if e.file_type().unwrap().is_dir() {
-                copy_all(&e.path(), &to);
+                copy_but(&e.path(), &to, &[]);
             } else {
                 fs::copy(e.path(), &to).unwrap();
             }
@@ -5371,14 +5478,15 @@ mod tests {
     }
 
     /// Helm ends after every single change `result` makes, and after every one the repair makes then; or that change fails, or
-    /// all from there on (a full disk, a program that holds the files). At each moment every edit
-    /// of the user's is in a file at its place or under a name Helm knows, and what goes for good goes only once all that is new
-    /// is there. The next result finishes the work.
+    /// all from there on (a full disk, a program that holds the files). At each moment every edit of the user's is in a file at
+    /// its place or under a name Helm knows, and what goes for good goes only once all that is new is there. The next result
+    /// finishes the work; it runs once for each state of the disk that a fault leaves.
     #[test]
     fn nothing_is_lost_wherever_a_result_ends() {
-        const EDITED: [&str; 6] = ["Case/z.txt", "Name.txt", "mod.txt", "part", "ten.txt", "was/a/x.txt"];
-        const PLACES: [&str; 6] = ["case/z.txt", "name.txt", "mod.txt", "part/one.txt", "moved/ten.txt", "was"];
+        const EDITED: [&str; 6] = ["Case/z.txt", "Name.txt", "mod.txt", "X/part", "ten.txt", "was/a/x.txt"];
+        const PLACES: [&str; 6] = ["case/z.txt", "name.txt", "mod.txt", "x/part/one.txt", "moved/ten.txt", "was"];
         const THREADS: usize = 2;
+        let finished = Mutex::new(BTreeSet::new());
         let run = |then: Then, first: usize| {
             let l = Lab::new();
             git(&l.top, &["config", "core.symlinks", "true"]);
@@ -5388,9 +5496,10 @@ mod tests {
             l.team();
             let a = l.builder("b1");
             fs::create_dir(a.join("moved")).unwrap();
-            for (from, to) in [("ten.txt", "moved/ten.txt"), ("Name.txt", "name.txt"), ("Case", "t"), ("t", "case"), ("part", "t"), ("t", "part/one.txt"), ("was/a/x.txt", "t"), ("t", "was")] {
-                if to == "part/one.txt" {
-                    fs::create_dir(a.join("part")).unwrap();
+            for (from, to) in [("ten.txt", "moved/ten.txt"), ("Name.txt", "name.txt"), ("Case", "t"), ("t", "case"), ("X/part", "t"), ("t", "x/part/one.txt"), ("was/a/x.txt", "t"), ("t", "was")] {
+                if to == "x/part/one.txt" {
+                    let _ = fs::remove_dir(a.join("X"));
+                    fs::create_dir_all(a.join("x/part")).unwrap();
                 } else if to == "was" {
                     fs::remove_dir_all(a.join("was")).unwrap();
                 }
@@ -5398,14 +5507,36 @@ mod tests {
             }
             put(&a, "mod.txt", &ten("mod.txt").replace("9\n", "nine\n"));
             put(&a, "new.txt", "new\n");
+            put(&a, "case/new.txt", "new in case\n");
             fs::remove_file(a.join("gone.txt")).unwrap();
-            symlink_dir("part", a.join("to-part")).unwrap();
+            symlink_dir("x/part", a.join("to-part")).unwrap();
             l.merged("b1");
             EDITED.iter().for_each(|f| l.put(f, &mine(f)));
-            let project = snapshot(l.t()).unwrap();
-            let (kept, was) = (l.dir.path().join("as it was"), l.dir.path().join("Helm data"));
-            copy_all(&l.top, &kept.join("proj"));
-            copy_all(&was, &kept.join("data"));
+            // all a result reads before it writes: the same for every fault
+            let g = fit_repo(l.t()).unwrap();
+            let t = g.team("t1").unwrap();
+            let (snap, base) = (g.snap().unwrap(), g.base(&t).unwrap());
+            let (ours, _, mix) = g.meet(&snap.commit, &base, &t.head).unwrap();
+            assert!(mix.clash.is_none());
+            let (kept, stop) = (l.dir.path().join("as it was"), l.dir.path().join("as it stopped"));
+            let team = l.at("m").parent().unwrap().to_path_buf();
+            // Neither Helm's writing nor its repair changes anything else: git's folder only gets objects and a line of `m`'s
+            // own reflog, and the worktrees only their folders' neighbours
+            let keep = |to: &Path| {
+                copy_but(&l.top, &to.join("proj"), &[".git"]);
+                copy_but(&team, &to.join("team"), &["m", "b1"]);
+            };
+            let back = |from: &Path| {
+                for (at, but) in [(&l.top, &[".git"][..]), (&team, &["m", "b1"])] {
+                    for e in fs::read_dir(at).unwrap().flatten().filter(|e| but.iter().all(|b| e.file_name() != *b)) {
+                        let p = e.path();
+                        if e.file_type().unwrap().is_dir() { fs::remove_dir_all(p).unwrap() } else { unlink(&[p]).unwrap() }
+                    }
+                }
+                copy_but(&from.join("proj"), &l.top, &[]);
+                copy_but(&from.join("team"), &team, &[]);
+            };
+            keep(&kept);
             // what there is at any moment
             let look = |when: &str| {
                 let (all, known) = (files(&l.top, &[".git"]), reported(&l));
@@ -5419,55 +5550,81 @@ mod tests {
                     assert!(has(&format!("{f} is mine\n")), "{when}: {f} in {:?}, known {known:?}", all.keys());
                 }
                 let whole = PLACES.iter().zip(EDITED).all(|(p, f)| fs::read_to_string(l.top.join(p)).is_ok_and(|t| t.contains(&format!("{f} is mine\n"))));
-                assert!(has("gone\n") || (whole && l.top.join("new.txt").exists()), "{when}: gone.txt");
+                assert!(has("gone\n") || (whole && l.top.join("new.txt").exists() && l.top.join("case/new.txt").exists()), "{when}: gone.txt");
             };
-            let g = Repo::open(l.t()).unwrap();
+            // The disk and the notes, without what differs from one of these projects to the next
+            let state = || {
+                let all = files(&l.top, &[".git"]).into_iter().chain(files(&team, &["m", "b1"]));
+                all.map(|(p, (b, _))| {
+                    let t = String::from_utf8_lossy(&b).replace(&s(&l.top).replace('\\', "\\\\"), "TOP").replace(&snap.commit, "NOW").replace(&t.head, "HEAD").replace(&base, "BASE");
+                    (p.strip_prefix(l.dir.path()).unwrap().to_path_buf(), t)
+                })
+                .collect::<Vec<_>>()
+            };
+            // The rest of the work from here, whatever was left
+            let finish = |when: &str| {
+                if !finished.lock().unwrap_or_else(PoisonError::into_inner).insert(state()) {
+                    return;
+                }
+                let r = result(l.t(), "t1").unwrap();
+                assert!(matches!(&r, Outcome::Put { failed, .. } if failed.is_empty()), "{when}: {r:?}");
+                look(&format!("{when}, finished"));
+                for (p, f) in PLACES.iter().zip(EDITED) {
+                    let t = mine(f);
+                    assert!(l.top.join(p).is_file(), "{when}: {p}, {:?}", files(&l.top, &[".git"]).keys());
+                    assert_eq!(read(l.top.join(p)), if f == "mod.txt" { t.replace("9\n", "nine\n") } else { t }, "{when}");
+                }
+                assert!(!l.top.join("ten.txt").exists() && !l.top.join("gone.txt").exists(), "{when}");
+                assert_eq!((read(l.top.join("to-part/one.txt")), read(l.top.join("case/new.txt"))), (mine("X/part"), "new in case\n".into()), "{when}");
+                let known = reported(&l);
+                assert!(helms(&l).iter().all(|h| known.contains(h)), "{when}");
+            };
             for at in (first..).step_by(THREADS) {
-                let (r, came) = faulty(at, then, || result(l.t(), "t1"));
-                let n = format!("{at}, {then:?}");
-                look(&format!("stop {n}"));
+                let (r, came) = faulty(at, then, || g.carry(&snap, &ours, &mix.tree, &t));
+                let n = format!("stop {at}, {then:?}");
+                look(&n);
                 match r {
-                    Some(Ok(Outcome::Put { files: put, failed, before, .. })) => {
-                        assert_eq!(before, project, "stop {n}");
+                    Some(Ok(Some(Outcome::Put { files: put, failed, before, .. }))) => {
+                        assert_eq!(before, snap.commit, "{n}");
                         // each file is told once, and one that is told as still there is
                         let told: BTreeSet<_> = put.iter().chain(failed.iter().map(|f| &f.file)).collect();
-                        assert_eq!((told.len(), put.len() + failed.len()), (14, 14), "stop {n}: {put:?} {failed:?}");
+                        assert_eq!((told.len(), put.len() + failed.len()), (15, 15), "{n}: {put:?} {failed:?}");
+                        // what came back is as the user had it, its folder's name too
+                        if l.top.join("Case/z.txt").is_file() && failed.iter().any(|f| f.file == "Case/z.txt") && !l.top.join("case/new.txt").exists() {
+                            assert!(names_in(&l, "").contains(&"Case".into()), "{n}: {:?}", names_in(&l, ""));
+                        }
                         for f in failed.iter().filter(|f| f.why == WAITS || f.why == NOT_DELETED || f.why == NOT_WRITTEN) {
-                            assert!(l.top.join(&f.file).is_file(), "stop {n}: {f:?}");
+                            assert!(l.top.join(&f.file).is_file(), "{n}: {f:?}");
                         }
                     }
                     Some(Err(_)) | None if came => {}
-                    r => panic!("stop {n}: {r:?}"),
+                    r => panic!("{n}: {r:?}"),
                 }
-                let mut k = 0;
-                while then == Then::Ends && faulty(k + 2, then, || g.clear(&l.at("m")).unwrap()).0.is_none() {
-                    k += 1;
-                    look(&format!("stop {n}, repair {k}"));
-                    assert!(k < 50);
+                if then == Then::Ends && came {
+                    keep(&stop);
+                    // the repair ends after each of its own changes, each time from the same state, and then goes through
+                    for k in 1.. {
+                        let (_, came) = faulty(k, then, || g.clear(&l.at("m")).unwrap());
+                        look(&format!("{n}, repair {k}"));
+                        if !came {
+                            break;
+                        }
+                        g.clear(&l.at("m")).unwrap();
+                        look(&format!("{n}, repair {k}, repaired"));
+                        finish(&format!("{n}, repair {k}"));
+                        back(&stop);
+                    }
+                    back(&stop);
                 }
-                look(&format!("stop {n}, repaired"));
-                if came {
-                    let r = result(l.t(), "t1").unwrap();
-                    assert!(matches!(&r, Outcome::Put { failed, .. } if failed.is_empty()), "stop {n}: {r:?}");
-                }
-                for (p, f) in PLACES.iter().zip(EDITED) {
-                    let t = mine(f);
-                    assert!(l.top.join(p).is_file(), "stop {n}: {p}, {:?}", files(&l.top, &[".git"]).keys());
-                    assert_eq!(read(l.top.join(p)), if f == "mod.txt" { t.replace("9\n", "nine\n") } else { t }, "stop {n}");
-                }
-                assert!(!l.top.join("ten.txt").exists() && !l.top.join("gone.txt").exists(), "stop {n}");
-                assert_eq!(read(l.top.join("to-part/one.txt")), mine("part"), "stop {n}");
-                look(&format!("stop {n}, finished"));
-                let known = reported(&l);
-                assert!(helms(&l).iter().all(|h| known.contains(h)), "stop {n}");
+                finish(&n);
                 if !came {
                     assert_eq!(helms(&l), [""; 0]);
+                    let names = names_in(&l, "");
+                    assert!(["case", "name.txt", "x"].iter().all(|n| names.iter().any(|x| x == n)), "{names:?}");
                     return at;
                 }
-                fs::remove_dir_all(&l.top).unwrap();
-                fs::remove_dir_all(&was).unwrap();
-                copy_all(&kept.join("proj"), &l.top);
-                copy_all(&kept.join("data"), &was);
+                fs::remove_dir_all(&stop).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) }).unwrap();
+                back(&kept);
             }
             unreachable!()
         };
@@ -5483,6 +5640,7 @@ mod tests {
                 println!("{then:?}: {n} changes");
             }
         });
+        println!("{} states", finished.lock().unwrap().len());
     }
 
     /// Two names of one file on disk (a repository from another system): the one the team left keeps the file.
@@ -5500,6 +5658,243 @@ mod tests {
         assert_eq!(l.put_result(), [""; 0]);
         same(&l.top, &before);
         assert_eq!(read(l.top.join("a.txt")), "a\n");
+    }
+
+    /// The names in a folder of the project, as they are on the disk.
+    fn names_in(l: &Lab, dir: &str) -> Vec<String> {
+        let mut all: Vec<_> = fs::read_dir(l.top.join(dir)).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).filter(|n| n != ".git").collect();
+        all.sort();
+        all
+    }
+    /// A team that gave the folder `Case` small letters, with a new file in it.
+    fn recased() -> (Lab, PathBuf) {
+        let l = Lab::new();
+        l.put("Case/z.txt", &ten("z"));
+        l.commit("second");
+        l.team();
+        let a = l.builder("b1");
+        git(&a, &["mv", "Case", "t"]);
+        git(&a, &["mv", "t", "case"]);
+        put(&a, "case/new.txt", &ten("new"));
+        l.merged("b1");
+        (l, a)
+    }
+
+    /// The folder has its new name on the disk too, and so it stays quiet: git's index still says the old one.
+    #[test]
+    fn a_folder_gets_its_new_capital_letters() {
+        let (l, a) = recased();
+        l.put("Case/z.txt", &mine("z"));
+        assert_eq!(l.put_result(), ["Case/z.txt", "case/new.txt", "case/z.txt"]);
+        assert!(names_in(&l, "").contains(&"case".into()), "{:?}", names_in(&l, ""));
+        assert_eq!((names_in(&l, "case"), read(l.top.join("case/z.txt"))), (vec!["new.txt".into(), "z.txt".into()], mine("z")));
+        let before = state(&l.top);
+        assert_eq!(l.put_result(), [""; 0]);
+        same(&l.top, &before);
+        // later work on the same files
+        next(l.t(), "t1", "b1").unwrap().unwrap();
+        put(&a, "case/new.txt", &ten("new").replace("new 9\n", "nine\n"));
+        l.merged("b1");
+        l.put("case/new.txt", &mine("new"));
+        assert_eq!(l.put_result(), ["case/new.txt"]);
+        assert_eq!(read(l.top.join("case/new.txt")), mine("new").replace("new 9\n", "nine\n"));
+        // all of the folder's files have other names now
+        let l = Lab::new();
+        l.put("Case/z.txt", &ten("z"));
+        l.commit("second");
+        l.team();
+        let a = l.builder("b1");
+        fs::remove_dir_all(a.join("Case")).unwrap();
+        put(&a, "case/y.txt", "y\n");
+        git(&a, &["rm", "--quiet", "--cached", "Case/z.txt"]);
+        git(&a, &["add", "case/y.txt"]);
+        l.merged("b1");
+        assert_eq!(l.put_result(), ["Case/z.txt", "case/y.txt"]);
+        assert!(names_in(&l, "").contains(&"case".into()), "{:?}", names_in(&l, ""));
+        assert_eq!(helms(&l), [""; 0]);
+    }
+
+    /// A part of it is there, and git calls the new file by the folder's old name: it is one file, not two.
+    #[test]
+    fn a_new_file_in_a_folder_in_other_letters_is_one_file() {
+        // Helm ended when the new file was there, before and after the rest was: both ways on are open
+        for n in [11, 15] {
+            let (l, _) = recased();
+            l.put("Case/z.txt", &mine("z"));
+            let (_, came) = faulty(n, Then::Ends, || result(l.t(), "t1"));
+            assert!(came && l.top.join("case/new.txt").exists());
+            let r = absorb(l.t(), "t1");
+            assert!(matches!(r, Ok(Merge::Done { .. })), "{n}: {r:?}");
+            l.put_result();
+            assert_eq!((read(l.top.join("case/z.txt")), read(l.top.join("case/new.txt"))), (mine("z"), ten("new")), "{n}");
+            assert_eq!((names_in(&l, "case"), helms(&l)), (vec!["new.txt".to_string(), "z.txt".into()], vec![]), "{n}");
+        }
+        // the same content: nothing to say
+        let (l, _) = recased();
+        l.put("Case/new.txt", &ten("new"));
+        assert_eq!(l.put_result(), ["Case/z.txt", "case/z.txt"]);
+        // the user's own: a clash like any other, that can be settled
+        let (l, a) = recased();
+        l.put("Case/new.txt", "mine\n");
+        assert_eq!(result(l.t(), "t1"), Ok(Outcome::Clash { files: vec!["case/new.txt".into()], kept: vec![], before: None }));
+        assert_eq!(absorb(l.t(), "t1"), Ok(Merge::Clash { files: vec!["case/new.txt".into()] }));
+        put(&l.at("m"), "case/new.txt", "both\n");
+        settle(l.t(), "t1").unwrap();
+        l.put_result();
+        assert_eq!(read(l.top.join("case/new.txt")), "both\n");
+        // git's index still says `Case`; the team's next change to the name is followed, also before the project has the last
+        next(l.t(), "t1", "b1").unwrap().unwrap();
+        git(&a, &["mv", "case/new.txt", "case/newer.txt"]);
+        l.merged("b1");
+        l.put("case/new.txt", "both\nand mine\n");
+        absorb(l.t(), "t1").unwrap();
+        fs::remove_file(l.at("m").join("case/newer.txt")).unwrap();
+        settle(l.t(), "t1").unwrap();
+        assert_eq!(l.put_result(), ["case/new.txt"]);
+        assert_eq!(names_in(&l, "case"), ["z.txt"]);
+        put(&l.at("m"), "case/new.txt", "both\n");
+        settle(l.t(), "t1").unwrap();
+        l.put_result();
+        // and when both wrote all of it anew after that
+        next(l.t(), "t1", "b1").unwrap().unwrap();
+        put(&a, "case/new.txt", &ten("team"));
+        l.merged("b1");
+        l.put("case/new.txt", &ten("mine"));
+        assert_eq!(result(l.t(), "t1"), Ok(Outcome::Clash { files: vec!["case/new.txt".into()], kept: vec![], before: None }));
+        assert_eq!(absorb(l.t(), "t1"), Ok(Merge::Clash { files: vec!["case/new.txt".into()] }));
+        undo(l.t(), "t1").unwrap();
+        assert_eq!(read(l.top.join("case/new.txt")), ten("mine"));
+    }
+
+    /// A file of the user's where the team has a folder, or the other way round, in other capital letters: a clash that can be
+    /// taken in and settled, as in the same letters.
+    #[test]
+    fn a_file_and_a_folder_in_other_letters_can_be_settled() {
+        for (theirs, ours) in [("Case/new", "case/new/x.txt"), ("Case/new/x.txt", "case/new"), ("X/part", "x/part/one.txt"), ("Y/part", "y/part"), ("same/part", "same/part/one.txt")] {
+            let l = Lab::new();
+            l.put("Case/z.txt", &ten("z"));
+            let was = theirs.ends_with("part");
+            // all of it is new, so that git finds no rename
+            let team = ten("team");
+            if was {
+                l.put(theirs, &ten("part"));
+            }
+            l.commit("second");
+            l.team();
+            let a = l.builder("b1");
+            if was {
+                fs::remove_dir_all(a.join(theirs).parent().unwrap()).unwrap();
+                put(&a, ours, &team);
+                git(&a, &["rm", "--quiet", "--cached", theirs]);
+                git(&a, &["add", ours]);
+            } else {
+                git(&a, &["mv", "Case", "t"]);
+                git(&a, &["mv", "t", "case"]);
+                put(&a, ours, &team);
+            }
+            l.merged("b1");
+            l.put(theirs, &ten("mine"));
+            let r = result(l.t(), "t1").unwrap();
+            assert!(matches!(r, Outcome::Clash { .. }), "{theirs}: {r:?}");
+            let r = absorb(l.t(), "t1");
+            assert!(matches!(r, Ok(Merge::Clash { .. })), "{theirs}: {r:?}");
+            // the reviewer keeps both, the user's under another name
+            let m = l.at("m");
+            git(&m, &["rm", "-r", "--quiet", "--cached", "."]);
+            for (p, (b, _)) in files(&m, &[".git"]) {
+                if String::from_utf8_lossy(&b).contains("mine 1\n") {
+                    fs::write(m.join("mine.txt"), ten("mine")).unwrap();
+                    fs::remove_file(p).unwrap();
+                }
+            }
+            // git gave the team's another name when a folder was there
+            let _ = fs::remove_dir(m.join(ours));
+            files(&m, &[".git"]).keys().filter(|p| s(p).contains('~')).for_each(|p| fs::remove_file(p).unwrap());
+            put(&m, ours, &team);
+            git(&m, &["add", "-A"]);
+            let done = settle(l.t(), "t1").unwrap();
+            assert_eq!(done.left_markers, [""; 0], "{theirs}");
+            l.put_result();
+            assert_eq!(read(l.top.join("mine.txt")), ten("mine"), "{theirs}");
+            assert_eq!(read(l.top.join(ours)), team, "{theirs}");
+            assert_eq!(l.put_result(), [""; 0], "{theirs}");
+            assert_eq!(helms(&l), [""; 0], "{theirs}");
+        }
+    }
+
+    /// A name the user gave other capital letters is theirs, also when the team changed the file.
+    #[test]
+    fn the_users_own_capital_letters_stay() {
+        let l = Lab::new();
+        l.put("Name.txt", &ten("name"));
+        l.commit("second");
+        l.team();
+        let a = l.builder("b1");
+        put(&a, "Name.txt", &ten("name").replace("name 9\n", "nine\n"));
+        l.merged("b1");
+        git(&l.top, &["mv", "Name.txt", "NAME.txt"]);
+        l.put("NAME.txt", &mine("name"));
+        l.put_result();
+        assert!(names_in(&l, "").contains(&"NAME.txt".into()), "{:?}", names_in(&l, ""));
+        assert_eq!(read(l.top.join("NAME.txt")), mine("name").replace("name 9\n", "nine\n"));
+    }
+
+    /// Two names of one file on disk, and the team removed or changed it: one step, not two that are in each other's way.
+    #[test]
+    fn a_file_with_two_names_is_changed_once() {
+        for goes in [true, false] {
+            let l = Lab::new();
+            let id = git(&l.top, &["rev-parse", "HEAD:a.txt"]);
+            git(&l.top, &["update-index", "--add", "--cacheinfo", &format!("100644,{},A.txt", id.trim())]);
+            git(&l.top, &["commit", "--quiet", "-m", "twins"]);
+            l.team();
+            let a = l.builder("b1");
+            if goes {
+                fs::remove_file(a.join("a.txt")).unwrap();
+            } else {
+                // git sees a change to only one of them, so the builder says it for both
+                put(&a, "a.txt", "team\n");
+                let id = git(&a, &["hash-object", "-w", "a.txt"]);
+                for n in ["A.txt", "a.txt"] {
+                    git(&a, &["-c", "core.ignoreCase=false", "update-index", "--add", "--cacheinfo", &format!("100644,{},{n}", id.trim())]);
+                }
+                git(&a, &["commit", "--quiet", "-m", "both"]);
+            }
+            let r = merge(l.t(), "t1", "b1");
+            assert!(matches!(&r, Ok(Merge::Done { files, .. }) if *files == ["A.txt", "a.txt"]), "{goes}: {r:?}");
+            assert_eq!(l.put_result(), ["A.txt"]);
+            assert_eq!(fs::read_to_string(l.top.join("a.txt")).ok().as_deref(), if goes { None } else { Some("team\n") });
+            assert_eq!(l.put_result(), [""; 0]);
+        }
+    }
+
+    /// Helm ended before the first file of a result was written: the project has nothing of it, so it can be undone, and the way
+    /// back is still the last one. One change later it is in the project.
+    #[test]
+    fn a_result_that_ended_before_its_first_file_can_be_undone() {
+        for written in [false, true] {
+            let l = Lab::new();
+            let m = l.team();
+            let a = l.builder("b1");
+            put(&a, "a.txt", "team\n");
+            l.merged("b1");
+            let Outcome::Put { before: first, .. } = result(l.t(), "t1").unwrap() else { panic!() };
+            put(&a, "b.txt", "team\n");
+            put(&a, "n.txt", "team\n");
+            l.merged("b1");
+            // four notes; then `b.txt` is made (2), swapped and its old one deleted (2), and `n.txt` is begun
+            let (r, came) = faulty(if written { 9 } else { 5 }, Then::Ends, || result(l.t(), "t1"));
+            assert!(r.is_none() && came && m.with_extension("writing").exists());
+            assert_eq!(read(l.top.join("b.txt")), if written { "team\n" } else { "b\n" });
+            if written {
+                assert!(undo(l.t(), "t1").unwrap_err().contains("already in the project"));
+                assert_eq!(l.put_result(), ["n.txt"]);
+            } else {
+                undo(l.t(), "t1").unwrap();
+                assert_eq!((read(m.join("b.txt")), read(l.top.join("b.txt"))), ("b\n".into(), "b\n".into()));
+                assert_eq!((read(m.with_extension("before")), helms(&l)), (first, vec![]));
+            }
+        }
     }
 
     /// After a result that is whole, a try that writes nothing: the way back and the head in the project stay what they were.
@@ -5550,28 +5945,33 @@ mod tests {
     /// Committed with CRLF, and a rule came later: git keeps such a file as it is, but only by its index.
     #[test]
     fn a_file_that_only_the_index_explains_is_no_hidden_edit() {
-        let l = Lab::new();
-        l.put("w.txt", "1\r\n$Id$\r\n3\r\n");
-        l.put("gone.txt", "1\r\n$Id$\r\n");
-        age(&l.top);
-        l.commit("as they are");
-        l.put(".gitattributes", "*.txt text=auto ident\n");
-        age(&l.top);
-        git(&l.top, &["add", ".gitattributes"]);
-        git(&l.top, &["commit", "--quiet", "-m", "the rule"]);
-        // as a checkout leaves it: with the id in it
-        for f in ["w.txt", "gone.txt"] {
-            fs::remove_file(l.top.join(f)).unwrap();
+        for respelled in [false, true] {
+            let l = Lab::new();
+            l.put("w.txt", "1\r\n$Id$\r\n3\r\n");
+            l.put("gone.txt", "1\r\n$Id$\r\n");
+            age(&l.top);
+            l.commit("as they are");
+            l.put(".gitattributes", "*.txt text=auto ident\n");
+            age(&l.top);
+            git(&l.top, &["add", ".gitattributes"]);
+            git(&l.top, &["commit", "--quiet", "-m", "the rule"]);
+            // as a checkout leaves it: with the id in it
+            for f in ["w.txt", "gone.txt"] {
+                fs::remove_file(l.top.join(f)).unwrap();
+            }
+            git(&l.top, &["checkout", "--", "w.txt", "gone.txt"]);
+            assert_eq!(git(&l.top, &["status", "--porcelain"]), "");
+            l.team();
+            let a = l.builder("b1");
+            put(&a, "w.txt", &read(a.join("w.txt")).replace("3\r\n", "three\r\n"));
+            fs::remove_file(a.join("gone.txt")).unwrap();
+            l.merged("b1");
+            if respelled {
+                git(&l.top, &["mv", "w.txt", "W.txt"]);
+            }
+            assert_eq!(l.put_result(), ["gone.txt", "w.txt"]);
+            assert!(read(l.top.join("w.txt")).contains("three") && !l.top.join("gone.txt").exists());
         }
-        git(&l.top, &["checkout", "--", "w.txt", "gone.txt"]);
-        assert_eq!(git(&l.top, &["status", "--porcelain"]), "");
-        l.team();
-        let a = l.builder("b1");
-        put(&a, "w.txt", &read(a.join("w.txt")).replace("3\r\n", "three\r\n"));
-        fs::remove_file(a.join("gone.txt")).unwrap();
-        l.merged("b1");
-        assert_eq!(l.put_result(), ["gone.txt", "w.txt"]);
-        assert!(read(l.top.join("w.txt")).contains("three") && !l.top.join("gone.txt").exists());
     }
 
     /// Helm's folder for a while leads to one of the user's: nothing is deleted there.
