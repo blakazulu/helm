@@ -188,6 +188,20 @@ test('an agent that is gone holds nobody up', () => {
   has(TMR.take(r2, 4), 'Builder 1');
 });
 
+test('a program that is gone: what it never read for sure comes again, and its question stays open', () => {
+  const { S, o, b1 } = team();
+  TMR.send(S, b1, { kind: 'work', from: '', text: 'old' }); TMR.take(b1, 1);
+  TMR.called(S, b1, 2); TMR.send(S, b1, { kind: 'work', from: '', text: 'new' }); TMR.take(b1, 2);
+  TMR.called(S, b1, 3); TMR.send(S, b1, { kind: 'work', from: '', text: 'last' }); TMR.take(b1, 3);
+  TMR.ask(S, b1, 4, 'x');
+  TMR.lost(S, b1);
+  assert.deepEqual([b1.box.map((m) => m.text), b1.out, b1.waits], [['last'], [], '']);
+  assert.equal(TMR.answer(S, o, 'q1', 'yes').n, null);
+  /* a closed window: nobody can tell it anything */
+  b1.gone = true;
+  assert.equal(TMR.tell(S, o, 'b1', 'x').ok, false);
+});
+
 /* part 3241 with windows that only have a call that waits */
 const page = () => {
   const said = [];

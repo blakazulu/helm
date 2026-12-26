@@ -315,6 +315,7 @@
     { "glob": "e2e/affected.test.mjs", "tags": "none" },
     { "glob": "e2e/team-rules.test.mjs", "tags": "none" },
     { "glob": "e2e/team-messages.test.mjs", "tags": "none" },
+    { "glob": "e2e/team-engine.test.mjs", "tags": "none" },
     { "glob": "e2e/hooks/**", "tags": "none" },
     { "glob": "e2e/stress/**", "tags": "none", "stress": true },
     { "glob": "e2e/perf/**", "tags": "none" },

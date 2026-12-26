@@ -172,6 +172,7 @@ function tmDrop(p,word){
 /* a window closed or its shell ended */
 function tmGone(t){
   brGone(t);
+  const g=ttOf(t);if(g){ttWindowGone(g);return;}
   if(t.tm){tmMemberGone(t);return;}
   const p=tmPair(t);if(!p)return;
   if(p.from===t){tmDrop(p,'The agent who asked is gone. Stop here.');return;}

@@ -12,7 +12,8 @@ let TEAM=null;
 /* the orchestrator's inner key is 'manager': saved teams and HELM_TEAM_ROLE hold it */
 const TM_ROLE={manager:['Orchestrator','Plans the tasks and decides what happens next'],builder:['Builder','Writes the code and runs the tests'],reviewer:['Reviewer','Checks finished work, cannot change files']};
 const TM_KEYS=Object.keys(TM_ROLE),TM_BAR=74,TM_PAD=8,TM_STUCK=3,/* questions the builder may ask about one task */TM_ASKS=3,TM_GAP=10,/* the lowest it can be made */TM_LOW=320,/* from here on the tasks show with their titles, not only as dots */TM_WIDE=940;
-const teamOver=()=>!TEAM||TEAM.st==='met'||TEAM.st==='stopped';
+/* also of a team with several builders (part 3241): one of the two at a time */
+const teamOver=()=>TT?ttOver():!TEAM||TEAM.st==='met'||TEAM.st==='stopped';
 /* who was picked last, by role */
 const TEAM_KEY='canvas-terminal-team';
 /* the command that checks a project before each review, by project: the user's own words, set only in the setup */
@@ -26,7 +27,7 @@ async function teamCheckGuess(cwd){
 
 /* ---- the setup ---- */
 function teamSheet(cwd,goal='',then){
-  if(TEAM){toast('One team at a time. Close the open team first.');teamMode('open');return;}
+  if(TEAM||TT){toast('One team at a time. Close the open team first.');teamMode('open');return;}
   const on=aiOn();if(!on.length){toast('No agent is on. Turn one on in Settings > Agents.');return;}
   closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen=true;
   const last=store.get(TEAM_KEY)||{},who={},ids=on.map(a=>a.id);let rounds=[0,3,5,10].includes(last.rounds)?last.rounds:0;
@@ -54,14 +55,15 @@ function teamSheet(cwd,goal='',then){
   document.addEventListener('keydown',key,true);}
 
 /* ---- the work ---- */
-/* kept: a team from before Helm closed goes on (teamResume) */
-async function teamStart(cwd,goal,who,max,check='',kept=null){
-  if(TEAM)return null;
+/* kept: a team from before Helm closed goes on (teamResume). several: the user allowed several builders, so the other engine
+   takes it (part 3241): {lim, free, setup} */
+async function teamStart(cwd,goal,who,max,check='',kept=null,several=null){
+  if(TEAM||TT)return null;if(several)return ttStart({cwd,goal,who,check,...several});
   /* all three must be there before the first window opens */
   if(REAL&&TM_KEYS.some(k=>!aiHere(who[k])))await aiLook();
   const no=REAL&&TM_KEYS.find(k=>!aiHere(who[k]));
   if(no){toast(aiOf(who[no]).n+' is not on this PC, so the team did not start. Install it in Settings > Agents.',5000);return null;}
-  if(TEAM)return null;
+  if(TEAM||TT)return null;
   const T=TEAM={cwd,goal,who,max,st:'run',mode:'open',t:{},next:{},turn:'manager',rd:0,plan:[],cur:-1,msg:null,task:null,review:null,ship:null,look:'',sees:'',quiet:0,rect:null,el:null,sig:'',check,fails:0,again:0,nudged:0,gaveAt:0,sids:{},brief:{},/* the builder's question that waits for the orchestrator */q:null,asks:0};
   if(kept)teamTake(T,kept);else{T.next.manager='The goal, from the user:\n\n'+goal;T.work={k:'manager',text:T.next.manager};}
   teamFrame();teamFit();
@@ -214,24 +216,28 @@ async function teamShip(t,msg){
   if(T.ship)return no('Helm already has a push of yours.');
   if(!T.rd)return no('Nothing was built and reviewed yet.');
   if(T.review?.n)return no('The last review found problems. Give the builder a task to fix them first.');
-  const r=repoFor(T.cwd);if(!r)return no('This project has no git repository that Helm knows, so there is nothing to push to. Tell the user in goal_met.');
-  const S=T.ship={st:'wait',top:r.top,msg};await refreshFor(r.top).catch(()=>{});
-  if(TEAM!==T||T.ship!==S)return;
+  teamShipAsk(T,t,msg,()=>{if(T.look){T.lookOut=true;teamLookEnd();}},teamPaint);}
+/* the same for a team with several builders (part 3241). T: the team, t: the orchestrator's window */
+async function teamShipAsk(T,t,msg,first,paint){
+  const no=x=>tmSay(t,x,true),r=repoFor(T.cwd);if(!r)return no('This project has no git repository that Helm knows, so there is nothing to push to. Tell the user in goal_met.');
+  const S=T.ship={st:'wait',top:r.top,msg,n:t.tmHold?.n};await refreshFor(r.top).catch(()=>{});
+  if((TEAM||TT)!==T||T.ship!==S)return;
   const files=repoChanges(r).map(c=>c.path);
   if(!files.length&&!r.ahead){T.ship=null;return no('There is nothing to commit or push.');}
   if(shipOf(r.top).st==='running'){T.ship=null;return no('A push of this project is running already. Try again later.');}
-  if(T.look){T.lookOut=true;teamLookEnd();}
+  first();
   Object.assign(S,{st:'ask',files,branch:convFor(r.top)?.br.join(' and ')||r.branch||'main'});
-  log.info('agents','team asks to push',{files:files.length});teamPaint();tmNote(t,'the team wants to push');}
-async function teamPush(yes){
-  const T=TEAM,S=T?.ship,t=T?.t.manager;if(S?.st!=='ask')return;
-  if(!yes){T.ship=null;log.info('agents','team push refused');tmSay(t,'The user said not now. Nothing was committed or pushed. Do not ask again unless the user does.');teamPaint();return;}
-  S.st='run';teamPaint();const s=shipOf(S.top);let ok=false;
+  log.info('agents','team asks to push',{files:files.length});paint();tmNote(t,'the team wants to push');}
+function teamPush(yes){return teamPushOf(TEAM,TEAM?.t.manager,yes,teamPaint);}
+async function teamPushOf(T,t,yes,paint){
+  const S=T?.ship;if(S?.st!=='ask')return;
+  if(!yes){T.ship=null;log.info('agents','team push refused');tmSay(t,'The user said not now. Nothing was committed or pushed. Do not ask again unless the user does.');paint();return;}
+  S.st='run';paint();const s=shipOf(S.top);let ok=false;
   if(s.st!=='running'){s.msg=S.msg;ok=await shipRun(S.top).catch(()=>false);}
   const bad=s.steps[s.i];log.info('agents','team push',{ok});
   if(T.ship===S)T.ship=null;
-  tmSay(t,ok?'Committed and pushed ('+S.branch+').':'It was not pushed. This step failed: '+(bad?.t||'start')+'\n'+(bad?.out||'')+'\nGive the builder a task if the project has to change, or tell the user.',!ok);
-  if(TEAM===T)teamPaint();}
+  tmSay(t,ok?'Committed and pushed ('+S.branch+').':'It was not pushed. This step failed: '+(bad?.t||'start')+'\n'+(bad?.out||'')+(T.agents?'\nTell the user.':'\nGive the builder a task if the project has to change, or tell the user.'),!ok);
+  if((TEAM||TT)===T)paint();}
 /* the team waits for the user: what Continue does */
 function teamAsk(st,go){TEAM.st=st;TEAM.go=go;teamPaint();tmNote(TEAM.t.manager,'the team needs you');}
 function teamPause(){if(TEAM?.st==='run'){TEAM.st='paused';log.info('agents','team paused');teamPaint();}}
@@ -251,19 +257,23 @@ function teamNeeds(){
   const T=TEAM;if(T?.ship?.st==='ask')return 'ship';if(!T||T.st!=='run')return '';const t=T.t[T.turn];if(!t)return '';
   if(tmAsking(t))return 'ask';
   return T.quiet<(t.ai==='open'?90:15)?'':t.tmMet?'quiet':'look';}
+/* a team's window is at rest; its own hook said that its turn ended, after since; the user has its keys, or had them in the
+   last minute (both kinds of team) */
+const tmRests=t=>t.state!=='busy'&&!(t.kind==='agent'&&t.ag?.st==='working')&&t.aiSt!=='working';
+function tmStopped(t,since){const h=t.kind==='agent'?CK.hooks.get(t.aid):{event:t.aiEv,ts:t.aiTs};return h?.event==='Stop'&&h.ts>since&&(t.ag?.st||t.aiSt)==='done';}
+const tmKeys=t=>Date.now()-(t.tmKeyAt||0)<60000||document.hasFocus()&&t.el.contains(document.activeElement);
 /* once a second while a team works: a member at rest that holds no call has stopped (a usage limit, Esc, an error). A
    call that waits is not a stop: Claude shows its turn as done while a long call goes on behind it */
 function teamTick(){
   const T=TEAM;if(!T||T.st!=='run')return;const t=T.t[T.turn];
-  const rest=t&&!t.tmHold&&!T.checking&&t.state!=='busy'&&!(t.kind==='agent'&&t.ag?.st==='working')&&t.aiSt!=='working';
+  const rest=t&&!t.tmHold&&!T.checking&&tmRests(t);
   T.quiet=rest?T.quiet+1:0;teamNudge();teamPaint();}
 /* a member that ended its turn without handing in is told to, at most twice for one piece of work. Only when its own hook
    said that the turn ended (an unknown screen may be a question, and typing there could answer it), and never while the
    user has that window's keys or used them in the last minute */
 function teamNudge(){
   const T=TEAM,t=T.t[T.turn];if(!t||T.nudged>=2||teamNeeds()!=='quiet')return;
-  const h=t.kind==='agent'?CK.hooks.get(t.aid):{event:t.aiEv,ts:t.aiTs};if(h?.event!=='Stop'||!(h.ts>T.gaveAt)||(t.ag?.st||t.aiSt)!=='done')return;
-  if(Date.now()-(t.tmKeyAt||0)<60000||document.hasFocus()&&t.el.contains(document.activeElement))return;
+  if(!tmStopped(t,T.gaveAt)||tmKeys(t))return;
   T.nudged++;T.quiet=0;T.gaveAt=Date.now();log.info('agents','team member reminded',{role:T.turn,n:T.nudged});
   tmType(t,T.turn==='builder'&&T.next.builder!=null?'The orchestrator answered you. Call the helm tool get_work.':T.turn==='manager'&&T.q?'Your turn ended, but the builder waits for your answer. Call answer_builder.':T.turn==='manager'?'Your turn ended, but the team waits for you. Go on: call give_task for the next task, or goal_met if the whole goal is met.':'Your turn ended without handing in. If your work is done, call the helm tool finish_work now. If not, go on with it.');}
 /* the program gave up on its call: a push that waited for the user is off */
@@ -311,7 +321,7 @@ function teamBrief(){
 const teamResume=()=>{const r=teamKept();return r?teamStart(r.cwd,r.goal,r.who,r.max||0,r.check||'',r):Promise.resolve(null);};
 /* at the start of Helm */
 async function teamOffer(){
-  const r=teamKept();if(!r||TEAM)return;
+  const r=teamKept();if(!r||TEAM||TT)return;
   if(!(await desktop.fs.exists(r.cwd).catch(()=>false))){teamForget();return;}
   const n=r.plan.filter(p=>p.st==='done').length,a=await askChoice('Go on with the team?',`A team was at work in ${baseName(r.cwd)} when Helm closed${r.plan.length?`, with ${n} of ${r.plan.length} tasks done`:''}.`,[['no','Let it go'],['go','Go on',true]]);
   /* Esc keeps it for the next start */

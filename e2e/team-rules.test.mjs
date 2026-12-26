@@ -233,3 +233,87 @@ test('waiting comes before the step, and stopped before both', () => {
   assert.equal(TMR.step({ ...b, waits: '' }), 'Building');
   for (const role of ['orchestrator', 'builder', 'reviewer', 'git']) assert.equal(TMR.step({ role, step: 'stopped', waits: 'user' }), 'Stopped');
 });
+
+/* ---- what the engine decides ---- */
+const T = (id, files, more = {}) => ({ id, title: 'T' + id, task: 'do ' + id, files: [].concat(files), needs: [], ...more });
+const A = (id, role, more = {}) => ({ id, role, opener: role === 'reviewer' ? 'b1' : 'o', step: 'building', box: [], waits: '', ...more });
+test('replan: only Helm says how far a task is', () => {
+  const old = [T('1', 'a', { st: 'done', by: 'b1' }), T('2', 'b', { st: 'now', by: 'b2' }), T('3', 'c', { st: 'next' })];
+  /* 1 is left out and stays, 2 has another text and says it is done, 3 is out, 4 is new */
+  const r = TMR.replan(old, [T('2', 'b', { task: 'other', st: 'done' }), T('4', 'a', { st: 'done' })]);
+  assert.deepEqual(r.tasks.map((t) => [t.id, t.st, t.by]), [['1', 'done', 'b1'], ['2', 'now', 'b2'], ['4', 'next', undefined]]);
+  assert.deepEqual([r.gone, r.changed, r.files, r.stays], [['3'], ['2'], [], []]);
+  const s = TMR.replan(old, [T('1', 'z', { task: 'again' }), T('2', ['b', 'd']), T('3', 'c')]);
+  assert.deepEqual([s.tasks[0].task, s.tasks[0].files, s.stays, s.files], ['do 1', ['a'], ['1'], ['2']]);
+  assert.equal(TMR.replan(old, []).ok, false);
+  assert.equal(TMR.replan(old, 'x').ok, false);
+  assert.equal(TMR.replan([], [null]).ok, false);
+});
+test('owner: the open task that has a file, never the one that asks', () => {
+  const l = [T('1', 'a', { st: 'now' }), T('2', 'B', { st: 'next' }), T('3', 'c', { st: 'done' })];
+  assert.equal(TMR.owner(l, 'b/x.js', '1').id, '2');
+  assert.equal(TMR.owner(l, 'a/x.js', '1'), undefined);
+  assert.equal(TMR.owner(l, 'c', '1'), undefined);
+});
+test('fill: the git reviewer, a reviewer, then the builders in the order of the plan', () => {
+  const lim = { builders: 3, reviewers: 1, all: 8 }, tasks = [T('1', 'a'), T('2', 'b')];
+  const o = A('o', 'orchestrator'), b1 = A('b1', 'builder', { task: '9' }), p = (id, role, task) => A(id, role, { task, waits: 'place' });
+  const S = { tasks, agents: [o, b1, p('b3', 'builder', '2'), p('b2', 'builder', '1'), p('r1', 'reviewer'), p('g1', 'git')] };
+  const seen = [];
+  for (let r; (r = TMR.fill(S, lim)); r.a.waits = '') seen.push(r.a.id);
+  assert.deepEqual(seen, ['g1', 'r1', 'b2', 'b3']);
+});
+test('fill: a builder with nothing to do gets the next task, or makes way', () => {
+  const lim = { builders: 2, reviewers: 1, all: 4 }, o = A('o', 'orchestrator'), free = A('b1', 'builder', { step: 'merged' }), b2 = A('b2', 'builder');
+  const next = A('b3', 'builder', { waits: 'place', task: '1' }), r = TMR.fill({ tasks: [T('1', 'a')], agents: [o, free, b2, next] }, lim);
+  assert.deepEqual([r.a.id, r.use.id, r.drop], ['b3', 'b1', null]);
+  const rev = A('r1', 'reviewer', { waits: 'place', opener: 'b2' }), git = A('g1', 'git');
+  const q = TMR.fill({ tasks: [], agents: [o, free, b2, git, rev] }, lim);
+  assert.deepEqual([q.a.id, q.use, q.drop.id], ['r1', null, 'b1']);
+  /* closed windows and stopped agents take no place */
+  assert.equal(TMR.fill({ tasks: [], agents: [o, { ...free, gone: true }, b2, { ...git, step: 'stopped' }, rev] }, lim).drop, null);
+  assert.equal(TMR.fill({ tasks: [], agents: [o, b2] }, lim), null);
+});
+test('limits: a reviewer can always open', () => {
+  assert.deepEqual(TMR.limits(), { builders: 3, reviewers: 1, all: 8 });
+  assert.deepEqual(TMR.limits({ builders: 5, reviewers: 9, all: 6 }), { builders: 5, reviewers: 3, all: 7 });
+  assert.deepEqual(TMR.limits({ builders: 'x', reviewers: 0, all: 99 }), { builders: 3, reviewers: 1, all: 12 });
+});
+test('verdict: out of rounds is never an approval', () => {
+  assert.deepEqual([[[0, 0], 3], [[0, 1], 2], [[0, 1], 3], [[2], 1]].map(([l, r]) => TMR.verdict(l, r).next), ['merge', 'fix', 'decide', 'fix']);
+});
+test('unsaid: a reason or a repair for every file that is missing', () => {
+  assert.deepEqual(TMR.unsaid(['a', 'b/C', 'd'], [{ file: 'B\\c', reason: 'x' }, { file: 'a', reason: ' ' }], ['d']), ['a']);
+});
+test('back: the first commit from before a result that wrote something', () => {
+  const put = (files, before) => ({ t: 'put', files, before });
+  assert.equal(TMR.back(null, put([], 'x')), null);
+  assert.equal(TMR.back(null, put(['a'], 'x')), 'x');
+  assert.equal(TMR.back('x', put(['b'], 'y')), 'x');
+  assert.equal(TMR.back(null, { t: 'clash', files: ['a'], before: null }), null);
+});
+test('owes: what an agent has still to do', () => {
+  const o = A('o', 'orchestrator'), b = A('b1', 'builder'), S = { agents: [o, b], asks: [], tasks: [] };
+  assert.equal(TMR.owes(S, o), 'plan');
+  S.tasks = [T('1', 'a', { st: 'now' })];
+  assert.deepEqual([TMR.owes(S, o), TMR.owes(S, b)], ['', 'finish']);
+  S.tasks[0].decide = 'rounds'; assert.equal(TMR.owes(S, o), 'decide');
+  S.tasks = [T('1', 'a', { st: 'done' })]; assert.equal(TMR.owes(S, o), 'goal');
+  assert.equal(TMR.owes({ ...S, finish: true }, o), '');
+  b.step = 'review'; assert.equal(TMR.owes(S, b), '');
+  b.ask = true; assert.equal(TMR.owes(S, b), 'reviewers');
+  b.box = [{ kind: 'note' }]; assert.equal(TMR.owes(S, b), 'reviewers');
+  b.box.push({ kind: 'work' }); assert.equal(TMR.owes(S, b), 'get');
+  TMR.ask({ ...S, agents: [o, b] }, b, 1, 'x'); assert.equal(TMR.owes(S, o), 'get');
+  o.box = []; assert.equal(TMR.owes(S, o), 'answer');
+});
+test('stuck: nothing is typed unless the agent itself said that its turn ended', () => {
+  const x = { secs: 20, met: true, owes: 'finish', stop: true, keys: false, told: 0, user: false, ended: false };
+  const is = (m) => TMR.stuck({ ...x, ...m });
+  assert.equal(is({}), 'remind');
+  assert.equal(is({ told: 1 }), 'reopen');
+  for (const m of [{ secs: 14 }, { slow: true }, { owes: '' }, { keys: true }, { user: true }, { user: true, ended: true }, { stop: false }]) assert.equal(is(m), '');
+  assert.equal(is({ stop: false, secs: 120 }), 'look');
+  assert.equal(is({ met: false, secs: 60 }), 'look');
+  assert.equal(is({ ended: true, owes: '' }), 'reopen');
+});

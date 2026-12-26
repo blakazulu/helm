@@ -114,7 +114,7 @@ const TMR=(()=>{
      delivered or read; from is an agent's id, or '' for Helm; an answer also has asked, the question's text. An ask: {id, from, to, n, text, st}, st being open or done, n
      the call that waits for its answer, or null when it was given up ---- */
   const who=a=>{const n=a.role==='git'?'':/\d+$/.exec(a.id)?.[0];return ROLES[a.role].name+(n?' '+n:'')+` (${a.id})`;};
-  const live=a=>!!a&&a.step!=='stopped',here=(S,id)=>S.agents.find(a=>a.id===id&&live(a));
+  const live=a=>!!a&&a.step!=='stopped'&&!a.gone,here=(S,id)=>S.agents.find(a=>a.id===id&&live(a));
   const message=(S,m)=>{const f=S.agents.find(a=>a.id===m.from);return{...m,from:m.from||'',who:f?who(f):'Helm',st:'waiting'};};
   function send(S,to,m){(to.box??=[]).push(message(S,m));}
   const HEAD={question:m=>`Question ${m.id} from ${m.who}. Answer it with the tool answer and the id ${m.id}:\n\n`,answer:m=>`${m.who} answers your question ${m.id}.\n\n`,note:m=>`A note from ${m.who}:\n\n`};
@@ -198,6 +198,72 @@ const TMR=(()=>{
     for(const x of S.agents)if(x.box)x.box=x.box.filter(m=>m.kind!=='question'||!mine.has(m.id));
     for(const q of S.asks)if(q.st==='open'&&(q.from===a.id||q.to===a.id)){const r=close(S,q,{kind:'gone',text:`${who(a)} is gone and did not answer your question ${q.id}. Decide it yourself, and say so when you hand in your work.`});if(r&&r.to!==a)out.push(r);}
     return out;}
-  return{ROUNDS,ROLES,roleOf,path,overlap,plan,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,tell,open,still,gone};
+  /* a's program is gone and another one takes its place: it waits in no call any more, and what was handed over but never
+     read for sure comes again */
+  function lost(S,a){
+    for(const q of S.asks)if(q.from===a.id)q.n=null;if(a.waits==='answer')a.waits='';
+    const l=(a.out||[]).flatMap(o=>o.l).filter(m=>m.st==='delivered');for(const m of l)m.st='waiting';
+    a.out=[];a.box=[...l,...(a.box||[])];}
+
+  /* ---- what the engine (part 3241) decides. On an agent also: task, its task's id; gone, it had nothing left to do and its
+     window was closed; ask, a builder that is to open its reviewers. On a task: decide, why it waits for the orchestrator ---- */
+  /* the numbers of the start window, within what works: a reviewer can always open */
+  function limits(l){
+    const n=(v,d,lo,hi)=>Math.min(hi,Math.max(lo,Math.round(Number(v))||d)),builders=n(l?.builders,3,1,5);
+    return{builders,reviewers:n(l?.reviewers,1,1,3),all:n(l?.all,8,builders+2,12)};}
+  /* the orchestrator's new plan over the one there is. Helm's own st counts, never a sent one, and what is merged stays as it
+     was, also when it was left out. gone, changed, files: the ids of open tasks that are out, have another text, or other files;
+     stays: merged ones that were sent with another text */
+  function replan(old,sent){
+    const was=t=>old.find(o=>o.id===str(t?.id)),full=Array.isArray(sent)?sent.map(t=>{const o=was(t);return o?.st==='done'?o:{...t,st:o?.st||'next'};}):[];
+    const r=plan(full.length?[...old.filter(o=>o.st==='done'&&!full.some(t=>str(t.id)===o.id)),...full]:sent);if(!r.ok)return r;
+    const open=r.tasks.filter(t=>t.st!=='done'&&was(t)),ids=l=>l.map(t=>t.id),same=(a,b)=>a.join('\n')===b.join('\n');
+    return{ok:true,tasks:r.tasks.map(t=>({...was(t),...t})),gone:ids(old.filter(o=>!r.tasks.some(t=>t.id===o.id))),
+      changed:ids(open.filter(t=>was(t).task!==t.task)),files:ids(open.filter(t=>was(t).task===t.task&&!same(was(t).files,t.files))),
+      stays:ids(sent.map(was).filter((o,i)=>o?.st==='done'&&o.task!==str(sent[i].task)))};}
+  /* the open task, other than id, that owns a file */
+  const owner=(tasks,file,id)=>tasks.find(t=>t.id!==id&&t.st!=='done'&&t.files.some(o=>within(path(file),path(o))));
+  /* who opens next, or null. Agents that wait (place, memory) are there already. A clash holds up every merge, so the git
+     reviewer goes first; then a reviewer, then the builders in the plan's order. A builder whose work is merged and who has
+     its window yet takes no place: it gets the next task (use), or makes way when all windows are taken (drop) */
+  function fill(S,lim){
+    const waits=a=>a.waits==='place'||a.waits==='memory',idle=a=>a.role==='builder'&&a.step==='merged',at=a=>S.tasks.findIndex(t=>t.id===a.task);
+    const all=S.agents.filter(live),open=all.filter(a=>!waits(a)),busy=open.filter(a=>!idle(a)),free=open.filter(idle),of=r=>all.filter(a=>waits(a)&&a.role===r);
+    const a=[...of('git'),...of('reviewer'),...of('builder').sort((a,b)=>at(a)-at(b))].find(a=>place(busy,lim,a.role,a.opener)==='ok');
+    if(!a)return null;
+    const use=a.role==='builder'&&free[0]||null;
+    return{a,use,drop:!use&&open.length>=lim.all&&free[0]||null};}
+  /* what the reviews of one version come to; l: how many problems each found */
+  function verdict(l,round){const n=l.reduce((a,b)=>a+b,0);return{n,next:!n?'merge':round>=ROUNDS?'decide':'fix'};}
+  /* what the git reviewer lost and gave no reason for. mended: what it changed since that was found */
+  function unsaid(missing,left,mended=[]){
+    const ok=new Set([...left.filter(x=>str(x?.reason)).map(x=>path(x.file)),...mended.map(path)]);return missing.filter(f=>!ok.has(path(f)));}
+  /* a with what of b it does not have yet, by key */
+  const add=(a,b,key=x=>x)=>{const l=[...a];for(const x of b||[])if(!l.some(y=>key(y)===key(x)))l.push(x);return l;};
+  /* the commit the user can go back to: the project before the first call that wrote there. r is what a result gave; one that
+     wrote nothing has a snapshot that is no way back */
+  const back=(had,r)=>had||(r.t==='clash'||r.files.length?r.before||null:null);
+  /* what a must still do, so its turn may not end: get (something waits for it), answer, plan, decide, goal, finish,
+     reviewers; or '' */
+  function owes(S,a){
+    if((a.box||[]).some(m=>m.kind!=='note'))return'get';
+    if(S.asks.some(q=>q.st==='open'&&q.to===a.id))return'answer';
+    if(S.asks.some(q=>q.st==='open'&&q.from===a.id))return'';
+    if(a.role==='orchestrator')return!S.tasks.length?'plan':S.tasks.some(t=>t.decide)?'decide':S.tasks.every(t=>t.st==='done')&&!S.finish?'goal':'';
+    if(a.ask)return'reviewers';
+    return['building','fixing','reading','solving'].includes(a.step)?'finish':'';}
+  /* what to do about an agent that holds no call. secs: how long it is at rest; slow: a program whose rest shows late; ended:
+     the program is gone; met: it called before; user: it waits for the user; stop: its own hook said that its turn ended,
+     since its last call or reminder; keys: the user is in that window; told: it was reminded. look: only the user can see
+     what it is (a sign-in, a limit), so nothing is typed */
+  function stuck(x){
+    if(x.user)return'';
+    if(x.ended)return x.secs>=5?'reopen':'';
+    if(!x.met)return x.secs>=60?'look':'';
+    if(!x.owes||x.keys)return'';
+    if(!x.stop)return x.secs>=120?'look':'';
+    return x.secs<(x.slow?90:15)?'':x.told?'reopen':'remind';}
+  return{ROUNDS,ROLES,roleOf,path,overlap,plan,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,tell,open,still,gone,lost,
+    who,name,live,limits,replan,owner,fill,verdict,unsaid,add,back,owes,stuck};
 })();
 /* @tmr-end */
