@@ -278,8 +278,9 @@ impl Answers {
             };
             let mut ask = json!({ "needs_approval": true, "phrase": phrase, "said": said });
             if entry == "team" {
-                // what she must read out first (TMR.readBack, shorter)
-                ask["read"] = json!(format!("The goal: {goal}\nThe project: helm\nUp to 3 builders, 1 reviewer for each, 8 agents in all.\nHelm runs \"npm test\" to check the work.\nBuilders ask the user for permission."));
+                // what she must read out first (TMR.readAll and TMR.readBack, shorter)
+                ask["said"] = json!(format!("First read out every line of read, in the user's language, even if it is long. Only then ask. {said}"));
+                ask["read"] = json!(format!("The goal: {goal}\nThe project: \"helm\"\nUp to 3 builders, 1 reviewer for each, 8 agents in all.\nHelm runs \"npm test\" to check the work.\nBuilders ask the user for permission."));
             }
             return ask;
         }
@@ -1133,6 +1134,7 @@ mod tests {
         }
         let asked = a.answer("helm_tool", &many);
         assert_eq!((&asked["needs_approval"], &asked["phrase"]), (&json!(true), &json!("I approve starting a team in helm")));
+        assert!(asked["said"].as_str().is_some_and(|s| s.starts_with("First read out every line of read")));
         assert!(asked["read"].as_str().is_some_and(|r| r.starts_with("The goal: x\n")));
         assert_eq!(a.answer("helm_tool", &many), json!({ "ok": true }));
         let undo = json!({ "tool": "replace_in_files", "args": "{\"undo\":true}" });

@@ -790,18 +790,32 @@ test('readBack: all that Nova reads out before she starts several builders, and 
   const names = { claude: 'Claude Code', codex: 'Codex' }, who = { manager: 'claude', builder: 'codex', reviewer: 'claude', git: 'claude' }, lim = { builders: 3, reviewers: 1, all: 8 };
   const x = { project: 'helm', goal: 'All tests pass', who, names, lim, setup: 'npm ci', check: 'npm test', low: '' }, line = (o) => TMR.readBack({ ...x, ...o }).split('\n')[4];
   assert.equal(TMR.readBack(x), `The goal: All tests pass
-The project: helm
+The project: "helm"
 The orchestrator is Claude Code, the builders are Codex, the reviewers are Claude Code, and the git reviewer is Claude Code.
 Up to 3 builders, 1 reviewer for each, 8 agents in all.
 Helm runs "npm ci" in each copy and "npm test" to check the work.
 Builders ask the user for permission.`);
   assert.deepEqual([line({ setup: '', check: '' }), line({ check: '' }), line({ setup: '' })], ['Helm runs no command.', 'Helm runs "npm ci" in each copy.', 'Helm runs "npm test" to check the work.']);
   assert.equal(TMR.readBack({ ...x, low: 'Too little is free.' }), TMR.readBack(x) + '\nToo little is free.');
+  /* a Claude builder whose own settings let it work without asking: the words of the start window, and never the other line */
+  const asks = (builder, mode) => TMR.readBack({ ...x, who: { ...who, builder }, mode }).split('\n')[5];
+  for (const mode of ['bypassPermissions', 'auto']) { assert.equal(asks('claude', mode), TMR.freeLine(false, 'claude', mode)); assert.match(asks('claude', mode), /^Claude already works without asking: its own settings say so\./); assert.equal(asks('codex', mode), 'Builders ask the user for permission.'); }
+  for (const mode of ['', 'default', 'acceptEdits', 'plan', undefined]) assert.equal(asks('claude', mode), 'Builders ask the user for permission.');
   const k = { cwd: 'C:/helm', goal: 'All tests pass', who, lim, setup: 'npm ci', check: 'npm test' }, key = TMR.startKey(k); assert.ok(key.startsWith('team:'));
   for (const o of [{ cwd: 'C:/helm2' }, { goal: 'All tests' }, ...Object.keys(who).map((r) => ({ who: { ...who, [r]: 'open' } })), ...Object.keys(lim).map((n) => ({ lim: { ...lim, [n]: 5 } })), { setup: '' }, { check: 'npm t' }, { setup: 'npm test', check: 'npm ci' }]) assert.notEqual(TMR.startKey({ ...k, ...o }), key, JSON.stringify(o));
   assert.equal(TMR.startKey({ ...k, low: 'Too little is free.' }), key);
+  const own = (builder, mode) => TMR.startKey({ ...k, who: { ...who, builder }, mode });
+  assert.notEqual(own('claude', 'bypassPermissions'), own('claude', '')); assert.notEqual(own('claude', 'auto'), own('claude', 'acceptEdits')); assert.equal(own('codex', 'auto'), own('codex', ''), 'it says nothing about a Codex builder');
   /* the same in another order is the same */
   assert.equal(TMR.startKey({ ...k, who: { git: 'claude', reviewer: 'claude', builder: 'codex', manager: 'claude' }, lim: { all: 8, reviewers: 1, builders: 3 } }), key);
+});
+test('runs: the two commands in the same words in the offer after a restart and in what Nova reads out', () => {
+  const r = { tasks: [], asks: [], agents: [], setup: 'npm ci', check: 'npm test' };
+  for (const [setup, check, is] of [['npm ci', 'npm test', '"npm ci" in each copy and "npm test" to check the work'], ['', 'npm test', '"npm test" to check the work'], ['npm ci', '', '"npm ci" in each copy'], ['', '', '']]) {
+    assert.equal(TMR.runs(setup, check), is); const o = TMR.offer({ ...r, setup, check }, 'helm'); assert.equal(o.includes(`Helm runs ${is}.`), !!is); }
+});
+test('readAll: what Nova is told to do with what she gets, and that it changed', () => {
+  assert.match(TMR.readAll(false), /^First read out every line of read, in the user's language.*Only then ask\.$/); assert.match(TMR.readAll(true), /^Something changed since you read it out: say so.*again.*every line of read/); assert.ok(!TMR.readAll(false).includes('changed'));
 });
 test('wish: numbers said in words become ones the start window has, never more agents than asked where that works', () => {
   const w = (x) => { const r = TMR.wish(x); return [r.custom, r.lim.builders, r.lim.reviewers, r.lim.all]; };

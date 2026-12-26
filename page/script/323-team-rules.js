@@ -376,11 +376,13 @@ const TMR=(()=>{
     const builder=may.includes(pick.builder)?pick.builder:may[0],no=on.filter(i=>!may.includes(i)),who={...pick,builder};
     return{several:true,why,who:{...who,git:joiner(who,codex)},no,warn:no.length?`Codex cannot be a builder yet: its own sandbox is off, so it could not change files. ${fix}.`
       :builder==='codex'&&codex==='unknown'?'Helm could not see whether Codex may change files on this PC. If its builders cannot, pick another agent.':''};}
-  /* under "Builders do not ask for permission". mode: Claude Code's own, from its settings. A Claude builder keeps the user's own MCP
-     servers (tmArgs, part 136), and the guard sees only shell commands */
+  /* unasked: a Claude builder whose own settings let it work without asking (own_mode, agents.rs), whatever the switch says; Nova
+     reads it out too (readBack). freeLine: under "Builders do not ask for permission". mode: Claude Code's own, from its settings.
+     A Claude builder keeps the user's own MCP servers (tmArgs, part 136), and the guard sees only shell commands */
   const TOOLS='Claude can also use the tools you connected to it (MCP servers) without asking, and Helm does not hold those back.';
-  const freeLine=(on,builder,mode)=>(builder==='claude'&&mode==='bypassPermissions'?'Claude already works without asking: its own settings say so. A command could reach outside their copy.'
-    :'They work without asking. A command could reach outside their copy.')+(on&&builder==='claude'?' '+TOOLS:'')+(on&&builder==='claude'&&mode!=='bypassPermissions'?' The first time, Claude shows a warning in its window, and you have to accept it there.':'');
+  const unasked=(builder,mode)=>builder==='claude'&&(mode==='bypassPermissions'||mode==='auto')?'Claude already works without asking: its own settings say so. A command could reach outside their copy.':'';
+  const freeLine=(on,builder,mode)=>(unasked(builder,mode)
+    ||'They work without asking. A command could reach outside their copy.')+(on&&builder==='claude'?' '+TOOLS:'')+(on&&builder==='claude'&&mode!=='bypassPermissions'?' The first time, Claude shows a warning in its window, and you have to accept it there.':'');
   const noteLine=(files,inner)=>(files?`The builders also see your ${files} uncommitted file${files>1?'s':''}. `:'')
     +(inner?`${inner} git project${inner>1?'s':''} inside this one ${inner>1?'are':'is'} left out of their copies. `:'')+'Helm asks before it commits or pushes.';
   /* the tip of a program that takes gb. It holds for the team of three too, which does not wait */
@@ -396,14 +398,16 @@ const TMR=(()=>{
     const who={};['manager','builder','reviewer'].forEach((k,i)=>who[k]=on.includes(s?.[k])?s[k]:on[i%on.length]);
     return{who,rounds:[3,5,10].includes(s?.rounds)?s.rounds:0,several:s?.several===true,free:false,custom:s?.custom===true,lim:sizes(true,s?.lim).lim};}
   /* what Nova reads out before she starts such a team (part 757). who: the program of each role, as start gives it; names: from a
-     program's id to its name; low: the line about too little free memory, or '' */
-  function readBack({project,goal,who,names,lim,setup,check,low}){
-    const n=k=>names[who[k]]||who[k],runs=[setup&&`"${setup}" in each copy`,check&&`"${check}" to check the work`].filter(Boolean).join(' and ');
-    return[`The goal: ${goal}`,`The project: ${project}`,`The orchestrator is ${n('manager')}, the builders are ${n('builder')}, the reviewers are ${n('reviewer')}, and the git reviewer is ${n('git')}.`,
-      sizes(true,lim).text,runs?`Helm runs ${runs}.`:'Helm runs no command.','Builders ask the user for permission.',low].filter(Boolean).join('\n');}
+     program's id to its name; mode: Claude Code's own (unasked); low: the line about too little free memory, or '' */
+  function readBack({project,goal,who,names,lim,setup,check,mode,low}){
+    const n=k=>names[who[k]]||who[k],cmds=runs(setup,check);
+    return[`The goal: ${goal}`,`The project: "${project}"`,`The orchestrator is ${n('manager')}, the builders are ${n('builder')}, the reviewers are ${n('reviewer')}, and the git reviewer is ${n('git')}.`,
+      sizes(true,lim).text,cmds?`Helm runs ${cmds}.`:'Helm runs no command.',unasked(who.builder,mode)||'Builders ask the user for permission.',low].filter(Boolean).join('\n');}
+  /* what Nova is told to do with it. changed: she read out another one before */
+  const readAll=changed=>(changed?'Something changed since you read it out: say so, and read all of it again. ':'')+"First read out every line of read, in the user's language, even if it is long. Only then ask.";
   /* what the user's approval of that holds for: another value of any of these is another start. Not the free memory, which changes
      all the time */
-  const startKey=({cwd,goal,who,lim,setup,check})=>'team:'+JSON.stringify([cwd,goal,['manager','builder','reviewer','git'].map(k=>who[k]),['builders','reviewers','all'].map(k=>lim[k]),setup,check]);
+  const startKey=({cwd,goal,who,lim,setup,check,mode})=>'team:'+JSON.stringify([cwd,goal,['manager','builder','reviewer','git'].map(k=>who[k]),['builders','reviewers','all'].map(k=>lim[k]),setup,check,who.builder==='claude'?mode||'':'']);
   /* a first suggestion for the command that gets a copy ready. has: whether the project's folder has that file */
   const LOCKS=[['package-lock.json','npm ci'],['pnpm-lock.yaml','pnpm install --frozen-lockfile'],['yarn.lock','yarn install'],['bun.lock','bun install --frozen-lockfile'],['bun.lockb','bun install --frozen-lockfile']];
   const setupOf=has=>!has('package.json')?'':LOCKS.find(([f])=>has(f))?.[1]||'npm install --no-package-lock';
@@ -418,14 +422,16 @@ const TMR=(()=>{
   const kept=r=>r?.v===2&&/^[a-z0-9]{1,8}$/.test(r.id)&&!!str(r.cwd)&&!!str(r.goal)&&Object.keys(ROLES).every(k=>typeof r.who?.[k]==='string')
     &&['tasks','agents','asks','queue','trees','work','put','kept','modes'].every(k=>Array.isArray(r[k]))&&['setup','check'].every(k=>r[k]==null||typeof r[k]==='string')&&r.agents.every(a=>a&&ROLES[a.role])&&r.agents[0]?.role==='orchestrator'&&live(r.agents[0]);
   const many=(n,one,more=one+'s')=>`${n} ${n===1?one:more}`;
+  /* the commands of a team, in words; '' without any */
+  const runs=(setup,check)=>[setup&&`"${setup}" in each copy`,check&&`"${check}" to check the work`].filter(Boolean).join(' and ');
   /* the question whether it goes on. project: its name; why: what stopped the last try; old: git has more than these settings
      know, so their numbers say nothing; fresh: a new team is to start; gone: the project's folder is not there */
   function offer(r,project,why='',{old,fresh,gone}={}){
     const done=r.tasks.filter(t=>t.st==='done').length,q=asks(r).filter(q=>q.kind!=='program').length;
-    const runs=[r.setup&&`"${r.setup}" in each copy`,r.check&&`"${r.check}" to check the work`].filter(Boolean).join(' and ');
+    const cmds=runs(r.setup,r.check);
     return(why?`The team could not go on. ${why}\n\n`:'')+`A team with several builders was at work in ${project} when Helm closed${old?'. Some of its work is merged':r.tasks.length?`, with ${done} of ${many(r.tasks.length,'task')} merged`:''}.`
       +(q?` ${q===1?'1 question waits':q+' questions wait'} for you.`:'')+(r.free===true?' "Builders do not ask for permission" is on for this team, so its builders work without asking.':'')+(r.paused===true&&!gone?' It was paused, and "Go on" ends the pause too.':'')
-      +(gone?' The project\'s folder is not there now. If you let the team go, its work stays in its own folders, and Helm names them.':runs?` When it goes on, Helm runs ${runs}.`:'')
+      +(gone?' The project\'s folder is not there now. If you let the team go, its work stays in its own folders, and Helm names them.':cmds?` When it goes on, Helm runs ${cmds}.`:'')
       +(fresh?' Helm can keep only one team, so decide about this one before you start another.':'');}
   /* the question at Stop (stop) or Close: merged work that the project does not have. It says what throwing it away deletes.
      The last item of a button: only the user's own click counts. T.old: the tasks are not all that is merged, so only the
@@ -608,7 +614,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,spoken,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,startKey,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,spoken,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

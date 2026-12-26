@@ -1,7 +1,7 @@
 /* ==================== Nova and the agents' team (parts 324 and 3241) ====================
    helm_tool team: start one, say how it goes, pause, go on, stop. Her words go into the goal only; the start of a team of
    three is the user's spoken request. One with several builders opens its own agents and runs commands, so she starts it only
-   after the user's spoken approval of all that she read out (ttWant, novaApprove), never with builders that do not ask; in the
+   after the user's spoken approval of all that she read out (ttWant, novaApprove), never with "Builders do not ask for permission"; in the
    start window she may press nothing but Cancel. It stops only by their click (ttAskStop), and she may pause it, but only
    their click on Resume goes on. She answers nothing an
    agent asks: the Start buttons on an agent's request, an agent's own question, a push, a member that stopped by itself and
@@ -37,25 +37,33 @@ function teamSays(){
     :T.checking?'Helm runs the project\'s check on the builder\'s work.':T.st==='check'?'The team waits for the user: the project\'s check failed '+TM_STUCK+' times.':T.st==='cant'?'The '+who.toLowerCase()+' could not be started. The user can click Continue on the team.':n==='ask'?'The '+who.toLowerCase()+' asks something only the user can answer, in its window.':n==='look'?'The '+who.toLowerCase()+' has not started yet; the user should look at its window.':n==='quiet'?'The '+who.toLowerCase()+' stopped before it finished. The user can click Continue on the team.':T.q?'The builder asked the orchestrator a question, and the orchestrator is on it.':'The '+who.toLowerCase()+' is at work.';
   const now=!teamOver()&&T.plan[T.cur]?.title;
   return{ok:true,said:s+(T.plan.length?` ${tmDone()} of ${T.plan.length} tasks done, round ${T.rd}.`:'')+(now?' '+NOVA_UNTRUSTED_NOTE:''),project:baseName(T.cwd),...tmWrote(now&&'Task at work: '+now)};}
-/* the start window with what the user said, for them to read and start (teamSheet). p: the project; more: what else she says */
+/* the approval that is there is for a team with several builders */
+const ttYes=()=>String(NAP.apr?.key??'').startsWith('team:');
+/* the start window with what the user said, for them to read and start (teamSheet). p: the project; more: what else she says. They
+   decide there now, so a yes from before is gone */
 function ttShows(p,goal,fill,more=''){
+  if(ttYes())NAP.apr=null;
   teamSheet(p.item,goal,undefined,fill);return{ok:true,said:`Nothing has started. Helm shows the start window for ${p.label}, filled in; the user looks at it and clicks Start.${more}`};}
 /* start with several builders. The first call answers needs_approval with read, all that the user must hear; the same call after their
    spoken approval starts the team, with every check of the Start click. All of it is worked out on each call: when something is not
-   as she read it out, the approval is gone and she asks again. Only the user turns on builders that do not ask, and the commands are
+   as she read it out, the approval is gone and she asks again. Only the user turns on "Builders do not ask for permission", and the commands are
    the project's own (teamRuns): nothing she says sets either. The start window opens instead when the user wants to see it, when it is
-   more than can be read out, and for a card (a step of a plan, a click), which does not show what is read */
-const TT_ALOUD=1500;
+   more than can be read out, and for a card (a step of a plan, a click), which does not show what is read. TT_ALOUD: in characters. The
+   approval holds for NOVA_APPROVE_MS, and reading it out is part of that */
+const TT_ALOUD=900;
+/* what the user may say beside "starting" for the yes; with another project or verb in it, it is none */
+const TT_SAY=['team','צוות','התחיל','הפעיל','פתוח'];
 async function ttWant(p,goal,who,on,a,ctx){
   const [can,own,runs,free]=await Promise.all([teamCan(p.item),teamOwn(p.item),teamRuns(p.item),memFree()]);
   const v=TMR.start({pick:who,on,several:true,can,codex:own.codex}),n=TMR.wish(a),last=TMR.lastTime(store.get(TEAM_KEY),on),size=n.custom?TMR.sizes(true,n.lim):TMR.sizes(last.custom,last.lim),warn=v.warn?' '+v.warn:'';
   if(ctx?.cancelled)return{error:'Called off.'};if(v.why)return{error:'Several builders cannot work in '+p.label+'. '+v.why};
   if(TEAM||TT)return{error:'A team is open already. One team at a time.'};if(dialogOpen)return{error:novaBusy};
-  const {manager,...rest}=v.who,m=TMR.memLine(TMR.memory({orchestrator:manager,...rest},size.lim,memTakes(),free),true),x={cwd:p.item,goal,who:v.who,lim:size.lim,...runs};
+  const {manager,...rest}=v.who,m=TMR.memLine(TMR.memory({orchestrator:manager,...rest},size.lim,memTakes(),free),true),x={cwd:p.item,goal,who:v.who,lim:size.lim,mode:own.claude,...runs};
   const read=TMR.readBack({...x,project:p.label,names:Object.fromEntries(Object.values(v.who).map(i=>[i,aiOf(i).n])),low:m.low?m.text:''}),key=TMR.startKey(x);
   if(a.show_window||ctx?.plan||ctx?.userOk||read.length>TT_ALOUD)return ttShows(p,goal,{who,several:true,...(n.custom?n:{})},` ${size.text}${warn}`);
-  if(NAP.apr&&NAP.apr.key!==key&&String(NAP.apr.key).startsWith('team:'))NAP.apr=null;
-  const g=await novaApprove(ctx,{tool:'team',key,act:'starting a team in '+p.label,words:[p.label],note:warn});if(g)return g.needs_approval?{...g,read}:g;
+  const changed=ttYes()&&NAP.apr.key!==key;if(changed)NAP.apr=null;
+  const g=await novaApprove(ctx,{tool:'team',key,act:'starting a team in '+p.label,words:[p.label],also:TT_SAY,note:warn});
+  if(g)return g.needs_approval?{...g,said:TMR.readAll(changed)+' '+g.said,read}:g;
   /* the yes can take seconds to come */
   if(ctx?.cancelled)return{error:'Called off.'};if(TEAM||TT)return{error:'A team is open already. One team at a time.'};if(dialogOpen)return{error:novaBusy};
   const T=await novaSettle(teamStart(p.item,goal,v.who,0,runs.check,null,{lim:size.lim,free:false,setup:runs.setup}),novaLeft(ctx,5000));
@@ -105,6 +113,8 @@ Object.assign(NOVA_MAP,{
           if(teamKept())return{error:TT_ELSE+' One team at a time.'};}
         if(several)return ttWant(m,goal,who,on,a,ctx);
         const rounds=clamp(0,a.rounds|0,99);if(a.show_window)return ttShows(m,goal,{who,several:false,...(rounds?{rounds}:{})});
+        /* the user was just asked about another team: a call that lost its numbers, or came too early, starts none in its place */
+        if(ttYes()&&novaAprOpen())return{error:'Nothing has started: the user was just asked about a team with several builders. Ask the user which team they want. That one: the same call as before, with multiple_builders. A team of three: they say "cancel" to the other one first.'};
         const T=await teamStart(m.item,goal,who,rounds,teamCheckOf(m.item));
         return T?{ok:true,said:`Started a team in ${m.label}: ${TM_KEYS.map(r=>TM_ROLE[r][0].toLowerCase()+' '+aiOf(who[r]).s).join(', ')}.`}:{error:'The team could not start.'};}
       /* a team with several builders runs commands, and its builders may work without asking: the offer says so, and only the

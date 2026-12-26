@@ -491,14 +491,17 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       const ask = { action: 'start', project: path.basename(dir), goal: 'All good', multiple_builders: true, builders: 2 };
       const first = await say(ask);
       expect(first).toMatchObject({ needs_approval: true, phrase: 'I approve starting a team in ' + path.basename(dir) });
-      for (const x of ['The goal: All good', 'The project: ' + path.basename(dir), 'Up to 2 builders', 'Builders ask the user for permission.']) expect(first.read).toContain(x);
+      for (const x of ['The goal: All good', `The project: "${path.basename(dir)}"`, 'Up to 2 builders', 'Builders ask the user for permission.']) expect(first.read).toContain(x);
+      expect(first.said).toContain('First read out every line of read');
       // her own second call is no approval
       expect((await say(ask)).error).toContain('did not hear the approval');
       expect(await js(page, '!TT&&!TEAM')).toBe(true);
       await expect(s).toHaveCount(0);
       // the user's yes, which the test stands in for, holds for this goal only
       await js(page, '(NAP.apr.ok=true,1)');
-      expect((await say({ ...ask, goal: 'All very good' })).read).toContain('The goal: All very good');
+      const other = await say({ ...ask, goal: 'All very good' });
+      expect(other.read).toContain('The goal: All very good');
+      expect(other.said).toContain('Something changed');
       expect(await js(page, '!TT&&!NAP.apr.ok')).toBe(true);
       await say(ask);
       await js(page, '(NAP.apr.ok=true,1)');

@@ -490,7 +490,8 @@ function novaHeard(text,done){
   if(done)NAP.cap=null;
 }
 /* the approval gate: null when the user approved this action (the approval is used up), else the answer. o: {tool,
-   key (what exactly runs), act (the phrase's words after "I approve"), words, note (said with the request)}. One
+   key (what exactly runs), act (the phrase's words after "I approve"), words, note (said with the request), also (more words that
+   count as the verb does: only when nothing else is said beside them)}. One
    approval at a time:
    while one is pending (not refused, not lapsed, same talk), a call for anything else is answered, never replaces it */
 /* an approval of this talk that has not lapsed (it may be refused); novaAprOpen: one still waiting for the user's words
@@ -515,7 +516,7 @@ async function novaApprove(ctx,o){
      to Nova, novaResult): the approval's own talk, not a failure (round 57 B) */
   if(live&&!a.no)return{error:'One approval at a time: ask the user to finish the first one (say "'+a.phrase+'") or cancel it, then ask for this one.',gate:true};
   const phrase=('I approve '+o.act).slice(0,160);
-  NAP.apr={sess:NOVA.sess,tool:o.tool,key:o.key,phrase,words:o.words,verbs:novaVerbsOf(o.act),at:performance.now(),ok:false,no:false,by:null};
+  NAP.apr={sess:NOVA.sess,tool:o.tool,key:o.key,phrase,words:o.words,verbs:novaVerbsOf(o.act).concat(o.also||[]),at:performance.now(),ok:false,no:false,by:null};
   const verb=novaToks(o.act).find(t=>NOVA_VERBS.has(t)),short=verb?'I approve '+verb:phrase;
   return{needs_approval:true,phrase,said:'Ask the user to approve it: "'+short+'" is enough'+(short!==phrase?' (or "'+phrase+'")':'')+'. Do not say it as if it were theirs; ask them to say it.'+(o.note||'')};
 }
