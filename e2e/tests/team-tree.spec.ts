@@ -48,6 +48,10 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
   const step = (id: string) => agent<string>(id, 'TMR.step(a)');
   const at = (id: string, s: string | RegExp) => expect.poll(() => step(id), { timeout: 60_000 }).toMatch(s);
   const st = (id: string) => js<string>(page, `TT.tasks.find(t=>t.id==='${id}').st`);
+  /** the task is done, and so is all that Helm does after the merge */
+  const merged = (id: string) => expect.poll(() => js<string>(page, `TT.tasks.find(t=>t.id==='${id}').st+!!TT.job`), { timeout: 60_000 }).toBe('donefalse');
+  /** the message is there: a get_work before that gives only the notes */
+  const told = (id: string, text: string) => expect.poll(() => agent(id, `a.box.some(m=>m.text.includes(${JSON.stringify(text)}))`), { timeout: 60_000 }).toBe(true);
   const write = async (id: string, file: string, text: string) => {
     const f = path.join(await agent<string>(id, 'a.dir'), file);
     fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -62,11 +66,25 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
     // its window may close before the answer can be read
     await ask(r, 'finish_work', { result: 'Good', problems: 0, still: 0 });
   };
+  let ended = false;
   const end = async () => {
+    if (ended) return;
+    ended = true;
     await js(page, 'Promise.resolve(TT&&ttClose()).then(()=>1)');
     await js(page, '([aiLook,AIC.info,aiCmd]=__k,1)');
   };
-  return { dir, git, agent, ask, call, step, at, st, write, approve, end };
+  return { dir, git, agent, ask, call, step, at, st, merged, told, write, approve, end };
+}
+/** the team and the replaced start line never outlive the test, also when it fails (then the first error counts) */
+async function withTeam(page: Page, sandbox: string, name: string, lim: object, run: (t: Awaited<ReturnType<typeof team>>) => Promise<void>) {
+  const t = await team(page, sandbox, name, lim);
+  try {
+    await run(t);
+  } catch (e) {
+    await t.end().catch(() => {});
+    throw e;
+  }
+  await t.end();
 }
 
 test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }, () => {
@@ -74,117 +92,121 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
 
   test('two builders to the goal: a refused plan, a file outside, and the work in the project at the end', async ({ app, sandbox }) => {
     const { page } = app;
-    const t = await team(page, sandbox, 'tree-goal', { builders: 2, reviewers: 1, all: 6 });
-    expect(await t.call('o', 'get_work')).toContain('All parts are done');
-    const no = await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['a.txt'])] });
-    expect(no).toMatch(/^ERR/);
-    expect(await js(page, 'TT.agents.length')).toBe(1);
-    expect(await t.call('o', 'set_plan', { goal_facts: 'Keep it short', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] })).not.toMatch(/^ERR/);
-    for (const id of ['1', '2']) expect(await t.call('b' + id, 'get_work')).toMatch(new RegExp(`Do part ${id}[^]*Keep it short`));
-    // one team at a time
-    expect(await js(page, "teamStart(rootPath,'x',{manager:'codex',builder:'codex',reviewer:'codex'},0)")).toBeNull();
+    await withTeam(page, sandbox, 'tree-goal', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
+      expect(await t.call('o', 'get_work')).toContain('All parts are done');
+      const no = await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['a.txt'])] });
+      expect(no).toMatch(/^ERR/);
+      expect(await js(page, 'TT.agents.length')).toBe(1);
+      expect(await t.call('o', 'set_plan', { goal_facts: 'Keep it short', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] })).not.toMatch(/^ERR/);
+      for (const id of ['1', '2']) expect(await t.call('b' + id, 'get_work')).toMatch(new RegExp(`Do part ${id}[^]*Keep it short`));
+      // one team at a time
+      expect(await js(page, "teamStart(rootPath,'x',{manager:'codex',builder:'codex',reviewer:'codex'},0)")).toBeNull();
 
-    // b.txt is the other builder's
-    await t.write('b1', 'a.txt', 'a two\n');
-    await t.write('b1', 'b.txt', 'mine\n');
-    await t.call('b1', 'finish_work', { result: 'Done' });
-    expect(await t.call('b1', 'get_work')).toMatch(/b\.txt: it belongs to task 2[^]*Builder 2/);
-    await t.write('b1', 'b.txt', 'b one\n');
-    await t.call('b1', 'finish_work', { result: 'Done' });
-    await t.at('b1', 'In review');
-    await t.approve('b1');
-    await expect.poll(() => t.st('1'), { timeout: 60_000 }).toBe('done');
-    expect(await t.call('o', 'goal_met', { summary: 'x' })).toMatch(/^ERR/);
+      // b.txt is the other builder's
+      await t.write('b1', 'a.txt', 'a two\n');
+      await t.write('b1', 'b.txt', 'mine\n');
+      await t.call('b1', 'finish_work', { result: 'Done' });
+      expect(await t.call('b1', 'get_work')).toMatch(/b\.txt: it belongs to task 2[^]*Builder 2/);
+      await t.write('b1', 'b.txt', 'b one\n');
+      await t.call('b1', 'finish_work', { result: 'Done' });
+      await t.at('b1', 'In review');
+      await t.approve('b1');
+      await t.merged('1');
+      expect(await t.call('o', 'goal_met', { summary: 'x' })).toMatch(/^ERR/);
 
-    await t.write('b2', 'b.txt', 'b two\n');
-    await t.call('b2', 'finish_work', { result: 'Done' });
-    await t.at('b2', 'In review');
-    await t.approve('b2');
-    await expect.poll(() => t.st('2'), { timeout: 60_000 }).toBe('done');
-    // nothing is in the project before the goal is met
-    expect(t.git('status', '--porcelain').trim()).toBe('');
-    expect(await t.call('o', 'get_work')).toContain('Every task is merged');
-    expect(await t.call('o', 'goal_met', { summary: 'Both parts are done' })).toContain("in the user's project");
-    expect(await js(page, 'TT.st')).toBe('met');
-    expect(fs.readFileSync(path.join(t.dir, 'a.txt'), 'utf8')).toBe('a two\n');
-    expect(fs.readFileSync(path.join(t.dir, 'b.txt'), 'utf8')).toBe('b two\n');
-    expect(t.git('log', '--format=%s').trim()).toBe('first');
-    expect(t.git('branch', '--format=%(refname:short)').trim()).toBe('main');
-    await t.end();
-    expect(await js(page, '!TT')).toBe(true);
-    expect(t.git('worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
+      await t.write('b2', 'b.txt', 'b two\n');
+      await t.call('b2', 'finish_work', { result: 'Done' });
+      await t.at('b2', 'In review');
+      await t.approve('b2');
+      await t.merged('2');
+      // nothing is in the project before the goal is met
+      expect(t.git('status', '--porcelain').trim()).toBe('');
+      await t.told('o', 'Every task is merged');
+      expect(await t.call('o', 'get_work')).toContain('Every task is merged');
+      expect(await t.call('o', 'goal_met', { summary: 'Both parts are done' })).toContain("in the user's project");
+      expect(await js(page, 'TT.st')).toBe('met');
+      expect(fs.readFileSync(path.join(t.dir, 'a.txt'), 'utf8')).toBe('a two\n');
+      expect(fs.readFileSync(path.join(t.dir, 'b.txt'), 'utf8')).toBe('b two\n');
+      expect(t.git('log', '--format=%s').trim()).toBe('first');
+      expect(t.git('branch', '--format=%(refname:short)').trim()).toBe('main');
+      await t.end();
+      expect(await js(page, '!TT')).toBe(true);
+      expect(t.git('worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
+    });
   });
 
   test('a clash goes to the git reviewer, between two builders and with what the user changed', async ({ app, sandbox }) => {
     const { page } = app;
-    const t = await team(page, sandbox, 'tree-clash', { builders: 2, reviewers: 1, all: 6 });
-    await t.call('o', 'get_work');
-    await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
-    for (const id of ['b1', 'b2']) {
-      await t.call(id, 'get_work');
-      // mockups belong to nobody, so both may add the same one
-      await t.write(id, 'mockups/x.html', `<p>${id}</p>\n`);
-    }
-    await t.write('b1', 'a.txt', 'a two\n');
-    await t.call('b1', 'finish_work', { result: 'Done' });
-    await t.at('b1', 'In review');
-    await t.approve('b1');
-    await expect.poll(() => t.st('1'), { timeout: 60_000 }).toBe('done');
-    await t.call('b2', 'finish_work', { result: 'Done' });
-    await t.at('b2', 'In review');
-    await t.approve('b2');
-    await t.at('b2', 'Merging');
-    expect(await t.call('g1', 'get_work')).toMatch(/clash in these files[^]*mockups\/x\.html[^]*Do part 2/);
-    // the marks are still there
-    await t.call('g1', 'finish_work', { result: 'Done', left_out: [] });
-    expect(await t.call('g1', 'get_work')).toContain('still have marks');
-    await t.write('g1', 'mockups/x.html', '<p>b1</p>\n<p>b2</p>\n');
-    await t.ask('g1', 'finish_work', { result: 'Done', left_out: [] });
-    await expect.poll(() => t.st('2'), { timeout: 60_000 }).toBe('done');
+    await withTeam(page, sandbox, 'tree-clash', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
+      await t.call('o', 'get_work');
+      await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
+      for (const id of ['b1', 'b2']) {
+        await t.call(id, 'get_work');
+        // mockups belong to nobody, so both may add the same one
+        await t.write(id, 'mockups/x.html', `<p>${id}</p>\n`);
+      }
+      await t.write('b1', 'a.txt', 'a two\n');
+      await t.call('b1', 'finish_work', { result: 'Done' });
+      await t.at('b1', 'In review');
+      await t.approve('b1');
+      await t.merged('1');
+      await t.call('b2', 'finish_work', { result: 'Done' });
+      await t.at('b2', 'In review');
+      await t.approve('b2');
+      await t.at('b2', 'Merging');
+      expect(await t.call('g1', 'get_work')).toMatch(/clash in these files[^]*mockups\/x\.html[^]*Do part 2/);
+      // the marks are still there
+      await t.call('g1', 'finish_work', { result: 'Done', left_out: [] });
+      expect(await t.call('g1', 'get_work')).toContain('still have marks');
+      await t.write('g1', 'mockups/x.html', '<p>b1</p>\n<p>b2</p>\n');
+      await t.ask('g1', 'finish_work', { result: 'Done', left_out: [] });
+      await t.merged('2');
 
-    fs.writeFileSync(path.join(t.dir, 'a.txt'), 'a mine\n');
-    await t.call('o', 'get_work');
-    expect(await t.call('o', 'goal_met', { summary: 'Done' })).toContain('The user changed the same lines');
-    expect(await t.call('g2', 'get_work')).toMatch(/a\.txt[^]*the user's own work/);
-    await t.write('g2', 'a.txt', 'a mine\na two\n');
-    await t.ask('g2', 'finish_work', { result: 'Done', left_out: [] });
-    expect(await t.call('o', 'get_work')).toContain("in the user's project");
-    expect(fs.readFileSync(path.join(t.dir, 'a.txt'), 'utf8')).toBe('a mine\na two\n');
-    expect(fs.readFileSync(path.join(t.dir, 'mockups', 'x.html'), 'utf8')).toBe('<p>b1</p>\n<p>b2</p>\n');
-    await t.end();
+      fs.writeFileSync(path.join(t.dir, 'a.txt'), 'a mine\n');
+      await t.told('o', 'Every task is merged');
+      await t.call('o', 'get_work');
+      expect(await t.call('o', 'goal_met', { summary: 'Done' })).toContain('The user changed the same lines');
+      expect(await t.call('g2', 'get_work')).toMatch(/a\.txt[^]*the user's own work/);
+      await t.write('g2', 'a.txt', 'a mine\na two\n');
+      await t.ask('g2', 'finish_work', { result: 'Done', left_out: [] });
+      expect(await t.call('o', 'get_work')).toContain("in the user's project");
+      expect(fs.readFileSync(path.join(t.dir, 'a.txt'), 'utf8')).toBe('a mine\na two\n');
+      expect(fs.readFileSync(path.join(t.dir, 'mockups', 'x.html'), 'utf8')).toBe('<p>b1</p>\n<p>b2</p>\n');
+    });
   });
 
   test('the eighth agent of seven waits, and a stopped builder takes its reviewer along', async ({ app, sandbox }) => {
     const { page } = app;
-    const t = await team(page, sandbox, 'tree-full', { builders: 5, reviewers: 1, all: 7 });
-    await t.call('o', 'get_work');
-    await t.call('o', 'set_plan', { goal_facts: '', tasks: ['a', 'b', 'c', 'd', 'e'].map((f, i) => task(String(i + 1), [f + '.txt'])) });
-    for (const id of ['b1', 'b2']) {
-      await t.call(id, 'get_work');
-      await t.write(id, (id === 'b1' ? 'a' : 'b') + '.txt', 'two\n');
-      await t.call(id, 'finish_work', { result: 'Done' });
-      await t.at(id, 'In review');
-    }
-    await expect.poll(() => js(page, 'TT.agents.filter(a=>a.t).length'), { timeout: 120_000 }).toBe(6);
-    for (const id of ['b1', 'b2']) {
-      await t.call(id, 'get_work');
-      await t.call(id, 'open_reviewers', { looks_at: ['All of it'] });
-    }
-    await expect.poll(() => t.agent('r1', '!!a.t'), { timeout: 60_000 }).toBe(true);
-    await t.at('r2', 'Waiting for a place');
-    expect(await js(page, 'TT.agents.filter(a=>a.t).length')).toBe(7);
+    await withTeam(page, sandbox, 'tree-full', { builders: 5, reviewers: 1, all: 7 }, async (t) => {
+      await t.call('o', 'get_work');
+      await t.call('o', 'set_plan', { goal_facts: '', tasks: ['a', 'b', 'c', 'd', 'e'].map((f, i) => task(String(i + 1), [f + '.txt'])) });
+      for (const id of ['b1', 'b2']) {
+        await t.call(id, 'get_work');
+        await t.write(id, (id === 'b1' ? 'a' : 'b') + '.txt', 'two\n');
+        await t.call(id, 'finish_work', { result: 'Done' });
+        await t.at(id, 'In review');
+      }
+      await expect.poll(() => js(page, 'TT.agents.filter(a=>a.t).length'), { timeout: 120_000 }).toBe(6);
+      for (const id of ['b1', 'b2']) {
+        await t.call(id, 'get_work');
+        await t.call(id, 'open_reviewers', { looks_at: ['All of it'] });
+      }
+      await expect.poll(() => t.agent('r1', '!!a.t'), { timeout: 60_000 }).toBe(true);
+      await t.at('r2', 'Waiting for a place');
+      expect(await js(page, 'TT.agents.filter(a=>a.t).length')).toBe(7);
 
-    // both windows go, the place is free, and the task waits for the orchestrator
-    await js(page, "(ttStop(TT.agents.find(a=>a.id==='b1')),1)");
-    await t.at('b1', 'Stopped');
-    await t.at('r1', 'Stopped');
-    await t.at('r2', 'Reading');
-    expect(await t.st('1')).toBe('next');
-    expect(await js(page, "TT.agents.filter(a=>a.role==='builder').length")).toBe(5);
-    expect(await t.call('o', 'get_work')).toMatch(/Builder 1 \(b1\) is gone[^]*change_task/);
-    // its work is not merged, so its folder stays
-    const dir = await t.agent<string>('b1', 'a.dir');
-    await t.end();
-    expect(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8')).toBe('two\n');
+      // both windows go, the place is free, and the task waits for the orchestrator
+      await js(page, "(ttStop(TT.agents.find(a=>a.id==='b1')),1)");
+      await t.at('b1', 'Stopped');
+      await t.at('r1', 'Stopped');
+      await t.at('r2', 'Reading');
+      expect(await t.st('1')).toBe('next');
+      expect(await js(page, "TT.agents.filter(a=>a.role==='builder').length")).toBe(5);
+      expect(await t.call('o', 'get_work')).toMatch(/Builder 1 \(b1\) is gone[^]*change_task/);
+      // its work is not merged, so its folder stays
+      const dir = await t.agent<string>('b1', 'a.dir');
+      await t.end();
+      expect(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8')).toBe('two\n');
+    });
   });
 });

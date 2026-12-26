@@ -202,6 +202,14 @@ test('a program that is gone: what it never read for sure comes again, and its q
   assert.equal(TMR.tell(S, o, 'b1', 'x').ok, false);
 });
 
+test('an agent that is gone is not at work, whatever its last step was', () => {
+  const { S, b1 } = team(), r = { id: 'r9', role: 'reviewer', opener: b1.id, step: 'reading', box: [], waits: '' }; S.agents.push(r);
+  const named = () => TMR.open(S, b1).filter((l) => l.includes('(r9)')).length;
+  assert.equal(named(), 1);
+  r.gone = true;
+  assert.equal(named(), 0);
+});
+
 /* part 3241 with windows that only have a call that waits */
 const page = () => {
   const said = [];

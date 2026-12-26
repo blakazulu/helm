@@ -30,7 +30,7 @@ const ttAgain=(a,tool,x)=>tool==='ask_opener'&&TT.asks.some(q=>q.st==='open'&&q.
 /* the calls that are messages, and the end of work that is still open. false: the call is the engine's */
 function ttTalk(a,tool,x){
   const t=a.t,n=t.tmHold.n,text=v=>String(v??'').trim(),bad=why=>tmSay(t,why,true);TMR.called(TT,a,n);
-  if(tool==='get_work')ttTake(a,true);
+  if(tool==='get_work'){if(ttTake(a,true))a.due=0;else ttDue(a);}
   else if(tool==='ask_opener'){const r=TMR.ask(TT,a,n,text(x.question));if(!r.ok)bad(r.why);else if(r.say)tmSay(t,r.say);else ttTake(r.to);}
   else if(tool==='answer'){const r=TMR.answer(TT,a,text(x.id),text(x.text));if(r.ok){tmSay(t,'Your answer is on its way. Go on, or call get_work.');ttReply(r);}else bad(r.why);}
   else if(tool==='tell'){const r=TMR.tell(TT,a,text(x.agent),text(x.text));if(r.ok){tmSay(t,'It gets your note with its next call. Go on, or call get_work.');ttTake(r.to);}else bad(r.why);}
@@ -42,14 +42,16 @@ function ttTalk(a,tool,x){
    TT also: id, its folders' name; cwd; goal; who, the program of each role; lim, {builders, reviewers, all}; free, builders do
    not ask; setup and check, the user's commands; facts, what all builders know; tasks; st (run, met, stopped); m, the merge
    folder; start and head, the commit it began with and the last one that is good; queue, the builders whose approved work
-   waits for its merge; job, the one merge at work; put, before, kept, modes, sum: what became of the result; trees, the
-   worktrees there are.
+   waits for its merge; job, the one merge at work; work, all files that came
+   into the merge folder; putting, the result while it is written; put, before, kept, modes, sum: what became of the result;
+   trees, the worktrees there are.
    An agent also: task, dir, round, base (the commit its folder began with), ver (the version that was handed in), files (what
-   it changed), looks, look, report, last (what Helm told it last), opens (how often it was opened again), mark (goes up when
+   it changed), made (those of them that nobody owns: they came while the check ran), looks, look, report, last (what Helm
+   told it last), opens (how often it was opened again), due (how often in a row it was told what it owes), mark (goes up when
    what Helm does with its work is off), lost (its window is to be opened again), gone.
    A task also: by, round, fails, review, decide, twice, held (nobody works on it until the orchestrator says so), touched
    (the files its work changed), left ({why, text}: accepted with these problems), out ({file, reason}: what the git reviewer left out) ---- */
-const TT_AGAIN=2,/* failed tries of the git reviewer */TT_TRY=2,/* ms */TT_MS={pause:1500,check:600000,setup:1200000};
+const TT_AGAIN=2,TT_DUE=3,/* failed tries of the git reviewer */TT_TRY=2,/* ms */TT_MS={pause:1500,check:600000,setup:1200000};
 /* the tree on the board (its own part) draws from here, at most once a frame */
 let ttDraw=()=>{};
 /* whether there is memory for one more agent; the start window's part measures it */
@@ -64,7 +66,7 @@ const ttHands=id=>TT.agents.find(a=>a.role==='builder'&&a.task===id&&a.step!=='m
 const ttKeepTasks=l=>{const was=TT.tasks;TT.tasks=l.map(n=>{const o=was.find(t=>t.id===n.id);return o?Object.assign(o,n):{by:'',round:0,fails:0,twice:0,...n};});};
 function ttPaint(){
   const T=TT;if(!T)return;const o=ttLead();
-  if(o&&o.step!=='stopped')o.step=T.st==='met'||T.finish?'finishing':T.tasks.length?(T.tasks.some(t=>t.decide)?'deciding':'watching'):T.refused?'planning':'reading';
+  if(o&&o.step!=='stopped')o.step=T.st==='met'||T.finish?'finishing':T.tasks.length?(T.tasks.some(t=>t.decide||t.held)?'deciding':'watching'):T.refused?'planning':'reading';
   ttDraw();}
 function ttAgent(role,opener,more){
   const T=TT,c={orchestrator:'o',builder:'b',reviewer:'r',git:'g'}[role];T.n[c]=(T.n[c]||0)+1;
@@ -89,7 +91,7 @@ async function ttStart({cwd,goal,who,lim,free=false,setup='',check=''}){
   if(TEAM||TT||!REAL)return null;
   const w={orchestrator:who.orchestrator??who.manager,builder:who.builder,reviewer:who.reviewer,git:who.git??who.reviewer};
   const T=TT={id:'t'+Math.random().toString(36).slice(2,9).padEnd(7,'0'),cwd,goal,who:w,lim:TMR.limits(lim),free:!!free,setup,check,facts:'',tasks:[],agents:[],asks:[],st:'run',m:'',start:'',head:'',
-    n:{},queue:[],job:null,finish:false,refused:false,sum:'',put:[],before:null,kept:[],modes:[],ship:null,trees:new Set(),git:ttLine(),heavy:ttLine()};
+    n:{},work:[],queue:[],job:null,finish:false,refused:false,sum:'',put:[],before:null,kept:[],modes:[],ship:null,trees:new Set(),git:ttLine(),heavy:ttLine()};
   const no=why=>{if(TT===T)TT=null;toast(why,5000);return null;},ids=Object.values(w);
   if(ids.some(i=>!aiHere(i)))await aiLook();
   const not=ids.find(i=>!aiHere(i));if(not)return no((aiOf(not)?.n||'An agent')+' is not on this PC, so the team did not start. Install it in Settings > Agents.');
@@ -220,7 +222,7 @@ function ttStop(a=null,why='The user stopped it.'){
   T.st='stopped';T.finish=false;T.queue=[];if(T.ship?.st!=='run')T.ship=null;clearInterval(T.timer);TM.free=false;
   for(const x of T.agents){if(!TMR.live(x))continue;x.step='stopped';x.waits='';x.lost=x.ask=false;x.mark++;const t=x.t;if(!t)continue;if(t.tmHold)tmSay(t,'The user stopped the team. Stop here.');else if(tmLive(t))t.sess?.write('\x1b');}
   /* a merge that is not done goes back, so the merge folder holds only good work */
-  T.ending=ttJobOff(T,T.job);log.info('agents','team stopped',{tasks:T.tasks.length,done:T.tasks.filter(t=>t.st==='done').length});ttPaint();}
+  T.ending=Promise.all([ttJobOff(T,T.job),T.putting]);log.info('agents','team stopped',{tasks:T.tasks.length,done:T.tasks.filter(t=>t.st==='done').length});ttPaint();}
 /* the group goes with its windows. Folders with work that is not merged stay, and so does merged work that the project does
    not have. stay: their names; kept and before: for the user, nothing tells them again */
 async function ttClose(){
@@ -257,9 +259,21 @@ function ttWatch(a){
 /* ---- the calls that are the engine's own ---- */
 const TT_LATER='Helm looks at it now. Call get_work and wait.';
 const ttNo=(a,why)=>{tmSay(a.t,why,true);},ttText=v=>String(v??'').trim();
+/* a asks for work, there is none, and it still owes something: it is told what, or it would wait for itself, and who asked it
+   with it. After TT_DUE times in a row that does not help: it waits, and the user is called */
+function ttDue(a){
+  const T=TT;if(T.st!=='run')return;const owes=TMR.owes(T,a);if(!owes||owes==='get'){a.due=0;return;}
+  a.due=(a.due||0)+1;if(a.due>TT_DUE){if(a.due===TT_DUE+1)tmNote(a.t,'the team needs you');return;}
+  tmSay(a.t,'There is no new work for you. '+{
+    answer:()=>'First answer what you were asked, with answer:\n\n'+T.asks.filter(q=>q.st==='open'&&q.to===a.id).map(q=>`Question ${q.id} from ${TMR.who(T.agents.find(x=>x.id===q.from))}:\n${q.text}`).join('\n\n'),
+    plan:()=>'The team waits for your plan: call set_plan.',
+    decide:()=>'These tasks wait for you:\n'+ttList(T.tasks.filter(t=>t.decide||t.held).map(t=>TMR.name(t)+(t.held?': nobody works on it. Give it to a new builder with change_task, or change your plan with set_plan.':`: it waits for your decision. Call change_task or set_plan${t.decide==='rounds'||t.decide==='review'?', or accept with your reason':''}.`))),
+    goal:()=>'Every task is merged. If the whole goal is met, call goal_met. If something is missing, add it with set_plan.',
+    reviewers:()=>'Your work waits for its review: call open_reviewers and say what to look at.',
+    finish:()=>'You have not handed in yet. Go on, and call finish_work when you are done. The last thing Helm told you:\n\n'+a.last}[owes]());}
 /* every call of the team's agents (tmCall, part 136) */
 function ttCall(a,tool,x){
-  const T=TT,t=a.t;Object.assign(a,{told:0,quiet:0,looked:false,since:Date.now()});
+  const T=TT,t=a.t;Object.assign(a,{told:0,quiet:0,looked:false,since:Date.now()});if(tool!=='get_work')a.due=0;
   if(ttOver()){
     TMR.called(T,a,t.tmHold.n);const o=a.role==='orchestrator'&&T.st==='met';
     if(o&&tool==='ship')ttShip(a,ttText(x.message));else if(!(o&&tool==='get_work'&&ttTake(a,true)))tmSay(t,T.st==='met'?'The goal is met'+(o?', and the user sees your summary':'')+'. Stop here.':'This team was stopped. Stop here.');
@@ -326,18 +340,21 @@ async function ttFinish(a,x){
   const back=(text)=>{a.step=t.round?'fixing':'building';ttWork(a,text,'back');ttPaint();};
   try{
     const l=await T.git(()=>H.teamChanged(a.dir,a.base));if(!ok())return;
-    const out=TMR.outside(l,[...t.files,...(a.made||[])]);
-    if(out.length){log.info('agents','team files outside',{n:out.length});back(`You changed files that are not yours:\n${ttShort(out.map(f=>{const o=TMR.owner(T.tasks,f,t.id),b=o&&ttHands(o.id);return f+': '+(o?`it belongs to ${TMR.name(o)}${b?', '+TMR.who(b):''}`:'nobody owns it');}))}\n\nPut them back as they were (git restore, or delete what is new). If you need one of them, ask the orchestrator for it with ask_opener. Then call finish_work again.`);return;}
+    /* what a check made and nobody owns is not held against the builder */
+    const free=(l,made)=>TMR.outside(l,[...t.files,...made.filter(f=>!TMR.owner(T.tasks,f,t.id))]);
+    const foreign=out=>{log.info('agents','team files outside',{n:out.length});back(`You changed files that are not yours:\n${ttShort(out.map(f=>{const o=TMR.owner(T.tasks,f,t.id),b=o&&ttHands(o.id);return f+': '+(o?`it belongs to ${TMR.name(o)}${b?', '+TMR.who(b):''}`:'nobody owns it');}))}\n\nPut them back as they were (git restore, or delete what is new). If you need one of them, ask the orchestrator for it with ask_opener. Then call finish_work again.`);},out=free(l,a.made||[]);
+    if(out.length)return foreign(out);
     if(T.check){
-      const v=await T.git(()=>H.teamSnapshot(a.dir));if(!ok())return;const r=await ttRun(T,a.dir,T.check);if(!ok())return;
+      const r=await ttRun(T,a.dir,T.check);if(!ok())return;
       if(!r.ok){
         t.fails++;back(`Helm ran the check of this project (${T.check}) on your work, and it failed. Fix that and call finish_work again. The end of its output:\n\n${r.out}`);
         if(t.fails%TM_STUCK===0)ttSend(ttLead(),{kind:'notice',from:'',text:`The project's check failed ${t.fails} times in a row on the work of ${TMR.who(a)}, ${TMR.name(t)}. It goes on with it. If the task is the reason, call change_task. The end of the output:\n\n${tailOf(r.out,20)}`});
-        return;}
-      /* what the check itself left there is not held against the builder */
-      const made=TMR.outside(await T.git(()=>H.teamChanged(a.dir,v)),t.files);if(!ok())return;a.made=[...new Set([...(a.made||[]),...made])];}
-    const v=await T.git(()=>H.teamSnapshot(a.dir));if(!ok())return;
-    t.fails=0;a.ver=v;a.files=l;ttReview(a);ttPaint();
+        return;}}
+    const v=await T.git(()=>H.teamSnapshot(a.dir)),now=await T.git(()=>H.teamChanged(a.dir,a.base));if(!ok())return;
+    /* what came while the check ran: the check made it, or the builder went on. A file of another task goes back all the same;
+       what nobody owns stays, and the reviewers and the orchestrator read that it is there */
+    const more=free(now,a.made||[]),theirs=T.check?more.filter(f=>TMR.owner(T.tasks,f,t.id)):more;if(theirs.length)return foreign(theirs);
+    a.made=TMR.outside(now,t.files);t.fails=0;a.ver=v;a.files=now;ttReview(a);ttPaint();
   }catch(e){if(ok())back('Helm could not look at your work. '+ttSay(e)+'\n\nIf you can put that right, do it and call finish_work again. If not, ask the orchestrator with ask_opener.');}}
 
 /* ---- the review ---- */
@@ -367,7 +384,7 @@ function ttReviewText(r,b){
   const T=TT,t=ttTask(b);
   return (t.round>1?`This is a new version of work you ${r.report===null&&r.seen?'reviewed':'did not see'} before.`+(r.seen?' Look at every problem you found then, and say in still how many of them are still there.':'')+'\n\n':'')
     +`Check this work of ${TMR.who(b)}, ${TMR.name(t)}:\n\n${t.task}\n\nWhat you look at:\n${r.look}\n\nThe files and folders the task owns:\n${ttList(t.files)}${T.facts?'\n\nWhat all builders were told:\n'+T.facts:''}`
-    +`\n\nThe work is in this folder: ${b.dir}\nThe version: ${b.ver}. It began as ${b.base}.\n${b.files.length?'The files that changed:\n'+ttShort(b.files,200):'No file changed.'}\n\nWhat the builder says it did:\n${b.result||'Nothing.'}${T.check?`\n\nHelm ran the check of this project (${T.check}) on it, and it passed.`:''}`;}
+    +`\n\nThe work is in this folder: ${b.dir}\nThe version: ${b.ver}. It began as ${b.base}.\n${b.files.length?'The files that changed:\n'+ttShort(b.files,200):'No file changed.'}${b.made?.length?`\nNobody owns these. They appeared while the check ran, now or in an earlier round. Look whether they belong in the project:\n${ttShort(b.made)}`:''}\n\nWhat the builder says it did:\n${b.result||'Nothing.'}${T.check?`\n\nHelm ran the check of this project (${T.check}) on it, and it passed.`:''}`;}
 function ttReport(r,x){
   const T=TT,b=T.agents.find(a=>a.id===r.opener),n=v=>Math.max(0,Math.min(999,Math.round(Number(v))||0));if(r.step!=='reading'||b?.step!=='review')return ttNo(r,'There is nothing to hand in now. Call get_work.');
   r.step='reported';r.seen=true;r.opens=0;r.report={n:n(x.problems),still:n(x.still),text:ttText(x.result)};
@@ -388,8 +405,11 @@ function ttApprove(b){b.step='merging';ttTask(b).round=0;for(const r of ttReview
 const TT_SHORT='The merge folder does not have all of the merged work any more: something changed it from outside.';
 /* brings the merge folder back to its last good head. It can fail while a program holds a file there: then it is called again */
 async function ttUndo(T){
-  T.half=true;const h=await ttTries(T,()=>desktop.helm.teamUndo(T.cwd,T.id),5);T.half=false;
+  const h=await(T.undo??=(async()=>{T.half=true;const h=await ttTries(T,()=>desktop.helm.teamUndo(T.cwd,T.id),5);T.half=false;return h;})().finally(()=>{T.undo=null;}));
   if(h!==T.head){T.short=true;log.warn('agents','the merge folder is not where it was left');throw new Error(TT_SHORT);}}
+/* J is given up or called off: its merge goes out again, once. A second undo for the same job could come after the next merge
+   and take that one out */
+const ttJobUndo=(T,J)=>J.undo??=(async()=>{await T.heavy(()=>{});await ttUndo(T);})().catch(()=>{});
 /* a merge is refused while something loose is in the merge folder (a check wrote there): undo takes only that out.
    Called off meanwhile, it is not tried again: the undo of ttJobOff may be done already */
 async function ttInto(T,J,f){try{return await T.git(f);}catch{await ttUndo(T);if(!ttOn(T,J))throw new Error('Stopped.');}try{return await T.git(f);}catch(e){await ttUndo(T).catch(()=>{});throw e;}}
@@ -404,7 +424,7 @@ async function ttMerge(){
     if(v!==b.ver){const l=await T.git(()=>H.teamChanged(b.dir,b.ver));if(ttOn(T,J))back(`These files changed after the review, so nobody checked them:\n${ttShort(l)}\n\nPut them back, or finish them, and call finish_work again.`);return;}
     J.begun=true;const r=await ttInto(T,J,()=>H.teamMerge(T.cwd,T.id,b.id));if(!ttOn(T,J))return;
     if(r.t==='clash'){ttClash(T,J,r.files);return;}
-    J.head=r.head;const c=await ttProve(T,J);if(!ttOn(T,J))return;
+    J.head=r.head;J.files=r.files;const c=await ttProve(T,J);if(!ttOn(T,J))return;
     if(c.ok)await ttJobGood(T,J);else ttClash(T,J,null,c.out);
   }catch(e){
     if(!ttOn(T,J))return;t.refused=(t.refused||0)+1;
@@ -420,14 +440,18 @@ async function ttProve(T,J){
   return r;}
 /* files: where the two sides clash; null: they went together, and only the check fails (out) */
 async function ttClash(T,J,files,out=''){
-  const mine=J.kind==='user',t=mine?null:ttTask(J.a),low=new Set((files||[]).map(TMR.path));let loose=[];
-  if(!files)try{loose=await T.git(()=>desktop.helm.teamChanged(T.m,J.head));}catch{}
+  const mine=J.kind==='user',t=mine?null:ttTask(J.a),low=new Set((files||[]).map(TMR.path)),diff=base=>T.git(()=>desktop.helm.teamChanged(T.m,base));let loose=[];
+  /* what is there before the git reviewer begins, for TMR.dropped: what this merge brought in, and all work since the start */
+  J.came=TMR.add(J.files,files||[],TMR.path);J.had=T.work;
+  try{if(files)J.came=await diff(T.head);else loose=await diff(J.head);
+    const all=new Set((await diff(T.start)).map(TMR.path));J.had=TMR.add(T.work,J.came,TMR.path).filter(f=>all.has(TMR.path(f)));}catch{}
   if(!ttOn(T,J))return;
   /* the other side: the merged tasks that changed one of these files, else all */
   const done=T.tasks.filter(x=>x.st==='done'),near=done.filter(x=>x.touched?.some(f=>low.has(TMR.path(f)))),other=near.length?near:done;
   J.text=(files?`Two changes clash in these files:\n${ttShort(files)}\n\n`:`The changes went together, but the check of this project (${T.check}) fails on the result. Find out why, and mend it here so that every change is kept. The end of its output:\n\n${out}\n\n`)
     +(mine?'What came in now: what the user changed in the project while the team worked. It is the user\'s own work: keep it, and never leave it out without a strong reason.':`What came in now, ${TMR.name(t)}, by ${TMR.who(J.a)}:\n${t.task}`)
     +(other.length?'\n\nWhat was there before:\n'+other.map(x=>`${TMR.name(x)}:\n${x.task}`).join('\n\n'):'')+(T.facts?'\n\nWhat all builders were told:\n'+T.facts:'')
+    +'\n\nKeep all of this work. If a file, or lines of it, have to go or stay as they were, name the file in left_out with the reason, also when only a part of it is gone: the user reads it.'
     +`\n\nYour folder is the merge folder: ${T.m}\n`+(files?'HEAD is what was there before, MERGE_HEAD what came in. git diff shows the clashes, and git show HEAD:<file> and git show MERGE_HEAD:<file> each side.':'git show HEAD shows what the last merge changed.')
     +(loose.length?`\nThe check left these files there. They are nobody's work: put them back or delete them before you hand in.\n${ttShort(loose)}`:'')+(T.check&&files?`\nWhen you hand in, Helm runs this check: ${T.check}`:'');
   log.info('agents','team clash',{files:files?.length||0,check:!files});
@@ -440,14 +464,18 @@ async function ttSolved(g,x){
   g.step='checking';g.opens=0;tmSay(g.t,TT_LATER);ttPaint();
   const on=()=>ttOn(T,J)&&TMR.live(g),bad=text=>{if(++J.tries>=TT_TRY){ttJobFail(T,J,text);return;}g.step='solving';ttWork(g,text+'\n\nThen call finish_work again.','back');ttPaint();};
   try{
-    J.left=(Array.isArray(x.left_out)?x.left_out:[]).filter(l=>ttText(l?.file)&&ttText(l?.reason)).map(l=>({file:ttText(l.file),reason:ttText(l.reason)}));
+    const said=(Array.isArray(x.left_out)?x.left_out:[]).filter(l=>ttText(l?.file)&&ttText(l?.reason)).map(l=>({file:ttText(l.file),reason:ttText(l.reason)}));
     const s=await T.git(()=>H.teamSettle(T.cwd,T.id));if(!on())return;
     if(s.leftMarkers.length)return bad('These files still have marks of a clash:\n'+ttShort(s.leftMarkers));
-    /* it is committed now, and Git names what is missing only this once */
+    /* it is committed now, and Git names what is missing only this once, and only after a clash. So Helm looks itself, each time */
     J.head=s.head;if(!J.first){J.first=s.head;J.missing=s.missing;}
     const since=J.missing.length&&J.first!==s.head?await T.git(()=>H.teamChanged(T.m,J.first)):[];if(!on())return;
-    const lack=TMR.unsaid(J.missing,J.left,since);
-    if(lack.length)return bad('In these files a change of one side is not in the result:\n'+ttShort(lack)+'\n\nBring it back, or name the file in left_out with the reason.');
+    const now=await T.git(()=>H.teamChanged(T.m,T.head)),all=await T.git(()=>H.teamChanged(T.m,T.start));if(!on())return;
+    /* a reason given in the first try still counts for what is still gone */
+    const gone=TMR.add(TMR.unsaid(J.missing,[],since),TMR.dropped(J.came,J.had,now,all),TMR.path),low=new Set(gone.map(TMR.path));
+    J.left=TMR.add(said,(J.left||[]).filter(l=>low.has(TMR.path(l.file))),l=>TMR.path(l.file));
+    const lack=TMR.unsaid(gone,J.left);
+    if(lack.length)return bad('Work that was done in these files is not in the result:\n'+ttShort(lack)+'\n\nBring it back, or name the file in left_out with the reason.');
     const c=await ttProve(T,J);if(!on())return;
     if(!c.ok)return bad(`The check of this project (${T.check}) fails on the result. Mend that. The end of its output:\n\n${c.out}`);
     await ttJobGood(T,J);
@@ -456,6 +484,7 @@ async function ttJobGood(T,J){
   const b=J.a,g=J.g,t=b&&ttTask(b);T.head=J.head;
   /* at once: it is merged, also when its builder is stopped now */
   if(b){Object.assign(t,{st:'done',touched:b.files,out:J.left||[],refused:0});b.step='merged';}
+  T.work=TMR.add(T.work,b?b.files:J.came||J.files,TMR.path);
   /* merged again, it changes nothing, but from here on an undo goes back to this head and never behind it. What the builder
      changed since is not reviewed: out again */
   if(b)try{const r=await T.git(()=>desktop.helm.teamMerge(T.cwd,T.id,b.id));if(r.t!=='done'||r.head!==T.head)await ttUndo(T);}catch{log.warn('agents','the merge folder could not be marked');}
@@ -463,12 +492,12 @@ async function ttJobGood(T,J){
   if(J.off||T.st!=='run')return;
   if(J.kind==='user'){T.out=J.left||[];ttPut();ttPaint();return;}
   log.info('agents','team merged',{files:b.files.length,clash:!!g});
-  ttSend(ttLead(),{kind:'note',from:'',text:`${TMR.name(t)} is merged${T.check?', and the check passed on all the work together':''}.${t.out.length?' The git reviewer left out:\n'+ttList(t.out.map(o=>o.file+': '+o.reason)):''}`});
+  ttSend(ttLead(),{kind:'note',from:'',text:`${TMR.name(t)} is merged${T.check?', and the check passed on all the work together':''}.${t.out.length?' The git reviewer left out:\n'+ttList(t.out.map(o=>o.file+': '+o.reason)):''}${b.made?.length?'\nNobody owns these files. They appeared while the check ran, and they are in the work now:\n'+ttShort(b.made):''}`});
   ttIdle();ttAllDone();ttMerge();ttFill();ttPaint();}
 /* the merge is given up: it is undone, and the orchestrator decides */
 async function ttJobFail(T,J,why){
   if(!ttOn(T,J))return;J.off=true;if(J.g&&TMR.live(J.g)){J.g.step='done';ttLeave(J.g);}
-  await T.heavy(()=>{});await ttUndo(T).catch(()=>{});if(TT!==T)return;T.job=null;if(T.st!=='run')return;log.info('agents','team merge given up',{user:J.kind==='user'});
+  await ttJobUndo(T,J);if(TT!==T||T.job!==J)return;T.job=null;if(T.st!=='run')return;log.info('agents','team merge given up',{user:J.kind==='user'});
   if(J.kind==='user'){T.finish=false;ttWork(ttLead(),'The team\'s work is not in the project. The user changed the same lines meanwhile, and the git reviewer could not bring both together. '+why+'\n\nAsk the user with ask_user what to do. When it is settled, call goal_met again.','decide');}
   else{const b=J.a,t=ttTask(b);if(TMR.live(b)&&t&&t.st==='now'){ttWork(b,'Your work clashes with work that was merged before, and it could not be solved. The orchestrator decides what happens now. Call get_work and wait.','notice');
     ttDecide(t,'clash',`It is approved, but it does not go together with what is merged, and the git reviewer could not solve that twice. ${why}\n\nIts builder does not have the merged work in its folder, so a new task that starts from it is often the better way. What the builder did is in ${b.dir}.`);}}
@@ -476,8 +505,8 @@ async function ttJobFail(T,J,why){
 /* the job's builder was stopped, or the team */
 async function ttJobOff(T,J){
   if(!J)return;J.off=true;if(J.g&&TT===T&&T.st==='run'&&TMR.live(J.g))ttEnd(J.g,'');
-  if(J.begun){await T.heavy(()=>{});await ttUndo(T).catch(()=>{});}
-  if(T.job===J&&J.kind!=='next')T.job=null;if(TT===T&&T.st==='run'){ttMerge();ttFill();}}
+  if(J.begun)await ttJobUndo(T,J);
+  if(T.job!==J||J.kind==='next')return;T.job=null;if(TT===T&&T.st==='run'){ttMerge();ttFill();}}
 /* builders without a next task close */
 function ttIdle(){const T=TT;if(!T.tasks.some(t=>t.st==='next'))for(const b of T.agents)if(b.step==='merged')ttLeave(b);}
 function ttAllDone(){
@@ -493,14 +522,19 @@ function ttDone(a,x){
   T.finish=true;ttPut();ttPaint();}
 /* the answer to a goal_met that still waits, or a message */
 function ttTold(text,error=false){const a=ttLead();if(a.t?.tmHold?.tool==='goal_met'){a.last=text;tmSay(a.t,text,error);}else ttWork(a,text,'result');}
-async function ttPut(){
-  const T=TT,H=desktop.helm,on=()=>TT===T&&T.st==='run';let r;
+function ttPut(){const T=TT;return T.putting=ttPutting(T);}
+/* the team was stopped or closed while its result was written. That cannot be called back, so the user hears what is there */
+function ttLate(T,r){
+  if(!T.put.length)return;const all=r.t==='put'&&!r.failed.length;if(all)T.st='met';log.info('agents','team result after the stop',{put:T.put.length,all});
+  toast(`${all?"The team's work":"A part of the team's work"} is in your project already: ${T.put.length} ${T.put.length===1?'file':'files'}, not committed.${all?'':' The rest is in its merge folder.'}`,12000);if(TT===T)ttPaint();}
+async function ttPutting(T){
+  const H=desktop.helm,on=()=>TT===T&&T.st==='run';let r;
   try{
     /* an undo that failed before: nothing works in the merge folder until it is done */
     if(T.half)await ttUndo(T);
     for(let i=0;;i++){
       r=await T.git(()=>H.teamResult(T.cwd,T.id));T.kept=TMR.add(T.kept,r.kept,k=>k.at);T.before=TMR.back(T.before,r);if(r.t==='put'){T.put=TMR.add(T.put,r.files);T.modes=TMR.add(T.modes,r.modes);}
-      if(!on())return;if(r.t!=='put'||!r.failed.length||i>=2)break;await ttWait(TT_MS.pause);if(!on())return;}
+      if(!on())return ttLate(T,r);if(r.t!=='put'||!r.failed.length||i>=2)break;await ttWait(TT_MS.pause);if(!on())return ttLate(T,r);}
     log.info('agents','team result',{put:T.put.length,failed:r.failed?.length||0,clash:r.t==='clash'});
     if(r.t==='put'){
       if(!r.failed.length){ttMet(`The goal is met. The work is in the user's project, ${T.put.length} ${T.put.length===1?'file':'files'}, as changes that are not committed. The user sees your summary. If it should be pushed, call ship with a commit message, once. Then stop.`);return;}

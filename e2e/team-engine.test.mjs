@@ -15,12 +15,17 @@ let broken = [];
 const rule = (ok, what) => { if (!ok) broken.push(what); };
 afterEach(() => { const l = broken; broken = []; assert.deepEqual(l, []); });
 
-/* git: each builder's changed files and version by name, and the merge folder with the rules the engine must keep */
+/* git: each builder's changed files and version by name, and the merge folder with the rules the engine must keep, as strict
+   as team_git.rs: `missing` comes only from an open clash, `next` gives null for work that is not merged, an early error of
+   `merge` leaves the good head as it was, and `undo` refuses to take out what the project has. In the merge folder a file
+   is a name and who changed it: tree by commit, now what is on the disk */
 function world(opts = {}) {
-  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], next: () => null, gone: () => true, toasts: [], typed: [], notes: [], opened: [], closed: [], pushes: [] };
+  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: () => true, toasts: [], typed: [], notes: [], opened: [], closed: [], pushes: [] };
   let busy = 0, heavy = 0;
-  const m = (w.m = { log: ['c0'], good: 'c0', open: false, loose: false, n: 0 });
-  const head = () => m.log.at(-1), commit = () => { m.log.push('c' + ++m.n); return head(); };
+  const m = (w.m = { log: ['c0'], good: 'c0', open: false, n: 0, has: new Set(), put: '', tree: { c0: {} }, now: {} });
+  const head = () => m.log.at(-1), commit = () => { const c = 'c' + ++m.n; m.log.push(c); m.tree[c] = { ...m.now }; return c; };
+  const diff = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((f) => a[f] !== b[f]).sort(), loose = () => diff(m.tree[head()], m.now).length > 0;
+  const was = {};
   const nameOf = (dir) => dir.split('/').pop();
   const git = (name, f) => async (...a) => {
     calls.push([name, ...a.slice(1)].join(' '));
@@ -28,28 +33,48 @@ function world(opts = {}) {
     await new Promise((r) => setImmediate(r));
     try { if (m.half && name !== 'undo' && name !== 'remove') throw new Error('The merge folder was left half way.'); return f(...a); } finally { busy--; }
   };
-  const begin = () => { if (m.open) throw new Error('A clash is still open.'); m.good = head(); };
+  const begin = () => {
+    if (w.early) { const e = w.early; w.early = null; throw new Error(e); }
+    if (m.open) throw new Error('A clash is still open.'); m.good = head();
+  };
   const into = (key, files) => {
     begin();
     if (w.refuse) { const e = w.refuse; w.refuse = null; throw new Error(e); }
-    if (m.has?.has(key)) return { t: 'done', head: head(), files: [] };
-    if (m.loose) throw new Error('Loose files.');
-    if (w.clash[key.split('@')[0]]) { m.open = key; return { t: 'clash', files: w.clash[key.split('@')[0]] }; }
-    (m.has ??= new Set()).add(key); return { t: 'done', head: commit(), files };
+    if (m.has.has(key)) return { t: 'done', head: head(), files: [] };
+    if (loose()) throw new Error('Loose files.');
+    const old = { ...m.now }, clash = w.clash[key.split('@')[0]];
+    for (const f of files) m.now[f] = key;
+    if (clash) { for (const f of clash) m.now[f] = 'marks ' + key; m.open = key; return { t: 'clash', files: clash }; }
+    m.has.add(key); const c = commit(); return { t: 'done', head: c, files: diff(old, m.now) };
   };
   const ver = (n) => w.ver[n] ?? 'v0';
   const helm = {
     teamCan: git('can', () => { if (opts.cannot) throw new Error(opts.cannot); return { inner: 0 }; }),
-    teamSnapshot: git('snapshot', (dir) => (dir === 'C:/p' ? 'c0' : ver(nameOf(dir)))),
+    teamSnapshot: git('snapshot', (dir) => { const n = nameOf(dir); if (dir === 'C:/p') return 'c0'; (was[n] ??= {})[ver(n)] = [...(w.changed[n] ?? [])]; return ver(n); }),
     teamAdd: git('add', (top, team, name) => `C:/w/${team}/${name}`),
     teamReady: git('ready', () => 0),
-    teamChanged: git('changed', (dir, base) => (nameOf(dir) === 'm' ? w.mended ?? [] : base === ver(nameOf(dir)) ? [] : w.changed[nameOf(dir)] ?? [])),
+    teamChanged: git('changed', (dir, base) => {
+      const n = nameOf(dir); if (n === 'm') { rule(m.tree[base], 'no such commit: ' + base); return diff(m.tree[base], m.now); }
+      return base === ver(n) ? [] : (w.changed[n] ?? []).filter((f) => !was[n]?.[base]?.includes(f));
+    }),
     teamMerge: git('merge', (top, team, n) => into(n + '@' + ver(n), w.changed[n] ?? [])),
-    teamAbsorb: git('absorb', () => into('user@' + ++m.n, ['a.txt'])),
-    teamSettle: git('settle', () => { const s = w.settled.shift() ?? {}; if (s.leftMarkers?.length) return { head: head(), leftMarkers: s.leftMarkers, missing: [] }; if (m.open) { (m.has ??= new Set()).add(m.open); m.open = false; } return { head: commit(), leftMarkers: [], missing: s.missing ?? [] }; }),
-    teamUndo: git('undo', () => { m.half = true; if (w.undoFails) { w.undoFails--; throw new Error('In use.'); } while (head() !== m.good) m.log.pop(); m.open = m.loose = m.half = false; return head(); }),
-    teamNext: git('next', (top, team, n) => { rule(!m.open, 'next in an open clash'); return w.next(n) ?? head(); }),
-    teamResult: git('result', () => w.results.shift() ?? { t: 'put', files: ['a.txt'], failed: [], modes: [], before: 'before1', kept: [] }),
+    teamAbsorb: git('absorb', () => into('user@' + ++m.n, w.user ?? ['a.txt'])),
+    teamSettle: git('settle', () => {
+      const s = w.settled.shift() ?? {}; rule(m.open || !s.missing?.length && !s.leftMarkers?.length, 'settle finds nothing without an open clash');
+      if (s.leftMarkers?.length) return { head: head(), leftMarkers: s.leftMarkers, missing: [] };
+      if (m.open) { for (const f in m.now) if (m.now[f].startsWith('marks')) m.now[f] = 'solved'; m.has.add(m.open); m.open = false; commit(); } else if (loose()) commit();
+      return { head: head(), leftMarkers: [], missing: s.missing ?? [] };
+    }),
+    teamUndo: git('undo', () => {
+      if (m.put && m.log.indexOf(m.put) > m.log.indexOf(m.good)) throw new Error('The project has this work.');
+      m.half = true; if (w.undoFails) { w.undoFails--; throw new Error('In use.'); }
+      while (head() !== m.good) m.log.pop(); m.now = { ...m.tree[head()] }; m.open = m.half = false; return head();
+    }),
+    teamNext: git('next', (top, team, n) => {
+      rule(!m.open, 'next in an open clash'); if (w.next) return w.next(n); if (!m.has.has(n + '@' + ver(n)) && w.ver[n]) return null;
+      w.ver[n] = head(); w.changed[n] = []; return head();
+    }),
+    teamResult: git('result', () => { const r = w.results.shift() ?? { t: 'put', files: ['a.txt'], failed: [], modes: [], before: 'before1', kept: [] }; if (r.t === 'put' && r.files.length) m.put = head(); return r; }),
     teamRemove: git('remove', (top, team, n) => ({ gone: w.gone(n), kept: [], before: n === 'm' ? 'before1' : null })),
   };
   const tiles = [];
@@ -65,7 +90,7 @@ function world(opts = {}) {
     tmSay: (t, text, error = false) => { if (!t.tmHold) return; const h = t.tmHold; t.tmHold = null; (t.said ??= []).push({ n: h.n, tool: h.tool, text, error }); },
     tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), tmAsking: () => false, tmRests: (t) => t.state !== 'busy', tmStopped: (t) => !!t.stopped, tmKeys: () => false,
     tailOf: (s) => s, performance, setInterval: () => 0, clearInterval() {}, setTimeout: (f) => setImmediate(f),
-    shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.loose = true; return { out: '', ...r }; } },
+    shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.now['made.log'] = 'check'; return { out: '', ...r }; } },
     teamShipAsk: (T, t, msg) => { T.ship = { st: 'ask', n: t.tmHold.n, msg }; }, teamPushOf: async (T, t, yes) => w.pushes.push(yes),
   };
   const E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + ';return{ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,get TT(){return TT;},fits:f=>{ttFits=f;}};')(...Object.values(P));
@@ -269,7 +294,7 @@ test('a check that fails only after the merge opens the git reviewer; loose file
   w.check = (d) => ({ code: 0, loose: d === 'm' });
   await w.whole('b1', 'v1', ['a']);
   const one = w.E.TT.head;
-  assert.equal(w.m.loose, true);
+  assert.equal(w.m.now['made.log'], 'check');
   let bad = 1;
   w.check = (d) => (d === 'm' && bad-- > 0 ? { code: 1, out: 'red' } : { code: 0 });
   await w.whole('b2', 'v2', ['b']);
@@ -444,7 +469,7 @@ test('an undo that failed is called again before anything else, and the result c
 test('merged work that is gone from the merge folder stops the goal, never quietly', async () => {
   const w = await world().start([task('1', 'a'), task('2', 'b')]);
   await w.whole('b1', 'v1', ['a']);
-  w.m.log.pop(); w.m.good = 'c0'; w.m.loose = true;
+  w.m.log.pop(); w.m.good = 'c0'; w.m.now = { x: 'loose' };
   await w.whole('b2', 'v2', ['b']);
   await w.get('b2');
   await w.whole('b2', 'v3', ['b']);
@@ -552,4 +577,206 @@ test('an idle builder makes way for a reviewer when the team is full', async () 
   assert.equal(w.a('b1').gone, true);
   assert.ok(w.a('r2').t);
   assert.equal(w.P.tiles.length, 3);
+});
+
+/* ---- review 1 ---- */
+const hold = (w, name) => { const real = w.P.desktop.helm[name], g = {}, p = new Promise((r) => (g.go = r)); w.P.desktop.helm[name] = async (...a) => { const r = await real(...a); g.in = true; await p; return r; }; return g; };
+const spin = async (f) => { for (let i = 0; i < 3000 && !f(); i++) await new Promise((r) => setImmediate(r)); assert.ok(f(), 'it never came'); };
+
+test('a task changed while its reviewer reads, or waits for a place: the builder can hand in again', async () => {
+  for (const how of ['change', 'plan', 'waits']) {
+    const w = await world().start([task('1', 'a'), task('2', 'b')], how === 'waits' ? { lim: { builders: 2, reviewers: 1, all: 4 } } : {});
+    if (how === 'waits') { await w.hand('b2', 'v2', ['b']); await w.get('b2'); await w.call('b2', 'open_reviewers', { looks_at: ['x'] }); }
+    await w.hand('b1', 'v1', ['a']); await w.get('b1'); await w.call('b1', 'open_reviewers', { looks_at: ['x'] });
+    if (how === 'waits') assert.equal(step(w, w.E.TT.agents.at(-1).id), 'Waiting for a place');
+    const r = await (how === 'plan' ? w.call('o', 'set_plan', { tasks: [task('1', 'a', [], 'New'), task('2', 'b')] }) : w.call('o', 'change_task', { task: '1', text: 'New' }));
+    assert.equal(r.error, false, r.text);
+    has(await w.get('b1'), 'New');
+    const f = await w.call('b1', 'finish_work', { result: 'x' });
+    assert.equal(f.error, false, how + ': ' + f.text);
+    assert.equal(step(w, 'b1'), 'In review, round 1 of 3');
+  }
+});
+
+test('a builder stopped while its merge is given up: one undo, and the next merge stays in', async () => {
+  const w = world(); w.clash.b1 = ['a'];
+  const gates = []; let gate = false;
+  const real = w.P.shipGit.exec;
+  w.P.shipGit.exec = async (dir, cmd) => { if (gate && !dir.endsWith('/m')) await new Promise((r) => gates.push(r)); return real(dir, cmd); };
+  await w.start([task('1', 'a'), task('2', 'b'), task('3', 'c'), task('4', 'd')], { lim: { builders: 4, reviewers: 1, all: 12 } });
+  await w.whole('b1', 'v1', ['a']);
+  await w.whole('b2', 'v2', ['b']);
+  gate = true;
+  const fin = async (id, v, f) => { await w.get(id); w.ver[id] = v; w.changed[id] = [f]; await w.call(id, 'finish_work', { result: 'x' }); };
+  await fin('b3', 'v3', 'c');
+  w.settled = [{ leftMarkers: ['a'] }, { leftMarkers: ['a'] }];
+  for (let i = 0; i < 2; i++) { await w.get('g1'); await w.call('g1', 'finish_work', { result: 'x', left_out: [] }); }
+  /* it is given up, and waits for the check of b3. The check of b4 stands behind that */
+  await fin('b4', 'v4', 'd');
+  w.E.ttStop(w.a('b1')); await w.rest();
+  gates.shift()(); await w.rest();
+  gates.shift()(); await w.rest();
+  assert.equal(w.st('2'), 'done');
+  assert.equal(w.m.log.at(-1), w.E.TT.head);
+  assert.ok(w.m.now.b, "b2's work is in the merge folder");
+  assert.ok(!w.E.TT.short);
+  assert.equal(w.calls.filter((c) => c.startsWith('undo')).length, 1);
+});
+
+test('a repair after a failed check: work that is gone needs a reason, of this task and of earlier ones', async () => {
+  const w = await world().start([task('1', 'a'), task('2', ['b', 'b2'])]);
+  await w.whole('b1', 'v1', ['a']);
+  let bad = 1; w.check = (d) => (d === 'm' && bad-- > 0 ? { code: 1, out: 'red' } : { code: 0 });
+  await w.whole('b2', 'v2', ['b', 'b2']);
+  has(await w.get('g1'), 'left_out');
+  delete w.m.now.b; delete w.m.now.a;
+  await w.call('g1', 'finish_work', { result: 'x', left_out: [] });
+  assert.equal(w.st('2'), 'now');
+  const t = await w.get('g1');
+  has(t, 'not in the result', '- a\n', '- b\n'); assert.ok(!t.includes('- b2'));
+  /* one comes back, the other has its reason */
+  w.m.now.a = 'b1@v1';
+  await w.call('g1', 'finish_work', { result: 'x', left_out: [{ file: 'b', reason: 'It broke the build' }] });
+  assert.equal(w.st('2'), 'done');
+  has(await w.get('o'), 'b: It broke the build');
+});
+
+test('what is dropped in the second try after a clash is seen too, and a reason given once still counts', async () => {
+  const w = world(); w.clash.b2 = ['c.txt'];
+  await w.start([task('1', 'a'), task('2', ['b', 'c.txt'])]);
+  await w.whole('b1', 'v1', ['a']);
+  await w.whole('b2', 'v2', ['b', 'c.txt']);
+  w.settled = [{ missing: ['c.txt'] }];
+  let bad = 1; w.check = (d) => (d === 'm' && bad-- > 0 ? { code: 1, out: 'red' } : { code: 0 });
+  await w.get('g1'); await w.call('g1', 'finish_work', { result: 'x', left_out: [{ file: 'c.txt', reason: 'Task 1 has it' }] });
+  has(await w.get('g1'), 'red');
+  delete w.m.now.b;
+  await w.call('g1', 'finish_work', { result: 'x', left_out: [] });
+  /* the second failure: given up, and the reason is told */
+  assert.equal(w.st('2'), 'now');
+  const t = await w.get('o'); has(t, '- b\n'); assert.ok(!t.includes('- c.txt'));
+});
+
+test("what the user changed beside the clash is looked for as well", async () => {
+  const w = world(); w.clash.user = ['a.txt']; w.user = ['a.txt', 'u.txt'];
+  w.results = [{ t: 'clash', files: ['a.txt'], kept: [], before: null }];
+  await w.start([task('1', 'a')]);
+  await w.whole('b1', 'v1', ['a']); await w.get('o');
+  await w.call('o', 'goal_met', { summary: 'Done' });
+  delete w.m.now['u.txt'];
+  await w.get('g1'); await w.call('g1', 'finish_work', { result: 'x', left_out: [] });
+  has(await w.get('g1'), 'not in the result', '- u.txt');
+  await w.call('g1', 'finish_work', { result: 'x', left_out: [{ file: 'u.txt', reason: 'It is empty' }] });
+  assert.equal(w.E.TT.st, 'met');
+  assert.deepEqual(w.E.TT.out.map((o) => o.file), ['u.txt']);
+});
+
+test('a close or a stop while the result is written: the user is told what is in the project, and the way back', async () => {
+  const put = (failed = []) => ({ t: 'put', files: ['a.txt'], failed, modes: [], before: 'before1', kept: [{ file: 'a.txt', at: 'a.helm.txt' }] });
+  const run = async (r) => { const w = await world().start([task('1', 'a')]); await w.whole('b1', 'v1', ['a']); await w.get('o'); w.results = [r]; const g = hold(w, 'teamResult'), T = w.E.TT; w.call('o', 'goal_met', { summary: 'x' }); await spin(() => g.in); return { w, g, T }; };
+  {
+    const { w, g } = await run(put()); let end; w.E.ttClose().then((r) => (end = r)); await w.rest();
+    assert.equal(end, undefined, 'the close waits for the result');
+    g.go(); await w.rest();
+    assert.deepEqual([end.stay, end.before, end.kept.map((k) => k.at)], [[], 'before1', ['a.helm.txt']]);
+    has(w.toasts.join('|'), 'is in your project', 'a.helm.txt', 'before1');
+  }
+  {
+    const { w, g, T } = await run(put()); w.E.ttStop(); await w.rest(); g.go(); await w.rest();
+    assert.equal(T.st, 'met');
+    has(w.toasts.join('|'), 'is in your project');
+    assert.deepEqual((await w.E.ttClose()).stay, []);
+  }
+  {
+    const { w, g, T } = await run(put([{ file: 'b', why: 'In use.' }])); w.E.ttStop(); await w.rest(); g.go(); await w.rest();
+    assert.equal(T.st, 'stopped');
+    has(w.toasts.join('|'), 'A part of the team');
+    const end = await w.E.ttClose();
+    assert.deepEqual([end.stay, end.before], [['m'], 'before1']);
+  }
+});
+
+test('an agent that owes something and calls get_work is told what, it does not wait', async () => {
+  const w = await world().start([task('1', 'a'), task('2', 'b')]);
+  await w.get('b1'); await w.call('b1', 'ask_opener', { question: 'Which?' });
+  has(await w.get('o'), 'Which?');
+  has(await w.get('o'), 'q1', 'Which?', 'answer');
+  await w.call('o', 'answer', { id: 'q1', text: 'Red' });
+  has(await w.get('b1'), 'finish_work', 'Do 1');
+  w.E.ttStop(w.a('b1')); w.E.ttStop(w.a('b2')); await w.rest(); await w.get('o');
+  assert.equal(step(w, 'o'), 'Deciding');
+  await w.call('o', 'change_task', { task: '1', text: 'N' });
+  assert.equal(step(w, 'o'), 'Deciding');
+  const t = await w.get('o'); has(t, 'task 2', 'change_task'); assert.ok(!t.includes('task 1'));
+  await w.call('o', 'change_task', { task: '2', text: 'N' });
+  /* now it has nothing to do, and waits */
+  assert.equal(await w.get('o'), '');
+  /* the builder that is to open its reviewers */
+  const b = w.E.TT.agents.at(-1).id; await w.hand(b, 'v9', ['b']); await w.get(b);
+  has(await w.get(b), 'open_reviewers');
+});
+
+test('an orchestrator without a plan, or with every task merged, is told so; after three times it waits and the user is called', async () => {
+  const w = await world().start(null);
+  for (let i = 0; i < 3; i++) has(await w.get('o'), 'set_plan');
+  assert.equal(w.notes.length, 0);
+  assert.equal(await w.get('o'), '');
+  assert.equal(w.notes.length, 1);
+  await w.call('o', 'set_plan', { tasks: [task('1', 'a')] });
+  await w.whole('b1', 'v1', ['a']); has(await w.get('o'), 'Every task is merged');
+  has(await w.get('o'), 'goal_met');
+});
+
+test('a held task: an orchestrator whose turn ended is reminded', async () => {
+  const w = await world().start([task('1', 'a')]);
+  w.E.ttStop(w.a('b1')); await w.rest(); await w.get('o');
+  w.a('o').t.tmHold = null; w.a('o').t.stopped = true;
+  for (let i = 0; i < 16; i++) w.E.ttTick(); await w.rest();
+  assert.equal(w.typed.length, 1); has(w.typed[0][1], 'decision');
+});
+
+test("a file written while the check runs: another builder's goes back, nobody's is named to the reviewers and the orchestrator", async () => {
+  for (const [f, mine] of [['b/y', false], ['out.log', true]]) {
+    const w = await world().start([task('1', 'a'), task('2', 'b')]);
+    w.check = (d) => { if (d === 'b1') { w.ver.b1 = 'v1x'; w.changed.b1 = ['a', f]; } return { code: 0 }; };
+    await w.hand('b1', 'v1', ['a']);
+    const t = await w.get('b1');
+    if (!mine) { has(t, 'not yours', 'b/y: it belongs to task 2'); assert.equal(step(w, 'b1'), 'Building'); continue; }
+    has(t, 'open_reviewers');
+    await w.call('b1', 'open_reviewers', { looks_at: ['x'] });
+    const r = await w.get('r1');
+    has(r, 'v1x', 'The files that changed:\n- a\n- out.log', 'while the check ran');
+    await w.call('r1', 'finish_work', { result: 'ok', problems: 0, still: 0 });
+    assert.equal(w.st('1'), 'done');
+    has(w.a('o').box.map((m) => m.text).join('|'), 'while the check ran', 'out.log');
+  }
+});
+
+test('a file the check made stops being free when another task gets it', async () => {
+  const w = await world().start([task('1', 'a'), task('2', 'b')]);
+  w.check = (d) => { if (d === 'b1' && !w.changed.b1.includes('out.log')) { w.ver.b1 += 'x'; w.changed.b1 = ['a', 'out.log']; } return { code: 0 }; };
+  await w.whole('b1', 'v1', ['a']); assert.equal(w.st('1'), 'done');
+  const v = await world().start([task('1', 'a'), task('2', 'b')]);
+  v.check = (d) => { if (d === 'b1' && !v.changed.b1.includes('out.log')) { v.ver.b1 += 'x'; v.changed.b1 = ['a', 'out.log']; } return { code: 0 }; };
+  await v.hand('b1', 'v1', ['a']); await v.review('b1', 1);
+  await v.call('o', 'give_file', { task: '2', files: ['out.log'] });
+  await v.hand('b1', 'v2', ['a', 'out.log']);
+  has(await v.get('b1'), 'out.log: it belongs to task 2');
+});
+
+test('a folder that cannot be used again: that builder leaves, and a new one opens for the task', async () => {
+  const w = await world().start([task('1', 'a'), task('2', 'b', ['1'])]);
+  /* it wrote something after its work was merged */
+  const real = w.P.desktop.helm.teamNext; w.P.desktop.helm.teamNext = async (...a) => { w.ver.b1 = 'later'; return real(...a); };
+  await w.whole('b1', 'v1', ['a']);
+  assert.equal(w.a('b1').gone, true);
+  assert.deepEqual([w.a('b2').task, step(w, 'b2')], ['2', 'Building']);
+});
+
+test('an early error of a merge: the undo after it takes no earlier work out', async () => {
+  const w = await world().start([task('1', 'a'), task('2', 'b')]);
+  await w.whole('b1', 'v1', ['a']);
+  w.early = 'Another git call is at work.';
+  await w.whole('b2', 'v2', ['b']);
+  assert.deepEqual([w.st('2'), w.E.TT.short, !!w.m.now.a, !!w.m.now.b], ['done', undefined, true, true]);
 });

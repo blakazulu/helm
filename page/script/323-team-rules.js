@@ -189,7 +189,7 @@ const TMR=(()=>{
     const more=(a.box||[]).filter(m=>m.kind!=='question').length,by=q=>S.agents.find(x=>x.id===q.from),qs=S.asks.filter(q=>q.st==='open');
     return[...qs.filter(q=>q.to===a.id&&live(by(q))).map(q=>`Question ${q.id} from ${who(by(q))} waits for your answer: ${q.text}`),
       ...qs.filter(q=>q.from===a.id&&here(S,q.to)).map(q=>`Your question ${q.id} has no answer yet. Call get_work to wait for it.`),
-      ...S.agents.filter(x=>x.opener===a.id&&!['reported','merged','done','stopped'].includes(x.step)).map(x=>`${who(x)} is still at work.`),
+      ...S.agents.filter(x=>x.opener===a.id&&live(x)&&!['reported','merged','done'].includes(x.step)).map(x=>`${who(x)} is still at work.`),
       ...(more?[`${more===1?'A message':more+' messages'} you have not read. Call get_work.`]:[])];}
   const still=l=>'Not yet. This is still open:\n'+l.map(x=>'- '+x).join('\n');
   /* a was stopped or closed: its questions go, and those who asked it are told. Gives what close gave, for each of them */
@@ -238,6 +238,10 @@ const TMR=(()=>{
   /* what the git reviewer lost and gave no reason for. mended: what it changed since that was found */
   function unsaid(missing,left,mended=[]){
     const ok=new Set([...left.filter(x=>str(x?.reason)).map(x=>path(x.file)),...mended.map(path)]);return missing.filter(f=>!ok.has(path(f)));}
+  /* work that is gone after the git reviewer. came: the files this merge changed; had: those that were changed before it began;
+     now: what is different from before the merge; all: what is different from the team's start */
+  function dropped(came,had,now,all){
+    const out=(l,there)=>{const s=new Set(there.map(path));return l.filter(f=>!s.has(path(f)));};return add(out(came,now),out(had,all),path);}
   /* a with what of b it does not have yet, by key */
   const add=(a,b,key=x=>x)=>{const l=[...a];for(const x of b||[])if(!l.some(y=>key(y)===key(x)))l.push(x);return l;};
   /* the commit the user can go back to: the project before the first call that wrote there. r is what a result gave; one that
@@ -249,7 +253,7 @@ const TMR=(()=>{
     if((a.box||[]).some(m=>m.kind!=='note'))return'get';
     if(S.asks.some(q=>q.st==='open'&&q.to===a.id))return'answer';
     if(S.asks.some(q=>q.st==='open'&&q.from===a.id))return'';
-    if(a.role==='orchestrator')return!S.tasks.length?'plan':S.tasks.some(t=>t.decide)?'decide':S.tasks.every(t=>t.st==='done')&&!S.finish?'goal':'';
+    if(a.role==='orchestrator')return!S.tasks.length?'plan':S.tasks.some(t=>t.decide||t.held)?'decide':S.tasks.every(t=>t.st==='done')&&!S.finish&&!S.job&&!S.short?'goal':'';
     if(a.ask)return'reviewers';
     return['building','fixing','reading','solving'].includes(a.step)?'finish':'';}
   /* what to do about an agent that holds no call. secs: how long it is at rest; slow: a program whose rest shows late; ended:
@@ -264,6 +268,6 @@ const TMR=(()=>{
     if(!x.stop)return x.secs>=120?'look':'';
     return x.secs<(x.slow?90:15)?'':x.told?'reopen':'remind';}
   return{ROUNDS,ROLES,roleOf,path,overlap,plan,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,tell,open,still,gone,lost,
-    who,name,live,limits,replan,owner,fill,verdict,unsaid,add,back,owes,stuck};
+    who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

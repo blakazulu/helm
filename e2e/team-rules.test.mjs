@@ -317,3 +317,15 @@ test('stuck: nothing is typed unless the agent itself said that its turn ended',
   assert.equal(is({ met: false, secs: 60 }), 'look');
   assert.equal(is({ ended: true, owes: '' }), 'reopen');
 });
+test('dropped: work that came in or was there before, and is not in the result', () => {
+  const x = { came: ['a', 'B'], had: ['c', 'a'], now: ['b', 'other'], all: ['b', 'C'] };
+  assert.deepEqual(TMR.dropped(x.came, x.had, x.now, x.all), ['a']);
+  assert.deepEqual(TMR.dropped(['a'], ['c'], ['a'], ['a']), ['c']);
+  assert.deepEqual(TMR.dropped([], [], ['x'], ['x']), []);
+});
+test('owes: a held task is a decision, and a merge that is not over is no goal yet', () => {
+  const o = A('o', 'orchestrator'), S = { agents: [o], asks: [], tasks: [T('1', 'a', { st: 'next', held: true }), T('2', 'b', { st: 'now' })] };
+  assert.equal(TMR.owes(S, o), 'decide');
+  S.tasks = [T('1', 'a', { st: 'done' })];
+  assert.deepEqual([TMR.owes(S, o), TMR.owes({ ...S, job: {} }, o), TMR.owes({ ...S, short: true }, o)], ['goal', '', '']);
+});
