@@ -385,6 +385,9 @@ const TMR=(()=>{
   const unasked=(builder,mode)=>builder==='claude'&&(mode==='bypassPermissions'||mode==='auto')?'Claude already works without asking: its own settings say so. A command could reach outside their copy.':'';
   const freeLine=(on,builder,mode)=>((!on||mode!=='auto')&&unasked(builder,mode)
     ||'They work without asking. A command could reach outside their copy.')+(on&&builder==='claude'?' '+TOOLS:'')+(on&&builder==='claude'&&mode!=='bypassPermissions'?' The first time, Claude shows a warning in its window, and you have to accept it there.':'');
+  /* beside the button that gives a team its next goal: whether its builders ask is as it was started, or as Claude's own settings say
+     now; '' when Helm knows of nothing that keeps them from asking */
+  const unasking=(free,builder,mode)=>free?'"Builders do not ask for permission" is on for this team. '+freeLine(true,builder,mode):unasked(builder,mode);
   const noteLine=(files,inner)=>(files?`The builders also see your ${files} uncommitted file${files>1?'s':''}. `:'')
     +(inner?`${inner} git project${inner>1?'s':''} inside this one ${inner>1?'are':'is'} left out of their copies. `:'')+'Helm asks before it commits or pushes.';
   /* the tip of a program that takes gb. It holds for the team of three too, which does not wait */
@@ -490,11 +493,13 @@ const TMR=(()=>{
         r.kids.push(x.role==='git'?git(x):row('a:'+x.id,x,{small:x.look?'Looks at: '+x.look:'',...(x.step==='reported'&&x.report&&!x.waits&&!x.paused?{step:step(x)+', '+problems(x.report.n)}:{})}));}
       return r;});
     for(const x of S.agents)if(x.role==='git'&&live(x)&&!seen.has(x))l.push(git(x));
-    if(lead&&S.agents[0])l.unshift(row('o',S.agents[0],rests(S,S.agents[0])?{step:STEPS.git.done,busy:false}:{}));
+    if(lead&&S.agents[0])l.unshift(row('o',S.agents[0],rests(S,S.agents[0])?{step:rest(S),busy:false}:{}));
     if(S.st==='met'||S.st==='stopped')l.unshift(row('end',null,{name:'Result',step:won(S)?'Goal reached':'Stopped'}));
     return l;}
   /* the goal is met, so the orchestrator is not at work any more */
   const rests=(S,a)=>S.st==='met'&&a.role==='orchestrator'&&a.step==='finishing'&&!a.waits;
+  /* its word then. A team that was stopped, with its work put in after that, takes no more */
+  const rest=S=>won(S)?'Waiting for your next goal':STEPS.git.done;
   const won=S=>S.st==='met'&&!S.halted;
   const flat=l=>l.flatMap(r=>[r,...flat(r.kids)]);
   /* what a row shows: it is drawn again only when this changes */
@@ -543,12 +548,12 @@ const TMR=(()=>{
     return{title:'Stop '+lower(a)+'?',text:text+(a.waits==='user'?' Its question to you goes too.':'')};}
   function line(S){
     const n=S.tasks.filter(t=>t.st==='done').length,m=S.tasks.length,done=m?n+' of '+many(m,'task')+' merged':'',l=S.agents.filter(a=>live(a)&&a.waits!=='place'&&a.waits!=='memory').length;
-    const x=S.st==='back'?['Getting the team back in order']:S.st==='met'||S.st==='stopped'?[won(S)?'Goal reached':'Stopped',done]:S.paused?['Paused',done]:S.finish?['Putting the work into your project']:[done,l+' of '+S.lim.all+' agents'];
+    const x=S.st==='back'?['Getting the team back in order']:S.st==='met'||S.st==='stopped'?won(S)?['Goal reached','waiting for your next goal']:['Stopped',done]:S.paused?['Paused',done]:S.finish?['Putting the work into your project']:[done,l+' of '+S.lim.all+' agents'];
     return x.filter(Boolean).join(', ');}
   /* the state of a's window, for the cockpit: {w, st}, w being the tree's word for its step, and st what it looks like there */
   function word(S,a){
     const done=rests(S,a);
-    return{w:done?STEPS.git.done:step(a),st:a.waits==='user'?'waiting':a.paused?'idle':done||['merged','reported','done'].includes(a.step)?'done':a.waits||a.step==='stopped'?'idle':'working'};}
+    return{w:done?rest(S):step(a),st:a.waits==='user'?'waiting':a.paused?'idle':done||['merged','reported','done'].includes(a.step)?'done':a.waits||a.step==='stopped'?'idle':'working'};}
   /* a's program asks whether the user trusts the folder, before it does anything. who: its name; no: the marked choice says no */
   const first=(who,no)=>`${who} asks whether to trust this folder. Answer in its window`+(no?': "No" is marked there, so choose Yes before you press Enter.':'.');
   /* the same for the bar of windows */
@@ -556,7 +561,20 @@ const TMR=(()=>{
   /* what an agent may do, in the bar of its window */
   function about(S,a){
     const o=S.agents.find(x=>x.id===a.opener);
-    return rests(S,a)?STEPS.git.done:a.role==='orchestrator'?step(a):a.role==='builder'?'owns '+(S.tasks.find(t=>t.id===a.task)?.files.join(', ')||'no files'):a.role==='git'?'works in the merge folder':'opened by '+(o?lower(o):'a builder')+', cannot change files';}
+    return rests(S,a)?rest(S):a.role==='orchestrator'?step(a):a.role==='builder'?'owns '+(S.tasks.find(t=>t.id===a.task)?.files.join(', ')||'no files'):a.role==='git'?'works in the merge folder':'opened by '+(o?lower(o):'a builder')+', cannot change files';}
+  /* how long: 45 s, 7 min 20 s, 1 h 5 min */
+  function lasted(ms){const s=Math.max(1,Math.round(ms/1000)),m=Math.floor(s/60),two=(a,x,b,y)=>a+' '+x+(b?' '+b+' '+y:'');return m>=60?two(Math.floor(m/60),'h',m%60,'min'):m?two(m,'min',s%60,'s'):s+' s';}
+  /* the goal is met, for the popup that asks what is next (part 3245): {text, put, rest}, only what Helm knows. put, the files in the
+     project: {l, more, small}; rest: {head, l}, its lines. S.took: 0 when the time is not known; S.pushed: {ok, to}, how the last push
+     went. After one that failed Helm does not know whether there is a commit */
+  const PUT=8;
+  function goalMet(S){
+    const n=S.put.length,rest=[],some=(head,l)=>{l=l.filter(Boolean);if(l.length)rest.push({head,l});},run=S.ship?.st==='run',p=S.pushed,ok=!run&&p?.ok,left=S.tasks.filter(t=>t.left).length;
+    if(S.check&&S.work.length)some('Checked',[`"${S.check}" passed on all the work together.`]);
+    if(S.took)some('Time',[lasted(S.took)+', '+many(S.n?.b||S.agents.filter(a=>a.role==='builder').length,'builder')]);
+    if(ok)some('Pushed',[`Committed and pushed (${p.to}).`]);
+    some('Not done',[ok?'':run?'Pushing now.':p?'The push did not go through.':'Nothing is pushed.',left?many(left,'task')+(left===1?' was':' were')+' accepted with problems. The result says which.':'']);
+    return{text:S.sum||'',put:{l:S.put.slice(0,PUT),more:n>PUT?`and ${n-PUT} more`:'',small:!n?'Nothing in your project had to change.':run||p?'':'Not committed.'},rest};}
   /* the end, for the user: {title, text, parts}, a part being {head, l}, its lines */
   function finished(S){
     const over=won(S),parts=[],put=S.put.length,some=(head,l)=>{l=l.filter(Boolean);if(l.length)parts.push({head,l});},t1=l=>l.map(o=>o.file+': '+o.reason),open=S.tasks.some(t=>t.st!=='done');
@@ -624,7 +642,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,spoken,detail,startNote,won,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

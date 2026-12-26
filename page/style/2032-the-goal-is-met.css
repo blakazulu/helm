@@ -1,0 +1,35 @@
+/* the goal is met (round 96 B, part 3245): what was done and what is next, over the group of a team with several builders. It comes as
+   a question of Helm's does (.dlg, .peek-scrim) */
+.tt-pop{position:absolute;left:0;top:0;display:grid;grid-template:100%/100%;place-items:center;border-radius:18px;overflow:hidden}.tt-pop[hidden]{display:none}
+.tt-dim{position:absolute;inset:0;background:var(--dim300);opacity:0;transition:opacity 220ms ease-out}.tt-pop.on .tt-dim{opacity:1}
+.tt-card{position:relative;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);width:min(600px,calc(100% - 24px));max-height:calc(100% - 24px);border-radius:18px;
+  background:light-dark(#fdfdfd,#28282f);box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px var(--hair),0 30px 70px var(--sh550);opacity:0;scale:.96;transition:opacity 160ms ease-out,scale 260ms var(--spring)}
+.tt-pop.on .tt-card{opacity:1;scale:1}
+/* it scrolls; the field and the buttons always show */
+.tt-told{position:relative;min-height:0;padding:22px 24px 0;overflow:auto;border-radius:18px 18px 0 0;font-size:calc(12.25px*var(--k))}
+.tt-ph{display:flex;align-items:flex-start;gap:14px}.tt-ph>div{min-width:0}.tt-ph h3{margin:0;font-size:calc(16.5px*var(--k));font-weight:600}
+.tt-pop p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.tt-sum{margin-top:4px!important;color:var(--dim)}.tt-pop p[hidden]{display:none}
+.tt-ring{flex:none;width:44px;height:44px;fill:none;stroke:var(--green);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.tt-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px 18px;margin-top:16px;padding:14px 16px;border-radius:13px;background:var(--i060)}.slim .tt-cols{grid-template-columns:minmax(0,1fr)}
+.tt-cols h4{margin:0 0 3px;font-size:calc(11px*var(--k));font-weight:600;color:var(--dim)}.tt-cols p+h4{margin-top:12px}
+.tt-put ul{margin:0 0 6px;padding:0;list-style:none;font:calc(11px*var(--k))/1.6 var(--mono)}.tt-put li{overflow-wrap:anywhere}.tt-put p{color:var(--dim)}
+/* the question about a push, the same as in the result (.tm-read) */
+.tt-ship{margin-top:16px;padding-top:14px;border-top:1px solid var(--hair)}.tt-ship[hidden]{display:none}
+.tt-ship h3{margin:0 0 4px;font-size:calc(13.5px*var(--k));font-weight:600}.tt-ship b{display:block;margin:10px 0 4px;font-weight:600}
+.tt-ship pre{margin:0;padding:9px 12px;border-radius:10px;background:var(--i060);font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.tt-ship ul{margin:0;padding:0;list-style:none;color:var(--dim)}.tt-ship li{overflow-wrap:anywhere}.tt-ship .tm-b{margin-top:12px}
+.tt-next{padding:14px 24px 20px;font-size:calc(12.25px*var(--k))}.tt-next label{display:block;font-weight:600}
+.tt-next textarea{display:block;width:100%;min-height:calc(50px*var(--k));margin-top:6px;padding:9px 12px;border:0;border-radius:11px;background:var(--w280);box-shadow:inset 0 0 0 1px var(--hair);color:var(--text);font:inherit;font-weight:400;resize:none}
+.tt-next textarea::placeholder{color:var(--dim)}
+.tt-free{margin-top:10px!important;color:light-dark(#985a04,#ffc069);font-size:calc(11px*var(--k))}
+.tt-pb{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.tt-pb span{flex:1}.tt-pb .mini{height:calc(30px*var(--k));padding:0 14px;border-radius:9px;font-size:calc(12px*var(--k))}
+.tt-pop :is(.mini,textarea,.tt-told):focus-visible{outline:2px solid var(--blue);outline-offset:1px}.tt-told:focus-visible{outline-offset:-2px}
+/* a low group: all of it scrolls, and the buttons stay at the edge */
+.low .tt-card{display:block;overflow:auto}.low .tt-told{overflow:visible}.low .tt-next{display:contents;background:inherit}.low .tt-next :is(label,.tt-free){margin:14px 24px 0!important}
+.low .tt-pb{position:sticky;bottom:0;margin:0;padding:12px 24px 14px;background:inherit}
+/* drawn once, when it comes for the first time */
+@media (prefers-reduced-motion:no-preference){
+.tt-pop.new.on .tt-ring circle{stroke-dasharray:145;stroke-dashoffset:145;animation:tt-ring .5s var(--out) .14s forwards}
+.tt-pop.new.on .tt-ring path{stroke-dasharray:32;stroke-dashoffset:32;animation:tt-ring .3s var(--out) .5s forwards}
+@keyframes tt-ring{to{stroke-dashoffset:0}}}
+@media (prefers-reduced-motion:reduce){.tt-card,.tt-pop.on .tt-card{scale:1}.tt-card,.tt-dim{transition:none}}

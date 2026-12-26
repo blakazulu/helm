@@ -3,7 +3,7 @@ import { expect, test } from '../fixtures';
 
 /**
  * The tree of a team with several builders (round 95 A, part 3244) in the demo, which plays a made-up run (ttDemo): its rows, the
- * question over it, the one window beside it, the narrow and the folded group, and the end. What the rows and questions say is
+ * question over it, the one window beside it, the narrow and the folded group, and the end with its popup (part 3245). What the rows and questions say is
  * decided in TMR (e2e/team-rules.test.mjs). The same view with the real engine: team-tree.spec.ts.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -32,6 +32,17 @@ async function still(page: Page, f: () => Promise<void>) {
 }
 const drawn = (page: Page) => js(page, 'new Promise(r=>{ttPaint();requestAnimationFrame(()=>requestAnimationFrame(()=>r(1)));})');
 const settle = async (page: Page) => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+/** the run to its end, where the popup comes */
+async function toEnd(page: Page) {
+  await page.locator('.tt-ask').getByRole('button', { name: 'A table' }).click();
+  await expect(page.locator('.tmg.ttg')).toHaveClass(/\bmet\b/, { timeout: 20_000 });
+  await expect(page.locator('.tt-pop')).toBeVisible();
+  await settle(page);
+}
+const stay = async (page: Page) => {
+  await page.locator('.tt-pop').getByRole('button', { name: 'Stay, I will say later' }).click();
+  await expect(page.locator('.tt-pop')).toBeHidden();
+};
 
 test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board'] }, () => {
   // a draw that throws shows only as an error of the page
@@ -61,10 +72,12 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await ask.getByRole('button', { name: 'A table' }).dblclick();
       await expect(ask).toHaveCount(0);
       await expect(g).toHaveClass(/\bmet\b/, { timeout: 20_000 });
-      await expect(g.locator('.tm-num')).toHaveText('Goal reached, 2 of 2 tasks merged');
+      await expect(g.locator('.tm-num')).toHaveText('Goal reached, waiting for your next goal');
       await expect(row(page, 'Result')).toHaveAttribute('aria-pressed', 'true');
       await expect(g.locator('.tm-read')).toContainText('not committed');
       await expect(g.locator('.tm-acts button')).toHaveText(['See changes', 'Fold']);
+      await expect(row(page, 'Orchestrator')).toHaveCount(0);
+      await expect(page.locator('.tt-pop')).toBeVisible();
     } finally {
       await page.setViewportSize(size);
       await over(page);
@@ -144,8 +157,8 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
     const { page } = preview;
     try {
       await toQuestion(page);
-      await page.locator('.tt-ask').getByRole('button', { name: 'A table' }).click();
-      await expect(page.locator('.tmg.ttg')).toHaveClass(/\bmet\b/, { timeout: 20_000 });
+      await toEnd(page);
+      await stay(page);
       await js(page, '(globalThis.__push=ttPush,globalThis.__got=[],ttPush=y=>{__got.push(y);},1)');
       const read = page.locator('.tm-read'), got = () => js(page, '__got.join()');
       await still(page, async () => {
@@ -162,6 +175,98 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       expect(await got()).toBe('false,true');
     } finally {
       await js(page, '(globalThis.__push&&(ttPush=__push),1)');
+      await over(page);
+    }
+  });
+
+  test('the goal is met: the popup in dark and light, everything in reach, Stay, What is next, and Send', async ({ preview }) => {
+    const { page } = preview;
+    const size = page.viewportSize()!;
+    try {
+      await toQuestion(page);
+      await toEnd(page);
+      const pop = page.getByRole('dialog', { name: 'The goal is met' }), field = pop.getByRole('textbox', { name: 'What is next?' }), send = pop.getByRole('button', { name: 'Send to the team' });
+      await expect(pop).toContainText(/Login stops after 5 tries[^]*In your project[^]*src\/auth\/limit\.ts[^]*Not committed\.[^]*Time[^]*2 builders[^]*Nothing is pushed\./);
+      expect(await js(page, "!!document.activeElement.closest('.tt-pop')")).toBe(false);
+      await expect(send).toBeDisabled();
+      // each word on its ground, and the ring is there
+      for (const mode of ['dark', 'light']) {
+        await js(page, `(SET.mode='${mode}',applySettings(),1)`);
+        for (const e of [pop.locator('h3'), pop.locator('.tt-sum'), pop.locator('.tt-put li').first(), field]) {
+          const n = await e.evaluate((el) => getComputedStyle(el).color.match(/[\d.]+/g)!.slice(0, 3).map(Number));
+          expect(n.every((c) => (mode === 'light' ? c < 110 : c > 200)), mode + n).toBe(true);
+        }
+      }
+      await js(page, "(SET.mode='dark',applySettings(),1)");
+      // every button and the field can be reached in the group, also when it is narrow or low
+      const out = () => js<string[]>(page, "(g=>[...TT.pop.querySelectorAll('button')].filter(b=>{const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.left<g.left||r.right>g.right||r.top<g.top||r.bottom>g.bottom||h!==b&&!b.disabled}).map(b=>b.textContent))(TT.el.getBoundingClientRect())");
+      expect(await out()).toEqual([]);
+      await js(page, '(TT.rect.h=TM_LOW,teamFit(),1)');
+      await page.waitForTimeout(400);
+      expect(await out()).toEqual([]);
+      await field.scrollIntoViewIfNeeded();
+      await expect(field).toBeInViewport();
+      await page.setViewportSize({ width: 640, height: 900 });
+      await expect.poll(out).toEqual([]);
+      await expect(pop).toHaveClass(/\bslim\b/);
+      await page.setViewportSize(size);
+      await js(page, '(TT.rect.h=600,teamFit(),1)');
+      await settle(page);
+      // Stay keeps the orchestrator, the tree and the result; the button there brings back what was typed. Enter is a new line
+      await field.click();
+      await page.keyboard.type('Add a search');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('and a filter');
+      await stay(page);
+      const again = page.locator('.tm-read').getByRole('button', { name: 'What is next?' });
+      await expect(again).toBeFocused();
+      expect(await js(page, 'TT.agents.filter(a=>a.t).map(a=>a.id).join()')).toBe('o');
+      await again.click();
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue('Add a search\nand a filter');
+      // Esc is Stay
+      await settle(page);
+      await page.keyboard.press('Escape');
+      await expect(pop).toBeHidden();
+      await again.click();
+      await settle(page);
+      const o = await js<number>(page, '(globalThis.__o=TT.agents[0].t,1)');
+      expect(o).toBe(1);
+      await send.dblclick();
+      await expect(page.locator('.tt-pop')).toHaveCount(0);
+      await expect(page.locator('.tt-goal')).toHaveText(/Add a search\s+and a filter/);
+      expect(await js(page, 'TT.agents[0].t===__o&&TT.st')).toBe('run');
+      // the made-up run plays again
+      await expect(page.locator('.tt-ask')).toHaveCount(1, { timeout: 20_000 });
+      await settle(page);
+      await toEnd(page);
+      await expect(field).toHaveValue('');
+    } finally {
+      await js(page, "(SET.mode='dark',applySettings(),1)");
+      await page.setViewportSize(size);
+      await over(page);
+    }
+  });
+
+  test('the ring at the end is drawn once, and with less motion it is simply there', async ({ preview }) => {
+    const { page } = preview;
+    const ring = () => js<string[]>(page, "[...document.querySelectorAll('.tt-ring *')].map(e=>getComputedStyle(e).animationName+' '+getComputedStyle(e).strokeDashoffset)");
+    try {
+      await toQuestion(page);
+      await toEnd(page);
+      await page.waitForTimeout(600);
+      expect(await ring()).toEqual(['tt-ring 0px', 'tt-ring 0px']);
+      await stay(page);
+      await page.locator('.tm-read').getByRole('button', { name: 'What is next?' }).click();
+      expect(await ring()).toEqual(['none 0px', 'none 0px']);
+      await over(page);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await toQuestion(page);
+      await toEnd(page);
+      expect(await ring()).toEqual(['none 0px', 'none 0px']);
+      expect(await js(page, "getComputedStyle(document.querySelector('.tt-card')).scale")).toMatch(/^(1|none)$/);
+    } finally {
+      await page.emulateMedia({ reducedMotion: null });
       await over(page);
     }
   });

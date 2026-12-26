@@ -33,7 +33,7 @@ const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,
 /* the answers to Claude's question: counted, never listed (only the user answers Claude) */
 const SEE_ANSWER='[data-ck="answer"],[data-ck="pick"],[data-ck="wk-pick"],[data-ck="wk-send"],[data-ck="send-picks"],[data-ck-ans],[data-ck-note],.tmg [data-g="tta"]';
 /* fields whose value is never said */
-const SEE_SECRET='input[type=password],[data-nova=key],[data-onb-key],.ed textarea,[data-ck-ans],[data-ck-note]';
+const SEE_SECRET='input[type=password],[data-nova=key],[data-onb-key],.ed textarea,[data-ck-ans],[data-ck-note],.tt-pop textarea';
 const seeQ=s=>'"'+ndCut(s,60)+'"';
 /* a menu's title ("Open in helm"); a sub-menu's after its menu's ("helm · main > Switch branch") */
 function seeMenuTitle(el){
@@ -246,6 +246,8 @@ const NOVA_PRESS_NEVER=[
      member's question, Continue, Push, the work into the project and Stop for one agent; they act only on the user's own click
      too. Her own way is helm_tool team */
   {sel:'.tm-ask button,.tm-ask input,.tmg [data-g=go],.tmg [data-g=ans],.tmg [data-g=push],.tmg [data-g=nopush],.tmg [data-g=tta],.tmg [data-g=ttsend],.tmg [data-g=putin],.tt-own,.tt-stop,.tm-msg button',why:'Only you start agents this way, answer them or decide about their work: click it yourself.'},
+  /* the popup at the end of a team (part 3245): Send, Close, Stay, a push, and the field */
+  {sel:'.tt-pop button,.tt-pop textarea',why:'Only you say what the team does next'},
   /* the start window of a team (part 324): what the user starts is what they read there, so nothing in it changes by her */
   {test:el=>!!el.closest('.tm-sheet')&&el.dataset?.a!=='no',why:'Only you change what is in this window and start the team: do it yourself, or cancel it and ask for another goal or size.'},
   /* what else types into, or stops, an agent of a team that is at work or waits for the user (part 757) */

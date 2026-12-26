@@ -627,8 +627,19 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       expect(await t.call('o', 'goal_met', { summary: 'Part 1 is written.\n\n' + 'A line of the summary.\n'.repeat(40) + 'All 12 tests pass.' })).toContain("in the user's project");
       const read = page.locator('.tm-read');
       await expect(read).toContainText('All 12 tests pass.');
-      await expect(word).toHaveText('DONE');
+      await expect(word).toHaveText('WAITING FOR YOUR NEXT GOAL');
+      // the popup at the end has the summary too, and the question comes into it: in view, and what is typed stays
+      const pop = page.getByRole('dialog', { name: 'The goal is met' }), field = pop.getByRole('textbox', { name: 'What is next?' }), wait = async () => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+      await expect(pop).toContainText('All 12 tests pass.');
+      await field.click();
+      await page.keyboard.type('Add part 2');
       const out = await t.ask('o', 'ship', { message: 'Add part 1' });
+      await expect(pop.getByRole('heading', { name: 'Commit and push?' })).toBeInViewport();
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue('Add part 2');
+      await wait();
+      await pop.getByRole('button', { name: 'Stay, I will say later' }).click();
+      await expect(pop).toBeHidden();
       await expect(read).toContainText('Commit and push?');
       await expect(read).toContainText(/Goal reached[^]*Part 1 is written\.[^]*All 12 tests pass\.[^]*Add part 1/);
       // "Look at it" brings the question into view, under the summary
@@ -636,13 +647,60 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       await expect(read.getByRole('heading', { name: 'Commit and push?' })).toBeInViewport();
       const top = await read.evaluate((e) => e.scrollTop);
       expect(top).toBeGreaterThan(0);
-      await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
-      await read.getByRole('button', { name: 'Not now' }).click();
+      await read.getByRole('button', { name: 'What is next?' }).click();
+      await expect(field).toHaveValue('Add part 2');
+      await wait();
+      await pop.getByRole('button', { name: 'Not now' }).click();
       expect(await t.reply(out)).toContain('not now');
+      await expect(pop).not.toContainText('Commit and push?');
       await expect(read).not.toContainText('Commit and push?');
       await expect(read).toContainText(/Goal reached[^]*All 12 tests pass\./);
       expect(await js(page, 'TT.st')).toBe('met');
     }, 'claude');
+  });
+
+  test('after the goal: Stay, then a next goal with the same orchestrator', async ({ app, sandbox }) => {
+    const { page } = app;
+    await withTeam(page, sandbox, 'tree-next', { builders: 1, reviewers: 1, all: 6 }, async (t) => {
+      const pop = page.getByRole('dialog', { name: 'The goal is met' }), wait = async () => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+      const round = async (file: string, text: string) => {
+        expect(await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', [file])] })).not.toMatch(/^ERR/);
+        await t.call('b1', 'get_work');
+        const had = fs.readFileSync(path.join(await t.agent<string>('b1', 'a.dir'), 'a.txt'), 'utf8');
+        await t.write('b1', file, text);
+        await t.call('b1', 'finish_work', { result: 'Done' });
+        await t.at('b1', 'In review');
+        await t.approve('b1');
+        await t.merged('1');
+        await t.told('o', 'Every task is merged');
+        await t.call('o', 'get_work');
+        expect(await t.call('o', 'goal_met', { summary: 'Part ' + file + ' is written.' })).toContain('click "What is next?" in the team.');
+        await expect(pop).toContainText('Part ' + file + ' is written.');
+        return had;
+      };
+      await t.call('o', 'get_work');
+      expect(await round('a.txt', 'a two\n')).toBe('a one\n');
+      const orchestrator = await js<string>(page, '(globalThis.__o=TT.agents[0].t,TT.id)');
+      await wait();
+      await pop.getByRole('button', { name: 'Stay, I will say later' }).click();
+      await expect(pop).toBeHidden();
+      expect(await js(page, 'TT.agents.filter(a=>a.t).map(a=>a.id).join()+tiles.includes(__o)')).toBe('otrue');
+      // nobody but the user gives it more work
+      expect(await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['b.txt'])] })).toMatch(/^ERR .*What is next\?/);
+      await page.locator('.tm-read').getByRole('button', { name: 'What is next?' }).click();
+      await page.keyboard.type('Part b too');
+      await wait();
+      await pop.getByRole('button', { name: 'Send to the team' }).click();
+      await expect(page.locator('.tt-pop')).toHaveCount(0);
+      await expect(page.locator('.tt-goal')).toHaveText('Part b too');
+      expect(await js(page, `TT.agents[0].t===__o&&TT.id!=='${orchestrator}'`)).toBe(true);
+      expect(await t.call('o', 'get_work')).toContain('Part b too');
+      // the first goal's work is in the new copy, though nobody committed it
+      expect(await round('b.txt', 'b two\n')).toBe('a two\n');
+      expect(['a.txt', 'b.txt'].map((f) => fs.readFileSync(path.join(t.dir, f), 'utf8'))).toEqual(['a two\n', 'b two\n']);
+      expect(t.git('status', '--porcelain').trim().split(/\r?\n/).map((l) => l.trim())).toEqual(['M a.txt', 'M b.txt']);
+      expect(t.git('rev-list', '--count', 'HEAD').trim()).toBe('1');
+    });
   });
 
   const ways = { put: 'puts it in', keep: 'keeps it', drop: 'throws it away', later: 'keeps it, and then puts it in' };

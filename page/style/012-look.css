@@ -38,4 +38,4 @@ html[data-look=flat] .side{background:var(--glass-heavy)}
 html[data-look=flat] .tile,html[data-look=flat] .tile:is(.k-agent,.k-ai){background:var(--glass-tile)}
 html[data-look=flat] .tile>.bar{box-shadow:inset 0 -1px 0 var(--hair)}
 html[data-look=flat] .tile:not(.front,.lift,.over,.proj){box-shadow:var(--flat-line),0 8px 22px var(--sh300)}
-html[data-look=flat] :is(.peek,.menu,.dlg,.prefs,.gate .card,.rpeek,.cpop,.gpop .gin,.spot,.hubdock,.ns-card,.toast,.banner){background:var(--flat)}
+html[data-look=flat] :is(.peek,.menu,.dlg,.tt-card,.prefs,.gate .card,.rpeek,.cpop,.gpop .gin,.spot,.hubdock,.ns-card,.toast,.banner){background:var(--flat)}

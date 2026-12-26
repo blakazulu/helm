@@ -7,7 +7,7 @@
    group's frame, place and modes are shared with the team of three (part 324). On TT, none of it kept: el, rect, mode and lay
    as there; ui, what is chosen (TMR.choose); rows and calls, the drawn ones by id; side, what shows beside the tree (an agent's
    id, or '' for text); at, the chosen row's id; askH, the height of the list, and askW, for what sizes it was read; list, the calls as drawn;
-   demoMark, the demo's own step after a draw. The engine and the restart write on the same TT: no name here may be one of theirs
+   demoMark, the demo's own step after a draw. The popup at the end is part 3245. The engine and the restart write on the same TT: no name here may be one of theirs
    (FIELDS in e2e/team-engine.test.mjs) */
 const TT_BAR=48,/* from here on the orchestrator has a place of its own */TT_WIDE=1010,TT_PAD=10;
 /* the tree and the windows under the list of questions are never lower than this: the least height of a window (.tile) */
@@ -34,14 +34,14 @@ ttDraw=()=>{
   if(!T.raf)T.raf=requestAnimationFrame(()=>{T.raf=0;if(TT===T)ttNow();});};
 /* TT is not this team any more */
 ttUndraw=T=>{
-  cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);if(!T.el)return;T.el.remove();T.el=null;
+  cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);if(!T.el)return;T.el.remove();T.el=null;T.pop?.remove();T.pop=null;
   for(const t of tiles)if(t.tm){t.tm=null;t.el.classList.remove('tm','ttw','tt-at','tm-need');}
   for(const t of T.down||[])if(tiles.includes(t))restore(t);T.down=null;renderStrip();drawLinks();layRefitSoon();};
 /* no window of T changes: only the orchestrator's is left, and it stays as it is. Its terminal never gets the keys here, or Helm could not
    type its line there (tmKeys) */
 ttPass=(T,N)=>{
   cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);const el=T.el;if(!el)return;
-  const {rect,mode,lay,down}=T,keys=el.contains(document.activeElement);el.remove();T.el=T.down=null;
+  const {rect,mode,lay,down}=T,keys=el.contains(document.activeElement)||!!T.pop?.contains(document.activeElement);el.remove();T.pop?.remove();T.el=T.down=T.pop=null;
   ttFrame(N);Object.assign(N,{rect,mode,lay,down});teamRaise();ttNow();if(keys)ttKeys();};
 
 function ttFrame(T){
@@ -51,10 +51,14 @@ function ttFrame(T){
   const goal=el.querySelector('.tt-goal');goal.textContent=goal.dataset.tip=T.goal;
   el.addEventListener('click',ttClick);
   /* keys: agent.send app.escape */
-  el.addEventListener('keydown',e=>{const f=e.target.closest('.tt-own');if(!f)return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing&&!e.repeat)ttSendOwn(e,f);else if(e.key==='Escape'){e.preventDefault();ttField(f.closest('.tt-ask'),false);}});
+  el.addEventListener('keydown',e=>{
+    /* a key that is held down presses once: the button that has the keys after that is another one */
+    if(e.repeat&&e.key==='Enter'&&e.target.closest('button'))e.preventDefault();
+    const f=e.target.closest('.tt-own');if(!f)return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing&&!e.repeat)ttSendOwn(e,f);else if(e.key==='Escape'){e.preventDefault();ttField(f.closest('.tt-ask'),false);}});
   teamGrip(T,el);}
 function ttClick(e){
-  const T=TT,b=e.target.closest('[data-g]');if(!T||!b)return;const g=b.dataset.g,call=b.closest('.tt-ask'),c=call&&T.calls.get(call.dataset.q)?.c;
+  const T=TT,b=e.target.closest('[data-g]');if(!T||!b)return;const g=b.dataset.g,call=b.closest('.tt-ask'),c=call&&T.calls.get(call.dataset.q)?.c,pop=!!b.closest('.tt-pop');
+  if(pop&&!ttPopTakes(e))return;
   if(g==='row')ttPick(b.dataset.id,b.dataset.id===T.at);
   /* never waits for what it gives: that can take as long as a command that still runs */
   else if(g==='close')ttAskClose(e.isTrusted===true);
@@ -64,7 +68,9 @@ function ttClick(e){
   else if(g==='min')teamMode('min');else if(g==='fill')teamMode(T.mode==='fill'?'open':'fill');else if(g==='fold')teamMode(T.mode==='fold'?'open':'fold');
   else if(g==='diff')openShip(T.cwd);
   /* a push is the user's own click on this button, and not one that was on its way to what was there before */
-  else if(g==='push'||g==='nopush'){if(e.isTrusted===true&&!(e.detail>1)&&Date.now()-T.readAt>=TT_TWICE)ttPush(g==='push');}
+  else if(g==='push'||g==='nopush'){if(e.isTrusted===true&&!(e.detail>1)&&(pop||Date.now()-T.readAt>=TT_TWICE))ttPush(g==='push');}
+  /* only opens the popup. The other two are in it */
+  else if(g==='next'){if(!(e.detail>1))ttPopOpen(e.isTrusted===true);}else if(g==='stay')ttPopStay();else if(g==='nextsend')ttPopSend(e);
   else if(g==='putin'){if(!(e.detail>1)&&Date.now()-T.readAt>=TT_TWICE)ttPutNow(e);}
   else if(!c)return;
   /* with what the user wrote beside it. An agent's own program takes one of the two */
@@ -72,7 +78,7 @@ function ttClick(e){
   else if(g==='ttsend')ttSendOwn(e,call.querySelector('.tt-own'));
   else if(g==='own')ttField(call,true);
   else if(g==='mock'){const p=[T.cwd,...c.open.split('/')].join(FS.sep);svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}
-  else if(g==='goto'){if(c.kind==='push'){if(T.mode==='fold')teamMode('open');ttPick('end');ttToShip(T.el.querySelector('.tm-read'));}else{const t=ttAgentOf(c.agent)?.t;if(t)ttLook(t,true);}}}
+  else if(g==='goto'){if(c.kind==='push'){if(T.mode==='fold')teamMode('open');ttPick('end');if(ttPopOn(T))ttPopShip(T,true);else ttToShip(T.el.querySelector('.tm-read'));}else{const t=ttAgentOf(c.agent)?.t;if(t)ttLook(t,true);}}}
 /* "Look at it": the question about the push, under the result. Its buttons move, so they take no click at once */
 function ttToShip(el){const h=el.querySelectorAll('h3');TT.readAt=Date.now();if(h.length>1)el.scrollTop=h[h.length-1].offsetTop-12;el.focus({preventScroll:true});}
 /* the user's own words. In a list of mockups they are its last choice, "Something else" */
@@ -95,8 +101,9 @@ function ttPick(id,keys){
 function ttLook(t,keys){
   const T=TT,a=ttOf(t);if(!T?.el||!a)return;if(T.mode==='fold'||T.mode==='min')teamMode('open');
   const r=ttSee(T).rows.find(r=>r.agent===a.id);if(r)ttPick(r.id);teamRaise();if(!t.mz)ping(t);if(keys)t.term?.focus();}
-/* the keyboard came through the bar of windows: to the chosen row */
-function ttKeys(){const T=TT;(T?.rows.get(T.at)?.b||T?.el?.querySelector('.ag:not(:disabled)')||T?.el?.querySelector('.tm-acts button'))?.focus({preventScroll:true});}
+/* the keyboard came through the bar of windows: to the popup at the end, or the chosen row. row: to that also under the popup, which
+   takes no keys by itself */
+function ttKeys(row){const T=TT;(row!==true&&ttPopOn(T)&&T.pop.querySelector('.tt-pb button')||T?.rows.get(T.at)?.b||T?.el?.querySelector('.ag:not(:disabled)')||T?.el?.querySelector('.tm-acts button'))?.focus({preventScroll:true});}
 
 /* ---- the places in the group: lead, the orchestrator's (null while it is a row), tree, and side, the chosen one's ---- */
 function ttBoxes(T,r){
@@ -109,7 +116,7 @@ function ttBoxes(T,r){
 /* the frame, and everything in its place. A hidden window gets its size when it comes back */
 function ttFit(){
   const T=TT;if(!T?.el)return;const el=T.el,q=s=>el.querySelector(s),calls=q('.tt-calls');let r=teamRect();
-  el.hidden=T.mode==='min';if(T.mode==='min'){T.askW='';T.drawn=null;drawLinks();return;}
+  el.hidden=T.mode==='min';if(T.mode==='min'){T.askW='';T.drawn=null;ttPopFit(r);drawLinks();return;}
   el.style.width=r.w+'px';
   /* how high the list of questions is, and where its buttons are, depend on the size of the group and of the text: read only when
      one of them, or the list, changed. It takes less than half of the group, and leaves the tree its place */
@@ -121,7 +128,7 @@ function ttFit(){
   T.drawn=TMR.fresh(T.drawn,(T.list||[]).map(c=>{const x=T.calls.get(c.id);return[c.id,[x.sig,x.at,r.x,r.y].join('|')];}),Date.now());
   const b=ttBoxes(T,r),wide=r.w>=TT_WIDE;for(const [k,on] of [['fold',T.mode==='fold'],['fill',T.mode==='fill'],['alone',!!b.alone],['slim',!wide]])el.classList.toggle(k,on);
   el.style.transform=`translate(${r.x}px,${r.y}px)`;el.style.height=r.h+'px';if(T.wide!==wide){T.wide=wide;ttDraw();}
-  if(T.mode==='fold'){drawLinks();return;}
+  ttPopFit(r);if(T.mode==='fold'){drawLinks();return;}
   for(const a of T.agents){const t=a.t;if(!t||t.saved)continue;const [x,y,w,h]=a.role==='orchestrator'&&b.lead||b.side,big=t.w!==w||t.h!==h;if(big||t.x!==r.x+x||t.y!==r.y+y)ttCard(t,true);
     t.stop.forEach(s=>s());t.stop=[];Object.assign(t,{x:r.x+x,y:r.y+y,w,h});
     if(big){t.el.style.width=w+'px';t.el.style.height=h+'px';}place(t);if(big&&!t.mz)t.onFit();}
@@ -133,7 +140,8 @@ function ttFit(){
 function ttCard(t,moved){const k=t.ag?.st==='waiting'?t.ag.askKey||'':'';if(moved||t.ttKey!==k){t.ttKey=k;t.ttAt=Date.now();}}
 const ttCardHeld=t=>!!TT&&!!t.tm&&Date.now()-(t.ttAt||0)<TT_TWICE;
 /* nothing is drawn while Helm is hidden: what came meanwhile is seen only now */
-document.addEventListener('visibilitychange',()=>{const T=TT;if(document.hidden||!T?.el)return;T.drawn=null;T.readAt=Date.now();for(const a of T.agents)if(a.t)ttCard(a.t,true);ttFit();});
+document.addEventListener('visibilitychange',()=>{const T=TT;if(document.hidden||!T?.el)return;T.drawn=null;T.readAt=Date.now();for(const a of T.agents)if(a.t)ttCard(a.t,true);ttFit();
+  if(T.pop){T.popAt=Date.now();ttPopOwn(T);}ttPopDraw();});
 /* the windows that show: the chosen one and, where it has its own place, the orchestrator's. The change is at once */
 function ttShow(){
   const T=TT;if(!T?.el)return;const up=T.mode==='open'||T.mode==='fill';ttFit();const lead=T.wide||ttAlone(T);
@@ -168,7 +176,7 @@ function ttNow(){
     /* the cockpit's strip in it says the same */
     const g=t.kind==='agent'&&ttWord(t),w=g?g.w+g.st+g.q:'';if((t.ttW||'')!==w){t.ttW=w;ckPaint();}}
   const sb=strip.querySelector('.tm-sb');if(sb){put(sb.lastChild,TMR.brief(T));sb.classList.toggle('waiting',need);}
-  T.demoMark?.();}
+  T.demoMark?.();ttPopDraw();}
 /* the rows, each in its place under the one that opened it. A row that stays is never made again, so it keeps the keys */
 function ttRows(T,ul,list,ids){
   if(ids)for(const [id,x] of T.rows)if(!ids.has(id)){x.li.remove();T.rows.delete(id);}
@@ -208,20 +216,22 @@ function ttCallsDraw(T,list){
     if(box.children[i]!==x.el)box.insertBefore(x.el,box.children[i]||null);});
   box.hidden=!list.length;
   /* the keys were in one that is gone: they go to the chosen row, not to the next question */
-  if(had&&!box.contains(document.activeElement))requestAnimationFrame(ttKeys);
+  if(had&&!box.contains(document.activeElement))requestAnimationFrame(()=>ttKeys(true));
   /* told once, for who does not see it */
   if(news){T.askTop=top;const c=list.at(-1),say=T.el.querySelector('.tt-say');say.textContent=c?c.title+' '+c.text:'';}
   return news;}
+/* makes elements in el: their words are set as text only */
+const ttAdd=el=>(tag,cls,x)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(x!=null)e.textContent=x;el.append(e);return e;};
 /* the text beside the tree: the result, or a row whose window is not there. The words are the agents': set as text only */
 function ttAside(T,on){
   const el=T.el.querySelector('.tm-read');on=on&&!ttAlone(T);if(on&&!el.classList.contains('on'))T.readAt=Date.now();el.classList.toggle('on',on);el.inert=!on;if(!on)return;
   /* a push to say yes to comes under the result, which stays there to read before and after the answer */
   const S=T.ship&&T.ship.st!=='wait'&&!T.ui.pick?T.ship:null,x=T.ui.pick?TMR.detail(T,T.ui.pick):ttOver()?TMR.finished(T):null;
   const text=JSON.stringify(x),key=text+(S?'ship'+S.st+S.n:'');if(T.read===key)return;const top=x&&T.readX===text?el.scrollTop:0;T.read=key;T.readX=text;T.readAt=Date.now();const had=el.contains(document.activeElement);el.replaceChildren();
-  const add=(tag,cls,x)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(x!=null)e.textContent=x;el.append(e);return e;};
+  const add=ttAdd(el);
   if(x){add('h3','',x.title);if(x.step)add('p','dim',x.step);if(x.text)add('p','',x.text);
     for(const p of x.parts){if(p.head)add('b','',p.head);for(const l of p.l)add('p',p.head?'dim':'',l);}
-    if(TMR.won(T)&&!T.ui.pick)add('p','dim','You can still write to the orchestrator. For more work, close this team and start a new one.');
+    if(TMR.won(T)&&!T.ui.pick)add('div','tm-b').innerHTML='<button class="mini pri" data-g="next">What is next?</button>';
     if(!T.ui.pick&&T.how==='keep'&&ttLoose(T))add('div','tm-b').innerHTML='<button class="mini pri" data-g="putin">Put it in the project</button>';}
   if(S)teamShipSay(add,S);
   el.scrollTop=top;if(had)el.focus({preventScroll:true});}
@@ -243,7 +253,7 @@ async function ttDemo(T){
     /* it waits for the user's answer; without one that the user stopped, the other builder goes on */
     if(TT!==T||ttOver())return;if(T.paused){T.dt=setTimeout(step,TT_DEMO_MS);return;}const s=TMR.demoNext(T,steps);
     if(!(s.hold&&TMR.asks(T).length)){
-      steps.shift();for(const id of s.f(T)||[]){await ttWindow(ttAgentOf(id));if(TT!==T||ttOver())return;}
+      steps.shift();const ids=s.f(T)||[];if(T.st==='met')T.took=ttTook(T);for(const id of ids){await ttWindow(ttAgentOf(id));if(TT!==T||ttOver())return;}
       /* the windows have their new size before anything is written in them */
       ttPaint();await new Promise(r=>setTimeout(r,250));if(TT!==T)return;
       for(const [id,x] of s.say)say(ttAgentOf(id),x);for(const id of s.leave||[])ttLeave(ttAgentOf(id));

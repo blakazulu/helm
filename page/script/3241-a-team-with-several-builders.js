@@ -69,7 +69,8 @@ function ttTalk(a,tool,x){
    says whether that answer changes it).
    answered (ms): when the user last answered a question; asked: since when each open one says and offers
    what it does, by TMR.fresh; drawn: the same on the board, with its place there (part 3244). starting: the
-   orchestrator has no window yet. halted: it was stopped, also when its work was put in after that. allWait: nothing goes on before the user answers.
+   orchestrator has no window yet. began (ms): when it was started, or got this goal; took, how long it was at it without its pauses,
+   0 when that is not known (after a restart). pushed: {ok, to}, how the last push of its work went (teamPushOf, part 324). halted: it was stopped, also when its work was put in after that. allWait: nothing goes on before the user answers.
    An agent also: stalled, it waits and owes something, and nothing Helm tells it helps.
    Pause holds the team, and st stays run, so that what runs can end: a git call, a command, a merge. paused: it is held now;
    heldAt (ms), since when; heldMs, how long all pauses were; heldSaid, the user knows that answers wait; gate: {p, open}, what
@@ -166,7 +167,7 @@ async function ttAble(T,off,git){
    cancelled it (ttStartOff) */
 async function ttStart(x){
   if(TEAM||TT)return null;
-  const T=TT=ttNew(x),w=T.who;if(!REAL)return ttDemo(T);T.starting=true;
+  const T=TT=ttNew(x),w=T.who;T.began=Date.now();if(!REAL)return ttDemo(T);T.starting=true;
   /* cancelled meanwhile: nothing is said, and nothing stays */
   const no=why=>{ttFree(T.id);if(TT!==T)return null;TT=null;TM.free=false;ttUndraw(T);toast(why,5000);return null;};
   try{
@@ -413,6 +414,7 @@ function ttCall(a,tool,x){
   const T=TT,t=a.t;Object.assign(a,{told:0,quiet:0,looked:false,since:Date.now()});if(tool!=='get_work'){a.due=0;a.stalled=false;}
   if(ttOver()){
     TMR.called(T,a,t.tmHold.n);const o=a.role==='orchestrator'&&T.st==='met';
+    if(o&&TMR.won(T)&&!['get_work','ship'].includes(tool)){ttNo(a,'The goal is met, and nothing was changed. New work starts only when the user clicks "What is next?" in the team and sends it there. Tell the user that, and stop.');return;}
     if(o&&tool==='ship')ttShip(a,ttText(x.message));else if(!(o&&tool==='get_work'&&ttTake(a,true)))tmSay(t,T.st==='met'?'The goal is met'+(o?', and the user sees your summary':'')+'. Stop here.':'This team was stopped. Stop here.');
     return;}
   /* a call from before it read the next goal (ttNextGoal) is about the last one: it does nothing for this one */
@@ -782,7 +784,7 @@ function ttDone(a,x){
   if(T.finish||T.job)return ttNo(a,'Helm is still at it. Call get_work and wait.');
   const w=T.agents.find(b=>b!==a&&TMR.live(b)&&TMR.holds(T,b));if(w)return ttNo(a,TMR.who(w)+' still waits for an answer of the user, and it may change something. Call get_work: you hear it.');
   if(T.short)return ttNo(a,TT_SHORT+' Nothing was put into the project. Tell the user.');
-  T.sum=ttText(x.summary);if(!T.head){ttMet('The goal is met, and nothing in the project had to change.');return;}
+  T.sum=ttText(x.summary);if(!T.head){ttMet('The goal is met, and nothing in the project had to change. Stop here. '+TT_MORE);return;}
   T.finish=true;ttPut();ttPaint();}
 /* one call that writes into the project. The settings know of it before and after */
 async function ttWrite(T){
@@ -811,7 +813,7 @@ async function ttPutting(T){
       if(!on())return ttLate(T,r);if(r.t!=='put'||!r.failed.length||i>=2)break;await ttWait(TT_MS.pause);if(!on())return ttLate(T,r);}
     log.info('agents','team result',{put:T.put.length,failed:r.failed?.length||0,clash:r.t==='clash'});
     if(r.t==='put'){
-      if(!r.failed.length){ttMet(`The goal is met. The work is in the user's project, ${T.put.length} ${T.put.length===1?'file':'files'}, as changes that are not committed. The user sees your summary. If it should be pushed, call ship with a commit message, once. Then stop.`);return;}
+      if(!r.failed.length){ttMet(`The goal is met. The work is in the user's project, ${T.put.length} ${T.put.length===1?'file':'files'}, as changes that are not committed. The user sees your summary. If it should be pushed, call ship with a commit message, once. Then stop. ${TT_MORE}`);return;}
       T.finish=false;ttTold(`${T.put.length?'Not all of the work':'The work'} could be put into the project. These files are in the way:\n${ttShort(r.failed.map(f=>f.file+': '+f.why))}\n\nTell the user what to do about them. Then call goal_met again: Helm goes on where it was.`,true);tmNote(ttLead().t,'the team needs you');ttPaint();return;}
     /* the user changed the same lines: a clash like any other. The call is answered now, since the git reviewer may ask */
     await ttGate(T);if(!on())return ttLate(T,r);
@@ -820,8 +822,11 @@ async function ttPutting(T){
     if(m.t==='clash'){ttClash(T,J,m.files);return;}
     J.head=m.head;const c=await ttProve(T,J);if(!ttOn(T,J))return;if(c.ok)await ttJobGood(T,J);else ttClash(T,J,null,c.out);
   }catch(e){if(!on())return;T.job=null;T.finish=false;ttTold('The work could not be put into the project. '+ttSay(e)+'\n\nIt is safe in the merge folder. Tell the user if they have to do something, then call goal_met again.',true);ttPaint();}}
+/* the only way to more work (ttNextGoal, part 3242) */
+const TT_MORE='If the user writes you more work here, tell them to click "What is next?" in the team.';
+const ttTook=T=>T.began?Date.now()-T.began-T.heldMs:0;
 function ttMet(text){
-  const T=TT;T.st='met';ttUngate(T);ttForget(T);T.finish=false;ttDrop(T);clearInterval(T.timer);TM.free=false;for(const a of T.agents)if(a.role!=='orchestrator')ttLeave(a);
+  const T=TT;T.st='met';ttUngate(T);T.took=ttTook(T);ttForget(T);T.finish=false;ttDrop(T);clearInterval(T.timer);TM.free=false;for(const a of T.agents)if(a.role!=='orchestrator')ttLeave(a);
   log.info('agents','team goal met',{tasks:T.tasks.length,files:T.put.length,kept:T.kept.length});ttTold(text+(T.kept.length?'\n\nOther versions of some of the user\'s files are beside them. Tell the user:\n'+ttShort(T.kept.map(k=>k.file+': '+k.at)):'')
     +(T.modes.length?'\n\nWindows cannot mark a file as a program. Tell the user to do it with git update-index --chmod for:\n'+ttShort(T.modes):''));
   /* a call of the orchestrator's that the pause held */

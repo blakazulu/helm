@@ -325,7 +325,7 @@ async function teamPushOf(T,t,yes,paint){
   S.st='run';paint();const s=shipOf(S.top);let ok=false;
   if(s.st!=='running'){s.msg=S.msg;ok=await shipRun(S.top).catch(()=>false);}
   const bad=s.steps[s.i];log.info('agents','team push',{ok});
-  if(T.ship===S)T.ship=null;
+  if(T.ship===S)T.ship=null;T.pushed={ok,to:S.branch};
   say(ok?'Committed and pushed ('+S.branch+').':'It was not pushed. This step failed: '+(bad?.t||'start')+'\n'+(bad?.out||'')+(T.agents?'\nTell the user.':'\nGive the builder a task if the project has to change, or tell the user.'),!ok);
   if((TEAM||TT)===T)paint();}
 /* the team waits for the user: what Continue does */
@@ -561,11 +561,11 @@ function teamShow(quick){
       t.tmOut=true;t.el.style.pointerEvents='none';
       t.tmA=t.el.animate([{transform:`translate(${t.x}px,${t.y}px)`,opacity:1},{transform:tmAway(t),opacity:0}],{duration:200,easing:'cubic-bezier(.23,1,.32,1)',fill:'forwards'});t.tmA.onfinish=gone;}}}
 function tmSwap(f){const T=teamOn();T.swap=true;try{f();}finally{T.swap=false;}}
-/* the frame under its windows, all above the rest */
+/* the frame under its windows and the popup at its end (part 3245) over them, all above the rest */
 function teamRaise(){
-  const T=teamOn();if(!T?.el)return;const ts=teamTiles(T).sort((a,b)=>(+a.el.style.zIndex||0)-(+b.el.style.zIndex||0));
-  if(ts.length&&+T.el.style.zIndex===z-ts.length&&ts.every(t=>+t.el.style.zIndex>+T.el.style.zIndex))return;
-  T.el.style.zIndex=++z;for(const t of ts)t.el.style.zIndex=++z;}
+  const T=teamOn();if(!T?.el)return;const p=T.pop,ts=teamTiles(T).sort((a,b)=>(+a.el.style.zIndex||0)-(+b.el.style.zIndex||0));
+  if(ts.length&&+T.el.style.zIndex===z-ts.length-!!p&&(!p||+p.style.zIndex===z)&&ts.every(t=>+t.el.style.zIndex>+T.el.style.zIndex))return;
+  T.el.style.zIndex=++z;for(const t of ts)t.el.style.zIndex=++z;if(p)p.style.zIndex=++z;}
 function teamMode(m){
   const T=teamOn();if(!T||T.mode===m)return;const was=T.mode;T.mode=m;
   /* filled: the other windows wait in the bar, and come back with it */

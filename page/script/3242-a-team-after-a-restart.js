@@ -210,7 +210,7 @@ async function ttNextGoal(e,text){
   /* the question about a push is answered with "Not now", also one that Helm was still getting ready: that call would wait for ever */
   if(T.ship){T.ship.st='ask';ttPush(false);}
   /* the window is N's now. T would close it with its own */
-  a.t=null;TT=N;N.earlier=TMR.earlier(T);const o=ttAgent('orchestrator','',{step:'reading',t,sid,since:a.since});ttPass(T,N);TM.free=N.free;
+  a.t=null;TT=N;N.began=Date.now();N.earlier=TMR.earlier(T);const o=ttAgent('orchestrator','',{step:'reading',t,sid,since:a.since});ttPass(T,N);TM.free=N.free;
   log.info('agents','team goes on with a next goal',{tasks:T.tasks.length,files:T.put.length});if(!REAL){ttDemo(N);return true;}
   /* first in N's line: no folder of N is made before those of T are gone */
   TT_CLOSING.add(T.id);N.git(()=>ttOut(T)).catch(e=>{log.warn('agents','folders of the last goal could not be closed out',{kind:e?.name||'error'});TT_CLOSING.delete(T.id);ttFree(T.id);});N.timer=setInterval(ttTick,1000);

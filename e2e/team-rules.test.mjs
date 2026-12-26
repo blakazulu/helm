@@ -628,7 +628,9 @@ test("word: the state of an agent's window is the tree's, and its look goes with
   const S = drawn(), [o, b] = S.agents, is = (a, w, st) => assert.deepEqual(TMR.word(S, a), { w, st }); o.waits = b.waits = '';
   o.step = 'watching'; is(o, 'Watching', 'working'); b.step = 'building'; is(b, 'Building', 'working'); b.waits = 'user'; is(b, 'Waits for you', 'waiting'); b.waits = 'answer'; is(b, 'Waits for an answer', 'idle');
   b.waits = ''; b.step = 'merged'; is(b, 'Merged', 'done'); b.step = 'stopped'; is(b, 'Stopped', 'idle');
-  o.step = 'finishing'; is(o, 'Finishing', 'working'); S.st = 'met'; is(o, 'Done', 'done'); assert.equal(TMR.flat(TMR.tree(S, true)).find((r) => r.id === 'o').step, 'Done');
+  o.step = 'finishing'; is(o, 'Finishing', 'working'); S.st = 'met'; is(o, 'Waiting for your next goal', 'done'); assert.equal(TMR.flat(TMR.tree(S, true)).find((r) => r.id === 'o').step, 'Waiting for your next goal');
+  /* a git reviewer that is done says so; a team that was stopped and then put in waits for no goal */
+  is(say('g1', 'git', 'done'), 'Done', 'done'); S.halted = true; is(o, 'Done', 'done'); assert.equal(TMR.about(S, o), 'Done'); assert.equal(TMR.flat(TMR.tree(S, true)).find((r) => r.id === 'o').step, 'Done');
 });
 test("first: whose program asks, and where No is marked that Enter alone means No; the count of its ticks is not kept", () => {
   assert.equal(TMR.first('Codex', false), 'Codex asks whether to trust this folder. Answer in its window.');
@@ -656,7 +658,7 @@ test('line: how far the team is, in a few words', () => {
   S.agents[3].waits = 'place'; S.tasks[0].st = 'done'; assert.equal(TMR.line(S), '1 of 4 tasks merged, 5 of 8 agents');
   assert.equal(TMR.line({ ...S, tasks: [] }), '5 of 8 agents');
   assert.equal(TMR.line({ ...S, st: 'back' }), 'Getting the team back in order');
-  assert.equal(TMR.line({ ...S, st: 'met' }), 'Goal reached, 1 of 4 tasks merged');
+  assert.equal(TMR.line({ ...S, st: 'met' }), 'Goal reached, waiting for your next goal');
   assert.equal(TMR.line({ ...S, st: 'stopped' }), 'Stopped, 1 of 4 tasks merged'); assert.equal(TMR.line({ ...S, st: 'met', halted: true }), 'Stopped, 1 of 4 tasks merged');
   assert.equal(TMR.line({ ...S, finish: true }), 'Putting the work into your project');
 });
@@ -692,9 +694,37 @@ test('about: what an agent may do, for the bar of its window', () => {
   /* the team is over: a task that nobody took waits for nothing any more */
   const E = drawn(); E.st = 'stopped'; assert.ok(TMR.flat(TMR.tree(E)).some((r) => /^Task/.test(r.name)) && TMR.flat(TMR.tree(E)).filter((r) => /^Task/.test(r.name)).every((r) => r.step === 'Not done'));
   /* the goal is met: the orchestrator is not at work any more */
-  const M = drawn(); M.st = 'met'; M.agents[0].step = 'finishing'; assert.equal(TMR.about(M, M.agents[0]), 'Done'); const o = TMR.tree(M, true).find((r) => r.id === 'o'); assert.deepEqual([o.step, o.busy], ['Done', false]);
+  const M = drawn(); M.st = 'met'; M.agents[0].step = 'finishing'; assert.equal(TMR.about(M, M.agents[0]), 'Waiting for your next goal'); const o = TMR.tree(M, true).find((r) => r.id === 'o'); assert.deepEqual([o.step, o.busy], ['Waiting for your next goal', false]);
   assert.deepEqual([of('o'), of('b2'), of('r1')], ['Watching', 'owns src/pages/history', 'opened by builder 1, cannot change files']);
   S.agents.push(say('g1', 'git', 'solving', { task: '2' })); has(of('g1'), 'merge folder');
+});
+
+test('the end says only what Helm knows', () => {
+  const S = drawn({ st: 'met', sum: 'All done', put: ['a', 'b'], work: ['a', 'b'], check: 'npm test', took: 440000, n: { b: 2 } }), g = TMR.goalMet(S);
+  assert.deepEqual([g.text, g.put], ['All done', { l: ['a', 'b'], more: '', small: 'Not committed.' }]);
+  assert.deepEqual(g.rest, [{ head: 'Checked', l: ['"npm test" passed on all the work together.'] }, { head: 'Time', l: ['7 min 20 s, 2 builders'] }, { head: 'Not done', l: ['Nothing is pushed.'] }]);
+  assert.deepEqual(TMR.goalMet({ ...S, check: '', took: 0 }).rest.map((x) => x.head), ['Not done']);
+  assert.deepEqual(TMR.goalMet({ ...S, put: [], work: [] }).put, { l: [], more: '', small: 'Nothing in your project had to change.' });
+  assert.equal(TMR.goalMet({ ...S, put: [...'abcdefghijkl'] }).put.more, 'and 4 more'); assert.equal(TMR.goalMet({ ...S, put: [...'abcdefghijkl'] }).put.l.length, 8);
+  /* a check that had nothing to run on proves nothing */
+  assert.deepEqual(TMR.goalMet({ ...S, put: [], work: [] }).rest.map((x) => x.head), ['Time', 'Not done']);
+  const last = (x) => TMR.goalMet({ ...S, ...x }).rest.at(-1);
+  assert.deepEqual([last({ pushed: { ok: true, to: 'main' } }), last({ pushed: { ok: false } }).l, last({ ship: { st: 'run' } }).l], [{ head: 'Pushed', l: ['Committed and pushed (main).'] }, ['The push did not go through.'], ['Pushing now.']]);
+  /* what was pushed is committed, and after a push that failed Helm does not know */
+  assert.deepEqual([{ pushed: { ok: true, to: 'main' } }, { pushed: { ok: false } }, { ship: { st: 'run' } }, { ship: { st: 'ask' } }].map((x) => TMR.goalMet({ ...S, ...x }).put.small), ['', '', '', 'Not committed.']);
+  S.tasks[0].left = { why: 'Fine for now' }; has(last({}).l[1], '1 task was accepted with problems');
+  /* it is said after a push too */
+  const p = TMR.goalMet({ ...S, pushed: { ok: true, to: 'main' } }).rest; assert.deepEqual(p.slice(-2).map((x) => x.head), ['Pushed', 'Not done']); assert.equal(p.at(-1).l.length, 1);
+  /* the made-up run of the demo counts no letters */
+  has(TMR.goalMet({ ...S, n: {} }).rest[1].l[0], '3 builders'); assert.equal(TMR.goalMet({ ...S, n: { b: 1 } }).rest[1].l[0], '7 min 20 s, 1 builder');
+});
+test('lasted: a time in words', () => {
+  assert.deepEqual([45000, 440000, 3900000, 60000, 3600000, 300, 59700].map(TMR.lasted), ['45 s', '7 min 20 s', '1 h 5 min', '1 min', '1 h', '1 s', '1 min']);
+});
+test('unasking: before the next goal, whether its builders ask, in the words of the start window', () => {
+  assert.equal(TMR.unasking(false, 'claude', ''), ''); assert.equal(TMR.unasking(false, 'codex', 'bypassPermissions'), '');
+  assert.equal(TMR.unasking(false, 'claude', 'auto'), TMR.freeLine(false, 'claude', 'auto')); has(TMR.unasking(false, 'claude', 'auto'), 'already works without asking');
+  for (const [who, mode] of [['claude', ''], ['claude', 'auto'], ['claude', 'bypassPermissions'], ['codex', '']]) { const x = TMR.unasking(true, who, mode); has(x, '"Builders do not ask for permission" is on', TMR.freeLine(true, who, mode)); }
 });
 
 test('finished: the result, what was accepted or left out, other versions, and the way back', () => {
