@@ -38,10 +38,10 @@ function ttGone(a){
   /* one that held it may hold up the goal too (ttDone): whoever waits for that has to wake */
   for(const q of l)ttTell(q,q.kind==='program'?'note':'notice',TMR.who(a)+' does not wait for the user any more: it is gone.');}
 /* a asks again what its waiting call asks: the program gave that one up, and says so later. The same for any call that
-   waits for the user's answer, or for the end of a pause */
+   waits for the user's answer. A call that a pause holds: only the same one, about the same thing */
 const ttAgain=(a,tool,x)=>{
   const h=a.t.tmHold,ask=tool==='ask_opener'||tool==='ask_user';
-  return h?.held&&tool===h.tool?true:ask?TT.asks.some(q=>q.st==='open'&&q.from===a.id&&q.n===h?.n&&(q.to==='user')===(tool==='ask_user')&&q.text===String(x.question??'').trim()):tool===h?.tool&&!!TMR.holds(TT,a);};
+  return h?.held?TMR.same(h.held,tool,x):ask?TT.asks.some(q=>q.st==='open'&&q.from===a.id&&q.n===h?.n&&(q.to==='user')===(tool==='ask_user')&&q.text===String(x.question??'').trim()):tool===h?.tool&&!!TMR.holds(TT,a);};
 /* the calls that are messages, and the end of work that is still open. false: the call is the engine's */
 function ttTalk(a,tool,x){
   const t=a.t,n=t.tmHold.n,text=v=>String(v??'').trim(),bad=why=>tmSay(t,why,true);TMR.called(TT,a,n);
@@ -73,8 +73,9 @@ function ttTalk(a,tool,x){
    Pause holds the team, and st stays run, so that what runs can end: a git call, a command, a merge. paused: it is held now;
    heldAt (ms), since when; heldMs, how long all pauses were; heldSaid, the user knows that answers wait; gate: {p, open}, what
    waits before a window opens, a command runs or something is written into the project (ttGate). An agent's next call is held
-   with what it says (t.tmHold.held: {tool, x}) and runs on Resume; only its questions to the user go through. An agent also:
-   paused, its call waits for Resume. Only the user's own click goes on (ttGoOn). Stop, Close and the goal end a pause too.
+   with what it says (t.tmHold.held: {tool, x}) and runs on Resume; only its questions to the user go through, and browser_* calls
+   (brCall, part 327), which are part of a step as its own shell is. An agent also: paused, its call waits for Resume. Only the
+   user's own click goes on (ttGoOn). Stop, Close and the goal end a pause too.
    A task also: by, round, fails, review, decide, twice, held (nobody works on it until the orchestrator says so), touched
    (the files its work changed), left ({why, text}: accepted with these problems), out ({file, reason}: what the git reviewer left out) ---- */
 const TT_AGAIN=2,TT_DUE=3,/* failed tries of the git reviewer */TT_TRY=2,/* ms */TT_MS={pause:1500,check:600000,setup:1200000};

@@ -594,7 +594,12 @@ const TMR=(()=>{
     while(l.length&&off.has(l[0].of))l.shift();
     if(l.length===1&&S.tasks.some(t=>t.st!=='done'))l[0]={say:[['o','You stopped an agent, so this made-up run ends here. In a real team the orchestrator gives the task to a new builder.\r\n  Close the team to start again.']],f:()=>{}};
     return l[0];}
-  return{demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,spoken,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  /* two calls at once. same: is a call of `tool` with x the call again that a pause holds ({tool, x})? The same tool and what it is
+     about, where the tool can be about more than one thing. took: what the held one hears when it gave way to that */
+  const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
+  const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
+  const busy='Another call of yours is still waiting. Do one thing at a time.',took=tool=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is, when the team goes on.`;
+  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,spoken,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

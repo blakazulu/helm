@@ -675,6 +675,15 @@ test('a paused team says so, and only the agents whose call is held', () => {
   /* the calls are gone after a restart */
   const k = TMR.keep({ ...S, trees: new Set(), queue: [], job: null }, () => ''); assert.ok(k.paused === true && k.agents.every((a) => !('paused' in a)));
 });
+test('the same call again: its tool, and what it is about', () => {
+  for (const [tool, k] of Object.entries({ answer: 'id', tell: 'agent', give_file: 'task', change_task: 'task', accept: 'task', ask_opener: 'question' })) {
+    const h = { tool, x: { [k]: 'x1', text: 'a' } };
+    assert.deepEqual([TMR.same(h, tool, { [k]: ' x1', text: 'b' }), TMR.same(h, tool, { [k]: 'x2', text: 'a' }), TMR.same(h, tool, {}), TMR.same(h, 'get_work', h.x)], [true, false, false, false], tool);
+  }
+  for (const tool of ['finish_work', 'goal_met', 'set_plan', 'open_reviewers', 'get_work']) assert.equal(TMR.same({ tool, x: { result: 'a' } }, tool, { result: 'b' }), true, tool);
+  /* a task's id may come as a number */
+  assert.equal(TMR.same({ tool: 'accept', x: { task: 1 } }, 'accept', { task: '1' }), true);
+});
 test('about: what an agent may do, for the bar of its window', () => {
   const S = drawn(), of = (id) => TMR.about(S, S.agents.find((a) => a.id === id));
   /* the team is over: a task that nobody took waits for nothing any more */

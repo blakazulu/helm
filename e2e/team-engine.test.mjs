@@ -16,6 +16,8 @@ const three = part('324-teams.js'), cut = (from, to) => three.slice(three.indexO
 const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function teamSheet(', '  closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen') + 'sheetOpens(cwd,goal,fill);}\n' + cut('function teamUngroup(', 'function teamClose(') + cut('async function teamStart(', '/* starts a member') + cut('/* ---- a team goes on after', '/* ---- the group on the board') + part('757-nova-s-team.js');
 /* the tree on the board (part 3244) with the engine, as in the page: with the place, the frame and the modes of the group (part 324)
    and the word in a window's bar (part 136). Drawn into the stand-in of team-dom.mjs */
+/* every call as part 136 takes it, for the tests of two calls at once (wired) */
+const taking = part('136-agents-ask.js').match(/^function tmCall\([^]*?\n(?=\/\*)/m)[0];
 const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + '\n' + three.match(/^const teamOn=.*$/m)[0] + '\n' + cut('function teamGrip(', '/* d: the edge or corner') + cut('/* what shows of a folded group */', '/* the layout ended') + cut('function tmSwap(', '/* the frame under its windows') + cut('function teamMode(', '/* words and colors, only what changed') + part('3244-a-team-as-a-tree.js');
 /* the captured screens of the cockpit's own tests, without a warning about the type of that file */
 const SCR = {}; new Function('S', readFileSync(new URL('./fixtures/tui-samples.ts', import.meta.url), 'utf8').replace(/^export const (\w+) =/gm, 'const $1 = S.$1 =').replace('(s: string)', '(s)'))(SCR);
@@ -153,7 +155,7 @@ function world(opts = {}) {
     teamShipAsk: (T, t, msg, first, paint) => { T.ship = { st: 'ask', n: t.tmHold.n, msg, files: [], top: 'C:/p', branch: 'main' }; if (opts.view) paint(); }, teamPushOf: async (T, t, yes, paint) => { w.pushes.push(yes); if (opts.view) { T.ship = null; paint(); } }, ...V,
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + (opts.view ? drawing : '') + ';return{word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + ';return{tmCall,word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Helm is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -2765,6 +2767,45 @@ test('paused: a held call that the program gave up does nothing on Resume, and t
   await w.get('b1'); w.call('b1', 'get_work'); await w.rest(); assert.equal(w.E.ttAgain(w.a('b1'), 'finish_work', {}), false);
   const v = await two(); await v.get('b1'); v.E.ttPause(); await v.call('b1', 'ask_opener', { question: 'Tabs?' }); assert.equal(v.E.ttAgain(v.a('b1'), 'ask_opener', { question: 'Tabs?' }), true);
   await resume(v); assert.equal(v.E.ttAgain(v.a('b1'), 'ask_opener', { question: 'Spaces?' }), false);
+});
+/* the calls of agent id as tmCall takes them, several at once if need be; got(n): what call n was answered, or null.
+   A get_work that still waits from before is over */
+const wired = (w, id) => {
+  const t = w.a(id).t; Object.assign(t, { aid: id, tmKey: 'k', tmHold: null }); let n = 1000;
+  return { send: (tool, args = {}) => { w.E.tmCall({ id, key: 'k', n: ++n, tool, args }); return n; }, got: (n) => { const l = (t.said ?? []).filter((s) => s.n === n); assert.ok(l.length < 2, 'answered twice'); return l[0] ?? null; } };
+};
+const BUSY = 'Another call of yours is still waiting. Do one thing at a time.';
+const refused = (s) => assert.deepEqual([s?.text, s?.error], [BUSY, true]);
+test('paused, two calls at once: another answer does not take the place of the held one', async () => {
+  const w = await two(); for (const id of ['b1', 'b2']) { await w.get(id); await w.call(id, 'ask_opener', { question: 'Q of ' + id }); } await w.get('o');
+  const [q1, q2] = w.E.TT.asks.map((q) => q.id), o = wired(w, 'o'); w.E.ttPause(); const a = o.send('answer', { id: q1, text: 'Tabs' }), b = o.send('answer', { id: q2, text: 'Spaces' }); await w.rest();
+  assert.equal(o.got(a), null); refused(o.got(b)); await resume(w); has(o.got(a).text, 'on its way'); has(lastSaid(w, 'b1'), 'Tabs'); assert.equal(step(w, 'b2'), 'Waits for an answer');
+  /* what was refused can be said again, and arrives */
+  o.send('answer', { id: q2, text: 'Spaces' }); await w.rest(); has(lastSaid(w, 'b2'), 'Spaces');
+});
+test('paused, two calls at once: a note to another agent does not take the place of the held one', async () => {
+  const w = await two(); await w.get('b1'); await w.get('b2'); await w.get('o'); const o = wired(w, 'o'); w.E.ttPause(); const a = o.send('tell', { agent: 'b1', text: 'Note one' }), b = o.send('tell', { agent: 'b2', text: 'Note two' }); await w.rest();
+  assert.equal(o.got(a), null); refused(o.got(b)); await resume(w); has(o.got(a).text, 'gets your note'); has(texts(w, 'b1'), 'Note one'); assert.ok(!texts(w, 'b2').includes('Note two'));
+});
+test('paused, two calls at once: get_work does not take the place of a held note or question', async () => {
+  const w = await two(); await w.get('b1'); await w.get('o'); const o = wired(w, 'o'); w.E.ttPause(); const a = o.send('tell', { agent: 'b1', text: 'Note one' }), b = o.send('get_work'); await w.rest();
+  assert.equal(o.got(a), null); refused(o.got(b)); await resume(w); has(o.got(a).text, 'gets your note'); has(texts(w, 'b1'), 'Note one');
+});
+test('paused, two calls at once: a question to the opener is asked on Resume, whatever came beside it', async () => {
+  const w = await two(); await w.get('b1'); await w.get('o'); const b1 = wired(w, 'b1'); w.E.ttPause(); const a = b1.send('ask_opener', { question: 'Tabs?' }), b = b1.send('get_work'); await w.rest();
+  assert.equal(b1.got(a), null); refused(b1.got(b)); await resume(w); assert.deepEqual([w.E.TT.asks.map((q) => q.text), step(w, 'b1')], [['Tabs?'], 'Waits for an answer']);
+});
+test('paused: only the same call again takes the place of the held one, which hears that it is not carried out', async () => {
+  const again = async (id, tool, one, two_, before = async () => {}) => {
+    const w = await two(); for (const x of ['b1', 'b2', 'o']) await w.get(x); await before(w); const p = wired(w, id); w.E.ttPause(); const a = p.send(tool, one), b = p.send(tool, two_); await w.rest();
+    assert.deepEqual([p.got(a)?.text, p.got(a)?.error, p.got(b)], [`Your new ${tool} took the place of this call. This one is not carried out: the new one is, when the team goes on.`, true, null], tool); assert.deepEqual(w.a(id).t.tmHold.held, { tool, x: two_ }); return w; };
+  const w = await again('o', 'tell', { agent: 'b1', text: 'Old' }, { agent: ' b1 ', text: 'New' }); await resume(w); has(texts(w, 'b1'), 'New'); assert.ok(!texts(w, 'b1').includes('Old'));
+  const v = await again('b1', 'finish_work', { result: 'One' }, { result: 'Two' }, (x) => { x.ver.b1 = 'v1'; x.changed.b1 = ['a']; }); await resume(v); assert.deepEqual([v.checks, v.a('b1').result], [['b1:test'], 'Two']);
+  await again('b1', 'ask_opener', { question: 'Tabs?' }, { question: 'Tabs? ' }); await again('o', 'get_work', {}, {});
+  /* a call that is not held keeps its rules: a get_work beside a question takes its place, and what it waited for comes there */
+  const u = await two(); await u.get('b1'); await u.get('o'); const p = wired(u, 'b1'), a = p.send('ask_opener', { question: 'Tabs?' }); await u.rest(); const b = p.send('get_work'); await u.rest(); has(p.got(a).text, 'What it waited for comes there.'); assert.equal(p.got(b), null);
+  /* also after Resume, when the held one was given back to the engine */
+  const y = await two(); await y.get('b1'); await y.get('o'); const r = wired(y, 'b1'); y.E.ttPause(); const c = r.send('ask_opener', { question: 'Tabs?' }); await resume(y); const d = r.send('get_work'); await y.rest(); has(r.got(c).text, 'What it waited for comes there.'); assert.equal(r.got(d), null);
 });
 test('paused: an agent whose window ends is opened again on Resume, and that is no try', async () => {
   for (const how of ['shell', 'program']) {
