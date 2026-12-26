@@ -94,6 +94,7 @@ script/320-function-arrange.js
 script/322-sticky-layouts.js
 script/323-team-rules.js
 script/324-teams.js
+script/3241-a-team-with-several-builders.js
 script/326-inner-browser.js
 script/327-agents-in-the-browser.js
 script/330-unsaved-edits-ask-before-a-file-closes.js

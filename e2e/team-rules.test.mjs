@@ -24,6 +24,10 @@ test('a path is compared as Windows does', () => {
   assert.equal(TMR.path('מסמכים\\דוח.md'), 'מסמכים/דוח.md');
   assert.equal(TMR.path('.env'), '.env');
   assert.equal(TMR.path('src/a..b'), 'src/a..b');
+  assert.equal(TMR.path('src/~a'), 'src/~a');
+});
+test('a name Windows would change, or a home folder, is no path', () => {
+  for (const p of ['src./a.ts', 'src/a.', 'src /a.ts', 'src/a /', 'src/...', '~', '~/x', '~\\x', '~me/x', ' ~/x']) assert.equal(TMR.path(p), null, p);
 });
 test('a path outside the project is no path', () => {
   for (const p of ['/x', '\\x', '\\\\pc\\share', 'C:/x', 'c:x', '..', '../x', 'src/../../x', 'src\\..\\lib', 'src/..', '', '  ', null, undefined]) assert.equal(TMR.path(p), null, String(p));
@@ -70,6 +74,34 @@ test('a pattern is refused, a name with square brackets is not', () => {
   refused([task('1', ['*'])], 'T1', '"*"');
   assert.equal(TMR.plan([task('1', ['pages/[id].ts', 'pages/[...slug]'])]).ok, true);
 });
+test('files that are not a list of texts are refused', () => {
+  for (const files of ['src', { 0: 'src' }, 7, ['src', 7], ['src', null], [['src']], [{ path: 'src' }]]) refused([task('1', files)], 'T1', 'files', 'list');
+});
+test('a changed plan: what is done stands in the way of nothing, and st stays', () => {
+  const a = task('1', ['src'], [], { st: 'done' }), b = task('2', ['src/a.ts'], [], { st: 'next' });
+  assert.deepEqual(TMR.plan([a, b]).tasks.map((t) => t.st), ['done', 'next']);
+  assert.equal(TMR.plan([b, a]).ok, true);
+  refused([{ ...a, st: 'now' }, b], 'T1', 'T2');
+  refused([{ ...a, st: undefined }, b], 'T1', 'T2');
+  refused([{ ...a, st: 'over' }, b], 'T1', 'T2');
+  assert.equal('st' in TMR.plan([task('1', ['a'])]).tasks[0], false);
+  assert.equal('st' in TMR.plan([task('1', ['a'], [], { st: 'over' })]).tasks[0], false);
+});
+test('give: a task gets more files, by the rules of the plan', () => {
+  const l = [task('1', ['src/a'], [], { st: 'now' }), task('2', ['src/b'], [], { st: 'now' }), task('3', ['lib'], [], { st: 'done' })];
+  const no = (id, files, ...words) => { const r = TMR.give(l, id, files); assert.equal(r.ok, false); for (const w of words) assert.ok(r.why.includes(w), `"${r.why}" does not name ${w}`); };
+  assert.deepEqual(TMR.give(l, '1', ['package.json', 'src/a/x.ts']).tasks[0].files, ['src/a', 'package.json']);
+  assert.deepEqual(TMR.give(l, '1', ['lib/x.ts']).tasks.map((t) => t.st), ['now', 'now', 'done']);
+  assert.deepEqual(l[0].files, ['src/a']);
+  no('1', ['src/*.ts'], 'src/*.ts', 'folder');
+  no('1', ['a?.ts'], 'a?.ts');
+  no('1', ['../x'], '../x');
+  no('1', 'package.json', 'list');
+  no('1', [], 'files');
+  no('1', ['SRC\\b\\x.ts'], 'T1', 'T2');
+  no('9', ['x'], '9');
+  no('3', ['x'], 'T3', 'done');
+});
 test('a plan that is not complete is refused', () => {
   for (const none of [[], null, undefined, 'x']) refused(none);
   const many = (n) => Array.from({ length: n }, (_, i) => task(String(i + 1), ['f' + i]));
@@ -84,7 +116,7 @@ test('a plan that is not complete is refused', () => {
   refused([null], 'id');
 });
 test('a good plan comes back clean, with only the fields of a task', () => {
-  const r = TMR.plan([{ id: 1, title: ' A ', task: ' a ', files: [' Src\\A.ts '], st: 'done' }, task(2, ['b'], [1])]);
+  const r = TMR.plan([{ id: 1, title: ' A ', task: ' a ', files: [' Src\\A.ts '], more: 1 }, task(2, ['b'], [1])]);
   assert.deepEqual(r, { ok: true, tasks: [{ id: '1', title: 'A', task: 'a', files: ['Src\\A.ts'], needs: [] }, { id: '2', title: 'T2', task: 'do 2', files: ['b'], needs: ['1'] }] });
 });
 test('one task may own the whole project, and then nothing runs beside it', () => {
@@ -124,6 +156,14 @@ test('a builder leaves the last place to a builder that has no reviewer yet', ()
   assert.equal(TMR.place(team(['b1'], ['r1', 'b1'], ['b2'], ['b3']), lim, 'builder', 'o'), 'wait');
   assert.equal(TMR.place(team(['b1'], ['r1', 'b1'], ['b2'], ['r2', 'b2']), lim, 'builder', 'o'), 'ok');
   assert.equal(TMR.place(team(['b1'], ['b2'], ['b3']), lim, 'builder', 'o'), 'ok');
+});
+test('a second reviewer leaves the last place to a builder that has none', () => {
+  const lim = { builders: 2, reviewers: 2, all: 5 };
+  assert.equal(TMR.place(team(['b1'], ['b2'], ['r1', 'b1']), lim, 'reviewer', 'b1'), 'wait');
+  assert.equal(TMR.place(team(['b1'], ['b2'], ['r1', 'b1']), lim, 'reviewer', 'b2'), 'ok');
+  assert.equal(TMR.place(team(['b1'], ['b2'], ['r1', 'b1']), { ...lim, all: 6 }, 'reviewer', 'b1'), 'ok');
+  assert.equal(TMR.place(team(['b1'], ['r1', 'b1']), { ...lim, all: 4 }, 'reviewer', 'b1'), 'ok');
+  assert.equal(TMR.place(team(['b1'], ['b2'], ['r1', 'b1'], ['r2', 'b2']), { ...lim, all: 6 }, 'reviewer', 'b1'), 'ok');
 });
 test('places: each number, and the whole', () => {
   const lim = { builders: 2, reviewers: 2, all: 6 };

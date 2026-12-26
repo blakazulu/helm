@@ -2,16 +2,22 @@
    Every agent window Helm opens can have a small tool (team.rs, helm.exe --team-tool): an agent calls it, its call comes
    here (tmRead), and it waits until tmSay answers. Nothing is typed into a terminal: the line that starts an agent
    holds only fixed text (TM_FIRST), and tasks and answers go through the tool. They are never logged.
-   On a window: t.tmKey (its own word; a call without it is ignored), t.tmRole ('' asks; helper, or a team's member, part
-   324), t.tmHold (the call that waits: {n, tool}), t.tmQuiet (Don't ask again for this session). */
-const TM={cfg:null,pairs:[],reading:false,again:false};
+   On a window: t.tmKey (its own word; a call without it is ignored), t.tmRole ('' asks; helper, or a team's member: part
+   324, or with several builders part 3241), t.tmHold (the call that waits: {n, tool}), t.tmQuiet (Don't ask again for this session). */
+/* free: the builders of the team that is open do not ask for permission (part 3241; the user's switch) */
+const TM={cfg:null,pairs:[],reading:false,again:false,free:false};
 const TM_AGENT={claude:'claude',codex:'codex',opencode:'open'};
 const TM_FIRST={
   again:'Helm was restarted, and your team goes on where it was. Your job in it is the same. Call the helm tool get_work now and go on.',
   helper:'You are helping another AI agent, inside Helm. Call the helm tool get_work now and do what it says. When you are done, call finish_work with your whole answer.',
   manager:'You are the orchestrator of a team of AI agents, inside Helm. Call the helm tool get_work now: it gives you the goal. Read the project and split the goal into small tasks. Show them with set_plan, then give them to the builder one at a time with give_task. Each call returns the reviewer\'s findings: send the work back if it is not right, or go on to the next task. The builder may ask you something first: answer with answer_builder. You cannot change files yourself. When every task is reviewed and right, call ship with a commit message, once: Helm asks the user, who may say no. Then call goal_met, only when the whole goal is met.',
   builder:'You are the builder in a team of AI agents, inside Helm. Call the helm tool get_work now, do the task it gives you and check your work. If the task is unclear and a wrong guess would cost work, ask the orchestrator with ask_orchestrator. Then call finish_work with what you changed and how you checked it: it returns your next task. Do not commit or push.',
-  reviewer:'You are the reviewer in a team of AI agents, inside Helm. Call the helm tool get_work now and check the work it describes against its task. Read the files yourself. Never change a file. Then call finish_work with every real problem, the worst first, each with its file, and how many there are: it returns the next work.'};
+  reviewer:'You are the reviewer in a team of AI agents, inside Helm. Call the helm tool get_work now and check the work it describes against its task. Read the files yourself. Never change a file. Then call finish_work with every real problem, the worst first, each with its file, and how many there are: it returns the next work.',
+  /* a team with several builders, by TMR.ROLES' env words */
+  lead:'You are the orchestrator of a team of AI agents, inside Helm. You own the plan and the decisions, and never change a file. Your steps: 1. Call the helm tool get_work: it gives you the goal. 2. Read the project. What only the user can decide, ask at once with ask_user, before the work starts. 3. Call set_plan with the tasks, the files or folders that each one alone owns, what each needs first, and the facts all builders share. Use several builders only for parts that do not depend on each other; a small goal gets one task. 4. Helm opens a builder for each task. Call get_work to wait for what comes: questions, reviews, notes and notices. Answer a question with answer and its id. Use give_file when a builder needs one more file, change_task when a task must change, accept to take work that is not perfect, with your reason, and tell for a note. Then call get_work again. 5. When every task is merged and the whole goal is met, call goal_met: Helm puts the work into the user\'s project. 6. Then call ship with a commit message, once, if the work should be pushed: Helm asks the user, who may say no. Never choose a look for the user: after you saved mockups call ask_user, and wait for the choice.',
+  maker:'You are a builder in a team of AI agents, inside Helm. You work in your own copy of the project, and you own only the files your task names. Your steps: 1. Call the helm tool get_work: it gives you your task. 2. If the task is unclear, or you need a file you do not own, ask the orchestrator with ask_opener. 3. Do the task and check your work. Then call finish_work with what you changed and how you checked it, and call get_work. 4. When Helm says that it is time for the review, call open_reviewers and say what each reviewer is to look at. At least one. 5. Call get_work to wait. Answer the questions of your reviewers with answer. Fix what they find, call finish_work again, then get_work, until Helm gives you the next task or says stop. Never choose a look for the user: after you saved mockups call ask_user, and wait for the choice. Use git only to read: git status, diff, log, show and stash list. Never commit, push, stash, add or switch to a branch, or change a tag, a worktree or the config: Helm keeps every version, and all of these belong to the user\'s own project too. To put a file back as it was, use git restore.',
+  checker:'You are a reviewer in a team of AI agents, inside Helm. You own no files and never change one. Your steps: 1. Call the helm tool get_work: it gives you the task, what to look at and the folder with the work. 2. Read the files yourself and check them against the task. 3. What is unclear, ask the builder who opened you with ask_opener. If the orchestrator must know something, such as a mistake in the plan, use tell. 4. Call finish_work with every real problem, the worst first, each with its file, how many there are, and how many of those you found before are still there. 5. Call get_work: you may get the next version of the same work. Never choose a look for the user: after you saved mockups call ask_user, and wait for the choice. Use git only to read: git status, diff, log, show and stash list. Never commit, push, stash, add or switch to a branch, or change a tag, a worktree or the config: Helm keeps every version, and all of these belong to the user\'s own project too.',
+  joiner:'You are the git reviewer in a team of AI agents, inside Helm. The changes of two agents clash, and you own only the files where they do. Your steps: 1. Call the helm tool get_work: it gives you both changes, both tasks and the files. 2. Solve every clash in the files of this folder, so that both changes are kept, and take out the clash marks. 3. If you cannot tell what was meant, ask the orchestrator with ask_opener. 4. Call finish_work with what you did. Name in left_out every change that is not in the result, with the reason. 5. Call get_work: Helm checks the result, and may give it back. Never choose a look for the user: after you saved mockups call ask_user, and wait for the choice. Use git only to read: git status, diff, log, show and stash list. Never commit, push, stash, add or switch to a branch, or change a tag, a worktree or the config: Helm keeps every version, and all of these belong to the user\'s own project too.'};
 /* Helm's own switch, and only with someone to ask */
 const tmAsks=()=>SET.agentHelp!==false&&AIC.on.length>1;
 /* what goes after an agent's name in the line that starts it. Only paths every one of these shells reads as they are
@@ -21,21 +27,30 @@ const tmHas=()=>[tmAsks()&&'ask',brTools()&&'browser'].filter(Boolean).join(',')
 /* Helm's tool as Codex's -c takes it, or '' when agents get none */
 const tmCodexHelm=exe=>`{command='${exe}',args=['--team-tool'],env_vars=['HELM_AGENT_ID','HELM_AGENT_DIR','HELM_TEAM_KEY','HELM_TEAM_ROLE','HELM_AGENT_TOOLS'],tool_timeout_sec=86400,default_tools_approval_mode='approve'}`;
 const tmCodexTool=()=>TM.cfg&&tmHas()&&!TM.cfg.exe.includes("'")?tmCodexHelm(TM.cfg.exe):'';
-function tmArgs(id,role,sh,again=false){
+/* these only read */
+const tmReads=role=>['reviewer','manager','checker','lead'].includes(role);
+/* a team with several builders: Helm must see every agent, so the programs' own helper agents are off. Claude Code's Agent
+   was called Task; Workflow starts agents too, EnterWorktree makes a branch, and Monitor runs commands past the guard
+   (team_guard.rs sees Bash and PowerShell). Codex's features.multi_agent is only its old switch */
+const TM_ALONE={claude:' --disallowedTools "Agent,Task,Workflow,EnterWorktree,Monitor"',codex:' -c "agents.enabled=false" -c "features.multi_agent_v2=false"'};
+/* its builders with the user's yes to work without asking. Codex stays in its sandbox: the folder it is in, no network */
+const TM_FREE={claude:' --dangerously-skip-permissions',codex:' -a never -s workspace-write',open:' --auto'};
+function tmArgs(id,role,sh,again=false,free=TM.free){
   const c=TM.cfg;if(!c||!(role||tmHas())||!SL_SHELLS.has(shellBase(sh?.id)))return '';
   if(![c.config,c.exe].every(p=>/^[\p{L}\p{N} _.:/()~-]+$/u.test(p)))return '';
-  const first=role?` "${TM_FIRST[again?'again':role]}"`:'',reads=role==='reviewer'||role==='manager';
-  if(id==='claude')return `${first} --mcp-config "${c.config}"${reads?' --tools "Read,Grep,Glob"':''} --allowedTools mcp__helm`;
-  if(id==='codex')return ` -c "mcp_servers.helm=${tmCodexHelm(c.exe)}"${reads?' -s read-only':''}${first}`;
-  return ' --standalone'+(role?' --prompt'+first:'');}
+  const first=role?` "${TM_FIRST[again?'again':role]}"`:'',reads=tmReads(role),kind=TMR.roleOf(role),
+    more=(kind&&TM_ALONE[id]||'')+(kind==='builder'&&free?TM_FREE[id]:'');
+  if(id==='claude')return `${first} --mcp-config "${c.config}"${reads?' --tools "Read,Grep,Glob"':''}${more} --allowedTools mcp__helm`;
+  if(id==='codex')return ` -c "mcp_servers.helm=${tmCodexHelm(c.exe)}"${reads?' -s read-only':''}${more}${first}`;
+  return ' --standalone'+more+(role?' --prompt'+first:'');}
 /* the variables its window starts with */
 function tmEnv(t,id,role){
   if(!TM.cfg||!(role||tmHas()))return {};
   t.tmKey=crypto.randomUUID();t.tmRole=role||'';
   const e={HELM_TEAM_KEY:t.tmKey,HELM_TEAM_ROLE:t.tmRole,HELM_AGENT_TOOLS:tmHas()};
   if(id==='claude')e.MCP_TOOL_TIMEOUT='86400000';
-  if(id==='open'){const no=role==='reviewer'||role==='manager';
-    e.OPENCODE_CONFIG_CONTENT=JSON.stringify({...(no?{permission:{edit:'deny',bash:'deny',task:'deny',subagent:'deny',execute:'deny'}}:{}),
+  if(id==='open'){const no=tmReads(role),alone={task:'deny',subagent:'deny'};
+    e.OPENCODE_CONFIG_CONTENT=JSON.stringify({...(no?{permission:{edit:'deny',bash:'deny',...alone,execute:'deny'}}:TMR.roleOf(role)?{permission:alone}:{}),
       mcp:{servers:{helm:{type:'local',command:[TM.cfg.exe,'--team-tool'],codemode:false,timeout:{execution:86400000}}}}});}
   return e;}
 const tmName=t=>t.kind==='agent'?'Claude':aiOf(t.ai)?.s||'Agent';
@@ -54,12 +69,16 @@ async function tmRead(){
   finally{TM.reading=false;}}
 function tmCall(a){
   const t=tiles.find(x=>x.aid===a.id&&!x.el.classList.contains('closing'));if(!t||!t.tmKey||a.key!==t.tmKey)return;
-  const x=a.args||{};t.tmMet=true;
-  if(a.tool==='off'){if(t.tmHold?.n!==a.n)return;const w=t.tmHold.tool;t.tmHold=null;if(w.startsWith('browser_'))brOff(t);else tmOff(t);return;}
+  const x=a.args||{},g=ttOf(t);t.tmMet=true;
+  if(a.tool==='off'){const w=t.tmHold?.n===a.n?t.tmHold.tool:'';if(w)t.tmHold=null;if(g)ttOff(g,a.n);
+    if(w.startsWith('browser_'))brOff(t);else if(w&&!g)tmOff(t);return;}
   /* a second call while one waits: the program sent two at once */
   if(t.tmHold&&a.tool!=='get_work'){const h=t.tmHold;t.tmHold={n:a.n,tool:a.tool};tmSay(t,'Another call of yours is still waiting. Do one thing at a time.',true);t.tmHold=h;return;}
+  /* a get_work beside another call: the other one ends, or the program would wait for it for ever */
+  if(t.tmHold&&g)tmSay(t,'Your get_work took the place of this call. What it waited for comes there.',true);
   t.tmHold={n:a.n,tool:a.tool};log.debug('agents','an agent called',{tool:a.tool,role:t.tmRole||'none'});
   if(a.tool.startsWith('browser_'))brCall(t,a.tool,x);
+  else if(g)ttCall(g,a.tool,x);
   else if(t.tm)tmMember(t,a.tool,x);
   else if(a.tool==='ask_agent')tmAsk(t,TM_AGENT[x.agent]||'',String(x.task||''));
   else if(t.tmRole==='helper')tmHelper(t,a.tool,x);

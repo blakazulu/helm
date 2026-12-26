@@ -1,16 +1,21 @@
 /* ==================== the rules of a team with several builders ====================
-   Which plan is taken, who owns which file, who may open now, how much memory the team can use, and the words of each
-   agent's step. Roles: orchestrator, builder, reviewer, git (the git reviewer). */
+   Which plan is taken, who owns which file, who may open now, how much memory the team can use, the words of each
+   agent's step, and the agents' messages. Roles: orchestrator, builder, reviewer, git (the git reviewer). */
 
 /* @tmr-start: the pure team rules (no DOM, no globals, no storage); e2e/team-rules.test.mjs runs them in Node */
 const TMR=(()=>{
   const TASKS=30,/* reviews of one task */ROUNDS=3,/* GB that stay free for the rest of the PC */KEEP=2;
-  /* a path as Windows compares it; '' is the project folder itself, null is no path inside it */
+  /* the one table of roles. env: its word in HELM_TEAM_ROLE (team.rs, team_guard.rs, part 136); the team of today (part 324)
+     has other words there, so the two never mix */
+  const ROLES={orchestrator:{env:'lead',name:'Orchestrator'},builder:{env:'maker',name:'Builder'},reviewer:{env:'checker',name:'Reviewer'},git:{env:'joiner',name:'Git reviewer'}};
+  const roleOf=env=>Object.keys(ROLES).find(r=>ROLES[r].env===env)||'';
+  /* a path as Windows compares it; '' is the project folder itself, null is no path inside it. Windows drops a dot or a
+     space at the end of a name, and a shell reads ~ at the start as the home folder: neither is a path */
   const path=p=>{
     const s=String(p??'').trim().replace(/\\/g,'/').toLowerCase();
-    if(!s||/^(?:\/|[a-z]:)/.test(s))return null;
+    if(!s||/^(?:\/|~|[a-z]:)/.test(s))return null;
     const parts=s.split('/').filter(x=>x&&x!=='.');
-    return parts.includes('..')?null:parts.join('/');};
+    return parts.some(x=>/[. ]$/.test(x))?null:parts.join('/');};
   /* p is o, or lies in it; both from path() */
   const within=(p,o)=>p!==null&&o!==null&&(p===o||o===''||p.startsWith(o+'/'));
   /* the inner one of each pair, as it was written, once */
@@ -20,23 +25,28 @@ const TMR=(()=>{
     return[...out.values()];}
 
   const name=t=>`task ${t.id} ("${t.title}")`,quote=l=>l.map(x=>`"${x}"`).join(', ');
-  /* takes the orchestrator's tasks as they came; why: one sentence or two back to it, about the first thing that is wrong */
+  const no=why=>({ok:false,why}),str=v=>String(v??'').trim();
+  /* what is wrong with the files a task (its name) is to own, or '' */
+  function wrong(files,of){
+    if(files!=null&&(!Array.isArray(files)||files.some(f=>typeof f!=='string')))return`The files of ${of} must be a list of texts, one path in each.`;
+    if(!files?.length)return`There are no files in ${of}. Name the files or folders it owns.`;
+    const l=files.map(str),bad=l.filter(f=>path(f)===null),wild=l.filter(f=>/[*?]/.test(f));
+    if(bad.length)return`The files of ${of} must be paths inside the project, from its folder on. These are not: ${quote(bad)}.`;
+    return wild.length?`The files of ${of} cannot be patterns: ${quote(wild)}. Name the folder instead, for example src and not src/**.`:'';}
+  /* takes the orchestrator's tasks as they came; why: one sentence or two back to it, about the first thing that is wrong.
+     A task may have st (see ready): it stays, and what is done shares its files with anyone. Helm sets st, so take it
+     out of what the orchestrator sent first */
   function plan(tasks){
-    const no=why=>({ok:false,why});
     if(!Array.isArray(tasks)||!tasks.length)return no('The plan has no tasks. Give at least one.');
     if(tasks.length>TASKS)return no(`The plan has ${tasks.length} tasks, and ${TASKS} is the most. Put small ones together.`);
-    const str=v=>String(v??'').trim(),list=v=>[].concat(v??[]).map(str);
-    const L=tasks.map(t=>({id:str(t?.id),title:str(t?.title),task:str(t?.task),files:list(t?.files),needs:list(t?.needs)})),by=new Map();
+    const list=v=>[].concat(v??[]).map(str);
+    const L=tasks.map(t=>({id:str(t?.id),title:str(t?.title),task:str(t?.task),files:list(t?.files),needs:list(t?.needs),...(['next','now','done'].includes(t?.st)?{st:t.st}:{})})),by=new Map();
     for(const [i,t] of L.entries()){
       if(!t.id)return no(`Task number ${i+1} in the list has no id.`);
       if(!t.title)return no(`Task ${t.id} has no title.`);
       if(by.has(t.id))return no(`Two tasks have the id ${t.id}: "${by.get(t.id).title}" and "${t.title}". Give each its own.`);
       if(!t.task)return no(`There is no text that says what to do in ${name(t)}.`);
-      if(!t.files.length)return no(`There are no files in ${name(t)}. Name the files or folders it owns.`);
-      const bad=t.files.filter(f=>path(f)===null);
-      if(bad.length)return no(`The files of ${name(t)} must be paths inside the project, from its folder on. These are not: ${quote(bad)}.`);
-      const wild=t.files.filter(f=>/[*?]/.test(f));
-      if(wild.length)return no(`The files of ${name(t)} cannot be patterns: ${quote(wild)}. Name the folder instead, for example src and not src/**.`);
+      const bad=wrong(tasks[i].files,name(t));if(bad)return no(bad);
       by.set(t.id,t);}
     for(const t of L){const bad=t.needs.filter(n=>!by.has(n));if(bad.length)return no(`What ${name(t)} needs is not in the plan: ${quote(bad)}.`);}
     /* all that a task waits for, also through other tasks */
@@ -45,10 +55,18 @@ const TMR=(()=>{
     const first=L.find(t=>waits(t,t));
     if(first)return no(`These wait for each other in a circle, so none can start: ${L.filter(t=>waits(first,t)&&waits(t,first)).map(name).join(', ')}. Change what they need.`);
     for(const [i,a] of L.entries())for(const b of L.slice(i+1)){
-      if(waits(a,b)||waits(b,a))continue;
+      if(waits(a,b)||waits(b,a)||a.st==='done'||b.st==='done')continue;
       const both=overlap(a.files,b.files);
       if(both.length)return no(`Two tasks that can run at the same time own the same files, ${name(a)} and ${name(b)}: ${quote(both)}. Give them to one of the two, or let one need the other.`);}
     return{ok:true,tasks:L};}
+  /* more files for a task of the plan: ok with the whole plan, or why not. The same rules as for a new plan */
+  function give(tasks,id,files){
+    const t=tasks.find(t=>t.id===str(id));
+    if(!t)return no(`There is no task ${str(id)||'without an id'} in the plan.`);
+    if(t.st==='done')return no(`There is nothing to add to ${name(t)}: it is done. Give the files to another task.`);
+    const bad=wrong(files,name(t));if(bad)return no(bad);
+    const more=files.map(str).filter(f=>!t.files.some(o=>within(path(f),path(o))));
+    return plan(tasks.map(x=>x===t?{...t,files:[...t.files,...more]}:x));}
   /* a task here has st: next, now or done */
   function ready(tasks){
     const done=new Set(tasks.filter(t=>t.st==='done').map(t=>t.id));
@@ -58,14 +76,15 @@ const TMR=(()=>{
     const own=owned.map(path);
     return changed.filter(f=>{const p=path(f);return!/^(?:mockups|mocks)\//.test(p)&&!own.some(o=>within(p,o));});}
 
-  /* agents: the open ones, with the orchestrator. A builder leaves the last place to an open builder without a reviewer;
-     the git reviewer only needs a place */
+  /* agents: the open ones, with the orchestrator. A builder, and a reviewer after its builder's first, leave the last
+     place to an open builder without a reviewer; the git reviewer only needs a place */
   function place(agents,lim,role,opener){
     const count=f=>agents.filter(f).length,left=lim.all-agents.length;
     const reviewers=id=>count(a=>a.role==='reviewer'&&a.opener===id);
     if(left<1)return'wait';
-    if(role==='reviewer'&&reviewers(opener)>=lim.reviewers)return'wait';
-    if(role==='builder'&&(count(a=>a.role==='builder')>=lim.builders||left===1&&agents.some(a=>a.role==='builder'&&!reviewers(a.id))))return'wait';
+    const last=left===1&&agents.some(a=>a.role==='builder'&&!reviewers(a.id));
+    if(role==='reviewer'&&(reviewers(opener)>=lim.reviewers||last&&reviewers(opener)))return'wait';
+    if(role==='builder'&&(count(a=>a.role==='builder')>=lim.builders||last))return'wait';
     return'ok';}
   /* the most the team can use at once, in GB. who: the program of each role, gb: what one agent of each program takes.
      Tried for every number of builders, since a reviewer can take more than a builder; + 1 is the git reviewer */
@@ -87,6 +106,78 @@ const TMR=(()=>{
     if(a.step==='stopped')return'Stopped';
     if(a.waits)return WAITS[a.waits];
     return STEPS[a.role][a.step]+(a.step==='review'?`, round ${a.round} of ${ROUNDS}`:'');}
-  return{ROUNDS,path,overlap,plan,ready,outside,place,memory,step};
+
+  /* ---- the agents' messages. S: {agents, asks}, all plain data. On an agent: box (what it has not got yet), out (what its
+     last calls got, by the call's number n) and waits. A message: {kind, from, who, id, text, st}, st being waiting,
+     delivered or read; from is an agent's id, or '' for Helm. An ask: {id, from, to, n, text, st}, st being open or done, n
+     the call that waits for its answer, or null when it was given up ---- */
+  const who=a=>{const n=a.role==='git'?'':/\d+$/.exec(a.id)?.[0];return ROLES[a.role].name+(n?' '+n:'')+` (${a.id})`;};
+  const live=a=>!!a&&a.step!=='stopped',here=(S,id)=>S.agents.find(a=>a.id===id&&live(a));
+  const message=(S,m)=>{const f=S.agents.find(a=>a.id===m.from);return{...m,from:m.from||'',who:f?who(f):'Helm',st:'waiting'};};
+  function send(S,to,m){(to.box??=[]).push(message(S,m));}
+  const HEAD={question:m=>`Question ${m.id} from ${m.who}. Answer it with the tool answer and the id ${m.id}:\n\n`,answer:m=>`${m.who} answers your question ${m.id}.\n\n`,note:m=>`A note from ${m.who}:\n\n`};
+  const words=l=>(l.length>1?`You have ${l.length} messages.\n\n`:'')+l.map(m=>(HEAD[m.kind]?.(m)??(m.from?`From ${m.who}:\n\n`:''))+m.text).join('\n\n---\n\n');
+  /* messages go with the answer to call n, and stay in out until it is sure that they arrived (off) */
+  function hand(a,n,l){for(const m of l)m.st='delivered';a.out=[...(a.out||[]),{n,l}].slice(-4);return words(l);}
+  /* all that waits for a, as the answer to its get_work n, or null. A note alone wakes nobody: it comes with the next
+     message, or when the call is a fresh one */
+  function take(a,n,fresh=false){
+    const l=a.box||[];if(!l.length||!fresh&&l.every(m=>m.kind==='note'))return null;
+    a.box=[];return hand(a,n,l);}
+  const asked=(S,a,n)=>S.asks.find(q=>q.st==='open'&&q.from===a.id&&q.n===n);
+  /* a makes call n: it read what it got before, and waits in no earlier call any more */
+  function called(S,a,n){
+    for(const o of a.out||[])for(const m of o.l)m.st='read';
+    for(const q of S.asks)if(q.from===a.id&&q.n!==n)q.n=null;
+    if(a.waits==='answer')a.waits='';}
+  /* the program gave up on call n: what the call got never arrived, so it goes back, also when a later call came first */
+  function off(S,a,n){
+    const q=asked(S,a,n),i=(a.out||[]).findIndex(o=>o.n===n);
+    if(q){q.n=null;if(a.waits==='answer')a.waits='';}
+    if(i<0)return;const [o]=a.out.splice(i,1);for(const m of o.l)m.st='waiting';a.box=[...o.l,...(a.box||[])];}
+  /* a's question, in its call n, to the one who opened it. The same words again, after the call was given up: the same question */
+  function ask(S,a,n,text){
+    const to=here(S,a.opener);
+    if(!to)return no('Nobody is there to ask. Decide it yourself, and say so when you hand in your work.');
+    if(!text)return no('The question is empty.');
+    const was=S.asks.find(q=>q.st==='open'&&q.from===a.id&&q.text===text);a.waits='answer';
+    if(was)was.n=n;else{const id='q'+(S.asks.length+1);S.asks.push({id,from:a.id,to:to.id,n,text,st:'open'});send(S,to,{kind:'question',from:a.id,id,text});}
+    return{ok:true,to};}
+  /* closes a question. The answer goes to the call that waits (n, say), or into the box (n null). Closed ones stay in asks
+     without their text, so no id comes twice */
+  function close(S,q,m){
+    const to=here(S,q.from),n=q.n,x=message(S,{...m,id:q.id});q.st='done';q.n=null;q.text='';
+    if(!to)return null;
+    if(n==null){(to.box??=[]).push(x);return{ok:true,to,n:null};}
+    if(to.waits==='answer')to.waits='';return{ok:true,to,n,say:hand(to,n,[x])};}
+  function answer(S,a,id,text){
+    const q=S.asks.find(q=>q.id===id);
+    if(q?.to!==a.id)return no(`Nobody asked you a question with the id ${id||'you gave (it is empty)'}.`);
+    if(q.st!=='open')return no(`Question ${id} is answered already.`);
+    if(!text)return no('The answer is empty.');
+    return close(S,q,{kind:'answer',from:a.id,text:`You asked:\n${q.text}\n\nThe answer:\n${text}`})||no('The one who asked is gone.');}
+  /* a note: from the one who opened an agent, between the orchestrator and any reviewer, and no other way */
+  function tell(S,a,id,text){
+    const may=x=>live(x)&&(x.opener===a.id||a.role==='orchestrator'&&x.role==='reviewer'||a.role==='reviewer'&&x.role==='orchestrator');
+    const l=S.agents.filter(may),to=l.find(x=>id?x.id===id:a.role==='reviewer');
+    if(!to)return no('You cannot tell that agent anything. '+(l.length?'You can tell: '+l.map(who).join(', ')+'. Give the id in the brackets.':'There is nobody you can tell now.'));
+    if(!text)return no('The note is empty.');
+    send(S,to,{kind:'note',from:a.id,text});return{ok:true,to};}
+  /* what is still open for a, one sentence each; empty: it may finish. A reviewer that reported is not at work, though its
+     window stays for the next round */
+  function open(S,a){
+    const more=(a.box||[]).filter(m=>m.kind!=='question').length,by=q=>S.agents.find(x=>x.id===q.from),qs=S.asks.filter(q=>q.st==='open');
+    return[...qs.filter(q=>q.to===a.id&&live(by(q))).map(q=>`Question ${q.id} from ${who(by(q))} waits for your answer: ${q.text}`),
+      ...qs.filter(q=>q.from===a.id&&here(S,q.to)).map(q=>`Your question ${q.id} has no answer yet. Call get_work to wait for it.`),
+      ...S.agents.filter(x=>x.opener===a.id&&!['reported','merged','done','stopped'].includes(x.step)).map(x=>`${who(x)} is still at work.`),
+      ...(more?[`${more===1?'A message':more+' messages'} you have not read. Call get_work.`]:[])];}
+  const still=l=>'Not yet. This is still open:\n'+l.map(x=>'- '+x).join('\n');
+  /* a was stopped or closed: its questions go, and those who asked it are told. Gives what close gave, for each of them */
+  function gone(S,a){
+    const mine=new Set(S.asks.filter(q=>q.st==='open'&&q.from===a.id).map(q=>q.id)),out=[];
+    for(const x of S.agents)if(x.box)x.box=x.box.filter(m=>m.kind!=='question'||!mine.has(m.id));
+    for(const q of S.asks)if(q.st==='open'&&(q.from===a.id||q.to===a.id)){const r=close(S,q,{kind:'gone',text:`${who(a)} is gone and did not answer your question ${q.id}. Decide it yourself, and say so when you hand in your work.`});if(r&&r.to!==a)out.push(r);}
+    return out;}
+  return{ROUNDS,ROLES,roleOf,path,overlap,plan,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,tell,open,still,gone};
 })();
 /* @tmr-end */

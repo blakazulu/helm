@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 use crate::agents;
 
 pub const ARG: &str = "--team-tool";
-/// What this window may do: empty (ask for help), `helper`, `builder`, `reviewer` or `manager`.
+/// What this window may do: empty (ask for help), `helper`, `builder`, `reviewer` or `manager`, and in a team with several
+/// builders `lead`, `maker`, `checker` or `joiner`.
 const ENV_ROLE: &str = "HELM_TEAM_ROLE";
 /// The window's own random word: a request without it is ignored by the page.
 const ENV_KEY: &str = "HELM_TEAM_KEY";
@@ -174,7 +175,7 @@ fn tools(role: &str, has: &str) -> Value {
             l.clear();
         }
         // an orchestrator only plans
-        if has("browser") && !matches!(role, "manager" | "none") {
+        if has("browser") && !matches!(role, "manager" | "lead" | "none") {
             l.extend(browser_tools());
         }
     }
@@ -262,8 +263,148 @@ fn role_tools(role: &str) -> Value {
             }
             l
         }
+        "lead" | "maker" | "checker" | "joiner" => several_tools(role),
         _ => json!([]),
     }
+}
+
+/// The tools of a team with several builders. Its roles are the `env` words of `TMR.ROLES` (page/script/323-team-rules.js):
+/// `lead` the orchestrator, `maker` a builder, `checker` a reviewer, `joiner` the git reviewer. Who calls is known from the
+/// window, so no tool asks for it.
+fn several_tools(role: &str) -> Value {
+    let text = |d: &str| json!({ "type": "string", "description": d });
+    let int = |d: &str| json!({ "type": "integer", "minimum": 0, "description": d });
+    let texts = |d: &str| json!({ "type": "array", "items": { "type": "string" }, "minItems": 1, "description": d });
+    let tool = |name: &str, d: &str, props: Value, req: &[&str]| {
+        json!({ "name": name, "description": d,
+            "inputSchema": { "type": "object", "properties": props, "required": req } })
+    };
+    let task = || text("The task's id in your plan");
+    let mut l = vec![
+        tool("get_work", "Wait for what comes next from Helm: work, a question, an answer, a review, a note. Call it first, and again whenever you have nothing left to do. It can wait for a long time.", json!({}), &[]),
+        tool(
+            "ask_user",
+            "Ask the user, and wait for the answer. Only for what the user alone can decide: taste, money, accounts, deleting, anything outside the project. Always after you saved mockups. Ask everything else the agent that opened you.",
+            json!({ "question": text("The whole question. The user does not see what you see"),
+                "choices": { "type": "array", "items": { "type": "string" }, "description": "The answers to choose from, each in a few words, the one you advise first. Empty when there are none; the user can always write another" } }),
+            &["question", "choices"],
+        ),
+    ];
+    let ask = tool(
+        "ask_opener",
+        if role == "checker" {
+            "Ask the builder who opened you, and wait for the answer. Only when the files do not tell you. Put what you found in the question."
+        } else {
+            "Ask the orchestrator, and wait for the answer. Only when the files do not tell you, or when you need a file you do not own. It does not see what you see: put what you found, and the choices, in the question."
+        },
+        json!({ "question": text("The whole question") }),
+        &["question"],
+    );
+    let answer = tool(
+        "answer",
+        "Answer a question that another agent asked you. It waits for you. It returns at once.",
+        json!({ "id": text("The question's id, such as q3"), "text": text("Your whole answer. The agent sees only this text") }),
+        &["id", "text"],
+    );
+    let tell = |d: &str| {
+        tool("tell", d, json!({ "agent": text("The agent's id, such as b2 or r1"), "text": text("The note") }), &["agent", "text"])
+    };
+    match role {
+        "lead" => l.extend([
+            tool(
+                "set_plan",
+                "Give Helm your plan, and again when it changes. Helm checks it and opens a builder for each task that can start. Two tasks that can run at the same time must not own the same files.",
+                json!({ "goal_facts": text("What all builders must know: names, formats, how the parts connect"),
+                    "tasks": { "type": "array", "minItems": 1, "maxItems": 30, "description": "The tasks, in order", "items": { "type": "object",
+                        "properties": {
+                            "id": text("A short id, such as 1. It stays the same when the plan changes"),
+                            "title": text("The task in a few words"),
+                            "task": text("The whole task: what to do, where, and when it is done. The builder does not see your plan"),
+                            "files": texts("The files or folders it alone may change, as paths from the project's folder on. No patterns. A file that several tasks change, such as a changelog, belongs to one of them"),
+                            "needs": { "type": "array", "items": { "type": "string" }, "description": "The ids of the tasks that must be done first, or empty" } },
+                        "required": ["id", "title", "task", "files", "needs"] } } }),
+                &["goal_facts", "tasks"],
+            ),
+            answer,
+            tell("Send a note to a builder or a reviewer. It reads it with its next call to Helm and does not answer. It returns at once."),
+            tool(
+                "give_file",
+                "Let a task change more files. Helm refuses files that another open task owns. It returns at once.",
+                json!({ "task": task(), "files": texts("The files or folders, as in set_plan") }),
+                &["task", "files"],
+            ),
+            tool(
+                "change_task",
+                "Give a task a new text, when it was wrong or must be done in another way. Its builder gets it. It returns at once.",
+                json!({ "task": task(), "text": text("The whole new task") }),
+                &["task", "text"],
+            ),
+            tool(
+                "accept",
+                "Take a task's work though its review found problems. The user sees your reason. It returns at once.",
+                json!({ "task": task(), "reason": text("Why what is left can stay") }),
+                &["task", "reason"],
+            ),
+            tool(
+                "ship",
+                "Commit all changes in the project and push them. Helm does it, the way the user set for this project, and asks the user first: they may say no. Only when the team's work is in the project. Waits for the answer.",
+                json!({ "message": text("The commit message, in the style of the project's earlier ones") }),
+                &["message"],
+            ),
+            tool(
+                "goal_met",
+                "Tell the user that the goal is met. Only when every task is merged and the whole goal is met. Helm then puts the work into the project, as changes that are not committed.",
+                json!({ "summary": text("What was done, in a few short lines for the user") }),
+                &["summary"],
+            ),
+        ]),
+        "maker" => l.extend([
+            tool(
+                "open_reviewers",
+                "Open the reviewers of your work, when Helm says it is time. Each gets your task and the exact version. Then call get_work to wait for what they find.",
+                json!({ "looks_at": texts("One entry for each reviewer: what it is to look at. Each a different thing") }),
+                &["looks_at"],
+            ),
+            tool(
+                "finish_work",
+                "Hand in your work, and again after each fix. Helm checks it. Then call get_work. Refused while a question or a reviewer of yours is open.",
+                json!({ "result": text("What you changed, and how you checked it") }),
+                &["result"],
+            ),
+            ask,
+            answer,
+            tell("Send a note to one of your reviewers. It reads it with its next call to Helm and does not answer. It returns at once."),
+        ]),
+        "checker" => l.extend([
+            tool(
+                "finish_work",
+                "Hand in your review. Then call get_work: the next version may come.",
+                json!({ "result": text("Every real problem, the worst first, each with its file. Or that there is none"),
+                    "problems": int("How many problems you found"),
+                    "still": int("How many of the problems you found in the last version are still there, 0 the first time") }),
+                &["result", "problems", "still"],
+            ),
+            ask,
+            tool(
+                "tell",
+                "Send a note to the orchestrator, about something it must know, such as a mistake in the plan. It returns at once.",
+                json!({ "text": text("The note") }),
+                &["text"],
+            ),
+        ]),
+        _ => l.extend([
+            tool(
+                "finish_work",
+                "Hand in the files without a clash. Then call get_work: Helm checks that nothing got lost, and runs the project's check.",
+                json!({ "result": text("What you did with each clash"),
+                    "left_out": { "type": "array", "description": "Every change that is not in the result, or empty",
+                        "items": { "type": "object", "properties": { "file": text("The file, as a path from the project's folder on"), "reason": text("What was left out, and why") }, "required": ["file", "reason"] } } }),
+                &["result", "left_out"],
+            ),
+            ask,
+        ]),
+    }
+    Value::Array(l)
 }
 
 struct Window {
@@ -517,6 +658,83 @@ mod tests {
         let out: Out = Arc::new(Mutex::new(Box::new(std::io::sink())));
         let r = call(&w, 1, &json!({ "name": "ask_agent" }), &out, &|| false).unwrap();
         assert_eq!(r["isError"], true);
+        assert!(take(t.path(), &ids()).is_empty());
+    }
+
+    fn names(role: &str, has: &str) -> Vec<String> {
+        tools(role, has).as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
+    }
+    fn input(role: &str, tool: &str) -> Value {
+        tools(role, "").as_array().unwrap().iter().find(|t| t["name"] == tool).unwrap()["inputSchema"].clone()
+    }
+
+    #[test]
+    fn a_team_with_several_builders_has_tools_by_role() {
+        assert_eq!(
+            names("lead", "ask"),
+            ["get_work", "ask_user", "set_plan", "answer", "tell", "give_file", "change_task", "accept", "ship", "goal_met"]
+        );
+        assert_eq!(names("maker", "ask"), ["get_work", "ask_user", "open_reviewers", "finish_work", "ask_opener", "answer", "tell"]);
+        assert_eq!(names("checker", "ask"), ["get_work", "ask_user", "finish_work", "ask_opener", "tell"]);
+        assert_eq!(names("joiner", "ask"), ["get_work", "ask_user", "finish_work", "ask_opener"]);
+        // the browser as in the team of today: not for the one who only plans
+        assert_eq!(names("lead", "browser"), names("lead", ""));
+        for r in ["maker", "checker", "joiner"] {
+            assert!(names(r, "browser").contains(&"browser_open".to_string()), "{r}");
+        }
+    }
+
+    #[test]
+    fn a_team_with_several_builders_says_what_its_tools_need() {
+        let need = |r, t| input(r, t)["required"].clone();
+        for r in ["lead", "maker", "checker", "joiner"] {
+            assert_eq!(need(r, "ask_user"), json!(["question", "choices"]), "{r}");
+            assert_eq!(need(r, "get_work"), json!([]), "{r}");
+            assert_eq!(need(r, if r == "lead" { "goal_met" } else { "ask_opener" }).as_array().unwrap().len(), 1, "{r}");
+        }
+        assert_eq!(need("lead", "set_plan"), json!(["goal_facts", "tasks"]));
+        let task = input("lead", "set_plan")["properties"]["tasks"]["items"].clone();
+        assert_eq!(task["required"], json!(["id", "title", "task", "files", "needs"]));
+        assert_eq!(task["properties"]["files"]["items"]["type"], "string");
+        assert_eq!(need("lead", "give_file"), json!(["task", "files"]));
+        assert_eq!(need("lead", "change_task"), json!(["task", "text"]));
+        assert_eq!(need("lead", "accept"), json!(["task", "reason"]));
+        assert_eq!(need("lead", "ship"), json!(["message"]));
+        assert_eq!(need("maker", "open_reviewers"), json!(["looks_at"]));
+        assert_eq!(need("maker", "finish_work"), json!(["result"]));
+        assert_eq!(need("checker", "finish_work"), json!(["result", "problems", "still"]));
+        assert_eq!(need("joiner", "finish_work"), json!(["result", "left_out"]));
+        assert_eq!(input("joiner", "finish_work")["properties"]["left_out"]["items"]["required"], json!(["file", "reason"]));
+        for r in ["lead", "maker"] {
+            assert_eq!(need(r, "answer"), json!(["id", "text"]), "{r}");
+            assert_eq!(need(r, "tell"), json!(["agent", "text"]), "{r}");
+        }
+        // a reviewer's note goes to the orchestrator only, so it names nobody
+        assert_eq!(input("checker", "tell")["properties"].as_object().unwrap().len(), 1);
+        assert_eq!(need("checker", "tell"), json!(["text"]));
+    }
+
+    #[test]
+    fn a_checker_cannot_open_agents() {
+        let t = tempfile::tempdir().unwrap();
+        let out: Out = Arc::new(Mutex::new(Box::new(std::io::sink())));
+        for (role, tool) in [
+            ("checker", "open_reviewers"),
+            ("checker", "set_plan"),
+            ("checker", "answer"),
+            ("checker", "ask_agent"),
+            ("joiner", "open_reviewers"),
+            ("joiner", "tell"),
+            ("maker", "set_plan"),
+            ("maker", "ship"),
+            ("lead", "open_reviewers"),
+            ("lead", "ask_agent"),
+        ] {
+            let w = Window { dir: t.path().into(), id: "w1".into(), key: "k".into(), role: role.into(), has: "ask,browser".into() };
+            // off at once: a tool that is let through must not make this wait
+            let r = call(&w, 1, &json!({ "name": tool, "arguments": { "looks_at": ["x"] } }), &out, &|| true);
+            assert_eq!(r.expect("refused")["isError"], true, "{role} {tool}");
+        }
         assert!(take(t.path(), &ids()).is_empty());
     }
 
