@@ -622,12 +622,17 @@ fn is_link(p: &Path) -> bool {
     fs::symlink_metadata(p).is_ok_and(|m| m.is_symlink())
 }
 
+/// A name Windows keeps for a device, also with an ending.
+fn is_device(name: &str) -> bool {
+    let x = name.split('.').next().unwrap_or("").trim_end().to_lowercase();
+    let port = x.strip_prefix("com").or(x.strip_prefix("lpt")).is_some_and(|n| n.chars().count() == 1 && n.chars().all(|c| c.is_ascii_digit() || "\u{b9}\u{b2}\u{b3}".contains(c)));
+    port || matches!(x.as_str(), "con" | "prn" | "aux" | "nul" | "conin$" | "conout$")
+}
+
 /// Where a worktree lies. The one place where a team and a name become a path.
 fn place(team: &str, name: &str) -> Result<PathBuf, String> {
     for x in [team, name] {
-        // names Windows keeps for devices
-        let device = matches!(x, "con" | "prn" | "aux" | "nul") || (x.len() == 4 && (x.starts_with("com") || x.starts_with("lpt")) && x.ends_with(|c: char| c.is_ascii_digit()));
-        if device || !(1..=8).contains(&x.len()) || !x.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) {
+        if is_device(x) || !(1..=8).contains(&x.len()) || !x.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) {
             return Err("A team and a worktree need a name of 1 to 8 small letters and digits.".into());
         }
     }
@@ -804,16 +809,19 @@ pub fn add(top: &str, team: &str, name: &str, commit: &str) -> Result<PathBuf, S
     Ok(dir)
 }
 
+/// `dir`, when it is a folder where Helm puts a worktree.
+fn own_tree(dir: &str) -> Result<PathBuf, String> {
+    let dir = Path::new(dir);
+    let word = |p: Option<&Path>| p.and_then(|p| p.file_name()).and_then(|n| n.to_str()).unwrap_or("").to_string();
+    let at = place(&word(dir.parent()), &word(Some(dir))).map_err(|_| NOT_A_TREE)?;
+    if real(&at) == real(dir) { Ok(at) } else { Err(NOT_A_TREE.into()) }
+}
+
 /// Copies the project's `.env` and `.env.*` files that Git ignores into the worktree `dir`, and says how many. Never
 /// through a link, never out of an ignored folder (`node_modules`), and never over a file that is there.
 pub fn ready(top: &str, dir: &str) -> Result<usize, String> {
     let g = Repo::open(top)?;
-    let dir = Path::new(dir);
-    let word = |p: Option<&Path>| p.and_then(|p| p.file_name()).and_then(|n| n.to_str()).unwrap_or("").to_string();
-    let at = place(&word(dir.parent()), &word(Some(dir))).map_err(|_| NOT_A_TREE)?;
-    if real(&at) != real(dir) {
-        return Err(NOT_A_TREE.into());
-    }
+    let at = own_tree(dir)?;
     let d = g.worktree(&at)?;
     let found = g.env_files()?;
     let mut had = copied(&at);
@@ -2658,10 +2666,15 @@ fn good_head(m: &Path) -> Result<String, String> {
 
 /// Where agents save mockups, at the top of a project (`MOCKUPS_NOTE` in agents.rs).
 const MOCKUPS: &[&str] = &["mockups", "mocks"];
-/// More files than this are not looked at: no folder of mockups has as many.
+/// More files and folders than this are not looked at: no folder of mockups has as many.
 const MOCKUPS_MOST: usize = 20_000;
-/// A larger file is not copied.
-const MOCKUP_CAP: u64 = 64 * 1024 * 1024;
+/// The largest file that is copied, and the most that one copy takes, in bytes.
+#[derive(Clone, Copy)]
+struct Caps {
+    one: u64,
+    all: u64,
+}
+const CAPS: Caps = Caps { one: 64 << 20, all: 256 << 20 };
 const NO_MOCKUPS: &str = "Helm could not put the mockups into the project's mockups folder.";
 
 fn millis(t: SystemTime) -> u64 {
@@ -2670,29 +2683,48 @@ fn millis(t: SystemTime) -> u64 {
 
 /// The mockups (HTML files) in a worktree that were saved after `ms`, with forward slashes, in order.
 pub fn mockups_since(dir: &str, ms: u64) -> Vec<String> {
-    written(Path::new(dir), ms).into_iter().filter(|p| is_page(p)).collect()
+    mock_files(Path::new(dir), MOCKUPS_MOST).0.into_iter().filter(|f| f.is_page() && f.at > ms).map(|f| f.path).collect()
 }
 
-fn is_page(p: &str) -> bool {
-    let p = p.to_ascii_lowercase();
-    p.ends_with(".html") || p.ends_with(".htm")
+/// A file in one of the folders for mockups.
+struct MockFile {
+    path: String,
+    len: u64,
+    /// When it was saved or made, the later one.
+    at: u64,
 }
 
-/// Every file in the folders for mockups that was saved after `ms`. Never through a link.
-fn written(dir: &Path, ms: u64) -> Vec<String> {
+impl MockFile {
+    fn is_page(&self) -> bool {
+        let p = self.path.to_ascii_lowercase();
+        p.ends_with(".html") || p.ends_with(".htm")
+    }
+
+    /// Its folder, with a slash at the end.
+    fn folder(&self) -> &str {
+        &self.path[..self.path.rfind('/').map_or(0, |i| i + 1)]
+    }
+}
+
+/// Every file in the folders for mockups, in order, and whether there are more than `most` files and folders, so that some
+/// were not looked at. Never through a link.
+fn mock_files(dir: &Path, most: usize) -> (Vec<MockFile>, bool) {
     let mut out = Vec::new();
     let mut todo: Vec<String> = MOCKUPS.iter().map(|x| x.to_string()).collect();
-    let mut seen = 0;
-    while let Some(at) = todo.pop() {
+    let now = millis(SystemTime::now());
+    let (mut seen, mut more) = (0, false);
+    'all: while let Some(at) = todo.pop() {
         let full = dir.join(&at);
         if is_link(&full) {
             continue;
         }
         for e in fs::read_dir(&full).into_iter().flatten().flatten() {
-            seen += 1;
-            if seen > MOCKUPS_MOST {
-                break;
+            if seen == most {
+                more = true;
+                tracing::warn!(area = "team", seen, "mockups: too many files, not all were looked at");
+                break 'all;
             }
+            seen += 1;
             let (Ok(m), Some(name)) = (fs::symlink_metadata(e.path()), e.file_name().to_str().map(String::from)) else { continue };
             let path = format!("{at}/{name}");
             if m.is_dir() && !m.is_symlink() {
@@ -2702,15 +2734,13 @@ fn written(dir: &Path, ms: u64) -> Vec<String> {
             } else if m.is_file() {
                 // a copy keeps the time of its original, and only its own beginning is new. A time that has not come yet
                 // says nothing, or the file would be new for ever
-                let now = millis(SystemTime::now());
-                if [m.modified(), m.created()].into_iter().flatten().map(millis).any(|t| t > ms && t <= now) {
-                    out.push(path);
-                }
+                let at = [m.modified(), m.created()].into_iter().flatten().map(millis).filter(|t| *t <= now).max().unwrap_or(0);
+                out.push(MockFile { path, len: m.len(), at });
             }
         }
     }
-    out.sort();
-    out
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    (out, more)
 }
 
 /// A mockup, and where its copy is in the project; empty when it could not be copied.
@@ -2720,34 +2750,59 @@ pub struct Copied {
     pub at: String,
 }
 
-/// Copies what a builder saved in its folders for mockups after `ms` into the project's own `mockups/<folder>/`, where
-/// Helm's preview shows it, and names the pages. What they load from beside them comes along. Never over a file: when one
-/// is there that is not the same, all of them go into `mockups/<folder>/2/` (3 and so on), so that they stay together.
+/// Copies the mockups a builder saved after `ms` in its worktree `dir` into the project's own `mockups/<folder>/`, where
+/// Helm's preview shows them, and names them. What they can load comes along, however old it is: the preview gives a page
+/// the files of its own folder and below. Never over a file: when one is there that is not the same, all of them go into
+/// `mockups/<folder>/2/` (3 and so on), so that they stay together.
 pub fn mockups_copy(dir: &str, ms: u64, top: &str, folder: &str) -> Result<Vec<Copied>, String> {
-    let (dir, top) = (Path::new(dir), Path::new(top));
-    if !top.is_absolute() || !top.is_dir() {
+    copy_mockups(dir, ms, top, folder, CAPS)
+}
+
+fn copy_mockups(dir: &str, ms: u64, top: &str, folder: &str, caps: Caps) -> Result<Vec<Copied>, String> {
+    if !Path::new(top).is_absolute() || !Path::new(top).is_dir() {
         return Err("This folder was not found.".into());
     }
     let mut parts = Path::new(folder).components();
     let one = matches!((parts.next(), parts.next()), (Some(Component::Normal(x)), None) if x == folder);
-    if !one || folder.contains(':') || folder.ends_with(['.', ' ']) {
+    if !one || folder.contains(':') || folder.ends_with(['.', ' ']) || is_device(folder) {
         return Err(NO_MOCKUPS.into());
     }
+    let g = Repo::open(top)?;
+    let dir = own_tree(dir)?;
+    // a worktree of a team is no project of the user's
+    if Path::new(&real(Path::new(top))).starts_with(real(&root())) {
+        return Err(NOT_TOP.into());
+    }
+    g.worktree(&dir)?;
+    let top = Path::new(top);
     let root = top.join("mockups").join(folder);
     if is_link(&top.join("mockups")) || is_link(&root) {
         return Err(NO_MOCKUPS.into());
     }
-    let small = |p: &String| fs::metadata(dir.join(p)).is_ok_and(|m| m.len() <= MOCKUP_CAP);
+    let mut all = mock_files(&dir, MOCKUPS_MOST).0;
+    let pages: Vec<String> = all.iter().filter(|f| f.is_page() && f.at > ms).map(|f| f.path.clone()).collect();
+    if pages.is_empty() {
+        return Ok(vec![]);
+    }
+    let folders: BTreeSet<String> = all.iter().filter(|f| f.is_page() && f.at > ms).map(|f| f.folder().to_string()).collect();
+    all.retain(|f| f.at > ms || !f.is_page() && folders.iter().any(|d| f.path.starts_with(d.as_str())));
+    // as far as the size goes: the pages first, then what else is new
+    all.sort_by_key(|f| (!f.is_page(), f.at <= ms));
+    let (n, mut size) = (all.len(), 0);
+    all.retain(|f| {
+        let fits = f.len <= caps.one && size + f.len <= caps.all;
+        size += if fits { f.len } else { 0 };
+        fits
+    });
+    if all.len() < n {
+        tracing::warn!(area = "team", files = n, left = n - all.len(), "mockups: some are too large to copy");
+    }
     // where each comes from, and its name in the copy
     let split = |p: &str| match p.strip_prefix("mockups/") {
         Some(x) => (dir.join("mockups"), x.to_string()),
-        None => (dir.to_path_buf(), p.to_string()),
+        None => (dir.clone(), p.to_string()),
     };
-    let all: Vec<String> = written(dir, ms);
-    if all.is_empty() {
-        return Ok(vec![]);
-    }
-    let list: Vec<(String, PathBuf, String)> = all.iter().filter(|p| small(p)).map(|p| (p.clone(), split(p).0, split(p).1)).collect();
+    let list: Vec<(PathBuf, String)> = all.iter().map(|f| split(&f.path)).collect();
     let same = |from: &Path, to: &Path, name: &str| {
         let (a, b) = (from.join(name), to.join(name));
         let len = |p: &Path| fs::symlink_metadata(p).ok().filter(|m| m.is_file()).map(|m| m.len());
@@ -2759,16 +2814,15 @@ pub fn mockups_copy(dir: &str, ms: u64, top: &str, folder: &str) -> Result<Vec<C
     };
     let (n, to) = (1..100)
         .map(|n| (n, if n == 1 { root.clone() } else { root.join(n.to_string()) }))
-        .find(|(_, to)| list.iter().all(|(_, from, name)| free(from, to, name)))
+        .find(|(_, to)| list.iter().all(|(from, name)| free(from, to, name)))
         .ok_or(NO_MOCKUPS)?;
-    for (_, from, name) in &list {
+    for (from, name) in &list {
         // one that cannot be copied is told below
         let _ = copy_new(from, &to, name);
     }
     let sub = if n == 1 { String::new() } else { format!("{n}/") };
-    Ok(all
+    Ok(pages
         .into_iter()
-        .filter(|p| is_page(p))
         .map(|file| {
             let (from, name) = split(&file);
             let at = if same(&from, &to, &name) { format!("mockups/{folder}/{sub}{name}") } else { String::new() };
@@ -6657,7 +6711,20 @@ mod tests {
         for bad in ["", ".", "..", "a/b", "a\\b", "../x", "C:", "C:\\x", "x:y", "x.", "x ", "/x"] {
             assert!(mockups_copy(s(&d), 0, l.t(), bad).is_err(), "{bad}");
         }
+        // names Windows keeps for devices, also with an ending
+        for bad in ["con", "CON", "nul.x", "Aux", "prn", "com1", "LPT9.html", "com\u{b9}", "conin$"] {
+            assert!(mockups_copy(s(&d), 0, l.t(), bad).is_err(), "{bad}");
+        }
         assert!(mockups_copy(s(&d), 0, "proj", "T").is_err());
+        // only from a worktree of Helm's, and only into the project it belongs to
+        let (other, own) = (l.dir.path().join("other"), l.dir.path().join("own"));
+        put(&other, "mockups/a.html", "a\n");
+        put(&own, "mockups/a.html", "a\n");
+        git(&other, &["init", "--quiet"]);
+        for (from, to) in [(&other, &l.top), (&l.top, &l.top), (&own, &l.top), (&d, &other), (&d, &own), (&d, &d)] {
+            assert!(mockups_copy(s(from), 0, s(to), "T").is_err(), "{from:?} {to:?}");
+            assert!(!to.join("mockups/T").exists());
+        }
         assert!(!l.top.join("mockups").exists());
         // nothing new, nothing made
         assert_eq!(mockups_copy(s(&d), now_ms(), l.t(), "T").unwrap(), []);
@@ -6678,5 +6745,83 @@ mod tests {
         junction(&l.top.join("mockups"), &far);
         assert!(mockups_copy(s(&d), 0, l.t(), "T").is_err());
         assert_eq!(fs::read_dir(&far).unwrap().count(), 0);
+    }
+
+    /// The files in a folder, with forward slashes.
+    fn names(dir: &Path) -> Vec<String> {
+        files(dir, &[]).keys().map(|p| s(p.strip_prefix(dir).unwrap()).replace('\\', "/")).collect()
+    }
+
+    #[test]
+    fn mockups_of_a_later_round_come_with_what_they_load() {
+        let l = Lab::new();
+        l.put("mockups/shared.css", "shared\n");
+        l.put("mockups/r/img/x.png", "x\n");
+        l.put("mockups/old.html", "old\n");
+        l.put("mockups/far/z.css", "z\n");
+        l.commit("mockups");
+        let (d, _) = l.tree("b1");
+        let copy = |ms| mockups_copy(s(&d), ms, l.t(), "Login").unwrap();
+        let ms = now_ms();
+        put(&d, "mockups/r/b.html", "one\n");
+        put(&d, "mockups/r/b.css", "css\n");
+        assert_eq!(at(&copy(ms)), [("mockups/r/b.html", "mockups/Login/r/b.html")]);
+        // from its own folder and below, as the preview gives them to it, also what was there before
+        assert_eq!(names(&l.top.join("mockups/Login")), ["r/b.css", "r/b.html", "r/img/x.png"]);
+        // only the page is changed since then
+        let ms = now_ms();
+        put(&d, "mockups/r/b.html", "two\n");
+        assert_eq!(at(&copy(ms)), [("mockups/r/b.html", "mockups/Login/2/r/b.html")]);
+        let two = l.top.join("mockups/Login/2");
+        assert_eq!(names(&two), ["r/b.css", "r/b.html", "r/img/x.png"]);
+        assert_eq!((read(two.join("r/b.html")), read(two.join("r/b.css"))), ("two\n".into(), "css\n".into()));
+        // a page at the top has all of them below it, but no other page that is not new
+        let ms = now_ms();
+        put(&d, "mockups/top.html", "top\n");
+        assert_eq!(at(&copy(ms)), [("mockups/top.html", "mockups/Login/top.html")]);
+        assert_eq!(read(l.top.join("mockups/Login/shared.css")), "shared\n");
+        assert!(l.top.join("mockups/Login/far/z.css").exists() && !l.top.join("mockups/Login/old.html").exists());
+        // no page, nothing to show
+        let ms = now_ms();
+        put(&d, "mockups/r/b.css", "newer\n");
+        assert_eq!(copy(ms), []);
+        assert!(!l.top.join("mockups/Login/3").exists() && read(two.join("r/b.css")) == "css\n");
+    }
+
+    #[test]
+    fn mockups_are_looked_for_within_a_bound() {
+        let l = Lab::new();
+        for i in 0..5 {
+            l.put(&format!("mockups/a{i}/x.html"), "x\n");
+            l.put(&format!("mocks/b{i}.html"), "x\n");
+        }
+        // mocks has 5 entries, mockups 5 folders with one each
+        let (all, more) = mock_files(&l.top, 15);
+        assert_eq!((all.len(), more), (10, false));
+        // it stops there, says so, and opens no folder more
+        let (some, more) = mock_files(&l.top, 11);
+        assert_eq!((some.len(), more), (6, true));
+    }
+
+    #[test]
+    fn mockups_are_copied_within_a_size() {
+        let l = Lab::new();
+        let (d, _) = l.tree("b1");
+        put(&d, "mockups/old.css", &"o".repeat(30));
+        let ms = now_ms();
+        put(&d, "mockups/a.css", &"c".repeat(40));
+        put(&d, "mockups/b.html", &"b".repeat(50));
+        put(&d, "mockups/big.html", &"x".repeat(101));
+        put(&d, "mockups/z.html", &"z".repeat(5));
+        let copy = |name: &str, one, all| {
+            let c = copy_mockups(s(&d), ms, l.t(), name, Caps { one, all }).unwrap();
+            let there = names(&l.top.join("mockups").join(name));
+            (c.into_iter().map(|c| !c.at.is_empty()).collect::<Vec<_>>(), there)
+        };
+        // one that is too large is named, without a copy
+        assert_eq!(copy("one", 100, 1000), (vec![true, false, true], ["a.css", "b.html", "old.css", "z.html"].map(String::from).to_vec()));
+        // the pages first, then what is new, then the rest, as far as it goes
+        assert_eq!(copy("two", 100, 95), (vec![true, false, true], ["a.css", "b.html", "z.html"].map(String::from).to_vec()));
+        assert_eq!(copy("three", 100, 54), (vec![true, false, false], ["b.html"].map(String::from).to_vec()));
     }
 }

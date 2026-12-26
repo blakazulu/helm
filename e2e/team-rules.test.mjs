@@ -270,6 +270,11 @@ test('fill: a builder with nothing to do gets the next task, or makes way', () =
   const rev = A('r1', 'reviewer', { waits: 'place', opener: 'b2' }), git = A('g1', 'git');
   const q = TMR.fill({ tasks: [], agents: [o, free, b2, git, rev] }, lim);
   assert.deepEqual([q.a.id, q.use, q.drop.id], ['r1', null, 'b1']);
+  /* one that waits for the user gets no task and does not make way */
+  const held = { ...free, waits: 'user' };
+  assert.equal(TMR.fill({ tasks: [T('1', 'a')], agents: [o, held, next] }, lim).use, null);
+  assert.equal(TMR.fill({ tasks: [T('1', 'a')], agents: [o, held, b2, next] }, lim), null);
+  assert.equal(TMR.fill({ tasks: [], agents: [o, held, b2, git, rev] }, { ...lim, all: 9 }).drop, null);
   /* closed windows and stopped agents take no place */
   assert.equal(TMR.fill({ tasks: [], agents: [o, { ...free, gone: true }, b2, { ...git, step: 'stopped' }, rev] }, lim).drop, null);
   assert.equal(TMR.fill({ tasks: [], agents: [o, b2] }, lim), null);
@@ -299,6 +304,7 @@ test('owes: what an agent has still to do', () => {
   assert.deepEqual([TMR.owes(S, o), TMR.owes(S, b)], ['', 'finish']);
   S.tasks[0].decide = 'rounds'; assert.equal(TMR.owes(S, o), 'decide');
   S.tasks = [T('1', 'a', { st: 'done' })]; assert.equal(TMR.owes(S, o), 'goal');
+  assert.equal(TMR.owes({ ...S, asks: [{ id: 'q9', from: 'b1', to: 'user', kind: 'ask', st: 'open' }] }, o), '');
   assert.equal(TMR.owes({ ...S, finish: true }, o), '');
   b.step = 'review'; assert.equal(TMR.owes(S, b), '');
   b.ask = true; assert.equal(TMR.owes(S, b), 'reviewers');

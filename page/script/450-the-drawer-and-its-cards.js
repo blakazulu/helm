@@ -289,6 +289,8 @@ function ckTryAnswer(t,key,ans){
   /* a second click (a double-click) on a question just answered: the screen may still show it for a moment */
   if(key===t.ag.answeredKey&&Date.now()<(t.ag.quietUntil||0)){log.info('agents','repeat answer ignored');return false;}
   if(t.ag.st!=='waiting'||t.ag.askKey!==key){toast('The question changed. Read it again before answering',3600);log.info('agents','stale answer refused');ckPaint();return false;}
+  /* words of the user's own (words) are typed with Enter, which in a menu takes the choice that is marked */
+  if(ans.words&&t.ag.ask?.menu){toast('Pick one of the choices, or answer in the window',3600);log.info('agents','words for a menu refused');return false;}
   ckAnswer(t,ans);return true;
 }
 async function ckAnswer(t,ans){

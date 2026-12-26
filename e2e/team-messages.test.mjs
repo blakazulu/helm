@@ -671,8 +671,8 @@ test('the user is asked: the step, the list oldest first, and the answer to the 
   mine(S, b1, 3, 'Which name?', { choices: [], at: 5 });
   assert.deepEqual([TMR.step(b1), TMR.step(b2), TMR.step(o)], ['Waits for you', 'Waits for you', 'Watching']);
   assert.deepEqual(TMR.asks(S), [
-    { id: 'q2', agent: 'b1', who: 'Builder 1 (b1)', kind: 'ask', text: 'Which name?', choices: [], files: [], at: 5 },
-    { id: 'q1', agent: 'b2', who: 'Builder 2 (b2)', kind: 'ask', text: 'Which color?', choices: ['Red', 'Blue'], files: [], at: 1007 }]);
+    { id: 'q2', agent: 'b1', who: 'Builder 1 (b1)', kind: 'ask', text: 'Which name?', choices: [], files: [], at: 5, own: true },
+    { id: 'q1', agent: 'b2', who: 'Builder 2 (b2)', kind: 'ask', text: 'Which color?', choices: ['Red', 'Blue'], files: [], at: 1007, own: true }]);
   assert.equal(TMR.holds(S, b2), q);
   for (const pick of ['length', 2, '1']) assert.equal(TMR.settle(S, 'q1', { pick }).ok, false);
   const r = TMR.settle(S, 'q1', { pick: 1 });
@@ -763,4 +763,49 @@ test('an agent that is stopped takes its question to the user along', () => {
   mine(S, b1, 1, 'x');
   b1.step = 'stopped'; b1.waits = '';
   assert.deepEqual([TMR.gone(S, b1).length, TMR.asks(S).length, S.asks[0].text], [0, 0, '']);
+});
+test('asked again in the same words after an answer that arrived, the user is asked again', () => {
+  const { S, o, b1 } = team();
+  for (const a of [b1, o]) {
+    const n = S.asks.length;
+    TMR.called(S, a, 1); mine(S, a, 1, 'Which one?');
+    has(TMR.settle(S, 'q' + (n + 1), { text: 'none, rounder' }).say, 'rounder');
+    /* its next call: that answer was read */
+    TMR.called(S, a, 2);
+    const r = mine(S, a, 2, 'Which one?');
+    assert.deepEqual([r.say, r.q?.id, a.waits], [undefined, 'q' + (n + 2), 'user']);
+    const s = TMR.settle(S, r.q.id, { text: 'this one' }).say;
+    has(s, 'this one'); assert.ok(!s.includes('rounder'));
+  }
+});
+test('an answer that never arrived ends the same question asked again, when that is told late', () => {
+  const { S, b1 } = team();
+  TMR.called(S, b1, 1); mine(S, b1, 1, 'Which one?'); TMR.settle(S, 'q1', { text: 'blue' });
+  TMR.called(S, b1, 2); const q = mine(S, b1, 2, 'Which one?').q;
+  /* call 1 was given up before its answer came */
+  const r = TMR.off(S, b1, 1);
+  assert.deepEqual([r.to.id, r.n, r.q, q.st, b1.waits, b1.box.length, TMR.asks(S).length], ['b1', 2, q, 'done', '', 0, 0]);
+  has(r.say, 'blue');
+  /* the call that asked again was given up too: into the box */
+  { const { S, b1 } = team(); TMR.called(S, b1, 1); mine(S, b1, 1, 'x'); TMR.settle(S, 'q1', { text: 'blue' }); TMR.called(S, b1, 2); mine(S, b1, 2, 'x'); TMR.off(S, b1, 2);
+    const r = TMR.off(S, b1, 1); assert.deepEqual([r.n, TMR.asks(S).length, b1.box.map((m) => m.id).join()], [null, 0, 'q1']); }
+  /* answered again meanwhile: the older answer does not come after it */
+  { const { S, b1 } = team(); TMR.called(S, b1, 1); mine(S, b1, 1, 'x'); TMR.settle(S, 'q1', { text: 'blue' }); TMR.called(S, b1, 2); mine(S, b1, 2, 'x'); TMR.settle(S, 'q2', { text: 'red' });
+    assert.equal(TMR.off(S, b1, 1), null); assert.equal(b1.box.length, 0); }
+  /* another question, or one with new mockups, is not the same */
+  for (const [text, files] of [['y', []], ['x', [{ file: 'mockups/a.html', at: '' }]]]) {
+    const { S, b1 } = team(); TMR.called(S, b1, 1); mine(S, b1, 1, 'x'); TMR.settle(S, 'q1', { text: 'blue' }); TMR.called(S, b1, 2); mine(S, b1, 2, text, { files });
+    assert.equal(TMR.off(S, b1, 1), null); assert.deepEqual([TMR.asks(S).length, b1.box.length], [1, 1]); }
+});
+test('an answer in the box is none for new mockups, and comes before the new answer', () => {
+  const { S, b1 } = team(), files = [{ file: 'mockups/y.html', at: '' }];
+  mine(S, b1, 1, 'Which one?'); TMR.off(S, b1, 1); TMR.settle(S, 'q1', { text: 'rounder' });
+  TMR.called(S, b1, 2);
+  assert.equal(mine(S, b1, 2, 'Which one?', { files }).q?.id, 'q2');
+  /* the same call once more is the open question, not the old answer */
+  TMR.off(S, b1, 2); TMR.called(S, b1, 3);
+  assert.equal(mine(S, b1, 3, 'Which one?').again, true);
+  const s = TMR.settle(S, 'q2', { text: 'yes' }).say;
+  assert.ok(s.indexOf('rounder') >= 0 && s.indexOf('rounder') < s.indexOf('yes'), s);
+  assert.equal(b1.box.length, 0);
 });

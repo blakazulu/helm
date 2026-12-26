@@ -25,7 +25,9 @@ function ttReply(r){
     TMR.off(TT,r.to,r.n);}
   ttTake(r.to);}
 /* the program gave up on call n. That can be told after its next call came */
-function ttOff(a,n){const s=TT.ship;if(s&&s.n===n&&s.st!=='run'&&a.role==='orchestrator'){TT.ship=null;ttPaint();}TMR.off(TT,a,n);ttTake(a,true);}
+function ttOff(a,n){const s=TT.ship;if(s&&s.n===n&&s.st!=='run'&&a.role==='orchestrator'){TT.ship=null;ttPaint();}
+  const r=TMR.off(TT,a,n);if(r){ttTell(r.q,'notice',TMR.who(a)+' does not wait for the user any more: the answer you know of had not reached it, and it has it now.');ttReply(r);ttPaint();}
+  ttTake(a,true);}
 /* a was stopped or closed: nobody waits for its answers, or for the user's */
 function ttGone(a){
   const T=TT,l=T.asks.filter(q=>q.st==='open'&&q.to==='user'&&q.from===a.id);TMR.gone(T,a).forEach(ttReply);
@@ -57,8 +59,9 @@ function ttTalk(a,tool,x){
    it changed), made (those of them that nobody owns: they came while the check ran), looks, look, report, last (what Helm
    told it last), opens (how often it was opened again), due (how often in a row it was told what it owes), mark (goes up when
    what Helm does with its work is off), lost (its window is to be opened again), gone, mocks (ms: a mockup in its folder that
-   is newer was not asked about yet).
-   allWait: nothing goes on before the user answers.
+   is newer was not asked about yet), heard (the user answered it after it handed in), sure (its approved work waits until it
+   says whether that answer changes it).
+   answered (ms): when the user last answered a question. allWait: nothing goes on before the user answers.
    A task also: by, round, fails, review, decide, twice, held (nobody works on it until the orchestrator says so), touched
    (the files its work changed), left ({why, text}: accepted with these problems), out ({file, reason}: what the git reviewer left out) ---- */
 const TT_AGAIN=2,TT_DUE=3,/* failed tries of the git reviewer */TT_TRY=2,/* ms */TT_MS={pause:1500,check:600000,setup:1200000};
@@ -259,7 +262,8 @@ const TT_REMIND={get:'Helm has something for you. Call the helm tool get_work.',
 function ttTick(){
   const T=TT;if(!T||T.st!=='run')return;
   for(const a of[...T.agents]){if(a.waits==='memory')a.waits='place';if(a.t&&TMR.live(a)){ttProgram(a);ttWatch(a);}}
-  T.allWait=ttAllWait(T);ttFill();ttPaint();}
+  /* what waited for the user may go on now, also when their answer went straight to the program */
+  ttIdle();ttMerge();T.allWait=ttAllWait(T);ttFill();ttPaint();}
 function ttWatch(a){
   const t=a.t;if(t.tmHold){a.quiet=0;a.since=Date.now();return;}
   a.quiet=tmRests(t)?a.quiet+1:0;const owes=TMR.owes(TT,a);
@@ -301,6 +305,10 @@ function ttCall(a,tool,x){
 function ttCalled(a,tool,x,fresh){
   const T=TT,q=TMR.holds(T,a),n=a.t.tmHold.n;
   if(tool!=='ask_user'&&(q||fresh)){TMR.called(T,a,n);if(q)Object.assign(q,{n,tool});else ttAsk(a,{kind:'mockups',tool},fresh);return;}
+  /* it read that its work is approved (ttSure): this call says whether it goes on with it */
+  if(a.sure&&!a.box.some(m=>m.kind!=='note')){
+    if(tool==='get_work'){a.sure=false;ttMerge();}
+    else if(tool==='finish_work'){T.queue=T.queue.filter(b=>b!==a);a.sure=false;a.step='building';}}
   if(ttTalk(a,tool,x))return;
   const f=TT_TOOLS[a.role][tool];if(f)f(a,x,fresh);else ttNo(a,'That cannot be done now. Call get_work.');}
 /* the tools of all roles, then each role's own */
@@ -332,44 +340,57 @@ function ttAsk(a,x,fresh){
   /* the preview of the project shows the first one, with the others beside it */
   const one=fresh?.files.find(f=>f.at);if(one){const p=[T.cwd,...one.at.split('/')].join(FS.sep);svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}}
 /* the user's answer to question id: pick, a choice by its place in the list, and text, words of their own; one of them or
-   both. e is the event of their click or key, and only a real one counts. true: it is on its way */
+   both. e is the event of their click or key, and only a real one counts; the second half of a double click does not, since
+   another question may be in the same place by then. true: it is on its way */
+const TT_TWICE=600;
 function ttAnswer(e,id,x={}){
   const T=TT;if(!T||T.st!=='run'||e?.isTrusted!==true)return false;
+  if(e.detail>1||Date.now()-(T.answered||0)<TT_TWICE){log.info('agents','repeat answer ignored');return false;}
   const q=T.asks.find(q=>q.id===id&&q.to==='user'),a=q&&T.agents.find(a=>a.id===q.from);
   if(q?.kind==='program'&&q.st==='open'){
-    /* the cockpit reads the screen again and refuses when the question changed. One it cannot read is answered in its window */
-    const said=ttText(x.text)||q.choices[x.pick]||'',ok=!!said&&!!q.key&&!!a.t&&ckTryAnswer(a.t,q.key,ttText(x.text)?{text:ttText(x.text)}:{opt:q.keys[x.pick]});
-    if(ok)ttProgram(a,said);return ok;}
+    /* the cockpit reads the screen again and refuses when the question changed. One it cannot read is answered in its window.
+       Words are typed with Enter, and in a menu Enter takes the choice that is marked: there only a choice counts */
+    const own=ttText(x.text),said=own||(Number.isInteger(x.pick)?q.choices[x.pick]:'')||'';
+    if(own&&!q.own){toast('Pick one of the choices, or answer in its window.',4000);return false;}
+    const ok=!!said&&!!q.key&&!!a.t&&ckTryAnswer(a.t,q.key,own?{text:own,words:true}:{opt:q.keys[x.pick]});
+    if(ok){T.answered=Date.now();ttProgram(a,said);}return ok;}
   const kind=q?.kind,since=q?.at,r=TMR.settle(T,id,x);if(!r.ok){toast(r.why,4000);return false;}
-  log.info('agents','the user answered a team agent',{role:a.role,kind,seconds:Math.round((Date.now()-since)/1000)});a.quiet=a.told=0;
-  ttTell(q,'notice',`The user answered ${TMR.who(a)}:\n${r.said}`);ttReply(r);ttFill();ttPaint();return true;}
+  T.answered=Date.now();log.info('agents','the user answered a team agent',{role:a.role,kind,seconds:Math.round((Date.now()-since)/1000)});a.quiet=a.told=0;
+  ttTell(q,'notice',`The user answered ${TMR.who(a)}:\n${r.said}`);ttReply(r);
+  if(a.role==='builder'&&['checking','review','merging'].includes(a.step)){a.heard=true;if(T.queue.includes(a))ttSure(a);}
+  ttIdle();ttFill();ttPaint();return true;}
+/* b's work is approved, but the user answered b since it handed that in: it says first whether the answer changes its work */
+function ttSure(b){
+  b.sure=true;ttWork(b,'Your work is approved, and Helm merges it next. But the user answered you after you handed it in. If the answer changes your work, make the change now and call finish_work: it is checked and reviewed again. If not, call get_work, and it is merged as it is.','notice');}
 /* what a's own program asks (a permission, a sign-in), as the cockpit or its hook tells it, comes and goes by itself. It
-   holds no call, and is told as a note: there can be many, and nobody can do anything about them. said: the answer */
+   holds no call. said: the answer, when it was given in Helm */
 function ttProgram(a,said=''){
   const T=TT,t=a.t,k=t.ag?.ask,hook=!k||k.kind==='hook';let was=T.asks.find(q=>q.st==='open'&&q.kind==='program'&&q.from===a.id);
   /* while a call waits, a question in the words of its last reply is none */
-  const is=tmAsking(t)&&!(t.tmHold&&!hook&&!k.menu),key=is&&!hook?t.ag.askKey||'':'';
+  const is=tmAsking(t)&&!(t.tmHold&&!hook&&!k.menu),key=is&&!hook?t.ag.askKey||'':'',own=!!key&&!k.menu;
   if(!is&&!was||is&&was&&(was.key===key||!key))return;
-  const opts=key&&!k.items?k.opts||[]:[],x={kind:'program',text:key&&k.q||'Its program asks something in its window.',choices:opts.map(o=>String(o.t||o.label||o.k)),keys:opts.map(o=>String(o.k)),key,at:Date.now()};
+  const opts=key&&!k.items?k.opts||[]:[],x={kind:'program',text:key&&k.q||'Its program asks something in its window.',choices:opts.map(o=>String(o.t||o.label||o.k)),keys:opts.map(o=>String(o.k)),key,own,at:Date.now()};
   /* now it can be read: still the same one */
-  if(is&&was&&!was.key){Object.assign(was,{text:x.text,choices:x.choices,keys:x.keys,key});ttPaint();return;}
-  if(was){TMR.end(T,was);a.quiet=a.told=0;ttTell(was,'note',`${TMR.who(a)} goes on: what its program asked is answered.${said?' The user said: '+said:''}`);}
-  if(is){const q=TMR.askUser(T,a,null,x).q;q.told=TMR.tells(T,a).map(b=>b.id);log.info('agents',"a team agent's program asks the user",{role:a.role});ttTell(q,'note',TMR.who(a)+' waits for the user: its program asks something, such as for a permission.');}
+  if(is&&was&&!was.key){Object.assign(was,{text:x.text,choices:x.choices,keys:x.keys,key,own});ttPaint();return;}
+  if(was){TMR.end(T,was);a.quiet=a.told=0;ttTell(was,'notice',said?`The user answered what the program of ${TMR.who(a)} asked:\n${said}`:`${TMR.who(a)} goes on: what its program asked is answered.`);}
+  if(is){const q=TMR.askUser(T,a,null,x).q;q.told=TMR.tells(T,a).map(b=>b.id);log.info('agents',"a team agent's program asks the user",{role:a.role});
+    ttTell(q,'notice',`${TMR.who(a)} waits for the user: its program asks something, such as for a permission.${key?' It asks:\n'+q.text:''}\n\nThe others go on, and you hear when it is answered. Call get_work.`);}
   ttPaint();}
 /* the team is over, and nobody waits for an answer any more */
 function ttDrop(T){for(const q of T.asks)if(q.st==='open'&&q.to==='user')TMR.end(T,q);}
 /* somebody asks the user, and everyone else only waits */
 function ttAllWait(T){
-  const l=T.agents.filter(a=>TMR.live(a)&&!ttHeld(a)&&a.step!=='merged'),rests=a=>{const h=a.t?.tmHold;return a.step!=='checking'&&!!h&&!h.look&&(h.tool==='get_work'||h.tool==='ask_opener');};
+  const l=T.agents.filter(a=>TMR.live(a)&&!ttHeld(a)&&(a.step!=='merged'||a.waits==='user')),rests=a=>{const h=a.t?.tmHold;return a.step!=='checking'&&!!h&&!h.look&&(h.tool==='get_work'||h.tool==='ask_opener');};
   return l.some(a=>a.waits==='user')&&(!T.job||!!T.job.g)&&!T.filling&&l.every(a=>a.waits==='user'||rests(a));}
 /* until the tree lists them (its own part) each question is a card in its agent's window, the oldest first; in the
    orchestrator's when that window is gone, else on the board. What a program asks is in its own window already */
 const TT_CARDS=new Map();
+/* one that takes the place of another takes no answer at first: the click may have been for the one before */
 function ttCards(){
-  const T=TT,want=new Map();
+  const T=TT,want=new Map(),gone=new Set();
   if(T&&!ttOver())for(const q of TMR.asks(T)){const t=T.agents.find(a=>a.id===q.agent).t||ttLead().t;if(q.kind!=='program'&&!want.has(t))want.set(t,q);}
-  for(const [t,c] of TT_CARDS)if(want.get(t)?.id!==c.id){TT_CARDS.delete(t);c.off();}
-  for(const [t,q] of want)if(!TT_CARDS.has(t))TT_CARDS.set(t,{id:q.id,off:tmUserCard(t,q,(e,x)=>ttAnswer(e,q.id,x))});}
+  for(const [t,c] of TT_CARDS)if(want.get(t)?.id!==c.id){TT_CARDS.delete(t);c.off();gone.add(t);}
+  for(const [t,q] of want)if(!TT_CARDS.has(t)){const at=gone.has(t)?Date.now():0;TT_CARDS.set(t,{id:q.id,off:tmUserCard(t,q,(e,x)=>Date.now()-at>=TT_TWICE&&ttAnswer(e,q.id,x))});}}
 
 /* ---- the plan ---- */
 const ttMerging=id=>{const b=ttHands(id);return b?.step==='merging'&&!ttTask(b).decide;};
@@ -422,7 +443,7 @@ function ttDecide(t,why,text){
 async function ttFinish(a,x){
   const T=TT,H=desktop.helm,t=ttTask(a);
   if(!t||!(a.step==='building'||a.step==='fixing'||a.ask))return ttNo(a,t?.decide?'The orchestrator decides about your work first. Call get_work and wait.':'There is nothing to hand in now. Call get_work and wait.');
-  a.result=ttText(x.result);a.ask=false;a.opens=0;a.step='checking';const m=++a.mark,ok=()=>TT===T&&T.st==='run'&&TMR.live(a)&&a.mark===m;
+  a.result=ttText(x.result);a.ask=a.heard=false;a.opens=0;a.step='checking';const m=++a.mark,ok=()=>TT===T&&T.st==='run'&&TMR.live(a)&&a.mark===m;
   tmSay(a.t,TT_LATER);ttPaint();
   const back=(text)=>{a.step=t.round?'fixing':'building';ttWork(a,text,'back');ttPaint();};
   try{
@@ -486,9 +507,11 @@ function ttVerdict(b){
   else if(v.next==='fix'){b.step='fixing';ttWork(b,`The review, round ${t.round} of ${TMR.ROUNDS}:\n\n${all}\n\nFix every real problem, then call finish_work. If something is not a problem, say why in finish_work.`,'review');}
   else{ttWork(b,`The review, round ${t.round} of ${TMR.ROUNDS}:\n\n${all}\n\nThat was the last round. The orchestrator decides what happens now. Do not change a file. Call get_work and wait.`,'review');ttDecide(t,'rounds',`The third review still found problems:\n\n${all}`);}}
 /* b's work goes into the queue of merges, and its reviewers' places are free */
-function ttApprove(b){b.step='merging';ttTask(b).round=0;for(const r of ttReviewers(b))ttLeave(r);TT.queue.push(b);ttMerge();ttFill();ttPaint();}
+function ttApprove(b){b.step='merging';ttTask(b).round=0;for(const r of ttReviewers(b))ttLeave(r);TT.queue.push(b);if(b.heard&&b.waits!=='user')ttSure(b);ttMerge();ttFill();ttPaint();}
 
 /* ---- the merge: one builder at a time, and the check after it ---- */
+/* b's work stays out: b waits for the user, and the answer may change it */
+const ttStays=b=>b.waits==='user'||!!b.sure;
 const TT_SHORT='The merge folder does not have all of the merged work any more: something changed it from outside.';
 /* brings the merge folder back to its last good head. It can fail while a program holds a file there: then it is called again */
 async function ttUndo(T){
@@ -503,12 +526,13 @@ async function ttInto(T,J,f){try{return await T.git(f);}catch{await ttUndo(T);if
 /* J is still the job, and nobody called it off */
 const ttOn=(T,J)=>TT===T&&T.st==='run'&&T.job===J&&!J.off;
 async function ttMerge(){
-  const T=TT;if(!T||T.st!=='run'||T.job||!T.queue.length)return;
-  const H=desktop.helm,b=T.queue.shift(),t=ttTask(b),J=T.job={kind:'merge',a:b,tries:0,files:b.files};
+  const T=TT;if(!T||T.st!=='run'||T.job)return;const i=T.queue.findIndex(b=>!ttStays(b));if(i<0)return;
+  const H=desktop.helm,[b]=T.queue.splice(i,1),t=ttTask(b),J=T.job={kind:'merge',a:b,tries:0,files:b.files};
   const back=text=>{T.job=null;b.step='building';ttWork(b,text,'back');ttMerge();ttFill();ttPaint();};
   try{
     const v=await T.git(()=>H.teamSnapshot(b.dir));if(!ttOn(T,J))return;
     if(v!==b.ver){const l=await T.git(()=>H.teamChanged(b.dir,b.ver));if(ttOn(T,J))back(`These files changed after the review, so nobody checked them:\n${ttShort(l)}\n\nPut them back, or finish them, and call finish_work again.`);return;}
+    if(ttStays(b)){T.job=null;T.queue.unshift(b);ttMerge();ttFill();return;}
     J.begun=true;const r=await ttInto(T,J,()=>H.teamMerge(T.cwd,T.id,b.id));if(!ttOn(T,J))return;
     if(r.t==='clash'){ttClash(T,J,r.files);return;}
     J.head=r.head;J.files=r.files;const c=await ttProve(T,J);if(!ttOn(T,J))return;
@@ -594,8 +618,8 @@ async function ttJobOff(T,J){
   if(!J)return;J.off=true;if(J.g&&TT===T&&T.st==='run'&&TMR.live(J.g))ttEnd(J.g,'');
   if(J.begun)await ttJobUndo(T,J);
   if(T.job!==J||J.kind==='next')return;T.job=null;if(TT===T&&T.st==='run'){ttMerge();ttFill();}}
-/* builders without a next task close */
-function ttIdle(){const T=TT;if(!T.tasks.some(t=>t.st==='next'))for(const b of T.agents)if(b.step==='merged')ttLeave(b);}
+/* builders without a next task close, once the user answered what they asked */
+function ttIdle(){const T=TT;if(!T.tasks.some(t=>t.st==='next'))for(const b of T.agents)if(b.step==='merged'&&b.waits!=='user'&&T.job?.a!==b)ttLeave(b);}
 function ttAllDone(){
   const T=TT;if(T.tasks.length&&T.tasks.every(t=>t.st==='done')&&!T.finish)ttWork(ttLead(),`Every task is merged${T.check?', and the check passed on all the work together':''}. If the whole goal is met, call goal_met. If something is missing, add it with set_plan, each task with a new id.`,'notice');}
 
@@ -604,6 +628,7 @@ function ttDone(a,x){
   const T=TT,l=T.tasks.filter(t=>t.st!=='done');
   if(l.length)return ttNo(a,TMR.still(l.map(t=>TMR.name(t)+(t.decide?' waits for your decision.':t.held?' has no builder. Give it again with change_task, or take it out with set_plan.':' is not merged.'))));
   if(T.finish||T.job)return ttNo(a,'Helm is still at it. Call get_work and wait.');
+  const w=T.agents.find(b=>b!==a&&TMR.live(b)&&TMR.holds(T,b));if(w)return ttNo(a,TMR.who(w)+' still waits for an answer of the user, and it may change something. Call get_work: you hear it.');
   if(T.short)return ttNo(a,TT_SHORT+' Nothing was put into the project. Tell the user.');
   T.sum=ttText(x.summary);if(!T.head){ttMet('The goal is met, and nothing in the project had to change.');return;}
   T.finish=true;ttPut();ttPaint();}

@@ -152,16 +152,22 @@ const TMR=(()=>{
     for(const q of S.asks)if(q.from===a.id&&q.n!==n)q.n=null;
     if(a.waits==='answer')a.waits='';}
   /* the program gave up on call n: what the call got never arrived, so it goes back, also when the next call came first.
-     After a second call it was read for sure */
+     After a second call it was read for sure. When that was an answer of the user's, and a asked the same again meanwhile (old,
+     askUser), that question is over (q) and its call gets the answer: gives what close gives, else null */
   function off(S,a,n){
     const q=asked(S,a,n),i=(a.out||[]).findIndex(o=>o.n===n&&!(o.age>1));
     if(q){q.n=null;if(a.waits==='answer')a.waits='';}
-    if(i<0)return;const [o]=a.out.splice(i,1);for(const m of o.l)m.st='waiting';a.box=[...o.l,...(a.box||[])];}
+    if(i<0)return null;const [o]=a.out.splice(i,1);for(const m of o.l)m.st='waiting';
+    const re=S.asks.find(q=>q.from===a.id&&q.old?.n===n),x=re&&o.l.find(m=>m.from==='user'&&m.id===re.old.id);
+    a.box=[...o.l.filter(m=>m!==x),...(a.box||[])];if(!x||re.st!=='open')return null;
+    const to=re.n;end(S,re);if(to===null){a.box.unshift(x);return{ok:true,to:a,n:null,q:re};}
+    return{ok:true,to:a,n:to,say:hand(a,to,[x]),q:re};}
   /* a asks in call n, after an earlier call was given up, what is answered by now: the answer, or ''. It may be in the box, or
      on its way to the call just before this one, which was given up without a word yet: then it goes with this call instead,
-     so its off cannot bring it twice. user: whether the user was asked */
+     so its off cannot bring it twice. An answer of the user's (user) counts only from the box, where it surely was not read:
+     the same words can be a new question, about new work, and nobody but the user answers that */
   function had(a,n,text,user){
-    const is=m=>m.kind==='answer'&&m.asked===text&&(m.from==='user')===user,last=(a.out||[]).find(o=>o.age===1),box=a.box||[],l=[...(last?.l||[]),...box].filter(is);
+    const is=m=>m.kind==='answer'&&m.asked===text&&(m.from==='user')===user,last=user?null:(a.out||[]).find(o=>o.age===1),box=a.box||[],l=[...(last?.l||[]),...box].filter(is);
     if(!l.length)return'';
     if(last)last.l=last.l.filter(m=>!is(m));a.box=box.filter(m=>!is(m));return hand(a,n,l);}
   /* a's question, in its call n, to the one who opened it. The same words again, after the call was given up: the same
@@ -180,12 +186,14 @@ const TMR=(()=>{
     q.st='done';q.n=null;q.text='';if(q.to==='user')Object.assign(q,{choices:[],files:[],key:'',keys:[]});
     const a=S.agents.find(x=>x.id===q.from);
     if(a?.waits==='user'||a?.waits==='answer')a.waits=mine(S,a).length?'user':S.asks.some(o=>o.st==='open'&&o.from===a.id&&o.n!==null)?'answer':'';}
-  /* closes a question. The answer goes to the call that waits (n, say), or into the box (n null) */
+  /* closes a question. The answer goes to the call that waits (n, say), or into the box (n null). An older answer of the
+     user's that was not read yet comes before the new one, never after it */
   function close(S,q,m){
     const to=here(S,q.from),n=q.n,x=message(S,{...m,id:q.id});end(S,q);
     if(!to)return null;
     if(n==null){(to.box??=[]).push(x);return{ok:true,to,n:null};}
-    return{ok:true,to,n,say:hand(to,n,[x])};}
+    const old=x.from==='user'?(to.box||[]).filter(m=>m.from==='user'):[];if(old.length)to.box=to.box.filter(m=>m.from!=='user');
+    return{ok:true,to,n,say:hand(to,n,[...old,x])};}
   function answer(S,a,id,text){
     const q=S.asks.find(q=>q.id===id);
     if(q?.to!==a.id)return no(`Nobody asked you a question with the id ${id||'you gave (it is empty)'}.`);
@@ -195,16 +203,17 @@ const TMR=(()=>{
 
   /* ---- what the user is asked. Such an ask (to is 'user') also has: kind; choices, texts; files, the mockups it is about,
      {file, at}: the path in the agent's folder, and in the project ('' when it could not be copied); at, when (ms); tool, the
-     call that waits; told, the ids of those who know of it. kind is ask (the agent called ask_user), mockups (it did not, so
+     call that waits; told, the ids of those who know of it; own, whether the user may answer in words of their own; old, {n, id}:
+     the same words were answered in the call before (n) as question id, see off. kind is ask (the agent called ask_user), mockups (it did not, so
      Helm asks; the last choice is ELSE) or program (its own program asks, such as for a permission; key names that question
      and keys are its choices, for the cockpit). The first two hold every call of the agent until the user answered ---- */
   const ELSE='Something else';
   const mine=(S,a)=>S.asks.filter(q=>q.st==='open'&&q.to==='user'&&q.from===a.id),holds=(S,a)=>mine(S,a).find(q=>q.kind!=='program');
   /* all of them, the oldest first, as they are drawn */
-  const asks=S=>S.asks.filter(q=>q.st==='open'&&q.to==='user').sort((a,b)=>a.at-b.at).map(q=>({id:q.id,agent:q.from,who:who(S.agents.find(a=>a.id===q.from)),kind:q.kind,text:q.text,choices:q.choices,files:q.files,at:q.at}));
+  const asks=S=>S.asks.filter(q=>q.st==='open'&&q.to==='user').sort((a,b)=>a.at-b.at).map(q=>({id:q.id,agent:q.from,who:who(S.agents.find(a=>a.id===q.from)),kind:q.kind,text:q.text,choices:q.choices,files:q.files,at:q.at,own:q.own}));
   /* who is told about a's: the one who opened it, and the orchestrator */
   const tells=(S,a)=>S.agents.filter(x=>live(x)&&(x.id===a.opener||x.role==='orchestrator'&&a.role!=='orchestrator'));
-  /* x: {kind, text, choices, files, at, tool, key, keys}; n is the call that waits. say: the answer is there already; again:
+  /* x: {kind, text, choices, files, at, tool, key, keys, own}; n is the call that waits. say: the answer is there already; again:
      the same words once more, so nothing new to show. A new question takes the place of the one before, which nobody waits for */
   function askUser(S,a,n,x){
     const files=x.files||[],was=x.kind==='program'?null:holds(S,a);let text=str(x.text),choices=x.choices||[];
@@ -212,10 +221,10 @@ const TMR=(()=>{
       text=files.length===1?'It saved a mockup and did not ask about it. Should it be built like this?':`It saved ${files.length} mockups and did not ask about them. Which one should it build?`;
       choices=[...files.map(f=>f.file),ELSE];}
     if(!text)return no('The question is empty.');
-    if(x.kind==='ask'){const say=had(a,n,text,true);if(say)return{ok:true,say};}
+    if(x.kind==='ask'&&!was&&!files.length){const say=had(a,n,text,true);if(say)return{ok:true,say};}
     if(was&&was.kind===x.kind&&was.text===text){Object.assign(was,{n,tool:x.tool,files:add(was.files,files,f=>f.file)});return{ok:true,q:was,again:true};}
-    const old=was?.files||[];if(was)end(S,was);
-    const q={id:'q'+(S.asks.length+1),from:a.id,to:'user',n,text,st:'open',kind:x.kind,choices,files:add(old,files,f=>f.file),at:x.at,tool:x.tool||'',told:[],key:x.key||'',keys:x.keys||[]};
+    const old=was?.files||[],last=x.kind==='ask'&&!files.length&&!old.length&&(a.out||[]).find(o=>o.age===1),m=last&&last.l.find(m=>m.from==='user'&&m.asked===text);if(was)end(S,was);
+    const q={id:'q'+(S.asks.length+1),from:a.id,to:'user',n,text,st:'open',kind:x.kind,choices,files:add(old,files,f=>f.file),at:x.at,tool:x.tool||'',told:[],key:x.key||'',keys:x.keys||[],own:x.kind!=='program'||!!x.own,old:m?{n:last.n,id:m.id}:null};
     S.asks.push(q);a.waits='user';return{ok:true,q};}
   /* the user's answer to question id: one of its choices (pick, its place in the list), words of their own (text), or both.
      Gives what answer gives, and said */
@@ -280,9 +289,10 @@ const TMR=(()=>{
   const owner=(tasks,file,id)=>tasks.find(t=>t.id!==id&&t.st!=='done'&&t.files.some(o=>within(path(file),path(o))));
   /* who opens next, or null. Agents that wait (place, memory) are there already. A clash holds up every merge, so the git
      reviewer goes first; then a reviewer, then the builders in the plan's order. A builder whose work is merged and who has
-     its window yet takes no place: it gets the next task (use), or makes way when all windows are taken (drop) */
+     its window yet takes no place: it gets the next task (use), or makes way when all windows are taken (drop). Not while it
+     waits for the user: the task would wait with it, or the question would go */
   function fill(S,lim){
-    const waits=a=>a.waits==='place'||a.waits==='memory',idle=a=>a.role==='builder'&&a.step==='merged',at=a=>S.tasks.findIndex(t=>t.id===a.task);
+    const waits=a=>a.waits==='place'||a.waits==='memory',idle=a=>a.role==='builder'&&a.step==='merged'&&a.waits!=='user',at=a=>S.tasks.findIndex(t=>t.id===a.task);
     const all=S.agents.filter(live),open=all.filter(a=>!waits(a)),busy=open.filter(a=>!idle(a)),free=open.filter(idle),of=r=>all.filter(a=>waits(a)&&a.role===r);
     const a=[...of('git'),...of('reviewer'),...of('builder').sort((a,b)=>at(a)-at(b))].find(a=>place(busy,lim,a.role,a.opener)==='ok');
     if(!a)return null;
@@ -308,8 +318,8 @@ const TMR=(()=>{
     if((a.box||[]).some(m=>m.kind!=='note'))return'get';
     if(S.asks.some(q=>q.st==='open'&&q.to===a.id))return'answer';
     if(S.asks.some(q=>q.st==='open'&&q.from===a.id))return'';
-    if(a.role==='orchestrator')return!S.tasks.length?'plan':S.tasks.some(t=>t.decide||t.held)?'decide':S.tasks.every(t=>t.st==='done')&&!S.finish&&!S.job&&!S.short?'goal':'';
-    if(a.ask)return'reviewers';
+    if(a.role==='orchestrator')return!S.tasks.length?'plan':S.tasks.some(t=>t.decide||t.held)?'decide':S.tasks.every(t=>t.st==='done')&&!S.finish&&!S.job&&!S.short&&!S.asks.some(q=>q.st==='open'&&q.to==='user'&&q.kind!=='program')?'goal':'';
+    if(a.ask)return'reviewers';if(a.sure)return'get';
     return['building','fixing','reading','solving'].includes(a.step)?'finish':'';}
   /* what to do about an agent that holds no call. secs: how long it is at rest; slow: a program whose rest shows late; ended:
      the program is gone; met: it called before; user: it waits for the user; stop: its own hook said that its turn ended,
