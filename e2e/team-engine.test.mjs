@@ -2495,6 +2495,8 @@ test("Claude's and Codex's own question about the folder is recognised on their 
     [rule + ' C:\\Work\n\n Do you trust the files in this folder?\n ❯ 1. Yes, proceed\n   2. No, exit' + foot, false],
     [rule + ' Accessing workspace:\n\n C:\\Work\\shop.v2\n\n Quick safety check: Is this a project you created or one you trust? (Like your own code)\n\n   1. Yes, I trust this folder\n ❯ 2. No, exit' + foot, true],
     ['  Do you trust the contents of this directory? Working with untrusted contents comes with risk.\n\n› 1. Yes, continue\n  2. No, quit\n\n  Press enter to continue', false],
+    /* the line with the keys in other words, also broken */
+    ...['Press enter to confirm or esc to cancel', 'Press enter to confirm, or esc to cancel', 'Press enter to confirm\n or esc to cancel', 'Press Enter to continue...', 'Press Enter to continue…', 'Enter to confirm (esc to cancel)', 'enter to confirm · esc to cancel · 1 of 2'].map((x) => [SCR.claudeTrust.replace('enter to confirm · esc to cancel', x), true]),
     /* so narrow that the last line and an option are broken */
     [SCR.claudeTrust.replace('   Yes, I trust this folder', '   Yes, I trust\n   this folder').replace(' enter to confirm · esc to cancel', ' enter to confirm · esc\n to cancel'), true],
     ['  Trust this folder?\n\n› 1. Trust and continue\n  2. Back\n\n  enter continue · esc\n  back · ctrl+c quit', false],
@@ -2507,7 +2509,7 @@ test('what only names it is none: an agent that writes about it, another questio
   for (const s of [
     '', 'Trust this folder?', SCR.claudeTrust + '\nPS C:\\Work\\shop> ', SCR.claudeTrust + '\n\n● Reading the project\n\n✻ Pondering… (3s · esc to interrupt)\n\n● More',
     /* the program ended, or went on, and its last frame stays above: shells with a prompt of their own, and any word */
-    ...['❯ ', '~\\shop on main via v24.1.0\n❯ ', '╭─ me  ~\\shop  main\n╰─❯ ', 'Working', 'shop'].flatMap((x) => [SCR.claudeTrust, SCR.claudeTrustYes, SCR.codexTrust].flatMap((s) => [s + '\n\n' + x, ...(x === 'shop' ? [] : [s + '\n' + x])])),
+    ...['❯ ', '~\\shop on main via v24.1.0\n❯ ', '╭─ me  ~\\shop  main\n╰─❯ ', 'Working', 'shop', '(main) shop ❯', 'shop on main'].flatMap((x) => [SCR.claudeTrust, SCR.claudeTrustYes, SCR.codexTrust].flatMap((s) => [s + '\n\n' + x, ...(/^shop/.test(x) ? [] : [s + '\n' + x])])),
     /* read in a terminal, and a question of an agent's about it */
     'PS C:\\Work> cat prompt.txt\n' + SCR.claudeTrust + '\nPS C:\\Work> ',
     ' Should the site trust the files in this folder?\n\n ❯ 1. Yes\n   2. No\n   3. Type something.\n\n Enter to select · ↑/↓ to navigate · Esc to cancel',
@@ -2592,10 +2594,17 @@ test('a line that waits for a first prompt is given up: at Stop, when the goal i
   const over = three.match(/^const teamOver=.*$/m)[0]; for (const [TEAM, TT, no] of [[{ st: 'run' }, null, false], [{ st: 'paused' }, null, false], [{ st: 'stopped' }, null, true], [null, { st: 'run' }, false], [null, { st: 'stopped' }, true]]) assert.equal(new Function('TEAM', 'TT', 'ttOver', over + ';return teamOver();')(TEAM, TT, () => TT.st === 'stopped'), no);
 });
 test('a window whose program is gone shows no first prompt, whatever its screen still holds', async () => {
-  for (const [more, is] of [[{}, true], [{ state: 'dead' }, false], [{ ag: { st: 'ended' } }, false], [{ ag: { st: 'starting' } }, true]]) assert.equal(!!tmTrust({ term: {}, state: 'idle', scr: SCR.claudeTrust, ...more }), is, JSON.stringify(more));
+  for (const [more, is] of [[{}, true], [{ state: 'dead' }, false], [{ ag: { st: 'starting' } }, true]]) assert.equal(!!tmTrust({ term: {}, state: 'idle', scr: SCR.claudeTrust, ...more }), is, JSON.stringify(more));
+  /* Claude left a shell that Helm knows: nothing there either, by the screen alone */
+  assert.equal(tmTrust({ term: {}, state: 'idle', ag: { st: 'ended' }, scr: SCR.claudeTrust + '\nPS C:\\Work\\shop> ' }), null);
   /* its question goes, and the agent is opened again as any other whose program ended */
   const w = await prompted(SCR.claudeTrust, { kind: 'agent', ai: undefined, ag: { st: 'starting' } }); assert.equal(callOf(w, 'b1').length, 1); const t = w.a('b1').t;
-  t.ag.st = 'ended'; await tick(w, 3); assert.deepEqual(callOf(w, 'b1'), []); await tick(w, 8); assert.notEqual(w.a('b1').t, t); assert.equal(w.opened.filter((r) => r === 'maker').length, 3);
+  t.ag.st = 'ended'; t.state = 'dead'; await tick(w, 3); assert.deepEqual(callOf(w, 'b1'), []); await tick(w, 8); assert.notEqual(w.a('b1').t, t); assert.equal(w.opened.filter((r) => r === 'maker').length, 3);
+});
+test('Claude is started again by hand in a window that has it as ended, and asks: nothing is typed there', async () => {
+  const a = { role: 'claude', term: {}, ag: { st: 'ended' }, scr: 'PS C:\\Work\\shop> ' }, p = preview(null, [a]), t = { pv: { pick: 'C:/p/mockups/x.html', mockFiles: [], top: 'C:/p' } };
+  a.scr = SCR.claudeTrust; await p.svPvSend(t, CLICK); assert.deepEqual(p.typed, []); has(p.toasts.join(), 'trust');
+  const x = typer(); x.t.ag = { st: 'ended' }; x.tmType(x.t, 'x'); x.run(5); assert.deepEqual(x.typed, []);
 });
 test('the prompt is over, and a shell that Helm does not know stands under it: the question goes, and the user is called again', async () => {
   const w = await prompted(SCR.claudeTrust); assert.equal(callOf(w, 'b1')[0].kind, 'program'); w.a('b1').t.scr = SCR.claudeTrust + '\n\n❯ ';

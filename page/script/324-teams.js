@@ -494,9 +494,9 @@ const teamAlone=()=>!TEAM.plan.length&&TEAM.turn==='manager'&&!TEAM.look&&!TEAM.
 const tmAsking=t=>!!t&&(IN_TAURI&&t.ag?.st==='waiting'||t.aiSt==='waiting');
 /* window t shows its program's own first prompt, whether the user trusts the folder (AGP.trust): only the user answers it, in that
    window, and nothing is typed there. Read when it is asked for: before something is typed, and once a second in a team with
-   several builders until the agent called for the first time (ttProgram). Never of a program that is gone: its last screen stays.
+   several builders until the agent called for the first time (ttProgram). Not of a shell that ended: its last screen stays.
    tmPrompted: it did so in the last 3 seconds, as a window that is drawn again can be without it for a moment */
-const tmTrust=t=>t.term&&t.state!=='dead'&&t.ag?.st!=='ended'?AGP.trust(ckLines(t,40)):null;
+const tmTrust=t=>t.term&&t.state!=='dead'?AGP.trust(ckLines(t,40)):null;
 const tmPrompted=t=>{if(tmTrust(t))t.tmFirstAt=Date.now();return t.tmFirstAt>Date.now()-3000;};
 function teamSees(){
   const T=TEAM;/* a push to say yes to shows, before anything else */if(T.ship&&T.ship.st!=='wait')return T.look;
