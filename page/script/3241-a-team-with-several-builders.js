@@ -137,7 +137,7 @@ async function ttWindow(a,sid=''){
   const T=TT,t=await aiOpen(T.who[a.role],a.dir||T.cwd,{...ttSpot(a),role:TMR.ROLES[a.role].env,sid}).catch(()=>null);
   if(TT!==T||ttOver()||!TMR.live(a)){if(t)closeTile(t);return TT===T&&!TMR.live(a);}
   if(!t)return false;
-  a.t=t;a.told=a.quiet=0;a.since=Date.now();a.looked=false;ttSeat(a);t.el.addEventListener('keydown',()=>{t.tmKeyAt=Date.now();},true);
+  a.t=t;a.told=a.quiet=a.busy=a.off=0;a.since=Date.now();a.looked=false;ttSeat(a);t.el.addEventListener('keydown',()=>{t.tmKeyAt=Date.now();},true);
   ttPaint();return true;}
 
 /* ---- who opens: one window after another ---- */
@@ -280,7 +280,7 @@ function ttStop(a=null,why='The user stopped it.',how=''){
   if(a&&a.role!=='orchestrator'){if(a.step==='merged'||a.step==='reported')ttLeave(a);else ttEnd(a,why);ttFill();ttPaint();return;}
   if(how==='drop')for(const x of T.agents)if(x.step==='merged')ttLeave(x);
   T.st='stopped';T.halted=true;T.how=how;ttForget(T);T.finish=false;T.queue=[];ttDrop(T);if(T.ship?.st!=='run')T.ship=null;clearInterval(T.timer);TM.free=false;
-  for(const x of T.agents){if(!TMR.live(x))continue;x.step='stopped';x.waits='';x.lost=x.low=x.ask=false;x.mark++;const t=x.t;if(!t)continue;if(t.tmHold)tmSay(t,'The user stopped the team. Stop here.');else if(tmLive(t))t.sess?.write('\x1b');}
+  for(const x of T.agents){if(!TMR.live(x))continue;x.step='stopped';x.waits='';x.lost=x.low=x.ask=false;x.mark++;const t=x.t;if(!t)continue;if(t.tmHold)tmSay(t,'The user stopped the team. Stop here.');else if(tmLive(t)&&!tmTrust(t))t.sess?.write('\x1b');}
   /* a merge that is not done goes back, so the merge folder holds only good work */
   T.ending=Promise.all([ttJobOff(T,T.job),T.putting]).then(()=>how==='put'?ttPutEnd(T):how==='drop'&&TT===T?ttDropEnd(T):null);log.info('agents','team stopped',{tasks:T.tasks.length,done:T.tasks.filter(t=>t.st==='done').length});ttPaint();ttEmpty(T);}
 /* a team that is over closes with its last window (ttWindowGone). Without any it closes now, or no other could ever start */
@@ -313,6 +313,8 @@ function ttWindowGone(a){
 /* ---- once a second ---- */
 const TT_REMIND={get:'Helm has something for you. Call the helm tool get_work.',answer:'Your turn ended, but another agent waits for your answer. Answer it with the helm tool answer.',plan:'Your turn ended without a plan. Go on, then call the helm tool set_plan.',decide:'Your turn ended, but a task waits for your decision. Call change_task, set_plan or accept.',
   goal:'Your turn ended, but every task is merged. If the whole goal is met, call the helm tool goal_met.',finish:'Your turn ended without handing in. If your work is done, call the helm tool finish_work now. If not, go on with it.',reviewers:'Your turn ended, but your work waits for its review. Call the helm tool open_reviewers.'};
+/* a program that works draws for this many seconds in a row; and its first prompt is gone when it was not there as often */
+const TT_WORKS=5,TT_GONE=3;
 function ttTick(){
   const T=TT;if(!T||T.st!=='run')return;
   for(const a of[...T.agents])if(a.t&&TMR.live(a)){ttProgram(a);ttWatch(a);}
@@ -320,8 +322,10 @@ function ttTick(){
   ttIdle();ttMerge();T.allWait=ttAllWait(T);ttFill();ttPaint();}
 function ttWatch(a){
   const t=a.t;if(t.tmHold){a.quiet=0;a.since=Date.now();return;}
-  /* it works again, or the user is there: nobody has to look any more, before it did nothing for as long once more */
-  if((a.looked||a.stalled)&&(!tmRests(t)||(t.tmKeyAt||0)>a.looked)){a.looked=a.stalled=false;a.quiet=0;}
+  /* it works again, or the user is there: nobody has to look any more, before it did nothing for as long once more. A window
+     that shows or gets another size draws its prompt again, which looks like work for a moment: that is none */
+  a.busy=tmRests(t)?0:(a.busy||0)+1;
+  if((a.looked||a.stalled)&&(a.busy>=TT_WORKS||(t.tmKeyAt||0)>a.looked)){a.looked=a.stalled=false;a.quiet=0;}
   a.quiet=tmRests(t)?a.quiet+1:0;const owes=TMR.owes(TT,a);
   const w=TMR.stuck({secs:a.quiet,slow:t.ai==='open',ended:t.state==='dead'||t.ag?.st==='ended',met:!!t.tmMet,user:a.waits==='user'||tmAsking(t),owes,stop:tmStopped(t,a.since),keys:tmKeys(t),told:a.told});
   if(w==='reopen')ttLost(a);
@@ -428,9 +432,18 @@ function ttMockOf(path){
 function ttSure(b){
   b.sure=true;ttWork(b,'Your work is approved, and Helm merges it next. But the user answered you after you handed it in. If the answer changes your work, make the change now and call finish_work: it is checked and reviewed again. If not, call get_work, and it is merged as it is.','notice');}
 /* what a's own program asks (a permission, a sign-in), as the cockpit or its hook tells it, comes and goes by itself. It
-   holds no call. said: the answer, when it was given in Helm */
+   holds no call. said: the answer, when it was given in Helm. Its first prompt, whether to trust the folder (tmTrust), is
+   read off its window until it calls. It comes before what the cockpit reads there, and Helm gives no way to answer it */
 function ttProgram(a,said=''){
-  const T=TT,t=a.t,k=t.ag?.ask,hook=!k||k.kind==='hook';let was=T.asks.find(q=>q.st==='open'&&q.kind==='program'&&q.from===a.id);
+  const T=TT,t=a.t,k=t.ag?.ask,hook=!k||k.kind==='hook',first=t.tmMet?null:tmTrust(t);let was=T.asks.find(q=>q.st==='open'&&q.kind==='program'&&q.from===a.id);
+  if(first){
+    a.off=0;if(was?.key==='first')return;const x={kind:'program',text:TMR.first(tmName(t),first.no),choices:[],keys:[],key:'first',own:false,at:Date.now()};
+    if(was){Object.assign(was,{text:x.text,choices:[],keys:[],key:x.key,own:false});ttPaint();return;}
+    const q=TMR.askUser(T,a,null,x).q;q.told=TMR.tells(T,a).map(b=>b.id);log.info('agents',"a team agent's program asks whether to trust the folder",{role:a.role});
+    ttTell(q,'notice',`${TMR.who(a)} waits for the user: its program asks whether to trust the folder, and only the user can answer that.\n\nThe others go on, and you hear when it is answered. Call get_work.`);
+    if(!tmAsking(t))tmNote(t,'the team needs you');ttPaint();return;}
+  /* a window that is drawn again can be without it for a moment */
+  if(was?.key==='first'&&!t.tmMet&&++a.off<TT_GONE)return;
   /* while a call waits, a question in the words of its last reply is none */
   const is=tmAsking(t)&&!(t.tmHold&&!hook&&!k.menu),key=is&&!hook?t.ag.askKey||'':'',own=!!key&&!k.menu;
   if(!is&&!was||is&&was&&(was.key===key||!key))return;
@@ -441,6 +454,13 @@ function ttProgram(a,said=''){
   if(is){const q=TMR.askUser(T,a,null,x).q;q.told=TMR.tells(T,a).map(b=>b.id);log.info('agents',"a team agent's program asks the user",{role:a.role});
     ttTell(q,'notice',`${TMR.who(a)} waits for the user: its program asks something, such as for a permission.${key?' It asks:\n'+q.text:''}\n\nThe others go on, and you hear when it is answered. Call get_work.`);}
   ttPaint();}
+/* what the cockpit's buttons may not answer: the first prompt of an agent's program */
+const ttFirst=t=>!!ttOf(t)&&!t.tmMet&&!!tmTrust(t);
+/* the state of window t as the tree has it, or null: it is no agent's, its program failed or is gone (the tree does not know
+   that), or the user writes to the orchestrator after the end. q: the question that is open */
+function ttWord(t){
+  const a=ttOf(t),st=t.ag?.st;if(!a||st==='failed'||st==='ended'||ttOver()&&!t.tmHold&&(st==='working'||st==='waiting'))return null;
+  return{...TMR.word(TT,a),q:a.waits==='user'&&TMR.asks(TT).find(q=>q.agent===a.id)?.text||''};}
 /* the team is over, and nobody waits for an answer any more */
 function ttDrop(T){for(const q of T.asks)if(q.st==='open'&&q.to==='user')TMR.end(T,q);}
 /* somebody asks the user, and everyone else only waits */

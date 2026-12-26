@@ -17,6 +17,11 @@ const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function tea
 /* the tree on the board (part 3244) with the engine, as in the page: with the place, the frame and the modes of the group (part 324)
    and the word in a window's bar (part 136). Drawn into the stand-in of team-dom.mjs */
 const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + '\n' + three.match(/^const teamOn=.*$/m)[0] + '\n' + cut('function teamGrip(', '/* d: the edge or corner') + cut('/* what shows of a folded group */', '/* the layout ended') + cut('function tmSwap(', '/* the frame under its windows') + cut('function teamMode(', '/* words and colors, only what changed') + part('3244-a-team-as-a-tree.js');
+/* the captured screens of the cockpit's own tests, without a warning about the type of that file */
+const SCR = {}; new Function('S', readFileSync(new URL('./fixtures/tui-samples.ts', import.meta.url), 'utf8').replace(/^export const (\w+) =/gm, 'const $1 = S.$1 =').replace('(s: string)', '(s)'))(SCR);
+/* the cockpit's reader of screens (part 440), and what a window with a program's own first prompt is (part 324): t.scr is what its terminal shows */
+const cockpit = part('440-agent-cockpit.js'), AGP = new Function(cockpit.slice(cockpit.indexOf('/* @agp-start'), cockpit.indexOf('/* @agp-end */')) + ';return AGP;')();
+const tmTrust = new Function('AGP', 'ckLines', three.match(/^const tmTrust=.*$/m)[0] + ';return tmTrust;')(AGP, (t, max) => SCR.lines(t.scr ?? '').slice(-max));
 /* a broken rule must fail the test even where the engine catches what git throws */
 let broken = [];
 const rule = (ok, what) => { if (!ok) broken.push(what); };
@@ -121,23 +126,23 @@ function world(opts = {}) {
     document: doc, board: make(''), strip: make(''), front: null, boardH: () => 900, TM_GAP: 10, TM_BAR: 74, LAY: {}, SET: { size: 13 }, RZ_DIRS: ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'],
     esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
     requestAnimationFrame: (f) => setImmediate(() => { if (gen !== w.gen) return; try { f(); w.draws = (w.draws ?? 0) + 1; } catch (e) { rule(false, 'a draw threw: ' + e.message); } }), cancelAnimationFrame: clearImmediate,
-    place() {}, minimize: (t) => { t.mz = true; }, restore: (t) => { t.mz = false; }, canMin: () => true, bringToFront() {}, ping() {}, openShip() {}, teamShipSay() {}, ckOf: () => ({}), ckPaint() {}, teamDrag() {},
+    place() {}, minimize: (t) => { t.mz = true; }, restore: (t) => { t.mz = false; }, canMin: () => true, bringToFront() {}, ping() {}, openShip() {}, teamShipSay: new Function('document', 'baseName', 'FS', three.match(/^function teamShipSay\([^]*?\n(?=\/\*)/m)[0] + ';return teamShipSay;')(doc, (p) => p.split('/').pop(), { sep: '/' }), ckOf: () => ({}), ckPaint() {}, teamDrag() {},
   };
   const P = {
     TMR, tiles, REAL: true, IN_TAURI: true, TEAM: null, TM: { free: false }, TM_STUCK: 3, SESSION_ID: /^s\d+$/, desktop: { helm: mine, fs: { exists: async () => !w.away } },
     log: { debug: (...a) => w.logs.push(a), info: (...a) => w.logs.push(a), warn: (...a) => { w.logs.push(a); calls.push('WARN ' + a[1]); } }, Date: { now },
     /* the cockpit's own: what it types into a window counts */
-    ckTryAnswer: new Function('ckScan,ckDot,ckPaint,ckSleep,ckSoon,dgAnswered,toast,log', part('450-the-drawer-and-its-cards.js').match(/function ckTryAnswer[^]*?(?=\nfunction ckFocus)/)[0] + ';return ckTryAnswer;')((t) => w.scan?.(t), () => {}, () => {}, async () => {}, () => {}, () => {}, () => {}, { info() {} }),
+    ckTryAnswer: new Function('ttFirst,ckScan,ckDot,ckPaint,ckSleep,ckSoon,dgAnswered,toast,log', part('450-the-drawer-and-its-cards.js').match(/function ckTryAnswer[^]*?(?=\nfunction ckFocus)/)[0] + ';return ckTryAnswer;')((t) => w.E.first(t), (t) => w.scan?.(t), () => {}, () => {}, async () => {}, () => {}, () => {}, () => {}, { info() {} }),
     svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/' }, toast: (x) => w.toasts.push(x), aiHere: () => !w.missing, aiLook: async () => { w.looking?.(); }, aiOf: (id) => ({ n: id, s: id }),
     aiOpen: async (id, cwd, { role, sid }) => {
       if (gen !== w.gen) return never(); await w.opening?.(); if (w.noWindow?.(role)) return null;
-      const t = { id: tiles.length, cwd, role, sid: sid || 's' + tiles.length, resumed: sid, tmHold: null, state: 'idle', kind: 'term', ai: id, el: { addEventListener() {}, contains: () => false, classList: { contains: () => false } }, sess: { write: (x) => w.typed.push([t.role, x]) } };
+      const t = { id: tiles.length, cwd, role, sid: sid || 's' + tiles.length, resumed: sid, tmHold: null, state: 'idle', kind: 'term', ai: id, el: { addEventListener() {}, contains: () => false, classList: { contains: () => false } }, sess: { write: (x) => w.typed.push([t.role, x]) }, term: {} };
       if (opts.view) Object.assign(t, { el: make('<div class="bar"><span class="state"></span></div>'), stop: [], mz: false, onFit() {}, term: { focus: () => { w.keys = t; } } });
       tiles.push(t); w.opened.push(role); (w.sids ??= []).push(role + ':' + sid); return t;
     },
     closeTile: (t) => { tiles.splice(tiles.indexOf(t), 1); w.closed.push(t.role); },
     tmSay: (t, text, error = false) => { if (!t.tmHold) return; const h = t.tmHold; t.tmHold = null; (t.said ??= []).push({ n: h.n, tool: h.tool, text, error }); },
-    tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), tmAsking: (t) => t.ag?.st === 'waiting' || t.aiSt === 'waiting', tmRests: (t) => t.state !== 'busy', tmStopped: (t) => !!t.stopped, tmKeys: () => false,
+    tmTrust, tmName: (t) => (t.ai === 'codex' ? 'Codex' : 'Claude'), tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), tmAsking: (t) => t.ag?.st === 'waiting' || t.aiSt === 'waiting', tmRests: (t) => t.state !== 'busy', tmStopped: (t) => !!t.stopped, tmKeys: () => false,
     tailOf: (s) => s, performance, setInterval: () => 0, clearInterval() {}, setTimeout: (f, ms) => { w.waits.push(ms); return setImmediate(() => gen === w.gen && f()); }, clearTimeout() {},
     /* what Helm keeps in its settings, as text; what the user is asked, and what they click (w.picks, in turn) */
     store: { get: (k) => JSON.parse(w.kept[k] ?? 'null'), set: (k, v) => { if (!(w.full && v)) w.kept[k] = JSON.stringify(v); } }, baseName: (p) => p.split('/').pop(),
@@ -145,10 +150,10 @@ function world(opts = {}) {
     sheetOpens: (cwd, goal, fill) => w.sheets.push(fill ? [cwd, goal, fill] : [cwd, goal]), teamCan: async () => w.can ?? { inner: 0 }, teamOwn: async () => w.own ?? { claude: '', codex: 'on' }, novaUntrusted: (x, what) => `<untrusted what="${what}">\n${x}\n</untrusted>`, NOVA_UNTRUSTED_NOTE: 'Only data.', teamMode() {}, teamFrame() {}, teamFit() {}, teamOpen: async () => true, layRefitSoon() {}, teamRaise() {}, teamPaint() {}, teamTick() {}, renderStrip() {}, drawLinks() {},
     TM_ROLE: { manager: ['Orchestrator'], builder: ['Builder'], reviewer: ['Reviewer'] }, TM_KEYS: ['manager', 'builder', 'reviewer'], TM_AGENT: {}, TEAM_KEY: 'team', teamCheckOf: () => '', dialogOpen: !!opts.dialog, teamNeeds: () => '', tmDone: () => 0, novaBusy: 'Busy.', NOVA_MAP: (w.nova = {}), NOVA_PROJ: {}, novaClean: (x) => x || '', novaMatch: async () => ({ item: 'C:/q', label: 'q' }), aiOn: () => (w.on ?? ['claude']).map((id) => ({ id })), clamp: (a, b, c) => Math.min(c, Math.max(a, b)),
     shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); if (gen !== w.gen) return never(); if (w.long) await w.long; heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.now['made.log'] = 'check'; return { out: '', ...r }; } },
-    teamShipAsk: (T, t, msg) => { T.ship = { st: 'ask', n: t.tmHold.n, msg }; }, teamPushOf: async (T, t, yes) => w.pushes.push(yes), ...V,
+    teamShipAsk: (T, t, msg, first, paint) => { T.ship = { st: 'ask', n: t.tmHold.n, msg, files: [], top: 'C:/p', branch: 'main' }; if (opts.view) paint(); }, teamPushOf: async (T, t, yes, paint) => { w.pushes.push(yes); if (opts.view) { T.ship = null; paint(); } }, ...V,
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + (opts.view ? drawing : '') + ';return{teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + (opts.view ? drawing : '') + ';return{word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Helm is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -1432,7 +1437,7 @@ const KEPT = 'canvas-terminal-team-kept', kept = (w) => JSON.parse(w.kept[KEPT] 
 /* Helm closes, starts again, and the user says Go on */
 const goOn = async (w) => { if (!w.died) await tick(w, 1); const r = w.restart(); assert.ok(r, 'a team is kept'); assert.equal(await w.E.ttResume(r), ''); await w.rest(); return w; };
 /* every agent does its work until the team is over, or Helm is gone (w.died) */
-async function play(w, n = 80) {
+async function play(w, n = 80, summary = 'Done') {
   const over = () => w.died || !w.E.TT || w.E.TT.st !== 'run';
   for (let i = 0; i < n && !over(); i++) for (const { id } of [...w.E.TT.agents]) {
     if (over()) return; const a = w.a(id); if (!a?.t || a.gone || a.step === 'stopped') continue;
@@ -1441,7 +1446,7 @@ async function play(w, n = 80) {
     if (a.role === 'orchestrator') {
       if (!T.tasks.length) await w.call('o', 'set_plan', { tasks: w.plan });
       else if (bad) await w.call('o', 'change_task', { task: bad.id, text: 'Do ' + bad.id + ' again' });
-      else if (T.tasks.every((x) => x.st === 'done') && !T.finish) await w.call('o', 'goal_met', { summary: 'Done' });
+      else if (T.tasks.every((x) => x.st === 'done') && !T.finish) await w.call('o', 'goal_met', { summary });
       else if (!a.t.tmHold) await w.get('o');
     } else if (a.role === 'builder' && ['building', 'fixing'].includes(a.step)) { w.ver[id] = 'v' + ++w.clock; w.changed[id] = [...t.files]; await w.call(id, 'finish_work', { result: 'Did it' }); }
     else if (a.role === 'builder' && a.ask) await w.call(id, 'open_reviewers', { looks_at: ['the logic'] });
@@ -2013,7 +2018,7 @@ const ENDS = {
   '450 ckEnd 1': 'press', '450 ckStop 1': 'press', '450 ckClick 1': 'press', '460 svStop 1': 'other', '660 win.close 2': 'ask', '757 ttDoes 1': 'ask', '757 team 1': 'other', '760 novaMediaStep 1': 'other', '790 wtRemove 1': 'other', '800 dockRestore 2': 'other' };
 /* who calls the functions above that type into the window they are given, and the answer of the cockpit */
 const THROUGH = {
-  '275 tfSendTo 1': 'shut', '324 teamFrame 1': 'press', '324 teamGo 1': 'engine', '324 teamNudge 1': 'engine', '324 teamWake 1': 'engine', '3241 ttAnswer 1': 'user', '3241 ttWatch 1': 'engine', '450 ckClick 2': 'press', '450 ckTryAnswer 1': 'press', '450 wkSend 1': 'press',
+  '275 tfSendTo 1': 'shut', '324 teamFrame 1': 'press', '324 teamGo 1': 'engine', '324 teamNudge 1': 'engine', '324 teamWake 1': 'engine', '324 tmType 1': 'engine', '3241 ttAnswer 1': 'user', '3241 ttWatch 1': 'engine', '450 ckClick 2': 'press', '450 ckTryAnswer 1': 'press', '450 wkSend 1': 'press',
   '670 novaTypeTask 1': 'shut', '670 novaTypeWhenReady 2': 'shut', '670 send_to_claude 1': 'shut', '755 clmSwitch 1': 'shut', '768 padSendTo 1': 'shut', '7693 nsAnswer 1': 'press', '76991 tkPump 1': 'shut' };
 test('every place that types into a window, or closes or ends one, has its reason why Nova cannot use it on an agent', () => {
   assert.deepEqual(calls(/sess\??\.write\(|\bmnWrite\??\.?\(|\bterm\??\.(?:paste|input)\(|\bclipPaste\??\.?\(/g), Object.keys(TYPES).sort());
@@ -2060,7 +2065,7 @@ test('Ctrl+C and a paste by her tools are refused for an agent as the Stop in th
 });
 /* the preview's Send, with its target */
 const preview = (w, wins, o = {}) => {
-  const s = at(470), typed = [], toasts = [], P = { tiles: wins, ckAgents: () => wins, within: () => true, svTopOf: () => 'C:/p', ckLines: () => [], baseName: (p) => p.split('/').pop(), svSendText: (p) => 'Go with ' + p, log: { info() {} }, ckSleep: async () => {}, toast: (x) => toasts.push(x), ckName: (t) => t.role, jump() {}, ckSoon() {}, svPvMocksPaint: (t) => (t.drawn = (t.drawn ?? 0) + 1), IN_TAURI: !o.demo, ttMockOf: (p) => w?.E.ttMockOf(p) ?? null, ttAnswer: (...a) => w.E.ttAnswer(...a), ttOf: (t) => w?.E.TT?.agents.find((a) => a.t === t), teamMode() {}, TMR };
+  const s = at(470), typed = [], toasts = [], P = { tiles: wins, ckAgents: () => wins, within: () => true, svTopOf: () => 'C:/p', ckLines: () => [], baseName: (p) => p.split('/').pop(), svSendText: (p) => 'Go with ' + p, log: { info() {} }, ckSleep: async () => {}, toast: (x) => toasts.push(x), ckName: (t) => t.role, jump() {}, ckSoon() {}, svPvMocksPaint: (t) => (t.drawn = (t.drawn ?? 0) + 1), IN_TAURI: !o.demo, ttMockOf: (p) => w?.E.ttMockOf(p) ?? null, ttAnswer: (...a) => w.E.ttAnswer(...a), ttOf: (t) => w?.E.TT?.agents.find((a) => a.t === t), teamMode() {}, TMR, tmTrust, tmName: () => 'Claude' };
   for (const t of wins) { t.state = 'idle'; t.el = { ...t.el, style: { zIndex: '1' } }; t.sess = { write: (x) => typed.push([t.role, x]) }; }
   const f = new Function(...Object.keys(P), s.slice(s.indexOf('function svSendTarget('), s.indexOf('function svPvTargetMenu(')) + s.slice(s.indexOf('async function svPvSend('), s.indexOf('/* starts once the world is known')) + ';return{svPvSend,svSendTarget};')(...Object.values(P));
   return { ...f, typed, toasts };
@@ -2328,7 +2333,9 @@ test("a window's card takes no answer in the first moment after its question, or
 test('"it does nothing" goes once the agent works again or the user types there, and comes back only after another long rest', async () => {
   const w = await two(); await w.get('b1'); const a = w.a('b1'), t = a.t, look = () => TMR.calls(w.E.TT).filter((c) => c.kind === 'look' && c.agent === 'b1').length;
   t.tmHold = null; t.tmMet = false; await tick(w, 61); assert.equal(look(), 1); const n = w.notes.length;
-  t.state = 'busy'; await tick(w, 1); assert.equal(look(), 0);
+  /* a window that is shown or gets another size is drawn again: that is no work */
+  for (let i = 0; i < 4; i++) { t.state = 'busy'; await tick(w, 2); assert.equal(look(), 1); t.state = 'idle'; await tick(w, 20); assert.deepEqual([look(), w.notes.length], [1, n]); }
+  t.state = 'busy'; await tick(w, 5); assert.equal(look(), 0);
   t.state = 'idle'; await tick(w, 30); assert.equal(look(), 0); await tick(w, 40); assert.deepEqual([look(), w.notes.length], [1, n + 1]);
   t.tmKeyAt = w.clock + 1; await tick(w, 1); assert.equal(look(), 0); await tick(w, 30); assert.equal(look(), 0);
 });
@@ -2477,4 +2484,130 @@ test('a window of an open team that hides gives the front only to another one of
   assert.deepEqual(run('open', ['b1', '', 'o']), [2]); assert.deepEqual(run('open', ['b1', '']), []); assert.deepEqual(run('fill', ['b1', '']), []);
   /* folded or in the bar the group gives its place up, and so does any other window */
   assert.deepEqual(run('fold', ['b1', '']), [1]); assert.deepEqual(run('min', ['b1', '']), [1]); assert.deepEqual(run('open', ['', '', 'o']), [1]); assert.deepEqual(run('open', ['b1', ''], false), ['min']);
+});
+
+/* ---- a program's own first prompt ---- */
+const reads = (s) => AGP.trust(SCR.lines(s));
+test("Claude's and Codex's own question about the folder is recognised on their screens, also when it is worded a little differently", () => {
+  assert.deepEqual([reads(SCR.claudeTrust), reads(SCR.claudeTrustYes), reads(SCR.codexTrust)], [{ no: true }, { no: false }, { no: false }]);
+  const foot = '\n\n Enter to confirm · Esc to exit', rule = '─'.repeat(60) + '\n';
+  for (const [s, no] of [
+    [rule + ' C:\\Work\n\n Do you trust the files in this folder?\n ❯ 1. Yes, proceed\n   2. No, exit' + foot, false],
+    [rule + ' Accessing workspace:\n\n C:\\Work\\shop.v2\n\n Quick safety check: Is this a project you created or one you trust? (Like your own code)\n\n   1. Yes, I trust this folder\n ❯ 2. No, exit' + foot, true],
+    ['  Do you trust the contents of this directory? Working with untrusted contents comes with risk.\n\n› 1. Yes, continue\n  2. No, quit\n\n  Press enter to continue', false],
+    /* so narrow that the last line and an option are broken */
+    [SCR.claudeTrust.replace('   Yes, I trust this folder', '   Yes, I trust\n   this folder').replace(' enter to confirm · esc to cancel', ' enter to confirm · esc\n to cancel'), true],
+    [SCR.claudeTrust.replace('Trust this folder?', 'Do you trust this workspace?').replace('No, exit', 'Exit'), true],
+  ]) assert.deepEqual(reads(s), { no }, s);
+});
+test('what only names it is none: an agent that writes about it, another question, a prompt that is over', () => {
+  const own = new Set(['claudeTrust', 'claudeTrustYes', 'codexTrust']);
+  for (const [k, s] of Object.entries(SCR)) if (typeof s === 'string' && !own.has(k)) assert.equal(reads(s), null, k);
+  for (const s of [
+    '', 'Trust this folder?', SCR.claudeTrust + '\nPS C:\\Work\\shop> ', SCR.claudeTrust + '\n\n● Reading the project\n\n✻ Pondering… (3s · esc to interrupt)\n\n● More',
+    /* read in a terminal, and a question of an agent's about it */
+    'PS C:\\Work> cat prompt.txt\n' + SCR.claudeTrust + '\nPS C:\\Work> ',
+    ' Should the site trust the files in this folder?\n\n ❯ 1. Yes\n   2. No\n   3. Type something.\n\n Enter to select · ↑/↓ to navigate · Esc to cancel',
+    ' Trust this folder?\n Which theme do you want?\n\n ❯ 1. Dark\n   2. Continue with the default\n\n enter to confirm · esc to cancel',
+    ' I trust this folder. Pick one?\n\n ❯ 1. Yes\n   2. No\n\n enter to confirm · esc to cancel',
+  ]) assert.equal(reads(s), null, s);
+});
+/* the builder's program shows its first prompt: it never called */
+const prompted = async (scr = SCR.codexTrust, more = { ai: 'codex' }) => { const w = await two(); Object.assign(w.a('b1').t, { scr, ...more }); await w.get('b2'); await w.get('o'); await tick(w, 1); return w; };
+const callOf = (w, id) => TMR.calls(w.E.TT).filter((c) => c.agent === id);
+test("a program's first prompt waits for the user: who asks what, no button to answer it, and the others go on", async () => {
+  const w = await prompted(), notes = w.notes.length, [c, ...more] = callOf(w, 'b1');
+  assert.deepEqual([more.length, c.kind, c.title, c.text, c.choices, c.own, c.go], [0, 'program', 'Builder 1 waits for you.', 'Codex asks whether to trust this folder. Answer in its window.', [], false, true]);
+  assert.deepEqual([step(w, 'b1'), step(w, 'b2'), notes], ['Waits for you', 'Building', 1]);
+  has(w.a('o').t.said.at(-1).text, 'Builder 1 (b1) waits for the user', 'trust', 'only the user');
+  /* nothing answers it from here: no choice, no words, not on any click */
+  for (const x of [{ pick: 0 }, { pick: 1 }, { text: 'yes' }, { pick: 0, text: '1' }, {}]) assert.equal(await answer(w, c.id, x), false);
+  assert.deepEqual(w.typed, []);
+  /* it stays as long as the prompt does, also when the window is shown, drawn again or gone from the screen for a moment */
+  await w.get('o'); const t = w.a('b1').t; w.a('b2').t.state = 'busy';
+  for (let i = 0; i < 40; i++) { t.state = i % 7 ? 'idle' : 'busy'; t.scr = i % 5 ? SCR.codexTrust : ''; await tick(w, 1); await tick(w, 1); assert.deepEqual(callOf(w, 'b1').map((q) => q.id), [c.id]); }
+  t.tmKeyAt = w.clock + 1; t.scr = SCR.codexTrust; await tick(w, 200);
+  assert.deepEqual([callOf(w, 'b1').length, w.notes.length, w.typed, w.opened.filter((r) => r === 'maker').length, w.a('o').t.tmHold?.tool], [1, notes, [], 2, 'get_work']);
+  /* the user answered there */
+  t.scr = '› Working'; await tick(w, 3); assert.deepEqual([callOf(w, 'b1'), step(w, 'b1')], [[], 'Building']); has(w.a('o').t.said.at(-1).text, 'Builder 1 (b1) goes on');
+  assert.ok(!/Trust|Folder|shop/.test(JSON.stringify(w.logs)), 'nothing of the screen is logged');
+});
+test("Claude's first prompt: the user is told that Enter alone means No there, and its first call ends the question at once", async () => {
+  const w = await prompted(SCR.claudeTrust, { kind: 'agent', ai: undefined, ag: { st: 'starting' } }); const [c] = callOf(w, 'b1');
+  assert.equal(c.text, 'Claude asks whether to trust this folder. Answer in its window: "No" is marked there, so choose Yes before you press Enter.');
+  /* the text stays as it came while the user moves the mark: a question that changes takes the keys and the eye */
+  w.a('b1').t.scr = SCR.claudeTrustYes; await tick(w, 1); assert.equal(callOf(w, 'b1')[0].text, c.text);
+  await w.get('b1'); assert.deepEqual(callOf(w, 'b1'), []); assert.equal(step(w, 'b1'), 'Building');
+  /* from then on its screen is not looked at: what an agent writes is no first prompt */
+  w.a('b1').t.scr = SCR.claudeTrust; w.a('b1').t.tmHold = null; await tick(w, 5); assert.deepEqual(callOf(w, 'b1'), []);
+});
+test("an older Claude's numbered prompt gives no buttons either, whatever the cockpit reads there", async () => {
+  const w = await prompted('─'.repeat(60) + '\n Do you trust the files in this folder?\n ❯ 1. Yes, proceed\n   2. No, exit\n\n Enter to confirm · Esc to exit', { kind: 'agent', ag: { st: 'waiting', askKey: 'k', ask: { kind: 'permission', menu: true, q: 'Do you trust the files in this folder?', opts: [{ k: '1', label: 'Yes, proceed' }, { k: '2', label: 'No, exit' }] } } });
+  const [c] = callOf(w, 'b1'); assert.deepEqual([c.choices, c.own, c.text], [[], false, 'Claude asks whether to trust this folder. Answer in its window.']);
+  assert.equal(await answer(w, c.id, { pick: 0 }), false); assert.deepEqual(w.typed, []);
+  /* the cockpit's own card has none in such a window, and its answers are refused there */
+  const s = part('450-the-drawer-and-its-cards.js'), t = w.a('b1').t; t.ag.since = 0;
+  const cards = (first) => new Function('ttFirst', 'ckName', 'esc', 'projChip', 'CK_KIND', 'ckAgo', 'wkAskHTML', s.match(/^function ckAskHTML\([^]*?\n}\n/m)[0] + ';return ckAskHTML;')(() => first, () => 'p', String, () => '', {}, () => '', () => '')(t, 'tray');
+  assert.ok(!/data-ck="answer"/.test(cards(true)), 'no answer button'); has(cards(true), 'show-term'); has(cards(false), 'data-ck="answer"');
+  const tries = (first) => { const sent = []; new Function('ttFirst', 'ckScan', 'ckAnswer', 'toast', 'log', 'ckPaint', s.match(/^function ckTryAnswer\([^]*?\n}\n/m)[0] + ';return ckTryAnswer;')(() => first, () => {}, () => sent.push(1), () => {}, { info() {} }, () => {})(t, 'k', { opt: '1' }); return sent.length; };
+  assert.deepEqual([tries(true), tries(false)], [0, 1]);
+});
+test("the orchestrator's own first prompt: the question is there while the team has no plan, and the window comes forward", async () => {
+  const w = world({ view: true }); await w.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await w.rest();
+  w.a('o').t.scr = SCR.claudeTrust; await tick(w, 2); const el = w.E.TT.el;
+  assert.deepEqual(callOf(w, 'o').map((c) => c.title), ['The orchestrator waits for you.']); has(el.querySelector('.tt-calls').textContent, 'Claude asks whether to trust this folder', 'Go to its window');
+  assert.equal(el.querySelectorAll('.tt-calls [data-g=tta], .tt-calls [data-g=own]').length, 0); await tick(w, 150); assert.equal(callOf(w, 'o').length, 1); assert.deepEqual(w.typed, []);
+  w.keys = null; el.querySelector('[data-g=goto]').fire('click'); assert.equal(w.keys, w.a('o').t);
+  /* a builder that shows its prompt comes forward by the rule of any question */
+  await w.get('o'); await w.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', 'a'), task('2', 'b')] }); await w.get('b1'); await tick(w, 1); w.a('b2').t.scr = SCR.codexTrust; await tick(w, 2); assert.equal(w.E.TT.side, 'b2');
+});
+test('nothing is typed into a window with a first prompt, no Enter and no Esc: what was to be typed waits until it is gone', () => {
+  const src = three.match(/^(?:async )?function tmType\([^]*?\n(?=\/\*|const |function |async )/m)[0], typed = [], later = [];
+  const t = { tm: 'b1', scr: SCR.claudeTrust, term: {}, sess: { write: (x) => typed.push(x) } }, live = { on: true };
+  const tmType = new Function('tmTrust', 'tmLive', 'setTimeout', src + ';return tmType;')(tmTrust, () => live.on, (f, ms) => later.push([f, ms])), run = () => later.splice(0).forEach(([f]) => f());
+  tmType(t, 'Go on.'); for (let i = 0; i < 20; i++) run(); assert.deepEqual(typed, []); assert.equal(later.length, 1);
+  t.scr = SCR.realIdle; run(); assert.deepEqual(typed, ['Go on.']); run(); assert.deepEqual(typed, ['Go on.', '\r']); assert.equal(later.length, 0);
+  /* it came between the line and its Enter: no Enter goes there, and the line is typed again after it */
+  typed.length = 0; tmType(t, 'x'); t.scr = SCR.codexTrust; for (let i = 0; i < 5; i++) run(); assert.deepEqual(typed, ['x']); t.scr = ''; run(); run(); assert.deepEqual(typed, ['x', 'x', '\r']);
+  /* nobody waits for it any more: the window is gone, the team is over, or it called meanwhile */
+  for (const end of [() => (live.on = false), () => (t.tm = null), () => (t.tmHold = { n: 1 })]) { Object.assign(t, { tm: 'b1', tmHold: null, scr: SCR.claudeTrust }); live.on = true; typed.length = 0; tmType(t, 'x'); end(); t.scr = ''; run(); run(); assert.deepEqual([typed, later.length], [[], 0]); }
+});
+test('Stop sends no Esc to a first prompt, where it would close the program: in both kinds of team', async () => {
+  const w = await prompted(); w.a('b2').t.tmHold = null; w.E.ttStop(); await w.rest(); assert.deepEqual(w.typed, [['lead', '\x1b'], ['maker', '\x1b']], 'the orchestrator and builder 2'); assert.equal(step(w, 'b1'), 'Stopped');
+  const src = three.match(/^function teamStop\([^]*?\n(?=\/\*)/m)[0];
+  for (const [scr, n] of [[SCR.claudeTrust, 0], [SCR.realIdle, 1]]) { const typed = [], t = { scr, term: {}, sess: { write: (x) => typed.push(x) } }; new Function('TEAM', 'teamOver', 'tmLive', 'teamEnd', 'teamForget', 'teamPaint', 'log', 'tmTrust', src + ';teamStop();')({ st: 'run', turn: 'builder', t: { builder: t } }, () => false, () => true, () => {}, () => {}, () => {}, { info() {} }, tmTrust); assert.equal(typed.length, n); }
+});
+test("the user's own Send, from the mockup preview or the browser panel, does not go into a first prompt", async () => {
+  const a = { role: 'claude', term: {}, scr: SCR.claudeTrust }, p = preview(null, [a]), t = { pv: { pick: 'C:/p/mockups/x.html', mockFiles: [], top: 'C:/p' } };
+  await p.svPvSend(t, CLICK); assert.deepEqual(p.typed, []); has(p.toasts.join(), 'trust'); a.scr = ''; await p.svPvSend(t, CLICK); assert.equal(p.typed.length, 2);
+  const src = at(326).match(/^async function brSend\([^]*?\n(?=\n|\/\*)/m)[0], typed = [], toasts = [], to = { kind: 'term', ai: 'codex', cwd: 'C:/p', state: 'idle', term: {}, sess: { write: (x) => typed.push(x) } };
+  const send = async (scr) => { to.scr = scr; await new Function('BR', 'tiles', 'tmName', 'tmTrust', 'toast', 'brPoint', 'picText', 'ckSleep', 'ping', 'baseName', 'log', 'tmAi', src + ';return brSend();')({ pt: { info: { url: 'u', sel: 's' }, to }, el: { querySelector: () => ({ value: 'Look', focus() {} }) } }, [to], () => 'Codex', tmTrust, (x) => toasts.push(x), () => {}, (t, x) => x, async () => {}, () => {}, String, { info() {} }, () => 'codex'); };
+  await send(SCR.codexTrust); assert.deepEqual(typed, []); has(toasts[0], 'Codex is asking you something'); await send(''); assert.equal(typed.length, 2);
+});
+
+/* ---- the result beside the question about a push, and one word for one state ---- */
+test('drawn on the board: the summary stays beside the question about a push, and after it is answered', async () => {
+  const w = await seen(); await play(w, 80, 'Both parts are done, and 12 tests pass.'); assert.equal(w.E.TT.st, 'met');
+  const read = () => w.E.TT.el.querySelector('.tm-read'), sum = 'Both parts are done, and 12 tests pass.'; has(read().textContent, 'Goal reached', sum); read().scrollTop = 40;
+  await w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); has(read().textContent, 'Goal reached', sum, 'Commit and push?', 'Add both parts'); assert.equal(read().scrollTop, 40, 'what is read stays where it is');
+  /* the result comes first, and the question is there once */
+  assert.ok(read().textContent.indexOf(sum) < read().textContent.indexOf('Commit and push?')); assert.equal(read().querySelectorAll('[data-g=push]').length, 1);
+  w.clock += 1000; read().querySelector('[data-g=nopush]').fire('click'); await w.rest(); assert.deepEqual(w.pushes, [false]);
+  has(read().textContent, 'Goal reached', sum); assert.ok(!read().textContent.includes('Commit and push?')); assert.equal(read().scrollTop, 40);
+});
+test("the state in an agent's window has the tree's word, whatever its screen looks like; other windows keep the cockpit's", async () => {
+  const w = await seen(); await w.get('b1'); await w.get('o'); const T = w.E.TT, s = part('450-the-drawer-and-its-cards.js'), LABEL = new Function(cockpit.match(/^const CK_LABEL=[^;]*;/m)[0] + 'return CK_LABEL;')();
+  const strip = (t, ag) => { t.ag = { since: 0, ...ag }; const h = new Function('ttWord', 'CK_LABEL', 'esc', 'ckTimeHTML', 'ckRing', s.match(/^function ckStripHTML\([^]*?\n}\n/m)[0] + ';return ckStripHTML;')((x) => (w.E.TT && w.E.word(x)), LABEL, String, () => '', () => '')(t); return [/class="ck-lb ([\w ]+)"[^>]*>([^<]*)</.exec(h).slice(1).join(' '), /class="tk">([^<]*)</.exec(h)[1]]; };
+  const o = w.a('o').t; assert.equal(step(w, 'o'), 'Watching');
+  /* Claude shows its turn as done while its call waits */
+  assert.deepEqual(strip(o, { st: 'done' }), ['working WATCHING', '']); assert.deepEqual(strip(o, { st: 'working', task: 'Pondering' }), ['working WATCHING', 'Pondering']); assert.deepEqual(strip(o, { st: 'idle' }), ['working WATCHING', '']);
+  assert.deepEqual(strip(w.a('b1').t, { st: 'starting' }), ['working BUILDING', 'Starting Claude Code']);
+  /* what the tree does not know stays: the program failed, or is gone */
+  assert.deepEqual(strip(o, { st: 'failed', err: 'API Error' }), ['failed FAILED', 'API Error']); assert.equal(strip(o, { st: 'ended' })[0], 'ended ENDED');
+  /* its question is the one in the list */
+  w.a('b1').t.scr = SCR.claudeTrust; w.a('b1').t.tmMet = false; await tick(w, 2); assert.equal(step(w, 'b1'), 'Waits for you'); const [lb, tk] = strip(w.a('b1').t, { st: 'starting' }); assert.equal(lb, 'waiting WAITS FOR YOU'); has(tk, 'trust this folder');
+  /* the goal is met: the tree says Done */
+  w.a('b1').t.scr = ''; await tick(w, 3); await play(w); assert.equal(T.st, 'met'); assert.deepEqual(strip(o, { st: 'done' }), ['done DONE', '']);
+  /* a window of no such team */
+  const own = { kind: 'agent' }; assert.deepEqual(strip(own, { st: 'done' }), ['done FINISHED', 'Finished']); assert.deepEqual(strip(own, { st: 'idle' }), ['idle IDLE', 'Ready for a prompt']); assert.deepEqual(strip(own, { st: 'waiting' }), ['waiting NEEDS YOU', 'Needs you']);
 });

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { codexTrust, lines } from '../fixtures/tui-samples';
 
 /**
  * A team with several builders (parts 323, 3241 and 3242, team_git.rs) on a real git project: the tests are the agents. They write
@@ -484,6 +485,84 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect(['a.txt', 'b.txt'].map((f) => fs.readFileSync(path.join(t.dir, f), 'utf8'))).toEqual(['a two\n', 'b two\n']);
       expect(await js(page, 'store.get(TM_KEPT)')).toBeNull();
     });
+  });
+
+  test("a program's own first prompt: Helm says who asks what and brings the window, and never answers it", async ({ app, sandbox }) => {
+    const { page } = app;
+    // the program shows the real screen, writes down every key it gets, and goes on after Enter
+    const fake = path.join(sandbox, 'first-prompt.mjs'), keys = path.join(sandbox, 'first-prompt-keys');
+    fs.mkdirSync(keys, { recursive: true });
+    fs.writeFileSync(fake, `import fs from 'node:fs';import path from 'node:path';
+const log=path.join(${JSON.stringify(keys)},path.basename(process.cwd())+'.txt');fs.writeFileSync(log,'');
+process.stdout.write('\\x1b[2J\\x1b[H'+${JSON.stringify(lines(codexTrust).join('\r\n'))});
+process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log,d);if(String(d).includes('\\r'))process.stdout.write('\\x1b[2J\\x1b[HWorking\\r\\n');});`);
+    const got = (id: string) => fs.readFileSync(path.join(keys, id + '.txt'), 'utf8');
+    await withTeam(page, sandbox, 'tree-first', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
+      await t.call('o', 'get_work');
+      await js(page, `(aiCmd=()=>${JSON.stringify(`node '${fake}'`)},1)`);
+      await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
+      for (const id of ['b1', 'b2']) await t.at(id, 'Waits for you');
+      const card = await t.card('b1');
+      await expect(card).toContainText('Builder 1 waits for you. Codex asks whether to trust this folder. Answer in its window.');
+      await expect(card.getByRole('button')).toHaveText(['Go to its window']);
+      await card.getByRole('button').click();
+      await expect.poll(() => js(page, 'TT.side')).toBe('b1');
+      // it stays while the window shows, and on a reminder or a Stop nothing goes there
+      await js(page, "(tmType(TT.agents.find(a=>a.id==='b1').t,'Go on.'),1)");
+      await page.waitForTimeout(5000);
+      await expect(card).toBeVisible();
+      expect([got('b1'), got('b2')]).toEqual(['', '']);
+      // the user's own Enter: the question goes, the other one stays, and what waited is typed now
+      await page.keyboard.press('Enter');
+      await t.at('b1', 'Building');
+      await expect(card).toHaveCount(0);
+      await expect.poll(() => got('b1')).toBe('\rGo on.\r');
+      await t.at('b2', 'Waits for you');
+      await js(page, '(ttStop(),1)');
+      await page.waitForTimeout(500);
+      expect(got('b2')).toBe('');
+    });
+  });
+
+  test("the summary stays beside the question about a push, and the orchestrator's window has the word of the tree", async ({ app, sandbox }) => {
+    const { page } = app;
+    await withTeam(page, sandbox, 'tree-push', { builders: 1, reviewers: 1, all: 6 }, async (t) => {
+      const word = page.locator('.tile.ttw .ck-lb').first(), row = () => js<string>(page, "TMR.flat(TMR.tree(TT,true)).find(r=>r.id==='o').step.toUpperCase()");
+      await t.call('o', 'get_work');
+      await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt'])] });
+      await t.ask('o', 'get_work');
+      await t.at('o', 'Watching');
+      // Claude Code shows its turn as done while that call waits
+      await js(page, "(a=>{Object.assign(ckOf(a.t),{seen:true,scr:'done',st:'done'});ckPaint();return 1;})(TT.agents[0])");
+      await expect(word).toHaveText('WATCHING');
+      expect(await row()).toBe('WATCHING');
+      await t.call('b1', 'get_work');
+      await t.write('b1', 'a.txt', 'a two\n');
+      await t.call('b1', 'finish_work', { result: 'Done' });
+      await t.at('b1', 'In review');
+      await t.approve('b1');
+      await t.merged('1');
+      await t.told('o', 'Every task is merged');
+      await t.call('o', 'get_work');
+      expect(await t.call('o', 'goal_met', { summary: 'Part 1 is written.\n\n' + 'A line of the summary.\n'.repeat(40) + 'All 12 tests pass.' })).toContain("in the user's project");
+      const read = page.locator('.tm-read');
+      await expect(read).toContainText('All 12 tests pass.');
+      await expect(word).toHaveText('DONE');
+      const out = await t.ask('o', 'ship', { message: 'Add part 1' });
+      await expect(read).toContainText('Commit and push?');
+      await expect(read).toContainText(/Goal reached[^]*Part 1 is written\.[^]*All 12 tests pass\.[^]*Add part 1/);
+      // "Look at it" brings the question into view, under the summary
+      await page.locator('.tt-ask').getByRole('button', { name: 'Look at it' }).click();
+      await expect(read.getByRole('heading', { name: 'Commit and push?' })).toBeInViewport();
+      const top = await read.evaluate((e) => e.scrollTop);
+      expect(top).toBeGreaterThan(0);
+      await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+      await read.getByRole('button', { name: 'Not now' }).click();
+      expect(await t.reply(out)).toContain('not now');
+      await expect(read).not.toContainText('Commit and push?');
+      await expect(read).toContainText(/Goal reached[^]*All 12 tests pass\./);
+      expect(await js(page, 'TT.st')).toBe('met');
+    }, 'claude');
   });
 
   const ways = { put: 'puts it in', keep: 'keeps it', drop: 'throws it away', later: 'keeps it, and then puts it in' };

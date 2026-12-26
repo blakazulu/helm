@@ -306,7 +306,7 @@ async function brSend(){
   /* a question on its screen would take the words as an answer */
   if(!tiles.includes(to)||to.state==='dead'){toast(tmName(to)+' has closed');return;}
   if(to.kind==='agent'){ckApply(to,AGP.screen(ckLines(to)));}
-  if((to.ag?.st||to.aiSt)==='waiting'||to.tmWait){toast(tmName(to)+' is asking you something. Answer it first, then send');return;}
+  if((to.ag?.st||to.aiSt)==='waiting'||to.tmWait||tmTrust(to)){toast(tmName(to)+' is asking you something. Answer it first, then send');return;}
   brPoint(false);to.sess.write(picText(to,text,text));if(to.kind==='agent')ckTyped(to,text.slice(0,64));await ckSleep(90);to.sess.write('\r');
   if(to.kind==='agent')ckSoon(to,500);ping(to);toast('Sent to '+tmName(to)+' in '+baseName(to.cwd));log.info('browser','a note was sent',{to:tmAi(to)});}
 

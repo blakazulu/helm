@@ -401,7 +401,7 @@ const TMR=(()=>{
   const KEPT='id cwd goal who lim free setup check facts tasks asks n m start head was mark work finish refused sum put before kept modes short shown old out'.split(' ');
   /* the team as plain data, v 2 (the team of three keeps v 1). sid: an agent's session. Of one that is gone only what names it */
   function keep(T,sid){
-    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,since,mark,due,opens,looked,stalled,low,...x}=a;
+    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,busy,off,since,mark,due,opens,looked,stalled,low,...x}=a;
       return live(a)?{...x,sid:sid(a)}:{id:a.id,role:a.role,opener:a.opener,task:a.task,dir:a.dir,step:a.step,gone:!!a.gone,round:a.round,waits:'',box:[],out:[]};};
     return{v:2,...Object.fromEntries(KEPT.map(k=>[k,T[k]])),agents:T.agents.map(agent),trees:[...T.trees],queue:T.queue.map(id),job:T.job&&{kind:T.job.kind,a:id(T.job.a),g:id(T.job.g)}};}
   /* whether r is such a team */
@@ -518,6 +518,12 @@ const TMR=(()=>{
     const n=S.tasks.filter(t=>t.st==='done').length,m=S.tasks.length,done=m?n+' of '+many(m,'task')+' merged':'',l=S.agents.filter(a=>live(a)&&a.waits!=='place'&&a.waits!=='memory').length;
     const x=S.st==='back'?['Getting the team back in order']:S.st==='met'||S.st==='stopped'?[won(S)?'Goal reached':'Stopped',done]:S.finish?['Putting the work into your project']:[done,l+' of '+S.lim.all+' agents'];
     return x.filter(Boolean).join(', ');}
+  /* the state of a's window, for the cockpit: {w, st}, w being the tree's word for its step, and st what it looks like there */
+  function word(S,a){
+    const done=rests(S,a);
+    return{w:done?STEPS.git.done:step(a),st:a.waits==='user'?'waiting':done||['merged','reported','done'].includes(a.step)?'done':a.waits||a.step==='stopped'?'idle':'working'};}
+  /* a's program asks whether the user trusts the folder, before it does anything. who: its name; no: the marked choice says no */
+  const first=(who,no)=>`${who} asks whether to trust this folder. Answer in its window`+(no?': "No" is marked there, so choose Yes before you press Enter.':'.');
   /* the same for the bar of windows */
   const brief=S=>'Team: '+(calls(S).length?'needs you':S.st==='back'?'coming back':S.st==='met'||S.st==='stopped'?(won(S)?'goal reached':'stopped'):S.tasks.length?S.tasks.filter(t=>t.st==='done').length+' of '+S.tasks.length+' merged':'planning');
   /* what an agent may do, in the bar of its window */
@@ -586,7 +592,7 @@ const TMR=(()=>{
     while(l.length&&off.has(l[0].of))l.shift();
     if(l.length===1&&S.tasks.some(t=>t.st!=='done'))l[0]={say:[['o','You stopped an agent, so this made-up run ends here. In a real team the orchestrator gives the task to a new builder.\r\n  Close the team to start again.']],f:()=>{}};
     return l[0];}
-  return{demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,finished,spoken,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,spoken,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

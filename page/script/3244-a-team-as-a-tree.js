@@ -63,7 +63,9 @@ function ttClick(e){
   else if(g==='ttsend')ttSendOwn(e,call.querySelector('.tt-own'));
   else if(g==='own')ttField(call,true);
   else if(g==='mock'){const p=[T.cwd,...c.open.split('/')].join(FS.sep);svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}
-  else if(g==='goto'){if(c.kind==='push'){if(T.mode==='fold')teamMode('open');ttPick('end');T.el.querySelector('.tm-read').focus({preventScroll:true});}else{const t=ttAgentOf(c.agent)?.t;if(t)ttLook(t,true);}}}
+  else if(g==='goto'){if(c.kind==='push'){if(T.mode==='fold')teamMode('open');ttPick('end');ttToShip(T.el.querySelector('.tm-read'));}else{const t=ttAgentOf(c.agent)?.t;if(t)ttLook(t,true);}}}
+/* "Look at it": the question about the push, under the result. Its buttons move, so they take no click at once */
+function ttToShip(el){const h=el.querySelectorAll('h3');TT.readAt=Date.now();if(h.length>1)el.scrollTop=h[h.length-1].offsetTop-12;el.focus({preventScroll:true});}
 /* the user's own words. In a list of mockups they are its last choice, "Something else" */
 function ttSendOwn(e,f){const c=TT.calls.get(f.closest('.tt-ask').dataset.q).c;if(!f.value.trim()){f.focus();return;}ttAnswer(e,c.id,{pick:c.kind==='mockups'?c.tips.length-1:null,text:f.value});}
 function ttField(el,on){
@@ -151,7 +153,9 @@ function ttNow(){
   ttShow();ttAside(T,!side);
   for(const a of T.agents){const t=a.t;if(!t)continue;const c=t.el.classList,ab=t.el.querySelector('.tt-ab'),x=TMR.about(T,a);
     if(ab&&ab.textContent!==x)ab.textContent=ab.dataset.tip=x;c.toggle('tt-at',a.id===side);c.toggle('tm-need',a.waits==='user'||calls.some(k=>k.kind==='look'&&k.agent===a.id));
-    const s=t.el.querySelector('.tt-stop');if(s)s.hidden=T.st!=='run';}
+    const s=t.el.querySelector('.tt-stop');if(s)s.hidden=T.st!=='run';
+    /* the cockpit's strip in it says the same */
+    const g=t.kind==='agent'&&ttWord(t),w=g?g.w+g.st+g.q:'';if((t.ttW||'')!==w){t.ttW=w;ckPaint();}}
   const sb=strip.querySelector('.tm-sb');if(sb){put(sb.lastChild,TMR.brief(T));sb.classList.toggle('waiting',need);}
   T.demoMark?.();}
 /* the rows, each in its place under the one that opened it. A row that stays is never made again, so it keeps the keys */
@@ -200,15 +204,16 @@ function ttCallsDraw(T,list){
 /* the text beside the tree: the result, or a row whose window is not there. The words are the agents': set as text only */
 function ttAside(T,on){
   const el=T.el.querySelector('.tm-read');on=on&&!ttAlone(T);if(on&&!el.classList.contains('on'))T.readAt=Date.now();el.classList.toggle('on',on);el.inert=!on;if(!on)return;
-  const S=T.ship&&T.ship.st!=='wait'&&!T.ui.pick?T.ship:null,x=S?null:T.ui.pick?TMR.detail(T,T.ui.pick):ttOver()?TMR.finished(T):null;
-  const key=S?'ship'+S.st+S.n:JSON.stringify(x);if(T.read===key)return;T.read=key;T.readAt=Date.now();const had=el.contains(document.activeElement);el.replaceChildren();el.scrollTop=0;
+  /* a push to say yes to comes under the result, which stays there to read before and after the answer */
+  const S=T.ship&&T.ship.st!=='wait'&&!T.ui.pick?T.ship:null,x=T.ui.pick?TMR.detail(T,T.ui.pick):ttOver()?TMR.finished(T):null;
+  const text=JSON.stringify(x),key=text+(S?'ship'+S.st+S.n:'');if(T.read===key)return;const top=x&&T.readX===text?el.scrollTop:0;T.read=key;T.readX=text;T.readAt=Date.now();const had=el.contains(document.activeElement);el.replaceChildren();
   const add=(tag,cls,x)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(x!=null)e.textContent=x;el.append(e);return e;};
-  if(S)teamShipSay(add,S);
-  else if(x){add('h3','',x.title);if(x.step)add('p','dim',x.step);if(x.text)add('p','',x.text);
+  if(x){add('h3','',x.title);if(x.step)add('p','dim',x.step);if(x.text)add('p','',x.text);
     for(const p of x.parts){if(p.head)add('b','',p.head);for(const l of p.l)add('p',p.head?'dim':'',l);}
     if(TMR.won(T)&&!T.ui.pick)add('p','dim','You can still write to the orchestrator. For more work, close this team and start a new one.');
     if(!T.ui.pick&&T.how==='keep'&&ttLoose(T))add('div','tm-b').innerHTML='<button class="mini pri" data-g="putin">Put it in the project</button>';}
-  if(had)el.focus({preventScroll:true});}
+  if(S)teamShipSay(add,S);
+  el.scrollTop=top;if(had)el.focus({preventScroll:true});}
 
 /* ---- the demo: a made-up run (TMR.demo), drawn as a real one. No program, no git, and nothing is kept ---- */
 let TT_DEMO_MS=3200;

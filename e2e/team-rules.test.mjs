@@ -618,6 +618,17 @@ test('calls: one list, the oldest first, with who asks, what, and who goes on me
   S.agents[3].waits = ''; has(TMR.calls(S)[0].small, 'Builders 1 and 3 go on.');
   S.allWait = true; has(TMR.calls(S)[0].small, 'Nobody can go on');
 });
+test("word: the state of an agent's window is the tree's, and its look goes with it", () => {
+  const S = drawn(), [o, b] = S.agents, is = (a, w, st) => assert.deepEqual(TMR.word(S, a), { w, st }); o.waits = b.waits = '';
+  o.step = 'watching'; is(o, 'Watching', 'working'); b.step = 'building'; is(b, 'Building', 'working'); b.waits = 'user'; is(b, 'Waits for you', 'waiting'); b.waits = 'answer'; is(b, 'Waits for an answer', 'idle');
+  b.waits = ''; b.step = 'merged'; is(b, 'Merged', 'done'); b.step = 'stopped'; is(b, 'Stopped', 'idle');
+  o.step = 'finishing'; is(o, 'Finishing', 'working'); S.st = 'met'; is(o, 'Done', 'done'); assert.equal(TMR.flat(TMR.tree(S, true)).find((r) => r.id === 'o').step, 'Done');
+});
+test("first: whose program asks, and where No is marked that Enter alone means No; the count of its ticks is not kept", () => {
+  assert.equal(TMR.first('Codex', false), 'Codex asks whether to trust this folder. Answer in its window.');
+  has(TMR.first('Claude', true), 'Claude asks', '"No" is marked', 'choose Yes before you press Enter');
+  const S = { ...drawn(), trees: new Set(), queue: [], job: null }; Object.assign(S.agents[1], { busy: 2, off: 1 }); const k = TMR.keep(S, () => ''); assert.ok(!('busy' in k.agents[1]) && !('off' in k.agents[1]));
+});
 test('calls: a push, and an agent whose window only the user can read', () => {
   const S = drawn({ ship: { st: 'ask' } }); S.agents[3].looked = true; S.agents[1].stalled = true;
   assert.deepEqual(TMR.calls(S).map((c) => [c.id, c.kind, c.go]), [['push', 'push', true], ['look:b1', 'look', true], ['look:b3', 'look', true]]);

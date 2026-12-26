@@ -286,6 +286,8 @@ function ckNoteCard(kind,title,body,t){
 function ckTryAnswer(t,key,ans){
   if(!t?.ag)return false;
   ckScan(t);
+  /* its program asks whether to trust the folder: an agent's is answered in its window only */
+  if(ttFirst(t)){toast('Answer this one in its window',3600);return false;}
   /* a second click (a double-click) on a question just answered: the screen may still show it for a moment */
   if(key===t.ag.answeredKey&&Date.now()<(t.ag.quietUntil||0)){log.info('agents','repeat answer ignored');return false;}
   if(t.ag.st!=='waiting'||t.ag.askKey!==key){toast('The question changed. Read it again before answering',3600);log.info('agents','stale answer refused');ckPaint();return false;}
@@ -384,7 +386,7 @@ function ckWindow(t){
 /* one click per question: its answer buttons turn off at once (a double-click sends one answer) */
 function ckLock(el){for(const b of el.closest('.ck-ask')?.querySelectorAll('[data-ck=answer],[data-ck=send-picks]')||[])b.disabled=true;}
 function ckAskHTML(t,where){
-  const a=t.ag,k=a.ask;if(!k)return '';
+  const a=t.ag,k=a.ask&&ttFirst(t)?{kind:'hook',q:a.ask.q}:a.ask;if(!k)return '';
   const off=a.askKey===a.answeredKey&&Date.now()<(a.quietUntil||0)?' disabled':'';
   const name=ckName(t),picks=a.picks||[];let body='';
   if(k.cmd)body+=`<div class="ck-cmd">${esc((k.head&&!/^bash/i.test(k.head)?k.head+': ':'')+k.cmd)}</div>`;
@@ -403,11 +405,12 @@ function ckAskHTML(t,where){
     `${k.kind==='work'&&k.items.length===1?'':`<div class="ck-q">${esc(k.q||'')}</div>`}${body}<div class="ck-quick">${quick}<span class="sp"></span>${side}</div></div>`;
 }
 function ckStripHTML(t){
-  const a=t.ag,st=a.st;
-  const tk=st==='waiting'?(a.ask?.q||'Needs you'):st==='failed'?(a.err||a.last||'Failed'):(a.todo?.cur&&(!a.task||/^\w+$/.test(a.task))?a.todo.cur:a.task)||(st==='starting'?'Starting Claude Code':st==='ended'?'Claude Code ended':st==='done'?'Finished':st==='idle'?'Ready for a prompt':'Working');
+  /* an agent of a team with several builders: the word and the state are the tree's, so both say the same (ttWord) */
+  const a=t.ag,g=ttWord(t),st=g?.st||a.st,word=(g?.w||CK_LABEL[st]).toUpperCase();
+  const tk=g?.q?g.q:st==='waiting'?(a.ask?.q||'Needs you'):st==='failed'?(a.err||a.last||'Failed'):(a.todo?.cur&&(!a.task||/^\w+$/.test(a.task))?a.todo.cur:a.task)||(a.st==='starting'?'Starting Claude Code':g?'':st==='ended'?'Claude Code ended':st==='done'?'Finished':st==='idle'?'Ready for a prompt':'Working');
   const p=a.todo?a.todo.done/a.todo.total:st==='done'?1:0;
   const ln=(a.todo?a.todo.done+'/'+a.todo.total+(a.last?' · ':''):'')+(a.last?'● '+a.last:'');
-  const lb=st==='waiting'&&a.trayOff&&a.ask?`<button type="button" class="ck-lb ${st} btn" data-ck="show-tray" data-tip="Show the question again">${CK_LABEL[st].toUpperCase()}</button>`:`<span class="ck-lb ${st}">${CK_LABEL[st].toUpperCase()}</span>`;
+  const lb=st==='waiting'&&a.trayOff&&a.ask?`<button type="button" class="ck-lb ${st} btn" data-ck="show-tray" data-tip="Show the question again">${word}</button>`:`<span class="ck-lb ${st}">${word}</span>`;
   return `<div class="r1">${lb}<span class="tk">${esc(tk)}</span>${ckTimeHTML(a)}<span class="ck-cx">${t.sl?'':ckRing(a.ctx)}</span></div><div class="pb" style="--p:${p.toFixed(3)}"><i></i></div><div class="ln">${esc(ln)||'&nbsp;'}</div>`;
 }
 let ckRaf=0;
@@ -416,10 +419,10 @@ function ckRender(){
   deckSoon();
   for(const t of ckAgents()){
     const a=ckOf(t);if(!t.ckSt)continue;
-    const sig=[a.st,a.task,a.todo&&a.todo.done+'/'+a.todo.total+a.todo.cur,a.last,a.ctx,a.err,a.runAt,a.endAt,a.since,a.muted,!!t.sl,!!a.trayOff].join('\u0001');
+    const g=ttWord(t),sig=[g?.w,g?.st,g?.q,a.st,a.task,a.todo&&a.todo.done+'/'+a.todo.total+a.todo.cur,a.last,a.ctx,a.err,a.runAt,a.endAt,a.since,a.muted,!!t.sl,!!a.trayOff].join('\u0001');
     t.el.classList.toggle('tray-off',a.st==='waiting'&&!!a.ask&&!!a.trayOff);
     slPaint(t);if(TT&&t.tm)ttCard(t);
-    if(sig!==t.ckSig){t.ckSig=sig;t.ckSt.className='ck-st '+a.st;t.ckSt.innerHTML=ckStripHTML(t);}
+    if(sig!==t.ckSig){t.ckSig=sig;t.ckSt.className='ck-st '+(g?.st||a.st);t.ckSt.innerHTML=ckStripHTML(t);}
     const on=a.st==='waiting'&&!!a.ask&&!a.trayOff,asig=on?JSON.stringify([a.ask,a.picks,a.since]):'';
     /* typing or dictating in the tray's answer box: the tray stays as it is (the same box, so the focus, Windows voice
        typing and an IME go on) while Claude works on its own for a moment (a background task finished) and when the
@@ -518,17 +521,17 @@ function ckRenderRun(){
   if(!box.dataset.ok){box.dataset.ok='1';box.innerHTML=`<div class="ck-rh">Agents <span class="n" data-rn="0"></span></div><div class="ck-list" data-rg="0"></div><div class="ck-rh">Subagents <span class="n" data-rn="1"></span><small>read from the screen</small></div><div class="ck-list" data-rg="1"></div><div class="ck-rh">Commands and servers <span class="n" data-rn="2"></span></div><div class="ck-list" data-rg="2"></div>`;}
   const row=it=>{const t=it.t;
     if(it.s)return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic sa">◆</span><div class="m"><b>${esc(it.s.name+': '+it.s.desc)}</b><small>subagent of Claude · ${esc(ckName(t))}</small></div></div>`;
-    if(t.kind==='agent'){const a=t.ag,w=a.st==='waiting';
-      return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic ag">✻</span><div class="m"><b>Claude · ${esc(ckName(t))}</b><small class="${w?'w':''}">${esc(w?'Needs you: '+(a.ask?.q||''):CK_LABEL[a.st]+(a.task&&a.st==='working'?': '+a.task:a.todo?' '+a.todo.done+'/'+a.todo.total:''))}</small></div><span class="ck-cx">${ckRing(a.ctx)}</span><span class="el">${ckTimeHTML(a)}</span><button class="ck-stop" data-ck="stop" data-tip="Stop (Ctrl+C)" aria-label="Stop"><i></i></button></div>`;}
+    if(t.kind==='agent'){const a=t.ag,g=ttWord(t),w=(g?.st||a.st)==='waiting';
+      return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic ag">✻</span><div class="m"><b>Claude · ${esc(ckName(t))}</b><small class="${w?'w':''}">${esc(w?(g?.w||'Needs you')+': '+(g?.q||a.ask?.q||''):(g?.w||CK_LABEL[a.st])+(a.task&&a.st==='working'?': '+a.task:a.todo?' '+a.todo.done+'/'+a.todo.total:''))}</small></div><span class="ck-cx">${ckRing(a.ctx)}</span><span class="el">${ckTimeHTML(a)}</span><button class="ck-stop" data-ck="stop" data-tip="Stop (Ctrl+C)" aria-label="Stop"><i></i></button></div>`;}
     return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic ${it.dev?'sv':''}">${it.dev?'●':'&gt;_'}</span><div class="m"><b>${it.dev?'Dev server':'Long command'}</b><small>${esc(baseName(t.cwd)+(it.dev?' · '+it.dev:' · busy'))}</small></div><span class="el">${it.dev?'':`<span class="ck-tm" data-ck-t0="${t.busySince}">${ckFmt((Date.now()-t.busySince)/1000)}</span>`}</span><button class="ck-stop" data-ck="stop" data-tip="Stop (Ctrl+C)" aria-label="Stop"><i></i></button></div>`;};
-  [ag,subs,cmds].forEach((its,i)=>{ckSync(box.querySelector(`[data-rg="${i}"]`),its,row,it=>it.t.kind==='agent'&&!it.s?[it.t.ag.st,it.t.ag.task,it.t.ag.ask?.q,it.t.ag.ctx].join():it.dev||'');box.querySelector(`[data-rn="${i}"]`).textContent=its.length;});
+  [ag,subs,cmds].forEach((its,i)=>{ckSync(box.querySelector(`[data-rg="${i}"]`),its,row,it=>it.t.kind==='agent'&&!it.s?[ttWord(it.t)?.w,it.t.ag.st,it.t.ag.task,it.t.ag.ask?.q,it.t.ag.ctx].join():it.dev||'');box.querySelector(`[data-rn="${i}"]`).textContent=its.length;});
 }
 /* ---- the hover card over an agent's bar button ---- */
 function ckCardPaint(){
   const t=CK.hc,c=$('#ck-hcard');if(!t||!tiles.includes(t)){ckCardHide(true);return;}
-  const a=ckOf(t),name=ckName(t),st=a.st;
-  const task=st==='waiting'?(a.ask?.q||'Needs you'):(a.todo?.cur&&(!a.task||/^\w+$/.test(a.task))?a.todo.cur:a.task)||CK_LABEL[st];
-  const html=`<div class="ck-hc-h"><span class="state ${st==='working'?'busy':st}"></span><b>✻ Claude · ${esc(name)}</b><span class="ck-lb ${st}">${CK_LABEL[st].toUpperCase()}</span></div><div class="ck-hc-task">${esc(task)}</div>`+
+  const a=ckOf(t),g=ttWord(t),name=ckName(t),st=g?.st||a.st,word=g?.w||CK_LABEL[st];
+  const task=g?.q?g.q:st==='waiting'?(a.ask?.q||'Needs you'):(a.todo?.cur&&(!a.task||/^\w+$/.test(a.task))?a.todo.cur:a.task)||word;
+  const html=`<div class="ck-hc-h"><span class="state ${st==='working'?'busy':st}"></span><b>✻ Claude · ${esc(name)}</b><span class="ck-lb ${st}">${word.toUpperCase()}</span></div><div class="ck-hc-task">${esc(task)}</div>`+
     (a.todo?`<div class="ck-hc-todo"><span>${a.todo.done}/${a.todo.total}</span><span class="pb" style="--p:${(a.todo.done/a.todo.total).toFixed(3)}"><i></i></span><span>${esc(a.todo.cur||'')}</span></div>`:'')+
     (a.last?`<div class="ck-hc-last">● ${esc(a.last)}</div>`:'')+
     `<div class="ck-hc-meta"><span>${ckTimeHTML(a)}</span>${a.ctx!=null?`<span class="ck-cx">${ckRing(a.ctx)} context</span>`:''}<span class="mu">${a.muted?'Muted':'Notifies'}</span></div><div class="ck-hc-hint">${st==='waiting'?'Click to show the window and answer':'Click to show the window'}</div>`;

@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Start a team shows how much memory one agent of each program takes on your PC, and whether the whole team fits in what is free. With several builders, an agent waits when less than 2 GB would stay free for the rest of your PC. The first builder and the first reviewer always open.
 - A team with several builders shows as a tree in the middle of the board: every task with its builder, how far it is and the reviewers under it, the orchestrator on one side and the agent you picked on the other. In a narrow group the orchestrator becomes a row of the tree.
 - An agent of such a team that needs you, or that saved mockups, waits for your answer while the others go on. What waits for you is in one list at the top, oldest first, with buttons to answer, to look at the mockups or to write your own answer. The one that asks comes up by itself, but not while you type. Mockups are copied into your project's mockups folder so the preview shows them, and they stay there. Send in the mockup preview answers the agent with the one you picked.
-- You can stop one agent of such a team on its own. At the end the team shows what was done, which files are in your project and what is not, and you say yes or no to a push after you saw its files and message. For more work after that, start a new team.
+- When Claude or Codex first asks an agent of such a team whether you trust the folder, the list says so and takes you to its window. Helm never answers that for you, and the other agents go on.
+- You can stop one agent of such a team on its own. At the end the team shows what was done, which files are in your project and what is not, and you say yes or no to a push after you saw its files and message. The summary stays there until you close the team. For more work after that, start a new team.
 - A team with several builders goes on after Helm was closed: at the next start Helm offers it, with its plan, its windows and the questions that wait for you. While it is at work it belongs to one Helm window, and a second one does not offer it.
 - When you stop or close such a team and merged work is not in your project yet, Helm asks whether to put it in, keep it or throw it away. What you keep when you stop can still be put in from the result until you close the team. Folders with work that is not merged stay, and Helm tells you where they are. If something outside Helm changed the folder with the merged work, Helm tells you that too.
 - When you start a new team while an earlier one still waits to go on, Helm first asks what becomes of the earlier one.
@@ -29,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Teams: a builder or reviewer that runs in Claude Code is now also stopped from committing or pushing when "Claude status in Helm" is off in Settings, and when it writes the command in a more unusual way. Searching the project for words such as "git push" is no longer stopped.
 - A double click on Send in the mockup preview sends your pick once, not twice.
+- While Claude or Codex still asks whether you trust a folder, Helm types nothing into that window: no team reminder, no Esc when you stop a team, and no Send from the mockup preview or the browser panel. In Claude an Enter there could mean No and close it.
 - A team that is at work in one Helm window is no longer offered or started in a second Helm window.
 
 ## [0.20.1] - 2026-12-25

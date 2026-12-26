@@ -29,6 +29,7 @@ const AGP = (() => {
   return new Function(src.slice(a, b) + ';return AGP;')() as {
     screen: (lines: string[]) => Parsed;
     term: (lines: string[]) => { url: string; prompt: boolean };
+    trust: (lines: string[]) => null | { no: boolean };
   };
 })();
 const read = (s: string) => AGP.screen(S.lines(s));
@@ -164,6 +165,16 @@ test.describe('the screen reader', { tag: ['@demo', '@cockpit'] }, () => {
       const p = read(S.longTurn.replace('2m 19s', time));
       expect(p).toMatchObject({ st: 'working', task: 'Ideating' });
     }
+  });
+
+  test("a program's own first prompt, and what only names one", () => {
+    // more of it: e2e/team-engine.test.mjs
+    expect(AGP.trust(S.lines(S.claudeTrust))).toEqual({ no: true });
+    expect(AGP.trust(S.lines(S.claudeTrustYes))).toEqual({ no: false });
+    expect(AGP.trust(S.lines(S.codexTrust))).toEqual({ no: false });
+    for (const s of [S.trustProse, S.trustPermission, S.realIdle, S.realModelMenu, S.working, S.shellAfterExit]) expect(AGP.trust(S.lines(s))).toBeNull();
+    // the reader of an ordinary Claude window says what it said before
+    expect(read(S.claudeTrust).st).toBe('unknown');
   });
 
   test('a terminal: a dev server while it runs, gone once the prompt is back', () => {

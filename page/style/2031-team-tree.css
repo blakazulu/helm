@@ -26,7 +26,7 @@
 .tt-tree .trk{grid-column:2/4;display:flex;gap:4px;margin-top:6px}.tt-tree .trk[hidden]{display:none}.tt-tree .trk s{flex:1;height:4px;border-radius:9px;background:var(--i140)}.tt-tree .trk .d{background:var(--green)}.tt-tree .trk .n{background:var(--c)}
 .ttg :is(.mini,.ag,.tt-own,.tt-tree):focus-visible,.tt-stop:focus-visible{outline:2px solid var(--blue);outline-offset:1px}.tt-tree .ag:focus-visible{outline-offset:-2px}
 .tmg.ttg.fold :is(.tt-tree,.tm-read),.tmg.ttg.alone :is(.tt-tree,.tm-read){visibility:hidden;opacity:0}
-.ttg .tm-read>p+b{margin-top:16px}
+.ttg .tm-read>p+b{margin-top:16px}.ttg .tm-read>*+h3{margin-top:24px;padding-top:20px;border-top:1px solid var(--hair)}
 /* its windows: the name first, then what it may do. The chosen one is lit */
 .tile.ttw .bar :is(b,.sh,.adm,.ai-mk,.ck-tag,.wg-w,.state,.ck-bell){display:none}.tile.ttw .bar{gap:9px}
 .tile.ttw .tm-role{padding:0;background:none;color:var(--text);font-size:calc(11.5px*var(--k));font-weight:600}

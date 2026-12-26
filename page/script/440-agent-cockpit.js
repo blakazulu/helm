@@ -151,6 +151,25 @@ const AGP=(()=>{
     if(out.st==='unknown'){const lastL=L[n-1]||'';out.gone=SHELLP.some(r=>r.test(lastL));}
     return out;
   }
+  /* a program's own first prompt, before it does anything: does the user trust this folder (Claude Code and Codex). It is the
+     last thing on the screen: a question with that word about the folder, choices of which one is marked (Claude Code gives
+     them no numbers), and under them the line with the keys. A question after it, more text under it or a shell's prompt: it is
+     not. no: the marked choice says no, so Enter alone closes the program; null: there is none */
+  const PICK=/^\s*[❯›>▸]\s+(\S.*?)\s*$/,KEYS=/\benter\b.*\b(?:esc|ctrl|continue|confirm|select)\b/i,OWNQ=/Type something|Chat about this/i;
+  const QS=/(?:[^.?!]|[.?!](?!["')\]]*(?:\s|$)))+\?(?=["')\]]*(?:\s|$))/g,FOLDER='(?:folder|director(?:y|ies)|workspace|project|repo(?:sitory)?|files?|contents?)';
+  const TRUSTQ=new RegExp(`\\btrust\\b.{0,80}\\b${FOLDER}\\b|\\b${FOLDER}\\b.{0,80}\\btrust\\b`,'i');
+  function trust(lines){
+    const L=lines.map(s=>String(s).replace(/\s+$/,''));while(L.length&&!L[L.length-1].trim())L.pop();
+    const n=L.length;if(!n||SHELLP.some(r=>r.test(L[n-1])))return null;
+    let m=n-1;while(m>=Math.max(0,n-12)&&!PICK.test(L[m]))m--;if(m<Math.max(0,n-12))return null;
+    let a=m,b=m;while(a>0&&L[a-1].trim()&&!/\?$/.test(L[a-1])&&!RULE.test(L[a-1]))a--;while(b<n-1&&L[b+1].trim())b++;
+    const opts=L.slice(a,b+1).join(' '),foot=L.slice(b+1).filter(s=>s.trim());
+    if(b===a||b-a>8||!/\b(?:yes|trust|continue|proceed)\b/i.test(opts)||OWNQ.test(opts)||!foot.length||foot.length>3||!KEYS.test(foot.join(' ')))return null;
+    /* the last question above the choices, in a paragraph of its own */
+    const ps=[''];for(let i=a-1;i>=Math.max(0,a-24)&&!RULE.test(L[i]);i--)if(L[i].trim())ps[0]=cl(L[i])+' '+ps[0];else ps.unshift('');
+    const last=ps.map(p=>p.trim().match(QS)?.at(-1)).filter(Boolean).at(-1);
+    return last&&TRUSTQ.test(last)?{no:/^(?:\d+[.)]\s+)?(?:no|exit|quit|don.t)\b/i.test(L[m].match(PICK)[1])}:null;
+  }
   /* a plain terminal: a dev server's localhost address with no shell prompt after it, and what the lines around it
      say (round 11): what it is (Vite 6.0.3, Next.js 15.1.0, Astro 5.1.1, http.server), whether it listens on this PC
      only ("use --host to expose", "Serving HTTP on 127.0.0.1"), the LAN address it prints, and the command typed at
@@ -174,7 +193,7 @@ const AGP=(()=>{
       const h=s.match(/Serving HTTP on (\S+) port/);if(h)local=/^(127\.|localhost$|::1$)/.test(h[1]);}
     return{url,prompt,fw,local,net,nets,cmd};
   }
-  return{screen,term};
+  return{screen,term,trust};
 })();
 /* @agp-end */
 

@@ -282,4 +282,72 @@ export const longTurn = String.raw`● Bash(sleep 60; curl -s https://example.co
 ────────────────────────────────────────────────────────────
   ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ← 10 agents`;
 
+/* ---- a program's own first prompt, before it does anything (real screens; the paths are made up) ---- */
+/* Claude Code 2.1.358: the options have no numbers, and "No, exit" is the marked one */
+export const claudeTrust = String.raw`PS C:\Work\shop> claude
+
+────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ C:\Work\shop
+
+ Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel`;
+
+/* the same, once the user went down to Yes */
+export const claudeTrustYes = claudeTrust.replace(' ❯ No, exit\n   Yes,', '   No, exit\n ❯ Yes,');
+
+/* Codex 0.180.0 in a narrow window: it breaks its lines itself */
+export const codexTrust = String.raw`  Folder access
+  C:\Work\teams\tvcx0toh\b1
+
+  Note: You’re in a subdirectory of a Git project. Trusting
+  will apply to the repository root:
+  c:\work\sh
+  op
+
+  Trust this folder? Codex can read, edit, and run files
+  here, subject to your permission settings. Folder
+  settings can run code automatically, even without a model
+  request. Continue only if you trust these files. Your
+  trust decision will be saved.
+
+› 1. Trust and continue
+  2. Back to Agent Command Center
+
+  enter continue · esc back · ctrl+c quit`;
+
+/* an agent that writes about it, and a permission that names it: neither is that prompt */
+export const trustProse = String.raw`● Claude shows this before it starts:
+
+  Trust this folder?
+
+  ❯ No, exit
+    Yes, I trust this folder
+
+  enter to confirm · esc to cancel
+
+  Should I add a test for it?
+
+────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────
+  ? for shortcuts`;
+
+export const trustPermission = String.raw`────────────────────────────────────────────────────────────────────
+ Bash command
+
+   grep -rn "Do you trust the files in this folder?" src
+   Look for the words of the prompt
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No, and tell Claude what to do differently (esc)
+
+ Esc to cancel · Tab to amend · Enter to confirm`;
+
 export const lines = (s: string) => s.replace(/^\n/, '').split('\n');

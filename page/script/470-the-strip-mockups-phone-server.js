@@ -262,6 +262,7 @@ async function svPvSend(t,e){
       pv.pick=null;svPvMocksPaint(t,pv.mockFiles.map(x=>({path:x,name:baseName(x)})));}
     else{if(['min','fold'].includes(TT.mode))teamMode('open');toast('Nothing was sent. The question is in the team: look at it there, then answer or click Send again.',5000);}
     return;}
+  if(tmTrust(a)){toast('Nothing was sent. '+tmName(a)+' asks whether to trust this folder. Answer it first, then send',4000);return;}
   const text=svSendText(pv.pick,pv.top);
   log.info('servers','mockup sent to Claude',{files:pv.mockFiles.length});
   a.sess.write(text.replace(/[\r\n]+/g,' '));await ckSleep(80);a.sess.write('\r');
