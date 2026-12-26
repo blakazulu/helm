@@ -238,6 +238,8 @@ async function svPvFolderMenu(t,b){
    them), else the project's front-most one */
 function svSendTarget(t){
   const pv=t.pv;if(pv.target&&tiles.includes(pv.target)&&pv.target.state!=='dead')return pv.target;
+  /* an agent of a team asks about this one */
+  const q=ttMockOf(pv.pick);if(q)return q.t;
   const top=pv.top||svTopOf(pv.mockDir),dn=pv.mockDir?baseName(pv.mockDir):'';
   const ags=ckAgents().filter(a=>a.state!=='dead'&&(!top||within(a.cwd,top)||within(top,a.cwd)));
   const made=dn?ags.find(a=>ckLines(a,200).some(l=>l.includes(dn))):null;
@@ -247,8 +249,15 @@ function svPvTargetMenu(t,b){
   const r=b.getBoundingClientRect(),ags=ckAgents().filter(a=>a.state!=='dead');
   openMenu(r.left,r.top-6,{title:'Send the pick to',noShells:true,groups:[{title:'',items:ags.length?ags.map(a=>['✻','Claude · '+ckName(a),CLAUDE,()=>{t.pv.target=a;svPvMocksPaint(t,t.pv.mockFiles.map(x=>({path:x,name:baseName(x)})));},baseName(a.cwd)]):[['·','No Claude window is open','#98989D',()=>{}]]}]});
 }
-async function svPvSend(t){
-  const pv=t.pv,a=svSendTarget(t);if(!pv.pick||!a)return;
+/* only the user's own click: it says which mockup they want. To an agent of a team that asked, it is the answer to its question
+   (ttAnswer, which takes none that comes right after the question came or moved); anything else is typed */
+async function svPvSend(t,e){
+  const pv=t.pv,a=svSendTarget(t);if(!pv.pick||!a||IN_TAURI&&e?.isTrusted!==true)return;
+  const q=ttMockOf(pv.pick);
+  if(q?.t===a){
+    if(ttAnswer(e,q.id,{pick:q.pick})){log.info('servers','mockup sent to a team agent',{files:pv.mockFiles.length});toast('Sent '+baseName(pv.pick)+' to '+TMR.short(ttOf(a)));}
+    else if(!(e.detail>1)){if(['min','fold'].includes(TT.mode))teamMode('open');toast('Nothing was sent. The question is in the team: look at it there, then answer or click Send again.',5000);}
+    return;}
   const text=svSendText(pv.pick,pv.top);
   log.info('servers','mockup sent to Claude',{files:pv.mockFiles.length});
   a.sess.write(text.replace(/[\r\n]+/g,' '));await ckSleep(80);a.sess.write('\r');

@@ -990,6 +990,17 @@ mod tests {
         let (names, vals) = call_args(&json!({ "tool": "claude_model" }));
         let read = Call { tool: "helm_tool".into(), names, vals, args: String::new(), nudged: false };
         assert!(arg_hit(&read, "model=") && arg_hit(&read, "effort="));
+        // a number or a yes that was passed is not left out (m-team-start-*: a plain team asks for no builders)
+        let team = |a: &str| {
+            let (names, vals) = call_args(&json!({ "tool": "team", "args": a }));
+            Call { tool: "helm_tool".into(), names, vals, args: String::new(), nudged: false }
+        };
+        let plain = cs.iter().find(|c| c.name == "m-team-start-en").unwrap();
+        let fits = |c: &Call| plain.args.iter().all(|w| arg_hit(c, w));
+        assert!(fits(&team("{\"action\":\"start\",\"goal\":\"x\"}")));
+        for more in ["\"multiple_builders\":true", "\"builders\":3", "\"reviewers\":2", "\"agents\":8"] {
+            assert!(!fits(&team(&format!("{{\"goal\":\"x\",{more}}}"))), "{more}");
+        }
     }
 
     /// A case that names a web path runs only in that mode (`NOVA_ROUTE_WEB`): `google` unset,

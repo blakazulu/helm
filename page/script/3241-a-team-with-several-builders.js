@@ -417,6 +417,13 @@ function ttAnswer(e,id,x={}){
   ttTell(q,'notice',`The user answered ${TMR.who(a)}:\n${r.said}`);ttReply(r);
   if(a.role==='builder'&&['checking','review','merging'].includes(a.step)){a.heard=true;if(T.queue.includes(a))ttSure(a);}
   ttIdle();ttFill();ttPaint();return true;}
+/* the open question about mockups that has the one at path, a file in the project: {t, the asker's window, id, pick}, or null.
+   Send in the preview answers it (part 470) */
+function ttMockOf(path){
+  const T=TT,same=f=>f.at&&[T.cwd,...f.at.split('/')].join(FS.sep).toLowerCase()===String(path||'').toLowerCase();if(T?.st!=='run')return null;
+  for(const q of T.asks)if(q.to==='user'&&q.st==='open'&&q.kind==='mockups'){
+    const f=q.files.find(same),pick=f?q.choices.indexOf(f.file):-1,t=T.agents.find(a=>a.id===q.from)?.t;if(pick>=0&&t)return{t,id:q.id,pick};}
+  return null;}
 /* b's work is approved, but the user answered b since it handed that in: it says first whether the answer changes its work */
 function ttSure(b){
   b.sure=true;ttWork(b,'Your work is approved, and Helm merges it next. But the user answered you after you handed it in. If the answer changes your work, make the change now and call finish_work: it is checked and reviewed again. If not, call get_work, and it is merged as it is.','notice');}

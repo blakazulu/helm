@@ -90,7 +90,9 @@ function teamSheet(cwd,goal='',then,fill=null){
   /* what Helm looks up: whether the project can have copies, what the agents' own settings say, and the free memory */
   const look=(f,done)=>f().then(done).then(()=>{if(d.isConnected)paint();});
   const mem=()=>look(memFree,m=>{S.mem=m;});
-  ta.value=goal;go.textContent='Start in '+baseName(cwd);ta.oninput=ok;paint();
+  /* what Nova filled in is read before it starts: the field is as high as all of its text */
+  const tall=()=>{if(!fill)return;ta.style.height='auto';ta.style.height=ta.scrollHeight+2+'px';edge();};
+  ta.value=goal;go.textContent='Start in '+baseName(cwd);ta.oninput=()=>{ok();tall();};paint();
   const done=()=>{dialogOpen=false;document.removeEventListener('keydown',key,true);for(const e of [scrim,d])e.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);};
   /* a team with several builders is being started. The window stays until it runs, so a refusal loses nothing; Cancel and Esc
      stop the start and leave the window as it is, once what is under way has ended. Until then a second one closes it (off) */
@@ -114,7 +116,9 @@ function teamSheet(cwd,goal='',then,fill=null){
       /* git: not before Codex's setting is known; the engine looks for itself then. null: it says why in a toast */
       const T=await teamStart(cwd,g,S.own?{...who,git}:who,0,c,null,{lim:TMR.sizes(custom,lim).lim,free,setup}).catch(e=>{log.warn('agents','team could not start',{kind:e?.name||'error'});toast('The team did not start. '+ttSay(e),5000);return null;});
       if(!d.classList.contains('on')&&!T)return;hold(false);if(T){done();then?.();}else go.focus({preventScroll:true});}});
-  scrim.onclick=()=>{if(!busy)done();};surface.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(goal&&!go.disabled&&!fill?go:ta).focus({preventScroll:true});if(fill)q('.tm-more').scrollIntoView({block:'nearest'});});
+  scrim.onclick=()=>{if(!busy)done();};surface.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(goal&&!go.disabled&&!fill?go:ta).focus({preventScroll:true});
+    /* the team's size shows too where there is room, but never for the first lines of the goal */
+    if(fill){tall();q('.tm-more').scrollIntoView({block:'nearest'});if(ta.getBoundingClientRect().top<body.getBoundingClientRect().top)body.scrollTop=0;}});
   document.addEventListener('keydown',key,true);
   mem();look(()=>teamCan(cwd),r=>{S.can=r;});look(()=>teamOwn(cwd),r=>{S.own=r;});}
 

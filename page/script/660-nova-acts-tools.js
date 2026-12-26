@@ -193,7 +193,8 @@ const novaTfDef=()=>{if(hkLive(front)&&front.kind==='term')return null;
 const novaTfOk=t=>novaTermOk(t,true)||(t.kind!=='term'?{error:'That works from a terminal; '+novaWinsSay([t])+' is not one.'}:
   !tfCan(t)?{error:'There is no output to take from '+novaWinsSay([t])+': it counts from the last Enter there, and not while a full-screen program is up.'}:null);
 const novaTermOk=(t,any)=>!t.term?{error:novaWinsSay([t])+' is not a terminal.'}:!any&&(!t.sess||t.state==='dead')?{error:'The shell in '+novaWinsSay([t])+' has ended.'}
-  :!any&&tmNeeds(t)?{error:novaWinsSay([t])+' is asking you something. Only you answer it.'}:null;
+  :!any&&tmNeeds(t)?{error:novaWinsSay([t])+' is asking you something. Only you answer it.'}
+  :!any&&tmShut(t)?{error:novaWinsSay([t])+' is an agent at work in a team. Only you type there or stop it, with the Stop button in its title bar.'}:null;
 /* Ctrl+C into a Claude window only while that Claude is working and not waiting on a question (the cockpit's model,
    read from its screen now); a terminal's is always fine */
 function novaClaudeStop(t){
@@ -248,8 +249,9 @@ function novaSpOpen(x,pin){
 }
 const NOVA_RUN={
   'win.close':x=>{const ts=x.ts.filter(t=>!novaGone(t));if(!ts.length)return{error:'Those windows are closed already.'};
-    /* running ones (a command, Claude) get requestClose's question on screen: only the user answers it */
-    const ask=ts.filter(t=>stillRunning(t,true)),now=ts.filter(t=>!ask.includes(t));
+    /* running ones (a command, Claude) get requestClose's question on screen: only the user answers it. An agent's of a team
+       with several builders goes there too, as the last one closes the team */
+    const ask=ts.filter(t=>stillRunning(t,true)||ttOf(t)),now=ts.filter(t=>!ask.includes(t));
     /* round 54 A: each breaks into dots that fly into Nova (novaClose), 70 ms apart; the close never waits for it */
     for(const t of now)closeTile(t,true);
     if(!hkLive(front)||now.includes(front)){const top=tiles.filter(o=>!ts.includes(o)&&hkLive(o)&&!o.mz&&o.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];

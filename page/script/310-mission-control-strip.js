@@ -91,7 +91,7 @@ function stripMenu(t,x,y){
   groups.push({title:'Arrange windows',items:layoutItems()});
   const all=[['−','Fold all','#98989D',()=>tiles.forEach(x=>{if(!x.mz&&!x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')],
     ['+','Unfold all','#98989D',()=>tiles.forEach(x=>{if(!x.mz&&x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')]];
-  const dead=tiles.filter(x=>x.state==='dead');if(dead.length)all.push(['×','Close ended windows ('+dead.length+')','#FF5F57',()=>dead.forEach(x=>closeTile(x))]);
+  const dead=tiles.filter(x=>x.state==='dead');if(dead.length)all.push(['×','Close ended windows ('+dead.length+')','#FF5F57',()=>dead.forEach(x=>NOVA.pressing&&ttOf(x)?requestClose(x):closeTile(x))]);
   groups.push({title:'All windows',items:all});
   /* the Nova hub: Dock size and Dock place */
   groups.push({title:'',items:hubBarItems()});

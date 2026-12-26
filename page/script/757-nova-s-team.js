@@ -3,22 +3,36 @@
    three is the user's spoken request. One with several builders opens its own agents, so she only opens the start window
    filled in, and the user reads it and clicks Start; it also stops only by their click (ttAskStop). She answers nothing an
    agent asks: the Start buttons on an agent's request, an agent's own question, a push, a member that stopped by itself and
-   what becomes of the work are the user's clicks (NOVA_PRESS_NEVER), and she types into no window that waits for them. */
+   what becomes of the work are the user's clicks (NOVA_PRESS_NEVER), and she types into no window that waits for them. What
+   else reaches such a window from outside the team is held by tmShut and tmHandsOff; every way in is in a table in
+   e2e/team-engine.test.mjs. */
 /* a team's window whose agent, or its program, waits for the user's answer */
 const tmNeeds=t=>!!t.tm&&(ttOf(t)?.waits==='user'||tmAsking(t));
-/* the question about the kept team: true once it is on the screen, false when there is none (another Helm window has the team,
-   or nothing is kept any more) */
-const teamAsked=how=>new Promise(done=>{teamOffer.shown=()=>done(true);teamOffer(how).catch(()=>{}).then(()=>done(false));});
-/* a team with several builders, in the words of the tree (TMR.spoken). What the agents wrote is data */
+/* also one of an agent at work in a team with several builders: no Ctrl+C, no paste and no end by Nova. Her send_to_claude
+   still reaches one that rests and waits for nobody (novaClaudeReady) */
+const tmShut=t=>!!t&&(tmNeeds(t)||!!ttOf(t)&&!ttOver()&&TMR.live(ttOf(t)));
+/* a press on el would do that: Stop in the cockpit (its row is about window data-aid), Talk, Paste again, the question about
+   text that was dropped on the window, and the @ list, which writes into the window it was opened from */
+function tmHandsOff(el){
+  if(el.closest('.spot')&&tmShut(SP.mention))return true;
+  const row=el.closest('[data-aid]'),t=row?tiles.find(t=>t.aid===row.dataset.aid):tiles.find(t=>t.el.contains(el));
+  return tmShut(t)&&['[data-ck="stop"]','.mic','[data-pic="again"]','.dlg [data-ans]:not([data-ans="cancel"])'].some(s=>el.matches(s));}
+/* the question about the kept team: 'asked' once it is on the screen, 'gone' when its project's folder is not there, so it cannot
+   go on; '' when there is none (another Helm window has the team, or nothing is kept any more) */
+const teamAsked=how=>new Promise(done=>{teamOffer.shown=gone=>done(gone?'gone':'asked');teamOffer(how).catch(()=>{}).then(()=>done(''));});
+/* what agents wrote is data, never plain words of the answer */
+const tmWrote=x=>x?{plan:novaUntrusted(x,'from the agents'),planMax:x.length+100}:{};
+/* a team with several builders, in the words of the tree (TMR.spoken) */
 function ttSays(){
-  const x=TMR.spoken(TT);
-  return{ok:true,said:[x.line,x.waits,x.waits&&'Read out what is asked. Only the user answers, by a click in the team.',x.asks&&NOVA_UNTRUSTED_NOTE].filter(Boolean).join(' '),
-    items:x.steps,count:x.steps.length,cap:30,project:baseName(TT.cwd),...(x.asks?{plan:novaUntrusted(x.asks,'from the agents'),planMax:x.asks.length+100}:{})};}
+  const x=TMR.spoken(TT),wrote=[x.asks,x.work&&'What each one works on:\n'+x.work].filter(Boolean).join('\n\n');
+  return{ok:true,said:[x.line,x.waits,x.waits&&'Read out what is asked. Only the user answers, by a click in the team.',wrote&&NOVA_UNTRUSTED_NOTE].filter(Boolean).join(' '),
+    items:x.steps,count:x.steps.length,cap:30,project:baseName(TT.cwd),...tmWrote(wrote)};}
 function teamSays(){
   if(TT)return ttSays();const T=TEAM;if(!T){const r=teamKept();return{ok:true,said:'No team is open.'+(r?` One was at work in ${baseName(r.cwd)} when Helm closed; ${r.v===2?'continue asks the user on screen whether it goes on':'continue brings it back'}, unless it is at work in another Helm window.`:'')};}const n=teamNeeds(),who=TM_ROLE[T.turn][0];
   const s=n==='ship'?'The orchestrator wants to commit and push. Only the user can say yes, in the team.':T.st==='met'?'The team reached its goal.':T.st==='stopped'?'The team is stopped.':T.st==='paused'?'The team is paused.':T.st==='stuck'?'The team waits for the user: the same problem came back '+TM_STUCK+' times.':T.st==='limit'?'The team waits for the user: its rounds are over and there is more to do.'
     :T.checking?'Helm runs the project\'s check on the builder\'s work.':T.st==='check'?'The team waits for the user: the project\'s check failed '+TM_STUCK+' times.':T.st==='cant'?'The '+who.toLowerCase()+' could not be started. The user can click Continue on the team.':n==='ask'?'The '+who.toLowerCase()+' asks something only the user can answer, in its window.':n==='look'?'The '+who.toLowerCase()+' has not started yet; the user should look at its window.':n==='quiet'?'The '+who.toLowerCase()+' stopped before it finished. The user can click Continue on the team.':T.q?'The builder asked the orchestrator a question, and the orchestrator is on it.':'The '+who.toLowerCase()+' is at work.';
-  return{ok:true,said:s+(T.plan.length?` ${tmDone()} of ${T.plan.length} tasks done, round ${T.rd}.${!teamOver()&&T.plan[T.cur]?' Task at work: '+T.plan[T.cur].title+'.':''}`:''),project:baseName(T.cwd)};}
+  const now=!teamOver()&&T.plan[T.cur]?.title;
+  return{ok:true,said:s+(T.plan.length?` ${tmDone()} of ${T.plan.length} tasks done, round ${T.rd}.`:'')+(now?' '+NOVA_UNTRUSTED_NOTE:''),project:baseName(T.cwd),...tmWrote(now&&'Task at work: '+now)};}
 /* start with several builders: the start window with what the user said, for them to read and start (teamSheet). p: the project */
 async function ttWant(p,goal,who,on,a,ctx){
   const can=await teamCan(p.item),own=await teamOwn(p.item),v=TMR.start({pick:who,on,several:true,can,codex:own.codex}),n=TMR.wish(a),last=TMR.lastTime(store.get(TEAM_KEY),on);
@@ -28,8 +42,10 @@ async function ttWant(p,goal,who,on,a,ctx){
   return{ok:true,said:`Nothing has started. Helm shows the start window for ${p.label}, filled in; the user looks at it and clicks Start. ${(n.custom?TMR.sizes(true,n.lim):TMR.sizes(last.custom,last.lim)).text}${v.warn?' '+v.warn:''}`};}
 /* pause, continue and stop while a team with several builders is there */
 function ttDoes(k){
-  const r=ttSays();if(ttOver())return{error:r.said};if(TT.st!=='run'||TT.starting||k==='continue')return r;
+  const r=ttSays();if(ttOver())return{error:r.said};if(k==='continue')return r;
   if(k==='pause')return{error:'A team with several builders cannot be paused. The user can stop it, or one agent of it.'};
+  if(TT.starting)return{error:'Nothing was stopped: the team is still starting. The user can click Cancel in the start window, or stop it in a moment.'};
+  if(TT.st!=='run')return{error:'Nothing was stopped: Helm is still getting the team back in order. Try again in a moment.'};
   if(dialogOpen)return{error:novaBusy};ttAskStop(null,false).catch(()=>{});
   return{ok:true,said:'Helm asks the user on screen whether the team stops. Only their own click stops it.'};}
 Object.assign(NOVA_MAP,{
@@ -57,8 +73,10 @@ Object.assign(NOVA_MAP,{
         for(const [i,r] of TM_KEYS.entries()){const w=TM_AGENT[r==='manager'?a.orchestrator||a.manager:a[r]];if(w&&!on.includes(w))return{error:aiOf(w).n+' is not on. The user can turn it on in Settings > Agents.'};who[r]=w||(on.includes(last[r])?last[r]:on[i%on.length]);}
         if(REAL&&!(await desktop.fs.exists(m.item).catch(()=>false)))return{error:'That folder is gone.'};
         if(ctx?.cancelled)return{error:'Called off.'};
+        /* a question, or the start window she filled in: no other team starts behind it */
+        if(dialogOpen)return{error:novaBusy};
         /* a new team would take the place of the kept one, and only the user can let that go */
-        if(REAL&&teamKept()){if(dialogOpen)return{error:novaBusy};
+        if(REAL&&teamKept()){
           if(await teamAsked('new'))return{error:'A team from before Helm was closed still waits, and Helm can keep only one. Helm asks the user on screen what becomes of it. Start the new one once they answered.'};
           if(teamKept())return{error:TT_ELSE+' One team at a time.'};}
         if(several)return ttWant(m,goal,who,on,a,ctx);
@@ -68,7 +86,8 @@ Object.assign(NOVA_MAP,{
          user's own click takes it on */
       if(TT)return ttDoes(k);
       if(!TEAM&&k==='continue'&&teamKept()?.v===2){if(dialogOpen)return{error:novaBusy};
-        return await teamAsked('asked')?{ok:true,said:'Helm asks the user on screen whether the team goes on. Only their own click starts it.'}:{error:teamKept()?TT_ELSE+' It cannot go on here.':'No team is open.'};}
+        const q=await teamAsked('asked');if(q==='gone')return{error:'The team cannot go on: the folder of its project is not there. Helm asks the user on screen whether to let it go.'};
+        return q?{ok:true,said:'Helm asks the user on screen whether the team goes on. Only their own click starts it.'}:{error:teamKept()?TT_ELSE+' It cannot go on here.':'No team is open.'};}
       if(!TEAM&&k==='continue'&&teamKept()){const T=await teamResume();return T?{ok:true,said:'The team goes on where it was when Helm closed.'}:{error:'The team could not start.'};}
       if(!TEAM)return{error:'No team is open.'};if(teamOver())return{error:teamSays().said};
       if(k==='pause'){if(TEAM.st!=='run')return teamSays();teamPause();return{ok:true,said:'Paused the team.'};}

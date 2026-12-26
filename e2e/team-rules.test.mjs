@@ -721,8 +721,9 @@ test('demo: with an agent stopped the other builder goes on, nothing unreviewed 
 test('spoken: every agent\'s step, who waits for the user, and what they ask with the choices', () => {
   const S = drawn({ asks: [ask('q1', 'b2', { choices: ['A table', 'A timeline'] })] }), r = TMR.spoken(S);
   assert.equal(r.line, TMR.line(S) + '.');
-  assert.deepEqual(r.steps, ['Orchestrator: Watching', 'Builder 1: In review, round 1 of 3 (Limit login)', 'Reviewer 1: Reading (Looks at: does it do what the task says)', 'Reviewer 2: Reported, 1 problem (Looks at: can it be got around)',
-    'Builder 2: Waits for you (Login history page)', 'Builder 3: Building (Mail)', 'Task 4: Waits for tasks 1 to 3 (Docs)']);
+  /* Helm's words alone; what the agents wrote about their work is apart */
+  assert.deepEqual(r.steps, ['Orchestrator: Watching', 'Builder 1: In review, round 1 of 3', 'Reviewer 1: Reading', 'Reviewer 2: Reported, 1 problem', 'Builder 2: Waits for you', 'Builder 3: Building', 'Task 4: Waits for tasks 1 to 3']);
+  assert.deepEqual(r.work.split('\n'), ['Builder 1: Limit login', 'Reviewer 1: Looks at: does it do what the task says', 'Reviewer 2: Looks at: can it be got around', 'Builder 2: Login history page', 'Builder 3: Mail', 'Task 4: Docs']);
   assert.equal(r.waits, 'Builder 2 waits for you.');
   assert.equal(r.asks, 'Builder 2 waits for you. Which one?\nThe choices: 1. A table; 2. A timeline. Or an answer in their own words.');
   /* nobody waits: nothing to read out */

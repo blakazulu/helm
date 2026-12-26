@@ -533,13 +533,13 @@ const TMR=(()=>{
     return{title:over?'Goal reached':'Stopped',text:S.sum||'',parts};}
   /* the team in words for Nova (part 757), from what the tree shows: line, how far it is (at the end also where the work is, without
      the folder's path); steps, each agent and each task that nobody has; waits, who needs the user; asks, what they ask, with the
-     choices, or the summary at the end. asks is in the agents' own words */
+     choices, or the summary at the end; work, what each one is on. asks and work are in the agents' own words, the rest never is */
   function spoken(S){
     const cut=(s,n,more='...')=>{s=str(s).replace(/\s+/g,' ');return s.length>n?s.slice(0,n).trimEnd()+more:s;};
     const at=a=>S.agents.find(x=>x.id===a),rows=flat(tree(S,true)).filter(r=>r.id!=='end'),of=r=>live(at(r.agent)),l=calls(S),over=S.st==='met'||S.st==='stopped',end=over?finished(S):null;
-    const rest=S.agents.filter(a=>live(a)&&!rows.some(r=>r.agent===a.id)).map(a=>row('a:'+a.id,a)),names=l.map(c=>c.title);
+    const rest=S.agents.filter(a=>live(a)&&!rows.some(r=>r.agent===a.id)).map(a=>row('a:'+a.id,a)),names=l.map(c=>c.title),all=[...rows.filter(of),...rest,...rows.filter(r=>!of(r))];
     return{line:S.agents.length?[line(S)+'.',...(end?.parts.find(p=>!p.head)?.l.map(x=>S.m?x.replace(': '+S.m,''):x)||[])].join(' '):'The team is starting.',
-      steps:[...rows.filter(of),...rest,...rows.filter(r=>!of(r))].map(r=>`${r.name}: ${r.step}`+(r.small?` (${cut(r.small,80)})`:'')),
+      steps:all.map(r=>`${r.name}: ${r.step}`),work:all.filter(r=>r.small).map(r=>`${r.name}: ${cut(r.small,80)}`).join('\n'),
       waits:[...names.slice(0,4),...(names.length>4?[`And ${names.length-4} more.`]:[])].join(' '),
       asks:[...l.map(c=>`${c.title} ${cut(c.text||c.small,600,'... (cut here, the rest is on the screen)')}`+(c.choices.length?`\nThe choices: ${c.choices.map((x,i)=>`${i+1}. ${cut(x,100)}`).join('; ')}.`+(c.own?' Or an answer in their own words.':''):'')),
         ...(end?.text?['The orchestrator\'s summary: '+cut(end.text,600)]:[])].join('\n\n')};}

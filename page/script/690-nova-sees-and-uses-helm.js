@@ -27,10 +27,11 @@ const NOVA_USE_ACTS=['press','type','pick','toggle','scroll','menu'];
 const SEE_CTRL='button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button],[role=switch],[role=checkbox],[role=tab],[role=menuitem],[role=menuitemcheckbox],[role=option],[role=radio],[role=link]';
 /* never read: terminals (screen text), the key tips overlay, what is hidden from screen readers */
 const SEE_OUT='.xterm,#keytips,[aria-hidden="true"]';
-/* Claude's own words (its question, its last lines, what runs under it, Ship's steps): named by their label only */
-const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x,.ns-q,.ns-qt,.ns-pl';
+/* Claude's own words (its question, its last lines, what runs under it, Ship's steps), and those of a team's agents (their
+   questions and the tree): named by their label only */
+const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x,.ns-q,.ns-qt,.ns-pl,.tt-calls,.tt-tree';
 /* the answers to Claude's question: counted, never listed (only the user answers Claude) */
-const SEE_ANSWER='[data-ck="answer"],[data-ck="pick"],[data-ck="wk-pick"],[data-ck="wk-send"],[data-ck="send-picks"],[data-ck-ans],[data-ck-note]';
+const SEE_ANSWER='[data-ck="answer"],[data-ck="pick"],[data-ck="wk-pick"],[data-ck="wk-send"],[data-ck="send-picks"],[data-ck-ans],[data-ck-note],.tmg [data-g="tta"]';
 /* fields whose value is never said */
 const SEE_SECRET='input[type=password],[data-nova=key],[data-onb-key],.ed textarea,[data-ck-ans],[data-ck-note]';
 const seeQ=s=>'"'+ndCut(s,60)+'"';
@@ -241,10 +242,16 @@ function seeRef(el){for(const [r,e] of NOVA_SEE.refs)if(e===el)return r;const r=
 const NOVA_PRESS_NEVER=[
   /* the answers to Claude's question (the window's tray, the cockpit's Needs you, the work drawer): only the user */
   {sel:SEE_ANSWER,why:"That answers Claude's question, which only you do: click your answer in Helm."},
-  /* agents together (parts 136, 324 and 3244): starting an agent on another agent's request, the team's Start and what the user
-     allows it, an answer to a member's question, Continue, Push, the work into the project and Stop for one agent; they act only
-     on the user's own click too. Her own way is helm_tool team */
-  {sel:'.tm-ask button,.tm-ask input,.tm-sheet [data-a=go],.tm-sheet .switch,.tm-chk,.tm-set,.tmg [data-g=go],.tmg [data-g=ans],.tmg [data-g=push],.tmg [data-g=nopush],.tmg [data-g=tta],.tmg [data-g=ttsend],.tmg [data-g=putin],.tt-own,.tt-stop,.tm-msg button',why:'Only you start agents this way, answer them or decide about their work: click it yourself.'},
+  /* agents together (parts 136, 324 and 3244): starting an agent on another agent's request, an answer to a
+     member's question, Continue, Push, the work into the project and Stop for one agent; they act only on the user's own click
+     too. Her own way is helm_tool team */
+  {sel:'.tm-ask button,.tm-ask input,.tmg [data-g=go],.tmg [data-g=ans],.tmg [data-g=push],.tmg [data-g=nopush],.tmg [data-g=tta],.tmg [data-g=ttsend],.tmg [data-g=putin],.tt-own,.tt-stop,.tm-msg button',why:'Only you start agents this way, answer them or decide about their work: click it yourself.'},
+  /* the start window of a team (part 324): what the user starts is what they read there, so nothing in it changes by her */
+  {test:el=>!!el.closest('.tm-sheet')&&el.dataset?.a!=='no',why:'Only you change what is in this window and start the team: do it yourself, or cancel it and ask for another goal or size.'},
+  /* what else types into, or stops, an agent of a team that is at work or waits for the user (part 757) */
+  {test:el=>tmHandsOff(el),why:'That goes into the window of an agent of a team, or stops it. Only you do that: click it yourself.'},
+  /* the mockup preview's Send (part 470): it types into a program, or answers the agent that asked about the mockups */
+  {sel:'[data-wv="send"]',why:'That tells an agent which mockup you want, and only you choose: click Send yourself.'},
   /* the inner browser (parts 326 and 327): which site an agent may use, what Point sends, Take over, and what is allowed or kept in Settings */
   {sel:'.br-ask button,.br-note button,.br-note textarea,.br-drive button,[data-sw="agentWeb"],[data-act^="web-"]',why:'Only you decide what agents do in the browser: click it yourself.'},
   /* the task card's Keep waiting (slice 6, Task 3): after a restart a stored task goes into Claude only by the user's click */

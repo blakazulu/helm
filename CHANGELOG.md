@@ -14,11 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - You can stop one agent of such a team on its own. At the end the team shows what was done, which files are in your project and what is not, and you say yes or no to a push after you saw its files and message.
 - The demo plays a team with several builders: two builders, one question for you, and the merged result.
 - Nova knows teams with several builders. Ask her for one and she fills in the start window for you to check and start. She can tell you what every agent does, who waits for you and what it asks. Answering, pushing and stopping such a team stay your own click.
+- When an agent of a team with several builders asks about its mockups, Send in the mockup preview answers it with the one you picked.
 - With several builders you can let them work without asking for permission. This is off for every new team until you turn it on.
 - A team with several builders goes on after Helm was closed: at the next start Helm offers it, with its plan, its windows and the questions that wait for you. When you stop or close a team and merged work is not in your project yet, Helm asks whether to put it in, keep it or throw it away. What you keep when you stop can still be put in from the result until you close the team. Folders with work that is not merged stay, and Helm tells you where they are. When you start a new team while an earlier one still waits, Helm first asks what becomes of the earlier one.
 
 ### Changed
 - Teams: the Manager is now called the Orchestrator, in the team's windows, its texts and what Nova says.
+- Nova no longer presses Send in the mockup preview, and she changes nothing in the Start a team window once it is open. Both are up to you.
 
 ### Fixed
 - Teams: a builder or reviewer that runs in Claude Code is now also stopped from committing or pushing when "Claude status in Helm" is off in Settings, and when it writes the command in a more unusual way. Searching the project for words such as "git push" is no longer stopped.

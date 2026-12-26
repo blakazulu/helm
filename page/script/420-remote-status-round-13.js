@@ -91,7 +91,8 @@ async function rmAskWhy(r){
     const clean=v=>String(v||'').replace(/[\x00-\x1f\x7f]+/g,' ').trim();
     const what=[x.ci.summary,x.ci.detail,x.ci.note].map(clean).filter(Boolean).join('; ');
     const text=clean(`CI failed on ${baseName(r.top)}${x.ci.sha?' for commit '+x.ci.sha.slice(0,7):''} (${what}). Find out why from the logs${x.ci.url?' ('+x.ci.url+')':''} and tell me the cause and the fix.`);
-    const mine=tiles.filter(a=>a.kind==='agent'&&a.state!=='dead'&&ckAlive(a)&&inRepo(r,a.cwd));
+    /* not an agent at work in a team, nor one that waits (tmShut): this is no part of its task, and could answer its question */
+    const mine=tiles.filter(a=>a.kind==='agent'&&a.state!=='dead'&&ckAlive(a)&&inRepo(r,a.cwd)&&!tmShut(a));
     let t=mine.filter(a=>RM_READY.has(a.ag.st)).sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
     if(!t&&mine.length){toast('Claude in '+ckName(mine[0])+' is busy. Ask again when it is free.');return;}
     if(!t){t=openAgent(r.top);for(let i=0;i<60&&tiles.includes(t)&&t.ag?.st!=='idle';i++)await ckSleep(500);

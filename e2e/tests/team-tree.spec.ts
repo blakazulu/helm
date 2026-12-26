@@ -284,6 +284,14 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       // beside the user's own file, never over it
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', 'one.html'), 'utf8')).toBe('<p>mine</p>\n');
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', '2', 'two.html'), 'utf8')).toBe('<p>two</p>\n');
+      // Send in the preview that Helm opened would answer it: not by Nova, and not by a script's click
+      const two = "[...svPreviews()[0]?.el.querySelectorAll('.sv-mk')??[]].find(b=>b.dataset.mk.endsWith('two.html'))", send = "svPreviews()[0].el.querySelector('[data-wv=send]')";
+      await expect.poll(() => js(page, `!!${two}`)).toBe(true);
+      await js(page, `(${two}.click(),1)`);
+      await expect.poll(() => js(page, `${send}.disabled`)).toBe(false);
+      expect((await js<{ error?: string }>(page, `novaRunTool('use_helm',{action:'press',ref:seeRef(${send})})`)).error).toContain('only you choose');
+      await js(page, `(${send}.click(),1)`);
+      await t.at('b1', 'Waits for you');
       const card = await t.card('b1');
       await expect(card.getByRole('button')).toHaveText(['Open the mockups', 'one.html', 'two.html', 'Write an answer']);
       await card.getByRole('button', { name: 'Write an answer' }).click();
@@ -335,12 +343,15 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await t.at('b1', 'Waits for you');
       const r = await say({});
       expect(r.said).toContain('Builder 1 waits for you.');
-      expect(r.items).toContain('Builder 2: Building (Task 2)');
+      // Helm's words in the list; what the agents wrote is marked as data
+      expect(r.items).toContain('Builder 2: Building');
+      expect(r.plan).toContain('Builder 2: Task 2');
       expect(r.plan).toContain('A table or a list?');
       expect(r.plan).toContain('1. A table; 2. A list');
       // her press is refused, and one that a script makes counts for nothing
       await expect(page.locator('.tt-ask [data-g=tta]')).toHaveCount(2);
-      expect((await nova('use_helm', { action: 'press', name: 'A table' })).error).toContain('Only you');
+      expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tt-ask [data-g=tta]'))") })).error).toContain('only you do');
+      expect((await nova('use_helm', { action: 'press', name: 'A table' })).ok).toBeFalsy();
       await js(page, "(document.querySelector('.tt-ask [data-g=tta]').click(),1)");
       await t.at('b1', 'Waits for you');
       // the Stop of the bar, by her and by her tool: the user is asked, and only their own click ends it
@@ -358,6 +369,12 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect(await js(page, 'TT.st')).toBe('run');
       await dlg.getByRole('button', { name: 'Stop the team' }).click();
       await expect.poll(() => js(page, 'TT.st')).toBe('stopped');
+      // its close asks too when she presses it, and its answer is the user's
+      expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.ttg [data-g=close]'))") })).said).toContain('Close the team?');
+      expect((await nova('use_helm', { action: 'press', name: 'Close team' })).error).toContain('Only you');
+      await dlg.getByRole('button', { name: 'Keep it' }).click();
+      await expect(page.locator('.dlg')).toHaveCount(0);
+      expect(await js(page, 'TT.st')).toBe('stopped');
     });
     // a new one: the start window, filled in, with the keys in the goal and not on Start
     const r = await say({ action: 'start', project: path.basename(dir), goal: 'All good', builders: 4, agents: 12 });
@@ -371,6 +388,12 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await expect(s.locator('textarea')).toBeFocused();
       await expect(s.locator('[data-a=go]')).toBeEnabled();
       expect((await nova('use_helm', { action: 'press', name: 'Start in ' + path.basename(dir) })).error).toContain('Only you');
+      // nothing in it changes by her once the user reads it, and no other team starts behind it
+      expect((await nova('use_helm', { action: 'type', name: 'Goal', text: 'Something else' })).error).toContain('Only you');
+      expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-sheet [data-k=builders][data-v=\"2\"]'))") })).error).toContain('Only you');
+      await expect(s.locator('textarea')).toHaveValue('All good');
+      await expect(s.locator('[data-k=builders][data-v="4"]')).toHaveAttribute('aria-pressed', 'true');
+      expect((await say({ action: 'start', project: path.basename(dir), goal: 'x' })).ok).toBeFalsy();
       expect(await js(page, 'TT||TEAM')).toBeNull();
     } finally {
       await s.locator('[data-a=no]').click();

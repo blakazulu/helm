@@ -48,7 +48,7 @@ function ttClick(e){
   const T=TT,b=e.target.closest('[data-g]');if(!T||!b)return;const g=b.dataset.g,call=b.closest('.tt-ask'),c=call&&T.calls.get(call.dataset.q)?.c;
   if(g==='row')ttPick(b.dataset.id,b.dataset.id===T.at);
   /* never waits for what it gives: that can take as long as a command that still runs */
-  else if(g==='close')ttAskClose();
+  else if(g==='close')ttAskClose(e.isTrusted===true);
   else if(g==='stop')ttAskStop(null,e.isTrusted===true);
   else if(g==='min')teamMode('min');else if(g==='fill')teamMode(T.mode==='fill'?'open':'fill');else if(g==='fold')teamMode(T.mode==='fold'?'open':'fold');
   else if(g==='diff')openShip(T.cwd);
@@ -180,7 +180,7 @@ function ttCallsDraw(T,list){
   list.forEach((c,i)=>{
     const {small,...rest}=c,sig=JSON.stringify(rest);let x=T.calls.get(c.id);
     if(x?.sig!==sig){
-      const el=document.createElement('div'),b=(g,l,cls='',more='')=>`<button class="mini ${cls}" data-g="${g}"${more}>${esc(l)}</button>`,last=c.kind==='mockups'?c.choices.length-1:-1;
+      const el=document.createElement('div'),b=(g,l,cls='',more='')=>`<button class="mini ${cls}" data-g="${g}"${more}${g==='tta'?'':` aria-label="${esc(l)}"`}>${esc(l)}</button>`,last=c.kind==='mockups'?c.choices.length-1:-1;
       el.className='tt-ask';el.dataset.q=c.id;el.setAttribute('role','group');el.setAttribute('aria-label',c.title);
       el.innerHTML='<p><b></b> <span></span><small class="miss"></small><small></small></p><div class="tt-acts">'+(c.open?b('mock','Open the mockups','pri'):'')
         +c.choices.map((x,i)=>i===last?'':b('tta',x,'',` data-i="${i}" data-tip="${esc(c.tips[i])}"`)).join('')+(c.own?b('own','Write an answer','',' aria-expanded="false"'):'')+(c.go?b('goto',c.kind==='push'?'Look at it':'Go to its window',c.choices.length?'':'pri'):'')

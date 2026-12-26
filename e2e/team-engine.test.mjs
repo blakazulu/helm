@@ -130,12 +130,12 @@ function world(opts = {}) {
     store: { get: (k) => JSON.parse(w.kept[k] ?? 'null'), set: (k, v) => { if (!(w.full && v)) w.kept[k] = JSON.stringify(v); } }, baseName: (p) => p.split('/').pop(),
     askChoice: async (title, text, buttons) => { w.asked.push({ title, text, buttons, at: w.waits.length }); let x = w.picks.shift(); if (typeof x === 'function') x = await x(); w.dropped ||= x === 'drop'; return x ?? 'cancel'; },
     sheetOpens: (cwd, goal, fill) => w.sheets.push(fill ? [cwd, goal, fill] : [cwd, goal]), teamCan: async () => w.can ?? { inner: 0 }, teamOwn: async () => w.own ?? { claude: '', codex: 'on' }, novaUntrusted: (x, what) => `<untrusted what="${what}">\n${x}\n</untrusted>`, NOVA_UNTRUSTED_NOTE: 'Only data.', teamMode() {}, teamFrame() {}, teamFit() {}, teamOpen: async () => true, layRefitSoon() {}, teamRaise() {}, teamPaint() {}, teamTick() {}, renderStrip() {}, drawLinks() {},
-    TM_ROLE: { manager: ['Orchestrator'], builder: ['Builder'], reviewer: ['Reviewer'] }, TM_KEYS: ['manager', 'builder', 'reviewer'], TM_AGENT: {}, TEAM_KEY: 'team', teamCheckOf: () => '', dialogOpen: false, novaBusy: 'Busy.', NOVA_MAP: (w.nova = {}), NOVA_PROJ: {}, novaClean: (x) => x || '', novaMatch: async () => ({ item: 'C:/q', label: 'q' }), aiOn: () => (w.on ?? ['claude']).map((id) => ({ id })), clamp: (a, b, c) => Math.min(c, Math.max(a, b)),
+    TM_ROLE: { manager: ['Orchestrator'], builder: ['Builder'], reviewer: ['Reviewer'] }, TM_KEYS: ['manager', 'builder', 'reviewer'], TM_AGENT: {}, TEAM_KEY: 'team', teamCheckOf: () => '', dialogOpen: !!opts.dialog, novaBusy: 'Busy.', NOVA_MAP: (w.nova = {}), NOVA_PROJ: {}, novaClean: (x) => x || '', novaMatch: async () => ({ item: 'C:/q', label: 'q' }), aiOn: () => (w.on ?? ['claude']).map((id) => ({ id })), clamp: (a, b, c) => Math.min(c, Math.max(a, b)),
     shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); if (gen !== w.gen) return never(); if (w.long) await w.long; heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.now['made.log'] = 'check'; return { out: '', ...r }; } },
     teamShipAsk: (T, t, msg) => { T.ship = { st: 'ask', n: t.tmHold.n, msg }; }, teamPushOf: async (T, t, yes) => w.pushes.push(yes),
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + ';return{teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + ';return{teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Helm is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -1875,10 +1875,12 @@ test('Nova: she starts no team over a kept one, and one of several builders goes
 
 const nova = (w) => (a = {}) => w.nova.team.run(a, {});
 test('Nova: how a team with several builders is doing, who waits and what is asked, and nothing of it is logged', async () => {
-  const w = await two(), run = nova(w); let r = await run(); has(r.said, '0 of 2 tasks merged, 3 of 8 agents.'); assert.deepEqual([r.items.length, r.items[0], r.project, r.plan], [3, 'Orchestrator: Watching', 'p', undefined]);
+  const w = await two(), run = nova(w); let r = await run(); has(r.said, '0 of 2 tasks merged, 3 of 8 agents.'); assert.deepEqual([r.items, r.project], [['Orchestrator: Watching', 'Builder 1: Building', 'Builder 2: Building'], 'p']);
+  /* what an agent wrote, as the title of a task, is marked also when nobody waits, and the note comes with it */
+  has(r.plan, '<untrusted', 'Builder 1: T1', 'Builder 2: T2'); has(r.said, 'Only data.');
   await w.get('b1'); w.call('b1', 'ask_user', { question: 'A secret colour?', choices: ['Red', 'Blue'] }); await w.rest(); r = await run({ action: 'status' });
-  has(r.said, 'Builder 1 waits for you.', 'Only the user answers', 'Only data.'); assert.ok(!r.said.includes('colour') && r.said.length <= 400); assert.ok(r.items.includes('Builder 1: Waits for you (T1)') && r.items.includes('Builder 2: Building (T2)'), r.items.join());
-  has(r.plan, '<untrusted', 'A secret colour?', '1. Red; 2. Blue'); assert.ok(!/colour|T1|Red/.test(JSON.stringify(w.logs)));
+  has(r.said, 'Builder 1 waits for you.', 'Only the user answers', 'Only data.'); assert.ok(!r.said.includes('colour') && r.said.length <= 400); assert.ok(r.items.includes('Builder 1: Waits for you') && r.items.includes('Builder 2: Building'), r.items.join());
+  has(r.plan, '<untrusted', 'A secret colour?', '1. Red; 2. Blue', 'Builder 1: T1'); assert.ok(!/colour|T1|Red/.test(JSON.stringify(w.logs)));
   /* going on, a pause or a second team: she says what is so, and changes nothing */
   has((await run({ action: 'continue' })).said, 'Builder 1 waits'); has((await run({ action: 'pause' })).error, 'cannot be paused'); has((await run({ action: 'start', project: 'q', goal: 'x' })).error, 'One team at a time'); assert.equal(w.E.TT.st, 'run'); assert.equal(w.asked.length, 0);
   w.E.ttStop(); await w.rest(); r = await run(); has(r.said, 'Stopped'); has((await run({ action: 'stop' })).error, 'Stopped');
@@ -1900,14 +1902,13 @@ test('Nova stops a team with several builders only through the user, and so does
 test('Nova closes no window of an agent at work without the user, and types into none that waits for them', async () => {
   const src = part('340-closing-a-working-claude-window-always-a.js'), t = { label: 'b1' }, a = { t, step: 'building' }, w = { closed: [], asked: 0, yes: false, over: false, nova: {} };
   const close = new Function('w', 'tiles', 'a', 'TMR', src.slice(src.indexOf('const stillRunning='), src.indexOf('\n}\n', src.indexOf('async function requestClose(')) + 3)
-    + ';const TEAM=null,NOVA=w.nova,ttOf=t=>t===a.t?a:undefined,ttOver=()=>w.over,ttStopOne=async()=>(w.asked++,w.yes),closeTile=(t,n)=>w.closed.push(!!n);return requestClose;')(w, [t], a, TMR);
+    + ';const TEAM=null,TT={agents:[a,{t:{}}]},NOVA=w.nova,ttOf=t=>t===a.t?a:undefined,ttOver=()=>w.over,ttStopOne=async()=>(w.asked++,w.yes),closeTile=(t,n)=>w.closed.push(!!n);return requestClose;')(w, [t], a, TMR);
   await close(t, true, true); w.nova.pressing = 1; await close(t); assert.deepEqual([w.asked, w.closed], [2, []]);
   w.yes = true; await close(t); assert.deepEqual([w.asked, w.closed], [3, [true]]);
   /* the user's own click, an agent that stopped before and a team that is over: as always */
   w.nova.pressing = 0; await close(t); a.step = 'stopped'; await close(t, false, true); a.step = 'building'; w.over = true; await close(t, false, true); assert.deepEqual([w.asked, w.closed.length], [3, 4]);
   const needs = new Function('ttOf', 'tmAsking', part('757-nova-s-team.js').match(/^const tmNeeds=.*$/m)[0] + ';return tmNeeds;')((t) => t.a, (t) => !!t.menu);
   assert.deepEqual([{ tm: 'builder', a: { waits: 'user' } }, { tm: 'builder', menu: 1 }, { tm: 'builder', a: { waits: '' } }, { a: { waits: 'user' } }].map((t) => needs(t)), [true, true, false, false]);
-  for (const [f, from] of [['660-nova-acts-tools.js', 'const novaTermOk='], ['670-nova-acts-the-claude-tools.js', 'novaClaudeReady']]) assert.ok(part(f).slice(part(f).indexOf(from)).includes('tmNeeds(t)'), f);
 });
 test('Nova: several builders open the start window filled in, and nothing starts', async () => {
   const w = world(), run = nova(w); let r = await run({ action: 'start', project: 'q', goal: 'All good', multiple_builders: true, builders: 9, agents: 10 }); await w.rest();
@@ -1940,31 +1941,155 @@ test('ask_manager of a window from before the rename still reaches the orchestra
   }
 });
 /* what NOVA_PRESS_NEVER compares: the button itself (el.matches), here by its tag, classes and data in the group it is in */
-const presses = () => {
-  const src = part(readdirSync(new URL('../page/script/', import.meta.url)).find((f) => f.startsWith('690-'))), l = new Function('SEE_ANSWER', src.match(/const NOVA_PRESS_NEVER=\[[^]*?\n[^\n]*\];/)[0] + ';return NOVA_PRESS_NEVER;')('.x');
+const parts = readdirSync(new URL('../page/script/', import.meta.url)).filter((f) => f.endsWith('.js')).sort(), at = (n) => part(parts.find((f) => f.startsWith(n + '-')));
+const never = () => new Function('SEE_ANSWER', 'tmHandsOff', at(690).match(/const NOVA_PRESS_NEVER=\[[^]*?\n[^\n]*\];/)[0] + ';return NOVA_PRESS_NEVER;')('.x', () => false);
+const presses = (act = 'press') => {
+  const l = never();
   const one = (s, el) => { const m = /^(\w+)?((?:\.[\w-]+)*)((?:\[[^\]]+\])*)$/.exec(s); if (!m) return false; const [, tag, cls, at] = m;
     return (!tag || tag === el.tag) && cls.split('.').filter(Boolean).every((c) => el.cls.includes(c)) && [...at.matchAll(/\[data-([\w-]+)(?:="?([^"\]]*)"?)?\]/g)].every(([, k, v]) => k in el.data && (v === undefined || el.data[k] === v)) && (!at || /^(?:\[data-[\w-]+(?:="?[^"\]^]*"?)?\])+$/.test(at)); };
-  return (box, tag, cls, data = {}) => l.some((e) => !e.type && e.sel?.split(',').some((s) => { const p = s.trim().split(/\s+/); return one(p.at(-1), { tag, cls, data }) && p.slice(0, -1).every((x) => one(x, { tag: 'section', cls: box, data: {} })); }));
+  return (box, tag, cls, data = {}) => {
+    const el = { tag, cls, data, dataset: data, textContent: 'x', closest: (s) => s.split(',').some((x) => one(x.trim(), { tag: 'section', cls: box, data: {} })) || null };
+    return l.some((e) => (e.type && act !== 'type' ? false : e.test ? e.test(el) : e.sel.split(',').some((s) => { const p = s.trim().split(/\s+/); return one(p.at(-1), el) && p.slice(0, -1).every((x) => el.closest(x)); })));
+  };
 };
 test('Nova presses only the buttons of a team that change nothing: every one of them is named here', () => {
   const never = presses(), tree = part('3244-a-team-as-a-tree.js') + three.slice(three.indexOf('function teamShipSay('), three.indexOf('function teamRead(')), all = new Set([...tree.matchAll(/data-g="(\w+)"/g), ...tree.matchAll(/(?<![\w.])b\('(\w+)'/g), ...tree.matchAll(/\w+:\['(\w+)','[A-Z]/g)].map((m) => m[1]));
-  /* stop and close ask the user (ttAskStop, ttAskClose) */
+  /* stop and close ask the user (ttAskStop and ttAskClose, tested above) */
   const may = ['row', 'close', 'min', 'fill', 'fold', 'stop', 'diff', 'mock', 'own', 'goto'], no = ['tta', 'ttsend', 'push', 'nopush', 'putin'];
   assert.deepEqual([...all].sort(), [...may, ...no].sort()); for (const g of may) assert.ok(!never(['tmg', 'ttg'], 'button', ['mini'], { g }), g); for (const g of no) assert.ok(never(['tmg', 'ttg'], 'button', ['mini'], { g }), g);
   assert.ok(never(['tmg', 'ttg'], 'input', ['tt-own']) && never(['tile'], 'button', ['mini', 'tt-stop']));
-  /* the start window: she fills in the goal, the programs and the numbers when it opens, and the rest is the user's */
-  assert.ok(never(['dlg', 'tm-sheet'], 'button', ['btn'], { a: 'go' }) && !never(['dlg', 'tm-sheet'], 'button', ['btn', 'ghosty'], { a: 'no' }) && !never(['dlg', 'tm-sheet'], 'button', [], { k: 'builders', v: '4' }));
-  for (const t of ['several', 'free']) assert.ok(never(['dlg', 'tm-sheet'], 'button', ['switch'], { t }), t); for (const c of ['tm-chk', 'tm-set']) assert.ok(never(['dlg', 'tm-sheet'], 'input', ['tm-in', c]), c);
+  /* the start window: what she fills in is there when it opens. From then on it is what the user reads and starts, so she
+     changes nothing in it, the goal, the programs and the numbers included; only Cancel */
+  const sheet = (act, tag, cls, data) => presses(act)(['dlg', 'tm-sheet'], tag, cls, data);
+  for (const act of ['press', 'type']) { assert.ok(!sheet(act, 'button', ['btn', 'ghosty'], { a: 'no' })); assert.ok(sheet(act, 'textarea', []), 'the goal, ' + act); for (const c of ['tm-chk', 'tm-set']) assert.ok(sheet(act, 'input', ['tm-in', c]), c); }
+  for (const d of [{ a: 'go' }, { k: 'builders', v: '4' }, { k: 'builder', v: 'codex' }, { k: 'custom', v: '1' }, { k: 'rounds', v: '3' }, { t: 'several' }, { t: 'free' }]) assert.ok(sheet('press', 'button', [], d), JSON.stringify(d));
+  /* outside the group: Send in the mockup preview answers whoever asked about the mockups */
+  assert.ok(never(['tile'], 'button', ['mini', 'cl'], { wv: 'send' })); assert.ok(!never(['tile'], 'button', ['ib'], { wv: 'target' }));
 });
 test('every question about such a team has buttons that only the user can press', () => {
   const l = [...(part('3242-a-team-after-a-restart.js') + part('3244-a-team-as-a-tree.js') + part('323-team-rules.js')).matchAll(/\['([\w-]+)','[A-Z][^'\]]*',(?:true|false)[^\]]*\]/g)].filter((m) => m[1] !== 'cancel');
   assert.ok(l.length >= 8, l.length + ' buttons'); for (const [x, id] of l) { assert.match(x, /,true\]$/, x); assert.match(id, /^(?:tt-(?:go|no|stop|close)|drop|keep|put)$/, x); assert.equal(x.split(',').length, 5, x); }
 });
 test('Nova presses none of the answers about a team', () => {
-  const src = part(readdirSync(new URL('../page/script/', import.meta.url)).find((f) => f.startsWith('690-'))), l = new Function('SEE_ANSWER', src.match(/const NOVA_PRESS_NEVER=\[[^]*?\n[^\n]*\];/)[0] + ';return NOVA_PRESS_NEVER;')('.x');
-  const never = (title, ans) => l.some((e) => e.test && e.test({ textContent: 'x', dataset: { ans }, closest: (sel) => (sel.includes('.dlg') && (!sel.includes('aria-label') || sel.includes(`"${title}"`)) ? {} : null) }));
-  for (const t of ['Stop the team?', 'Close the team?']) { for (const a of ['drop', 'keep', 'put']) assert.ok(never(t, a), t + a); assert.ok(!never(t, 'cancel')); }
-  assert.ok(never('Go on with the team?', 'tt-go') && never('Go on with the team?', 'tt-no') && !never('Go on with the team?', 'go'));
+  const l = never(), no = (title, ans) => l.some((e) => e.test && e.test({ textContent: 'x', dataset: { ans }, closest: (sel) => (sel.includes('.dlg') && (!sel.includes('aria-label') || sel.includes(`"${title}"`)) ? {} : null) }));
+  for (const t of ['Stop the team?', 'Close the team?']) { for (const a of ['drop', 'keep', 'put']) assert.ok(no(t, a), t + a); assert.ok(!no(t, 'cancel')); }
+  assert.ok(no('Go on with the team?', 'tt-go') && no('Go on with the team?', 'tt-no') && !no('Go on with the team?', 'go'));
+});
+/* ---- every way into an agent's window ---- */
+/* the calls that re finds in the page's script, each as "part function" */
+const calls = (re) => {
+  const l = new Set(), top = /^(?:async )?function (\w+)|^(?:const|let) (\w+)=|^(\w+)=|^ {2}'([\w.-]+)':|^ {2}(\w+):\{/gm;
+  for (const f of parts) { const s = part(f), heads = [...s.matchAll(top)]; for (const m of s.matchAll(re)) l.add(f.split('-')[0] + ' ' + (heads.filter((h) => h.index <= m.index).at(-1)?.slice(1).find(Boolean) ?? 'top')); }
+  return [...l].sort();
+};
+/* why Nova cannot use each of them on an agent of a team that is at work or waits. A new one fails until it is looked at:
+   shut, it looks at tmShut or tmNeeds itself; press, tmHandsOff or NOVA_PRESS_NEVER refuses its button; user, only a key, a
+   drop or a trusted click of the user gets there; engine, the team's own; other, it writes only into a window that is no agent's */
+const TYPES = {
+  '270 createTerm': 'press', '290 spMention': 'press', '290 spLiteral': 'press', '324 tmType': 'engine', '324 teamStop': 'engine', '3241 ttStop': 'engine', '326 brSend': 'press', '360 picClick': 'press', '420 rmAskWhy': 'shut',
+  '440 micClick': 'press', '440 micWatch': 'press', '450 ckAnswer': 'press', '450 ckStop': 'press', '460 svCtrlC': 'other', '460 svRestart': 'other', '460 svStartAgain': 'other', '470 svPvSend': 'press', '650 novaEscOn': 'user',
+  '660 term.paste': 'shut', '660 term.ctrlc': 'shut', '670 novaType': 'shut', '670 novaPasteNoEnter': 'shut', '7699 cmType': 'other', '7699 cmStop': 'other' };
+/* what closes a window or ends its program. ask: for an agent's window of such a team it asks the user first; close, what a
+   close does; other, a team of three or a window that is no agent's */
+const ENDS = {
+  '136 tmGo': 'engine', '260 makeWindow': 'ask', '270 createTerm': 'close', '310 renderStrip': 'ask', '310 winItems': 'ask', '310 stripMenu': 'ask', '324 teamStart': 'engine', '324 teamOpen': 'engine', '324 teamDrop': 'engine', '324 teamClose': 'engine',
+  '324 teamAskClose': 'other', '324 teamCloseOne': 'other', '324 teamFrame': 'other', '3241 ttWindow': 'engine', '3241 ttLost': 'engine', '3241 ttShut': 'engine', '3241 ttEmpty': 'engine', '3241 ttClose': 'engine', '3241 ttWindowGone': 'engine', '3242 ttLetGo': 'ask',
+  '3242 ttAskStop': 'ask', '3242 ttAskClose': 'ask', '3242 ttCloseOne': 'ask', '3244 ttSeat': 'user', '3244 ttClick': 'ask', '3244 ttStopOne': 'ask', '3244 ttDemo': 'engine', '340 requestClose': 'ask', '370 deleteNow': 'other', '390 hkClose': 'ask',
+  '450 ckEnd': 'press', '450 ckStop': 'press', '450 ckClick': 'press', '460 svStop': 'other', '660 win.close': 'ask', '757 ttDoes': 'ask', '757 team': 'other', '760 novaMediaStep': 'other', '790 wtRemove': 'other', '800 dockRestore': 'other' };
+test('every place that types into a window, or closes or ends one, has its reason why Nova cannot use it on an agent', () => {
+  assert.deepEqual(calls(/sess\??\.write\(|\bmnWrite\??\.?\(|\bterm\??\.(?:paste|input)\(|\bclipPaste\??\.?\(/g), Object.keys(TYPES).sort());
+  assert.deepEqual(calls(/(?<!function )\b(?:closeTile|requestClose|ckEnd|ckStop|teamStop|teamClose|ttAskStop|ttAskClose|ttStopOne|ttClose|ttStop)\(|sess\??\.kill\(/g), Object.keys(ENDS).sort());
+  /* those that look for themselves */
+  const body = (n, from) => { const s = at(n), i = s.indexOf(from); assert.ok(i >= 0, from); return s.slice(i, s.indexOf('\n}', i)); };
+  assert.ok(body(420, 'async function rmAskWhy(').includes('!tmShut(a)')); assert.ok(body(670, 'function novaClaudeReady(').includes('tmNeeds(t)')); assert.ok(body(670, 'function novaPasteNoEnter(').includes('tmNeeds(t)'));
+  assert.ok(body(660, 'const novaTermOk=').includes('tmShut(t)')); assert.ok(body(690, 'const NOVA_PRESS_NEVER=').includes('test:el=>tmHandsOff(el)'));
+});
+/* a control as tmHandsOff sees it: what it is, the window it is in, the window its row in the cockpit is about */
+const hands = (o = {}) => {
+  const s = at(757), P = { ttOf: (t) => t?.a, ttOver: () => !!o.over, TMR, tmAsking: (t) => !!t.menu, tiles: [], SP: { mention: null } };
+  const F = new Function(...Object.keys(P), s.slice(s.indexOf('const tmNeeds='), s.indexOf('/* the question about the kept team:')) + ';return{tmNeeds,tmShut,tmHandsOff};')(...Object.values(P));
+  const press = (is, { t, aid, spot } = {}) => F.tmHandsOff({ is, matches: (sel) => sel.split(',').some((x) => x.trim() === is), closest: (sel) => (sel === '[data-aid]' && aid ? { dataset: { aid } } : sel === '.spot' && spot ? {} : null), in: t });
+  const tile = (x) => { const t = { aid: 'w' + P.tiles.length, ...x }; t.el = { contains: (el) => el.in === t }; P.tiles.push(t); return t; };
+  return { ...F, press, tile, SP: P.SP };
+};
+test('Nova keeps her hands off the windows of a team: no key, no text and no end by a press on them or on their row', () => {
+  const h = hands(), work = h.tile({ tm: 'b1', a: { step: 'building', waits: '' } }), asks = h.tile({ tm: 'b2', a: { step: 'building', waits: 'user' } }), three = h.tile({ tm: 'builder' }), menu = h.tile({ tm: 'builder', menu: 1 }), own = h.tile({}), gone = h.tile({ tm: 'b3', a: { step: 'stopped', waits: '' } });
+  assert.deepEqual([work, asks, three, menu, own, gone, null].map(h.tmShut), [true, true, false, true, false, false, false]);
+  /* Stop in the cockpit, Talk, Paste again, and the question about text that was dropped there */
+  const ways = ['[data-ck="stop"]', '.mic', '[data-pic="again"]', '.dlg [data-ans]:not([data-ans="cancel"])'];
+  for (const is of ways) for (const [t, no] of [[work, true], [asks, true], [menu, true], [three, false], [own, false], [gone, false]]) assert.equal(h.press(is, { t }), no, is);
+  /* a row in the cockpit is about a window, wherever it is; a row of an ordinary window is not held by the one it is in */
+  assert.equal(h.press(ways[0], { aid: work.aid }), true); assert.equal(h.press(ways[0], { aid: own.aid }), false); assert.equal(h.press(ways[0], { aid: own.aid, t: work }), false);
+  /* folding the window, or looking at it, is fine */
+  assert.equal(h.press('.l-min', { t: work }), false);
+  /* the @ list of a window writes into it, by a press and by what is typed in its field */
+  for (const [t, no] of [[work, true], [own, false], [null, false]]) { h.SP.mention = t; assert.equal(h.press('.sp-nr', { spot: true }), no); } h.SP.mention = work; assert.equal(h.press('.sp-nr'), false);
+  /* once the team is over its windows are ordinary ones, unless one asks something */
+  const e = hands({ over: true }), t = e.tile({ tm: 'b1', a: { step: 'building', waits: '' } }); assert.equal(e.tmShut(t), false); assert.equal(e.tmShut({ ...t, menu: 1 }), true);
+});
+test('Ctrl+C and a paste by her tools are refused for an agent as the Stop in the cockpit is, and nothing changes for other windows', () => {
+  const s = at(660), i = s.indexOf('const novaTermOk='), ok = (needs, shut) => new Function('novaWinsSay', 'tmNeeds', 'tmShut', s.slice(i, s.indexOf('/* Ctrl+C into a Claude window', i)) + ';return novaTermOk;')(() => 'b1', () => needs, () => shut), t = { term: {}, sess: {}, state: 'idle' };
+  has(ok(true, true)(t).error, 'asking you something'); has(ok(false, true)(t).error, 'team'); assert.ok(!/asking/.test(ok(false, true)(t).error)); assert.equal(ok(false, false)(t), null); assert.equal(ok(true, true)(t, true), null, 'reading it is fine');
+});
+/* the preview's Send, with its target */
+const preview = (w, wins, o = {}) => {
+  const s = at(470), typed = [], toasts = [], P = { tiles: wins, ckAgents: () => wins, within: () => true, svTopOf: () => 'C:/p', ckLines: () => [], baseName: (p) => p.split('/').pop(), svSendText: (p) => 'Go with ' + p, log: { info() {} }, ckSleep: async () => {}, toast: (x) => toasts.push(x), ckName: (t) => t.role, jump() {}, ckSoon() {}, IN_TAURI: !o.demo, ttMockOf: (p) => w?.E.ttMockOf(p) ?? null, ttAnswer: (...a) => w.E.ttAnswer(...a), ttOf: (t) => w?.E.TT?.agents.find((a) => a.t === t), teamMode() {}, TMR };
+  for (const t of wins) { t.state = 'idle'; t.el = { ...t.el, style: { zIndex: '1' } }; t.sess = { write: (x) => typed.push([t.role, x]) }; }
+  const f = new Function(...Object.keys(P), s.slice(s.indexOf('function svSendTarget('), s.indexOf('function svPvTargetMenu(')) + s.slice(s.indexOf('async function svPvSend('), s.indexOf('/* starts once the world is known')) + ';return{svPvSend,svSendTarget};')(...Object.values(P));
+  return { ...f, typed, toasts };
+};
+const CLICK = { isTrusted: true, detail: 1 };
+test('the preview\'s Send types only by the user\'s own click', async () => {
+  const a = { role: 'claude' }, p = preview(null, [a]), t = { pv: { pick: 'C:/p/mockups/x.html', mockFiles: [], top: 'C:/p' } };
+  for (const e of [undefined, {}, { isTrusted: false }]) await p.svPvSend(t, e); assert.deepEqual(p.typed, []);
+  await p.svPvSend(t, CLICK); assert.deepEqual(p.typed, [['claude', 'Go with C:/p/mockups/x.html'], ['claude', '\r']]);
+  /* the demo has no Nova and no programs */
+  const d = preview(null, [{ role: 'claude' }], { demo: true }); await d.svPvSend(t, { isTrusted: false }); assert.equal(d.typed.length, 2); assert.match(at(460), /case 'send':svPvSend\(t,e\)/);
+});
+test('the preview\'s Send answers the question of the agent that made the mockups, and types nothing into its window', async () => {
+  const w = await two(); await w.get('b1'); w.mocks.b1 = [{ f: 'mockups/a.html', t: w.P.Date.now() + 1 }, { f: 'mockups/b.html', t: w.P.Date.now() + 1 }]; w.ver.b1 = 'v1'; w.changed.b1 = ['a']; w.call('b1', 'finish_work', { result: 'x' }); await w.rest();
+  const q = w.list[0]; assert.equal(q.kind, 'mockups'); const pick = 'C:/p/' + q.files[1].at, t = { pv: { pick, mockFiles: [], top: 'C:/p' } };
+  assert.deepEqual(w.E.ttMockOf(pick), { t: w.a('b1').t, id: q.id, pick: 1 }); assert.equal(w.E.ttMockOf('C:/p/mockups/other.html'), null);
+  const p = preview(w, [w.a('o').t, w.a('b1').t]); assert.equal(p.svSendTarget(t), w.a('b1').t, 'the button names who gets it');
+  /* a script's click, and one that was on its way when the question came */
+  await p.svPvSend(t, { isTrusted: false }); await p.svPvSend(t, { ...CLICK, detail: 2 }); assert.ok(TMR.live(w.a('b1')) && w.a('b1').waits === 'user');
+  w.clock += 5000; await p.svPvSend(t, CLICK); await w.rest(); assert.deepEqual([p.typed, w.a('b1').waits], [[], '']);
+  has(w.a('b1').t.said.at(-1)?.text ?? await w.get('b1'), 'b.html'); assert.equal(w.E.ttMockOf(pick), null, 'answered');
+});
+test('Nova closes a team that is over only through the user, by its light and by its last window', async () => {
+  for (const how of ['keep', 'met']) {
+    const w = how === 'keep' ? await half() : await two(); if (how === 'keep') { w.picks = ['keep']; await w.E.ttAskStop(); } else w.E.ttStop(); await w.rest(); assert.equal(w.E.TT.st, 'stopped'); const n = w.asked.length;
+    w.picks = ['cancel']; assert.equal(await w.E.ttAskClose(false), null); assert.ok(w.E.TT, how); assert.equal(w.asked.length, n + 1); const q = w.asked[n]; assert.equal(q.title, 'Close the team?'); assert.ok(!/still at work/.test(q.text), q.text); if (how === 'keep') has(q.text, 'put it into your project');
+    assert.ok(q.buttons.filter((b) => b[0] !== 'cancel').every((b) => b[4]), 'only a real click');
+    w.picks = ['tt-close']; assert.ok(await w.E.ttAskClose(false)); await w.rest(); assert.equal(w.E.TT, null);
+    /* the user's own click closes it at once, as before */
+    const v = await two(); v.E.ttStop(); await v.rest(); await v.E.ttAskClose(); assert.deepEqual([v.E.TT, v.asked.length], [null, 0]);
+  }
+  assert.match(at(3244), /g==='close'\)ttAskClose\(e\.isTrusted===true\)/);
+  /* the last window of it */
+  const src = at(340), t = { label: 'b1' }, u = { label: 'o' }, a = { t, step: 'stopped' }, b = { t: u, step: 'stopped' }, w = { closed: [], asked: [], nova: {} };
+  const close = new Function('w', 'tiles', 'a', 'b', 'TMR', src.slice(src.indexOf('const stillRunning='), src.indexOf('\n}\n', src.indexOf('async function requestClose(')) + 3)
+    + ';const TEAM=null,TT={agents:[a,b]},NOVA=w.nova,ttOf=t=>[a,b].find(x=>x.t===t),ttOver=()=>true,ttAskClose=async own=>(w.asked.push(own),null),closeTile=(t,n)=>{w.closed.push(t.label);};return requestClose;')(w, [t, u], a, b, TMR);
+  await close(t, true, true); assert.deepEqual([w.closed, w.asked], [['b1'], []], 'another one is there'); a.t = null;
+  await close(u, true, true); w.nova.pressing = 1; await close(u); assert.deepEqual([w.closed, w.asked], [['b1'], [false, false]]); w.nova.pressing = 0; await close(u); assert.deepEqual(w.closed, ['b1', 'o']);
+  /* a window whose program ended goes the same way when she closes it */
+  assert.match(at(660), /stillRunning\(t,true\)\|\|ttOf\(t\)/); assert.match(at(310), /NOVA\.pressing&&ttOf\(x\)\?requestClose\(x\):closeTile\(x\)/);
+});
+test('Nova says what is so: a start behind an open window, a stop that cannot be yet, a kept team whose folder is gone', async () => {
+  /* a question or the start window is on the screen */
+  const w = world({ dialog: true }); for (const a of [{}, { multiple_builders: true }]) assert.equal((await nova(w)({ action: 'start', project: 'q', goal: 'x', ...a })).error, 'Busy.'); assert.deepEqual([w.E.TEAM, w.E.TT, w.sheets.length], [null, null, 0]);
+  /* it is starting, or coming back */
+  let go; const v = world(); v.opening = () => new Promise((r) => (go = r)); v.E.ttStart({ cwd: 'C:/p', goal: 'x', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' } }); await v.rest(); assert.equal(v.E.TT.starting, true);
+  let r = await nova(v)({ action: 'stop' }); assert.ok(!r.ok); has(r.error, 'Nothing was stopped', 'starting'); assert.equal(v.asked.length, 0); go(); await v.rest();
+  const u = await half(), k = u.restart(); u.opening = () => new Promise((x) => (go = x)); u.E.ttResume(k); await u.rest(); assert.equal(u.E.TT.st, 'back'); r = await nova(u)({ action: 'stop' }); assert.ok(!r.ok); has(r.error, 'Nothing was stopped', 'back in order'); go(); await u.rest();
+  /* the folder of its project is not there: the question has no Go on */
+  const g = await half(); g.restart(); g.away = true; r = await nova(g)({ action: 'continue' }); await g.rest(); assert.ok(!r.ok && !/goes on/.test(r.error), JSON.stringify(r)); has(r.error, 'cannot go on', 'folder', 'let it go'); assert.ok(!g.asked[0].buttons.some((b) => b[1] === 'Go on'));
+});
+test('see_helm names the parts of a team in Helm\'s words, and only counts the answers', () => {
+  const src = at(690), quiet = src.match(/^const SEE_QUIET='([^']*)'/m)[1].split(','), ans = src.match(/^const SEE_ANSWER='([^']*)'/m)[1];
+  assert.ok(quiet.includes('.tt-calls') && quiet.includes('.tt-tree')); assert.ok(ans.includes('.tmg [data-g="tta"]'));
+  /* there a button without a label has no name: Helm's own ones have one */
+  assert.match(part('3244-a-team-as-a-tree.js'), /g==='tta'\?'':` aria-label="\$\{esc\(l\)\}"`/);
 });
 
 test('folders count as named only when the user could read them', async () => {

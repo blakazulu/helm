@@ -60,7 +60,7 @@ function novaPasteNoEnter(t,text){
   if(!t.term)return{why:n+' is still starting.'};
   const p=AGP.screen(ckLines(t));ckApply(t,p);const a=t.ag;
   if(!a||a.st==='ended')return{why:n+' has ended.'};
-  if(a.st==='waiting'||p.ask?.menu||a.ask)return{why:n+' is asking you something. Only you answer its questions.'};
+  if(a.st==='waiting'||p.ask?.menu||a.ask||tmNeeds(t))return{why:n+' is asking you something. Only you answer its questions.'};
   if(a.st==='working')return{why:n+' is working.',wait:true};
   if(!p.box)return{why:n+' is still starting.'};
   if(t.novaTyping)return{why:'Nova is still typing into '+n+'.',wait:true};

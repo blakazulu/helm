@@ -605,7 +605,7 @@ async function svPvClick(t,e){
       if(pv.strip){const a=t.body.querySelector('.wv-strip');a.classList.remove('in');void a.offsetWidth;a.classList.add('in');svPvStrip(t);}svTailSync();break;
     case 'folder':svPvFolderMenu(t,b);break;
     case 'rounds':svPvRounds(t,b.getAttribute('aria-expanded')!=='true');break;
-    case 'send':svPvSend(t);break;
+    case 'send':svPvSend(t,e);break;
     case 'target':svPvTargetMenu(t,b);break;
   }
 }
