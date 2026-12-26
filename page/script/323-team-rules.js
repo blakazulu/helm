@@ -493,8 +493,18 @@ const TMR=(()=>{
     if(S.st==='run')for(const a of S.agents)if((a.looked||a.stalled)&&live(a)&&a.t&&!qs.some(q=>q.agent===a.id))
       out.push({id:'look:'+a.id,kind:'look',agent:a.id,title:The(a)+' needs you.',text:'It does nothing, and Helm cannot see why. Its window may show a sign-in or a limit.',small:'',choices:[],tips:[],own:false,open:'',miss:'',go:true});
     return out;}
-  /* since when each question is where it is: one that just came, or moved up, takes no answer yet */
-  const fresh=(was,ids,now)=>Object.fromEntries(ids.map((id,i)=>[id,was?.[id]?.i===i?was[id]:{i,at:now}]));
+  /* since when each question is what and where it is. l: [id, key] in their order, key being all that a click there would mean.
+     One that just came, moved or changed takes no answer yet, and nor do those after it: they may have moved with it */
+  function fresh(was,l,now){let news=false;
+    return Object.fromEntries(l.map(([id,key],i)=>{const w=was?.[id];news||=!w||w.i!==i||w.key!==key;return[id,news?{i,key,at:now}:w];}));}
+  /* the question before one agent is stopped: what happens then depends on how far it is */
+  function stopAsk(S,a){
+    const b=S.agents.find(x=>x.id===a.opener),of=x=>S.agents.filter(r=>r!==x&&r.role==='reviewer'&&live(r)&&r.opener===(x.role==='builder'?x.id:x.opener));
+    const text=a.role==='builder'?(a.step==='merged'?'Its work is merged already. Nothing is lost, and its window closes.':'Its work so far stays in its folder, and the orchestrator decides what happens with its task.'+(of(a).length?' Its reviewers stop too.':''))
+      :a.role==='git'?'The merge it works on is taken back, and the orchestrator decides what happens.'
+      :a.step==='reported'?'Its review is handed in already. Its window closes.'
+      :of(a).length?'The review goes on with the other reviewers.':(b?short(b):'Who opened it')+' is told, and opens another one.';
+    return{title:'Stop '+lower(a)+'?',text:text+(a.waits==='user'?' Its question to you goes too.':'')};}
   function line(S){
     const n=S.tasks.filter(t=>t.st==='done').length,m=S.tasks.length,done=m?n+' of '+many(m,'task')+' merged':'',l=S.agents.filter(a=>live(a)&&a.waits!=='place'&&a.waits!=='memory').length;
     const x=S.st==='back'?['Getting the team back in order']:S.st==='met'||S.st==='stopped'?[won(S)?'Goal reached':'Stopped',done]:S.finish?['Putting the work into your project']:[done,l+' of '+S.lim.all+' agents'];
@@ -509,7 +519,8 @@ const TMR=(()=>{
   function finished(S){
     const over=won(S),parts=[],put=S.put.length,some=(head,l)=>{l=l.filter(Boolean);if(l.length)parts.push({head,l});},t1=l=>l.map(o=>o.file+': '+o.reason),open=S.tasks.some(t=>t.st!=='done');
     some('',[S.st==='met'?(put?putLine(put,''):S.work.length?'Your project has all of the work already.':'Nothing in your project had to change.')
-      :S.how==='put'?'Helm puts the merged work into your project.':S.how==='drop'?'The merged work is thrown away.':S.work.length?'The merged work is in the team\'s own folder. When you close the team, Helm asks what to do with it.':'',
+      :S.how==='put'?'Helm puts the merged work into your project.':S.how==='drop'?'The merged work is thrown away.'
+      :S.how==='keep'&&S.work.length?`You kept the merged work in the team's own folder: ${S.m}. It stays there when you close the team. Helm can put it into your project until you close it.`:S.work.length?'The merged work is in the team\'s own folder. When you close the team, Helm asks what to do with it.':'',
       S.st!=='met'&&put?many(put,'file')+(put===1?' is':' are')+' in your project already.':'',!over&&open?'Work that is not merged stays in its folders.':'']);
     some('Accepted with problems',S.tasks.filter(t=>t.left).map(t=>'Task '+t.id+', '+t.title+'. '+t.left.why+(t.left.text?'\n'+t.left.text:'')));
     some('Left out by the git reviewer',t1([...S.tasks.flatMap(t=>t.out||[]),...(S.out||[])]));
@@ -525,7 +536,7 @@ const TMR=(()=>{
   /* under the start window's switches. While the project is looked at, Start is off, and this says why */
   const startNote=(several,can,files)=>several&&!can?'Helm looks at the project first. Start works in a moment.':noteLine(files,can?.inner||0);
   /* the demo's made-up run: steps for the plain team S. f changes S and gives the agents that open; leave, those that are done;
-     say, what shows in their windows; hold: not before the user answered */
+     say, what shows in their windows; hold: not before the user answered; of: the builder it is about */
   function demo(){
     const at=(S,id)=>S.agents.find(a=>a.id===id),set=(id,x)=>S=>{Object.assign(at(S,id),x);};
     const agent=(S,id,role,opener,more)=>{S.agents.push({id,role,opener,t:null,task:'',dir:'',box:[],out:[],waits:'',round:0,mark:0,opens:0,told:0,quiet:0,since:0,last:'',...more});return id;};
@@ -534,19 +545,27 @@ const TMR=(()=>{
     return[
       {say:[['o','The plan has 2 tasks. They do not depend on each other.\r\n  1. Limit login to 5 tries a minute\r\n  2. Login history page']],f:S=>{S.tasks=[['1','Limit login to 5 tries a minute','src/auth'],['2','Login history page','src/pages/history']].map(([id,title,f])=>({id,title,task:title,files:[f],needs:[],st:'next',by:'',round:0}));at(S,'o').step='watching';}},
       {say:[['o','Opened builder 1 and builder 2.'],['b1','Task: limit login to 5 tries a minute'],['b2','Task: login history page']],f:S=>S.tasks.map((t,i)=>{t.st='now';t.by='b'+(i+1);return agent(S,t.by,'builder','o',{task:t.id,step:'building'});})},
-      {say:[['b2','Should the history be a table or a timeline?\r\n  Stopped until you answer.'],['o','Builder 2 waits for the user. Builder 1 goes on.']],note:'b2',f:S=>{askUser(S,at(S,'b2'),null,{kind:'ask',text:'Should the history be a table or a timeline?',choices:['A table','A timeline'],at:Date.now()});}},
-      {say:[['b1','Edited src/auth/limit.ts\r\n  Running the check: npm test']],f:set('b1',{step:'checking'})},
-      {say:[['b1','Check passed, 18 tests. Opened reviewer 1.'],['r1','Reading src/auth/limit.ts']],f:review('b1','r1','1','can the limit be got around')},
-      {say:[['r1','Nothing to fix.']],f:set('r1',{step:'reported',report:{n:0,still:0,text:'Nothing to fix.'}})},
-      {say:[['b1','Approved. Helm merges it.']],leave:['r1'],f:set('b1',{step:'merging'})},
-      {say:[['o','Task 1 is merged, and the check passed.']],leave:['b1'],f:merged('b1',['src/auth/limit.ts','src/auth/login.ts'])},
-      {hold:true,say:[['b2','The user answered. Building it.'],['o','The user answered builder 2.']],f:set('b2',{step:'building'})},
-      {say:[['b2','Wrote src/pages/history/page.ts\r\n  Running the check: npm test']],f:set('b2',{step:'checking'})},
-      {say:[['b2','Check passed, 21 tests. Opened reviewer 2.'],['r2','Reading src/pages/history/page.ts']],f:review('b2','r2','2','does it show every login')},
-      {say:[['r2','Nothing to fix.']],f:set('r2',{step:'reported',report:{n:0,still:0,text:'Nothing to fix.'}})},
-      {say:[['o','Task 2 is merged, and the check passed on all the work together.']],leave:['r2','b2'],f:merged('b2',['src/pages/history/page.ts'])},
+      {of:'b2',say:[['b2','Should the history be a table or a timeline?\r\n  Stopped until you answer.'],['o','Builder 2 waits for the user. Builder 1 goes on.']],note:'b2',f:S=>{askUser(S,at(S,'b2'),null,{kind:'ask',text:'Should the history be a table or a timeline?',choices:['A table','A timeline'],at:Date.now()});}},
+      {of:'b1',say:[['b1','Edited src/auth/limit.ts\r\n  Running the check: npm test']],f:set('b1',{step:'checking'})},
+      {of:'b1',say:[['b1','Check passed, 18 tests. Opened reviewer 1.'],['r1','Reading src/auth/limit.ts']],f:review('b1','r1','1','can the limit be got around')},
+      {of:'b1',say:[['r1','Nothing to fix.']],f:set('r1',{step:'reported',report:{n:0,still:0,text:'Nothing to fix.'}})},
+      {of:'b1',say:[['b1','Approved. Helm merges it.']],leave:['r1'],f:set('b1',{step:'merging'})},
+      {of:'b1',say:[['o','Task 1 is merged, and the check passed.']],leave:['b1'],f:merged('b1',['src/auth/limit.ts','src/auth/login.ts'])},
+      {of:'b2',hold:true,say:[['b2','The user answered. Building it.'],['o','The user answered builder 2.']],f:set('b2',{step:'building'})},
+      {of:'b2',say:[['b2','Wrote src/pages/history/page.ts\r\n  Running the check: npm test']],f:set('b2',{step:'checking'})},
+      {of:'b2',say:[['b2','Check passed, 21 tests. Opened reviewer 2.'],['r2','Reading src/pages/history/page.ts']],f:review('b2','r2','2','does it show every login')},
+      {of:'b2',say:[['r2','Nothing to fix.']],f:set('r2',{step:'reported',report:{n:0,still:0,text:'Nothing to fix.'}})},
+      {of:'b2',say:[['o','Task 2 is merged, and the check passed on all the work together.']],leave:['r2','b2'],f:merged('b2',['src/pages/history/page.ts'])},
       {say:[['o','The goal is met.']],f:S=>{Object.assign(S,{st:'met',put:[...S.work],sum:'Login stops after 5 tries a minute, and there is a page with the login history. 21 tests pass.'});at(S,'o').step='finishing';}}];}
-  return{demo,tree,flat,sig,choose,click,calls,fresh,line,brief,about,finished,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  /* the next of these steps, or undefined at the end. Without a builder, or one of its reviewers, the user stopped, nothing more
+     happens to its task; the other one goes on, and the orchestrator says why it ends there */
+  function demoNext(S,l){
+    const dead=id=>{const a=S.agents.find(a=>a.id===id);return!!a&&!live(a);},off=l.off??=new Set();
+    for(const s of l)if(s.of&&[s.of,...s.say.map(x=>x[0]),...s.leave||[]].some(dead))off.add(s.of);
+    while(l.length&&off.has(l[0].of))l.shift();
+    if(l.length===1&&S.tasks.some(t=>t.st!=='done'))l[0]={say:[['o','You stopped an agent, so this made-up run ends here. In a real team the orchestrator gives the task to a new builder.\r\n  Close the team to start again.']],f:()=>{}};
+    return l[0];}
+  return{demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,finished,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

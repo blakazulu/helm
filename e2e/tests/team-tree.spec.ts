@@ -366,7 +366,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
 
   test('stop with merged work: one question, and only a real click puts it in, keeps it or throws it away', async ({ app, sandbox }) => {
     const { page } = app;
-    for (const how of ['put', 'keep', 'drop'])
+    for (const how of ['put', 'keep', 'drop', 'later'])
       await withTeam(page, sandbox, 'tree-stop-' + how, { builders: 2, reviewers: 1, all: 6 }, async (t) => {
         await t.call('o', 'get_work');
         await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
@@ -380,7 +380,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
         const m = await js<string>(page, 'TT.m'), b2 = await t.agent<string>('b2', 'a.dir');
 
         await js(page, '(ttAskStop(),1)');
-        const dlg = page.locator('.dlg.on'), pick = dlg.locator(`[data-ans=${how}]`);
+        const dlg = page.locator('.dlg.on'), pick = dlg.locator(`[data-ans=${how === 'later' ? 'keep' : how}]`);
         await expect(dlg).toContainText('1 task is merged, but not in your project yet: 1 changed file');
         await pick.evaluate((b) => (b as HTMLElement).click());
         await expect(dlg).toHaveCount(1);
@@ -388,10 +388,17 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
         await pick.click();
         await expect.poll(() => js(page, "TT.st!=='run'")).toBe(true);
         await js(page, 'Promise.resolve(TT.ending).then(()=>1)');
+        // kept: the end says where it is, and puts it in after all as long as the team is open
+        if (how === 'keep' || how === 'later') await expect(page.locator('.tm-read')).toContainText('It stays there when you close the team');
+        if (how === 'later') {
+          await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+          await page.locator('.tm-read').getByRole('button', { name: 'Put it in the project' }).click();
+          await expect.poll(() => js(page, 'TT.st'), { timeout: 60_000 }).toBe('met');
+        }
         // asked once: the close says nothing more
         await js(page, 'ttAskClose().then(r=>r.end).then(()=>1)');
         await expect(page.locator('.dlg')).toHaveCount(0);
-        expect(fs.readFileSync(path.join(t.dir, 'a.txt'), 'utf8')).toBe(how === 'put' ? 'a two\n' : 'a one\n');
+        expect(fs.readFileSync(path.join(t.dir, 'a.txt'), 'utf8')).toBe(how === 'put' || how === 'later' ? 'a two\n' : 'a one\n');
         expect(fs.existsSync(m)).toBe(how === 'keep');
         expect(fs.readFileSync(path.join(b2, 'b.txt'), 'utf8')).toBe('not merged\n');
         // the next start of Helm takes nothing of that away

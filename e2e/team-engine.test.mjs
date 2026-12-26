@@ -135,7 +135,7 @@ function world(opts = {}) {
     teamShipAsk: (T, t, msg) => { T.ship = { st: 'ask', n: t.tmHold.n, msg }; }, teamPushOf: async (T, t, yes) => w.pushes.push(yes),
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + ';return{teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + ';return{teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Helm is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -2024,4 +2024,59 @@ test('a question that just came or moved up takes no answer yet, one that stayed
   assert.equal(w.E.ttAnswer(click, 'q1', { pick: 0 }), false); w.clock += 1000;
   await w.call('b2', 'ask_user', { question: 'B?', choices: ['x'] });
   assert.equal(w.E.ttAnswer(click, 'q2', { pick: 0 }), false); assert.equal(w.E.ttAnswer(click, 'q1', { pick: 0 }), true); w.clock += 1000; assert.equal(w.E.ttAnswer(click, 'q2', { pick: 0 }), true);
+});
+test("a program's question that can be read only now takes no answer at once, and nor do those under it", async () => {
+  const w = await two(); await w.get('b1'); await w.get('b2'); const t = w.a('b1').t; t.aiSt = 'waiting'; await tick(w, 1);
+  await w.call('b2', 'ask_user', { question: 'B?', choices: ['x'] }); w.clock += 60000;
+  const [p, q] = TMR.asks(w.E.TT); assert.deepEqual([p.kind, p.choices, q.kind], ['program', [], 'ask']);
+  t.ag = { st: 'waiting', askKey: 'k', ask: { kind: 'permission', menu: true, q: 'Run it?', opts: [{ k: '1', label: 'Yes' }, { k: '2', label: 'No' }] } }; await tick(w, 1);
+  assert.deepEqual(TMR.asks(w.E.TT)[0].choices, ['Yes', 'No']); assert.equal(TMR.asks(w.E.TT)[0].id, p.id);
+  assert.equal(w.E.ttAnswer(click, p.id, { pick: 0 }), false); assert.equal(w.E.ttAnswer(click, q.id, { pick: 0 }), false); assert.deepEqual(w.typed, []);
+  w.clock += 1000; assert.equal(w.E.ttAnswer(click, p.id, { pick: 0 }), true); w.clock += 1000; assert.equal(w.E.ttAnswer(click, q.id, { pick: 0 }), true);
+});
+test('with the group on the board the time counts from the draw, and a question that was not drawn yet takes no answer', async () => {
+  const w = await two(); await w.get('b1'); await w.call('b1', 'ask_user', { question: 'A?', choices: ['x'] }); w.clock += 60000;
+  const T = w.E.TT; T.el = {}; assert.equal(w.E.ttAnswer(click, 'q1', { pick: 0 }), false);
+  T.drawn = TMR.fresh(null, [['q1', 'here']], w.clock); assert.equal(w.E.ttAnswer(click, 'q1', { pick: 0 }), false); w.clock += 1000;
+  T.drawn = TMR.fresh(T.drawn, [['q1', 'lower']], w.clock); assert.equal(w.E.ttAnswer(click, 'q1', { pick: 0 }), false); w.clock += 1000;
+  assert.equal(w.E.ttAnswer(click, 'q1', { pick: 0 }), true); T.el = null;
+});
+/* the cockpit's card in a window of the team: its click handler with stand-ins (part 450) */
+test("a window's card takes no answer in the first moment after its question, or the card itself, came", () => {
+  const src = part('450-the-drawer-and-its-cards.js').match(/function ckClick\(e\)[^]*?\n}/)[0], tree = part('3244-a-team-as-a-tree.js'), hold = tree.match(/^function ttCard\([^]*?\n(?=\/\*|const|function)/m)[0] + tree.match(/^const ttCardHeld=.*$/m)[0];
+  let now = 1000; const sent = [], t = { tm: 'b1', ag: { st: 'waiting', askKey: 'a' }, ckTray: { contains: () => true } }, TT = { id: 't' };
+  const { ckClick, ttCard } = new Function('TT', 'tiles', 'ckLock', 'ckTryAnswer', 'wkSend', 'ckPaint', 'ckFocus', 'log', 'Date', 'TT_TWICE', src + hold + ';return{ckClick,ttCard};')(TT, [t], () => sent.push('lock'), (t, k) => sent.push(k), () => sent.push('own'), () => {}, () => {}, { info() {} }, { now: () => now }, 600);
+  const press = (ck = 'answer') => { sent.length = 0; ckClick({ target: { closest: () => ({ dataset: { ck, opt: '1' }, closest: (s) => (s === '.ck-ask' ? { dataset: { key: 'a' } } : null) }) }, stopPropagation() {} }); return sent.join(); };
+  ttCard(t); assert.equal(press(), ''); assert.equal(press('wk-send'), ''); now += 700; ttCard(t); assert.equal(press(), 'lock,a'); assert.equal(press('wk-send'), 'own');
+  t.ag.askKey = 'b'; ttCard(t); assert.equal(press(), ''); now += 700; assert.equal(press(), 'lock,a'); ttCard(t, true); assert.equal(press(), '');
+  /* any other window is as it was */
+  delete t.tm; assert.equal(press(), 'lock,a');
+});
+test('"it does nothing" goes once the agent works again or the user types there, and comes back only after another long rest', async () => {
+  const w = await two(); await w.get('b1'); const a = w.a('b1'), t = a.t, look = () => TMR.calls(w.E.TT).filter((c) => c.kind === 'look' && c.agent === 'b1').length;
+  t.tmHold = null; t.tmMet = false; await tick(w, 61); assert.equal(look(), 1); const n = w.notes.length;
+  t.state = 'busy'; await tick(w, 1); assert.equal(look(), 0);
+  t.state = 'idle'; await tick(w, 30); assert.equal(look(), 0); await tick(w, 40); assert.deepEqual([look(), w.notes.length], [1, n + 1]);
+  t.tmKeyAt = w.clock + 1; await tick(w, 1); assert.equal(look(), 0); await tick(w, 30); assert.equal(look(), 0);
+});
+test('merged work that the user kept can still be put in while the team is open, by their own click only', async () => {
+  const w = await half(); w.picks = ['keep']; await w.E.ttAskStop(); await w.rest(); const T = w.E.TT; w.clock += 1000;
+  for (const e of [undefined, { isTrusted: false }]) assert.equal(w.E.ttPutNow(e), false); assert.equal(T.how, 'keep');
+  assert.equal(w.E.ttPutNow(click), true); assert.equal(w.E.ttPutNow(click), false); await w.rest(); assert.deepEqual([T.st, T.halted, w.asked.length, T.put.length > 0], ['met', true, 1, true]);
+  /* the lines clash: it stays, and Close asks */
+  const v = await half(); v.picks = ['keep', 'keep']; await v.E.ttAskStop(); await v.rest(); v.results.push({ t: 'clash', files: ['a'] }); assert.equal(v.E.ttPutNow(click), true); await v.rest();
+  assert.equal(v.E.TT.how, ''); await (await v.E.ttAskClose()).end; assert.equal(v.asked.length, 2); assert.ok(v.trees.has('m'));
+  /* a team at work, and one that threw it away, have nothing to put in */
+  const x = await half(); assert.equal(x.E.ttPutNow(click), false); x.picks = ['drop']; await x.E.ttAskStop(); await x.rest(); assert.equal(x.E.ttPutNow(click), false);
+});
+test('what is typed, and the open field, go along when the question is drawn again', () => {
+  const src = part('3244-a-team-as-a-tree.js').match(/^function ttCarry\([^]*?\n(?=\/\*|const|function)/m)[0], doc = { activeElement: null }, ttCarry = new Function('document', src + ';return ttCarry;')(doc);
+  const el = (own) => { const x = { attr: {}, input: { value: '', selectionStart: 0, selectionEnd: 0, focus() { doc.activeElement = this; }, setSelectionRange(a, b) { this.at = [a, b]; } } }; x.btn = { setAttribute: (k, v) => (x.attr[k] = v) }; x.field = own && { hidden: true, querySelector: () => x.input, replaceWith(f) { x.field = f; } }; x.querySelector = (s) => (s === '.tt-field' ? x.field : s === '[data-g=own]' ? x.btn : null); return x; };
+  const a = el(true), b = el(true); a.field.hidden = false; Object.assign(a.input, { value: 'newest first', selectionStart: 3, selectionEnd: 5 }); doc.activeElement = a.input;
+  const back = ttCarry(a, b); doc.activeElement = null; back(); assert.equal(b.field, a.field); assert.deepEqual([b.attr['aria-expanded'], doc.activeElement, a.input.at], ['true', a.input, [3, 5]]);
+  /* it had no keys: it takes none. The new one has no field: nothing happens */
+  doc.activeElement = null; ttCarry(b, el(true))(); assert.equal(doc.activeElement, null); const c = el(false); ttCarry(b, c)(); assert.equal(c.field, false);
+});
+test('a cancelled start says so: only one that is still possible to cancel', async () => {
+  const w = world(), h = slow(w, 'teamCan'), p = w.E.ttStart(goal); await spin(() => h.in); assert.equal(w.E.ttStartOff(), true); assert.equal(w.E.ttStartOff(), false); h.go(); await p; await w.E.ttStart(goal); assert.equal(w.E.ttStartOff(), false);
 });

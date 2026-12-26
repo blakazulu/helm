@@ -622,10 +622,12 @@ test('calls: a push, and an agent whose window only the user can read', () => {
   S.asks = [ask('q1', 'b2')]; S.agents[2].looked = true; assert.equal(TMR.calls(S).length, 1);
   assert.deepEqual(TMR.calls({ ...S, st: 'stopped' }).filter((c) => c.kind === 'look'), []);
 });
-test('fresh: a question that just came or moved takes no answer, one that stayed in its place does', () => {
-  let p = TMR.fresh(null, ['q1'], 1000); assert.equal(p.q1.at, 1000);
-  p = TMR.fresh(p, ['q1', 'q2'], 5000); assert.deepEqual([p.q1.at, p.q2.at], [1000, 5000]);
-  p = TMR.fresh(p, ['q2'], 9000); assert.deepEqual([p.q1, p.q2.at], [undefined, 9000]);
+test('fresh: a question that just came, moved or changed takes no answer, nor do those after it; one that stayed as it is does', () => {
+  let p = TMR.fresh(null, [['q1', 'a']], 1000); assert.equal(p.q1.at, 1000);
+  p = TMR.fresh(p, [['q1', 'a'], ['q2', 'b'], ['q3', 'c']], 5000); assert.deepEqual([p.q1.at, p.q2.at, p.q3.at], [1000, 5000, 5000]);
+  p = TMR.fresh(p, [['q1', 'a'], ['q2', 'b, now with choices'], ['q3', 'c']], 7000); assert.deepEqual([p.q1.at, p.q2.at, p.q3.at], [1000, 7000, 7000]);
+  assert.deepEqual(TMR.fresh(p, [['q1', 'a'], ['q2', 'b, now with choices'], ['q3', 'c']], 8000), p);
+  p = TMR.fresh(p, [['q2', 'b, now with choices'], ['q3', 'c']], 9000); assert.deepEqual([p.q1, p.q2.at, p.q3.at], [undefined, 9000, 9000]);
 });
 
 test('line: how far the team is, in a few words', () => {
@@ -664,6 +666,22 @@ test('finished: a stopped team never says that the goal is reached', () => {
   const f = TMR.finished({ ...S, st: 'met', halted: true, put: ['a'] }); assert.equal(f.title, 'Stopped'); has(JSON.stringify(f), '1 file, not committed');
   assert.ok(!JSON.stringify(TMR.finished({ ...S, how: 'drop' })).includes('own folder'));
 });
+test('finished: work the user chose to keep stays, where it is said, and no question is promised', () => {
+  const S = drawn({ st: 'stopped', work: ['a'], m: 'C:/w/t1/m' }), ask = 'Helm asks what to do with it'; has(JSON.stringify(TMR.finished(S)), ask);
+  const f = JSON.stringify(TMR.finished({ ...S, how: 'keep' })); has(f, 'C:/w/t1/m', 'stays there when you close the team', 'until you close'); assert.ok(!f.includes(ask));
+});
+test('stopAsk: the question before one agent is stopped is true for each of them', () => {
+  const S = drawn(), text = (id, x) => { const a = S.agents.find((a) => a.id === id); Object.assign(a, x); const r = TMR.stopAsk(S, a); assert.ok(!/[\u2013\u2014]/.test(r.title + r.text)); return r.text; };
+  assert.equal(TMR.stopAsk(S, S.agents[1]).title, 'Stop builder 1?');
+  has(text('b1', { step: 'review' }), 'stays in its folder', 'orchestrator decides', 'reviewer');
+  const m = text('b1', { step: 'merged', waits: '' }); has(m, 'merged', 'Nothing is lost'); assert.ok(!/orchestrator|folder/.test(m));
+  has(text('b1', { waits: 'user' }), 'question');
+  const r = text('r1', { step: 'reported', waits: '' }); has(r, 'handed in'); assert.ok(!/told/.test(r));
+  text('b1', { step: 'review', waits: '' }); S.agents.filter((a) => a.role === 'reviewer' && a.id !== 'r1').forEach((a) => (a.gone = true));
+  has(text('r1', { step: 'reading' }), 'Builder 1 is told', 'another');
+  S.agents.push(say('r9', 'reviewer', 'reading', { opener: 'b1' })); has(text('r1', {}), 'other');
+  S.agents.push(say('g1', 'git', 'solving', { task: '2' })); has(text('g1', {}), 'merge', 'orchestrator');
+});
 test('detail: a row without a window says what its task is and how it ended', () => {
   const S = drawn(); let d = TMR.detail(S, 't:4'); assert.deepEqual([d.title, d.step, d.text], ['Task 4: Docs', 'Waits for tasks 1 to 3', 'do 4']); has(JSON.stringify(d.parts), 'docs');
   Object.assign(S.tasks[0], { review: { n: 1, text: 'One problem', round: 3 }, left: { why: 'Rare', text: 'x' } }); has(JSON.stringify(TMR.detail(S, 't:1').parts), 'One problem', 'Rare');
@@ -685,4 +703,16 @@ test('demo: two builders, one question that holds only its own task, a merge mea
   assert.ok(TMR.settle(S, TMR.asks(S)[0].id, { pick: 1 }).ok); go();
   assert.deepEqual([steps.length, S.st, S.tasks.every((t) => t.st === 'done'), TMR.finished(S).title], [0, 'met', true, 'Goal reached']);
   assert.ok(seen.some((x) => x.startsWith('1 of 2 tasks merged'))); assert.equal(TMR.asks(S).length, 0);
+});
+test('demo: with an agent stopped the other builder goes on, nothing unreviewed is merged, and the end says why it ends', () => {
+  for (const [who, after, done] of [['b1', 3, ['2']], ['b2', 3, ['1']], ['r1', 5, ['2']], ['b2', 9, ['1']]]) {
+    const S = { ...drawn({ tasks: [], agents: [say('o', 'orchestrator', 'reading')] }), said: [], ship: null }, steps = TMR.demo(), at = (id) => S.agents.find((a) => a.id === id); let last, n = 0;
+    for (let s; (s = TMR.demoNext(S, steps)); n++) {
+      if (s.hold && TMR.asks(S).length) TMR.settle(S, TMR.asks(S)[0].id, { pick: 0 });
+      for (const [id] of s.say) assert.ok(TMR.live(at(id) || { step: '' }), who + ' ' + id); steps.shift(); last = s.say;
+      for (const id of s.f(S) || []) at(id).t = {}; for (const id of s.leave || []) Object.assign(at(id), { gone: true, t: null });
+      if (n === after - 1) { at(who).step = 'stopped'; for (const q of TMR.asks(S)) if (q.agent === who) TMR.end(S, S.asks.find((x) => x.id === q.id)); }
+    }
+    assert.deepEqual([S.st, S.tasks.filter((t) => t.st === 'done').map((t) => t.id)], ['run', done], who + after); assert.equal(last[0][0], 'o'); has(last[0][1], 'You stopped', 'ends here');
+  }
 });

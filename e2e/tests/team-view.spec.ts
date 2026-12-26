@@ -21,6 +21,18 @@ const over = async (page: Page) => {
   await expect(page.locator('.tmg')).toHaveCount(0);
 };
 
+/** f with Helm's clock standing still: a click in it is in the first moment of what was drawn in it */
+async function still(page: Page, f: () => Promise<void>) {
+  await js(page, '(globalThis.__now=Date.now,(t=>{Date.now=()=>t;})(Date.now()),1)');
+  try {
+    await f();
+  } finally {
+    await js(page, '(Date.now=__now,1)');
+  }
+}
+const drawn = (page: Page) => js(page, 'new Promise(r=>{ttPaint();requestAnimationFrame(()=>requestAnimationFrame(()=>r(1)));})');
+const settle = async (page: Page) => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+
 test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board'] }, () => {
   test('a run: the tree, a question that is answered once, and the end', async ({ preview }) => {
     const { page } = preview;
@@ -76,6 +88,94 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
     }
   });
 
+  test('a question that changed takes no click at first, and what is typed stays', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      const ask = page.locator('.tt-ask');
+      await ask.getByRole('button', { name: 'Write an answer' }).click();
+      await page.keyboard.type('newest first');
+      await expect(ask).toContainText('A choice above sends these words too.');
+      await still(page, async () => {
+        await js(page, "(TT.asks.find(q=>q.st==='open').choices=['A map','A table','A timeline'],1)");
+        await drawn(page);
+        await ask.getByRole('button', { name: 'A map' }).click();
+        await expect(ask).toHaveCount(1);
+        await expect(page.locator('.tt-own')).toHaveValue('newest first');
+        await expect(page.locator('.tt-own')).toBeVisible();
+      });
+      await settle(page);
+      await ask.getByRole('button', { name: 'A map' }).click();
+      await expect(ask).toHaveCount(0);
+    } finally {
+      await over(page);
+    }
+  });
+
+  test('an agent that does nothing is named, and a group made lower keeps everything inside', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      const look = page.locator('.tt-ask').filter({ hasText: 'The orchestrator needs you.' });
+      await js(page, '(TT.agents[0].looked=1,ttPaint(),1)');
+      await expect(look.getByRole('button')).toHaveText(['Go to its window']);
+      await js(page, '(TT.agents[0].looked=false,ttPaint(),1)');
+      await expect(look).toHaveCount(0);
+      await js(page, "(TT.asks.find(q=>q.st==='open').text='A long question. '.repeat(60),1)");
+      await drawn(page);
+      const out = () => js<string[]>(page, `(b=>['.tt-calls','.tt-tree','.tm-read','.tile.ttw:not(.mz)'].filter(s=>[...document.querySelectorAll(s)].some(e=>e.getBoundingClientRect().bottom>b+1)))(TT.el.getBoundingClientRect().bottom)`);
+      for (const h of [600, 'TM_LOW']) {
+        await js(page, `(TT.rect.h=${h},teamFit(),1)`);
+        expect(await out(), String(h)).toEqual([]);
+      }
+    } finally {
+      await over(page);
+    }
+  });
+
+  test('Push and Not now take only a real click that was aimed at them', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      await page.locator('.tt-ask').getByRole('button', { name: 'A table' }).click();
+      await expect(page.locator('.tmg.ttg')).toHaveClass(/\bmet\b/, { timeout: 20_000 });
+      await js(page, '(globalThis.__push=ttPush,globalThis.__got=[],ttPush=y=>{__got.push(y);},1)');
+      const read = page.locator('.tm-read'), got = () => js(page, '__got.join()');
+      await still(page, async () => {
+        await js(page, "(TT.ship={st:'ask',n:1,msg:'Limit logins',files:[],branch:'main',top:TT.cwd},1)");
+        await drawn(page);
+        await read.getByRole('button', { name: 'Push' }).click();
+        expect(await got()).toBe('');
+      });
+      await settle(page);
+      await read.getByRole('button', { name: 'Push' }).evaluate((b) => (b as HTMLElement).click());
+      expect(await got()).toBe('');
+      await read.getByRole('button', { name: 'Not now' }).click();
+      await read.getByRole('button', { name: 'Push' }).click();
+      expect(await got()).toBe('false,true');
+    } finally {
+      await js(page, '(globalThis.__push&&(ttPush=__push),1)');
+      await over(page);
+    }
+  });
+
+  test('Stop ends the run, and the result says that it was stopped', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      await page.locator('.tm-acts [data-g=stop]').click();
+      await expect(page.locator('.tm-num')).toHaveText(/^Stopped, \d of 2 tasks merged$/);
+      await expect(page.locator('.tt-ask')).toHaveCount(0);
+      await expect(page.locator('.tmg.ttg')).not.toHaveClass(/\b(met|need)\b/);
+      await expect(row(page, 'Result')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.tm-read')).toContainText('Stopped');
+      await expect(page.locator('.tm-read')).not.toContainText('Goal reached');
+      await expect(page.locator('.tm-acts button').last()).toHaveText('Fold');
+    } finally {
+      await over(page);
+    }
+  });
+
   test('narrow, folded and light: everything stays in reach', async ({ preview }) => {
     const { page } = preview;
     const size = page.viewportSize()!;
@@ -91,6 +191,7 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       // too narrow for three: the orchestrator is a row, and nothing is outside the board
       await page.setViewportSize({ width: 640, height: 900 });
       await expect(row(page, 'Orchestrator')).toBeVisible();
+      await expect(page.locator('.tt-goal')).toBeVisible();
       await expect.poll(() => js(page, '(r=>r.x>=0&&r.x+r.w<=board.clientWidth)(teamRect())')).toBe(true);
       await expect.poll(() => js(page, 'TT.agents.filter(a=>a.t&&!a.t.mz).length')).toBe(1);
       // each word on its ground, light too

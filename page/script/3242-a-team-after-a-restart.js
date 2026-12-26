@@ -165,6 +165,10 @@ async function ttPutEnd(T){
   /* it can be asked again when the team is closed */
   else if(TT===T)T.how='';
   log.info('agents','team result at the end',{put:T.put.length,all:!why});ttTellUser(T,TMR.putLine(T.put.length,why,T.m));if(TT===T)ttPaint();}
+/* the user kept it at Stop, and puts it in after all while the team is still open. Close does not ask again. true: it is on its way */
+function ttPutNow(e){
+  const T=TT;if(!T||e?.isTrusted!==true||T.st!=='stopped'||T.how!=='keep'||!ttLoose(T))return false;
+  T.how='put';T.ending=Promise.resolve(T.ending).then(()=>ttPutEnd(T));ttPaint();return true;}
 /* the merged work is thrown away while the windows of the others stay. First the copies of the builders whose work it was */
 async function ttDropEnd(T){
   await Promise.all(T.leaving||[]);const r=await ttMergeOut(T);log.info('agents','merged work thrown away',{ok:!!r?.gone});

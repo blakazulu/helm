@@ -11,16 +11,18 @@
 .tt-ask p{flex:1 1 calc(230px*var(--k));min-width:0;margin:0;overflow-wrap:anywhere}.tt-ask p b{font-weight:600}.tt-ask p span{white-space:pre-wrap}
 .tt-ask small{display:block;color:var(--dim);font-size:calc(10.5px*var(--k))}.tt-ask small:empty,.tt-ask small[hidden]{display:none}.tt-ask .miss{color:light-dark(#985a04,#ffc069)}
 .tt-acts{display:flex;flex:0 1 auto;flex-wrap:wrap;gap:7px;min-width:0;max-width:100%}.tt-acts .mini{max-width:calc(230px*var(--k));overflow:hidden;text-overflow:ellipsis}
-.tt-field{display:flex;flex:1 1 100%;gap:7px}.tt-field[hidden]{display:none}.tt-field .tt-own{flex:1;min-width:0;height:calc(26px*var(--k));padding:0 10px;border:0;border-radius:8px;background:var(--w280);box-shadow:inset 0 0 0 1px var(--i150);font-size:calc(12px*var(--k))}
+.tt-field{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:7px}.tt-field small{flex:1 1 100%}.tt-field[hidden]{display:none}.tt-field .tt-own{flex:1;min-width:0;height:calc(26px*var(--k));padding:0 10px;border:0;border-radius:8px;background:var(--w280);box-shadow:inset 0 0 0 1px var(--i150);font-size:calc(12px*var(--k))}
 /* who works for whom */
 .tt-tree{position:absolute;padding:8px;border-radius:13px;background:var(--i060);overflow:auto}
 .tt-tree ul{list-style:none;margin:0;padding:0}.tt-tree ul ul{margin-left:21px;padding-left:9px;border-left:1.5px solid var(--i140)}.tt-tree ul[hidden]{display:none}
 .tt-tree .ag{display:grid;grid-template-columns:auto auto 1fr;gap:0 10px;align-items:center;width:100%;padding:8px 10px;border:0;border-radius:10px;background:none;color:var(--text);font-size:calc(12.25px*var(--k));text-align:left;cursor:pointer}
 @media (hover:hover) and (pointer:fine){.tt-tree .ag:hover:not(:disabled){background:var(--i060)}}.tt-tree .ag[aria-pressed=true],.tt-tree .ag[aria-pressed=true]:hover{background:var(--i140)}
-.tt-tree .ag:disabled{cursor:default}.tt-tree .ag.q{opacity:.62}html[data-mode=light] .tt-tree .ag.q{opacity:.75}.tt-tree .ag.wait{--c:var(--amber)!important}
+.tt-tree .ag:disabled{cursor:default}/* grey, and still easy to read */.tt-tree .ag.q :is(b,.st){color:var(--dim)}.tt-tree .ag.q b{font-weight:500}.tt-tree .ag.q :is(.mk,.trk){opacity:.6}.tt-tree .ag.wait{--c:var(--amber)!important}
 .tt-tree .ag .mk{width:10px;height:10px;border-radius:50%;background:var(--c)}.tt-tree .ag b{font-weight:600;white-space:nowrap}
 .tt-tree .ag .st{min-width:0;text-wrap:balance;justify-self:end;font-size:calc(11px*var(--k));text-align:right;overflow-wrap:anywhere}.tt-tree .ag.wait .st{color:light-dark(#985a04,#ffc069)}
 .tt-tree .ag small{grid-column:2/4;min-width:0;color:var(--dim);font-size:calc(10.5px*var(--k));overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.tt-tree .ag small[hidden]{display:none}
+/* on the ground of the chosen row */
+.tt-tree .ag[aria-pressed=true] :is(.st,small){color:light-dark(#454757,rgba(235,235,245,.72))}.tt-tree .ag.wait[aria-pressed=true] .st{color:light-dark(#7a4600,#ffc069)}
 .tt-tree .trk{grid-column:2/4;display:flex;gap:4px;margin-top:6px}.tt-tree .trk[hidden]{display:none}.tt-tree .trk s{flex:1;height:4px;border-radius:9px;background:var(--i140)}.tt-tree .trk .d{background:var(--green)}.tt-tree .trk .n{background:var(--c)}
 .ttg :is(.mini,.ag,.tt-own,.tt-tree):focus-visible,.tt-stop:focus-visible{outline:2px solid var(--blue);outline-offset:1px}.tt-tree .ag:focus-visible{outline-offset:-2px}
 .tmg.ttg.fold :is(.tt-tree,.tm-read),.tmg.ttg.alone :is(.tt-tree,.tm-read){visibility:hidden;opacity:0}
@@ -32,6 +34,5 @@
 .tt-ab{flex:1 1 0;min-width:0;color:var(--dim);font-size:calc(10.5px*var(--k));text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tt-stop{flex:none;height:calc(20px*var(--k));padding:0 9px;font-size:calc(10.5px*var(--k))}
 .tile.ttw.tt-at{box-shadow:0 0 0 2px var(--c),0 0 26px color-mix(in srgb,var(--c) 32%,transparent)}
-.slim .tt-goal{display:none}
 @media (prefers-reduced-motion:no-preference){.tt-tree .live{animation:tt-live 2.4s ease-in-out infinite}@keyframes tt-live{50%{opacity:.4}}}
 .lite .tt-tree .live{animation:none}

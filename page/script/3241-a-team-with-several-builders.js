@@ -64,7 +64,8 @@ function ttTalk(a,tool,x){
    what Helm does with its work is off), lost (its window is to be opened again), low (that waits for memory), gone, mocks (ms: a mockup in its folder that
    is newer was not asked about yet), heard (the user answered it after it handed in), sure (its approved work waits until it
    says whether that answer changes it).
-   answered (ms): when the user last answered a question; asked: since when each open one is where it is (TMR.fresh). starting: the
+   answered (ms): when the user last answered a question; asked: since when each open one says and offers
+   what it does, by TMR.fresh; drawn: the same on the board, with its place there (part 3244). starting: the
    orchestrator has no window yet. halted: it was stopped, also when its work was put in after that. allWait: nothing goes on before the user answers.
    An agent also: stalled, it waits and owes something, and nothing Helm tells it helps.
    A task also: by, round, fails, review, decide, twice, held (nobody works on it until the orchestrator says so), touched
@@ -86,7 +87,7 @@ const ttKeepTasks=l=>{const was=TT.tasks;TT.tasks=l.map(n=>{const o=was.find(t=>
 function ttPaint(){
   const T=TT;if(!T)return;const o=ttLead();
   if(o&&o.step!=='stopped')o.step=T.st==='met'||T.finish?'finishing':T.tasks.length?(T.tasks.some(t=>t.decide||t.held)?'deciding':'watching'):T.refused?'planning':'reading';
-  T.asked=TMR.fresh(T.asked,TMR.asks(T).map(q=>q.id),Date.now());ttDraw();ttSave();}
+  T.asked=TMR.fresh(T.asked,TMR.asks(T).map(q=>[q.id,JSON.stringify([q.text,q.choices,q.own,q.files])]),Date.now());ttDraw();ttSave();}
 function ttAgent(role,opener,more){
   const T=TT,c={orchestrator:'o',builder:'b',reviewer:'r',git:'g'}[role];T.n[c]=(T.n[c]||0)+1;
   const a={id:c==='o'?c:c+T.n[c],role,opener,t:null,task:'',dir:'',step:'',box:[],out:[],waits:'',round:0,mark:0,opens:0,told:0,quiet:0,since:0,last:'',...more};
@@ -129,8 +130,8 @@ async function ttStart({cwd,goal,who,lim,free=false,setup='',check=''}){
   if(!await ttWindow(o))return no(aiOf(w.orchestrator).n+' could not be started, so the team did not start.');
   T.starting=false;T.timer=setInterval(ttTick,1000);log.info('agents','team with several builders started',{...w,...T.lim,free:T.free});ttPaint();return T;
   }catch(e){log.warn('agents','team with several builders could not start',{kind:e?.name||'error'});for(const a of T.agents)ttShut(a);return no('The team did not start. '+ttSay(e));}}
-/* the user cancels a start, which is possible until the orchestrator's window is there */
-function ttStartOff(){const T=TT;if(!T?.starting||T.agents.some(a=>a.t))return;TT=null;TM.free=false;ttUndraw(T);log.info('agents','team start cancelled');}
+/* the user cancels a start, which is possible until the orchestrator's window is there. true: it is cancelled */
+function ttStartOff(){const T=TT;if(!T?.starting||T.agents.some(a=>a.t))return false;TT=null;TM.free=false;ttUndraw(T);log.info('agents','team start cancelled');return true;}
 /* starts an agent's window. The tree shows it (part 3244) */
 async function ttWindow(a,sid=''){
   const T=TT,t=await aiOpen(T.who[a.role],a.dir||T.cwd,{...ttSpot(a),role:TMR.ROLES[a.role].env,sid}).catch(()=>null);
@@ -319,12 +320,14 @@ function ttTick(){
   ttIdle();ttMerge();T.allWait=ttAllWait(T);ttFill();ttPaint();}
 function ttWatch(a){
   const t=a.t;if(t.tmHold){a.quiet=0;a.since=Date.now();return;}
+  /* it works again, or the user is there: nobody has to look any more, before it did nothing for as long once more */
+  if((a.looked||a.stalled)&&(!tmRests(t)||(t.tmKeyAt||0)>a.looked)){a.looked=a.stalled=false;a.quiet=0;}
   a.quiet=tmRests(t)?a.quiet+1:0;const owes=TMR.owes(TT,a);
   const w=TMR.stuck({secs:a.quiet,slow:t.ai==='open',ended:t.state==='dead'||t.ag?.st==='ended',met:!!t.tmMet,user:a.waits==='user'||tmAsking(t),owes,stop:tmStopped(t,a.since),keys:tmKeys(t),told:a.told});
   if(w==='reopen')ttLost(a);
   else if(w==='remind'){a.told=1;a.quiet=0;a.since=Date.now();log.info('agents','a team agent reminded',{role:a.role});tmType(t,TT_REMIND[owes]);}
   /* only the user can see what it is */
-  else if(w==='look'&&!a.looked){a.looked=true;tmNote(t,'the team needs you');}}
+  else if(w==='look'&&!a.looked){a.looked=Date.now();tmNote(t,'the team needs you');}}
 
 /* ---- the calls that are the engine's own ---- */
 const TT_LATER='Helm looks at it now. Call get_work and wait.';
@@ -395,11 +398,12 @@ function ttAsk(a,x,fresh){
   const one=fresh?.files.find(f=>f.at);if(one){const p=[T.cwd,...one.at.split('/')].join(FS.sep);svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}}
 /* the user's answer to question id: pick, a choice by its place in the list, and text, words of their own; one of them or
    both. e is the event of their click or key, and only a real one counts; the second half of a double click does not, since
-   another question may be in the same place by then, and nor does one that came right after the question did, or moved up. true: it is on its way */
+   another question may be in the same place by then. Nor does one that comes right after the question came, moved or changed: what
+   it was aimed at was something else. On the board that time runs from the draw. true: it is on its way */
 const TT_TWICE=600;
 function ttAnswer(e,id,x={}){
   const T=TT;if(!T||T.st!=='run'||e?.isTrusted!==true)return false;
-  if(e.detail>1||Date.now()-Math.max(T.answered||0,T.asked?.[id]?.at||0)<TT_TWICE){log.info('agents','repeat answer ignored');return false;}
+  if(e.detail>1||Date.now()-Math.max(T.answered||0,T.asked?.[id]?.at||0,T.el?T.drawn?.[id]?.at??Infinity:0)<TT_TWICE){log.info('agents','repeat answer ignored');return false;}
   const q=T.asks.find(q=>q.id===id&&q.to==='user'),a=q&&T.agents.find(a=>a.id===q.from);
   if(q?.kind==='program'&&q.st==='open'){
     /* the cockpit reads the screen again and refuses when the question changed. One it cannot read is answered in its window.

@@ -12,9 +12,9 @@ let TEAM=null;
 /* the orchestrator's inner key is 'manager': saved teams and HELM_TEAM_ROLE hold it. The last two: several of them (the setup) */
 const TM_ROLE={manager:['Orchestrator','Plans and decides what is next'],builder:['Builder','Writes the code and runs the tests','Builders','Write the code and run the tests'],reviewer:['Reviewer','Checks finished work, cannot change files','Reviewers','Check finished work, cannot change files']};
 const TM_KEYS=Object.keys(TM_ROLE),TM_BAR=74,TM_PAD=8,TM_STUCK=3,/* questions the builder may ask about one task */TM_ASKS=3,TM_GAP=10,/* the lowest it can be made */TM_LOW=320,/* from here on the tasks show with their titles, not only as dots */TM_WIDE=940;
-/* also of a team with several builders (part 3241): one of the two at a time */
 /* the team that has its group on the board, of either kind, and its windows. The group's place, size and modes are shared */
 const teamOn=()=>TEAM||(TT?.el?TT:null),teamTiles=T=>T.agents?T.agents.map(a=>a.t).filter(Boolean):Object.values(T.t);
+/* also of a team with several builders (part 3241): one of the two at a time */
 const teamOver=()=>TT?ttOver():!TEAM||TEAM.st==='met'||TEAM.st==='stopped';
 /* the choices of the setup, for next time: who was picked, by role, and what goes with several builders (TMR.lastTime) */
 const TEAM_KEY='canvas-terminal-team';
@@ -92,13 +92,14 @@ function teamSheet(cwd,goal='',then){
   ta.value=goal;go.textContent='Start in '+baseName(cwd);ta.oninput=ok;paint();
   const done=()=>{dialogOpen=false;document.removeEventListener('keydown',key,true);for(const e of [scrim,d])e.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);};
   /* a team with several builders is being started. The window stays until it runs, so a refusal loses nothing; Cancel and Esc
-     stop the start and leave the window as it is */
-  let busy=false;const no=q('[data-a=no]'),hold=on=>{busy=body.inert=on;go.disabled=on;go.textContent=(on?'Starting in ':'Start in ')+baseName(cwd);if(on)no.focus({preventScroll:true});else ok();};
+     stop the start and leave the window as it is, once what is under way has ended. Until then a second one closes it (off) */
+  let busy=false,off=false;const no=q('[data-a=no]'),hold=on=>{busy=body.inert=on;off=false;go.disabled=on;go.textContent=(on?'Starting in ':'Start in ')+baseName(cwd);no.textContent='Cancel';if(on)no.focus({preventScroll:true});else ok();};
+  const stop=()=>{if(off)done();else if(ttStartOff()){off=true;go.textContent='Stopping the start';no.textContent='Close';}};
   /* keys: app.dialog */
-  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(busy)ttStartOff();else done();}
+  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(busy)stop();else done();}
     else if(e.key==='Tab'){const f=[...d.querySelectorAll('button:not(:disabled),textarea,input')].filter(x=>x.offsetParent&&!x.closest('[inert]')),i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus();}};
   d.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const {k,v,t,a}=b.dataset;
-    if(busy){if(a==='no')ttStartOff();return;}
+    if(busy){if(a==='no')stop();return;}
     if(k){if(TM_KEYS.includes(k))S.who[k]=v;else if(k==='custom')S.custom=!!v;else if(k==='rounds')S.rounds=+v;else S.lim={...S.lim,[k]:+v};paint();}
     /* the switches are the user's yes: to agents that the team opens, and to builders that do not ask */
     else if(t&&(e.isTrusted||!IN_TAURI)){S[t]=!S[t];paint();if(t==='several'&&S[t])mem();}
@@ -110,7 +111,7 @@ function teamSheet(cwd,goal='',then){
       const setup=keep(su,TM_SETUPS);hold(true);
       /* git: not before Codex's setting is known; the engine looks for itself then. null: it says why in a toast */
       const T=await teamStart(cwd,g,S.own?{...who,git}:who,0,c,null,{lim:TMR.sizes(custom,lim).lim,free,setup}).catch(e=>{log.warn('agents','team could not start',{kind:e?.name||'error'});toast('The team did not start. '+ttSay(e),5000);return null;});
-      hold(false);if(T){done();then?.();}else go.focus({preventScroll:true});}});
+      if(!d.classList.contains('on')&&!T)return;hold(false);if(T){done();then?.();}else go.focus({preventScroll:true});}});
   scrim.onclick=()=>{if(!busy)done();};surface.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(goal&&!go.disabled?go:ta).focus({preventScroll:true});});
   document.addEventListener('keydown',key,true);
   mem();look(()=>teamCan(cwd),r=>{S.can=r;});look(()=>teamOwn(cwd),r=>{S.own=r;});}

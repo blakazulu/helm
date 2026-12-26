@@ -418,7 +418,7 @@ function ckRender(){
     const a=ckOf(t);if(!t.ckSt)continue;
     const sig=[a.st,a.task,a.todo&&a.todo.done+'/'+a.todo.total+a.todo.cur,a.last,a.ctx,a.err,a.runAt,a.endAt,a.since,a.muted,!!t.sl,!!a.trayOff].join('\u0001');
     t.el.classList.toggle('tray-off',a.st==='waiting'&&!!a.ask&&!!a.trayOff);
-    slPaint(t);
+    slPaint(t);if(TT&&t.tm)ttCard(t);
     if(sig!==t.ckSig){t.ckSig=sig;t.ckSt.className='ck-st '+a.st;t.ckSt.innerHTML=ckStripHTML(t);}
     const on=a.st==='waiting'&&!!a.ask&&!a.trayOff,asig=on?JSON.stringify([a.ask,a.picks,a.since]):'';
     /* typing or dictating in the tray's answer box: the tray stays as it is (the same box, so the focus, Windows voice
@@ -554,6 +554,8 @@ function ckClick(e){
   const el=e.target.closest('[data-ck]');if(!el)return;
   const host=el.closest('[data-aid]'),t=host?tiles.find(x=>x.aid===host.dataset.aid):tiles.find(x=>x.ckTray&&x.ckTray.contains(el));
   const act=el.dataset.ck;
+  /* in a window of a team: not in the first moment after the question, or its card, came */
+  if(t&&['answer','send-picks','wk-send'].includes(act)&&ttCardHeld(t)){log.info('agents','early answer ignored');return;}
   switch(act){
     case 'answer':if(t){ckLock(el);ckTryAnswer(t,el.closest('.ck-ask')?.dataset.key??'',el.dataset.text!=null?{text:el.dataset.text}:{opt:el.dataset.opt});}break;
     case 'pick':if(t){const a=t.ag,p=a.picks||(a.picks=[]);p[+el.dataset.i]=el.dataset.v;ckPaint();}break;
