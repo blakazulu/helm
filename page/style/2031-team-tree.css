@@ -30,8 +30,8 @@
 /* its windows: the name first, then what it may do. The chosen one is lit */
 .tile.ttw .bar :is(b,.sh,.adm,.ai-mk,.ck-tag,.wg-w,.state,.ck-bell){display:none}.tile.ttw .bar{gap:9px}
 .tile.ttw .tm-role{padding:0;background:none;color:var(--text);font-size:calc(11.5px*var(--k));font-weight:600}
-/* a long word for its step leaves the time its place */
-.tile.ttw .r1>:is(.tk,.ck-cx):empty{display:none}.tile.ttw .r1 .ck-tm{margin-left:auto}.tile.ttw .r1 .ck-lb{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;padding:1px 5px}.tile.ttw .r1{gap:5px}
+/* the orchestrator's long word at the end leaves the time its place */
+.r1.tt-long>:is(.tk,.ck-cx):empty{display:none}.r1.tt-long .ck-tm{margin-left:auto}.r1.tt-long .ck-lb{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;padding:1px 5px}.ck-st .r1.tt-long{gap:5px}
 .tt-mk{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}
 .tt-ab{flex:1 1 0;min-width:0;color:var(--dim);font-size:calc(10.5px*var(--k));text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tt-stop{flex:none;height:calc(20px*var(--k));padding:0 9px;font-size:calc(10.5px*var(--k))}

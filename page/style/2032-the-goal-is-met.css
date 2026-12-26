@@ -27,9 +27,9 @@
 /* a low group: all of it scrolls, and the buttons stay at the edge */
 .low .tt-card{display:block;overflow:auto}.low .tt-told{overflow:visible}.low .tt-next{display:contents;background:inherit}.low .tt-next :is(label,.tt-free){margin:14px 24px 0!important}
 .low .tt-pb{position:sticky;bottom:0;margin:0;padding:12px 24px 14px;background:inherit}
-/* drawn once, when it comes for the first time */
+/* drawn once, when it comes for the first time. With less motion, or "Reduce effects", it is simply there */
 @media (prefers-reduced-motion:no-preference){
-.tt-pop.new.on .tt-ring circle{stroke-dasharray:145;stroke-dashoffset:145;animation:tt-ring .5s var(--out) .14s forwards}
-.tt-pop.new.on .tt-ring path{stroke-dasharray:32;stroke-dashoffset:32;animation:tt-ring .3s var(--out) .5s forwards}
+html:not(.lite) .tt-pop.new.on .tt-ring circle{stroke-dasharray:145;stroke-dashoffset:145;animation:tt-ring .5s var(--out) .14s forwards}
+html:not(.lite) .tt-pop.new.on .tt-ring path{stroke-dasharray:32;stroke-dashoffset:32;animation:tt-ring .3s var(--out) .5s forwards}
 @keyframes tt-ring{to{stroke-dashoffset:0}}}
 @media (prefers-reduced-motion:reduce){.tt-card,.tt-pop.on .tt-card{scale:1}.tt-card,.tt-dim{transition:none}}

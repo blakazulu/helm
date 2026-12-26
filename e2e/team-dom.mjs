@@ -4,7 +4,7 @@
 const VOID = new Set(['input', 'br', 'img']);
 const camel = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 
-/* the selectors: a list, " " and ">" between parts, and in a part a tag, .class, [attr] or [attr=value], :disabled, :last-child, :not() */
+/* the selectors: a list, " " and ">" between parts, and in a part a tag, .class, #id, [attr] or [attr=value], :disabled, :last-child, :not() */
 const parts = (sel) => {
   const out = [];
   for (const [, s] of sel.trim().matchAll(/\s*(>|(?:[^\s>[(]|\[[^\]]*\]|\([^)]*\))+)/g)) out.push(s);
@@ -12,10 +12,10 @@ const parts = (sel) => {
 };
 function fits(e, s) {
   for (let rest = s; rest; ) {
-    const m = /^(?:(\*|\w+)|\.([\w-]+)|\[([\w-]+)(?:=["']?([^\]"']*)["']?)?\]|:not\(([^)]*)\)|:(disabled|last-child))/.exec(rest);
+    const m = /^(?:(\*|\w+)|\.([\w-]+)|\[([\w-]+)(?:=["']?([^\]"']*)["']?)?\]|:not\(([^)]*)\)|:(disabled|last-child)|#([\w-]+))/.exec(rest);
     if (!m) throw new Error('team-dom does not know the selector ' + s);
-    const [all, tag, cls, attr, val, not, state] = m;
-    if (tag && tag !== '*' && e.tag !== tag || cls && !e.classList.contains(cls) || not && fits(e, not)) return false;
+    const [all, tag, cls, attr, val, not, state, id] = m;
+    if (tag && tag !== '*' && e.tag !== tag || cls && !e.classList.contains(cls) || not && fits(e, not) || id && e.getAttribute('id') !== id) return false;
     if (attr) { const v = e.getAttribute(attr); if (v == null || val !== undefined && v !== val) return false; }
     if (state === 'disabled' && !e.disabled || state === 'last-child' && e.parentElement?.children.at(-1) !== e) return false;
     rest = rest.slice(all.length);
@@ -62,6 +62,7 @@ export function makeDom() {
     remove() { const p = this.parentElement; if (p) p.childNodes.splice(p.childNodes.indexOf(this), 1); this.parentElement = null; }
     insertAdjacentHTML(where, s) { const p = this.parentElement, i = p.childNodes.indexOf(this); if (!['beforebegin', 'afterend'].includes(where)) throw new Error('team-dom does not know ' + where); p.put(parse(s), where === 'afterend' ? i + 1 : i); }
     contains(n) { for (; n; n = n.parentElement) if (n === this) return true; return false; }
+    matches(sel) { return matches(this, sel); }
     closest(sel) { for (let e = this; e; e = e.parentElement) if (matches(e, sel)) return e; return null; }
     querySelectorAll(sel) { const out = []; for (const c of this.children) { if (matches(c, sel)) out.push(c); out.push(...c.querySelectorAll(sel)); } return out; }
     querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }

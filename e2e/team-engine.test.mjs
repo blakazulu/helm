@@ -15,10 +15,11 @@ const task = (id, files, needs = [], text = 'Do ' + id) => ({ id, title: 'T' + i
 const three = part('324-teams.js'), cut = (from, to) => three.slice(three.indexOf(from), three.indexOf(to));
 const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function teamSheet(', '  closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen') + 'sheetOpens(cwd,goal,fill);}\n' + cut('function teamUngroup(', 'function teamClose(') + cut('async function teamRuns(', '/* whether several builders can') + cut('async function teamStart(', '/* starts a member') + cut('/* ---- a team goes on after', '/* ---- the group on the board') + part('757-nova-s-team.js');
 /* the tree on the board (part 3244), and the popup at the end (part 3245), with the engine, as in the page: with the place, the frame, the
-   order and the modes of the group (part 324) and the word in a window's bar (part 136). Of bringToFront (part 240) only what it does to the order. Drawn into the stand-in of team-dom.mjs */
+   order and the modes of the group (part 324), the word in a window's bar (part 136) and what shows a window and gives it the keys (310, 390). Of bringToFront (part 240) only what it does to the order. Drawn into the stand-in of team-dom.mjs */
 /* every call as part 136 takes it, for the tests of two calls at once (wired) */
 const taking = part('136-agents-ask.js').match(/^function tmCall\([^]*?\n(?=\/\*)/m)[0];
 const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + '\n' + three.match(/^const teamOn=.*$/m)[0] + '\n' + cut('function teamGrip(', '/* d: the edge or corner') + cut('/* what shows of a folded group */', '/* the layout ended') + cut('function tmSwap(', '/* the frame under its windows') + cut('function teamRaise(', '/* words and colors, only what changed') + cut('async function teamPushOf(', '/* the team waits for the user: what Continue does').replace('teamPushOf(', 'pushReal(') + part('3244-a-team-as-a-tree.js') + part('3245-the-goal-is-met.js')
+  + part('310-mission-control-strip.js').match(/^function jump\(.*$/m)[0] + part('390-keys-app-bigger-app-smaller-app-size0-ap.js').match(/^function hkFocus\(.*$/m)[0]
   + ';let z=1;function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;t.el.style.zIndex=++z;front=t;if(t.tm)teamRaise();}';
 /* the captured screens of the cockpit's own tests, without a warning about the type of that file */
 const SCR = {}; new Function('S', readFileSync(new URL('./fixtures/tui-samples.ts', import.meta.url), 'utf8').replace(/^export const (\w+) =/gm, 'const $1 = S.$1 =').replace('(s: string)', '(s)'))(SCR);
@@ -150,7 +151,7 @@ function world(opts = {}) {
     document: doc, board: make(''), strip: make(''), front: null, boardH: () => 900, TM_GAP: 10, TM_BAR: 74, LAY: {}, SET: { size: 13 }, RZ_DIRS: ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'],
     esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
     requestAnimationFrame: (f) => setImmediate(() => { if (gen !== w.gen) return; try { f(); w.draws = (w.draws ?? 0) + 1; } catch (e) { rule(false, 'a draw threw: ' + e.message); } }), cancelAnimationFrame: clearImmediate,
-    place() {}, minimize: (t) => { t.mz = true; }, restore: (t) => { t.mz = false; }, canMin: () => true, hkCovered: () => !!w.covers, shipOf: () => ({ st: '', steps: [{ t: 'Push', out: 'refused' }], i: 0 }), shipRun: async () => { await w.shipping; return !w.shipFails; }, ping() {}, openShip() {}, teamShipSay: new Function('document', 'baseName', 'FS', three.match(/^function teamShipSay\([^]*?\n(?=\/\*)/m)[0] + ';return teamShipSay;')(doc, (p) => p.split('/').pop(), { sep: '/' }), ckOf: () => ({}), ckPaint() {}, teamDrag() {},
+    addEventListener: (n, f) => { (w.win ??= {})[n] = f; }, place() {}, minimize: (t) => { t.mz = true; }, restore: (t) => { t.mz = false; }, canMin: () => true, hkCovered: () => !!w.covers, shipOf: () => ({ st: '', steps: [{ t: 'Push', out: 'refused' }], i: 0 }), shipRun: async () => { await w.shipping; return !w.shipFails; }, ping() {}, openShip() {}, teamShipSay: new Function('document', 'baseName', 'FS', three.match(/^function teamShipSay\([^]*?\n(?=\/\*)/m)[0] + ';return teamShipSay;')(doc, (p) => p.split('/').pop(), { sep: '/' }), ckOf: () => ({}), ckPaint() {}, teamDrag() {},
   };
   const P = {
     TMR, tiles, REAL: !opts.demo, IN_TAURI: true, TEAM: null, TM: { free: false }, TM_STUCK: 3, SESSION_ID: /^s\d+$/, desktop: { helm: mine, fs: { exists: async () => !w.away } },
@@ -181,7 +182,7 @@ function world(opts = {}) {
     teamShipAsk: (T, t, msg, first, paint) => { T.ship = { st: 'ask', n: t.tmHold.n, msg, files: [], top: 'C:/p', branch: 'main' }; if (opts.view) paint(); }, teamPushOf: async (T, t, yes, paint) => { if (T?.ship?.st !== 'ask') return; w.pushes.push(yes); if (opts.view) return w.E.pushReal(T, t, yes, paint); if (yes) return; T.ship = null; P.tmSay(t, 'The user said not now.'); paint(); }, ...V,
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + ';return{fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + ';return{fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Helm is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -3326,7 +3327,7 @@ test('the buttons take only a real, late, single click', async () => {
   await write(w, 'Add a search'); await none('just came', 0, true, {}); w.clock += 1000; await none('script', 1000, false, {}); await none('double', 1000, true, { detail: 2 });
   w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); assert.ok(its(w, 'push')); await none('the question came', 0, true, {}); await none('script', 1000, false, {}); await none('double', 1000, true, { detail: 2 });
   const { document: d } = w.P, turn = () => { for (const f of d.listeners.visibilitychange) f(); }; d.hidden = true; turn(); d.hidden = false; turn(); await w.rest(); await none('Helm was hidden', 0, true, {});
-  w.clock += 1000; T.rect = { ...T.rect, x: T.rect.x + 40 }; w.E.fit(); await none('moved', 0, true, {}); w.clock += 1000; T.rect = { ...T.rect, w: 700 }; w.E.fit(); await none('another size', 0, true, {});
+  w.clock += 1000; T.rect = { ...T.rect, x: T.rect.x + 40 }; w.E.fit(); await none('moved', 0, true, {}); w.clock += 1000; T.rect = { ...T.rect, w: 700 }; w.E.fit(); await none('another size', 0, true, {}); w.clock += 1000; w.P.SET.size++; w.E.fit(); await none('another size of the text', 0, true, {});
   /* and then each does its one thing */
   await press(w, 'nopush'); assert.deepEqual([w.pushes, T.ship], [[false], null]); await none('the question went', 0, true, {}); await press(w, 'close'); assert.equal(w.E.TT, null); assert.equal(w.P.board.querySelectorAll('.tt-pop').length, 0); calm(w);
   const v = await atEnd(); T = v.E.TT; await write(v, 'Add a search'); await press(v, 'nextsend'); assert.notEqual(v.E.TT, T);
@@ -3390,6 +3391,56 @@ test('how long the team was at it: without its pauses, and nothing after a resta
   await write(v, 'More'); await press(v, 'nextsend'); assert.ok(v.E.TT.began > 0);
 });
 test('the keyboard comes from the bar of windows to the popup, and Look at it to the question in it', async () => {
-  const w = await atEnd(); w.E.keys(); assert.equal(w.P.document.activeElement, its(w, 'close')); w.call('o', 'ship', { message: 'x' }); await w.rest(); w.E.TT.el.querySelector('[data-g=goto]').fire('click'); await w.rest(); assert.ok(inPop(w, '.tt-told').contains(w.P.document.activeElement));
+  const w = await atEnd(); w.E.keys(); assert.equal(w.P.document.activeElement, field(w), 'never a button'); w.call('o', 'ship', { message: 'x' }); await w.rest(); w.E.TT.el.querySelector('[data-g=goto]').fire('click'); await w.rest(); assert.ok(inPop(w, '.tt-told').contains(w.P.document.activeElement));
   await press(w, 'stay'); w.E.TT.el.querySelector('[data-g=goto]').fire('click'); await w.rest(); assert.equal(w.P.document.activeElement, w.E.TT.el.querySelector('.tm-read'));
+});
+test('two presses of Enter on the bar of windows close nothing', async () => {
+  const w = await atEnd(), T = w.E.TT; await write(w, 'Add a search'); w.clock += 1000; w.E.keys(); w.clock += 200;
+  /* the second one acts on what has the keys now, as a browser does it: a click with detail 0 on a button */
+  const at = w.P.document.activeElement; if (at.tag === 'button') at.fire('click', true, { detail: 0 }); await w.rest(); assert.ok(w.E.TT === T && shows(w)); assert.equal(at, field(w)); assert.equal(field(w).value, 'Add a search');
+  /* and no button takes a click then */
+  for (const g of ['close', 'stay', 'nextsend']) { its(w, g).fire('click', true, { detail: 0 }); await w.rest(); assert.ok(w.E.TT === T && shows(w) && !T.nexting, g); }
+});
+test('a jump to the orchestrator under the popup brings the keys to the field, and to its terminal when the popup is away', async () => {
+  const w = await atEnd(), t = w.a('o').t; let keys = 0; t.term.focus = () => { keys++; };
+  for (const [how, go] of [['jump', () => w.E.jump(t)], ['look', () => w.E.look(t, true)], ['by key', () => w.E.hkFocus(t)]]) {
+    w.P.document.activeElement = null; w.clock += 1000; go(); await w.rest(); assert.deepEqual([keys, w.P.document.activeElement === field(w)], [0, true], how); its(w, 'close').fire('click'); await w.rest(); assert.ok(shows(w), how); }
+  /* its program asks something, and the user jumps to that: the question is under the popup too */
+  const tray = w.P.document.createElement('div'), focus = new Function('tiles', 'jump', 'ckPaint', 'requestAnimationFrame', 'ttPopKeys', part('450-the-drawer-and-its-cards.js').match(/^function ckFocus\([^]*?\n}\n/m)[0] + ';return ckFocus;')([t], w.E.jump, () => {}, (f) => f(), w.E.popKeys);
+  t.ag = { st: 'waiting' }; const { querySelector } = t.el; t.el.querySelector = () => tray; focus(t); t.el.querySelector = querySelector; t.ag = null; assert.equal(w.P.document.activeElement, field(w));
+  /* another window is no member */
+  let other = 0; w.P.document.activeElement = null; w.E.hkFocus({ term: { focus() { other++; } } }); assert.deepEqual([other, w.P.document.activeElement], [1, null]);
+  await press(w, 'stay'); w.E.jump(t); w.E.look(t, true); w.E.hkFocus(t); assert.equal(keys, 3); assert.ok(!shows(w)); calm(w);
+  /* the notification of a team whose end came while Helm was hidden: the popup is there for the keys */
+  const h = await seen(); await tick(h, 1); h.P.document.hidden = true; await play(h); await h.rest(); const o = h.a('o').t; o.term.focus = () => { keys++; }; h.E.jump(o); assert.ok(shows(h)); assert.equal(h.P.document.activeElement, field(h)); assert.equal(keys, 3);
+});
+test('what moves or changes under the pointer takes no click yet', async () => {
+  const none = async (w, g, why) => { const T = w.E.TT; its(w, g).fire('click'); await w.rest(); assert.ok(w.E.TT === T && shows(w) && !T.nexting && w.pushes.length === 0, why); };
+  /* shown again at the same place, here by Nova, who moves no keys */
+  const w = await atEnd(); await press(w, 'stay'); w.clock += 1000; w.E.TT.el.querySelector('[data-g=next]').fire('click', false); await w.rest(); await none(w, 'stay', 'shown again');
+  /* the facts changed, and nothing else did */
+  const v = await atEnd(); v.clock += 1000; v.E.TT.pushed = { ok: true, to: 'main' }; /* Nova's click only draws it again */ v.E.TT.el.querySelector('[data-g=next]').fire('click', false); await v.rest(); has(pop(v).textContent, 'Committed and pushed'); await none(v, 'stay', 'other facts');
+  /* Look at it scrolls to the question */
+  const u = await atEnd(); u.call('o', 'ship', { message: 'x' }); await u.rest(); u.clock += 1000; u.E.TT.el.querySelector('[data-g=goto]').fire('click'); await none(u, 'push', 'scrolled');
+});
+test('Nova never reads what is typed in the popup', async () => {
+  const w = await atEnd(), see = part('690-nova-sees-and-uses-helm.js'), ok = (x = see) => new Function(['SEE_QUIET', 'SEE_SECRET', 'seeValOk'].map((n) => x.match(new RegExp('^const ' + n + '=.*$', 'm'))[0]).join('\n') + ';return seeValOk;')(); field(w).placeholder = field(w).getAttribute('placeholder');
+  assert.equal(ok()(field(w)), false); assert.equal(ok(see.replace(',.tt-pop textarea', ''))(field(w)), true, 'that rule is what keeps it');
+});
+test('the line about asking is read again when Helm gets the focus', async () => {
+  const w = await atEnd(), line = () => (inPop(w, '.tt-free').hidden ? '' : inPop(w, '.tt-free').textContent); assert.equal(line(), ''); await write(w, 'x');
+  w.clock += 1000; w.own = { claude: 'auto', codex: 'on' }; w.win.focus(); await w.rest(); assert.equal(line(), TMR.unasking(false, 'claude', 'auto')); const T = w.E.TT; its(w, 'nextsend').fire('click'); await w.rest(); assert.equal(w.E.TT, T, 'that line came only now');
+  /* put away, or no popup: nothing is read */
+  w.clock += 1000; await press(w, 'stay'); let n = 0; Object.defineProperty(w, 'own', { get() { n++; return { claude: '', codex: 'on' }; } }); w.win.focus(); await w.rest(); assert.equal(n, 0); const v = await seen(); v.win.focus(); await v.rest();
+});
+test("the words of the agents and the user's own run the way of their language", async () => {
+  const w = await atEnd(); assert.deepEqual(['.tt-sum', 'textarea'].map((x) => inPop(w, x).getAttribute('dir')), ['auto', 'auto']); w.call('o', 'ship', { message: 'x' }); await w.rest(); assert.equal(inPop(w, '.tt-ship pre').dir, 'auto');
+});
+test('only the strip of an orchestrator whose goal is met makes place for its long word', async () => {
+  const s = part('450-the-drawer-and-its-cards.js'), w = await seen(), strip = (t) => { t.ag = { since: 0, st: 'done' }; return new Function('ttWord', 'CK_LABEL', 'esc', 'ckTimeHTML', 'ckRing', s.match(/^function ckStripHTML\([^]*?\n}\n/m)[0] + ';return ckStripHTML;')((x) => w.E.TT && w.E.word(x), { done: 'Done', working: 'Working', waiting: 'Waiting', idle: 'Idle' }, String, () => '', () => '')(t); };
+  await tick(w, 1); await w.get('o'); has(strip(w.a('o').t), '<div class="r1"><span class="ck-lb working">'); await play(w); await w.rest();
+  has(strip(w.a('o').t), '<div class="r1 tt-long"><span class="ck-lb done" data-tip="Waiting for your next goal">WAITING FOR YOUR NEXT GOAL<');
+  /* a team that was stopped, with its work put in after that, waits for nothing */
+  w.E.TT.halted = true; has(strip(w.a('o').t), '<div class="r1"><span class="ck-lb done">');
+  const css = readFileSync(new URL('../page/style/2031-team-tree.css', import.meta.url), 'utf8'); assert.ok(css.includes('.r1.tt-long')); assert.ok(!/\.r1(?!\.tt-long)/.test(css), 'no other strip is touched');
 });

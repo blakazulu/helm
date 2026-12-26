@@ -60,6 +60,9 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await expect(ask).toContainText('Builder 2 waits for you. Should the history be a table or a timeline?');
       await expect(ask.getByRole('button')).toHaveText(['A table', 'A timeline', 'Write an answer']);
       await expect(row(page, 'Builder 2').locator('.st')).toHaveText('Waits for you');
+      // the strip of a window at work is the cockpit's own
+      const strip = () => js<(string | null)[]>(page, "(e=>[e.className,getComputedStyle(e.firstChild).letterSpacing,e.firstChild.dataset.tip??null])(TT.agents[0].t.el.querySelector('.ck-st .r1'))");
+      expect(await strip()).toEqual(['r1', expect.not.stringMatching(/^(0px|normal)$/), null]);
       // the one who asks is beside the tree by itself; the user picks another one, and the one window changes
       const shown = () => js<string>(page, 'TT.agents.filter(a=>a.t&&!a.t.mz).map(a=>a.id).join()');
       await expect.poll(shown).toBe('o,b2');
@@ -78,6 +81,8 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await expect(g.locator('.tm-acts button')).toHaveText(['See changes', 'Fold']);
       await expect(row(page, 'Orchestrator')).toHaveCount(0);
       await expect(page.locator('.tt-pop')).toBeVisible();
+      // only now the strip of its window makes place for the long word, and says all of it in a tip
+      expect(await strip()).toEqual(['r1 tt-long', 'normal', 'Waiting for your next goal']);
     } finally {
       await page.setViewportSize(size);
       await over(page);
@@ -230,6 +235,26 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await expect(pop).toBeHidden();
       await again.click();
       await settle(page);
+      // two presses of Enter on the team in the bar of windows: the keys go to the field, and nothing is closed
+      await page.locator('.strip .tm-sb').focus();
+      await page.keyboard.press('Enter');
+      await expect(field).toBeFocused();
+      await page.waitForTimeout(200);
+      await page.keyboard.press('Enter');
+      await expect(pop).toBeVisible();
+      await expect(field).toHaveValue(/Add a search\s+and a filter/);
+      // in the flat look its ground is that of Helm's questions
+      const look = await js<string>(page, 'SET.look');
+      await js(page, "(SET.look='flat',applySettings(),1)");
+      expect(await js(page, "(()=>{const d=document.createElement('div');d.className='dlg';document.body.append(d);const c=e=>getComputedStyle(e).backgroundColor,l=[c(d)===c(TT.pop.querySelector('.tt-card'))];d.remove();return l[0];})()")).toBe(true);
+      await js(page, `(SET.look='${look}',applySettings(),1)`);
+      // another text size moves the buttons: they wait again
+      const text = await js<number>(page, 'SET.size');
+      await settle(page);
+      await js(page, `(setSize(${text}+1),1)`);
+      await expect.poll(() => js<boolean>(page, 'Date.now()-TT.popAt<TT_TWICE')).toBe(true);
+      await js(page, `(setSize(${text}),1)`);
+      await settle(page);
       const o = await js<number>(page, '(globalThis.__o=TT.agents[0].t,1)');
       expect(o).toBe(1);
       await send.dblclick();
@@ -248,7 +273,7 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
     }
   });
 
-  test('the ring at the end is drawn once, and with less motion it is simply there', async ({ preview }) => {
+  test('the ring at the end is drawn once, and with less motion or "Reduce effects" it is simply there', async ({ preview }) => {
     const { page } = preview;
     const ring = () => js<string[]>(page, "[...document.querySelectorAll('.tt-ring *')].map(e=>getComputedStyle(e).animationName+' '+getComputedStyle(e).strokeDashoffset)");
     try {
@@ -260,12 +285,19 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await page.locator('.tm-read').getByRole('button', { name: 'What is next?' }).click();
       expect(await ring()).toEqual(['none 0px', 'none 0px']);
       await over(page);
+      await js(page, '(SET.lite=true,applySettings(),1)');
+      await toQuestion(page);
+      await toEnd(page);
+      expect(await ring()).toEqual(['none 0px', 'none 0px']);
+      await js(page, '(SET.lite=false,applySettings(),1)');
+      await over(page);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await toQuestion(page);
       await toEnd(page);
       expect(await ring()).toEqual(['none 0px', 'none 0px']);
       expect(await js(page, "getComputedStyle(document.querySelector('.tt-card')).scale")).toMatch(/^(1|none)$/);
     } finally {
+      await js(page, '(SET.lite=false,applySettings(),1)');
       await page.emulateMedia({ reducedMotion: null });
       await over(page);
     }

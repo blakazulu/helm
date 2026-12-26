@@ -100,10 +100,10 @@ function ttPick(id,keys){
 /* window t of a member is wanted: from its button in a card, a notification, or the bar */
 function ttLook(t,keys){
   const T=TT,a=ttOf(t);if(!T?.el||!a)return;if(T.mode==='fold'||T.mode==='min')teamMode('open');
-  const r=ttSee(T).rows.find(r=>r.agent===a.id);if(r)ttPick(r.id);teamRaise();if(!t.mz)ping(t);if(keys)t.term?.focus();}
-/* the keyboard came through the bar of windows: to the popup at the end, or the chosen row. row: to that also under the popup, which
-   takes no keys by itself */
-function ttKeys(row){const T=TT;(row!==true&&ttPopOn(T)&&T.pop.querySelector('.tt-pb button')||T?.rows.get(T.at)?.b||T?.el?.querySelector('.ag:not(:disabled)')||T?.el?.querySelector('.tm-acts button'))?.focus({preventScroll:true});}
+  const r=ttSee(T).rows.find(r=>r.agent===a.id);if(r)ttPick(r.id);teamRaise();if(!t.mz)ping(t);if(keys&&!ttPopKeys(t))t.term?.focus();}
+/* the keyboard came through the bar of windows: to the field of the popup at the end, never to a button of it (a second Enter would
+   press that), or the chosen row. row: to that also under the popup, which takes no keys by itself */
+function ttKeys(row){const T=TT;if(row!==true&&ttPopKeys())return;(T?.rows.get(T.at)?.b||T?.el?.querySelector('.ag:not(:disabled)')||T?.el?.querySelector('.tm-acts button'))?.focus({preventScroll:true});}
 
 /* ---- the places in the group: lead, the orchestrator's (null while it is a row), tree, and side, the chosen one's ---- */
 function ttBoxes(T,r){

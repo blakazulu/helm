@@ -14,22 +14,23 @@ const ttPopSet=(e,x)=>{if(e.textContent!==x)e.textContent=x;e.hidden=!x;};
 
 function ttPopMake(T){
   const el=T.pop=document.createElement('section');el.className='tt-pop new';el.hidden=el.inert=true;el.setAttribute('role','dialog');el.setAttribute('aria-label','The goal is met');
-  el.innerHTML='<div class="tt-dim"></div><div class="tt-card"><div class="tt-told" tabindex="0"><div class="tt-ph"><svg class="tt-ring" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"></circle><path d="M16 27l7 7 13-15"></path></svg><div><h3>The goal is met</h3><p class="tt-sum"></p></div></div>'
+  el.innerHTML='<div class="tt-dim"></div><div class="tt-card"><div class="tt-told" tabindex="0"><div class="tt-ph"><svg class="tt-ring" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"></circle><path d="M16 27l7 7 13-15"></path></svg><div><h3>The goal is met</h3><p class="tt-sum" dir="auto"></p></div></div>'
     +'<div class="tt-cols"><div class="tt-put"></div><div class="tt-rest"></div></div><div class="tt-ship" hidden></div></div>'
-    +'<div class="tt-next"><label>What is next?<textarea rows="2" spellcheck="true" placeholder="Give the team more to do, for example: add a search to the notes"></textarea></label><p class="tt-free" id="tt-free" hidden></p>'
+    +'<div class="tt-next"><label>What is next?<textarea rows="2" dir="auto" spellcheck="true" placeholder="Give the team more to do, for example: add a search to the notes"></textarea></label><p class="tt-free" id="tt-free" hidden></p>'
     +'<div class="tt-pb"><button class="mini" data-g="close">Close the team</button><span></span><button class="mini" data-g="stay">Stay, I will say later</button><button class="mini pri" data-g="nextsend" aria-describedby="tt-free">Send to the team</button></div></div></div>';
   el.addEventListener('click',ttClick);el.addEventListener('pointerdown',()=>teamRaise(),true);
   const f=el.querySelector('textarea');f.addEventListener('input',()=>ttPopCan(T));
   /* a key that is held down acts once, and writes in the field only what began there */
   let own=false;el.addEventListener('keydown',e=>{if(e.key!=='Enter')return;if(!e.repeat)own=e.target===f;else if(!own||e.target!==f)e.preventDefault();});
   board.appendChild(el);ttPopOwn(T);T.el.querySelector('.tt-say').textContent='The goal is met.';}
-/* Claude Code's own settings, which the user can change at any time. Send waits for the first answer */
+/* Claude Code's own settings, which the user can change at any time: read again when the user comes back to Helm. Send waits for the first answer */
 async function ttPopOwn(T){const el=T.pop,{claude}=await teamOwn(T.cwd);if(TT!==T||T.pop!==el)return;el._own=claude;ttPopDraw();}
+addEventListener('focus',()=>{if(ttPopOn(TT))ttPopOwn(TT);});
 
-/* only what changed, and never the field. Whatever changes makes the buttons wait again */
-function ttPopDraw(){
+/* only what changed, and never the field. Whatever changes makes the buttons wait again. now: also while Helm is still hidden */
+function ttPopDraw(now){
   const T=TT;if(!T?.el||!TMR.won(T))return;
-  if(!T.pop){if(T.popOff||T.mode==='fold'||T.mode==='min'||document.hidden)return;ttPopMake(T);}
+  if(!T.pop){if(T.popOff||T.mode==='fold'||T.mode==='min'||document.hidden&&!now)return;ttPopMake(T);}
   const el=T.pop,q=s=>el.querySelector(s),x=TMR.goalMet(T),told=JSON.stringify(x),S=T.ship&&T.ship.st!=='wait'?T.ship:null,ship=S?S.st+S.n:'',free=TMR.unasking(T.free,T.who.builder,el._own);
   if(el._told!==told){
     el._told=told;T.popAt=Date.now();ttPopSet(q('.tt-sum'),x.text);
@@ -50,9 +51,9 @@ function ttPopCan(T){const q=s=>T.pop.querySelector(s),f=q('textarea'),busy=!!T.
 /* the question about the push in it. keys: "Look at it" was clicked */
 function ttPopShip(T,keys){const b=T.pop.querySelector('.tt-told');/* in a low group all of the card scrolls */for(const e of [b,b.parentElement])e.scrollTop=T.pop.querySelector('.tt-ship').offsetTop-12;T.popAt=Date.now();if(keys)b.focus({preventScroll:true});}
 
-/* its place, r: the group's (teamRect). It shows while the group is open, until the user puts it away */
+/* its place, r: the group's (teamRect), and the size of the text, which moves the buttons too. It shows while the group is open, until the user puts it away */
 function ttPopFit(r){
-  const T=TT,el=T?.pop;if(!el)return;const up=T.mode==='open'||T.mode==='fill',on=up&&!T.popOff,at=[r.x,r.y,r.w,r.h].join();
+  const T=TT,el=T?.pop;if(!el)return;const up=T.mode==='open'||T.mode==='fill',on=up&&!T.popOff,at=[r.x,r.y,r.w,r.h,SET.size].join();
   if(up&&el._at!==at){el._at=at;T.popAt=Date.now();el.style.transform=`translate(${r.x}px,${r.y}px)`;el.style.width=r.w+'px';el.style.height=r.h+'px';el.classList.toggle('slim',r.w<640);el.classList.toggle('low',r.h<460);}
   if(!up)el.hidden=true;if(on===ttPopOn(T))return;el.inert=!on;
   if(on){el.hidden=false;T.popAt=Date.now();ttPopOver(T);void el.offsetWidth;el.classList.add('on');}
@@ -61,10 +62,13 @@ function ttPopFit(r){
 /* over the team's windows. Windows that lie above the team go one up, so the popup passes none of them (then teamRaise keeps it there) */
 function ttPopOver(T){const n=e=>+e.style.zIndex||0,top=Math.max(n(T.el),...teamTiles(T).map(t=>n(t.el)));for(const t of tiles)if(n(t.el)>top)t.el.style.zIndex=n(t.el)+1;z++;T.pop.style.zIndex=top+1;}
 
+/* the user came to the team with the keys, or to its window t: while the popup shows they go to its field. Never to a button, and
+   the buttons wait again. False: it does not show, or t is no window of the team */
+function ttPopKeys(t){
+  const T=TT;if(t&&!ttOf(t))return false;ttPopDraw(true);if(!ttPopOn(T))return false;
+  const f=T.pop.querySelector('textarea');T.popAt=Date.now();f.focus({preventScroll:true});f.scrollIntoView({block:'nearest'});return true;}
 /* "What is next?" in the result. own: the user's click, which brings the keys to the field */
-function ttPopOpen(own){
-  const T=TT;T.popOff=false;if(T.pop)ttPopOwn(T);ttPopDraw();if(!own||!ttPopOn(T))return;
-  const f=T.pop.querySelector('textarea');f.focus({preventScroll:true});f.scrollIntoView({block:'nearest'});}
+function ttPopOpen(own){const T=TT;T.popOff=false;if(T.pop)ttPopOwn(T);ttPopDraw();if(own)ttPopKeys();}
 function ttPopStay(){
   const T=TT,had=T.pop.contains(document.activeElement);T.popOff=true;ttPopFit(teamRect());
   if(had){const b=T.el.querySelector('.tm-read.on [data-g=next]');if(b)b.focus({preventScroll:true});else ttKeys();}}

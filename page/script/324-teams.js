@@ -607,7 +607,7 @@ function teamTasks(wait,over){
 function teamShipSay(add,S){
   if(S.st==='run'){add('h3','','Pushing');add('p','','Helm commits and pushes to '+S.branch+'.');return;}
   add('h3','','Commit and push?');add('p','','To '+S.branch+' in '+baseName(S.top)+'. Helm does it as set in Settings > Pushing.');
-  add('b','','Message');add('pre','',S.msg);
+  add('b','','Message');add('pre','',S.msg).dir='auto';
   add('b','',S.files.length?S.files.length+(S.files.length===1?' file':' files'):'No new changes, only commits that are not pushed yet');
   if(S.files.length){const root=S.top+FS.sep,ul=add('ul','');for(const f of S.files.slice(0,200)){const li=document.createElement('li');li.textContent=f.startsWith(root)?f.slice(root.length):f;ul.append(li);}if(S.files.length>200)add('p','','and '+(S.files.length-200)+' more');}
   const a=add('div','tm-b');a.innerHTML='<button class="mini pri" data-g="push">Push</button><button class="mini" data-g="nopush">Not now</button>';}

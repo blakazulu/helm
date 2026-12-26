@@ -317,7 +317,7 @@ function ckFocus(t,instant){
   /* a question that was hidden comes back (the Needs you pill and Ctrl+J land here) */
   if(t.ag?.st==='waiting'&&t.ag.trayOff){t.ag.trayOff=false;ckPaint();}
   /* a waiting window: its tray takes the focus (not an answer button, so Ctrl+J then Enter never answers) */
-  if(t.ag?.st==='waiting')requestAnimationFrame(()=>{const tr=t.el.querySelector('.ck-tray.on');if(tr)tr.focus({preventScroll:true});});
+  if(t.ag?.st==='waiting')requestAnimationFrame(()=>{const tr=t.el.querySelector('.ck-tray.on');if(tr&&!ttPopKeys(t))tr.focus({preventScroll:true});});
 }
 function ckCycle(instant){
   const w=ckWaiting();if(!w.length){CK.cyc=-1;toast('Nothing is waiting on you');ckCounts();return;}
@@ -410,8 +410,8 @@ function ckStripHTML(t){
   const tk=g?.q?g.q:st==='waiting'?(a.ask?.q||'Needs you'):st==='failed'?(a.err||a.last||'Failed'):(a.todo?.cur&&(!a.task||/^\w+$/.test(a.task))?a.todo.cur:a.task)||(a.st==='starting'?'Starting Claude Code':g?'':st==='ended'?'Claude Code ended':st==='done'?'Finished':st==='idle'?'Ready for a prompt':'Working');
   const p=a.todo?a.todo.done/a.todo.total:st==='done'?1:0;
   const ln=(a.todo?a.todo.done+'/'+a.todo.total+(a.last?' · ':''):'')+(a.last?'● '+a.last:'');
-  const lb=st==='waiting'&&a.trayOff&&a.ask?`<button type="button" class="ck-lb ${st} btn" data-ck="show-tray" data-tip="Show the question again">${word}</button>`:`<span class="ck-lb ${st}">${word}</span>`;
-  return `<div class="r1">${lb}<span class="tk">${esc(tk)}</span>${ckTimeHTML(a)}<span class="ck-cx">${t.sl?'':ckRing(a.ctx)}</span></div><div class="pb" style="--p:${p.toFixed(3)}"><i></i></div><div class="ln">${esc(ln)||'&nbsp;'}</div>`;
+  const lb=st==='waiting'&&a.trayOff&&a.ask?`<button type="button" class="ck-lb ${st} btn" data-ck="show-tray" data-tip="Show the question again">${word}</button>`:`<span class="ck-lb ${st}"${g?.long?` data-tip="${esc(g.w)}"`:''}>${word}</span>`;
+  return `<div class="r1${g?.long?' tt-long':''}">${lb}<span class="tk">${esc(tk)}</span>${ckTimeHTML(a)}<span class="ck-cx">${t.sl?'':ckRing(a.ctx)}</span></div><div class="pb" style="--p:${p.toFixed(3)}"><i></i></div><div class="ln">${esc(ln)||'&nbsp;'}</div>`;
 }
 let ckRaf=0;
 function ckPaint(){if(!ckRaf)ckRaf=requestAnimationFrame(()=>{ckRaf=0;ckRender();});}

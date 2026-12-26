@@ -525,10 +525,12 @@ function ttProgram(a,said=''){
 /* what the cockpit's buttons may not answer: the first prompt of an agent's program */
 const ttFirst=t=>!!ttOf(t)&&!t.tmMet&&!!tmTrust(t);
 /* the state of window t as the tree has it, or null: it is no agent's, its program failed or is gone (the tree does not know
-   that), or the user writes to the orchestrator after the end. q: the question that is open */
+   that), or the user writes to the orchestrator after the end. q: the question that is open. long: the orchestrator's word at the end,
+   which is cut where it has no room */
 function ttWord(t){
   const a=ttOf(t),st=t.ag?.st;if(!a||st==='failed'||st==='ended'||ttOver()&&!t.tmHold&&(st==='working'||st==='waiting'))return null;
-  return{...TMR.word(TT,a),q:a.waits==='user'&&TMR.asks(TT).find(q=>q.agent===a.id)?.text||''};}
+  const x=TMR.word(TT,a);
+  return{...x,long:TMR.won(TT)&&a.role==='orchestrator'&&x.st==='done',q:a.waits==='user'&&TMR.asks(TT).find(q=>q.agent===a.id)?.text||''};}
 /* the team is over, and nobody waits for an answer any more */
 function ttDrop(T){for(const q of T.asks)if(q.st==='open'&&q.to==='user')TMR.end(T,q);}
 /* somebody asks the user, and everyone else only waits */

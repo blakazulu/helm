@@ -137,8 +137,8 @@ const hkLive=t=>t&&tiles.includes(t)&&!t.el.classList.contains('closing');
 /* the windows in the bar's order, then the open files (the Files list) */
 const hkOrder=()=>{const ts=tiles.filter(t=>hkLive(t)&&t.kind!=='watch');return [...ts.filter(t=>t.kind!=='file'),...ts.filter(t=>t.kind==='file')];};
 function hkOn(f){if(hkLive(front))f(front);else toast('No window in front');}
-/* the keys go to the window: its terminal, or the window itself (a file) */
-function hkFocus(t){if(t.term){t.term.focus();return;}if(!t.el.hasAttribute('tabindex'))t.el.tabIndex=-1;t.el.focus({preventScroll:true});}
+/* the keys go to the window: its terminal, or the window itself (a file), or the popup that lies over it (part 3245) */
+function hkFocus(t){if(ttPopKeys(t))return;if(t.term){t.term.focus();return;}if(!t.el.hasAttribute('tabindex'))t.el.tabIndex=-1;t.el.focus({preventScroll:true});}
 function hkShow(t){jump(t,true);hkFocus(t);}
 function hkStep(d){const o=hkOrder();if(!o.length){toast('No windows');return;}const i=o.indexOf(front);hkShow(o[i<0?(d>0?0:o.length-1):(i+d+o.length)%o.length]);}
 /* closes the front window (asking first for unsaved changes); the next one up takes the front and the keys */
