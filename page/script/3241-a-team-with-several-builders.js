@@ -10,9 +10,10 @@ let TT=null;
 const ttOf=t=>TT?.agents.find(a=>a.t===t);
 /* m: {kind, from, id?, text}; from is an agent's id, or '' for Helm. kind note wakes nobody */
 function ttSend(to,m){TMR.send(TT,to,m);ttTake(to);}
-/* all that waits for a, if its get_work does (any: a call whose answer failed); fresh: that call came just now */
+/* all that waits for a, if its get_work does (any: a call whose answer failed); fresh: that call came just now. Not while
+   Helm still looks for mockups (look), or the user has to answer first */
 function ttTake(a,fresh=false){
-  const h=a.t?.tmHold;if(h?.tool!=='get_work'&&!h?.any)return false;
+  const h=a.t?.tmHold;if(h?.tool!=='get_work'&&!h?.any||h.look||TMR.holds(TT,a))return false;
   const s=TMR.take(a,h.n,fresh);if(s===null)return false;
   /* it has something new: what it owes from here on is told again (ttDue) */
   a.due=0;tmSay(a.t,s);return true;}
@@ -25,10 +26,15 @@ function ttReply(r){
   ttTake(r.to);}
 /* the program gave up on call n. That can be told after its next call came */
 function ttOff(a,n){const s=TT.ship;if(s&&s.n===n&&s.st!=='run'&&a.role==='orchestrator'){TT.ship=null;ttPaint();}TMR.off(TT,a,n);ttTake(a,true);}
-/* a was stopped or closed: nobody waits for its answers */
-function ttGone(a){TMR.gone(TT,a).forEach(ttReply);}
-/* a asks again what its waiting call asks: the program gave that one up, and says so later */
-const ttAgain=(a,tool,x)=>tool==='ask_opener'&&TT.asks.some(q=>q.st==='open'&&q.from===a.id&&q.n===a.t.tmHold?.n&&q.text===String(x.question??'').trim());
+/* a was stopped or closed: nobody waits for its answers, or for the user's */
+function ttGone(a){
+  const T=TT,l=T.asks.filter(q=>q.st==='open'&&q.to==='user'&&q.from===a.id);TMR.gone(T,a).forEach(ttReply);
+  for(const q of l)ttTell(q,'note',TMR.who(a)+' does not wait for the user any more: it is gone.');}
+/* a asks again what its waiting call asks: the program gave that one up, and says so later. The same for any call that
+   waits for the user's answer */
+const ttAgain=(a,tool,x)=>{
+  const h=a.t.tmHold,ask=tool==='ask_opener'||tool==='ask_user';
+  return ask?TT.asks.some(q=>q.st==='open'&&q.from===a.id&&q.n===h?.n&&(q.to==='user')===(tool==='ask_user')&&q.text===String(x.question??'').trim()):tool===h?.tool&&!!TMR.holds(TT,a);};
 /* the calls that are messages, and the end of work that is still open. false: the call is the engine's */
 function ttTalk(a,tool,x){
   const t=a.t,n=t.tmHold.n,text=v=>String(v??'').trim(),bad=why=>tmSay(t,why,true);TMR.called(TT,a,n);
@@ -50,7 +56,9 @@ function ttTalk(a,tool,x){
    An agent also: task, dir, round, base (the commit its folder began with), ver (the version that was handed in), files (what
    it changed), made (those of them that nobody owns: they came while the check ran), looks, look, report, last (what Helm
    told it last), opens (how often it was opened again), due (how often in a row it was told what it owes), mark (goes up when
-   what Helm does with its work is off), lost (its window is to be opened again), gone.
+   what Helm does with its work is off), lost (its window is to be opened again), gone, mocks (ms: a mockup in its folder that
+   is newer was not asked about yet).
+   allWait: nothing goes on before the user answers.
    A task also: by, round, fails, review, decide, twice, held (nobody works on it until the orchestrator says so), touched
    (the files its work changed), left ({why, text}: accepted with these problems), out ({file, reason}: what the git reviewer left out) ---- */
 const TT_AGAIN=2,TT_DUE=3,/* failed tries of the git reviewer */TT_TRY=2,/* ms */TT_MS={pause:1500,check:600000,setup:1200000};
@@ -69,7 +77,7 @@ const ttKeepTasks=l=>{const was=TT.tasks;TT.tasks=l.map(n=>{const o=was.find(t=>
 function ttPaint(){
   const T=TT;if(!T)return;const o=ttLead();
   if(o&&o.step!=='stopped')o.step=T.st==='met'||T.finish?'finishing':T.tasks.length?(T.tasks.some(t=>t.decide||t.held)?'deciding':'watching'):T.refused?'planning':'reading';
-  ttDraw();}
+  ttCards();ttDraw();}
 function ttAgent(role,opener,more){
   const T=TT,c={orchestrator:'o',builder:'b',reviewer:'r',git:'g'}[role];T.n[c]=(T.n[c]||0)+1;
   const a={id:c==='o'?c:c+T.n[c],role,opener,t:null,task:'',dir:'',step:'',box:[],out:[],waits:'',round:0,mark:0,opens:0,told:0,quiet:0,since:0,last:'',...more};
@@ -119,7 +127,8 @@ async function ttFill(){
   finally{T.filling=false;}
   if(TT===T)ttPaint();}
 async function ttFillOne(T){
-  const back=T.agents.find(a=>a.lost&&TMR.live(a));if(back){await ttReopen(back);return true;}
+  /* one that waits for the user is opened again once the answer is there */
+  const back=T.agents.find(a=>a.lost&&TMR.live(a)&&!TMR.holds(T,a));if(back){await ttReopen(back);return true;}
   /* a builder for each task that can start */
   for(const id of TMR.ready(T.tasks)){const t=T.tasks.find(t=>t.id===id);if(!t.held&&!t.decide&&!ttHands(id))ttAgent('builder',ttLead().id,{task:id,step:'preparing',waits:'place'});}
   const r=TMR.fill(T,T.lim);if(!r)return false;const {a,use,drop}=r;
@@ -143,7 +152,7 @@ async function ttBuild(a){
     await T.git(()=>H.teamReady(T.cwd,a.dir));if(!ok())return;
     if(T.setup){a.setup=await ttRun(T,a.dir,T.setup,TT_MS.setup);if(!ok())return;}
   }catch(e){if(ok())ttEnd(a,'It could not start. '+ttSay(e));return;}
-  a.step='building';ttWork(a,ttTaskText(a));if(!await ttWindow(a)&&ok())ttLost(a);}
+  a.mocks=Date.now();a.step='building';ttWork(a,ttTaskText(a));if(!await ttWindow(a)&&ok())ttLost(a);}
 /* a builder whose work is merged takes the task of one that waits (p), in its own window */
 async function ttReuse(b,p){
   const T=TT,J=T.job={kind:'next',a:b};let to=null;try{to=await ttTries(T,()=>desktop.helm.teamNext(T.cwd,T.id,b.id));}catch{}
@@ -152,7 +161,7 @@ async function ttReuse(b,p){
   if(!to)ttLeave(b);
   else if(TMR.live(b)&&TMR.live(p)&&T.agents.includes(p)){
     T.agents=T.agents.filter(x=>x!==p);b.box.push(...p.box);const t=T.tasks.find(t=>t.id===p.task);t.st='now';t.by=b.id;
-    Object.assign(b,{task:t.id,base:to,ver:'',files:[],made:[],looks:null,ask:false,round:0,opens:0,step:'building'});
+    Object.assign(b,{task:t.id,base:to,ver:'',files:[],made:[],looks:null,ask:false,round:0,opens:0,step:'building',mocks:Date.now()});
     ttWork(b,'Your last task is merged. This is a new one, and your folder has the merged work of all builders now.\n\n'+ttTaskText(b));}
   ttMerge();}
 const ttList=l=>l.map(x=>'- '+x).join('\n'),ttShort=(l,n=60)=>ttList(l.slice(0,n))+(l.length>n?`\n- and ${l.length-n} more`:'');
@@ -171,6 +180,8 @@ function ttLost(a){
   const T=TT,t=a.t;if(t){a.sid=SESSION_ID.test(t.sid||'')?t.sid:'';ttShut(a);}
   TMR.lost(T,a);
   if(a.step==='merged'||a.step==='reported'){ttLeave(a);ttFill();return;}
+  /* the user can take as long as they want: that is no crash to count. The question stays, and the answer opens it again */
+  if(TMR.holds(T,a)){a.lost=true;log.info('agents','a team agent that waits for the user is gone',{role:a.role});ttPaint();ttFill();return;}
   if(a.opens>=TT_AGAIN){if(a.role==='orchestrator'){toast('The orchestrator stopped working, so the team stopped.',6000);ttStop();}else ttEnd(a,'It stopped working, and opening it again did not help.',true);return;}
   a.opens++;a.lost=true;log.info('agents','a team agent is opened again',{role:a.role,n:a.opens});
   const o=T.agents.find(x=>x.id===a.opener);if(o)ttSend(o,{kind:'note',from:'',text:TMR.who(a)+' stopped before it was done. Helm opens it again.'});
@@ -221,7 +232,7 @@ function ttEnd(a,why,crash=false){
 function ttStop(a=null,why='The user stopped it.'){
   const T=TT;if(!T||ttOver())return;
   if(a&&a.role!=='orchestrator'){if(a.step==='merged'||a.step==='reported')ttLeave(a);else ttEnd(a,why);ttFill();ttPaint();return;}
-  T.st='stopped';T.finish=false;T.queue=[];if(T.ship?.st!=='run')T.ship=null;clearInterval(T.timer);TM.free=false;
+  T.st='stopped';T.finish=false;T.queue=[];ttDrop(T);if(T.ship?.st!=='run')T.ship=null;clearInterval(T.timer);TM.free=false;
   for(const x of T.agents){if(!TMR.live(x))continue;x.step='stopped';x.waits='';x.lost=x.ask=false;x.mark++;const t=x.t;if(!t)continue;if(t.tmHold)tmSay(t,'The user stopped the team. Stop here.');else if(tmLive(t))t.sess?.write('\x1b');}
   /* a merge that is not done goes back, so the merge folder holds only good work */
   T.ending=Promise.all([ttJobOff(T,T.job),T.putting]);log.info('agents','team stopped',{tasks:T.tasks.length,done:T.tasks.filter(t=>t.st==='done').length});ttPaint();}
@@ -247,8 +258,8 @@ const TT_REMIND={get:'Helm has something for you. Call the helm tool get_work.',
   goal:'Your turn ended, but every task is merged. If the whole goal is met, call the helm tool goal_met.',finish:'Your turn ended without handing in. If your work is done, call the helm tool finish_work now. If not, go on with it.',reviewers:'Your turn ended, but your work waits for its review. Call the helm tool open_reviewers.'};
 function ttTick(){
   const T=TT;if(!T||T.st!=='run')return;
-  for(const a of[...T.agents]){if(a.waits==='memory')a.waits='place';if(a.t&&TMR.live(a))ttWatch(a);}
-  ttFill();ttPaint();}
+  for(const a of[...T.agents]){if(a.waits==='memory')a.waits='place';if(a.t&&TMR.live(a)){ttProgram(a);ttWatch(a);}}
+  T.allWait=ttAllWait(T);ttFill();ttPaint();}
 function ttWatch(a){
   const t=a.t;if(t.tmHold){a.quiet=0;a.since=Date.now();return;}
   a.quiet=tmRests(t)?a.quiet+1:0;const owes=TMR.owes(TT,a);
@@ -280,11 +291,85 @@ function ttCall(a,tool,x){
     TMR.called(T,a,t.tmHold.n);const o=a.role==='orchestrator'&&T.st==='met';
     if(o&&tool==='ship')ttShip(a,ttText(x.message));else if(!(o&&tool==='get_work'&&ttTake(a,true)))tmSay(t,T.st==='met'?'The goal is met'+(o?', and the user sees your summary':'')+'. Stop here.':'This team was stopped. Stop here.');
     return;}
+  /* it calls again: what its program asked is answered, most of the time */
+  if(T.asks.some(q=>q.st==='open'&&q.kind==='program'&&q.from===a.id))ttProgram(a);
+  /* a builder's mockups first, and only then what it calls for */
+  if(!a.mocks||TMR.holds(T,a)&&tool!=='ask_user'){ttCalled(a,tool,x,null);return;}
+  const h=t.tmHold;h.look=true;
+  ttMocks(a).then(l=>{h.look=false;if(TT===T&&a.t===t&&t.tmHold===h)ttCalled(a,tool,x,l);});}
+/* fresh: the mockups that nobody asked about (ttMocks), or null */
+function ttCalled(a,tool,x,fresh){
+  const T=TT,q=TMR.holds(T,a),n=a.t.tmHold.n;
+  if(tool!=='ask_user'&&(q||fresh)){TMR.called(T,a,n);if(q)Object.assign(q,{n,tool});else ttAsk(a,{kind:'mockups',tool},fresh);return;}
   if(ttTalk(a,tool,x))return;
-  const f=TT_TOOLS[a.role][tool];if(f)f(a,x);else ttNo(a,'That cannot be done now. Call get_work.');}
+  const f=TT_TOOLS[a.role][tool];if(f)f(a,x,fresh);else ttNo(a,'That cannot be done now. Call get_work.');}
+/* the tools of all roles, then each role's own */
+const TT_ALL={ask_user:(a,x,fresh)=>ttAsk(a,{kind:'ask',tool:'ask_user',text:ttText(x.question),choices:(Array.isArray(x.choices)?x.choices:[]).map(ttText).filter(Boolean)},fresh)};
 const TT_TOOLS={
-  orchestrator:{set_plan:ttPlan,give_file:ttGiveFile,change_task:ttChange,accept:ttAccept,goal_met:ttDone,ship:a=>ttNo(a,'The work is not in the project yet. Call goal_met first, when every task is merged, and then ship.')},
-  builder:{finish_work:ttFinish,open_reviewers:ttLooks},reviewer:{finish_work:ttReport},git:{finish_work:ttSolved}};
+  orchestrator:{...TT_ALL,set_plan:ttPlan,give_file:ttGiveFile,change_task:ttChange,accept:ttAccept,goal_met:ttDone,ship:a=>ttNo(a,'The work is not in the project yet. Call goal_met first, when every task is merged, and then ship.')},
+  builder:{...TT_ALL,finish_work:ttFinish,open_reviewers:ttLooks},reviewer:{...TT_ALL,finish_work:ttReport},git:{...TT_ALL,finish_work:ttSolved}};
+
+/* ---- waiting for the user: an agent called ask_user, saved mockups without a question, or its own program asks. Only that
+   agent stops: its call is held (TMR.holds), also every later one, until ttAnswer. The questions are in T.asks (TMR.askUser
+   says what is on them), so they outlive the call, the program and the window ---- */
+/* a note or a notice to those who know of question q */
+function ttTell(q,kind,text){for(const id of q.told||[]){const b=TT.agents.find(a=>a.id===id);if(TMR.live(b))ttSend(b,{kind,from:'',text});}}
+/* the mockups in a's folder that nobody asked about, with their copies in the project: {files, at}, or null. at: from when
+   on the next ones count, once the question is there */
+async function ttMocks(a){
+  const T=TT,H=desktop.helm,at=Date.now(),since=a.mocks;let l=[],copies=[];
+  try{l=await T.git(()=>H.teamMockups(a.dir,since));}catch{log.warn('agents','mockups could not be looked for');}
+  if(!l.length)return null;
+  try{copies=await T.git(()=>H.teamMockupsCopy(a.dir,since,T.cwd,TMR.folder(ttTask(a)||{id:a.id})));}catch{log.warn('agents','mockups could not be copied');}
+  return{at,files:l.map(file=>({file,at:copies.find(c=>c.file===file)?.at||''}))};}
+function ttAsk(a,x,fresh){
+  const T=TT,t=a.t,r=TMR.askUser(T,a,t.tmHold.n,{...x,files:fresh?.files,at:Date.now()});
+  if(!r.ok)return ttNo(a,r.why);if(r.say){tmSay(t,r.say);return;}
+  if(fresh)a.mocks=fresh.at;if(r.again){ttPaint();return;}
+  const q=r.q,n=q.files.length;q.told=TMR.tells(T,a).map(b=>b.id);log.info('agents','a team agent asks the user',{role:a.role,kind:q.kind,choices:q.choices.length,mockups:n});
+  ttTell(q,'notice',`${TMR.who(a)} waits for the user${n?`: ${n} ${n===1?'mockup to look at':'mockups to choose from'}`:''}.${q.kind==='ask'?' It asked:\n'+q.text:''}\n\nThe others go on, and you hear the answer. Call get_work.`);
+  tmNote(t,'the team needs you');ttPaint();
+  /* the preview of the project shows the first one, with the others beside it */
+  const one=fresh?.files.find(f=>f.at);if(one){const p=[T.cwd,...one.at.split('/')].join(FS.sep);svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}}
+/* the user's answer to question id: pick, a choice by its place in the list, and text, words of their own; one of them or
+   both. e is the event of their click or key, and only a real one counts. true: it is on its way */
+function ttAnswer(e,id,x={}){
+  const T=TT;if(!T||T.st!=='run'||e?.isTrusted!==true)return false;
+  const q=T.asks.find(q=>q.id===id&&q.to==='user'),a=q&&T.agents.find(a=>a.id===q.from);
+  if(q?.kind==='program'&&q.st==='open'){
+    /* the cockpit reads the screen again and refuses when the question changed. One it cannot read is answered in its window */
+    const said=ttText(x.text)||q.choices[x.pick]||'',ok=!!said&&!!q.key&&!!a.t&&ckTryAnswer(a.t,q.key,ttText(x.text)?{text:ttText(x.text)}:{opt:q.keys[x.pick]});
+    if(ok)ttProgram(a,said);return ok;}
+  const kind=q?.kind,since=q?.at,r=TMR.settle(T,id,x);if(!r.ok){toast(r.why,4000);return false;}
+  log.info('agents','the user answered a team agent',{role:a.role,kind,seconds:Math.round((Date.now()-since)/1000)});a.quiet=a.told=0;
+  ttTell(q,'notice',`The user answered ${TMR.who(a)}:\n${r.said}`);ttReply(r);ttFill();ttPaint();return true;}
+/* what a's own program asks (a permission, a sign-in), as the cockpit or its hook tells it, comes and goes by itself. It
+   holds no call, and is told as a note: there can be many, and nobody can do anything about them. said: the answer */
+function ttProgram(a,said=''){
+  const T=TT,t=a.t,k=t.ag?.ask,hook=!k||k.kind==='hook';let was=T.asks.find(q=>q.st==='open'&&q.kind==='program'&&q.from===a.id);
+  /* while a call waits, a question in the words of its last reply is none */
+  const is=tmAsking(t)&&!(t.tmHold&&!hook&&!k.menu),key=is&&!hook?t.ag.askKey||'':'';
+  if(!is&&!was||is&&was&&(was.key===key||!key))return;
+  const opts=key&&!k.items?k.opts||[]:[],x={kind:'program',text:key&&k.q||'Its program asks something in its window.',choices:opts.map(o=>String(o.t||o.label||o.k)),keys:opts.map(o=>String(o.k)),key,at:Date.now()};
+  /* now it can be read: still the same one */
+  if(is&&was&&!was.key){Object.assign(was,{text:x.text,choices:x.choices,keys:x.keys,key});ttPaint();return;}
+  if(was){TMR.end(T,was);a.quiet=a.told=0;ttTell(was,'note',`${TMR.who(a)} goes on: what its program asked is answered.${said?' The user said: '+said:''}`);}
+  if(is){const q=TMR.askUser(T,a,null,x).q;q.told=TMR.tells(T,a).map(b=>b.id);log.info('agents',"a team agent's program asks the user",{role:a.role});ttTell(q,'note',TMR.who(a)+' waits for the user: its program asks something, such as for a permission.');}
+  ttPaint();}
+/* the team is over, and nobody waits for an answer any more */
+function ttDrop(T){for(const q of T.asks)if(q.st==='open'&&q.to==='user')TMR.end(T,q);}
+/* somebody asks the user, and everyone else only waits */
+function ttAllWait(T){
+  const l=T.agents.filter(a=>TMR.live(a)&&!ttHeld(a)&&a.step!=='merged'),rests=a=>{const h=a.t?.tmHold;return a.step!=='checking'&&!!h&&!h.look&&(h.tool==='get_work'||h.tool==='ask_opener');};
+  return l.some(a=>a.waits==='user')&&(!T.job||!!T.job.g)&&!T.filling&&l.every(a=>a.waits==='user'||rests(a));}
+/* until the tree lists them (its own part) each question is a card in its agent's window, the oldest first; in the
+   orchestrator's when that window is gone, else on the board. What a program asks is in its own window already */
+const TT_CARDS=new Map();
+function ttCards(){
+  const T=TT,want=new Map();
+  if(T&&!ttOver())for(const q of TMR.asks(T)){const t=T.agents.find(a=>a.id===q.agent).t||ttLead().t;if(q.kind!=='program'&&!want.has(t))want.set(t,q);}
+  for(const [t,c] of TT_CARDS)if(want.get(t)?.id!==c.id){TT_CARDS.delete(t);c.off();}
+  for(const [t,q] of want)if(!TT_CARDS.has(t))TT_CARDS.set(t,{id:q.id,off:tmUserCard(t,q,(e,x)=>ttAnswer(e,q.id,x))});}
 
 /* ---- the plan ---- */
 const ttMerging=id=>{const b=ttHands(id);return b?.step==='merging'&&!ttTask(b).decide;};
@@ -548,7 +633,7 @@ async function ttPutting(T){
     J.head=m.head;const c=await ttProve(T,J);if(!ttOn(T,J))return;if(c.ok)await ttJobGood(T,J);else ttClash(T,J,null,c.out);
   }catch(e){if(!on())return;T.job=null;T.finish=false;ttTold('The work could not be put into the project. '+ttSay(e)+'\n\nIt is safe in the merge folder. Tell the user if they have to do something, then call goal_met again.',true);ttPaint();}}
 function ttMet(text){
-  const T=TT;T.st='met';T.finish=false;clearInterval(T.timer);TM.free=false;for(const a of T.agents)if(a.role!=='orchestrator')ttLeave(a);
+  const T=TT;T.st='met';T.finish=false;ttDrop(T);clearInterval(T.timer);TM.free=false;for(const a of T.agents)if(a.role!=='orchestrator')ttLeave(a);
   log.info('agents','team goal met',{tasks:T.tasks.length,files:T.put.length,kept:T.kept.length});ttTold(text+(T.kept.length?'\n\nOther versions of some of the user\'s files are beside them. Tell the user:\n'+ttShort(T.kept.map(k=>k.file+': '+k.at)):'')
     +(T.modes.length?'\n\nWindows cannot mark a file as a program. Tell the user to do it with git update-index --chmod for:\n'+ttShort(T.modes):''));
   ttPaint();const t=ttLead().t;if(t)tmNote(t,'the team reached its goal');}

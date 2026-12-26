@@ -329,3 +329,16 @@ test('owes: a held task is a decision, and a merge that is not over is no goal y
   S.tasks = [T('1', 'a', { st: 'done' })];
   assert.deepEqual([TMR.owes(S, o), TMR.owes({ ...S, job: {} }, o), TMR.owes({ ...S, short: true }, o)], ['goal', '', '']);
 });
+test('folder: a task title as one folder name that Windows takes', () => {
+  const is = (title, want) => assert.equal(TMR.folder({ id: '7', title }), want, title);
+  is('Login page', 'Login-page');
+  is('דף כניסה', 'דף-כניסה');
+  is('../../up', 'up'); is('a/b\\c:d', 'a-b-c-d'); is('C:\\x', 'C-x'); is('..', 'task-7'); is('', 'task-7'); is('???', 'task-7');
+  is('end. ', 'end'); is('.git', 'git'); is('a..b', 'a..b'); is('~home', 'home'); is('100% "new" <b>', '100-new-b');
+  for (const d of ['con', 'NUL', 'Com1', 'lpt9', 'aux.html', 'com\u00b9']) is(d, 'task-' + d);
+  is('node_modules', 'task-node_modules');
+  const long = TMR.folder({ id: '7', title: 'x'.repeat(39) + ' \u{20000}'.repeat(30) });
+  assert.ok(long.isWellFormed() && [...long].length <= 40);
+  assert.equal(TMR.folder({ id: '../x', title: '' }), 'task-x');
+  for (const t of ['a', '..', 'x. .', '\u0000', '\u202e/', 'mockups/../..']) { const f = TMR.folder({ id: '', title: t }); assert.ok(f && TMR.path(f) !== null && !/[\\/:]/.test(f), t + ' ' + f); }
+});

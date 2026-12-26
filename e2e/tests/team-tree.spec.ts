@@ -66,6 +66,20 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
     // its window may close before the answer can be read
     await ask(r, 'finish_work', { result: 'Good', problems: 0, still: 0 });
   };
+  /** the card with an agent's question, brought to the front; its buttons take real clicks only */
+  const card = async (id: string) => {
+    const c = page.locator('.tm-user').filter({ hasText: `(${id}) asks you` });
+    await expect(c).toHaveCount(1, { timeout: 60_000 });
+    await agent(id, '(jump(a.t,true),1)');
+    return c;
+  };
+  /** the last answer a waiting call got */
+  const reply = async (out: string) => {
+    await expect.poll(() => fs.existsSync(out), { timeout: 60_000 }).toBe(true);
+    const a = JSON.parse(fs.readFileSync(out, 'utf8')) as { text: string };
+    fs.rmSync(out);
+    return a.text;
+  };
   let ended = false;
   const end = async () => {
     if (ended) return;
@@ -73,7 +87,7 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
     await js(page, 'Promise.resolve(TT&&ttClose()).then(()=>1)');
     await js(page, '([aiLook,AIC.info,aiCmd]=__k,1)');
   };
-  return { dir, git, agent, ask, call, step, at, st, merged, told, write, approve, end };
+  return { dir, git, agent, ask, call, step, at, st, merged, told, write, approve, card, reply, end };
 }
 /** the team and the replaced start line never outlive the test, also when it fails (then the first error counts) */
 async function withTeam(page: Page, sandbox: string, name: string, lim: object, run: (t: Awaited<ReturnType<typeof team>>) => Promise<void>) {
@@ -142,8 +156,8 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
       for (const id of ['b1', 'b2']) {
         await t.call(id, 'get_work');
-        // mockups belong to nobody, so both may add the same one
-        await t.write(id, 'mockups/x.html', `<p>${id}</p>\n`);
+        // a file with the mockups belongs to nobody, so both may add the same one. A page would be a question to the user
+        await t.write(id, 'mockups/x.css', `/* ${id} */\n`);
       }
       await t.write('b1', 'a.txt', 'a two\n');
       await t.call('b1', 'finish_work', { result: 'Done' });
@@ -154,11 +168,11 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await t.at('b2', 'In review');
       await t.approve('b2');
       await t.at('b2', 'Merging');
-      expect(await t.call('g1', 'get_work')).toMatch(/clash in these files[^]*mockups\/x\.html[^]*Do part 2/);
+      expect(await t.call('g1', 'get_work')).toMatch(/clash in these files[^]*mockups\/x\.css[^]*Do part 2/);
       // the marks are still there
       await t.call('g1', 'finish_work', { result: 'Done', left_out: [] });
       expect(await t.call('g1', 'get_work')).toContain('still have marks');
-      await t.write('g1', 'mockups/x.html', '<p>b1</p>\n<p>b2</p>\n');
+      await t.write('g1', 'mockups/x.css', '/* b1 */\n/* b2 */\n');
       await t.ask('g1', 'finish_work', { result: 'Done', left_out: [] });
       await t.merged('2');
 
@@ -171,7 +185,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await t.ask('g2', 'finish_work', { result: 'Done', left_out: [] });
       expect(await t.call('o', 'get_work')).toContain("in the user's project");
       expect(fs.readFileSync(path.join(t.dir, 'a.txt'), 'utf8')).toBe('a mine\na two\n');
-      expect(fs.readFileSync(path.join(t.dir, 'mockups', 'x.html'), 'utf8')).toBe('<p>b1</p>\n<p>b2</p>\n');
+      expect(fs.readFileSync(path.join(t.dir, 'mockups', 'x.css'), 'utf8')).toBe('/* b1 */\n/* b2 */\n');
     });
   });
 
@@ -207,6 +221,62 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       const dir = await t.agent<string>('b1', 'a.dir');
       await t.end();
       expect(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8')).toBe('two\n');
+    });
+  });
+
+  test('an agent that asks the user is held while another one is merged, and both notices reach the orchestrator', async ({ app, sandbox }) => {
+    const { page } = app;
+    await withTeam(page, sandbox, 'tree-ask', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
+      await t.call('o', 'get_work');
+      await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
+      for (const id of ['b1', 'b2']) await t.call(id, 'get_work');
+      const out = await t.ask('b1', 'ask_user', { question: 'Which color?', choices: ['Red', 'Blue'] });
+      await t.at('b1', 'Waits for you');
+      expect(await t.call('o', 'get_work')).toMatch(/Builder 1 \(b1\) waits for the user[^]*Which color\?/);
+      await t.write('b2', 'b.txt', 'b two\n');
+      await t.call('b2', 'finish_work', { result: 'Done' });
+      await t.at('b2', 'In review');
+      await t.approve('b2');
+      await t.merged('2');
+      expect(await t.step('b1')).toBe('Waits for you');
+      expect(fs.existsSync(out)).toBe(false);
+
+      // a click made by a script answers nothing
+      const card = await t.card('b1');
+      await card.getByRole('button', { name: 'Red' }).evaluate((b) => (b as HTMLElement).click());
+      expect(await js(page, "ttAnswer(new MouseEvent('click'),TMR.asks(TT)[0].id,{pick:0})")).toBe(false);
+      expect(await t.step('b1')).toBe('Waits for you');
+      await card.getByRole('button', { name: 'Blue' }).click();
+      expect(await t.reply(out)).toMatch(/Which color\?[^]*Blue/);
+      await t.at('b1', 'Building');
+      await expect(page.locator('.tm-user')).toHaveCount(0);
+      expect(await t.call('o', 'get_work')).toMatch(/The user answered Builder 1 \(b1\)[^]*Blue/);
+    });
+  });
+
+  test('mockups without a question: Helm asks, shows them in the project and holds what is handed in', async ({ app, sandbox }) => {
+    const { page } = app;
+    await withTeam(page, sandbox, 'tree-mockups', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
+      fs.mkdirSync(path.join(t.dir, 'mockups', 'Task-1'), { recursive: true });
+      fs.writeFileSync(path.join(t.dir, 'mockups', 'Task-1', 'one.html'), '<p>mine</p>\n');
+      await t.call('o', 'get_work');
+      await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt'])] });
+      await t.call('b1', 'get_work');
+      await t.write('b1', 'mockups/one.html', '<p>one</p>\n');
+      await t.write('b1', 'mockups/two.html', '<p>two</p>\n');
+      const out = await t.ask('b1', 'finish_work', { result: 'Done' });
+      await t.at('b1', 'Waits for you');
+      // beside the user's own file, never over it
+      expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', 'one.html'), 'utf8')).toBe('<p>mine</p>\n');
+      expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', '2', 'two.html'), 'utf8')).toBe('<p>two</p>\n');
+      const card = await t.card('b1');
+      await expect(card.getByRole('button')).toHaveText(['mockups/one.html', 'mockups/two.html', 'Something else', 'Send']);
+      await card.getByRole('textbox').fill('but rounder');
+      await card.getByRole('button', { name: 'mockups/two.html' }).click();
+      expect(await t.reply(out)).toMatch(/mockups\/two\.html[^]*but rounder[^]*finish_work was not carried out/);
+      // chosen: now it can hand in
+      expect(await t.call('b1', 'finish_work', { result: 'Done' })).not.toMatch(/^ERR/);
+      await t.at('b1', 'In review');
     });
   });
 });

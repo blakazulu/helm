@@ -662,3 +662,105 @@ test('the same question again while the first call seems to wait: one question, 
   assert.equal(p.of(8)[0][3], true);
   assert.equal(p.b1.t.tmHold.n, 7);
 });
+
+/* ---- what the user is asked ---- */
+const mine = (S, a, n, text, more = {}) => TMR.askUser(S, a, n, { kind: 'ask', text, choices: ['Red', 'Blue'], files: [], at: 1000 + n, tool: 'ask_user', ...more });
+test('the user is asked: the step, the list oldest first, and the answer to the call that waits', () => {
+  const { S, o, b1, b2 } = team();
+  const q = mine(S, b2, 7, 'Which color?').q;
+  mine(S, b1, 3, 'Which name?', { choices: [], at: 5 });
+  assert.deepEqual([TMR.step(b1), TMR.step(b2), TMR.step(o)], ['Waits for you', 'Waits for you', 'Watching']);
+  assert.deepEqual(TMR.asks(S), [
+    { id: 'q2', agent: 'b1', who: 'Builder 1 (b1)', kind: 'ask', text: 'Which name?', choices: [], files: [], at: 5 },
+    { id: 'q1', agent: 'b2', who: 'Builder 2 (b2)', kind: 'ask', text: 'Which color?', choices: ['Red', 'Blue'], files: [], at: 1007 }]);
+  assert.equal(TMR.holds(S, b2), q);
+  for (const pick of ['length', 2, '1']) assert.equal(TMR.settle(S, 'q1', { pick }).ok, false);
+  const r = TMR.settle(S, 'q1', { pick: 1 });
+  assert.deepEqual([r.ok, r.to.id, r.n, b2.waits, b2.box.length, TMR.asks(S).length], [true, 'b2', 7, '', 0, 1]);
+  has(r.say, 'The user answers your question q1', 'Which color?', 'Blue'); assert.ok(!r.say.includes('Red'));
+  /* only once, only what there is to choose, and nothing of it stays */
+  assert.equal(TMR.settle(S, 'q1', { pick: 0 }).ok, false);
+  for (const x of [{}, { pick: 0 }, { pick: -1 }, { pick: 'length' }, { text: ' ' }]) assert.equal(TMR.settle(S, 'q2', x).ok, false);
+  assert.equal(TMR.settle(S, 'q9', { text: 'x' }).ok, false);
+  assert.deepEqual([q.text, q.choices, q.files, q.st], ['', [], [], 'done']);
+  has(TMR.settle(S, 'q2', { text: ' Helm ' }).say, 'The answer:\nHelm');
+  has((mine(S, b1, 4, 'And now?'), TMR.settle(S, 'q3', { pick: 0, text: 'but darker' })).say, 'Red', 'but darker');
+});
+test('no agent answers for the user, and the user answers for no agent', () => {
+  const { S, o, b1 } = team();
+  mine(S, b1, 1, 'x');
+  assert.equal(TMR.answer(S, o, 'q1', 'a').ok, false);
+  TMR.ask(S, b1, 2, 'y');
+  assert.equal(TMR.settle(S, 'q2', { text: 'a' }).ok, false);
+  assert.equal(mine(S, b1, 3, '').ok, false);
+});
+test('a question to the user outlives its call: the answer waits in the box, and nothing is owed meanwhile', () => {
+  const { S, b1 } = team(); S.tasks = [];
+  mine(S, b1, 5, 'x');
+  TMR.off(S, b1, 5);
+  assert.deepEqual([b1.waits, TMR.owes(S, b1), !!TMR.holds(S, b1)], ['user', '', true]);
+  /* the same words again: the same question, in the new call */
+  assert.equal(mine(S, b1, 6, 'x').again, true);
+  assert.deepEqual([S.asks.length, S.asks[0].n], [1, 6]);
+  TMR.lost(S, b1);
+  assert.deepEqual([S.asks[0].n, b1.waits], [null, 'user']);
+  assert.equal(TMR.settle(S, 'q1', { text: 'yes' }).n, null);
+  assert.deepEqual([b1.waits, TMR.owes(S, b1)], ['', 'get']);
+  /* asked once more: the answer that is there already */
+  has(mine(S, b1, 7, 'x').say, 'yes');
+  assert.equal(S.asks.length, 1);
+});
+test('another question after the first was given up takes its place, with its files', () => {
+  const { S, b1 } = team(), f = { file: 'mockups/a.html', at: 'mockups/T/a.html' };
+  mine(S, b1, 5, 'x', { files: [f] });
+  TMR.off(S, b1, 5);
+  const r = mine(S, b1, 6, 'y');
+  assert.deepEqual([r.q.id, r.q.files, TMR.asks(S).map((q) => q.id), b1.waits], ['q2', [f], ['q2'], 'user']);
+  /* a button that was drawn for the first one answers nothing */
+  assert.equal(TMR.settle(S, 'q1', { pick: 0 }).ok, false);
+});
+test('the same words to the opener and to the user are two questions', () => {
+  const { S, o, b1 } = team();
+  TMR.ask(S, b1, 1, 'x'); TMR.off(S, b1, 1); TMR.answer(S, o, 'q1', 'from o');
+  const r = mine(S, b1, 2, 'x');
+  assert.deepEqual([r.say, r.q.id], [undefined, 'q2']);
+  b1.box = []; TMR.ask(S, b1, 3, 'x');
+  assert.equal(S.asks.length, 3);
+});
+test("Helm's own question about mockups: the last choice is something else, and the call that waited is not done", () => {
+  const { S, b1 } = team(), files = ['a', 'b'].map((x) => ({ file: `mockups/${x}.html`, at: '' }));
+  const ask = (n) => TMR.askUser(S, b1, n, { kind: 'mockups', files, at: 1, tool: 'finish_work' }).q;
+  assert.deepEqual(ask(1).choices, ['mockups/a.html', 'mockups/b.html', 'Something else']);
+  has(ask(1).text, '2 mockups');
+  has(TMR.settle(S, 'q1', { pick: 1 }).say, 'mockups/b.html', 'finish_work was not carried out', 'did not ask');
+  ask(2);
+  has(TMR.settle(S, 'q2', { pick: 2 }).say, 'none of them', 'ask_user');
+  /* with words of the user's own only these count */
+  ask(3);
+  const s = TMR.settle(S, 'q3', { pick: 2, text: 'Rounder' }).say;
+  has(s, 'Rounder'); assert.ok(!s.includes('Something else'));
+});
+test('who is told that an agent waits for the user: its opener, and for a reviewer the orchestrator too', () => {
+  const { S, o, b1, r1, g1 } = team(), ids = (a) => TMR.tells(S, a).map((x) => x.id);
+  assert.deepEqual([ids(o), ids(b1), ids(r1), ids(g1)], [[], ['o'], ['o', 'b1'], ['o']]);
+  b1.step = 'stopped';
+  assert.deepEqual(ids(r1), ['o']);
+});
+test("a question of the agent's own program holds none of its calls, and goes with the program", () => {
+  const { S, o, b1 } = team();
+  TMR.ask(S, b1, 1, 'x');
+  const q = TMR.askUser(S, b1, null, { kind: 'program', text: 'Run it?', choices: ['Yes'], keys: ['1'], key: 'k', at: 1 }).q;
+  assert.deepEqual([b1.waits, TMR.holds(S, b1), TMR.asks(S).length, S.asks[0].n], ['user', undefined, 1, 1]);
+  TMR.end(S, q);
+  assert.deepEqual([b1.waits, q.st, q.text, q.key, q.keys], ['answer', 'done', '', '', []]);
+  TMR.askUser(S, b1, null, { kind: 'program', text: 'Again?', choices: [], keys: [], key: 'k', at: 1 });
+  TMR.lost(S, b1);
+  assert.deepEqual([b1.waits, TMR.asks(S).length], ['', 0]);
+  assert.equal(TMR.answer(S, o, 'q1', 'a').n, null);
+});
+test('an agent that is stopped takes its question to the user along', () => {
+  const { S, b1 } = team();
+  mine(S, b1, 1, 'x');
+  b1.step = 'stopped'; b1.waits = '';
+  assert.deepEqual([TMR.gone(S, b1).length, TMR.asks(S).length, S.asks[0].text], [0, 0, '']);
+});

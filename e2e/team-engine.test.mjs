@@ -20,7 +20,9 @@ afterEach(() => { const l = broken; broken = []; assert.deepEqual(l, []); });
    `merge` leaves the good head as it was, and `undo` refuses to take out what the project has. In the merge folder a file
    is a name and who changed it: tree by commit, now what is on the disk */
 function world(opts = {}) {
-  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: () => true, toasts: [], typed: [], notes: [], opened: [], closed: [], pushes: [] };
+  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: () => true, toasts: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, copied: [], cards: [], shown: [], answered: [], logs: [], clock: 1000 };
+  /* no two moments are the same, so what came before a call and what came after it never mix */
+  const now = () => ++w.clock;
   let busy = 0, heavy = 0;
   const m = (w.m = { log: ['c0'], good: 'c0', open: false, n: 0, has: new Set(), put: '', tree: { c0: {} }, now: {} });
   const head = () => m.log.at(-1), commit = () => { const c = 'c' + ++m.n; m.log.push(c); m.tree[c] = { ...m.now }; return c; };
@@ -72,7 +74,15 @@ function world(opts = {}) {
     }),
     teamNext: git('next', (top, team, n) => {
       rule(!m.open, 'next in an open clash'); if (w.next) return w.next(n); if (!m.has.has(n + '@' + ver(n)) && w.ver[n]) return null;
-      w.ver[n] = head(); w.changed[n] = []; return head();
+      w.ver[n] = head(); w.changed[n] = [];
+      /* the mockups of the others are new files in its folder now */
+      if (w.others) (w.mocks[n] ??= []).push({ f: w.others, t: now() });
+      return head();
+    }),
+    teamMockups: git('mockups', (dir, ms) => { rule(ms > 1000, 'no time to look from'); if (w.noLook) throw new Error('Not read.'); return [...new Set((w.mocks[nameOf(dir)] ?? []).filter((x) => x.t > ms).map((x) => x.f))].sort(); }),
+    teamMockupsCopy: git('copy', (dir, ms, top, folder) => {
+      rule(top === 'C:/p' && TMR.path(folder) !== null && !folder.includes('/'), 'copied to ' + folder); if (w.noCopy) throw new Error('No place.');
+      return [...new Set((w.mocks[nameOf(dir)] ?? []).filter((x) => x.t > ms).map((x) => x.f))].sort().map((file) => { const at = `mockups/${folder}/${file.slice(8)}`; w.copied.push(at); return { file, at }; });
     }),
     teamResult: git('result', () => { const r = w.results.shift() ?? { t: 'put', files: ['a.txt'], failed: [], modes: [], before: 'before1', kept: [] }; if (r.t === 'put' && r.files.length) m.put = head(); return r; }),
     teamRemove: git('remove', (top, team, n) => ({ gone: w.gone(n), kept: [], before: n === 'm' ? 'before1' : null })),
@@ -80,7 +90,10 @@ function world(opts = {}) {
   const tiles = [];
   const P = {
     TMR, tiles, REAL: true, IN_TAURI: true, TEAM: null, TM: { free: false }, TM_STUCK: 3, SESSION_ID: /^s\d+$/, desktop: { helm },
-    log: { debug() {}, info() {}, warn: (a, b) => calls.push('WARN ' + b) }, toast: (x) => w.toasts.push(x), aiHere: () => true, aiLook: async () => {}, aiOf: (id) => ({ n: id, s: id }),
+    log: { debug: (...a) => w.logs.push(a), info: (...a) => w.logs.push(a), warn: (...a) => { w.logs.push(a); calls.push('WARN ' + a[1]); } }, Date: { now },
+    tmUserCard: (t, x, f) => { const c = { t, ...x, f }; w.cards.push(c); return () => w.cards.splice(w.cards.indexOf(c), 1); },
+    ckTryAnswer: (t, key, x) => { if (t.ag?.askKey !== key) return false; w.answered.push([t.role, key, x]); t.ag = { st: 'working' }; return true; },
+    svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/' }, toast: (x) => w.toasts.push(x), aiHere: () => true, aiLook: async () => {}, aiOf: (id) => ({ n: id, s: id }),
     aiOpen: async (id, cwd, { role, sid }) => {
       if (w.noWindow?.(role)) return null;
       const t = { id: tiles.length, cwd, role, sid: sid || 's' + tiles.length, resumed: sid, tmHold: null, state: 'idle', kind: 'term', ai: id, el: { addEventListener() {}, contains: () => false, classList: { contains: () => false } }, sess: { write: (x) => w.typed.push([t.role, x]) } };
@@ -88,12 +101,12 @@ function world(opts = {}) {
     },
     closeTile: (t) => { tiles.splice(tiles.indexOf(t), 1); w.closed.push(t.role); },
     tmSay: (t, text, error = false) => { if (!t.tmHold) return; const h = t.tmHold; t.tmHold = null; (t.said ??= []).push({ n: h.n, tool: h.tool, text, error }); },
-    tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), tmAsking: () => false, tmRests: (t) => t.state !== 'busy', tmStopped: (t) => !!t.stopped, tmKeys: () => false,
+    tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), tmAsking: (t) => t.ag?.st === 'waiting' || t.aiSt === 'waiting', tmRests: (t) => t.state !== 'busy', tmStopped: (t) => !!t.stopped, tmKeys: () => false,
     tailOf: (s) => s, performance, setInterval: () => 0, clearInterval() {}, setTimeout: (f) => setImmediate(f),
     shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.now['made.log'] = 'check'; return { out: '', ...r }; } },
     teamShipAsk: (T, t, msg) => { T.ship = { st: 'ask', n: t.tmHold.n, msg }; }, teamPushOf: async (T, t, yes) => w.pushes.push(yes),
   };
-  const E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + ';return{ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,get TT(){return TT;},fits:f=>{ttFits=f;}};')(...Object.values(P));
+  const E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + ';return{ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,get TT(){return TT;},fits:f=>{ttFits=f;}};')(...Object.values(P));
   w.E = E; w.P = P;
   /* waits until nothing happens any more */
   w.rest = async () => { for (let i = 0, n = 0; i < 5000 && n < 40; i++) { const c = calls.length + w.opened.length + w.checks.length; await new Promise((r) => setImmediate(r)); n = c === calls.length + w.opened.length + w.checks.length ? n + 1 : 0; } };
@@ -808,4 +821,276 @@ test("a file that an earlier task changed too, put back to that task's version, 
   has(await w.get('g1'), 'not in the result', '- s');
   await w.call('g1', 'finish_work', { result: 'x', left_out: [{ file: 's', reason: 'It broke the build' }] });
   assert.equal(w.st('2'), 'done');
+});
+
+/* ---- waiting for the user ---- */
+const click = { isTrusted: true };
+const mock = (w, id, ...files) => { for (const f of files) (w.mocks[id] ??= []).push({ f: 'mockups/' + f, t: ++w.clock }); };
+const texts = (w, id) => w.a(id).box.map((m) => m.text).join('|');
+const answer = async (w, id, x, e = click) => { const r = w.E.ttAnswer(e, id, x); await w.rest(); return r; };
+const tick = async (w, n) => { for (let i = 0; i < n; i++) w.E.ttTick(); await w.rest(); };
+const two = (o) => world().start([task('1', 'a'), task('2', 'b')], o);
+
+test('an agent that asks the user is held while another one is merged; both notices; only a trusted click answers', async () => {
+  const w = await two();
+  await w.get('b1'); await w.get('o');
+  assert.equal((await w.call('b1', 'ask_user', { question: 'Which color?', choices: ['Red', ' Blue ', 7, ''] })).text, '');
+  assert.equal(step(w, 'b1'), 'Waits for you');
+  /* the orchestrator waited in its call, and hears of it at once */
+  has(w.a('o').t.said.at(-1).text, 'Builder 1 (b1) waits for the user', 'Which color?');
+  assert.deepEqual(w.cards.map((c) => [c.t === w.a('b1').t, c.who, c.text, c.choices]), [[true, 'Builder 1 (b1)', 'Which color?', ['Red', 'Blue', '7']]]);
+  assert.equal(w.notes.length, 1);
+  await w.whole('b2', 'v2', ['b']);
+  assert.deepEqual([w.st('2'), w.st('1'), step(w, 'b1')], ['done', 'now', 'Waits for you']);
+  await w.get('o'); assert.equal(await w.get('o'), '');
+  const id = w.E.TT.asks.find((q) => q.to === 'user').id;
+  for (const e of [null, {}, { isTrusted: false }, { isTrusted: 1 }]) assert.equal(await answer(w, id, { pick: 0 }, e), false);
+  assert.equal(await answer(w, 'q99', { pick: 0 }), false);
+  assert.equal(await answer(w, id, { pick: 5 }), false);
+  assert.equal(step(w, 'b1'), 'Waits for you');
+  assert.equal(await answer(w, id, { pick: 1 }), true);
+  has(w.a('b1').t.said.at(-1).text, 'The user answers', 'Which color?', 'Blue');
+  assert.equal(step(w, 'b1'), 'Building');
+  has(w.a('o').t.said.at(-1).text, 'The user answered Builder 1 (b1)', 'Blue');
+  assert.deepEqual([w.cards.length, await answer(w, id, { pick: 0 })], [0, false]);
+  /* nothing of it is in the log */
+  assert.ok(!/color|Blue|Red/.test(JSON.stringify(w.logs)));
+});
+
+test("a reviewer's question is told to its builder and the orchestrator, a git reviewer's once to the orchestrator", async () => {
+  const w = world(); w.clash.b2 = ['c.txt'];
+  await w.start([task('1', 'a'), task('2', 'b')]);
+  await w.hand('b1', 'v1', ['a']); await w.get('b1'); await w.call('b1', 'open_reviewers', { looks_at: ['x'] });
+  await w.get('r1');
+  await w.call('r1', 'ask_user', { question: 'Is this right?', choices: [] });
+  for (const id of ['b1', 'o']) has(texts(w, id), 'Reviewer 1 (r1) waits for the user', 'Is this right?');
+  await answer(w, 'q1', { text: 'Yes' });
+  for (const id of ['b1', 'o']) has(texts(w, id), 'The user answered Reviewer 1 (r1)', 'Yes');
+  await w.get('b1');
+  await w.call('r1', 'finish_work', { result: 'ok', problems: 0, still: 0 });
+  await w.whole('b2', 'v2', ['b']);
+  await w.get('o'); await w.get('g1');
+  await w.call('g1', 'ask_user', { question: 'Which side?', choices: ['Left'] });
+  assert.equal(w.a('o').box.filter((m) => m.text.includes('waits for the user')).length, 1);
+  await answer(w, 'q2', { pick: 0 });
+  assert.equal(w.a('o').box.filter((m) => m.text.includes('The user answered')).length, 1);
+  assert.equal(step(w, 'g1'), 'Solving a clash');
+});
+
+test('a mockup without a question: every call waits until the user chose, and nothing is handed in', async () => {
+  const w = await two();
+  await w.get('b1'); w.ver.b1 = 'v1'; w.changed.b1 = ['a'];
+  mock(w, 'b1', 'x.html', 'y.html');
+  const checks = w.checks.length;
+  assert.equal((await w.call('b1', 'finish_work', { result: 'Did it' })).text, '');
+  assert.deepEqual([step(w, 'b1'), w.checks.length, w.a('b1').step], ['Waits for you', checks, 'building']);
+  const c = w.cards[0];
+  assert.deepEqual(c.choices, ['mockups/x.html', 'mockups/y.html', 'Something else']);
+  has(texts(w, 'o'), 'Builder 1 (b1) waits for the user', '2 mockups');
+  assert.deepEqual([w.copied, w.shown], [['mockups/T1/x.html', 'mockups/T1/y.html'], ['C:/p/mockups/T1/x.html']]);
+  assert.deepEqual(w.E.TT.asks[0].files[0], { file: 'mockups/x.html', at: 'mockups/T1/x.html' });
+  /* it gives up, and tries every other way */
+  const b = w.a('b1'), h = b.t.tmHold.n; b.t.tmHold = null; w.E.ttOff(b, h);
+  for (const [tool, x] of [['get_work'], ['ask_opener', { question: 'May I go on?' }], ['finish_work', { result: 'x' }]]) assert.equal((await w.call('b1', tool, x)).text, '', tool);
+  assert.deepEqual([w.E.TT.asks.length, w.cards.length, w.checks.length], [1, 1, checks]);
+  assert.ok(!texts(w, 'o').includes('May I go on'));
+  assert.equal(c.f(click, { pick: 1 }), true); await w.rest();
+  has(b.t.said.at(-1).text, 'mockups/y.html', 'finish_work was not carried out');
+  /* chosen now, so it can hand in */
+  assert.equal((await w.call('b1', 'finish_work', { result: 'x' })).error, false);
+  assert.equal(step(w, 'b1'), 'In review, round 1 of 3');
+});
+
+test('ask_user takes the new mockups along; what is saved after it is asked about again', async () => {
+  const w = await two();
+  await w.get('b1'); mock(w, 'b1', 'x.html');
+  await w.call('b1', 'ask_user', { question: 'Like this?', choices: ['Yes', 'No'] });
+  assert.deepEqual([w.E.TT.asks.length, w.E.TT.asks[0].files.map((f) => f.at), w.cards[0].choices], [1, ['mockups/T1/x.html'], ['Yes', 'No']]);
+  has(texts(w, 'o'), 'Like this?', '1 mockup');
+  await answer(w, 'q1', { pick: 1 });
+  assert.notEqual((await w.call('b1', 'get_work')).text, '');
+  assert.equal(w.E.TT.asks.length, 1);
+  mock(w, 'b1', 'x.html');
+  assert.equal((await w.call('b1', 'get_work')).text, '');
+  assert.equal(TMR.asks(w.E.TT)[0].kind, 'mockups');
+  await answer(w, TMR.asks(w.E.TT)[0].id, { pick: 0 });
+  /* an empty question covers nothing */
+  mock(w, 'b1', 'z.html');
+  assert.equal((await w.call('b1', 'ask_user', { question: ' ', choices: [] })).error, true);
+  assert.equal((await w.call('b1', 'finish_work', { result: 'x' })).text, '');
+  has(w.cards[0].choices.join(), 'z.html');
+});
+
+test('a question that cannot be shown with its mockups is asked all the same, and a folder that cannot be read holds nobody', async () => {
+  const w = await two(); w.noCopy = true;
+  await w.get('b1'); mock(w, 'b1', 'x.html');
+  await w.call('b1', 'get_work');
+  assert.deepEqual([w.E.TT.asks[0].files, w.cards.length, w.shown], [[{ file: 'mockups/x.html', at: '' }], 1, []]);
+  await w.get('b2'); w.noLook = true; mock(w, 'b2', 'y.html');
+  has((await w.call('b2', 'get_work')).text, 'finish_work');
+  /* the next call looks from the same moment */
+  w.noLook = w.noCopy = false;
+  assert.equal((await w.call('b2', 'get_work')).text, '');
+});
+
+test('the mockups of others that come with the next task are not its own', async () => {
+  const w = await world().start([task('1', 'a'), task('2', 'b', ['1'])]);
+  w.others = 'mockups/other.html';
+  await w.whole('b1', 'v1', ['a']);
+  has(await w.get('b1'), 'new one', 'Do 2');
+  assert.equal(w.E.TT.asks.length, 0);
+  mock(w, 'b1', 'mine.html');
+  await w.call('b1', 'get_work');
+  assert.deepEqual(w.E.TT.asks[0].files.map((f) => f.file), ['mockups/mine.html']);
+});
+
+test('a message that comes while Helm looks for mockups does not slip past', async () => {
+  const w = await two(); await w.get('b1');
+  mock(w, 'b1', 'x.html');
+  const b = w.a('b1'), g = hold(w, 'teamMockups'); b.t.tmHold = { n: 800, tool: 'get_work' };
+  w.E.ttCall(b, 'get_work', {}); await spin(() => g.in);
+  w.E.ttSend(b, { kind: 'work', from: '', text: 'Go on' });
+  assert.ok(b.t.tmHold, 'its call still waits');
+  g.go(); await w.rest();
+  assert.equal(step(w, 'b1'), 'Waits for you');
+  w.E.ttSend(b, { kind: 'work', from: '', text: 'And on' }); await w.rest();
+  assert.equal(b.t.tmHold.n, 800);
+  await answer(w, 'q1', { pick: 0 });
+  has(await w.get('b1'), 'Go on', 'And on');
+  /* a call that was given up meanwhile asks nothing */
+  mock(w, 'b1', 'y.html');
+  const k = hold(w, 'teamMockups'); b.t.tmHold = { n: 801, tool: 'get_work' };
+  w.E.ttCall(b, 'get_work', {}); await spin(() => k.in); b.t.tmHold = null; w.E.ttOff(b, 801); k.go(); await w.rest();
+  assert.equal(TMR.asks(w.E.TT).length, 0);
+});
+
+test('a held agent is never reminded, reopened or counted as stuck, however long it takes', async () => {
+  const w = await two();
+  await w.get('b1'); await w.call('b1', 'ask_user', { question: 'Which?', choices: ['A'] });
+  const b = w.a('b1'), t = b.t, notes = w.notes.length, opened = w.opened.length;
+  /* the b2 and o of this test wait in calls */
+  await w.get('o'); w.a('o').t.tmHold ??= { n: 990, tool: 'get_work' }; w.a('b2').t.tmHold = { n: 991, tool: 'x' };
+  await tick(w, 500);
+  /* the program gave its call up, its turn ended, and even the program itself */
+  const n = t.tmHold.n; t.tmHold = null; w.E.ttOff(b, n); t.stopped = true;
+  await tick(w, 500);
+  t.ag = { st: 'ended' };
+  await tick(w, 500);
+  assert.deepEqual([w.typed.length, w.notes.length, w.opened.length, b.opens, b.told, step(w, 'b1')], [0, notes, opened, 0, 0, 'Waits for you']);
+  /* its window is gone: the question stays, in the orchestrator's window, and nobody opens it before the answer */
+  w.E.ttWindowGone(b); await w.rest(); await tick(w, 50);
+  assert.deepEqual([w.opened.length, b.opens, b.t, step(w, 'b1'), w.cards.map((c) => c.t === w.a('o').t)], [opened, 0, null, 'Waits for you', [true]]);
+  await answer(w, 'q1', { pick: 0 });
+  assert.deepEqual([w.opened.length, b.opens, w.cards.length], [opened + 1, 0, 0]);
+  has(await w.get('b1'), 'opened again', 'Do 1', 'The user answers', 'A');
+});
+
+test('an answer to a call that was given up waits in the box, and the agent is told to fetch it', async () => {
+  const w = await two();
+  await w.get('b1'); await w.call('b1', 'ask_user', { question: 'Which?', choices: ['A'] });
+  const b = w.a('b1'), n = b.t.tmHold.n; b.t.tmHold = null; w.E.ttOff(b, n); b.t.stopped = true;
+  await tick(w, 40);
+  await answer(w, 'q1', { pick: 0 });
+  has(texts(w, 'b1'), 'A');
+  await tick(w, 14); assert.equal(w.typed.length, 0);
+  await tick(w, 2); has(w.typed[0][1], 'get_work');
+});
+
+test("the orchestrator asks before its plan; a builder's question to it waits until the user answered", async () => {
+  const w = await world().start(null);
+  await w.call('o', 'ask_user', { question: 'Paid or free?', choices: ['Free'] });
+  assert.equal(step(w, 'o'), 'Waits for you');
+  await tick(w, 200);
+  assert.deepEqual([w.typed.length, w.notes.length, w.E.TT.agents.length], [0, 1, 1]);
+  await answer(w, 'q1', { pick: 0 });
+  await w.call('o', 'set_plan', { tasks: [task('1', 'a'), task('2', 'b')] });
+  await w.call('o', 'ask_user', { question: 'Which name?', choices: [] });
+  await w.get('b1'); await w.call('b1', 'ask_opener', { question: 'Tabs?' });
+  assert.equal(w.a('o').t.tmHold.tool, 'ask_user');
+  await answer(w, TMR.asks(w.E.TT)[0].id, { text: 'Helm' });
+  has(w.a('o').t.said.at(-1).text, 'Helm');
+  has(await w.get('o'), 'Tabs?');
+});
+
+test("a question of an agent's own program counts the same: told, listed, answered through the cockpit", async () => {
+  const w = await two(); await w.get('b1'); await w.get('o');
+  const t = w.a('b1').t, menu = (key, q) => { t.ag = { st: 'waiting', askKey: key, ask: { kind: 'permission', menu: true, q, opts: [{ k: '1', label: 'Yes' }, { k: '2', label: 'No' }] } }; };
+  menu('k1', 'Run npm test?'); await tick(w, 3);
+  assert.equal(step(w, 'b1'), 'Waits for you');
+  const [q] = TMR.asks(w.E.TT);
+  assert.deepEqual([q.kind, q.text, q.choices], ['program', 'Run npm test?', ['Yes', 'No']]);
+  /* it is in its own window already, and it wakes nobody */
+  assert.equal(w.cards.length, 0);
+  assert.equal(w.a('o').box.filter((m) => m.kind === 'note' && m.text.includes('Builder 1 (b1) waits for the user')).length, 1);
+  assert.equal(await answer(w, q.id, { pick: 1 }, { isTrusted: false }), false);
+  assert.equal(await answer(w, q.id, { pick: 1 }), true);
+  assert.deepEqual([w.answered, step(w, 'b1')], [[['maker', 'k1', { opt: '2' }]], 'Building']);
+  has(texts(w, 'o'), 'goes on');
+  /* another question right after it, answered in the window itself */
+  menu('k2', 'Run rm?'); await tick(w, 1); menu('k3', 'Run ls?'); await tick(w, 1);
+  assert.deepEqual(TMR.asks(w.E.TT).map((x) => x.text), ['Run ls?']);
+  assert.equal(await answer(w, q.id, { pick: 0 }), false);
+  t.ag = { st: 'working' }; await tick(w, 1);
+  assert.deepEqual([TMR.asks(w.E.TT).length, step(w, 'b1')], [0, 'Building']);
+  /* a program Helm cannot read (Codex): only that it waits. Its calls are not held by it */
+  t.ag = null; t.aiSt = 'waiting'; await tick(w, 1);
+  assert.deepEqual([TMR.asks(w.E.TT)[0].choices, step(w, 'b1')], [[], 'Waits for you']);
+  assert.equal(await answer(w, TMR.asks(w.E.TT)[0].id, { text: 'yes' }), false);
+  t.aiSt = 'working';
+  assert.equal((await w.call('b1', 'finish_work', { result: 'x' })).error, false);
+  assert.equal(TMR.asks(w.E.TT).length, 0);
+  assert.ok(!/npm test|Run rm/.test(JSON.stringify(w.logs)));
+});
+
+test('stop, close and a window the user closed take the questions along', async () => {
+  const ask = async () => { const w = await two(); await w.get('b1'); await w.call('b1', 'ask_user', { question: 'Which?', choices: ['A'] }); await w.get('o'); await w.get('o'); return w; };
+  { const w = await ask(); w.E.ttStop(w.a('b1')); await w.rest();
+    assert.deepEqual([TMR.asks(w.E.TT).length, w.cards.length, step(w, 'b1')], [0, 0, 'Stopped']); has(w.a('o').t.said.at(-1).text, 'is gone');
+    assert.equal(await answer(w, 'q1', { pick: 0 }), false); }
+  { const w = await ask(); w.E.ttStop(); await w.rest();
+    assert.deepEqual([TMR.asks(w.E.TT).length, w.cards.length], [0, 0]); assert.equal(await answer(w, 'q1', { pick: 0 }), false); }
+  { const w = await ask(); await w.E.ttClose(); assert.equal(w.cards.length, 0); }
+  /* the orchestrator knew of a reviewer's question, and hears that it is over */
+  { const w = await two(); await w.hand('b1', 'v1', ['a']); await w.get('b1'); await w.call('b1', 'open_reviewers', { looks_at: ['x'] });
+    await w.call('r1', 'ask_user', { question: 'Right?', choices: [] }); w.E.ttStop(w.a('r1')); await w.rest();
+    has(texts(w, 'o'), 'Reviewer 1 (r1) does not wait for the user any more'); }
+  /* the goal is met */
+  { const w = await world().start([task('1', 'a')]); await w.whole('b1', 'v1', ['a']); await w.get('o');
+    w.a('o').t.aiSt = 'waiting'; await tick(w, 1); assert.equal(TMR.asks(w.E.TT).length, 1);
+    await w.call('o', 'goal_met', { summary: 'x' }); assert.deepEqual([w.E.TT.st, TMR.asks(w.E.TT).length], ['met', 0]); }
+});
+
+test('when every agent waits for the user the team knows, and the questions are plain data', async () => {
+  const w = await two();
+  await w.get('b1'); await w.get('b2'); await w.get('o');
+  await w.call('b1', 'ask_user', { question: 'A?', choices: ['x'] }); await w.get('o'); await tick(w, 1);
+  assert.equal(w.E.TT.allWait, false);
+  mock(w, 'b2', 'x.html'); await w.call('b2', 'get_work'); await w.get('o'); await tick(w, 1);
+  assert.equal(w.a('o').t.tmHold.tool, 'get_work');
+  assert.equal(w.E.TT.allWait, true);
+  assert.deepEqual(TMR.asks(w.E.TT).map((q) => q.agent), ['b1', 'b2']);
+  assert.deepEqual(JSON.parse(JSON.stringify(w.E.TT.asks)), w.E.TT.asks);
+  await answer(w, 'q1', { pick: 0 }); await tick(w, 1);
+  assert.equal(w.E.TT.allWait, false);
+  /* everyone waits, but Helm checks a merge */
+  const v = await two(), exec = v.P.shipGit.exec, g = {}, p = new Promise((r) => (g.go = r));
+  v.P.shipGit.exec = async (dir, cmd) => { if (dir.endsWith('/m')) { g.in = true; await p; } return exec(dir, cmd); };
+  await v.hand('b1', 'v1', ['a']); v.review('b1'); await spin(() => g.in);
+  await v.get('b1'); await v.get('o'); await v.get('o'); await v.get('b2'); await v.call('b2', 'ask_user', { question: 'A?', choices: [] }); await v.get('o');
+  assert.equal(v.a('o').t.tmHold.tool, 'get_work'); assert.ok(v.a('b1').t.tmHold);
+  await tick(v, 1); assert.equal(v.E.TT.allWait, false); g.go(); await v.rest();
+});
+
+test('the same call once more, while the first one seems to wait for the user, takes its place; another one does not', async () => {
+  const w = await two(); await w.get('b1'); await w.get('b2');
+  await w.call('b1', 'ask_user', { question: 'Which?', choices: [] });
+  const b = w.a('b1');
+  assert.equal(w.E.ttAgain(b, 'ask_user', { question: ' Which? ' }), true);
+  for (const [tool, x] of [['ask_user', { question: 'What?' }], ['ask_opener', { question: 'Which?' }], ['finish_work', {}]]) assert.equal(w.E.ttAgain(b, tool, x), false, tool);
+  mock(w, 'b2', 'x.html'); await w.call('b2', 'finish_work', { result: 'x' });
+  assert.equal(w.E.ttAgain(w.a('b2'), 'finish_work', {}), true);
+  assert.equal(w.E.ttAgain(w.a('b2'), 'open_reviewers', {}), false);
+  await answer(w, TMR.asks(w.E.TT)[1].id, { pick: 0 });
+  w.a('b2').t.tmHold = { n: 999, tool: 'finish_work' };
+  assert.equal(w.E.ttAgain(w.a('b2'), 'finish_work', {}), false);
 });

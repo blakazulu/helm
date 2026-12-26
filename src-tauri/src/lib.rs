@@ -677,6 +677,8 @@ pub fn run() {
             commands::team_add,
             commands::team_ready,
             commands::team_changed,
+            commands::team_mockups,
+            commands::team_mockups_copy,
             commands::team_remove,
             commands::team_merge,
             commands::team_absorb,

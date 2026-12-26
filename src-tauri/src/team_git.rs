@@ -2,8 +2,9 @@
 //! of the builders' work, and its way into the project.
 //!
 //! This runs on the user's own repositories, so nothing of theirs ever changes: not their files, index, stash, branches,
-//! HEAD, reflog or config. The one exception is `result`, which writes the files the team changed; when one was cut off,
-//! the next `result`, `absorb` or `undo`, or `remove` of `m`, clears up what it left there. A snapshot is a commit nothing
+//! HEAD, reflog or config. The first exception is `result`, which writes the files the team changed; when one was cut off,
+//! the next `result`, `absorb` or `undo`, or `remove` of `m`, clears up what it left there. The other is `mockups_copy`,
+//! which adds new files in the project's `mockups` folder and changes none. A snapshot is a commit nothing
 //! points to, made through a copy of the index in Helm's own folder; Git's own cleaning removes it once no
 //! worktree needs it. A worktree has no branch and lies in
 //! `<app data>\worktrees\<team>\<name>`; `<name>.start` beside it holds the commit it began with, `<name>.env` the hashes
@@ -2649,6 +2650,131 @@ fn good_head(m: &Path) -> Result<String, String> {
     .map_err(|_| NOT_A_TREE)?;
     valid_commit(&c).map_err(|_| NOT_A_TREE)?;
     Ok(c)
+}
+
+// ---- mockups -------------------------------------------------------------------------
+//
+// A builder saves its mockups in its own worktree, where the user does not look. Git is not asked: a project may ignore them.
+
+/// Where agents save mockups, at the top of a project (`MOCKUPS_NOTE` in agents.rs).
+const MOCKUPS: &[&str] = &["mockups", "mocks"];
+/// More files than this are not looked at: no folder of mockups has as many.
+const MOCKUPS_MOST: usize = 20_000;
+/// A larger file is not copied.
+const MOCKUP_CAP: u64 = 64 * 1024 * 1024;
+const NO_MOCKUPS: &str = "Helm could not put the mockups into the project's mockups folder.";
+
+fn millis(t: SystemTime) -> u64 {
+    t.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// The mockups (HTML files) in a worktree that were saved after `ms`, with forward slashes, in order.
+pub fn mockups_since(dir: &str, ms: u64) -> Vec<String> {
+    written(Path::new(dir), ms).into_iter().filter(|p| is_page(p)).collect()
+}
+
+fn is_page(p: &str) -> bool {
+    let p = p.to_ascii_lowercase();
+    p.ends_with(".html") || p.ends_with(".htm")
+}
+
+/// Every file in the folders for mockups that was saved after `ms`. Never through a link.
+fn written(dir: &Path, ms: u64) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut todo: Vec<String> = MOCKUPS.iter().map(|x| x.to_string()).collect();
+    let mut seen = 0;
+    while let Some(at) = todo.pop() {
+        let full = dir.join(&at);
+        if is_link(&full) {
+            continue;
+        }
+        for e in fs::read_dir(&full).into_iter().flatten().flatten() {
+            seen += 1;
+            if seen > MOCKUPS_MOST {
+                break;
+            }
+            let (Ok(m), Some(name)) = (fs::symlink_metadata(e.path()), e.file_name().to_str().map(String::from)) else { continue };
+            let path = format!("{at}/{name}");
+            if m.is_dir() && !m.is_symlink() {
+                if !name.starts_with('.') && name != "node_modules" {
+                    todo.push(path);
+                }
+            } else if m.is_file() {
+                // a copy keeps the time of its original, and only its own beginning is new. A time that has not come yet
+                // says nothing, or the file would be new for ever
+                let now = millis(SystemTime::now());
+                if [m.modified(), m.created()].into_iter().flatten().map(millis).any(|t| t > ms && t <= now) {
+                    out.push(path);
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// A mockup, and where its copy is in the project; empty when it could not be copied.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Copied {
+    pub file: String,
+    pub at: String,
+}
+
+/// Copies what a builder saved in its folders for mockups after `ms` into the project's own `mockups/<folder>/`, where
+/// Helm's preview shows it, and names the pages. What they load from beside them comes along. Never over a file: when one
+/// is there that is not the same, all of them go into `mockups/<folder>/2/` (3 and so on), so that they stay together.
+pub fn mockups_copy(dir: &str, ms: u64, top: &str, folder: &str) -> Result<Vec<Copied>, String> {
+    let (dir, top) = (Path::new(dir), Path::new(top));
+    if !top.is_absolute() || !top.is_dir() {
+        return Err("This folder was not found.".into());
+    }
+    let mut parts = Path::new(folder).components();
+    let one = matches!((parts.next(), parts.next()), (Some(Component::Normal(x)), None) if x == folder);
+    if !one || folder.contains(':') || folder.ends_with(['.', ' ']) {
+        return Err(NO_MOCKUPS.into());
+    }
+    let root = top.join("mockups").join(folder);
+    if is_link(&top.join("mockups")) || is_link(&root) {
+        return Err(NO_MOCKUPS.into());
+    }
+    let small = |p: &String| fs::metadata(dir.join(p)).is_ok_and(|m| m.len() <= MOCKUP_CAP);
+    // where each comes from, and its name in the copy
+    let split = |p: &str| match p.strip_prefix("mockups/") {
+        Some(x) => (dir.join("mockups"), x.to_string()),
+        None => (dir.to_path_buf(), p.to_string()),
+    };
+    let all: Vec<String> = written(dir, ms);
+    if all.is_empty() {
+        return Ok(vec![]);
+    }
+    let list: Vec<(String, PathBuf, String)> = all.iter().filter(|p| small(p)).map(|p| (p.clone(), split(p).0, split(p).1)).collect();
+    let same = |from: &Path, to: &Path, name: &str| {
+        let (a, b) = (from.join(name), to.join(name));
+        let len = |p: &Path| fs::symlink_metadata(p).ok().filter(|m| m.is_file()).map(|m| m.len());
+        len(&b).is_some() && len(&a) == len(&b) && matches!((fs::read(a), fs::read(b)), (Ok(a), Ok(b)) if a == b)
+    };
+    let free = |from: &Path, to: &Path, name: &str| {
+        let folders = Path::new(name).ancestors().skip(1).all(|a| fs::symlink_metadata(to.join(a)).map_or(true, |m| m.is_dir() && !m.is_symlink()));
+        folders && (fs::symlink_metadata(to.join(name)).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) || same(from, to, name))
+    };
+    let (n, to) = (1..100)
+        .map(|n| (n, if n == 1 { root.clone() } else { root.join(n.to_string()) }))
+        .find(|(_, to)| list.iter().all(|(_, from, name)| free(from, to, name)))
+        .ok_or(NO_MOCKUPS)?;
+    for (_, from, name) in &list {
+        // one that cannot be copied is told below
+        let _ = copy_new(from, &to, name);
+    }
+    let sub = if n == 1 { String::new() } else { format!("{n}/") };
+    Ok(all
+        .into_iter()
+        .filter(|p| is_page(p))
+        .map(|file| {
+            let (from, name) = split(&file);
+            let at = if same(&from, &to, &name) { format!("mockups/{folder}/{sub}{name}") } else { String::new() };
+            Copied { file, at }
+        })
+        .collect())
 }
 
 #[cfg(test)]
@@ -6436,5 +6562,121 @@ mod tests {
     fn junction(at: &Path, to: &Path) {
         let ok = Command::new("cmd").args(["/d", "/c", "mklink", "/J"]).arg(at).arg(to).output().unwrap().status.success();
         assert!(ok);
+    }
+
+    /// The time as the page has it, with everything written so far before it.
+    fn now_ms() -> u64 {
+        std::thread::sleep(Duration::from_millis(20));
+        let ms = millis(SystemTime::now());
+        std::thread::sleep(Duration::from_millis(20));
+        ms
+    }
+
+    #[test]
+    fn mockups_since_sees_new_pages_only() {
+        let l = Lab::new();
+        l.put("mockups/old.html", "old\n");
+        l.put("mockups/changed.html", "one\n");
+        l.commit("mockups");
+        l.put(".gitignore", "mockups/\n");
+        let (d, _) = l.tree("b1");
+        assert_eq!(mockups_since(s(&d), 0), ["mockups/changed.html", "mockups/old.html"]);
+        let ms = now_ms();
+        assert_eq!(mockups_since(s(&d), ms), Vec::<String>::new());
+        put(&d, "mockups/changed.html", "two\n");
+        put(&d, "mockups/round 2/\u{5d0}.HTM", "x\n");
+        put(&d, "mocks/a.html", "x\n");
+        // not pages, or not in the folders for them
+        for f in ["mockups/a.css", "mockups/html", "src/mockups/x.html", "page.html", "mockups/node_modules/p/i.html", "mockups/.git2/x.html"] {
+            put(&d, f, "x\n");
+        }
+        assert_eq!(mockups_since(s(&d), ms), ["mocks/a.html", "mockups/changed.html", "mockups/round 2/\u{5d0}.HTM"]);
+        assert_eq!(mockups_since(s(&d), now_ms()), Vec::<String>::new());
+        // a file with a time that has not come yet would be new for ever
+        let f = File::options().write(true).open(d.join("mocks/a.html")).unwrap();
+        f.set_modified(SystemTime::now() + Duration::from_secs(9999)).unwrap();
+        assert_eq!(mockups_since(s(&d), now_ms()), Vec::<String>::new());
+        // an old file that was copied here just now is new here
+        let ms = now_ms();
+        put(&d, "mocks/copy.html", "x\n");
+        File::options().write(true).open(d.join("mocks/copy.html")).unwrap().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000)).unwrap();
+        assert_eq!(mockups_since(s(&d), ms), ["mocks/copy.html"]);
+        assert_eq!(mockups_since(s(&l.dir.path().join("nothing")), 0), Vec::<String>::new());
+    }
+
+    #[test]
+    fn mockups_since_never_follows_a_link() {
+        let l = Lab::new();
+        let far = l.dir.path().join("far");
+        put(&far, "x.html", "x\n");
+        l.put("mockups/a.html", "a\n");
+        junction(&l.top.join("mockups").join("far"), &far);
+        junction(&l.top.join("mocks"), &far);
+        assert_eq!(mockups_since(l.t(), 0), ["mockups/a.html"]);
+    }
+
+    fn at(l: &[Copied]) -> Vec<(&str, &str)> {
+        l.iter().map(|c| (c.file.as_str(), c.at.as_str())).collect()
+    }
+
+    #[test]
+    fn mockups_are_copied_and_never_over_a_file() {
+        let l = Lab::new();
+        l.put("mockups/a.html", "the user's\n");
+        let (d, _) = l.tree("b1");
+        let ms = now_ms();
+        for (f, x) in [("mockups/a.html", "one\n"), ("mockups/r/b.html", "two\n"), ("mockups/a.css", "css\n"), ("mocks/a.html", "three\n")] {
+            put(&d, f, x);
+        }
+        let copy = || mockups_copy(s(&d), ms, l.t(), "Login").unwrap();
+        let first = [("mocks/a.html", "mockups/Login/mocks/a.html"), ("mockups/a.html", "mockups/Login/a.html"), ("mockups/r/b.html", "mockups/Login/r/b.html")];
+        assert_eq!(at(&copy()), first);
+        assert_eq!(read(l.top.join("mockups/Login/r/b.html")), "two\n");
+        // what the page loads from its folder came too
+        assert_eq!(read(l.top.join("mockups/Login/a.css")), "css\n");
+        assert_eq!(read(l.top.join("mockups/a.html")), "the user's\n");
+        // the same once more: they are there
+        let before = files(&l.top, &[".git"]);
+        assert_eq!(at(&copy()), first);
+        assert_eq!(files(&l.top, &[".git"]), before);
+        // another version, and one the user changed: all go into a folder of their own, together
+        put(&d, "mockups/a.html", "newer\n");
+        assert_eq!(at(&copy())[1], ("mockups/a.html", "mockups/Login/2/a.html"));
+        assert_eq!(read(l.top.join("mockups/Login/2/a.css")), "css\n");
+        assert_eq!(read(l.top.join("mockups/Login/a.html")), "one\n");
+        l.put("mockups/Login/2/a.css", "mine\n");
+        assert_eq!(at(&copy())[1].1, "mockups/Login/3/a.html");
+        assert_eq!(read(l.top.join("mockups/Login/2/a.css")), "mine\n");
+    }
+
+    #[test]
+    fn mockups_go_nowhere_else() {
+        let l = Lab::new();
+        let (d, _) = l.tree("b1");
+        put(&d, "mockups/a.html", "a\n");
+        for bad in ["", ".", "..", "a/b", "a\\b", "../x", "C:", "C:\\x", "x:y", "x.", "x ", "/x"] {
+            assert!(mockups_copy(s(&d), 0, l.t(), bad).is_err(), "{bad}");
+        }
+        assert!(mockups_copy(s(&d), 0, "proj", "T").is_err());
+        assert!(!l.top.join("mockups").exists());
+        // nothing new, nothing made
+        assert_eq!(mockups_copy(s(&d), now_ms(), l.t(), "T").unwrap(), []);
+        assert!(!l.top.join("mockups").exists());
+        // a file where a folder has to be: beside it
+        l.put("mockups/T/r", "a file\n");
+        put(&d, "mockups/r/b.html", "b\n");
+        assert_eq!(at(&mockups_copy(s(&d), 0, l.t(), "T").unwrap())[1].1, "mockups/T/2/r/b.html");
+        // never through a link
+        let far = l.dir.path().join("far");
+        fs::create_dir(&far).unwrap();
+        junction(&l.top.join("mockups").join("U"), &far);
+        assert!(mockups_copy(s(&d), 0, l.t(), "U").is_err());
+        fs::create_dir(l.top.join("mockups/V")).unwrap();
+        junction(&l.top.join("mockups").join("V").join("r"), &far);
+        assert_eq!(at(&mockups_copy(s(&d), 0, l.t(), "V").unwrap())[1].1, "mockups/V/2/r/b.html");
+        fs::remove_dir_all(l.top.join("mockups")).unwrap();
+        junction(&l.top.join("mockups"), &far);
+        assert!(mockups_copy(s(&d), 0, l.t(), "T").is_err());
+        assert_eq!(fs::read_dir(&far).unwrap().count(), 0);
     }
 }

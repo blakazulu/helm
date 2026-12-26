@@ -59,6 +59,12 @@ const TMR=(()=>{
       const both=overlap(a.files,b.files);
       if(both.length)return no(`Two tasks that can run at the same time own the same files, ${name(a)} and ${name(b)}: ${quote(both)}. Give them to one of the two, or let one need the other.`);}
     return{ok:true,tasks:L};}
+  /* a task as the name of one folder: its title, with letters and digits of any language, - _ and dots inside. Windows keeps
+     some names for devices, and Helm never looks into node_modules */
+  function folder(t){
+    const clean=s=>[...str(s).replace(/[^\p{L}\p{M}\p{N}_.-]+/gu,'-').replace(/^[-.]+/,'')].slice(0,40).join('').replace(/[-.]+$/,'');
+    const s=clean(t.title);if(!s)return('task-'+clean(t.id)).replace(/-$/,'');
+    return/^(?:(?:con|prn|aux|nul|(?:com|lpt)[0-9\u00b9\u00b2\u00b3])(?:\.|$)|node_modules$)/i.test(s)?'task-'+s:s;}
   /* more files for a task of the plan: ok with the whole plan, or why not. The same rules as for a new plan */
   function give(tasks,id,files){
     const t=tasks.find(t=>t.id===str(id));
@@ -111,11 +117,11 @@ const TMR=(()=>{
 
   /* ---- the agents' messages. S: {agents, asks}, all plain data. On an agent: box (what it has not got yet), out (what its
      last calls got, by the call's number n) and waits. A message: {kind, from, who, id, text, st}, st being waiting,
-     delivered or read; from is an agent's id, or '' for Helm; an answer also has asked, the question's text. An ask: {id, from, to, n, text, st}, st being open or done, n
-     the call that waits for its answer, or null when it was given up ---- */
+     delivered or read; from is an agent's id, 'user', or '' for Helm; an answer also has asked, the question's text. An ask: {id, from, to, n, text, st}, st being open or done, n
+     the call that waits for its answer, or null when it was given up; to is an agent's id or 'user' (askUser says what it has then) ---- */
   const who=a=>{const n=a.role==='git'?'':/\d+$/.exec(a.id)?.[0];return ROLES[a.role].name+(n?' '+n:'')+` (${a.id})`;};
   const live=a=>!!a&&a.step!=='stopped'&&!a.gone,here=(S,id)=>S.agents.find(a=>a.id===id&&live(a));
-  const message=(S,m)=>{const f=S.agents.find(a=>a.id===m.from);return{...m,from:m.from||'',who:f?who(f):'Helm',st:'waiting'};};
+  const message=(S,m)=>{const f=S.agents.find(a=>a.id===m.from);return{...m,from:m.from||'',who:f?who(f):m.from==='user'?'The user':'Helm',st:'waiting'};};
   function send(S,to,m){(to.box??=[]).push(message(S,m));}
   const HEAD={question:m=>`Question ${m.id} from ${m.who}. Answer it with the tool answer and the id ${m.id}:\n\n`,answer:m=>`${m.who} answers your question ${m.id}.\n\n`,note:m=>`A note from ${m.who}:\n\n`};
   const words=l=>(l.length>1?`You have ${l.length} messages.\n\n`:'')+l.map(m=>(HEAD[m.kind]?.(m)??(m.from?`From ${m.who}:\n\n`:''))+m.text).join('\n\n---\n\n');
@@ -151,31 +157,79 @@ const TMR=(()=>{
     const q=asked(S,a,n),i=(a.out||[]).findIndex(o=>o.n===n&&!(o.age>1));
     if(q){q.n=null;if(a.waits==='answer')a.waits='';}
     if(i<0)return;const [o]=a.out.splice(i,1);for(const m of o.l)m.st='waiting';a.box=[...o.l,...(a.box||[])];}
+  /* a asks in call n, after an earlier call was given up, what is answered by now: the answer, or ''. It may be in the box, or
+     on its way to the call just before this one, which was given up without a word yet: then it goes with this call instead,
+     so its off cannot bring it twice. user: whether the user was asked */
+  function had(a,n,text,user){
+    const is=m=>m.kind==='answer'&&m.asked===text&&(m.from==='user')===user,last=(a.out||[]).find(o=>o.age===1),box=a.box||[],l=[...(last?.l||[]),...box].filter(is);
+    if(!l.length)return'';
+    if(last)last.l=last.l.filter(m=>!is(m));a.box=box.filter(m=>!is(m));return hand(a,n,l);}
   /* a's question, in its call n, to the one who opened it. The same words again, after the call was given up: the same
-     question, or its answer (say) when there is one by now. It may be in the box, or on its way to the call just before
-     this one, which was given up without a word yet: then it goes with this call instead, so its off cannot bring it twice */
+     question, or its answer (say) */
   function ask(S,a,n,text){
-    const is=m=>m.kind==='answer'&&m.asked===text,last=(a.out||[]).find(o=>o.age===1),box=a.box||[],l=[...(last?.l||[]),...box].filter(is);
-    if(l.length){if(last)last.l=last.l.filter(m=>!is(m));a.box=box.filter(m=>!is(m));return{ok:true,say:hand(a,n,l)};}
+    const say=had(a,n,text,false);if(say)return{ok:true,say};
     const to=here(S,a.opener);
     if(!to)return no('Nobody is there to ask. Decide it yourself, and say so when you hand in your work.');
     if(!text)return no('The question is empty.');
-    const was=S.asks.find(q=>q.st==='open'&&q.from===a.id&&q.text===text);a.waits='answer';
+    const was=S.asks.find(q=>q.st==='open'&&q.from===a.id&&q.to!=='user'&&q.text===text);a.waits='answer';
     if(was)was.n=n;else{const id='q'+(S.asks.length+1);S.asks.push({id,from:a.id,to:to.id,n,text,st:'open'});send(S,to,{kind:'question',from:a.id,id,text});}
     return{ok:true,to};}
-  /* closes a question. The answer goes to the call that waits (n, say), or into the box (n null). Closed ones stay in asks
-     without their text, so no id comes twice */
+  /* a question is over. It stays in asks without what it said, so no id comes twice; the one who asked waits for what is
+     still open */
+  function end(S,q){
+    q.st='done';q.n=null;q.text='';if(q.to==='user')Object.assign(q,{choices:[],files:[],key:'',keys:[]});
+    const a=S.agents.find(x=>x.id===q.from);
+    if(a?.waits==='user'||a?.waits==='answer')a.waits=mine(S,a).length?'user':S.asks.some(o=>o.st==='open'&&o.from===a.id&&o.n!==null)?'answer':'';}
+  /* closes a question. The answer goes to the call that waits (n, say), or into the box (n null) */
   function close(S,q,m){
-    const to=here(S,q.from),n=q.n,x=message(S,{...m,id:q.id});q.st='done';q.n=null;q.text='';
+    const to=here(S,q.from),n=q.n,x=message(S,{...m,id:q.id});end(S,q);
     if(!to)return null;
     if(n==null){(to.box??=[]).push(x);return{ok:true,to,n:null};}
-    if(to.waits==='answer')to.waits='';return{ok:true,to,n,say:hand(to,n,[x])};}
+    return{ok:true,to,n,say:hand(to,n,[x])};}
   function answer(S,a,id,text){
     const q=S.asks.find(q=>q.id===id);
     if(q?.to!==a.id)return no(`Nobody asked you a question with the id ${id||'you gave (it is empty)'}.`);
     if(q.st!=='open')return no(`Question ${id} is answered already.`);
     if(!text)return no('The answer is empty.');
     return close(S,q,{kind:'answer',from:a.id,asked:q.text,text:`You asked:\n${q.text}\n\nThe answer:\n${text}`})||no('The one who asked is gone.');}
+
+  /* ---- what the user is asked. Such an ask (to is 'user') also has: kind; choices, texts; files, the mockups it is about,
+     {file, at}: the path in the agent's folder, and in the project ('' when it could not be copied); at, when (ms); tool, the
+     call that waits; told, the ids of those who know of it. kind is ask (the agent called ask_user), mockups (it did not, so
+     Helm asks; the last choice is ELSE) or program (its own program asks, such as for a permission; key names that question
+     and keys are its choices, for the cockpit). The first two hold every call of the agent until the user answered ---- */
+  const ELSE='Something else';
+  const mine=(S,a)=>S.asks.filter(q=>q.st==='open'&&q.to==='user'&&q.from===a.id),holds=(S,a)=>mine(S,a).find(q=>q.kind!=='program');
+  /* all of them, the oldest first, as they are drawn */
+  const asks=S=>S.asks.filter(q=>q.st==='open'&&q.to==='user').sort((a,b)=>a.at-b.at).map(q=>({id:q.id,agent:q.from,who:who(S.agents.find(a=>a.id===q.from)),kind:q.kind,text:q.text,choices:q.choices,files:q.files,at:q.at}));
+  /* who is told about a's: the one who opened it, and the orchestrator */
+  const tells=(S,a)=>S.agents.filter(x=>live(x)&&(x.id===a.opener||x.role==='orchestrator'&&a.role!=='orchestrator'));
+  /* x: {kind, text, choices, files, at, tool, key, keys}; n is the call that waits. say: the answer is there already; again:
+     the same words once more, so nothing new to show. A new question takes the place of the one before, which nobody waits for */
+  function askUser(S,a,n,x){
+    const files=x.files||[],was=x.kind==='program'?null:holds(S,a);let text=str(x.text),choices=x.choices||[];
+    if(x.kind==='mockups'){
+      text=files.length===1?'It saved a mockup and did not ask about it. Should it be built like this?':`It saved ${files.length} mockups and did not ask about them. Which one should it build?`;
+      choices=[...files.map(f=>f.file),ELSE];}
+    if(!text)return no('The question is empty.');
+    if(x.kind==='ask'){const say=had(a,n,text,true);if(say)return{ok:true,say};}
+    if(was&&was.kind===x.kind&&was.text===text){Object.assign(was,{n,tool:x.tool,files:add(was.files,files,f=>f.file)});return{ok:true,q:was,again:true};}
+    const old=was?.files||[];if(was)end(S,was);
+    const q={id:'q'+(S.asks.length+1),from:a.id,to:'user',n,text,st:'open',kind:x.kind,choices,files:add(old,files,f=>f.file),at:x.at,tool:x.tool||'',told:[],key:x.key||'',keys:x.keys||[]};
+    S.asks.push(q);a.waits='user';return{ok:true,q};}
+  /* the user's answer to question id: one of its choices (pick, its place in the list), words of their own (text), or both.
+     Gives what answer gives, and said */
+  function settle(S,id,{pick=null,text=''}={}){
+    const q=S.asks.find(q=>q.id===id&&q.to==='user');if(!q)return no('This question is not there.');
+    if(q.st!=='open')return no('This question is answered already, or nobody waits for it any more.');
+    const one=Number.isInteger(pick)?q.choices[pick]??'':'',more=str(text),other=q.kind==='mockups'&&pick===q.choices.length-1;
+    if(!one&&!more)return no('Pick an answer or write one.');
+    const said=other?more||'It should be something else, none of them.':one&&more?`${one}\nThe user adds: ${more}`:one||more;
+    const to=(q.kind==='mockups'?`You saved mockups and did not ask the user about them, so Helm asked: ${q.files.map(f=>f.file).join(', ')}.`:`You asked:\n${q.text}`)+`\n\nThe answer:\n${said}`
+      +(other?'\n\nIf that does not tell you what to make, ask with ask_user. After you saved new mockups, ask again.':'')
+      +(['','get_work','ask_user'].includes(q.tool)?'':`\n\nYour call of ${q.tool} was not carried out, because it waited for this answer. Follow the answer first, then make the call again.`);
+    const r=close(S,q,{kind:'answer',from:'user',asked:q.kind==='ask'?q.text:'',text:to});
+    return r?{...r,said}:no('The one who asked is gone.');}
   /* a note: from the one who opened an agent, between the orchestrator and any reviewer, and no other way */
   function tell(S,a,id,text){
     const may=x=>live(x)&&(x.opener===a.id||a.role==='orchestrator'&&x.role==='reviewer'||a.role==='reviewer'&&x.role==='orchestrator');
@@ -201,6 +255,7 @@ const TMR=(()=>{
   /* a's program is gone and another one takes its place: it waits in no call any more, and what was handed over but never
      read for sure comes again */
   function lost(S,a){
+    for(const q of mine(S,a))if(q.kind==='program')end(S,q);
     for(const q of S.asks)if(q.from===a.id)q.n=null;if(a.waits==='answer')a.waits='';
     const l=(a.out||[]).flatMap(o=>o.l).filter(m=>m.st==='delivered');for(const m of l)m.st='waiting';
     a.out=[];a.box=[...l,...(a.box||[])];}
@@ -267,7 +322,7 @@ const TMR=(()=>{
     if(!x.owes||x.keys)return'';
     if(!x.stop)return x.secs>=120?'look':'';
     return x.secs<(x.slow?90:15)?'':x.told?'reopen':'remind';}
-  return{ROUNDS,ROLES,roleOf,path,overlap,plan,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,tell,open,still,gone,lost,
+  return{ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */
