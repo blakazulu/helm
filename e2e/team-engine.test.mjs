@@ -1942,7 +1942,7 @@ test('Nova closes no window of an agent at work without the user, and types into
 });
 test('Nova starts several builders only after the approval of exactly what she read out', async () => {
   const w = world(), run = nova(w), ask = { action: 'start', project: 'q', goal: 'All good', multiple_builders: true, builders: 2 };
-  let r = await run(ask); has(r.read, 'All good', 'Up to 2 builders', '"npm test"', 'ask the user for permission');
+  let r = await run(ask); has(r.read, 'All good', 'Up to 2 builders', '"npm test"', 'Helm does not turn off the builders\' questions for permission.');
   assert.deepEqual([r.needs_approval, w.E.TT, w.sheets, w.opened, w.apr[0].act], [true, null, [], [], 'starting a team in q']);
   /* the command of the project changed meanwhile: asked again, and nothing started */
   w.yes = w.apr[0].key; w.runs = { check: 'other', setup: '' }; r = await run(ask); assert.deepEqual([r.needs_approval, w.E.TT], [true, null]); has(r.read, '"other"');
@@ -2034,7 +2034,7 @@ test('Nova: the answer itself tells her to read all of it out, and that somethin
   const v = world({ real: true }); v.on = ['claude', 'codex']; v.own = { claude: '', codex: 'off' }; await nova(v)(ASK); r = v.ap.novaResult(await nova(v)({ ...ASK, goal: 'x' })); assert.ok(r.said.startsWith(TMR.readAll(true))); assert.match(r.said, /Codex cannot be a builder yet.*Codex window to turn it on\.$/);
 });
 test('Nova: Claude Code that works without asking by its own settings is said, and Helm\'s own switch stays off', async () => {
-  for (const mode of ['bypassPermissions', 'auto']) { const w = world({ real: true }); w.own = { claude: mode, codex: 'on' }; const r = await nova(w)(ASK); has(r.read, 'Claude already works without asking'); assert.ok(!r.read.includes('ask the user')); w.ap.yes('I approve starting'); assert.ok((await nova(w)(ASK)).ok); await w.rest(); assert.deepEqual([w.E.TT.free, w.P.TM.free], [false, false]); }
+  for (const mode of ['bypassPermissions', 'auto']) { const w = world({ real: true }); w.own = { claude: mode, codex: 'on' }; const r = await nova(w)(ASK); has(r.read, 'Claude already works without asking'); assert.ok(!r.read.includes('Whether they ask')); w.ap.yes('I approve starting'); assert.ok((await nova(w)(ASK)).ok); await w.rest(); assert.deepEqual([w.E.TT.free, w.P.TM.free], [false, false]); }
 });
 test('Nova: natural words for the yes count, and never with another project, another verb or a no', async () => {
   const say = async (x) => { const w = world({ real: true }); w.label = 'q-app'; await nova(w)(ASK); w.ap.yes(x); const r = await nova(w)(ASK); await w.rest(); assert.equal(!!r.ok, !!w.E.TT); return !!r.ok; };

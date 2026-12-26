@@ -376,12 +376,14 @@ const TMR=(()=>{
     const builder=may.includes(pick.builder)?pick.builder:may[0],no=on.filter(i=>!may.includes(i)),who={...pick,builder};
     return{several:true,why,who:{...who,git:joiner(who,codex)},no,warn:no.length?`Codex cannot be a builder yet: its own sandbox is off, so it could not change files. ${fix}.`
       :builder==='codex'&&codex==='unknown'?'Helm could not see whether Codex may change files on this PC. If its builders cannot, pick another agent.':''};}
-  /* unasked: a Claude builder whose own settings let it work without asking (own_mode, agents.rs), whatever the switch says; Nova
-     reads it out too (readBack). freeLine: under "Builders do not ask for permission". mode: Claude Code's own, from its settings.
-     A Claude builder keeps the user's own MCP servers (tmArgs, part 136), and the guard sees only shell commands */
+  /* unasked: a Claude builder whose own settings let it work without asking (own_mode, agents.rs); Nova reads it out too (readBack).
+     Whether any other builder asks, Helm does not know: there she says only what Helm does. freeLine: under "Builders do not ask for
+     permission" (on). mode: Claude Code's own, from its settings. In auto Claude checks by itself what it does, and the switch takes
+     that away too, so with it on that mode has the plain line. A Claude builder keeps the user's own MCP servers (tmArgs, part 136),
+     and the guard sees only shell commands */
   const TOOLS='Claude can also use the tools you connected to it (MCP servers) without asking, and Helm does not hold those back.';
   const unasked=(builder,mode)=>builder==='claude'&&(mode==='bypassPermissions'||mode==='auto')?'Claude already works without asking: its own settings say so. A command could reach outside their copy.':'';
-  const freeLine=(on,builder,mode)=>(unasked(builder,mode)
+  const freeLine=(on,builder,mode)=>((!on||mode!=='auto')&&unasked(builder,mode)
     ||'They work without asking. A command could reach outside their copy.')+(on&&builder==='claude'?' '+TOOLS:'')+(on&&builder==='claude'&&mode!=='bypassPermissions'?' The first time, Claude shows a warning in its window, and you have to accept it there.':'');
   const noteLine=(files,inner)=>(files?`The builders also see your ${files} uncommitted file${files>1?'s':''}. `:'')
     +(inner?`${inner} git project${inner>1?'s':''} inside this one ${inner>1?'are':'is'} left out of their copies. `:'')+'Helm asks before it commits or pushes.';
@@ -402,7 +404,7 @@ const TMR=(()=>{
   function readBack({project,goal,who,names,lim,setup,check,mode,low}){
     const n=k=>names[who[k]]||who[k],cmds=runs(setup,check);
     return[`The goal: ${goal}`,`The project: "${project}"`,`The orchestrator is ${n('manager')}, the builders are ${n('builder')}, the reviewers are ${n('reviewer')}, and the git reviewer is ${n('git')}.`,
-      sizes(true,lim).text,cmds?`Helm runs ${cmds}.`:'Helm runs no command.',unasked(who.builder,mode)||'Builders ask the user for permission.',low].filter(Boolean).join('\n');}
+      sizes(true,lim).text,cmds?`Helm runs ${cmds}.`:'Helm runs no command.',unasked(who.builder,mode)||"Helm does not turn off the builders' questions for permission. Whether they ask is up to their own settings.",low].filter(Boolean).join('\n');}
   /* what Nova is told to do with it. changed: she read out another one before */
   const readAll=changed=>(changed?'Something changed since you read it out: say so, and read all of it again. ':'')+"First read out every line of read, in the user's language, even if it is long. Only then ask.";
   /* what the user's approval of that holds for: another value of any of these is another start. Not the free memory, which changes

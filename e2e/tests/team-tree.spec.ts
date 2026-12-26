@@ -491,7 +491,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       const ask = { action: 'start', project: path.basename(dir), goal: 'All good', multiple_builders: true, builders: 2 };
       const first = await say(ask);
       expect(first).toMatchObject({ needs_approval: true, phrase: 'I approve starting a team in ' + path.basename(dir) });
-      for (const x of ['The goal: All good', `The project: "${path.basename(dir)}"`, 'Up to 2 builders', 'Builders ask the user for permission.']) expect(first.read).toContain(x);
+      for (const x of ['The goal: All good', `The project: "${path.basename(dir)}"`, 'Up to 2 builders', "Helm does not turn off the builders' questions for permission. Whether they ask is up to their own settings."]) expect(first.read).toContain(x);
       expect(first.said).toContain('First read out every line of read');
       // her own second call is no approval
       expect((await say(ask)).error).toContain('did not hear the approval');

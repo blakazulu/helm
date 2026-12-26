@@ -339,6 +339,9 @@ test('the line under the permission switch', () => {
   for (const mode of ['', 'acceptEdits', 'bypassPermissions']) { assert.ok(TMR.freeLine(true, 'claude', mode).includes(tools), mode); assert.ok(!TMR.freeLine(false, 'claude', mode).includes(tools), mode); }
   for (const b of ['codex', 'open']) assert.ok(!TMR.freeLine(true, b, '').includes('MCP'), b);
   for (const on of [true, false]) assert.match(TMR.freeLine(on, 'claude', 'bypassPermissions'), /^Claude already works without asking.*own settings/);
+  /* in auto it checks by itself what it does, and the switch takes that away too: so the switch is not said to change nothing */
+  assert.match(TMR.freeLine(false, 'claude', 'auto'), /^Claude already works without asking: its own settings say so\./);
+  assert.equal(TMR.freeLine(true, 'claude', 'auto'), TMR.freeLine(true, 'claude', 'acceptEdits'));
 });
 test('the note: what the copies have and what they do not', () => {
   const end = 'Helm asks before it commits or pushes.';
@@ -794,13 +797,17 @@ The project: "helm"
 The orchestrator is Claude Code, the builders are Codex, the reviewers are Claude Code, and the git reviewer is Claude Code.
 Up to 3 builders, 1 reviewer for each, 8 agents in all.
 Helm runs "npm ci" in each copy and "npm test" to check the work.
-Builders ask the user for permission.`);
+Helm does not turn off the builders' questions for permission. Whether they ask is up to their own settings.`);
   assert.deepEqual([line({ setup: '', check: '' }), line({ check: '' }), line({ setup: '' })], ['Helm runs no command.', 'Helm runs "npm ci" in each copy.', 'Helm runs "npm test" to check the work.']);
   assert.equal(TMR.readBack({ ...x, low: 'Too little is free.' }), TMR.readBack(x) + '\nToo little is free.');
   /* a Claude builder whose own settings let it work without asking: the words of the start window, and never the other line */
+  const UP = "Helm does not turn off the builders' questions for permission. Whether they ask is up to their own settings.";
   const asks = (builder, mode) => TMR.readBack({ ...x, who: { ...who, builder }, mode }).split('\n')[5];
-  for (const mode of ['bypassPermissions', 'auto']) { assert.equal(asks('claude', mode), TMR.freeLine(false, 'claude', mode)); assert.match(asks('claude', mode), /^Claude already works without asking: its own settings say so\./); assert.equal(asks('codex', mode), 'Builders ask the user for permission.'); }
-  for (const mode of ['', 'default', 'acceptEdits', 'plan', undefined]) assert.equal(asks('claude', mode), 'Builders ask the user for permission.');
+  for (const mode of ['bypassPermissions', 'auto']) { assert.equal(asks('claude', mode), TMR.freeLine(false, 'claude', mode)); assert.match(asks('claude', mode), /^Claude already works without asking: its own settings say so\./); assert.equal(asks('codex', mode), UP); }
+  /* never that they ask: Helm does not read what Codex and OpenCode do, and Claude's dontAsk refuses instead */
+  for (const mode of ['', 'default', 'acceptEdits', 'plan', 'dontAsk', undefined]) for (const b of ['claude', 'codex', 'open']) assert.equal(asks(b, mode), UP, b + ' ' + mode);
+  /* the builder's program decides which of the two it is, whatever the others are */
+  for (const r of ['manager', 'reviewer', 'git']) { assert.equal(TMR.readBack({ ...x, who: { manager: 'codex', builder: 'codex', reviewer: 'codex', git: 'codex', [r]: 'claude' }, mode: 'bypassPermissions' }).split('\n')[5], UP, r); assert.match(TMR.readBack({ ...x, who: { manager: 'claude', builder: 'claude', reviewer: 'claude', git: 'claude', [r]: 'open' }, mode: 'bypassPermissions' }).split('\n')[5], /^Claude already works without asking/, r); }
   const k = { cwd: 'C:/helm', goal: 'All tests pass', who, lim, setup: 'npm ci', check: 'npm test' }, key = TMR.startKey(k); assert.ok(key.startsWith('team:'));
   for (const o of [{ cwd: 'C:/helm2' }, { goal: 'All tests' }, ...Object.keys(who).map((r) => ({ who: { ...who, [r]: 'open' } })), ...Object.keys(lim).map((n) => ({ lim: { ...lim, [n]: 5 } })), { setup: '' }, { check: 'npm t' }, { setup: 'npm test', check: 'npm ci' }]) assert.notEqual(TMR.startKey({ ...k, ...o }), key, JSON.stringify(o));
   assert.equal(TMR.startKey({ ...k, low: 'Too little is free.' }), key);
