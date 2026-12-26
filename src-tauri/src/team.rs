@@ -4,7 +4,7 @@
 //! leaves `<window>.<n>.off`. Files are removed once read. They hold tasks and answers, so nothing of them is logged.
 //! The same server has the tools for Helm's inner browser (browser.rs); the page asks the user before an agent uses it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -417,10 +417,9 @@ struct Window {
 
 type Out = Arc<Mutex<Box<dyn Write + Send>>>;
 
-fn send(out: &Out, v: &Value) {
-    if let Ok(mut o) = out.lock() {
-        let _ = writeln!(o, "{v}").and_then(|()| o.flush());
-    }
+/// Whether it was written.
+fn send(out: &Out, v: &Value) -> bool {
+    out.lock().is_ok_and(|mut o| writeln!(o, "{v}").and_then(|()| o.flush()).is_ok())
 }
 
 fn result(text: &str, error: bool, image: Option<String>) -> Value {
@@ -429,16 +428,24 @@ fn result(text: &str, error: bool, image: Option<String>) -> Value {
     json!({ "content": c, "isError": error })
 }
 
-/// One tool call: the request goes out, and the reply is waited for however long it takes.
-fn call(w: &Window, n: u64, p: &Value, out: &Out, off: &dyn Fn() -> bool) -> Option<Value> {
+/// One tool call: the request goes out. Err is the answer when it cannot.
+fn begin(w: &Window, n: u64, p: &Value) -> Result<(), Value> {
     let name = p["name"].as_str().unwrap_or("");
     if !tools(&w.role, &w.has).as_array().is_some_and(|l| l.iter().any(|t| t["name"] == name)) {
-        return Some(result("There is no such tool in this window.", true, None));
+        return Err(result("There is no such tool in this window.", true, None));
     }
-    let mut a = Ask { id: w.id.clone(), n, key: w.key.clone(), tool: name.into(), args: p["arguments"].clone() };
-    if let Err(e) = ask(&w.dir, &a) {
-        return Some(result(&e, true, None));
-    }
+    let a = Ask { id: w.id.clone(), n, key: w.key.clone(), tool: name.into(), args: p["arguments"].clone() };
+    ask(&w.dir, &a).map_err(|e| result(&e, true, None))
+}
+
+/// Helm hears that the answer to call `n` did not arrive, or never will.
+fn tell_off(w: &Window, n: u64) {
+    let _ = ask(&w.dir, &Ask { id: w.id.clone(), n, key: w.key.clone(), tool: "off".into(), args: Value::Null });
+}
+
+/// The reply is waited for however long it takes. None: the program gave up first.
+fn wait(w: &Window, n: u64, p: &Value, out: &Out, off: &dyn Fn() -> bool) -> Option<Value> {
+    let name = p["name"].as_str().unwrap_or("");
     let file = w.dir.join(format!("{}.{n}.ans", w.id));
     let token = &p["_meta"]["progressToken"];
     let (t0, mut told) = (Instant::now(), Instant::now());
@@ -447,11 +454,7 @@ fn call(w: &Window, n: u64, p: &Value, out: &Out, off: &dyn Fn() -> bool) -> Opt
         if got.is_some() {
             let _ = std::fs::remove_file(&file);
         }
-        // also with an answer: the program drops it, so Helm must know that it did not arrive
         if off() {
-            a.tool = "off".into();
-            a.args = Value::Null;
-            let _ = ask(&w.dir, &a);
             return None;
         }
         if let Some(r) = got {
@@ -466,17 +469,52 @@ fn call(w: &Window, n: u64, p: &Value, out: &Out, off: &dyn Fn() -> bool) -> Opt
     }
 }
 
+/// The calls of the program. Every one it gave up on is told to Helm once, also when its answer was written to the
+/// program a moment before: a program that cancels a call drops an answer that comes later.
+#[derive(Default)]
+struct Calls {
+    /// The number of each call, by the program's id for it.
+    n: HashMap<String, u64>,
+    /// The numbers of those it gave up on.
+    gone: HashSet<u64>,
+    /// The program is gone.
+    ended: bool,
+}
+
+fn cancel(w: &Window, calls: &Mutex<Calls>, id: &Value) {
+    if let Ok(mut c) = calls.lock()
+        && let Some(n) = c.n.remove(&id.to_string())
+    {
+        c.gone.insert(n);
+        tell_off(w, n);
+    }
+}
+
+/// The end of call `n`. The lock is held while the answer is written, so a cancel comes before it or after it.
+fn finish(w: &Window, calls: &Mutex<Calls>, out: &Out, id: &Value, n: u64, r: Option<Value>) {
+    let Ok(c) = calls.lock() else { return };
+    // `cancel` has told Helm
+    if c.gone.contains(&n) {
+        return;
+    }
+    let sent = !c.ended && r.is_some_and(|r| send(out, &json!({ "jsonrpc": "2.0", "id": id, "result": r })));
+    if !sent {
+        tell_off(w, n);
+    }
+}
+
 fn serve(w: Window, input: impl BufRead, out: Out) {
     let w = Arc::new(w);
-    // the ids of calls the program gave up on; `ended` once it is gone
-    let gone: Arc<Mutex<(HashSet<String>, bool)>> = Arc::default();
+    let calls: Arc<Mutex<Calls>> = Arc::default();
     let mut n = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
     let mut running = Vec::new();
     for line in input.lines() {
         let Ok(line) = line else { break };
         let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
         let id = m["id"].clone();
-        let ok = |r: Value| send(&out, &json!({ "jsonrpc": "2.0", "id": id, "result": r }));
+        let ok = |r: Value| {
+            send(&out, &json!({ "jsonrpc": "2.0", "id": id, "result": r }));
+        };
         match m["method"].as_str().unwrap_or("") {
             "initialize" => ok(json!({
                 "protocolVersion": m["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
@@ -486,29 +524,30 @@ fn serve(w: Window, input: impl BufRead, out: Out) {
             "tools/list" => ok(json!({ "tools": tools(&w.role, &w.has) })),
             "tools/call" => {
                 n += 1;
-                let (w, out, gone, k) = (w.clone(), out.clone(), gone.clone(), n);
+                // here and not in the thread: Helm finds the calls and their cancels in the order the program sent them
+                if let Err(r) = begin(&w, n, &m["params"]) {
+                    ok(r);
+                    continue;
+                }
+                if let Ok(mut c) = calls.lock() {
+                    c.n.insert(id.to_string(), n);
+                }
+                let (w, out, calls, k) = (w.clone(), out.clone(), calls.clone(), n);
                 running.push(std::thread::spawn(move || {
-                    let me = id.to_string();
-                    let off = || gone.lock().is_ok_and(|g| g.1 || g.0.contains(&me));
-                    if let Some(r) = call(&w, k, &m["params"], &out, &off) {
-                        send(&out, &json!({ "jsonrpc": "2.0", "id": id, "result": r }));
-                    }
+                    let off = || calls.lock().is_ok_and(|c| c.ended || c.gone.contains(&k));
+                    let r = wait(&w, k, &m["params"], &out, &off);
+                    finish(&w, &calls, &out, &id, k, r);
                 }));
             }
-            "notifications/cancelled" => {
-                if let Ok(mut g) = gone.lock() {
-                    g.0.insert(m["params"]["requestId"].to_string());
-                }
+            "notifications/cancelled" => cancel(&w, &calls, &m["params"]["requestId"]),
+            _ if !id.is_null() => {
+                send(&out, &json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "not supported" } }));
             }
-            _ if !id.is_null() => send(
-                &out,
-                &json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "not supported" } }),
-            ),
             _ => {}
         }
     }
-    if let Ok(mut g) = gone.lock() {
-        g.1 = true;
+    if let Ok(mut c) = calls.lock() {
+        c.ended = true;
     }
     for t in running {
         let _ = t.join();
@@ -636,16 +675,91 @@ mod tests {
         assert_eq!(wait_take(t.path()).tool, "off");
     }
 
+    /// What is told to Helm in a while: an off must come once, not twice.
+    fn told(dir: &Path) -> Vec<(u64, String)> {
+        std::thread::sleep(Duration::from_millis(700));
+        take(dir, &ids()).into_iter().map(|a| (a.n, a.tool)).collect()
+    }
+
     #[test]
-    fn an_answer_that_comes_as_the_program_gives_up_is_told_to_helm() {
+    fn an_answer_and_a_cancel_in_both_orders() {
+        let cancel = r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#;
+        let get = |id: u64| format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"get_work"}}}}"#);
+        for first in ["answer", "cancel", "together"] {
+            let t = tempfile::tempdir().unwrap();
+            let (mut tx, r, h) = server(t.path(), "maker");
+            writeln!(tx, "{}", get(1)).unwrap();
+            let n = wait_take(t.path()).n;
+            match first {
+                // it was written to the program, which had given up a moment before and drops it
+                "answer" => {
+                    reply(t.path(), "w1-1", n, "the task".into(), false, None).unwrap();
+                    assert_eq!(line(&r)["id"], 1);
+                    writeln!(tx, "{cancel}").unwrap();
+                }
+                "cancel" => {
+                    writeln!(tx, "{cancel}").unwrap();
+                    writeln!(tx, r#"{{"jsonrpc":"2.0","id":9,"method":"ping"}}"#).unwrap();
+                    assert_eq!(line(&r)["id"], 9);
+                    reply(t.path(), "w1-1", n, "the task".into(), false, None).unwrap();
+                }
+                _ => {
+                    reply(t.path(), "w1-1", n, "the task".into(), false, None).unwrap();
+                    writeln!(tx, "{cancel}").unwrap();
+                }
+            }
+            assert_eq!(told(t.path()), [(n, "off".to_string())], "{first}");
+            // a cancel that comes twice, and the next call
+            writeln!(tx, "{cancel}").unwrap();
+            writeln!(tx, "{}", get(2)).unwrap();
+            assert_eq!(told(t.path()), [(n + 1, "get_work".to_string())], "{first}");
+            drop(tx);
+            h.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_cancel_is_told_before_the_next_call() {
         let t = tempfile::tempdir().unwrap();
-        let w = Window { dir: t.path().into(), id: "t1".into(), key: "k".into(), role: "maker".into(), has: String::new() };
-        let out: Out = Arc::new(Mutex::new(Box::new(std::io::sink())));
-        reply(t.path(), "t1", 7, "the task".into(), false, None).unwrap();
-        assert_eq!(call(&w, 7, &json!({ "name": "get_work" }), &out, &|| true), None);
-        let l = take(t.path(), &["t1".into()]);
-        assert_eq!(l.iter().map(|a| (a.n, a.tool.as_str())).collect::<Vec<_>>(), [(7, "get_work"), (7, "off")]);
-        assert!(!t.path().join("t1.7.ans").exists());
+        let (mut tx, r, h) = server(t.path(), "maker");
+        for id in 1..=20 {
+            writeln!(tx, r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"get_work"}}}}"#).unwrap();
+            writeln!(tx, r#"{{"jsonrpc":"2.0","method":"notifications/cancelled","params":{{"requestId":{id}}}}}"#).unwrap();
+        }
+        writeln!(tx, r#"{{"jsonrpc":"2.0","id":99,"method":"ping"}}"#).unwrap();
+        assert_eq!(line(&r)["id"], 99);
+        // all of it is there already, each call before its off
+        let l = take(t.path(), &ids());
+        assert_eq!(l.len(), 40);
+        for c in l.chunks(2) {
+            assert_eq!((c[0].n, c[0].tool.as_str(), c[1].tool.as_str()), (c[1].n, "get_work", "off"));
+        }
+        assert_eq!(told(t.path()), []);
+        drop(tx);
+        h.join().unwrap();
+    }
+
+    #[test]
+    fn an_answer_the_program_cannot_be_given_is_told_to_helm() {
+        struct Shut;
+        impl Write for Shut {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let t = tempfile::tempdir().unwrap();
+        let (rx, mut tx) = std::io::pipe().unwrap();
+        let w = Window { dir: t.path().into(), id: "w1-1".into(), key: "k".into(), role: "maker".into(), has: String::new() };
+        let h = std::thread::spawn(move || serve(w, std::io::BufReader::new(rx), Arc::new(Mutex::new(Box::new(Shut)))));
+        writeln!(tx, r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"get_work"}}}}"#).unwrap();
+        let n = wait_take(t.path()).n;
+        reply(t.path(), "w1-1", n, "the task".into(), false, None).unwrap();
+        assert_eq!(told(t.path()), [(n, "off".to_string())]);
+        drop(tx);
+        h.join().unwrap();
     }
 
     #[test]
@@ -671,8 +785,7 @@ mod tests {
         assert!(names("none").is_empty());
         let t = tempfile::tempdir().unwrap();
         let w = Window { dir: t.path().into(), id: "w1".into(), key: "k".into(), role: "helper".into(), has: String::new() };
-        let out: Out = Arc::new(Mutex::new(Box::new(std::io::sink())));
-        let r = call(&w, 1, &json!({ "name": "ask_agent" }), &out, &|| false).unwrap();
+        let r = begin(&w, 1, &json!({ "name": "ask_agent" })).unwrap_err();
         assert_eq!(r["isError"], true);
         assert!(take(t.path(), &ids()).is_empty());
     }
@@ -733,7 +846,6 @@ mod tests {
     #[test]
     fn a_checker_cannot_open_agents() {
         let t = tempfile::tempdir().unwrap();
-        let out: Out = Arc::new(Mutex::new(Box::new(std::io::sink())));
         for (role, tool) in [
             ("checker", "open_reviewers"),
             ("checker", "set_plan"),
@@ -747,9 +859,8 @@ mod tests {
             ("lead", "ask_agent"),
         ] {
             let w = Window { dir: t.path().into(), id: "w1".into(), key: "k".into(), role: role.into(), has: "ask,browser".into() };
-            // off at once: a tool that is let through must not make this wait
-            let r = call(&w, 1, &json!({ "name": tool, "arguments": { "looks_at": ["x"] } }), &out, &|| true);
-            assert_eq!(r.expect("refused")["isError"], true, "{role} {tool}");
+            let r = begin(&w, 1, &json!({ "name": tool, "arguments": { "looks_at": ["x"] } }));
+            assert_eq!(r.expect_err("refused")["isError"], true, "{role} {tool}");
         }
         assert!(take(t.path(), &ids()).is_empty());
     }

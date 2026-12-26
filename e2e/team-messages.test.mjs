@@ -407,9 +407,10 @@ test('a question that is asked again after its answer came to the box gets that 
   /* that call can be given up too */
   TMR.off(S, b1, 6);
   has(TMR.take(b1, 7), '5517');
-  /* read, so asked again it is a new question */
+  /* read (another call came between), so asked again it is a new question */
   TMR.called(S, b1, 8);
-  assert.equal(TMR.ask(S, b1, 8, 'Which port?').say, undefined);
+  TMR.called(S, b1, 9);
+  assert.equal(TMR.ask(S, b1, 9, 'Which port?').say, undefined);
   assert.equal(S.asks.length, 2);
   const p = page();
   const n = p.call(p.b1, 'ask_opener', { question: 'x' });
@@ -493,4 +494,103 @@ test('a team\'s window gets the guard also with the status row off, and then not
   /* where the line is typed, and where the row is switched on */
   assert.match(part('570-start-of-the-app-asks-whether-to-bring-b.js'), /slCmd\(cmd\|\|'claude',sh\|\|defaultShell\(\),env\?\.HELM_TEAM_ROLE\)/);
   assert.match(part('270-function-createterm.js'), /slCmd\(run0,sh\)!==run0/);
+});
+
+/* a call that was given up, and its off that comes late */
+test('a question asked again before the off of the first call gets the one answer, once', () => {
+  const { S, o, b1 } = team();
+  TMR.called(S, b1, 5);
+  TMR.ask(S, b1, 5, 'Which port?');
+  has(TMR.answer(S, o, 'q1', '5517').say, '5517');
+  o.box = [];
+  /* call 5 was given up, but that is not known yet */
+  TMR.called(S, b1, 6);
+  const r = TMR.ask(S, b1, 6, 'Which port?');
+  has(r.say, '5517');
+  assert.deepEqual([S.asks.length, o.box.length, b1.waits], [1, 0, '']);
+  /* the late off brings nothing back a second time */
+  TMR.off(S, b1, 5);
+  assert.equal(b1.box.length, 0);
+  assert.equal(TMR.take(b1, 7, true), null);
+  /* call 6 was given up too: it comes back, once */
+  TMR.off(S, b1, 6);
+  assert.equal(b1.box.length, 1);
+  TMR.off(S, b1, 6);
+  assert.equal(b1.box.length, 1);
+});
+test('asked again: other messages of the first call stay, and an answer in parts comes whole', () => {
+  const { S, o, b1 } = team();
+  TMR.ask(S, b1, 4, 'x');
+  TMR.off(S, b1, 4);
+  TMR.send(S, b1, { kind: 'work', from: '', text: 'other' });
+  TMR.answer(S, o, 'q1', 'yes');
+  TMR.called(S, b1, 5);
+  has(TMR.take(b1, 5), 'other', 'yes');
+  TMR.called(S, b1, 6);
+  const r = TMR.ask(S, b1, 6, 'x');
+  has(r.say, 'yes');
+  assert.ok(!r.say.includes('other'));
+  TMR.off(S, b1, 5);
+  assert.deepEqual(b1.box.map((m) => m.text), ['other']);
+  b1.box = [];
+  const long = '#'.repeat(200000);
+  TMR.called(S, b1, 7);
+  TMR.ask(S, b1, 7, 'y');
+  let got = TMR.answer(S, o, 'q2', long).say;
+  TMR.called(S, b1, 8);
+  got = TMR.ask(S, b1, 8, 'y').say;
+  assert.ok(Buffer.byteLength(got) < 128 * 1024);
+  TMR.off(S, b1, 7);
+  let n = 8;
+  while (b1.box.length) got += TMR.take(b1, ++n, true);
+  assert.equal(got.split('#').length - 1, long.length);
+  assert.equal(S.asks.length, 2);
+});
+/* the calls as team.rs hands them over, and what each call of a program got: [window, call, text, error] */
+const wire = () => {
+  const said = [], x = team(), tiles = [];
+  for (const a of x.S.agents) tiles.push((a.t = { aid: a.id, tmKey: 'k', tmRole: 'x', tmHold: null, el: { classList: { contains: () => false } } }));
+  const desktop = { helm: { teamReply: (id, n, text, error) => { said.push([id, n, text, error]); return Promise.resolve(); } } };
+  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';return{tmCall,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
+  P.set(x.S);
+  return { ...P, ...x, said, call: (id, n, tool, args = {}) => P.tmCall({ id, n, key: 'k', tool, args }), of: (n) => said.filter((s) => s[1] === n) };
+};
+test('an answer and the off of its call in both orders: the message arrives once', () => {
+  for (const offFirst of [false, true]) {
+    const p = wire();
+    p.call('b1', 1, 'get_work');
+    if (offFirst) p.call('b1', 1, 'off');
+    p.ttSend(p.b1, { kind: 'work', from: '', text: 'Do it' });
+    assert.equal(p.said.length, offFirst ? 0 : 1);
+    if (!offFirst) p.call('b1', 1, 'off');
+    assert.deepEqual(p.b1.box.map((m) => [m.text, m.st]), [['Do it', 'waiting']], String(offFirst));
+    p.call('b1', 2, 'get_work');
+    assert.deepEqual(p.of(2), [['b1', 2, 'Do it', false]]);
+    p.call('b1', 1, 'off');
+    p.call('b1', 3, 'get_work');
+    assert.deepEqual([p.of(3).length, p.b1.box.length], [0, 0]);
+  }
+});
+test('the same question again while the first call seems to wait: one question, and the new call gets the answer', () => {
+  const p = wire();
+  p.call('b1', 1, 'ask_opener', { question: 'Which port?' });
+  p.call('b1', 2, 'ask_opener', { question: ' Which port? ' });
+  assert.deepEqual([p.S.asks.length, p.o.box.length, p.b1.t.tmHold.n], [1, 1, 2]);
+  p.call('b1', 1, 'off');
+  p.call('o', 3, 'answer', { id: 'q1', text: '5517' });
+  assert.equal(p.of(2).length, 1);
+  has(p.of(2)[0][2], '5517');
+  assert.equal(p.b1.box.length, 0);
+  /* answered just before: the same */
+  p.call('b1', 4, 'ask_opener', { question: 'Which name?' });
+  p.call('o', 5, 'answer', { id: 'q2', text: 'helm' });
+  p.call('b1', 6, 'ask_opener', { question: 'Which name?' });
+  p.call('b1', 4, 'off');
+  has(p.of(6)[0][2], 'helm');
+  assert.deepEqual([p.S.asks.length, p.b1.box.length], [2, 0]);
+  /* another question beside one that waits is still refused */
+  p.call('b1', 7, 'ask_opener', { question: 'a' });
+  p.call('b1', 8, 'ask_opener', { question: 'b' });
+  assert.equal(p.of(8)[0][3], true);
+  assert.equal(p.b1.t.tmHold.n, 7);
 });

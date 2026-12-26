@@ -89,9 +89,10 @@ function tmCall(a){
   if(a.tool==='off'){const w=t.tmHold?.n===a.n?t.tmHold.tool:'';if(w)t.tmHold=null;if(g)ttOff(g,a.n);
     if(w.startsWith('browser_'))brOff(t);else if(w&&!g)tmOff(t);return;}
   /* a second call while one waits: the program sent two at once */
-  if(t.tmHold&&a.tool!=='get_work'){const h=t.tmHold;t.tmHold={n:a.n,tool:a.tool};tmSay(t,'Another call of yours is still waiting. Do one thing at a time.',true);t.tmHold=h;return;}
-  /* a get_work beside another call: the other one ends, or the program would wait for it for ever */
-  if(t.tmHold&&g)tmSay(t,'Your get_work took the place of this call. What it waited for comes there.',true);
+  const again=!!t.tmHold&&!!g&&ttAgain(g,a.tool,x);
+  if(t.tmHold&&a.tool!=='get_work'&&!again){const h=t.tmHold;t.tmHold={n:a.n,tool:a.tool};tmSay(t,'Another call of yours is still waiting. Do one thing at a time.',true);t.tmHold=h;return;}
+  /* a get_work beside another call, or the same question again: the other one ends, or the program would wait for it for ever */
+  if(t.tmHold&&g)tmSay(t,`Your ${again?'same question':'get_work'} took the place of this call. What it waited for comes there.`,true);
   t.tmHold={n:a.n,tool:a.tool};log.debug('agents','an agent called',{tool:a.tool,role:t.tmRole||'none'});
   if(a.tool.startsWith('browser_'))brCall(t,a.tool,x);
   else if(g)ttCall(g,a.tool,x);

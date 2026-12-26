@@ -142,7 +142,7 @@ const TMR=(()=>{
   const asked=(S,a,n)=>S.asks.find(q=>q.st==='open'&&q.from===a.id&&q.n===n);
   /* a makes call n: it read what it got before, and waits in no earlier call any more */
   function called(S,a,n){
-    for(const o of a.out||[])for(const m of o.l)m.st='read';
+    for(const o of a.out||[]){o.age=(o.age||0)+1;for(const m of o.l)m.st='read';}
     for(const q of S.asks)if(q.from===a.id&&q.n!==n)q.n=null;
     if(a.waits==='answer')a.waits='';}
   /* the program gave up on call n: what the call got never arrived, so it goes back, also when a later call came first */
@@ -151,10 +151,11 @@ const TMR=(()=>{
     if(q){q.n=null;if(a.waits==='answer')a.waits='';}
     if(i<0)return;const [o]=a.out.splice(i,1);for(const m of o.l)m.st='waiting';a.box=[...o.l,...(a.box||[])];}
   /* a's question, in its call n, to the one who opened it. The same words again, after the call was given up: the same
-     question, or its answer (say) when that is in the box by now */
+     question, or its answer (say) when there is one by now. It may be in the box, or on its way to the call just before
+     this one, which was given up without a word yet: then it goes with this call instead, so its off cannot bring it twice */
   function ask(S,a,n,text){
-    const got=(a.box||[]).find(m=>m.kind==='answer'&&m.asked===text);
-    if(got){a.box=a.box.filter(m=>m!==got);return{ok:true,say:hand(a,n,[got])};}
+    const is=m=>m.kind==='answer'&&m.asked===text,last=(a.out||[]).find(o=>o.age===1),box=a.box||[],l=[...(last?.l||[]),...box].filter(is);
+    if(l.length){if(last)last.l=last.l.filter(m=>!is(m));a.box=box.filter(m=>!is(m));return{ok:true,say:hand(a,n,l)};}
     const to=here(S,a.opener);
     if(!to)return no('Nobody is there to ask. Decide it yourself, and say so when you hand in your work.');
     if(!text)return no('The question is empty.');

@@ -24,6 +24,8 @@ function ttReply(r){
 function ttOff(a,n){TMR.off(TT,a,n);ttTake(a,true);}
 /* a was stopped or closed: nobody waits for its answers */
 function ttGone(a){TMR.gone(TT,a).forEach(ttReply);}
+/* a asks again what its waiting call asks: the program gave that one up, and says so later */
+const ttAgain=(a,tool,x)=>tool==='ask_opener'&&TT.asks.some(q=>q.st==='open'&&q.from===a.id&&q.n===a.t.tmHold?.n&&q.text===String(x.question??'').trim());
 /* the calls that are messages, and the end of work that is still open. false: the call is the engine's */
 function ttTalk(a,tool,x){
   const t=a.t,n=t.tmHold.n,text=v=>String(v??'').trim(),bad=why=>tmSay(t,why,true);TMR.called(TT,a,n);
