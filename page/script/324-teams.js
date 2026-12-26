@@ -39,6 +39,7 @@ const teamOwn=async cwd=>{if(!REAL)return{claude:'',codex:'on'};try{return await
 function teamSheet(cwd,goal='',then){
   if(TEAM||TT){toast('One team at a time. Close the open team first.');teamMode('open');return;}
   const on=aiOn();if(!on.length){toast('No agent is on. Turn one on in Settings > Agents.');return;}
+  if(REAL&&teamKept()){teamClear().then(ok=>{if(ok)teamSheet(cwd,goal,then);});return;}
   closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen=true;
   /* who: the user's picks; several, free (off each time), custom, lim: their switches and team size; can, own and mem: what Helm looks up below */
   const S={...TMR.lastTime(store.get(TEAM_KEY),on.map(a=>a.id)),can:null,own:null,mem:0},gb=memTakes();
@@ -115,7 +116,10 @@ function teamSheet(cwd,goal='',then){
 /* kept: a team from before Helm closed goes on (teamResume). several: the user allowed several builders, so the other engine
    takes it (part 3241): {lim, free, setup} */
 async function teamStart(cwd,goal,who,max,check='',kept=null,several=null){
-  if(TEAM||TT)return null;if(several)return ttStart({cwd,goal,who,check,...several});
+  if(TEAM||TT)return null;
+  /* it would take the place of the kept one (teamClear) */
+  if(!kept&&REAL&&teamKept()){toast('A team from before still waits. Decide first whether it goes on.',6000);return null;}
+  if(several)return ttStart({cwd,goal,who,check,...several});
   /* all three must be there before the first window opens */
   if(REAL&&TM_KEYS.some(k=>!aiHere(who[k])))await aiLook();
   const no=REAL&&TM_KEYS.find(k=>!aiHere(who[k]));
@@ -362,7 +366,7 @@ async function teamCloseOne(t){
 /* ---- a team goes on after Helm was closed: what it needs is kept in Helm's own settings while it works, and forgotten
    when the goal is met or the user stops or closes it. Nothing starts again without the user's yes. This is v 1; a team with
    several builders keeps v 2 under the same key (part 3242), so only one can wait to go on ---- */
-const TM_KEPT='canvas-terminal-team-kept',teamForget=()=>{clearTimeout(teamSave.t);store.set(TM_KEPT,null);};
+const TM_KEPT='canvas-terminal-team-kept',teamForget=()=>{clearTimeout(teamSave.t);if(store.get(TM_KEPT)?.v!==2)store.set(TM_KEPT,null);};
 const teamKept=()=>{const r=store.get(TM_KEPT);if(r?.v===2)return ttKept();return r?.v===1&&r.cwd&&r.goal&&r.work&&TM_ROLE[r.work.k]&&TM_KEYS.every(k=>aiOf(r.who?.[k]))&&Array.isArray(r.plan)?r:null;};
 function teamSave(){clearTimeout(teamSave.t);teamSave.t=setTimeout(()=>{
   const T=TEAM;if(!T||!REAL||teamOver()||!T.work)return;const sids={...T.sids};
@@ -377,20 +381,16 @@ function teamTake(T,r){
 function teamBrief(){
   const T=TEAM;return 'This team was at work before, and Helm was restarted. The goal, from the user:\n'+T.goal+(T.plan.length?'\n\nThe plan so far:\n'+T.plan.map((p,i)=>`${i+1}. ${p.title} (${p.st==='done'?'done':p.st==='now'?'at work':'next'})`).join('\n'):'')+'\n\nGo on from here:';}
 const teamResume=async()=>{const r=teamKept();if(r?.v===2){const why=await ttResume(r);if(why)toast('The team could not go on. '+why,8000);return why?null:TT;}return r?teamStart(r.cwd,r.goal,r.who,r.max||0,r.check||'',r):Promise.resolve(null);};
-/* at the start of Helm */
-async function teamOffer(why=''){
-  const r=teamKept();if(!r||TEAM||TT)return;if(r.v===2)return teamOffer2(r,why);
+/* at the start of Helm; how: new, before another team starts, or asked, by Nova. why: what stopped the try before */
+async function teamOffer(why='',how=''){
+  const r=teamKept();if(!r||TEAM||TT)return;if(r.v===2)return ttOffer(r,why,how);
   if(!(await desktop.fs.exists(r.cwd).catch(()=>false))){teamForget();return;}
-  const n=r.plan.filter(p=>p.st==='done').length,a=await askChoice('Go on with the team?',`A team was at work in ${baseName(r.cwd)} when Helm closed${r.plan.length?`, with ${n} of ${r.plan.length} tasks done`:''}.`,[['no','Let it go'],['go','Go on',true]]);
+  const n=r.plan.filter(p=>p.st==='done').length,a=await askChoice('Go on with the team?',`A team was at work in ${baseName(r.cwd)} when Helm closed${r.plan.length?`, with ${n} of ${r.plan.length} tasks done`:''}.${how==='new'?' Helm can keep only one team, so decide about this one before you start another.':''}`,[...(how==='new'?[['cancel','Not now']]:[]),['no','Let it go'],['go','Go on',true]]);
   /* Esc keeps it for the next start */
   if(a==='no'){teamForget();log.info('agents','kept team let go');}
   else if(a==='go'){log.info('agents','kept team goes on');teamResume();}}
-/* the same for a team with several builders. why: what stopped the try before, which can be put right now */
-async function teamOffer2(r,why){
-  /* a drive that is not there today: it is offered again at the next start */
-  if(!(await desktop.fs.exists(r.cwd).catch(()=>false)))return;
-  const a=await askChoice('Go on with the team?',TMR.offer(r,baseName(r.cwd),why),[['no','Let it go'],['go','Go on',true]]);if(TEAM||TT)return;
-  if(a==='no')await ttLetGo(r);else if(a==='go'){const no=await ttResume(r);if(no)return teamOffer(no);}}
+/* only one team can be kept, so the user decides about that one before a new one starts. true: nothing is kept any more */
+async function teamClear(){if(REAL&&teamKept())await teamOffer('','new');return!TEAM&&!TT&&!(REAL&&teamKept());}
 /* at the start of Helm: the kept team first, then the folders that earlier teams left */
 async function teamBack(){try{await teamOffer();}catch(e){log.warn('agents','kept team could not be offered',{kind:e?.name||'error'});}ttSweep();}
 

@@ -295,6 +295,8 @@ const NOVA_PRESS_NEVER=[
      her own tools and the user's yes; Keep and Skip act only on the user's own click (memKeep, memSkip) */
   {sel:'.nmc button:not([data-mc=folder]),.nmc textarea,.nmc input,.nmc [role=button],.nmf button,.nmf input,.nmf textarea,[data-sw="novaMemory"],[data-act="mem-change"]',why:'Only you change your notes and profile on the Memory card or in Settings. Ask Nova to remember or forget something instead.'},
   {test:el=>!!el.closest('.dlg[aria-label="Forget this note?"],.dlg[aria-label="Turn memory on?"]'),why:'Only you answer that question about your notes.'},
+  /* a team with several builders (part 3242): whether it goes on, and what becomes of its merged work */
+  {test:el=>!!el.closest('.dlg')&&/^tt-/.test(el.dataset?.ans||'')||!!el.closest('.dlg[aria-label="Stop the team?"],.dlg[aria-label="Close the team?"]')&&['drop','keep','put'].includes(el.dataset?.ans),why:'Only you decide about the team and its work: click your answer in Helm.'},
   /* the Nova check card's Fix buttons (round 81 B, part 76992): one opens Windows Settings, outside Helm; they act only on
      the user's own click (nkClick, e.isTrusted) */
   {sel:'[data-nk-fix]',why:'Only you fix that: click the button on the Nova check card.'},

@@ -111,11 +111,12 @@ const TMR=(()=>{
     reviewer:{reading:'Reading',reported:'Reported'},
     git:{solving:'Solving a clash',checking:'Checking the result',done:'Done'}};
   const WAITS={place:'Waiting for a place',memory:'Waiting for memory',user:'Waits for you',answer:'Waits for an answer'};
-  /* reads four fields: role; step, a key of STEPS[role] or 'stopped'; waits, a key of WAITS or empty, which shows in place
-     of the step; round, 1 to 3, only while a builder's step is review */
+  /* reads five fields: role; step, a key of STEPS[role] or 'stopped'; waits, a key of WAITS or empty, which shows in place
+     of the step; low, its window is gone and there is no memory to open it again; round, 1 to 3, only while a builder's step
+     is review */
   function step(a){
     if(a.step==='stopped')return'Stopped';
-    if(a.waits)return WAITS[a.waits];
+    if(a.waits||a.low)return WAITS[a.waits||'memory'];
     return STEPS[a.role][a.step]+(a.step==='review'?`, round ${a.round} of ${ROUNDS}`:'');}
 
   /* ---- the agents' messages. S: {agents, asks}, all plain data. On an agent: box (what it has not got yet), out (what its
@@ -390,28 +391,34 @@ const TMR=(()=>{
   const LOCKS=[['package-lock.json','npm ci'],['pnpm-lock.yaml','pnpm install --frozen-lockfile'],['yarn.lock','yarn install'],['bun.lock','bun install --frozen-lockfile'],['bun.lockb','bun install --frozen-lockfile']];
   const setupOf=has=>!has('package.json')?'':LOCKS.find(([f])=>has(f))?.[1]||'npm install --no-package-lock';
   /* ---- after a restart, and the end (part 3242) ---- */
-  const KEPT='id cwd goal who lim free setup check facts tasks asks n m start head was mark work finish refused sum put before kept modes short shown'.split(' ');
+  const KEPT='id cwd goal who lim free setup check facts tasks asks n m start head was mark work finish refused sum put before kept modes short shown old'.split(' ');
   /* the team as plain data, v 2 (the team of three keeps v 1). sid: an agent's session. Of one that is gone only what names it */
   function keep(T,sid){
-    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,since,mark,due,opens,looked,...x}=a;
+    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,since,mark,due,opens,looked,low,...x}=a;
       return live(a)?{...x,sid:sid(a)}:{id:a.id,role:a.role,opener:a.opener,task:a.task,dir:a.dir,step:a.step,gone:!!a.gone,round:a.round,waits:'',box:[],out:[]};};
     return{v:2,...Object.fromEntries(KEPT.map(k=>[k,T[k]])),agents:T.agents.map(agent),trees:[...T.trees],queue:T.queue.map(id),job:T.job&&{kind:T.job.kind,a:id(T.job.a),g:id(T.job.g)}};}
   /* whether r is such a team */
   const kept=r=>r?.v===2&&/^[a-z0-9]{1,8}$/.test(r.id)&&!!str(r.cwd)&&!!str(r.goal)&&Object.keys(ROLES).every(k=>typeof r.who?.[k]==='string')
-    &&['tasks','agents','asks','queue','trees','work','put','kept','modes'].every(k=>Array.isArray(r[k]))&&r.agents.every(a=>a&&ROLES[a.role])&&r.agents[0]?.role==='orchestrator'&&live(r.agents[0]);
+    &&['tasks','agents','asks','queue','trees','work','put','kept','modes'].every(k=>Array.isArray(r[k]))&&['setup','check'].every(k=>r[k]==null||typeof r[k]==='string')&&r.agents.every(a=>a&&ROLES[a.role])&&r.agents[0]?.role==='orchestrator'&&live(r.agents[0]);
   const many=(n,one,more=one+'s')=>`${n} ${n===1?one:more}`;
-  /* the question at the start. project: its name; why: what stopped the last try */
-  function offer(r,project,why=''){
+  /* the question whether it goes on. project: its name; why: what stopped the last try; old: git has more than these settings
+     know, so their numbers say nothing; fresh: a new team is to start; gone: the project's folder is not there */
+  function offer(r,project,why='',{old,fresh,gone}={}){
     const done=r.tasks.filter(t=>t.st==='done').length,q=asks(r).filter(q=>q.kind!=='program').length;
-    return(why?`The team could not go on. ${why}\n\n`:'')+`A team with several builders was at work in ${project} when Helm closed${r.tasks.length?`, with ${done} of ${many(r.tasks.length,'task')} merged`:''}.`
-      +(q?` ${q===1?'1 question waits':q+' questions wait'} for you.`:'')+(r.free?' "Builders do not ask for permission" is on for this team, so its builders work without asking.':'');}
+    const runs=[r.setup&&`"${r.setup}" in each copy`,r.check&&`"${r.check}" to check the work`].filter(Boolean).join(' and ');
+    return(why?`The team could not go on. ${why}\n\n`:'')+`A team with several builders was at work in ${project} when Helm closed${old?'. Some of its work is merged':r.tasks.length?`, with ${done} of ${many(r.tasks.length,'task')} merged`:''}.`
+      +(q?` ${q===1?'1 question waits':q+' questions wait'} for you.`:'')+(r.free===true?' "Builders do not ask for permission" is on for this team, so its builders work without asking.':'')
+      +(gone?' The project\'s folder is not there now. If you let the team go, its work stays in its own folders, and Helm names them.':runs?` When it goes on, Helm runs ${runs}.`:'')
+      +(fresh?' Helm can keep only one team, so decide about this one before you start another.':'');}
   /* the question at Stop (stop) or Close: merged work that the project does not have. It says what throwing it away deletes.
-     The last item of a button: only the user's own click counts */
+     The last item of a button: only the user's own click counts. T.old: the tasks are not all that is merged, so only the
+     files count, which are git's; T.cut: Helm was closed while it wrote into the project */
   function endAsk(T,stop){
-    const n=T.tasks.filter(t=>t.st==='done').length,left=T.work.filter(f=>!T.put.some(p=>path(p)===path(f))).length,f=left||T.work.length,over=T.st!=='run';
+    const n=T.tasks.filter(t=>t.st==='done').length,left=T.work.filter(f=>!T.put.some(p=>path(p)===path(f))).length,f=left||T.work.length,over=T.st!=='run',tasks=n===1?'this task':`these ${n} tasks`;
     return{title:stop?'Stop the team?':'Close the team?',
-      text:`The work of ${many(n,'task')} is merged, but not in your project yet: ${many(f,'changed file')}.`+(T.put.length?` ${T.put.length===1?'1 file is':T.put.length+' files are'} in your project already and stay there.`:'')
-        +` Helm can put it into your project as changes that are not committed, or keep it in the team's own folder. Throwing it away deletes the work of ${n===1?'this task':`these ${n} tasks`} in ${many(f,'file')} for good.`+(over?'':' Work that is not merged stays in its folders.'),
+      text:`${T.old?'The team\'s work':`The work of ${many(n,'task')}`} is merged, but not ${T.cut?'all of it is ':''}in your project yet: ${many(f,'changed file')}.`
+        +(T.cut?' Helm was closed while it wrote them, so a part of them may be in your project already, and stays there.':T.put.length?` ${T.put.length===1?'1 file is':T.put.length+' files are'} in your project already and stay there.`:'')
+        +` Helm can put it into your project as changes that are not committed, or keep it in the team's own folder. Throwing it away deletes ${T.old?'this work':'the work of '+tasks} in ${many(f,'file')} for good.`+(over?'':' Work that is not merged stays in its folders.'),
       buttons:[['cancel',over?'Not now':'Keep working',false,true],['drop','Throw it away',false,false,true],['keep','Keep it',false,false,true],['put','Put it in the project',true,false,true]]};}
   /* what became of merged work that was put in after the team was stopped. dir: the merge folder */
   const putLine=(n,why,dir)=>!why?`The team's work is in your project: ${many(n,'file')}, not committed.`:`${n?'Only a part of the team\'s work':'The team\'s work'} ${n?`is in your project: ${many(n,'file')}`:'is not in your project'}. ${why} ${n?'The rest':'It'} is still in ${dir}.`;

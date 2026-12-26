@@ -231,6 +231,8 @@ test('waiting comes before the step, and stopped before both', () => {
   assert.equal(TMR.step({ ...b, waits: 'user' }), 'Waits for you');
   assert.equal(TMR.step({ ...b, waits: 'answer' }), 'Waits for an answer');
   assert.equal(TMR.step({ ...b, waits: '' }), 'Building');
+  assert.equal(TMR.step({ ...b, waits: '', low: true }), 'Waiting for memory');
+  assert.equal(TMR.step({ ...b, step: 'stopped', low: true }), 'Stopped');
   for (const role of ['orchestrator', 'builder', 'reviewer', 'git']) assert.equal(TMR.step({ role, step: 'stopped', waits: 'user' }), 'Stopped');
 });
 
@@ -510,11 +512,18 @@ test('offer: says how far it was, what waits, and that the builders do not ask',
   has(TMR.offer({ ...k, free: true }, 'shop'), '"Builders do not ask for permission" is on for this team', 'work without asking');
   has(TMR.offer({ ...k, asks: [{ id: 'q1', from: 'b2', to: 'user', kind: 'ask', st: 'open', at: 1 }] }, 'shop'), '1 question waits for you');
   has(TMR.offer(k, 'shop', 'In use.'), 'could not go on. In use.');
+  const run = { ...k, setup: 'npm ci', check: 'npm test' }; has(TMR.offer(run, 'shop'), 'Helm runs "npm ci" in each copy and "npm test" to check the work'); assert.ok(!/Helm runs/.test(TMR.offer({ ...k, setup: '', check: '' }, 'shop')));
+  /* git has more than the settings: no number of theirs */
+  const old = TMR.offer(run, 'shop', '', { old: true }); has(old, 'Some of its work is merged'); assert.ok(!/\d of|\d task/.test(old));
+  has(TMR.offer(k, 'shop', '', { fresh: true }), 'only one team', 'before you start another'); const gone = TMR.offer(run, 'shop', '', { gone: true }); has(gone, 'not there now', 'stays in its own folders'); assert.ok(!/Helm runs/.test(gone));
+  assert.ok(!/without asking/.test(TMR.offer({ ...k, free: 'yes' }, 'shop')));
 });
 test('endAsk: how many tasks and files go, and only what the project does not have', () => {
   const S = crew({ work: ['a', 'b', 'c'], put: ['A'] }), x = TMR.endAsk(S, true); has(x.title, 'Stop'); has(x.text, '1 task ', '2 changed files', '1 file is in your project already', 'this task in 2 files for good');
   const y = TMR.endAsk(crew({ st: 'stopped' }), false); has(y.title, 'Close'); assert.equal(y.buttons[0][1], 'Not now'); assert.ok(!/not merged stays/.test(y.text));
-  for (const q of [x, y]) { assert.equal(q.buttons.find((b) => b[3])[0], 'cancel'); assert.ok(!/[\u2013\u2014]/.test(q.text)); }
+  const z = TMR.endAsk(crew({ work: ['a', 'b'], put: [], old: true }), false); has(z.text, "The team's work is merged", '2 changed files', 'this work in 2 files for good'); assert.ok(!/task/.test(z.text));
+  has(TMR.endAsk(crew({ work: ['a'], put: [], cut: true }), false).text, 'not all of it is in your project yet: 1 changed file', 'may be in your project already');
+  for (const q of [x, y, z]) { assert.equal(q.buttons.find((b) => b[3])[0], 'cancel'); assert.ok(!/[\u2013\u2014]/.test(q.text)); }
 });
 test('ended and putLine: each folder and version once, and nothing to say is no text', () => {
   assert.equal(TMR.ended({}), ''); has(TMR.ended({ stay: ['C:/w/b2'], kept: [{ at: 'a.helm' }], before: ['0123456789abcdef'], shown: ['mockups/x'] }), 'C:/w/b2.', 'a.helm', '0123456789ab.', 'mockups/x');

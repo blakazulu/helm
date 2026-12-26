@@ -1290,13 +1290,25 @@ pub async fn team_left() -> Result<Vec<team_git::Left>, String> {
     .await?
 }
 
+/// The team is at work in this Helm: no other one can touch it. False: it is at work in another Helm.
+#[tauri::command]
+pub async fn team_hold(team: String) -> Result<bool, String> {
+    blocking(move || team_git::claim(&team)).await?
+}
+
+/// The team is over in this Helm.
+#[tauri::command]
+pub async fn team_release(team: String) -> Result<(), String> {
+    blocking(move || team_git::unclaim(&team)).await
+}
+
 /// Where the team's merge worktree is, after a restart.
 #[tauri::command]
 pub async fn team_at(top: String, team: String, commit: String) -> Result<team_git::At, String> {
     blocking(move || {
         timed_slow("team", "merge folder", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
             let r = team_git::merged_at(&top, &team, &commit)?;
-            kv.num("clean", u8::from(r.clean)).num("has", u8::from(r.has));
+            kv.num("clean", u8::from(r.clean)).num("has", u8::from(r.has)).num("put", u8::from(r.put)).num("begun", u8::from(r.begun));
             Ok(r)
         })
     })

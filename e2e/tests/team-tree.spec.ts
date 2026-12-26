@@ -313,7 +313,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
         await js(page, '(desktop.helm.teamMerge=__m,1)');
       }
       const dlg = await t.restart();
-      await expect(dlg).toContainText('0 of 2 tasks merged');
+      await expect(dlg).toContainText('Some of its work is merged');
       await expect(dlg).toContainText('1 question waits for you');
       expect(await js(page, '!TT')).toBe(true);
       await dlg.getByRole('button', { name: 'Go on' }).click();

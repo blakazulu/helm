@@ -685,6 +685,8 @@ pub fn run() {
             commands::team_remove,
             commands::team_left,
             commands::team_at,
+            commands::team_hold,
+            commands::team_release,
             commands::team_merge,
             commands::team_absorb,
             commands::team_settle,

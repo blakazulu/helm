@@ -668,10 +668,14 @@ fn hold_open(at: &Path) -> io::Result<File> {
 }
 
 fn is_making(dir: &Path) -> bool {
-    let file = dir.with_extension("making");
-    match File::options().access_mode(DELETE.0).open(&file) {
+    is_held(&dir.with_extension("making"))
+}
+
+/// Whether somebody has `file` from `hold_open`.
+fn is_held(file: &Path) -> bool {
+    match File::options().access_mode(DELETE.0).open(file) {
         // the PC went off meanwhile: nobody holds it
-        Ok(_) => fs::remove_file(&file).is_err(),
+        Ok(_) => fs::remove_file(file).is_err(),
         Err(e) => e.kind() != io::ErrorKind::NotFound,
     }
 }
@@ -685,10 +689,61 @@ struct Lock {
 /// The teams a call of this Helm works on.
 static BUSY: (Mutex<BTreeSet<PathBuf>>, Condvar) = (Mutex::new(BTreeSet::new()), Condvar::new());
 
+/// The teams that are at work in this Helm, each with its file (`claim`).
+static OURS: Mutex<BTreeMap<PathBuf, File>> = Mutex::new(BTreeMap::new());
+
+const OTHER_HELM: &str = "Another Helm works on this team. Try again when it is done.";
+
+fn claim_file(team: &str) -> Result<PathBuf, String> {
+    Ok(place(team, MERGE)?.with_file_name("").with_extension("run"))
+}
+
+/// Says that `team` is at work in this Helm, until `unclaim` or until Helm ends, however it ends: the file beside the team's
+/// folder is held as in `lock`. `false`: it is at work in another Helm, and then no call that takes the lock does anything.
+pub fn claim(team: &str) -> Result<bool, String> {
+    let at = claim_file(team)?;
+    fs::create_dir_all(root()).map_err(|_| DATA_FAILED)?;
+    let mut ours = OURS.lock().unwrap_or_else(PoisonError::into_inner);
+    if ours.contains_key(&at) {
+        return Ok(true);
+    }
+    // another Helm that only looks (`is_held`) has it open for a moment
+    for n in 0..5 {
+        match hold_open(&at) {
+            Ok(f) => {
+                ours.insert(at, f);
+                return Ok(true);
+            }
+            Err(e) if !matches!(e.raw_os_error(), Some(5 | 32)) => return Err(DATA_FAILED.into()),
+            Err(_) if n < 4 => std::thread::sleep(Duration::from_millis(60)),
+            Err(_) => {}
+        }
+    }
+    Ok(false)
+}
+
+/// The team is over in this Helm.
+pub fn unclaim(team: &str) {
+    if let Ok(at) = claim_file(team) {
+        OURS.lock().unwrap_or_else(PoisonError::into_inner).remove(&at);
+    }
+}
+
+/// Whether the team is at work in another Helm.
+fn is_elsewhere(team: &str) -> bool {
+    let Ok(at) = claim_file(team) else { return false };
+    // held meanwhile, or a `claim` of this Helm could come between the two
+    let ours = OURS.lock().unwrap_or_else(PoisonError::into_inner);
+    !ours.contains_key(&at) && is_held(&at)
+}
+
 /// The file is beside the team's folder, and held: Windows removes it when Helm ends, however it ends. One that another
 /// Helm holds cannot be opened, so it is never removed.
 fn lock(team: &str) -> Result<Lock, String> {
     let at = place(team, MERGE)?.with_file_name("").with_extension("lock");
+    if is_elsewhere(team) {
+        return Err(OTHER_HELM.into());
+    }
     fs::create_dir_all(root()).map_err(|_| DATA_FAILED)?;
     let busy = BUSY.0.lock().unwrap_or_else(PoisonError::into_inner);
     let mut busy = BUSY.1.wait_while(busy, |b| b.contains(&at)).unwrap_or_else(PoisonError::into_inner);
@@ -702,7 +757,7 @@ fn lock(team: &str) -> Result<Lock, String> {
             Ok(f) => break Some(f),
             // held, or about to go
             Err(e) if !matches!(e.raw_os_error(), Some(5 | 32)) => return Err(DATA_FAILED.into()),
-            Err(_) if tries == 5 => return Err("Another Helm works on this team. Try again when it is done.".into()),
+            Err(_) if tries == 5 => return Err(OTHER_HELM.into()),
             Err(_) => std::thread::sleep(Duration::from_millis(60)),
         }
         tries += 1;
@@ -925,6 +980,8 @@ pub struct Left {
     pub dir: String,
     /// The main folder of its project; empty when it leads to none any more.
     pub top: String,
+    /// Its team is at work in another Helm (`claim`).
+    pub busy: bool,
 }
 
 /// Every worktree Helm made and that is still there, of all teams. Nothing else that lies there, no link, and none that is
@@ -938,6 +995,7 @@ pub fn left() -> Vec<Left> {
     };
     let mut all = Vec::new();
     for team in names(&root()) {
+        let busy = is_elsewhere(&team);
         for name in names(&root().join(&team)) {
             let Ok(dir) = place(&team, &name) else { continue };
             // an empty one: Helm ended before git began, or right after it was done
@@ -945,7 +1003,7 @@ pub fn left() -> Vec<Left> {
                 continue;
             }
             let dir = dir.to_string_lossy().into_owned();
-            all.push(Left { team: team.clone(), name, top: Repo::open(&dir).and_then(|d| d.main()).unwrap_or_default(), dir });
+            all.push(Left { team: team.clone(), busy, name, top: Repo::open(&dir).and_then(|d| d.main()).unwrap_or_default(), dir });
         }
     }
     all
@@ -955,15 +1013,24 @@ pub fn left() -> Vec<Left> {
 #[derive(Debug, PartialEq, Serialize)]
 pub struct At {
     pub head: String,
+    /// The commit it began with; empty when that is not known.
+    pub start: String,
     /// Nothing there is half done: no clash, no merge or result that was cut off, no loose file, and the head Helm left.
     pub clean: bool,
     /// Whether the commit that was asked about is in it.
     pub has: bool,
+    /// Whether the project has all of it (`is_put`).
+    pub put: bool,
+    /// Whether a result began to write: the project has at least a part of the team's work, or may have.
+    pub begun: bool,
 }
 
-/// Where `m` is, for a Helm that was started again: what it remembers can be older than what was done. Changes nothing.
+/// Where `m` is, for a Helm that was started again: what it remembers can be older than what was done. `commit` may be empty.
+/// Changes nothing.
 pub fn merged_at(top: &str, team: &str, commit: &str) -> Result<At, String> {
-    valid_commit(commit)?;
+    if !commit.is_empty() {
+        valid_commit(commit)?;
+    }
     let dir = place(team, MERGE)?;
     let g = Repo::open(top)?;
     let _lock = lock(team)?;
@@ -975,14 +1042,16 @@ pub fn merged_at(top: &str, team: &str, commit: &str) -> Result<At, String> {
     }
     let m = g.worktree(&dir)?;
     let head = m.line(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], &[], NOT_AS_LEFT)?;
-    let left = fs::read_to_string(head_file(&dir)).or_else(|_| fs::read_to_string(start_file(&dir))).unwrap_or_default();
+    let start = fs::read_to_string(start_file(&dir)).ok().filter(|c| valid_commit(c).is_ok()).unwrap_or_default();
+    let left = fs::read_to_string(head_file(&dir)).unwrap_or_else(|_| start.clone());
     let open = [half_file(&dir), clash_file(&dir), writing_file(&dir)].iter().any(|f| f.symlink_metadata().is_ok())
         || ["MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD", "index.lock"].iter().any(|x| m.own.join(x).exists());
     let ask = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=all"];
     let clean = !open && left == head && ok(m.git(&ask, &[], LONG_MS)?, UNREADABLE)?.is_empty();
     // a version that is not there at all is not in it either
-    let has = m.git(&["merge-base", "--is-ancestor", commit, &head], &[], SHORT_MS)?.code == Some(0);
-    Ok(At { head, clean, has })
+    let has = !commit.is_empty() && m.git(&["merge-base", "--is-ancestor", commit, &head], &[], SHORT_MS)?.code == Some(0);
+    let begun = [before_file(&dir), part_file(&dir), writing_file(&dir)].iter().any(|f| f.exists());
+    Ok(At { put: is_put(&dir, &head), head, start, clean, has, begun })
 }
 
 /// Removes a worktree. `false`, and nothing is deleted, when it holds work that is not merged and `force` is off; also
@@ -5556,12 +5625,52 @@ mod tests {
         assert_eq!(found, [at("t1", "b1"), at("t1", "m"), at("t2", "b1")]);
         // one that leads nowhere any more is named without a project
         fs::remove_file(m.join(".git")).unwrap();
-        assert_eq!(left()[1], Left { team: "t1".into(), name: "m".into(), dir: s(&m).into(), top: String::new() });
+        assert_eq!(left()[1], Left { team: "t1".into(), name: "m".into(), dir: s(&m).into(), top: String::new(), busy: false });
         // not while it is made
         let held = making(&root.join("t2").join("b1")).unwrap();
         assert_eq!(left().len(), 2);
         drop(held);
         assert_eq!(read(mine.join("keep.txt")), "mine\n");
+    }
+
+    /// A team that is at work in one Helm: another Helm sees it, and can do nothing to it.
+    #[test]
+    fn a_team_at_work_belongs_to_one_helm() {
+        let l = Lab::new();
+        l.team();
+        let a = l.builder("b1");
+        put(&a, "a.txt", "team\n");
+        let file = l.data().join("worktrees/t1.run");
+        let busy = || left().iter().map(|x| x.busy).collect::<Vec<_>>();
+        // this Helm has it: its own calls go on, and asking again is fine
+        assert_eq!((claim("t1"), claim("t1")), (Ok(true), Ok(true)));
+        assert!(File::options().write(true).open(&file).is_err(), "nobody else can open it");
+        assert_eq!(busy(), [false, false]);
+        l.merged("b1");
+        unclaim("t1");
+        assert!(!file.exists());
+        // another Helm has it
+        let other = hold_open(&file).unwrap();
+        assert_eq!(claim("t1"), Ok(false));
+        assert_eq!(busy(), [true, true]);
+        let start = snapshot(l.t()).unwrap();
+        for r in [
+            merge(l.t(), "t1", "b1").err(), undo(l.t(), "t1").err(), result(l.t(), "t1").err(), merged_at(l.t(), "t1", &start).err(),
+            remove(l.t(), "t1", "b1", false).err(), remove(l.t(), "t1", "m", true).err(),
+        ] {
+            assert!(r.as_deref().is_some_and(|e| e.contains("Another Helm")), "{r:?}");
+        }
+        // another team is free
+        assert_eq!(claim("t2"), Ok(true));
+        unclaim("t2");
+        drop(other);
+        assert_eq!(busy(), [false, false]);
+        // left by a PC that went off: nobody has it
+        fs::write(&file, "").unwrap();
+        assert_eq!(busy(), [false, false]);
+        assert_eq!(claim("t1"), Ok(true));
+        unclaim("t1");
+        assert!(claim("..").is_err());
     }
 
     /// After a restart: where the merge folder is, whatever Helm remembers of it.
@@ -5572,20 +5681,21 @@ mod tests {
         assert!(merged_at(l.t(), "t1", &start).is_err(), "there is none");
         let m = l.team();
         let head = || git(&m, &["rev-parse", "HEAD"]).trim().to_string();
-        assert_eq!(merged_at(l.t(), "t1", &start), Ok(At { head: start.clone(), clean: true, has: true }));
+        let at = |head: &str, clean: bool, has: bool| Ok(At { head: head.into(), start: start.clone(), clean, has, put: false, begun: false });
+        assert_eq!(merged_at(l.t(), "t1", &start), at(&start, true, true));
         let (a, b) = (l.builder("b1"), l.builder("b2"));
         put(&a, "a.txt", "one\n");
         l.merged("b1");
         let one = head();
-        assert_eq!(merged_at(l.t(), "t1", &start), Ok(At { head: one.clone(), clean: true, has: true }));
+        assert_eq!(merged_at(l.t(), "t1", &start), at(&one, true, true));
         // what a check left there
         put(&m, "made.txt", "x\n");
-        assert_eq!(merged_at(l.t(), "t1", &one), Ok(At { head: one.clone(), clean: false, has: true }));
+        assert_eq!(merged_at(l.t(), "t1", &one), at(&one, false, true));
         fs::remove_file(m.join("made.txt")).unwrap();
         // an open clash; and after the undo the merge that was not marked as good is out too
         put(&b, "a.txt", "two\n");
         l.clashed("b2");
-        assert_eq!(merged_at(l.t(), "t1", &one), Ok(At { head: one.clone(), clean: false, has: true }));
+        assert_eq!(merged_at(l.t(), "t1", &one), at(&one, false, true));
         assert_eq!(undo(l.t(), "t1").unwrap(), one);
         assert_eq!(undo(l.t(), "t1").unwrap(), one);
         // cut off half way
@@ -5594,13 +5704,16 @@ mod tests {
         undo(l.t(), "t1").unwrap();
         // a head that is not in it any more
         git(&m, &["reset", "--quiet", "--hard", &start]);
-        assert_eq!(merged_at(l.t(), "t1", &one), Ok(At { head: start.clone(), clean: false, has: false }));
+        assert_eq!(merged_at(l.t(), "t1", &one), at(&start, false, false));
         // a result that was cut off
         git(&m, &["reset", "--quiet", "--hard", &one]);
         assert!(merged_at(l.t(), "t1", &one).unwrap().clean);
         l.cut_off(&[("a.txt", Some("a\n"), "one\n")]);
         assert!(!merged_at(l.t(), "t1", &one).unwrap().clean);
         assert!(merged_at(l.t(), "t1", "HEAD").is_err());
+        // for a Helm that does not even know the start
+        let s = merged_at(l.t(), "t1", "").unwrap();
+        assert_eq!((s.head, s.start, s.has), (one, start, false));
     }
 
     /// The merge folder can go without a question once the project has all of it, and only then.
@@ -5612,10 +5725,14 @@ mod tests {
         put(&a, "a.txt", "team\n");
         put(&a, "new.txt", "team\n");
         l.merged("b1");
+        let has = || merged_at(l.t(), "t1", "").map(|a| (a.begun, a.put)).unwrap();
+        assert_eq!(has(), (false, false));
         assert_eq!(remove(l.t(), "t1", "m", false), Ok(false));
         l.put_result();
+        assert_eq!(has(), (true, true));
         // only a part of it is there
         fs::write(m.with_extension("part"), "").unwrap();
+        assert_eq!(has(), (true, false));
         assert_eq!(remove(l.t(), "t1", "m", false), Ok(false));
         fs::remove_file(m.with_extension("part")).unwrap();
         // something was added there since
@@ -5625,6 +5742,7 @@ mod tests {
         // more was merged since
         put(&a, "b.txt", "team\n");
         l.merged("b1");
+        assert_eq!(has(), (true, false));
         assert_eq!(remove(l.t(), "t1", "m", false), Ok(false));
         l.put_result();
         let r = super::remove(l.t(), "t1", "m", false).unwrap();
