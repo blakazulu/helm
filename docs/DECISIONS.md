@@ -900,7 +900,7 @@ Design: `docs/superpowers/specs/2026-12-26-team-pause-stay-nova-design.md`. Mock
 
 What this changes in earlier decisions:
 
-- **"Nova asks approval only to delete, paste and stop" (2026-12-08):** the start of a team with several builders needs her spoken approval too.
+- **"Nova asks approval only to delete, paste and stop" (2026-12-08):** she needs the user's spoken approval for the start of a team with several builders too.
 - **"A team whose goal was met goes on when the user asks its manager for more" (2026-12-24):** still so for the team of three. With several builders it goes on only through the popup.
 
 ### The builders' calls, not yet seen by the user
