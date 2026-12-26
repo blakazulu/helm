@@ -153,7 +153,7 @@ function openAgent(cwd,{x,y,w,h,cmd,resumed,role=''}={}){
   if(p){x??=p.x;y??=p.y;w??=clamp(300,p.w,W);h??=clamp(170,p.h,boardH());}
   w??=s.w;h??=s.h;
   if(x==null||y==null){const p=boardSpot(w,h);x??=p.x;y??=p.y;}
-  const t=createTerm({cwd,x,y,w,h,home,agent:true,role,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd?null:demoTask(cwd).ask});
+  const t=createTerm({cwd,x,y,w,h,home,agent:true,role,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd||TT?.demo?null:demoTask(cwd).ask});
   plcSession(t,id);return t;
 }
 

@@ -26,6 +26,7 @@ style/200-helm-app-tauri-window.css
 style/201-usage-pills.css
 style/202-ai-agents.css
 style/203-agents-together.css
+style/2031-team-tree.css
 style/204-inner-browser.css
 style/210-captain-s-log-round-26.css
 style/220-the-machine-android-jobs-and-watches-rou.css
@@ -97,6 +98,7 @@ script/324-teams.js
 script/3241-a-team-with-several-builders.js
 script/3242-a-team-after-a-restart.js
 script/3243-what-an-agent-takes.js
+script/3244-a-team-as-a-tree.js
 script/326-inner-browser.js
 script/327-agents-in-the-browser.js
 script/330-unsaved-edits-ask-before-a-file-closes.js

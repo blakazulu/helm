@@ -118,12 +118,13 @@ for (const w of ['app', 'demo'] as const)
         await expect(t.pick('builder', 'claude').locator('i')).toHaveClass('low');
         await expect(t.pick('builder', 'open').locator('i')).not.toHaveClass('low');
         await expect(t.pick('builder', 'claude')).toHaveAttribute('data-tip', /less than the 2 GB/);
-        // the demo has no such team yet: it says so, and the window stays
+        // the demo plays a made-up run (team-view.spec.ts)
         if (w === 'demo') {
           await js(page, '(teamStart=__k[2],1)');
-          await t.s.locator('[data-a=go]').click();
-          await expect(page.locator('#toast')).toContainText('The demo cannot run several builders yet');
-          await expect(t.s.locator('textarea')).toHaveValue('All tests pass');
+          await t.go();
+          await expect(page.locator('.tmg.ttg')).toBeVisible();
+          await js(page, 'ttClose().then(()=>1)');
+          await expect(page.locator('.tmg')).toHaveCount(0);
         }
       } finally {
         await putBack(page);

@@ -529,3 +529,160 @@ test('ended and putLine: each folder and version once, and nothing to say is no 
   assert.equal(TMR.ended({}), ''); has(TMR.ended({ stay: ['C:/w/b2'], kept: [{ at: 'a.helm' }], before: ['0123456789abcdef'], shown: ['mockups/x'] }), 'C:/w/b2.', 'a.helm', '0123456789ab.', 'mockups/x');
   has(TMR.putLine(1, '', 'D'), '1 file, not committed'); has(TMR.putLine(0, 'In use.', 'D'), 'is not in your project', 'In use.', 'still in D'); has(TMR.putLine(2, 'In use.', 'D'), 'Only a part', '2 files');
 });
+
+/* ---- the tree on the board (part 3244) ---- */
+const say = (id, role, step, more = {}) => ({ id, role, opener: id === 'o' ? '' : role === 'reviewer' ? 'b1' : 'o', step, waits: '', task: '', round: 0, t: { w: id }, ...more });
+/* the picked mockup's team: builder 1 in review with two reviewers, builder 2 waits for the user, builder 3 builds, task 4 waits */
+const drawn = (more = {}) => ({ id: 't1', st: 'run', lim: { builders: 3, reviewers: 2, all: 8 }, asks: [], work: [], put: [], kept: [], modes: [], shown: [],
+  tasks: [task('1', ['src/auth'], [], { title: 'Limit login', st: 'now', round: 1 }), task('2', ['src/pages/history'], [], { title: 'Login history page', st: 'now' }), task('3', ['src/mail'], [], { title: 'Mail', st: 'now' }), task('4', ['docs'], ['1', '2', '3'], { title: 'Docs', st: 'next' })],
+  agents: [say('o', 'orchestrator', 'watching'), say('b1', 'builder', 'review', { task: '1', round: 1 }), say('b2', 'builder', 'building', { task: '2', waits: 'user' }), say('b3', 'builder', 'building', { task: '3' }),
+    say('r1', 'reviewer', 'reading', { task: '1', look: 'does it do what the task says' }), say('r2', 'reviewer', 'reported', { task: '1', look: 'can it be got around', report: { n: 1 } })], ...more });
+const row = (S, id) => TMR.flat(TMR.tree(S)).find((r) => r.id === id);
+const ask = (id, from, more = {}) => ({ id, from, to: 'user', st: 'open', kind: 'ask', text: 'Which one?', choices: ['A', 'B'], files: [], at: +id.slice(1), own: true, told: [], ...more });
+
+test('tree: a row for each task in the plan\'s order, with the reviewers under their builder', () => {
+  const S = drawn(), l = TMR.tree(S);
+  assert.deepEqual(l.map((r) => [r.id, r.name, r.step, r.small, r.at]), [['t:1', 'Builder 1', 'In review, round 1 of 3', 'Limit login', 3], ['t:2', 'Builder 2', 'Waits for you', 'Login history page', 1], ['t:3', 'Builder 3', 'Building', 'Mail', 1], ['t:4', 'Task 4', 'Waits for tasks 1 to 3', 'Docs', null]]);
+  assert.deepEqual(l[0].kids.map((r) => [r.id, r.name, r.step, r.small, r.at]), [['a:r1', 'Reviewer 1', 'Reading', 'Looks at: does it do what the task says', null], ['a:r2', 'Reviewer 2', 'Reported, 1 problem', 'Looks at: can it be got around', null]]);
+  assert.deepEqual(TMR.flat(l).map((r) => [r.id, r.busy, r.user, r.dim]), [['t:1', true, false, false], ['a:r1', true, false, false], ['a:r2', false, false, false], ['t:2', false, true, false], ['t:3', true, false, false], ['t:4', false, false, true]]);
+  /* the narrow group has no place for the orchestrator's window beside the tree */
+  assert.deepEqual(TMR.tree(S, true).map((r) => r.id), ['o', 't:1', 't:2', 't:3', 't:4']);
+});
+test('tree: a task keeps its row whoever has it, and says why nobody does', () => {
+  const S = drawn();
+  const waits = (needs, ...done) => { S.tasks[3].needs = needs; for (const t of S.tasks.slice(0, 3)) t.st = done.includes(t.id) ? 'done' : 'now'; return row(S, 't:4').step; };
+  assert.deepEqual([waits(['2']), waits(['1', '2']), waits(['1', '3']), waits(['1', '2', '3'], '2'), waits(['1'], '1')], ['Waits for task 2', 'Waits for tasks 1 and 2', 'Waits for tasks 1 and 3', 'Waits for tasks 1 and 3', 'Waiting for a place']);
+  S.agents.push(say('b4', 'builder', 'preparing', { task: '4', waits: 'memory', t: null }));
+  assert.deepEqual([row(S, 't:4').name, row(S, 't:4').step, row(S, 't:4').dim, row(S, 't:4').open, row(S, 't:4').at], ['Builder 4', 'Waiting for memory', true, false, 0]);
+  /* stopped: its task waits for the orchestrator, and another builder takes the row over */
+  Object.assign(S.agents.at(-1), { step: 'stopped', waits: '' }); S.tasks[3].held = true;
+  assert.deepEqual([row(S, 't:4').name, row(S, 't:4').step, row(S, 't:4').dim], ['Builder 4', 'Stopped', true]);
+  S.agents.push(say('b5', 'builder', 'building', { task: '4' })); assert.equal(row(S, 't:4').name, 'Builder 5');
+  S.agents = S.agents.filter((a) => a.task !== '4'); assert.equal(row(S, 't:4').step, 'Waits for the orchestrator');
+  /* merged, its window is gone, and later its builder has another task */
+  const b1 = S.agents[1]; Object.assign(b1, { step: 'merged', gone: true, t: null }); S.tasks[0].st = 'done';
+  assert.deepEqual([row(S, 't:1').name, row(S, 't:1').step, row(S, 't:1').at, row(S, 't:1').dim, row(S, 't:1').open], ['Builder 1', 'Merged', 5, false, false]);
+  b1.task = '9'; assert.deepEqual([row(S, 't:1').name, row(S, 't:1').step, row(S, 't:1').at], ['Task 1', 'Merged', 5]);
+});
+test('tree: a git reviewer is under the builder it works for, or alone for what the user changed', () => {
+  const S = drawn(); S.agents.push(say('g1', 'git', 'solving', { task: '2' }), say('g2', 'git', 'solving', { task: '' }));
+  assert.deepEqual([TMR.tree(S)[1].kids.map((r) => r.name), TMR.tree(S).at(-1).id], [['Git reviewer'], 'a:g2']);
+  for (const id of ['a:g1', 'a:g2']) assert.ok(row(S, id).small && !row(S, id).small.includes('undefined'));
+});
+test('a row\'s signature changes with what shows, and with nothing else', () => {
+  const S = drawn(), at = () => TMR.sig(row(S, 't:1'), false), was = at();
+  Object.assign(S.agents[1], { quiet: 9, box: [1], told: 1, t: { other: 1 } }); assert.equal(at(), was);
+  assert.notEqual(TMR.sig(row(S, 't:1'), true), was);
+  S.agents[1].round = 2; assert.notEqual(at(), was); S.agents[1].round = 1; S.tasks[0].title = 'New'; assert.notEqual(at(), was);
+  S.tasks[0].title = 'Limit login'; S.agents[1].waits = 'user'; assert.notEqual(at(), was);
+});
+
+test('choose: the one that waits for the user is chosen by itself, not while the user types', () => {
+  const S = drawn(), go = (s, x = {}) => TMR.choose(s, { rows: TMR.flat(TMR.tree(S)), asks: TMR.asks(S), typing: false, over: false, ...x });
+  let s = go({}); assert.equal(s.pick, 't:1');
+  S.asks = [ask('q1', 'b2'), ask('q2', 'b3')];
+  assert.equal(go(s, { typing: true }).pick, 't:1');
+  s = go(go(s, { typing: true })); assert.equal(s.pick, 't:2');
+  /* a second one does not take it away; after the answer it comes by itself */
+  s = go(go(s)); assert.equal(s.pick, 't:2');
+  S.asks[0].st = 'done'; s = go(s); assert.equal(s.pick, 't:3');
+});
+test('choose: what the user clicked stays, until a new question comes', () => {
+  const S = drawn({ asks: [ask('q1', 'b2')] }), rows = () => TMR.flat(TMR.tree(S)), go = (s, x = {}) => TMR.choose(s, { rows: rows(), asks: TMR.asks(S), typing: false, over: false, ...x });
+  let s = TMR.click(go({}), 't:4', { rows: rows(), asks: TMR.asks(S) }); assert.equal(s.pick, 't:4');
+  s = go(go(s)); assert.equal(s.pick, 't:4');
+  S.asks.push(ask('q2', 'b3')); s = go(s); assert.equal(s.pick, 't:3');
+  /* its row is gone: another one that is at work; and at the end nothing, so that the result shows */
+  S.asks = []; S.tasks = S.tasks.filter((t) => t.id !== '3'); S.agents = S.agents.filter((a) => a.id !== 'b3'); assert.equal(go(s).pick, 't:1');
+  assert.equal(go({}, { over: true }).pick, '');
+  assert.equal(go(TMR.click({}, 't:2', { rows: rows(), asks: [] }), { over: true }).pick, 't:2');
+  /* one that nobody clicked is left when its window goes */
+  S.agents[1].t = null; assert.notEqual(go({ pick: 't:1', hand: false, seen: [] }).pick, 't:1');
+  assert.equal(go({ pick: 't:1', hand: true, seen: [] }).pick, 't:1');
+});
+
+test('calls: one list, the oldest first, with who asks, what, and who goes on meanwhile', () => {
+  const S = drawn({ asks: [ask('q3', 'o'), ask('q1', 'b2', { kind: 'mockups', choices: ['mockups/h/a.html', 'mockups/h/b.html', 'mockups/i/b.html', 'Something else'], files: [{ file: 'mockups/h/a.html', at: 'mockups/x/a.html' }, { file: 'mockups/h/b.html', at: '' }] }), ask('q2', 'b3', { kind: 'program', own: false, choices: [] })] });
+  S.agents[3].waits = 'user';
+  const l = TMR.calls(S); assert.deepEqual(l.map((c) => [c.id, c.agent, c.title]), [['q1', 'b2', 'Builder 2 waits for you.'], ['q2', 'b3', 'Builder 3 waits for you.'], ['q3', 'o', 'The orchestrator waits for you.']]);
+  assert.deepEqual(l[0].choices, ['a.html', 'mockups/h/b.html', 'mockups/i/b.html', 'Something else']);
+  assert.deepEqual([l[0].open, l[0].own, l[1].own, l[1].go, l[0].go], ['mockups/x/a.html', true, false, true, false]);
+  has(l[0].small, 'Builder 1 goes on.', 'The orchestrator knows that builder 2 waits.'); assert.ok(!l[2].small.includes('knows'));
+  S.asks[1].choices = ['mockups/h/a-table.html', 'mockups/h/b.html', 'Something else']; assert.deepEqual(TMR.calls(S)[0].choices, ['A', 'B', 'Something else']);
+  /* a copy that is not whole is said */
+  has(l[0].miss, '1 of 2 mockups', 'mockups/h/b.html'); assert.equal(l[1].miss, '');
+  S.agents[3].waits = ''; has(TMR.calls(S)[0].small, 'Builders 1 and 3 go on.');
+  S.allWait = true; has(TMR.calls(S)[0].small, 'Nobody can go on');
+});
+test('calls: a push, and an agent whose window only the user can read', () => {
+  const S = drawn({ ship: { st: 'ask' } }); S.agents[3].looked = true; S.agents[1].stalled = true;
+  assert.deepEqual(TMR.calls(S).map((c) => [c.id, c.kind, c.go]), [['push', 'push', true], ['look:b1', 'look', true], ['look:b3', 'look', true]]);
+  S.ship.st = 'run'; S.agents[1].stalled = S.agents[3].looked = false; assert.deepEqual(TMR.calls(S), []);
+  /* a question of an agent that also was looked at shows once */
+  S.asks = [ask('q1', 'b2')]; S.agents[2].looked = true; assert.equal(TMR.calls(S).length, 1);
+  assert.deepEqual(TMR.calls({ ...S, st: 'stopped' }).filter((c) => c.kind === 'look'), []);
+});
+test('fresh: a question that just came or moved takes no answer, one that stayed in its place does', () => {
+  let p = TMR.fresh(null, ['q1'], 1000); assert.equal(p.q1.at, 1000);
+  p = TMR.fresh(p, ['q1', 'q2'], 5000); assert.deepEqual([p.q1.at, p.q2.at], [1000, 5000]);
+  p = TMR.fresh(p, ['q2'], 9000); assert.deepEqual([p.q1, p.q2.at], [undefined, 9000]);
+});
+
+test('line: how far the team is, in a few words', () => {
+  const S = drawn(); assert.equal(TMR.line(S), '0 of 4 tasks merged, 6 of 8 agents');
+  S.agents[3].waits = 'place'; S.tasks[0].st = 'done'; assert.equal(TMR.line(S), '1 of 4 tasks merged, 5 of 8 agents');
+  assert.equal(TMR.line({ ...S, tasks: [] }), '5 of 8 agents');
+  assert.equal(TMR.line({ ...S, st: 'back' }), 'Getting the team back in order');
+  assert.equal(TMR.line({ ...S, st: 'met' }), 'Goal reached, 1 of 4 tasks merged');
+  assert.equal(TMR.line({ ...S, st: 'stopped' }), 'Stopped, 1 of 4 tasks merged'); assert.equal(TMR.line({ ...S, st: 'met', halted: true }), 'Stopped, 1 of 4 tasks merged');
+  assert.equal(TMR.line({ ...S, finish: true }), 'Putting the work into your project');
+});
+test('about: what an agent may do, for the bar of its window', () => {
+  const S = drawn(), of = (id) => TMR.about(S, S.agents.find((a) => a.id === id));
+  /* the team is over: a task that nobody took waits for nothing any more */
+  const E = drawn(); E.st = 'stopped'; assert.ok(TMR.flat(TMR.tree(E)).some((r) => /^Task/.test(r.name)) && TMR.flat(TMR.tree(E)).filter((r) => /^Task/.test(r.name)).every((r) => r.step === 'Not done'));
+  /* the goal is met: the orchestrator is not at work any more */
+  const M = drawn(); M.st = 'met'; M.agents[0].step = 'finishing'; assert.equal(TMR.about(M, M.agents[0]), 'Done'); const o = TMR.tree(M, true).find((r) => r.id === 'o'); assert.deepEqual([o.step, o.busy], ['Done', false]);
+  assert.deepEqual([of('o'), of('b2'), of('r1')], ['Watching', 'owns src/pages/history', 'opened by builder 1, cannot change files']);
+  S.agents.push(say('g1', 'git', 'solving', { task: '2' })); has(of('g1'), 'merge folder');
+});
+
+test('finished: the result, what was accepted or left out, other versions, and the way back', () => {
+  const S = drawn({ st: 'met', sum: 'Login is limited.', put: ['a', 'b'], work: ['a', 'b'], before: '0123456789abcdef', kept: [{ file: 'a', at: 'a.helm' }], modes: ['run.sh'], shown: ['mockups/History'], out: [{ file: 'c', reason: 'The user changed it' }] });
+  Object.assign(S.tasks[0], { left: { why: 'Rare', text: 'The limit starts again' }, out: [{ file: 'd', reason: 'Not needed' }] });
+  const f = TMR.finished(S), all = JSON.stringify(f);
+  assert.deepEqual([f.title, f.text], ['Goal reached', 'Login is limited.']);
+  has(all, '2 files, not committed', 'Rare', 'The limit starts again', 'c: The user changed it', 'd: Not needed', 'a.helm', 'run.sh', 'mockups/History', '0123456789ab', 'two weeks'); assert.ok(!all.includes('0123456789abc'));
+  assert.ok(!/[\u2013\u2014]/.test(all));
+  /* nothing was written: no way back is named */
+  assert.ok(!JSON.stringify(TMR.finished({ ...S, put: [] })).includes('0123456789ab')); has(JSON.stringify(TMR.finished({ ...S, put: [], work: [] })), 'Nothing in your project had to change');
+});
+test('finished: a stopped team never says that the goal is reached', () => {
+  const S = drawn({ st: 'stopped', work: ['a'] }); S.tasks[0].st = 'done';
+  assert.equal(TMR.finished(S).title, 'Stopped'); has(JSON.stringify(TMR.finished(S)), "the team's own folder", 'not merged stays');
+  has(JSON.stringify(TMR.finished({ ...S, how: 'put' })), 'puts the merged work into your project');
+  const f = TMR.finished({ ...S, st: 'met', halted: true, put: ['a'] }); assert.equal(f.title, 'Stopped'); has(JSON.stringify(f), '1 file, not committed');
+  assert.ok(!JSON.stringify(TMR.finished({ ...S, how: 'drop' })).includes('own folder'));
+});
+test('detail: a row without a window says what its task is and how it ended', () => {
+  const S = drawn(); let d = TMR.detail(S, 't:4'); assert.deepEqual([d.title, d.step, d.text], ['Task 4: Docs', 'Waits for tasks 1 to 3', 'do 4']); has(JSON.stringify(d.parts), 'docs');
+  Object.assign(S.tasks[0], { review: { n: 1, text: 'One problem', round: 3 }, left: { why: 'Rare', text: 'x' } }); has(JSON.stringify(TMR.detail(S, 't:1').parts), 'One problem', 'Rare');
+  assert.equal(TMR.detail(S, 't:9'), null); assert.equal(TMR.detail(S, 'a:r1').title, 'Reviewer 1');
+});
+test('startNote: while the project is looked at, the start window says why Start is off', () => {
+  has(TMR.startNote(true, null, 2), 'looks at the project', 'Start'); assert.equal(TMR.startNote(true, { inner: 1 }, 2), TMR.noteLine(2, 1));
+});
+test('brief: the team in the bar of windows', () => {
+  const S = drawn(); assert.equal(TMR.brief(S), 'Team: 0 of 4 merged'); assert.equal(TMR.brief({ ...S, tasks: [] }), 'Team: planning');
+  S.asks = [ask('q1', 'b2')]; assert.equal(TMR.brief(S), 'Team: needs you'); assert.equal(TMR.brief({ ...S, asks: [], st: 'met' }), 'Team: goal reached'); assert.equal(TMR.brief({ ...S, asks: [], st: 'met', halted: true }), 'Team: stopped');
+});
+
+test('demo: two builders, one question that holds only its own task, a merge meanwhile, and the end', () => {
+  const S = { ...drawn({ tasks: [], agents: [say('o', 'orchestrator', 'reading')] }), said: [], ship: null }, steps = TMR.demo(), seen = [];
+  const go = () => { while (steps.length && !(steps[0].hold && TMR.asks(S).length)) { const s = steps.shift(); for (const id of s.f(S) || []) S.agents.find((a) => a.id === id).t = { w: id }; for (const id of s.leave || []) Object.assign(S.agents.find((a) => a.id === id), { gone: true, t: null }); seen.push(TMR.line(S)); assert.ok(s.say.every(([id, x]) => S.agents.some((a) => a.id === id) && x && !/[\u2013\u2014]/.test(x))); for (const r of TMR.flat(TMR.tree(S))) assert.ok(r.name && r.step, r.id); } };
+  go(); assert.ok(steps.length > 3); assert.equal(TMR.asks(S).length, 1); assert.equal(S.agents.filter((a) => a.role === 'builder').length, 2);
+  assert.deepEqual(S.tasks.map((t) => t.st), ['done', 'now']); assert.equal(row(S, 't:2').step, 'Waits for you');
+  assert.ok(TMR.settle(S, TMR.asks(S)[0].id, { pick: 1 }).ok); go();
+  assert.deepEqual([steps.length, S.st, S.tasks.every((t) => t.st === 'done'), TMR.finished(S).title], [0, 'met', true, 'Goal reached']);
+  assert.ok(seen.some((x) => x.startsWith('1 of 2 tasks merged'))); assert.equal(TMR.asks(S).length, 0);
+});

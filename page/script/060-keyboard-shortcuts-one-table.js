@@ -172,7 +172,7 @@ const KEYS=[
   {id:'prev.nav',k:['Alt','←','|','→'],x:['Alt+ArrowRight'],d:'Back or forward in the preview window',s:'Only while the preview window has the keys, not inside the page itself'},
   {id:'prev.address',k:['Enter'],d:'In the preview window\'s address: go there',s:'Esc puts back the address shown'},
   {id:'agent.answer',k:[KM('Click')],d:'An answer in a waiting window\'s tray or the cockpit: types it into that Claude',s:'Helm never answers on its own'},
-  {id:'agent.send',k:['Enter'],d:'In a waiting window\'s tray, in the note or a typed answer: send it',s:'Like its Send button'}]}];
+  {id:'agent.send',k:['Enter'],d:'In a waiting window\'s tray, in the note or a typed answer: send it',s:'Like its Send button. Also in an answer to a question of a team, where Esc puts the field away'}]}];
 /* the shortcuts that work here (the app-only ones need the Helm desktop app) */
 const keysHere=g=>g.items.filter(it=>!it.app||IN_TAURI);
 const keyText=k=>k.filter(x=>x!=='|').map(x=>typeof x==='object'?x.m:x).join('+');

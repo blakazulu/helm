@@ -173,7 +173,7 @@ function mzClean(t){const el=t.el;if(t.mzA){t.mzA.onfinish=null;t.mzA.cancel();t
 function minimize(t,instant){
   if(t.mz||!canMin(t)||!tiles.includes(t)||t.el.classList.contains('closing'))return;
   /* one of a team's windows: the team goes as one (part 324) */
-  if(t.tm&&!TEAM.swap&&(TEAM.mode==='open'||TEAM.mode==='fill')){teamMode('min');return;}
+  const g=t.tm&&teamOn();if(g&&!g.swap&&(g.mode==='open'||g.mode==='fill')){teamMode('min');return;}
   const el=t.el;t.stop.forEach(s=>s());t.stop=[];plcStop(t);t.mz=true;el.classList.add('mzd');mzMark(t);
   if(el.contains(document.activeElement))document.activeElement.blur();
   if(front===t){el.classList.remove('front');front=null;
@@ -194,7 +194,7 @@ function minimize(t,instant){
 function restore(t,instant){
   if(!t.mz)return;
   /* a team's: the whole group comes back, and a member that is hidden is looked at (part 324) */
-  if(t.tm&&!TEAM.swap){if(TEAM.mode==='min'||TEAM.mode==='fold')teamMode('open');if(t.mz)teamLook(t.tm);return;}
+  const g=t.tm&&teamOn();if(g&&!g.swap){if(g.mode==='min'||g.mode==='fold')teamMode('open');if(t.mz)g.agents?ttLook(t):teamLook(t.tm);return;}
   const el=t.el;t.mz=false;mzMark(t);
   const run=t.mzA;
   /* still on its way down: turn around from where it is */

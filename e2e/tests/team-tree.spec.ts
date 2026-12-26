@@ -70,11 +70,13 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
     // its window may close before the answer can be read
     await ask(r, 'finish_work', { result: 'Good', problems: 0, still: 0 });
   };
-  /** the card with an agent's question, brought to the front; its buttons take real clicks only */
+  /** an agent's question in the list over the tree; its buttons take real clicks only, and none in its first moment */
   const card = async (id: string) => {
-    const c = page.locator('.tm-user').filter({ hasText: `(${id}) asks you` });
-    await expect(c).toHaveCount(1, { timeout: 60_000 });
-    await agent(id, '(jump(a.t,true),1)');
+    const q = () => js<string>(page, `TMR.calls(TT).find(c=>c.agent==='${id}')?.id??''`);
+    await expect.poll(q, { timeout: 60_000 }).not.toBe('');
+    const c = page.locator(`.tt-ask[data-q="${await q()}"]`);
+    await expect(c).toBeVisible();
+    await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
     return c;
   };
   /** the last answer a waiting call got */
@@ -86,7 +88,7 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
   };
   /** Helm closes and starts again: the windows and all that was at work are gone, the settings and the folders stay */
   const restart = async () => {
-    await js(page, "(ttSave(true),clearInterval(TT.timer),TT=null,ttCards(),[...tiles].filter(t=>t.ai).forEach(t=>closeTile(t)),1)");
+    await js(page, "(ttSave(true),clearInterval(TT.timer),ttUndraw(TT),TT=null,[...tiles].filter(t=>t.ai).forEach(t=>closeTile(t)),1)");
     await expect.poll(() => js(page, 'tiles.filter(t=>t.ai).length')).toBe(0);
     await js(page, '(teamOffer(),1)');
     return page.locator('.dlg.on');
@@ -262,7 +264,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await card.getByRole('button', { name: 'Blue' }).click();
       expect(await t.reply(out)).toMatch(/Which color\?[^]*Blue/);
       await t.at('b1', 'Building');
-      await expect(page.locator('.tm-user')).toHaveCount(0);
+      await expect(page.locator('.tt-ask')).toHaveCount(0);
       expect(await t.call('o', 'get_work')).toMatch(/The user answered Builder 1 \(b1\)[^]*Blue/);
     });
   });
@@ -283,13 +285,38 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', 'one.html'), 'utf8')).toBe('<p>mine</p>\n');
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', '2', 'two.html'), 'utf8')).toBe('<p>two</p>\n');
       const card = await t.card('b1');
-      await expect(card.getByRole('button')).toHaveText(['mockups/one.html', 'mockups/two.html', 'Something else', 'Send']);
+      await expect(card.getByRole('button')).toHaveText(['Open the mockups', 'one.html', 'two.html', 'Write an answer']);
+      await card.getByRole('button', { name: 'Write an answer' }).click();
       await card.getByRole('textbox').fill('but rounder');
-      await card.getByRole('button', { name: 'mockups/two.html' }).click();
+      await card.getByRole('button', { name: 'two.html' }).click();
       expect(await t.reply(out)).toMatch(/mockups\/two\.html[^]*but rounder[^]*finish_work was not carried out/);
       // chosen: now it can hand in
       expect(await t.call('b1', 'finish_work', { result: 'Done' })).not.toMatch(/^ERR/);
       await t.at('b1', 'In review');
+    });
+  });
+
+  test('the tree on the board: its rows, the shown window, and Stop for one agent', async ({ app, sandbox }) => {
+    const { page } = app;
+    await withTeam(page, sandbox, 'tree-view', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
+      const row = (name: string) => page.locator('.tt-tree .ag').filter({ has: page.locator('b', { hasText: name }) });
+      await t.call('o', 'get_work');
+      await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt']), task('3', ['c.txt'], ['1', '2'])] });
+      for (const id of ['b1', 'b2']) await t.call(id, 'get_work');
+      await expect(row('Builder 1')).toContainText('Building');
+      await expect(row('Task 3')).toContainText('Waits for tasks 1 and 2');
+      await expect(page.locator('.tm-num')).toHaveText('0 of 3 tasks merged, 3 of 6 agents');
+      await row('Builder 2').click();
+      await expect.poll(() => js(page, "TT.agents.filter(a=>a.t&&!a.t.mz&&a.role!=='orchestrator').map(a=>a.id).join()")).toBe('b2');
+      // an agent stops only after a question
+      const stop = page.locator('.tile.tt-at .tt-stop');
+      await stop.click();
+      await page.locator('.dlg.on').getByRole('button', { name: 'Keep it' }).click();
+      await t.at('b2', 'Building');
+      await stop.click();
+      await page.locator('.dlg.on').getByRole('button', { name: 'Stop it' }).click();
+      await t.at('b2', 'Stopped');
+      expect(await t.step('b1')).toBe('Building');
     });
   });
 
@@ -320,10 +347,8 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await expect.poll(() => js(page, 'TT?.st'), { timeout: 60_000 }).toBe('run');
       await t.merged('1');
       expect(await t.call('o', 'get_work')).toMatch(/All parts are done[^]*task 1/);
-      // the question is in the orchestrator's window until its own agent is back
-      await js(page, '(jump(ttLead().t,true),1)');
-      const card = page.locator('.tm-user').filter({ hasText: '(b2) asks you' });
-      await expect(card).toHaveCount(1);
+      // the question is back in the list, also while its agent has no window
+      const card = await t.card('b2');
       await card.getByRole('button', { name: 'Blue' }).click();
       expect(await t.call('b2', 'get_work')).toMatch(/Do part 2[^]*Which color\?[^]*Blue/);
       await t.write('b2', 'b.txt', 'b two\n');

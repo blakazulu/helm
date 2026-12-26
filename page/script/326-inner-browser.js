@@ -296,7 +296,7 @@ async function brPicked(t,node){
 /* who can get it: the agents of the page's own project first, then the one in front */
 function brWho(t){
   const port=(()=>{try{return +new URL(t.url).port;}catch{return 0;}})(),top=port&&SV.b?svState().servers.find(s=>s.port===port)?.top:null,z=a=>+a.el.style.zIndex||0;
-  const l=tiles.filter(a=>(a.kind==='agent'||a.ai)&&a.sess&&a.state!=='dead'&&a.ag?.st!=='ended'&&!a.el.classList.contains('closing')&&(!a.tm||a.tm==='builder'));
+  const l=tiles.filter(a=>(a.kind==='agent'||a.ai)&&a.sess&&a.state!=='dead'&&a.ag?.st!=='ended'&&!a.el.classList.contains('closing')&&(!a.tm||a.tm==='builder'||ttOf(a)?.role==='builder'));
   const near=a=>top&&within(a.cwd,top)?1:0;return l.sort((a,b)=>near(b)-near(a)||z(b)-z(a));}
 async function brSend(){
   const pt=BR.pt,i=pt?.info;if(!i)return;const say=BR.el.querySelector('.br-note textarea').value.replace(/\s+/g,' ').trim(),to=pt.to;

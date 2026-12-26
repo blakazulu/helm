@@ -20,7 +20,7 @@ function ttKept(){const r=store.get(TM_KEPT);return!TT&&TMR.kept(r)&&Object.valu
 
 /* team id is at work in this Helm: another Helm window, which has the same settings and folders, does not offer it, take it on
    or clean it (team_git::claim). false: another one has it */
-const ttHold=id=>desktop.helm.teamHold(id).catch(()=>false),ttFree=id=>{desktop.helm.teamRelease(id).catch(()=>{});};
+const ttHold=id=>desktop.helm.teamHold(id).catch(()=>false),ttFree=id=>{if(REAL)desktop.helm.teamRelease(id).catch(()=>{});};
 const TT_ELSE='This team is at work in another Helm window.';
 
 /* ---- Go on ---- */
@@ -101,7 +101,7 @@ async function ttPlaces(T,job,there){
 /* the kept team r goes on. Gives '', or why it cannot now: then it stays kept */
 async function ttResume(r){
   if(TEAM||TT)return'A team is at work already.';
-  const T=TT=ttFrom(r),no=why=>{if(TT===T)TT=null;TM.free=false;ttFree(r.id);log.info('agents','kept team cannot go on yet');return why;},ids=Object.values(T.who);let redo;
+  const T=TT=ttFrom(r),no=why=>{if(TT===T){TT=null;ttUndraw(T);}TM.free=false;ttFree(r.id);log.info('agents','kept team cannot go on yet');return why;},ids=Object.values(T.who);let redo;ttDraw();
   try{
     if(!await ttHold(r.id))return no(TT_ELSE);
     if(ids.some(i=>!aiHere(i)))await aiLook();
@@ -144,7 +144,7 @@ async function ttAskStop(a=null){
   const how=await ttEndAsk(true);if(how!==null&&TT===T&&!ttOver())ttStop(null,undefined,how);}
 /* Close. end: what ttClose gives; it can take as long as a command that still runs, so the view never waits for it */
 async function ttAskClose(){
-  const T=TT;if(!T)return null;const asks=!T.how&&ttLoose(T),how=await ttEndAsk(false);if(how===null||TT!==T)return null;
+  const T=TT;if(!T)return null;if(T.st==='back'){toast('The team is getting back in order. Close it in a moment.');return null;}const asks=!T.how&&ttLoose(T),how=await ttEndAsk(false);if(how===null||TT!==T)return null;
   if(!asks&&!ttOver()){const r=await askChoice('Close the team?','It is still at work. This closes all its windows. Work that is not merged stays in its folders.',[['cancel','Keep it',false,true],['close','Close team',true]]);if(r!=='close'||TT!==T)return null;}
   return{end:ttClose(how)};}
 /* the close light of a member's window: without the orchestrator the team stops. true: close it */

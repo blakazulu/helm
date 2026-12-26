@@ -64,12 +64,15 @@ function ttTalk(a,tool,x){
    what Helm does with its work is off), lost (its window is to be opened again), low (that waits for memory), gone, mocks (ms: a mockup in its folder that
    is newer was not asked about yet), heard (the user answered it after it handed in), sure (its approved work waits until it
    says whether that answer changes it).
-   answered (ms): when the user last answered a question. allWait: nothing goes on before the user answers.
+   answered (ms): when the user last answered a question; asked: since when each open one is where it is (TMR.fresh). starting: the
+   orchestrator has no window yet. halted: it was stopped, also when its work was put in after that. allWait: nothing goes on before the user answers.
+   An agent also: stalled, it waits and owes something, and nothing Helm tells it helps.
    A task also: by, round, fails, review, decide, twice, held (nobody works on it until the orchestrator says so), touched
    (the files its work changed), left ({why, text}: accepted with these problems), out ({file, reason}: what the git reviewer left out) ---- */
 const TT_AGAIN=2,TT_DUE=3,/* failed tries of the git reviewer */TT_TRY=2,/* ms */TT_MS={pause:1500,check:600000,setup:1200000};
-/* the tree on the board (its own part) draws from here, at most once a frame */
-let ttDraw=()=>{};
+/* the tree on the board (part 3244) draws from here, at most once a frame. ttUndraw: the team is gone. ttSpot: where a new
+   agent's window goes (for aiOpen); ttSeat: that window is there */
+let ttDraw=()=>{},ttUndraw=()=>{},ttSpot=a=>({}),ttSeat=a=>{};
 /* whether there is memory for one more agent (part 3243) */
 let ttFits=async(T,a)=>true;
 const ttOver=()=>!TT||TT.st==='met'||TT.st==='stopped',ttLead=()=>TT.agents[0],ttTask=a=>TT.tasks.find(t=>t.id===a.task);
@@ -83,7 +86,7 @@ const ttKeepTasks=l=>{const was=TT.tasks;TT.tasks=l.map(n=>{const o=was.find(t=>
 function ttPaint(){
   const T=TT;if(!T)return;const o=ttLead();
   if(o&&o.step!=='stopped')o.step=T.st==='met'||T.finish?'finishing':T.tasks.length?(T.tasks.some(t=>t.decide||t.held)?'deciding':'watching'):T.refused?'planning':'reading';
-  ttCards();ttDraw();ttSave();}
+  T.asked=TMR.fresh(T.asked,TMR.asks(T).map(q=>q.id),Date.now());ttDraw();ttSave();}
 function ttAgent(role,opener,more){
   const T=TT,c={orchestrator:'o',builder:'b',reviewer:'r',git:'g'}[role];T.n[c]=(T.n[c]||0)+1;
   const a={id:c==='o'?c:c+T.n[c],role,opener,t:null,task:'',dir:'',step:'',box:[],out:[],waits:'',round:0,mark:0,opens:0,told:0,quiet:0,since:0,last:'',...more};
@@ -101,39 +104,44 @@ function ttRun(T,dir,cmd,ms=TT_MS.check){
     log.info('agents','team command',{ok,seconds:Math.round((performance.now()-t0)/1000)});return{ok,out:tailOf(out,80).slice(-8000)};});}
 
 /* ---- start ---- */
-/* {cwd, goal, who, lim, free, setup, check}; who.manager is the older word for the orchestrator. The app only: the demo's
-   run is made up */
+/* {cwd, goal, who, lim, free, setup, check}; who.manager is the older word for the orchestrator. The demo's run is made up
+   (ttDemo, part 3244). null: it did not start, and a toast said why, or the user cancelled it (ttStartOff) */
 async function ttStart({cwd,goal,who,lim,free=false,setup='',check=''}){
   if(TEAM||TT)return null;
-  if(!REAL){toast('The demo cannot run several builders yet. Turn the switch off to see a team of three.',6000);return null;}
   const w={orchestrator:who.orchestrator??who.manager,builder:who.builder,reviewer:who.reviewer,git:who.git??who.reviewer};
   const T=TT={id:'t'+Math.random().toString(36).slice(2,9).padEnd(7,'0'),cwd,goal,who:w,lim:TMR.limits(lim),free:!!free,setup,check,facts:'',tasks:[],agents:[],asks:[],st:'run',m:'',start:'',head:'',
     n:{},work:[],queue:[],job:null,finish:false,refused:false,sum:'',put:[],before:null,kept:[],modes:[],ship:null,how:'',said:[],shown:[],trees:new Set(),git:ttLine(),heavy:ttLine()};
-  const no=why=>{if(TT===T)TT=null;ttFree(T.id);toast(why,5000);return null;},ids=Object.values(w);
-  if(ids.some(i=>!aiHere(i)))await aiLook();
+  if(!REAL)return ttDemo(T);T.starting=true;
+  /* cancelled meanwhile: nothing is said, and nothing stays */
+  const no=why=>{ttFree(T.id);if(TT!==T)return null;TT=null;TM.free=false;ttUndraw(T);toast(why,5000);return null;},off=()=>TT!==T,ids=Object.values(w);
+  try{
+  if(ids.some(i=>!aiHere(i)))await aiLook();if(off())return no();
   const not=ids.find(i=>!aiHere(i));if(not)return no((aiOf(not)?.n||'An agent')+' is not on this PC, so the team did not start. Install it in Settings > Agents.');
   try{await desktop.helm.teamCan(cwd);}catch(e){return no('Several builders cannot work here. '+ttSay(e));}
   /* the start window says this before; the project or Codex's settings may have changed since, and Nova has no window */
-  let codex='unknown';try{codex=(await desktop.helm.teamOwn(cwd)).codex;}catch{}
+  let codex='unknown';if(off())return no();try{codex=(await desktop.helm.teamOwn(cwd)).codex;}catch{}if(off())return no();
   if(w.builder==='codex'&&codex==='off')return no('Codex cannot be a builder yet: its own sandbox is off, so it could not change files.');
   w.git=who.git??TMR.joiner(w,codex);
   try{await desktop.helm.teamHold(T.id);}catch(e){return no(ttSay(e));}
-  if(TT!==T){ttFree(T.id);return null;}
+  if(off())return no();
   TM.free=T.free;const o=ttAgent('orchestrator','',{step:'reading'});
   ttWork(o,`The goal, from the user:\n\n${goal}\n\nAt most ${T.lim.builders} builders work at the same time. Tasks beyond that wait.`);
-  if(!await ttWindow(o)){if(TT===T){TM.free=false;no(aiOf(w.orchestrator).n+' could not be started, so the team did not start.');}return null;}
-  T.timer=setInterval(ttTick,1000);log.info('agents','team with several builders started',{...w,...T.lim,free:T.free});ttPaint();return T;}
-/* starts an agent's window. Until the tree is there it is a window like any other */
+  if(!await ttWindow(o))return no(aiOf(w.orchestrator).n+' could not be started, so the team did not start.');
+  T.starting=false;T.timer=setInterval(ttTick,1000);log.info('agents','team with several builders started',{...w,...T.lim,free:T.free});ttPaint();return T;
+  }catch(e){log.warn('agents','team with several builders could not start',{kind:e?.name||'error'});for(const a of T.agents)ttShut(a);return no('The team did not start. '+ttSay(e));}}
+/* the user cancels a start, which is possible until the orchestrator's window is there */
+function ttStartOff(){const T=TT;if(!T?.starting||T.agents.some(a=>a.t))return;TT=null;TM.free=false;ttUndraw(T);log.info('agents','team start cancelled');}
+/* starts an agent's window. The tree shows it (part 3244) */
 async function ttWindow(a,sid=''){
-  const T=TT,t=await aiOpen(T.who[a.role],a.dir||T.cwd,{role:TMR.ROLES[a.role].env,sid}).catch(()=>null);
+  const T=TT,t=await aiOpen(T.who[a.role],a.dir||T.cwd,{...ttSpot(a),role:TMR.ROLES[a.role].env,sid}).catch(()=>null);
   if(TT!==T||ttOver()||!TMR.live(a)){if(t)closeTile(t);return TT===T&&!TMR.live(a);}
   if(!t)return false;
-  a.t=t;a.told=a.quiet=0;a.since=Date.now();a.looked=false;tmBadge(t,TMR.who(a).replace(/ \(.*/,''));t.el.addEventListener('keydown',()=>{t.tmKeyAt=Date.now();},true);
+  a.t=t;a.told=a.quiet=0;a.since=Date.now();a.looked=false;ttSeat(a);t.el.addEventListener('keydown',()=>{t.tmKeyAt=Date.now();},true);
   ttPaint();return true;}
 
 /* ---- who opens: one window after another ---- */
 async function ttFill(){
-  const T=TT;if(!T||T.st!=='run')return;if(T.filling){T.more=true;return;}T.filling=true;
+  const T=TT;if(!T||T.st!=='run'||T.demo)return;if(T.filling){T.more=true;return;}T.filling=true;
   try{do{T.more=false;while(TT===T&&T.st==='run'&&await ttFillOne(T));}while(TT===T&&T.st==='run'&&T.more);}
   catch(e){log.warn('agents','a team agent could not be opened',{kind:e?.name||'error'});}
   finally{T.filling=false;}
@@ -149,7 +157,10 @@ async function ttFillOne(T){
     if(TT===T&&T.st==='run'&&back.lost&&TMR.live(back)&&!TMR.holds(T,back))await ttReopen(back);return true;}
   /* a builder for each task that can start */
   for(const id of TMR.ready(T.tasks)){const t=T.tasks.find(t=>t.id===id);if(!t.held&&!t.decide&&!ttHands(id))ttAgent('builder',ttLead().id,{task:id,step:'preparing',waits:'place'});}
-  const r=TMR.fill(T,T.lim);if(!r)return false;const {a,use,drop}=r;
+  const r=TMR.fill(T,T.lim);
+  /* no place: then that is what they wait for, whatever it was before */
+  if(!r){for(const a of T.agents)if(a.waits==='memory')a.waits='place';return false;}
+  const {a,use,drop}=r;
   /* the merge folder holds something that is not sure yet */
   if(use){if(T.job)return false;await ttReuse(use,a);return true;}
   if(!await ttRoom(T,a)){if(a.waits)a.waits='memory';return false;}
@@ -267,7 +278,7 @@ function ttStop(a=null,why='The user stopped it.',how=''){
   const T=TT;if(!T||ttOver())return;
   if(a&&a.role!=='orchestrator'){if(a.step==='merged'||a.step==='reported')ttLeave(a);else ttEnd(a,why);ttFill();ttPaint();return;}
   if(how==='drop')for(const x of T.agents)if(x.step==='merged')ttLeave(x);
-  T.st='stopped';T.how=how;ttForget(T);T.finish=false;T.queue=[];ttDrop(T);if(T.ship?.st!=='run')T.ship=null;clearInterval(T.timer);TM.free=false;
+  T.st='stopped';T.halted=true;T.how=how;ttForget(T);T.finish=false;T.queue=[];ttDrop(T);if(T.ship?.st!=='run')T.ship=null;clearInterval(T.timer);TM.free=false;
   for(const x of T.agents){if(!TMR.live(x))continue;x.step='stopped';x.waits='';x.lost=x.low=x.ask=false;x.mark++;const t=x.t;if(!t)continue;if(t.tmHold)tmSay(t,'The user stopped the team. Stop here.');else if(tmLive(t))t.sess?.write('\x1b');}
   /* a merge that is not done goes back, so the merge folder holds only good work */
   T.ending=Promise.all([ttJobOff(T,T.job),T.putting]).then(()=>how==='put'?ttPutEnd(T):how==='drop'&&TT===T?ttDropEnd(T):null);log.info('agents','team stopped',{tasks:T.tasks.length,done:T.tasks.filter(t=>t.st==='done').length});ttPaint();ttEmpty(T);}
@@ -282,7 +293,7 @@ async function ttMergeOut(T){
    not have, unless how says else (put, drop; ttAskClose asked, part 3242). stay: their names, dirs: the folders; kept and
    before: for the user, nothing tells them again. It waits for a command that still runs in the merge folder */
 async function ttClose(how=''){
-  const T=TT;if(!T)return null;const over=ttOver();if(!over)ttStop(null,undefined,how);else if(how){T.how=how;if(how==='put')T.ending=Promise.resolve(T.ending).then(()=>ttPutEnd(T));}ttForget(T);TT_CLOSING.add(T.id);for(const a of T.agents)ttShut(a,'The user closed the team. Stop here.');clearInterval(T.timer);TM.free=false;TT=null;
+  const T=TT;if(!T)return null;const over=ttOver();if(!over)ttStop(null,undefined,how);else if(how){T.how=how;if(how==='put')T.ending=Promise.resolve(T.ending).then(()=>ttPutEnd(T));}ttForget(T);TT_CLOSING.add(T.id);for(const a of T.agents)ttShut(a,'The user closed the team. Stop here.');clearInterval(T.timer);TM.free=false;TT=null;ttUndraw(T);
   await T.ending;const stay=[];let m=null;
   for(const n of[...T.trees])if(n!=='m'&&!(await ttTree(T,n))?.gone)stay.push(n);
   if(T.trees.has('m')){if(T.how==='drop'||T.st==='met'||T.head===T.start||T.all===T.head)m=await ttMergeOut(T);if(!m?.gone)stay.push('m');}
@@ -303,7 +314,7 @@ const TT_REMIND={get:'Helm has something for you. Call the helm tool get_work.',
   goal:'Your turn ended, but every task is merged. If the whole goal is met, call the helm tool goal_met.',finish:'Your turn ended without handing in. If your work is done, call the helm tool finish_work now. If not, go on with it.',reviewers:'Your turn ended, but your work waits for its review. Call the helm tool open_reviewers.'};
 function ttTick(){
   const T=TT;if(!T||T.st!=='run')return;
-  for(const a of[...T.agents]){if(a.waits==='memory')a.waits='place';if(a.t&&TMR.live(a)){ttProgram(a);ttWatch(a);}}
+  for(const a of[...T.agents])if(a.t&&TMR.live(a)){ttProgram(a);ttWatch(a);}
   /* what waited for the user may go on now, also when their answer went straight to the program */
   ttIdle();ttMerge();T.allWait=ttAllWait(T);ttFill();ttPaint();}
 function ttWatch(a){
@@ -321,8 +332,8 @@ const ttNo=(a,why)=>{tmSay(a.t,why,true);},ttText=v=>String(v??'').trim();
 /* a asks for work, there is none, and it still owes something: it is told what, or it would wait for itself, and who asked it
    with it. After TT_DUE times in a row that does not help: it waits, and the user is called */
 function ttDue(a){
-  const T=TT;if(T.st!=='run')return;const owes=TMR.owes(T,a);if(!owes||owes==='get'){a.due=0;return;}
-  a.due=(a.due||0)+1;if(a.due>TT_DUE){if(a.due===TT_DUE+1)tmNote(a.t,'the team needs you');return;}
+  const T=TT;if(T.st!=='run')return;const owes=TMR.owes(T,a);if(!owes||owes==='get'){a.due=0;a.stalled=false;return;}
+  a.due=(a.due||0)+1;if(a.due>TT_DUE){a.stalled=true;if(a.due===TT_DUE+1)tmNote(a.t,'the team needs you');return;}
   tmSay(a.t,'There is no new work for you. '+{
     answer:()=>'First answer what you were asked, with answer:\n\n'+T.asks.filter(q=>q.st==='open'&&q.to===a.id).map(q=>`Question ${q.id} from ${TMR.who(T.agents.find(x=>x.id===q.from))}:\n${q.text}`).join('\n\n'),
     plan:()=>'The team waits for your plan: call set_plan.',
@@ -332,7 +343,7 @@ function ttDue(a){
     finish:()=>'You have not handed in yet. Go on, and call finish_work when you are done. The last thing Helm told you:\n\n'+a.last}[owes]());}
 /* every call of the team's agents (tmCall, part 136) */
 function ttCall(a,tool,x){
-  const T=TT,t=a.t;Object.assign(a,{told:0,quiet:0,looked:false,since:Date.now()});if(tool!=='get_work')a.due=0;
+  const T=TT,t=a.t;Object.assign(a,{told:0,quiet:0,looked:false,since:Date.now()});if(tool!=='get_work'){a.due=0;a.stalled=false;}
   if(ttOver()){
     TMR.called(T,a,t.tmHold.n);const o=a.role==='orchestrator'&&T.st==='met';
     if(o&&tool==='ship')ttShip(a,ttText(x.message));else if(!(o&&tool==='get_work'&&ttTake(a,true)))tmSay(t,T.st==='met'?'The goal is met'+(o?', and the user sees your summary':'')+'. Stop here.':'This team was stopped. Stop here.');
@@ -384,11 +395,11 @@ function ttAsk(a,x,fresh){
   const one=fresh?.files.find(f=>f.at);if(one){const p=[T.cwd,...one.at.split('/')].join(FS.sep);svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}}
 /* the user's answer to question id: pick, a choice by its place in the list, and text, words of their own; one of them or
    both. e is the event of their click or key, and only a real one counts; the second half of a double click does not, since
-   another question may be in the same place by then. true: it is on its way */
+   another question may be in the same place by then, and nor does one that came right after the question did, or moved up. true: it is on its way */
 const TT_TWICE=600;
 function ttAnswer(e,id,x={}){
   const T=TT;if(!T||T.st!=='run'||e?.isTrusted!==true)return false;
-  if(e.detail>1||Date.now()-(T.answered||0)<TT_TWICE){log.info('agents','repeat answer ignored');return false;}
+  if(e.detail>1||Date.now()-Math.max(T.answered||0,T.asked?.[id]?.at||0)<TT_TWICE){log.info('agents','repeat answer ignored');return false;}
   const q=T.asks.find(q=>q.id===id&&q.to==='user'),a=q&&T.agents.find(a=>a.id===q.from);
   if(q?.kind==='program'&&q.st==='open'){
     /* the cockpit reads the screen again and refuses when the question changed. One it cannot read is answered in its window.
@@ -425,15 +436,6 @@ function ttDrop(T){for(const q of T.asks)if(q.st==='open'&&q.to==='user')TMR.end
 function ttAllWait(T){
   const l=T.agents.filter(a=>TMR.live(a)&&!ttHeld(a)&&(a.step!=='merged'||a.waits==='user')),rests=a=>{const h=a.t?.tmHold;return a.step!=='checking'&&!!h&&!h.look&&(h.tool==='get_work'||h.tool==='ask_opener');};
   return l.some(a=>a.waits==='user')&&(!T.job||!!T.job.g)&&!T.filling&&l.every(a=>a.waits==='user'||rests(a));}
-/* until the tree lists them (its own part) each question is a card in its agent's window, the oldest first; in the
-   orchestrator's when that window is gone, else on the board. What a program asks is in its own window already */
-const TT_CARDS=new Map();
-/* one that takes the place of another takes no answer at first: the click may have been for the one before */
-function ttCards(){
-  const T=TT,want=new Map(),gone=new Set();
-  if(T&&!ttOver())for(const q of TMR.asks(T)){const t=T.agents.find(a=>a.id===q.agent).t||ttLead().t;if(q.kind!=='program'&&!want.has(t))want.set(t,q);}
-  for(const [t,c] of TT_CARDS)if(want.get(t)?.id!==c.id){TT_CARDS.delete(t);c.off();gone.add(t);}
-  for(const [t,q] of want)if(!TT_CARDS.has(t)){const at=gone.has(t)?Date.now():0;TT_CARDS.set(t,{id:q.id,off:tmUserCard(t,q,(e,x)=>Date.now()-at>=TT_TWICE&&ttAnswer(e,q.id,x))});}}
 
 /* ---- the plan ---- */
 const ttMerging=id=>{const b=ttHands(id);return b?.step==='merging'&&!ttTask(b).decide;};

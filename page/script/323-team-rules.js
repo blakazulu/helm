@@ -391,10 +391,10 @@ const TMR=(()=>{
   const LOCKS=[['package-lock.json','npm ci'],['pnpm-lock.yaml','pnpm install --frozen-lockfile'],['yarn.lock','yarn install'],['bun.lock','bun install --frozen-lockfile'],['bun.lockb','bun install --frozen-lockfile']];
   const setupOf=has=>!has('package.json')?'':LOCKS.find(([f])=>has(f))?.[1]||'npm install --no-package-lock';
   /* ---- after a restart, and the end (part 3242) ---- */
-  const KEPT='id cwd goal who lim free setup check facts tasks asks n m start head was mark work finish refused sum put before kept modes short shown old'.split(' ');
+  const KEPT='id cwd goal who lim free setup check facts tasks asks n m start head was mark work finish refused sum put before kept modes short shown old out'.split(' ');
   /* the team as plain data, v 2 (the team of three keeps v 1). sid: an agent's session. Of one that is gone only what names it */
   function keep(T,sid){
-    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,since,mark,due,opens,looked,low,...x}=a;
+    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,since,mark,due,opens,looked,stalled,low,...x}=a;
       return live(a)?{...x,sid:sid(a)}:{id:a.id,role:a.role,opener:a.opener,task:a.task,dir:a.dir,step:a.step,gone:!!a.gone,round:a.round,waits:'',box:[],out:[]};};
     return{v:2,...Object.fromEntries(KEPT.map(k=>[k,T[k]])),agents:T.agents.map(agent),trees:[...T.trees],queue:T.queue.map(id),job:T.job&&{kind:T.job.kind,a:id(T.job.a),g:id(T.job.g)}};}
   /* whether r is such a team */
@@ -430,7 +430,123 @@ const TMR=(()=>{
       ...(kept.length?['Helm kept other versions of your files beside them: '+kept.map(x=>x.at).join(', ')+'.']:[]),
       ...(before.length?[`Your project as it was before the team is commit ${before.map(c=>c.slice(0,12)).join(', ')}. Git keeps it for about two weeks.`]:[]),
       ...(shown.length?['The mockups it showed you stay in your project: '+shown.join(', ')+'.']:[])].join(' ');}
-  return{keep,kept,offer,endAsk,putLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  /* ---- the tree on the board (part 3244): what it says, which agent's window it shows, and the list of what waits for the
+     user. Rows are plain data; at is how far a builder is, 0 to 5 ---- */
+  const short=a=>who(a).replace(/ \(.*/,''),lower=a=>short(a).toLowerCase(),problems=n=>n?many(n,'problem'):'no problems';
+  const list=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+' and '+l.at(-1);
+  const AT={preparing:0,building:1,checking:2,review:3,fixing:3,merging:4,merged:5};
+  /* why nobody works on a task yet */
+  function taskWait(S,t){
+    if(S.st==='met'||S.st==='stopped')return'Not done';
+    if(t.held||t.decide)return'Waits for the orchestrator';
+    const l=t.needs.filter(n=>S.tasks.find(x=>x.id===n)?.st!=='done'),n=l.map(Number),row=n.length>2&&n.every((x,i)=>Number.isInteger(x)&&(!i||x===n[i-1]+1));
+    return!l.length?WAITS.place:'Waits for '+(l.length>1?'tasks ':'task ')+(row?l[0]+' to '+l.at(-1):list(l));}
+  const row=(id,a,more)=>({id,agent:a?.id||'',name:a?short(a):'',step:a?step(a):'',small:'',at:null,busy:!!a&&live(a)&&!a.waits&&!a.low&&!a.lost&&!['reported','merged','done'].includes(a.step),
+    user:a?.waits==='user',dim:!!a&&(a.step==='stopped'||a.waits==='place'||a.waits==='memory'||!!a.low),open:!!a?.t,kids:[],...more});
+  /* one row for each task, in the plan's order: its builder, or why it has none. lead: with the orchestrator, when its
+     window has no place of its own; and the result, once the team is over */
+  function tree(S,lead=false){
+    const git=a=>row('a:'+a.id,a,{small:a.task?'Brings the work of task '+a.task+' together with the rest':'Brings your own changes together with the work'});
+    const seen=new Set(),l=S.tasks.map(t=>{
+      const of=S.agents.filter(a=>a.role==='builder'&&a.task===t.id),b=of.find(a=>live(a)&&a.step!=='merged')||of.at(-1),done=t.st==='done',a=b&&(live(b)||done||t.held)?b:null;
+      const r=a?row('t:'+t.id,a,{small:t.title,at:done?5:(AT[a.step]??0),...(done&&a.waits!=='user'?{step:STEPS.builder.merged,dim:false,busy:false}:{})})
+        :row('t:'+t.id,null,{name:'Task '+t.id,step:done?STEPS.builder.merged:taskWait(S,t),small:t.title,at:done?5:null,dim:!done});
+      for(const x of S.agents)if(live(x)&&!seen.has(x)&&(x.role==='reviewer'&&a&&x.opener===a.id||x.role==='git'&&x.task===t.id)){seen.add(x);
+        r.kids.push(x.role==='git'?git(x):row('a:'+x.id,x,{small:x.look?'Looks at: '+x.look:'',...(x.step==='reported'&&x.report&&!x.waits?{step:step(x)+', '+problems(x.report.n)}:{})}));}
+      return r;});
+    for(const x of S.agents)if(x.role==='git'&&live(x)&&!seen.has(x))l.push(git(x));
+    if(lead&&S.agents[0])l.unshift(row('o',S.agents[0],rests(S,S.agents[0])?{step:STEPS.git.done,busy:false}:{}));
+    if(S.st==='met'||S.st==='stopped')l.unshift(row('end',null,{name:'Result',step:won(S)?'Goal reached':'Stopped'}));
+    return l;}
+  /* the goal is met, so the orchestrator is not at work any more */
+  const rests=(S,a)=>S.st==='met'&&a.role==='orchestrator'&&a.step==='finishing'&&!a.waits;
+  const won=S=>S.st==='met'&&!S.halted;
+  const flat=l=>l.flatMap(r=>[r,...flat(r.kids)]);
+  /* what a row shows: it is drawn again only when this changes */
+  const sig=(r,on)=>JSON.stringify([on,r.name,r.step,r.small,r.at,r.busy,r.user,r.dim,r.open,r.agent]);
+  /* which row's window is shown. s: {pick, hand, seen, over}; hand, the user clicked it; seen, the questions that brought their
+     agent to the front, or that the user clicked away from. An agent that asks comes by itself, unless another one that asks is
+     shown or the user is typing. '' at the end: the result */
+  function choose(s,{rows,asks,typing,over}){
+    let {pick='',hand=false,seen=[]}=s;const at=id=>rows.find(r=>r.id===id),of=q=>rows.find(r=>r.agent===q.agent),open=asks.filter(of);
+    seen=seen.filter(id=>open.some(q=>q.id===id));if(over&&s.over===false)hand=false;
+    const now=at(pick),here=!!now&&open.some(q=>q.agent===now.agent),next=open.find(q=>!seen.includes(q.id));
+    if(!over&&next&&!here&&!(typing&&now)){pick=of(next).id;hand=false;}
+    else if(!now||!hand&&(over||!now.open&&!here)){hand=false;pick=over?'':(of(open[0]||{agent:'-'})||rows.find(r=>r.open&&r.id!=='o'&&r.busy)||rows.find(r=>r.open&&r.id!=='o')||rows.find(r=>r.open)||(now||rows[0]))?.id||'';}
+    const it=at(pick);if(it)seen=[...seen,...open.filter(q=>q.agent===it.agent&&!seen.includes(q.id)).map(q=>q.id)];
+    return{pick,hand,seen,over:!!over};}
+  function click(s,id,{rows,asks}){
+    const r=rows.find(r=>r.id===id),asking=asks.some(q=>q.agent&&q.agent===r?.agent);
+    return{...s,pick:id==='end'?'':id,hand:id!=='end',seen:asking?s.seen||[]:asks.map(q=>q.id)};}
+  /* what waits for the user, as it is drawn: a push, the questions with the oldest first, and the agents whose window only the
+     user can read. go: there is something to see in its window (or, for a push, in the result) */
+  function calls(S){
+    const by=id=>S.agents.find(a=>a.id===id),lead=a=>a.role==='orchestrator',The=a=>lead(a)?'The orchestrator':short(a),qs=asks(S),out=[];
+    const others=a=>{const l=S.agents.filter(x=>x!==a&&x.role==='builder'&&live(x)&&!x.waits&&x.step!=='merged').map(x=>x.id.slice(1));
+      return S.allWait?'Nobody can go on before you answer.':[l.length?'Builder'+(l.length>1?'s ':' ')+list(l)+(l.length>1?' go on.':' goes on.'):'',lead(a)?'':'The orchestrator knows that '+lower(a)+' waits.'].filter(Boolean).join(' ');};
+    if(S.ship?.st==='ask')out.push({id:'push',kind:'push',agent:'',title:'The orchestrator asks to push the work.',text:'',small:'Look at the files and the message first.',choices:[],tips:[],own:false,open:'',miss:'',go:true});
+    for(const q of qs){
+      const a=by(q.agent),base=c=>c.split('/').at(-1),bad=q.files.filter(f=>!f.at),/* mockups named a-table, b-map: their letters */abc=q.choices.slice(0,-1).map(c=>/^([a-z])(?:[-_. ]|$)/i.exec(base(c))?.[1].toUpperCase()),letters=q.kind==='mockups'&&abc.every(Boolean)&&new Set(abc).size===abc.length,
+        of=(c,i)=>letters&&i<abc.length?abc[i]:q.kind==='mockups'&&i<q.choices.length-1&&q.choices.filter(x=>base(x)===base(c)).length===1?base(c):c;
+      out.push({id:q.id,kind:q.kind,agent:q.agent,title:The(a)+' waits for you.',text:q.text,small:others(a),choices:q.choices.map(of),tips:q.choices,own:q.own,open:q.files.find(f=>f.at)?.at||'',go:q.kind==='program',
+        miss:!bad.length?'':(q.files.length===1?'The mockup':bad.length+' of '+q.files.length+' mockups')+' could not be copied into your project, so the preview does not have '+(bad.length===1?'it':'them')+': '+bad.map(f=>f.file).join(', ')+'.'});}
+    if(S.st==='run')for(const a of S.agents)if((a.looked||a.stalled)&&live(a)&&a.t&&!qs.some(q=>q.agent===a.id))
+      out.push({id:'look:'+a.id,kind:'look',agent:a.id,title:The(a)+' needs you.',text:'It does nothing, and Helm cannot see why. Its window may show a sign-in or a limit.',small:'',choices:[],tips:[],own:false,open:'',miss:'',go:true});
+    return out;}
+  /* since when each question is where it is: one that just came, or moved up, takes no answer yet */
+  const fresh=(was,ids,now)=>Object.fromEntries(ids.map((id,i)=>[id,was?.[id]?.i===i?was[id]:{i,at:now}]));
+  function line(S){
+    const n=S.tasks.filter(t=>t.st==='done').length,m=S.tasks.length,done=m?n+' of '+many(m,'task')+' merged':'',l=S.agents.filter(a=>live(a)&&a.waits!=='place'&&a.waits!=='memory').length;
+    const x=S.st==='back'?['Getting the team back in order']:S.st==='met'||S.st==='stopped'?[won(S)?'Goal reached':'Stopped',done]:S.finish?['Putting the work into your project']:[done,l+' of '+S.lim.all+' agents'];
+    return x.filter(Boolean).join(', ');}
+  /* the same for the bar of windows */
+  const brief=S=>'Team: '+(calls(S).length?'needs you':S.st==='back'?'coming back':S.st==='met'||S.st==='stopped'?(won(S)?'goal reached':'stopped'):S.tasks.length?S.tasks.filter(t=>t.st==='done').length+' of '+S.tasks.length+' merged':'planning');
+  /* what an agent may do, in the bar of its window */
+  function about(S,a){
+    const o=S.agents.find(x=>x.id===a.opener);
+    return rests(S,a)?STEPS.git.done:a.role==='orchestrator'?step(a):a.role==='builder'?'owns '+(S.tasks.find(t=>t.id===a.task)?.files.join(', ')||'no files'):a.role==='git'?'works in the merge folder':'opened by '+(o?lower(o):'a builder')+', cannot change files';}
+  /* the end, for the user: {title, text, parts}, a part being {head, l}, its lines */
+  function finished(S){
+    const over=won(S),parts=[],put=S.put.length,some=(head,l)=>{l=l.filter(Boolean);if(l.length)parts.push({head,l});},t1=l=>l.map(o=>o.file+': '+o.reason),open=S.tasks.some(t=>t.st!=='done');
+    some('',[S.st==='met'?(put?putLine(put,''):S.work.length?'Your project has all of the work already.':'Nothing in your project had to change.')
+      :S.how==='put'?'Helm puts the merged work into your project.':S.how==='drop'?'The merged work is thrown away.':S.work.length?'The merged work is in the team\'s own folder. When you close the team, Helm asks what to do with it.':'',
+      S.st!=='met'&&put?many(put,'file')+(put===1?' is':' are')+' in your project already.':'',!over&&open?'Work that is not merged stays in its folders.':'']);
+    some('Accepted with problems',S.tasks.filter(t=>t.left).map(t=>'Task '+t.id+', '+t.title+'. '+t.left.why+(t.left.text?'\n'+t.left.text:'')));
+    some('Left out by the git reviewer',t1([...S.tasks.flatMap(t=>t.out||[]),...(S.out||[])]));
+    some('Good to know',[S.kept.length?ended({kept:S.kept}):'',S.modes.length?'Windows cannot mark a file as a program. Git can, with git update-index --chmod=+x: '+S.modes.join(', ')+'.':'',S.shown?.length?ended({shown:S.shown}):'',put&&S.before?ended({before:[S.before]}):'']);
+    return{title:over?'Goal reached':'Stopped',text:S.sum||'',parts};}
+  /* a row whose window is not there: {title, step, text, parts}, or null */
+  function detail(S,id){
+    const r=flat(tree(S,true)).find(r=>r.id===id),t=id.startsWith('t:')&&S.tasks.find(t=>t.id===id.slice(2)),a=S.agents.find(a=>a.id===r?.agent),parts=[];if(!r)return null;
+    const some=(head,l)=>{l=l.filter(Boolean);if(l.length)parts.push({head,l});};
+    if(t){some('Its files',[t.files.join(', ')]);some('The last review'+(t.review?', round '+t.review.round+' of '+ROUNDS:''),[t.review?.text]);some('Accepted with problems',[t.left?.why]);some('Left out by the git reviewer',(t.out||[]).map(o=>o.file+': '+o.reason));}
+    else if(a?.report)some('What it found',[a.report.text]);
+    return{title:t?'Task '+t.id+': '+t.title:r.name,step:r.step,text:t?t.task:r.small,parts};}
+  /* under the start window's switches. While the project is looked at, Start is off, and this says why */
+  const startNote=(several,can,files)=>several&&!can?'Helm looks at the project first. Start works in a moment.':noteLine(files,can?.inner||0);
+  /* the demo's made-up run: steps for the plain team S. f changes S and gives the agents that open; leave, those that are done;
+     say, what shows in their windows; hold: not before the user answered */
+  function demo(){
+    const at=(S,id)=>S.agents.find(a=>a.id===id),set=(id,x)=>S=>{Object.assign(at(S,id),x);};
+    const agent=(S,id,role,opener,more)=>{S.agents.push({id,role,opener,t:null,task:'',dir:'',box:[],out:[],waits:'',round:0,mark:0,opens:0,told:0,quiet:0,since:0,last:'',...more});return id;};
+    const review=(b,r,task,look)=>S=>{Object.assign(at(S,b),{step:'review',round:1});return[agent(S,r,'reviewer',b,{task,step:'reading',look})];};
+    const merged=(id,files)=>S=>{at(S,id).step='merged';S.tasks.find(t=>t.id===at(S,id).task).st='done';S.work.push(...files);};
+    return[
+      {say:[['o','The plan has 2 tasks. They do not depend on each other.\r\n  1. Limit login to 5 tries a minute\r\n  2. Login history page']],f:S=>{S.tasks=[['1','Limit login to 5 tries a minute','src/auth'],['2','Login history page','src/pages/history']].map(([id,title,f])=>({id,title,task:title,files:[f],needs:[],st:'next',by:'',round:0}));at(S,'o').step='watching';}},
+      {say:[['o','Opened builder 1 and builder 2.'],['b1','Task: limit login to 5 tries a minute'],['b2','Task: login history page']],f:S=>S.tasks.map((t,i)=>{t.st='now';t.by='b'+(i+1);return agent(S,t.by,'builder','o',{task:t.id,step:'building'});})},
+      {say:[['b2','Should the history be a table or a timeline?\r\n  Stopped until you answer.'],['o','Builder 2 waits for the user. Builder 1 goes on.']],note:'b2',f:S=>{askUser(S,at(S,'b2'),null,{kind:'ask',text:'Should the history be a table or a timeline?',choices:['A table','A timeline'],at:Date.now()});}},
+      {say:[['b1','Edited src/auth/limit.ts\r\n  Running the check: npm test']],f:set('b1',{step:'checking'})},
+      {say:[['b1','Check passed, 18 tests. Opened reviewer 1.'],['r1','Reading src/auth/limit.ts']],f:review('b1','r1','1','can the limit be got around')},
+      {say:[['r1','Nothing to fix.']],f:set('r1',{step:'reported',report:{n:0,still:0,text:'Nothing to fix.'}})},
+      {say:[['b1','Approved. Helm merges it.']],leave:['r1'],f:set('b1',{step:'merging'})},
+      {say:[['o','Task 1 is merged, and the check passed.']],leave:['b1'],f:merged('b1',['src/auth/limit.ts','src/auth/login.ts'])},
+      {hold:true,say:[['b2','The user answered. Building it.'],['o','The user answered builder 2.']],f:set('b2',{step:'building'})},
+      {say:[['b2','Wrote src/pages/history/page.ts\r\n  Running the check: npm test']],f:set('b2',{step:'checking'})},
+      {say:[['b2','Check passed, 21 tests. Opened reviewer 2.'],['r2','Reading src/pages/history/page.ts']],f:review('b2','r2','2','does it show every login')},
+      {say:[['r2','Nothing to fix.']],f:set('r2',{step:'reported',report:{n:0,still:0,text:'Nothing to fix.'}})},
+      {say:[['o','Task 2 is merged, and the check passed on all the work together.']],leave:['r2','b2'],f:merged('b2',['src/pages/history/page.ts'])},
+      {say:[['o','The goal is met.']],f:S=>{Object.assign(S,{st:'met',put:[...S.work],sum:'Login stops after 5 tries a minute, and there is a page with the login history. 21 tests pass.'});at(S,'o').step='finishing';}}];}
+  return{demo,tree,flat,sig,choose,click,calls,fresh,line,brief,about,finished,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

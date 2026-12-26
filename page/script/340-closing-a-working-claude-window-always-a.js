@@ -3,7 +3,7 @@
    terminal's close light closes it as before. Enter answers Close only after the dialog's guard, Esc cancels. */
 const stillRunning=(t,key)=>t.state!=='dead'&&(t.kind==='agent'?key||t.ag?.st==='working':t.ai?key||t.state==='busy':key&&t.kind==='term'&&t.state==='busy');
 async function requestClose(t,key,nova){
-  if(t.tm)return teamCloseOne(t);
+  if(t.tm&&TEAM)return teamCloseOne(t);
   if(ttOf(t)?.role==='orchestrator'&&!ttOver()){if(await ttCloseOne(t)&&tiles.includes(t))closeTile(t);return;}
   /* Nova's close (round 54 A) stays hers through the question, which only the user answers */
   nova=!!(nova||NOVA.pressing);

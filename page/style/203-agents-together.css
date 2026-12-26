@@ -3,8 +3,6 @@
 .tm-ask b{font-weight:600}.tm-ask p{margin:calc(3px*var(--k)) 0 calc(11px*var(--k));color:var(--dim);max-height:calc(96px*var(--k));overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .tm-b{display:flex;flex-wrap:wrap;gap:7px}.tm-ask .mini.txt{background:none;box-shadow:none}
 .tm-ask label{display:flex;width:max-content;gap:8px;align-items:center;margin-top:calc(10px*var(--k));color:var(--dim);cursor:pointer}.tm-ask input{accent-color:var(--blue);margin:0}
-.tm-user .tm-b+.tm-b{margin-top:7px;flex-wrap:nowrap}.tm-user .tm-b:empty{display:none}.tm-user .tm-b:first-of-type{max-height:calc(140px*var(--k));overflow:auto}
-.tm-user.free{left:50%;right:auto;bottom:calc(12px + var(--hubgap,0px));width:min(520px,calc(100% - 24px));translate:-50% 0;z-index:23}
 .tm-role{flex:none;padding:2px 8px;border-radius:99px;background:var(--i090);color:var(--dim);font-size:calc(11px*var(--k));white-space:nowrap}
 .tm-msg{position:absolute;left:0;top:0;width:max-content;max-width:min(240px,40%);padding:calc(9px*var(--k)) calc(12px*var(--k));border-radius:12px;background:light-dark(#fdfdfd,#262633);box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent),0 12px 30px var(--sh500);font-size:calc(12.5px*var(--k))}
 .tm-msg b{display:block;padding-right:14px;color:light-dark(color-mix(in srgb,var(--c) 58%,#10121c),var(--c));font-size:calc(11.5px*var(--k));font-weight:600}

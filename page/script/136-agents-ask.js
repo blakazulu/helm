@@ -141,19 +141,6 @@ function tmCard(p){
     else if(k==='no'){tmDrop(p);tmSay(t,'The user said not now. Go on without the other agent.');}
     else if(k==='team')teamSheet(t.cwd,p.task,()=>{tmDrop(p);tmSay(t,'The user started a team for this instead. Stop here: do not work on it yourself.');});});
   p.card=el;t.el.appendChild(el);t.tmWait=true;ckDot(t);}
-/* a question of a team's agent for the user (part 3241), as a card in window t, or on the board without one: x {who, kind,
-   text, choices}. f gets the event and {pick, text}; it takes only the user's own click or key (Nova's press is refused
-   too, NOVA_PRESS_NEVER). Gives what takes the card away */
-function tmUserCard(t,x,f){
-  const el=document.createElement('div');el.className='tm-ask tm-user'+(t?'':' free');el.setAttribute('role','group');
-  el.innerHTML=`<b></b><p></p><div class="tm-b">${x.choices.map((c,i)=>`<button class="mini${i?'':' pri'}" data-tu="${i}">${esc(c)}</button>`).join('')}</div><div class="tm-b"><input class="ck-note-in" type="text" maxlength="4000" autocomplete="off" aria-label="Your own answer" placeholder="${x.choices.length?'Or your own answer':'Your answer'}"><button class="mini" data-tu="own">Send</button></div>`;
-  el.querySelector('b').textContent=x.who+' asks you';el.querySelector('p').textContent=x.text;el.setAttribute('aria-label',x.who+' asks you');
-  const own=el.querySelector('input'),send=(e,pick)=>{if(pick===null&&!own.value.trim()){own.focus();return;}f(e,{pick,text:own.value});};
-  el.addEventListener('pointerdown',e=>e.stopPropagation());
-  el.addEventListener('click',e=>{const k=e.target.closest('[data-tu]')?.dataset.tu;if(k!=null)send(e,k==='own'?null:+k);});
-  own.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'&&!e.isComposing)send(e,null);});
-  (t?t.el:$('#surface')).appendChild(el);if(t){t.tmWait=true;ckDot(t);}
-  return()=>{el.remove();if(t){t.tmWait=false;if(tiles.includes(t))ckDot(t);}};}
 async function tmGo(p,id){
   tmUncard(p);p.to=id;p.st='run';const t=p.from;
   if(!p.helper){

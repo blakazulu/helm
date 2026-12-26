@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Start a team has a new switch, "Allow multiple builders". Several builders then work at the same time, each in its own copy of the project, and the team opens its own agents. You choose how many, or keep the default of 3 builders with 1 reviewer each and 8 agents in all. The switch is off until you turn it on, and Helm remembers it and the team size for next time.
 - Start a team shows how much memory each agent takes on your PC and whether the whole team fits in what is free. With several builders, an agent waits when less than 2 GB would stay free for the rest of your PC.
+- A team with several builders shows as a tree in the middle of the board: every task with its builder, how far it is and the reviewers under it, the orchestrator on one side and the agent you picked on the other. What waits for you is in one list at the top, oldest first, with buttons to answer, to look at the mockups or to write your own answer. The one that asks comes up by itself, but not while you type. In a narrow window the orchestrator becomes a row of the tree.
+- You can stop one agent of such a team on its own. At the end the team shows what was done, which files are in your project and what is not, and you say yes or no to a push after you saw its files and message.
+- The demo plays a team with several builders: two builders, one question for you, and the merged result.
 - With several builders you can let them work without asking for permission. This is off for every new team until you turn it on.
 - A team with several builders goes on after Helm was closed: at the next start Helm offers it, with its plan, its windows and the questions that wait for you. When you stop or close a team and merged work is not in your project yet, Helm asks whether to put it in, keep it or throw it away. Folders with work that is not merged stay, and Helm tells you where they are. When you start a new team while an earlier one still waits, Helm first asks what becomes of the earlier one.
 
@@ -18,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Teams: a builder or reviewer that runs in Claude Code is now also stopped from committing or pushing when "Claude status in Helm" is off in Settings, and when it writes the command in a more unusual way. Searching the project for words such as "git push" is no longer stopped.
+- Start a team: when the Start button is off, the window says why, and Cancel also works while the team is starting.
 
 ## [0.20.1] - 2026-12-25
 
