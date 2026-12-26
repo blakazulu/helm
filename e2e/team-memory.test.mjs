@@ -14,7 +14,7 @@ function world() {
   const P = {
     TMR, tiles: w.tiles, IN_TAURI: true, REAL: true, ttFits: null, setInterval: () => 0, Date: { now: () => w.t },
     store: { get: (k) => w.kept[k] ?? null, set: (k, v) => { w.kept[k] = structuredClone(v); } }, log: { info: (...a) => w.logs.push(a), warn() {} },
-    tmLive: (t) => t.state !== 'dead', tmAi: (t) => (t.kind === 'agent' ? 'claude' : t.ai),
+    ttHeld: (a) => a.waits === 'place' || a.waits === 'memory', tmLive: (t) => t.state !== 'dead', tmAi: (t) => (t.kind === 'agent' ? 'claude' : t.ai),
     desktop: { helm: { teamMem: async (pids) => { w.asked.push(pids); if (w.broken) throw new Error('no'); return { free: w.free * GB, used: pids.map((p) => (w.used[p] ?? 0) * GB) }; } } },
   };
   const E = new Function(...Object.keys(P), part('3243-what-an-agent-takes.js') + ';return{memTick,memTakes,fits:ttFits};')(...Object.values(P));
@@ -61,7 +61,7 @@ test('nothing of a window is logged but its program and a size', async () => {
 });
 test('whether one more agent of a team fits', async () => {
   const w = world(), o = w.win(1, 'claude'), b = w.win(2, 'claude');
-  const T = { who: { orchestrator: 'claude', builder: 'claude', reviewer: 'codex' }, agents: [{ role: 'orchestrator', t: o, step: 'watching' }, { role: 'builder', t: b, step: 'building' }, { role: 'reviewer', t: null, step: 'reading' }] };
+  const T = { who: { orchestrator: 'claude', builder: 'claude', reviewer: 'codex' }, agents: [{ role: 'orchestrator', t: o, step: 'watching' }, { role: 'builder', t: b, step: 'building' }, { role: 'reviewer', t: null, step: 'reading', waits: 'place' }] };
   const fits = (free, role = 'builder') => { w.free = free; return w.E.fits(T, { role }); };
   w.used = { 1: 0.9, 2: 0.1 };
   // 0.8 GB more for the builder that opened just now
@@ -70,4 +70,16 @@ test('whether one more agent of a team fits', async () => {
   assert.deepEqual([await fits(2.9), await fits(2.8)], [true, false]);
   // not known: never a block
   w.broken = true; assert.equal(await fits(0.1), true);
+});
+test('what was let through but has no window yet counts too, one that only waits does not', async () => {
+  const w = world(), o = w.win(1, 'claude'), b = w.win(2, 'claude');
+  const T = { who: { orchestrator: 'claude', builder: 'claude', reviewer: 'open' }, agents: [{ role: 'orchestrator', t: o, step: 'watching' }, { role: 'builder', t: b, step: 'review' }] };
+  const fits = (free, a) => { w.free = free; return w.E.fits(T, a); }, r = (x = {}) => { const a = { role: 'reviewer', t: null, step: 'reading', waits: '', ...x }; T.agents.push(a); return a; };
+  await fits(9, { role: 'builder' }); w.t += 60_000;
+  // three reviewers of one builder, 1 GB each: they open only after all three were looked at
+  r(); assert.deepEqual([await fits(4, r()), await fits(3.9, T.agents[3])], [true, false]);
+  const c = r(); assert.deepEqual([await fits(5, c), await fits(3.1, c), await fits(4.9, c)], [true, false, false]);
+  // no place yet, gone until the user answers, or over
+  T.agents.splice(2); for (const x of [{ waits: 'place' }, { waits: 'memory' }, { lost: true, waits: 'user' }, { gone: true }, { step: 'stopped' }]) r(x);
+  assert.equal(await fits(3, r()), true);
 });

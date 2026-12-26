@@ -757,6 +757,11 @@ pub struct Fit {
     pub inner: usize,
 }
 
+/// Whether a file the project has is in the builders' copies too: they have all but what Git ignores.
+pub fn in_copies(top: &str, file: &str) -> bool {
+    !matches!(git(top, &["check-ignore", "-q", "--", file], &[], SHORT_MS), Ok(r) if r.code == Some(0))
+}
+
 /// Whether several builders can work in the project at `top`; the text says why not (the start window shows it).
 pub fn can(top: &str) -> Result<Fit, String> {
     let g = fit_repo(top)?;
@@ -3316,6 +3321,17 @@ mod tests {
     }
 
     /// Names Windows cannot keep apart, as a repository from another system may have them: never merged, so never begun.
+    #[test]
+    fn what_git_ignores_is_not_in_a_copy() {
+        let l = Lab::new();
+        l.put(".gitignore", "own.json\nkept.json\n");
+        for f in ["own.json", "kept.json", "new.json"] {
+            l.put(f, "{}\n");
+        }
+        git(&l.top, &["add", "-f", "kept.json"]);
+        assert_eq!(["own.json", "kept.json", "new.json"].map(|f| in_copies(l.t(), f)), [false, true, true]);
+    }
+
     #[test]
     fn names_that_differ_only_in_capital_letters_are_refused() {
         let add = |l: &Lab, name: &str| {

@@ -16,7 +16,7 @@ async function setUp(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
   await js(page, `(globalThis.__k=[aiLook,AIC.info,teamStart,desktop?.helm?.teamMem,...['codex','open'].map(id=>aiOn().some(a=>a.id===id))],aiLook=async()=>{},
     AIC.info=Object.fromEntries(['claude','codex','open'].map(k=>[k,{path:k,onPath:true}])),aiSet('codex',true),aiSet('open',true),
-    globalThis.__st=[],teamStart=async(...a)=>{__st.push(a);return null},globalThis.__free=21,desktop?.helm&&(desktop.helm.teamMem=async()=>({free:__free*2**30,used:[]})),
+    globalThis.__st=[],globalThis.__no=false,teamStart=async(...a)=>{__st.push(a);return __no?null:{}},globalThis.__free=21,desktop?.helm&&(desktop.helm.teamMem=async()=>({free:__free*2**30,used:[]})),
     ['canvas-terminal-team','canvas-terminal-team-setups','canvas-terminal-team-mem'].forEach(k=>localStorage.removeItem(k)),document.querySelector('.banner')?.remove(),1)`);
 }
 const putBack = (page: Page) =>
@@ -89,21 +89,42 @@ for (const w of ['app', 'demo'] as const)
         await t.pick('all', '8').click();
         await t.free.click();
         await t.s.locator('.tm-set').fill('npm run get');
+        // the rows scroll, the memory and Start stay in view
+        for (const x of [t.mem, t.s.locator('[data-a=go]')]) await expect(x).toBeInViewport({ ratio: 1 });
+        // refused: the window stays, with all that was typed
+        await js(page, '(__no=true,1)');
+        await t.s.locator('textarea').fill('A goal of my own');
+        await t.s.locator('[data-a=go]').click();
+        await expect.poll(() => js(page, '__st.length')).toBe(2);
+        await expect(t.s.locator('[data-a=go]')).toBeEnabled();
+        await expect(t.s.locator('textarea')).toHaveValue('A goal of my own');
+        await expect(t.free).toHaveAttribute('aria-checked', 'true');
+        await js(page, '(__no=false,__st.pop(),1)');
         await t.go();
         const [, goal, who, rounds, , kept, several] = await js<any[]>(page, '__st[1]');
-        expect([goal, who.builder, rounds, kept]).toEqual(['All tests pass', 'claude', 0, null]);
+        expect([goal, who.builder, rounds, kept]).toEqual(['A goal of my own', 'claude', 0, null]);
         expect(several).toEqual({ lim: { builders: 5, reviewers: 1, all: 8 }, free: true, setup: 'npm run get' });
 
-        // kept for next time; and an agent that takes more than there is
+        // kept for next time, but builders that do not ask are off again; and an agent that takes more than there is
         await js(page, "(store.set('canvas-terminal-team-mem',{claude:20}),1)");
         t = await open(page, dir);
-        for (const b of [t.several, t.free]) await expect(b).toHaveAttribute('aria-checked', 'true');
+        await expect(t.several).toHaveAttribute('aria-checked', 'true');
+        await expect(t.free).toHaveAttribute('aria-checked', 'false');
+        expect(await js(page, "'free' in store.get('canvas-terminal-team')")).toBe(false);
         for (const [k, v] of [['custom', '1'], ['builders', '5'], ['reviewer', 'open']]) await expect(t.pick(k, v)).toHaveAttribute('aria-pressed', 'true');
         await expect(t.s.locator('.tm-set')).toHaveValue('npm run get');
         await expect(t.mem).toHaveClass(/\blow\b/);
         await expect(t.mem).toContainText('21 GB is free. Helm keeps 2 GB for your PC, so some wait.');
         await expect(t.pick('builder', 'claude').locator('i')).toHaveClass('low');
         await expect(t.pick('builder', 'open').locator('i')).not.toHaveClass('low');
+        await expect(t.pick('builder', 'claude')).toHaveAttribute('data-tip', /less than the 2 GB/);
+        // the demo has no such team yet: it says so, and the window stays
+        if (w === 'demo') {
+          await js(page, '(teamStart=__k[2],1)');
+          await t.s.locator('[data-a=go]').click();
+          await expect(page.locator('#toast')).toContainText('The demo cannot run several builders yet');
+          await expect(t.s.locator('textarea')).toHaveValue('All tests pass');
+        }
       } finally {
         await putBack(page);
       }
@@ -148,10 +169,25 @@ test.describe('What the start window of a team finds out (app)', { tag: ['@app',
       put(claude, '{"permissions":{"defaultMode":"bypassPermissions"}}');
       t = await open(page, dir);
       await t.several.click();
-      await expect(t.pick('builder', 'codex')).toBeEnabled();
-      await expect(t.s.locator('[data-warn]')).toBeHidden();
       await t.pick('builder', 'claude').click();
+      // the answer about both is there with this line; before it, Codex looks allowed too
       await expect(t.s.locator('#tm-fr-s')).toContainText('its own settings say so');
+      await expect(t.pick('builder', 'codex')).toBeEnabled();
+      await t.pick('builder', 'codex').click();
+      await expect(t.pick('builder', 'codex')).toHaveAttribute('aria-pressed', 'true');
+      await expect(t.s.locator('[data-warn]')).toBeHidden();
+      await t.s.locator('[data-a=no]').click();
+      await expect(t.s).toHaveCount(0);
+
+      // the project's own settings win. Codex, off again, shows that the answer is there
+      put(codex, 'model = "x"\n');
+      put(path.join(dir, '.claude', 'settings.json'), '{"permissions":{"defaultMode":"default"}}');
+      t = await open(page, dir);
+      await t.several.click();
+      await expect(t.pick('builder', 'codex')).toBeDisabled();
+      await t.pick('builder', 'claude').click();
+      await t.free.click();
+      await expect(t.s.locator('#tm-fr-s')).toContainText('you have to accept it there');
       expect(fs.readFileSync(claude, 'utf8')).toBe('{"permissions":{"defaultMode":"bypassPermissions"}}');
     } finally {
       for (const [f, b] of was) if (b) fs.writeFileSync(f, b); else fs.rmSync(f, { force: true });

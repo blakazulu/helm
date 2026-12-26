@@ -11,7 +11,9 @@
 .tm-msg p{margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .tm-msg .mini{margin-top:8px}.tm-msg .x{position:absolute;right:4px;top:4px;width:22px;height:22px;border:0;border-radius:6px;background:none;color:var(--dim);cursor:pointer}.tm-msg .x:hover{background:var(--i100);color:var(--text)}
 /* the setup */
-.dlg.tm-sheet{width:min(680px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;gap:0;padding:18px 22px}.dlg.tm-sheet h3{margin-bottom:4px}.dlg.tm-sheet>p{margin-bottom:12px}
+.dlg.tm-sheet{width:min(680px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:hidden;gap:0;padding:0;grid-template-rows:minmax(0,1fr) auto}.dlg.tm-sheet h3{margin-bottom:4px}.tm-body>p{margin-bottom:12px}
+/* the rows scroll; the memory line and the buttons always show */
+.tm-body{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;min-height:0;overflow:auto;scrollbar-width:thin;padding:18px 22px 0}.tm-foot{padding:0 22px 18px}.long>.tm-foot{box-shadow:inset 0 .5px 0 var(--i150)}
 .tm-sheet textarea{width:100%;resize:vertical;min-height:calc(50px*var(--k));padding:9px 12px;border:0;border-radius:11px;background:var(--w280);box-shadow:inset 0 0 0 1px var(--hair);color:var(--text);font:inherit;font-size:calc(13px*var(--k))}
 .tm-sheet textarea:focus-visible{outline:2px solid var(--blue);outline-offset:0}
 .tm-ln{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:calc(6px*var(--k)) 0;box-shadow:inset 0 .5px 0 var(--hair);font-size:calc(12.25px*var(--k))}

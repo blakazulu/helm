@@ -369,19 +369,27 @@ const TMR=(()=>{
     const builder=may.includes(pick.builder)?pick.builder:may[0],no=on.filter(i=>!may.includes(i)),who={...pick,builder};
     return{several:true,why,who:{...who,git:joiner(who,codex)},no,warn:no.length?`Codex cannot be a builder yet: its own sandbox is off, so it could not change files. ${fix}.`
       :builder==='codex'&&codex==='unknown'?'Helm could not see whether Codex may change files on this PC. If its builders cannot, pick another agent.':''};}
-  /* under "Builders do not ask for permission". mode: Claude Code's own, from the user's settings */
+  /* under "Builders do not ask for permission". mode: Claude Code's own, from its settings */
   const freeLine=(on,builder,mode)=>builder==='claude'&&mode==='bypassPermissions'?'Claude already works without asking: its own settings say so. A command could reach outside their copy.'
     :'They work without asking. A command could reach outside their copy.'+(on&&builder==='claude'?' The first time, Claude shows a warning in its window, and you have to accept it there.':'');
   const noteLine=(files,inner)=>(files?`The builders also see your ${files} uncommitted file${files>1?'s':''}. `:'')
     +(inner?`${inner} git project${inner>1?'s':''} inside this one ${inner>1?'are':'is'} left out of their copies. `:'')+'Helm asks before it commits or pushes.';
+  /* the tip of a program that takes gb. It holds for the team of three too, which does not wait */
+  const tip=(gb,free)=>`One takes about ${gbs(gb)}`+(!free?'.':room(free,gb,[])?`. ${gbs(free)} is free.`:`, and ${gbs(free)} is free. That leaves less than the ${KEEP} GB that should stay free for your PC.`);
+  /* several: the switch. The project must have been looked at then (can), or the start could be refused */
+  const mayStart=(goal,several,can)=>!!goal.trim()&&(!several||!!can);
+  /* whether a command field is kept for the project. late: its suggestion is still on its way, so empty is not the user's word */
+  const keeps=(cmd,late)=>!late||!!cmd;
+  /* what is kept of the choices for next time. Not free: builders that do not ask are off each time until the user turns it on */
+  const toKeep=({who,rounds,several,custom,lim})=>({...who,rounds,several,custom,lim});
   /* the choices as they were kept (s), with what is missing or wrong as at the first time. on: the programs that are on */
   function lastTime(s,on){
     const who={};['manager','builder','reviewer'].forEach((k,i)=>who[k]=on.includes(s?.[k])?s[k]:on[i%on.length]);
-    return{who,rounds:[3,5,10].includes(s?.rounds)?s.rounds:0,several:s?.several===true,free:s?.free===true,custom:s?.custom===true,lim:sizes(true,s?.lim).lim};}
+    return{who,rounds:[3,5,10].includes(s?.rounds)?s.rounds:0,several:s?.several===true,free:false,custom:s?.custom===true,lim:sizes(true,s?.lim).lim};}
   /* a first suggestion for the command that gets a copy ready. has: whether the project's folder has that file */
   const LOCKS=[['package-lock.json','npm ci'],['pnpm-lock.yaml','pnpm install --frozen-lockfile'],['yarn.lock','yarn install'],['bun.lock','bun install --frozen-lockfile'],['bun.lockb','bun install --frozen-lockfile']];
   const setupOf=has=>!has('package.json')?'':LOCKS.find(([f])=>has(f))?.[1]||'npm install --no-package-lock';
-  return{KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,memLine,joiner,start,freeLine,noteLine,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

@@ -347,8 +347,23 @@ test('the choices of last time, whatever is stored', () => {
   /* as today's team stored them */
   assert.deepEqual(TMR.lastTime({ manager: 'codex', builder: 'claude', reviewer: 'claude', rounds: 5 }, ['claude', 'codex']), { ...first, who: { manager: 'codex', builder: 'claude', reviewer: 'claude' }, rounds: 5 });
   const all = { manager: 'codex', builder: 'claude', reviewer: 'codex', rounds: 3, several: true, free: true, custom: true, lim: { builders: 5, reviewers: 2, all: 12 } };
-  const { manager, builder, reviewer, ...rest } = all;
-  assert.deepEqual(TMR.lastTime(all, ['claude', 'codex']), { who: { manager, builder, reviewer }, ...rest });
+  const { manager, builder, reviewer, ...rest } = all, who = { manager, builder, reviewer };
+  /* builders that do not ask: off every time until the user turns it on, also when an older Helm stored it */
+  assert.deepEqual(TMR.lastTime(all, ['claude', 'codex']), { who, ...rest, free: false });
+  const { free, ...kept } = all;
+  assert.deepEqual(TMR.toKeep({ who, ...rest, can: null, mem: 3 }), kept);
+});
+test('Start waits for a goal, and with several builders until the project was looked at', () => {
+  for (const [goal, several, can, is] of [['x', false, null, true], ['  ', false, null, false], ['x', true, null, false], ['x', true, { inner: 0 }, true], ['x', true, { why: 'No.' }, true], ['', true, { inner: 0 }, false]])
+    assert.equal(TMR.mayStart(goal, several, can), is, JSON.stringify([goal, several, can]));
+});
+test('a command whose suggestion is still on its way is not kept as empty', () => {
+  assert.deepEqual([TMR.keeps('', true), TMR.keeps('npm ci', true), TMR.keeps('', false)], [false, true, true]);
+});
+test('the tip of a program names what stays free for the PC', () => {
+  assert.equal(TMR.tip(0.9, 21), 'One takes about 0.9 GB. 21 GB is free.');
+  assert.equal(TMR.tip(0.9, 2.5), 'One takes about 0.9 GB, and 2.5 GB is free. That leaves less than the 2 GB that should stay free for your PC.');
+  assert.equal(TMR.tip(0.9, 0), 'One takes about 0.9 GB.');
 });
 test('the command that gets a copy ready, by the lock file', () => {
   const g = (...files) => TMR.setupOf((f) => files.includes(f));

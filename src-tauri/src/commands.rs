@@ -1153,7 +1153,7 @@ pub async fn team_can(top: String) -> Result<team_git::Fit, String> {
 #[derive(serde::Serialize)]
 pub struct TeamOwn {
     /// Claude Code's permission mode, or "".
-    claude: String,
+    claude: &'static str,
     /// Codex's sandbox for Windows: on, off or unknown.
     codex: &'static str,
 }
@@ -1166,7 +1166,7 @@ pub async fn team_own(top: String) -> Result<TeamOwn, String> {
             // sandbox mode never looks at this PC's own Codex
             let system = std::env::var_os("ProgramData").filter(|_| !e2e::active()).map(|d| Path::new(&d).join("OpenAI").join("Codex"));
             let own = TeamOwn {
-                claude: agents::claude_settings().map(|p| agents::own_mode(&p)).unwrap_or_default(),
+                claude: agents::claude_settings().map_or("", |p| agents::own_mode(&p, Path::new(&top), |f| team_git::in_copies(&top, f))),
                 codex: crate::codex::home().map_or("unknown", |h| crate::codexmodels::sandbox(&h, system.as_deref(), Path::new(&top))),
             };
             kv.str("codex_sandbox", own.codex).num("claude_asks", u8::from(own.claude != "bypassPermissions"));

@@ -383,6 +383,35 @@ test('no memory: the second builder waits, the first one never does', async () =
   assert.equal(step(w, 'b2'), 'Building');
 });
 
+test('the memory is looked at again once a copy is ready: the builder waits without holding up the others, and is not made twice', async () => {
+  const w = world(); let room = false; w.E.fits(async (T, a) => !a.dir || room);
+  const setups = () => w.checks.filter((c) => c.endsWith(':get it')).length, made = () => w.calls.filter((c) => String(c).startsWith('add')).length;
+  await w.start([task('1', 'a'), task('2', 'b')], { setup: 'get it' });
+  assert.deepEqual([step(w, 'b1'), step(w, 'b2')], ['Building', 'Waiting for memory']);
+  assert.deepEqual([setups(), w.opened.filter((r) => r === 'maker').length], [2, 1]);
+  const n = made();
+  // the first one gets its review meanwhile
+  await w.hand('b1', 'v1', ['a']); await w.get('b1'); await w.call('b1', 'open_reviewers', { looks_at: ['x'] });
+  assert.ok(w.a('r1').t);
+  w.E.ttTick(); await w.rest(); assert.equal(step(w, 'b2'), 'Waiting for memory');
+  room = true; w.E.ttTick(); await w.rest();
+  assert.equal(step(w, 'b2'), 'Building');
+  assert.deepEqual([setups(), made()], [2, n]);
+  has(await w.get('b2'), 'Do 2');
+});
+test('a ready copy opens once another builder is done, and goes away when it is not needed any more', async () => {
+  const waits = async (...more) => { const w = world(); w.E.fits(async (T, a) => !a.dir); await w.start([task('1', 'a'), task('2', 'b'), ...more], { lim: { builders: 2 } }); assert.equal(step(w, 'b2'), 'Waiting for memory'); return w; };
+  // the first builder is done and closes, which makes room
+  let w = await waits(); await w.whole('b1', 'v1', ['a']); w.E.ttTick(); await w.rest();
+  assert.deepEqual([w.a('b1').gone, step(w, 'b2'), w.calls.filter((c) => c.startsWith('add')).length], [true, 'Building', 3]);
+  // more tasks wait: it stays, and takes the task in its own window
+  w = await waits(task('3', 'c')); await w.whole('b1', 'v1', ['a']); w.E.ttTick(); await w.rest();
+  assert.deepEqual([w.a('b2'), w.a('b1').task, w.E.TT.trees.has('b2')], [undefined, '2', false]);
+  // the plan leaves the task out
+  w = await waits(); await w.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', 'a')] }); await w.rest();
+  assert.deepEqual([w.a('b2'), w.E.TT.trees.has('b2')], [undefined, false]);
+});
+
 test('a stopped builder takes its reviewers along, and its task waits for the orchestrator', async () => {
   const w = await world().start([task('1', 'a'), task('2', 'b')]);
   await w.hand('b1', 'v1', ['a']); await w.get('b1'); await w.call('b1', 'open_reviewers', { looks_at: ['x'] });

@@ -457,11 +457,31 @@ pub(crate) fn read_settings(path: &Path) -> Result<(Value, bool), String> {
     }
 }
 
-/// How Claude Code starts by the user's own settings (`permissions.defaultMode`), or "" when they do not say. Nothing else
-/// in them is looked at.
-pub fn own_mode(path: &Path) -> String {
-    let v = read_settings(path).map(|(v, _)| v).unwrap_or_default();
-    v["permissions"]["defaultMode"].as_str().unwrap_or_default().to_string()
+/// How Claude Code starts in a builder's copy of the project at `top` (`permissions.defaultMode`), or "" when no settings
+/// say it. As Claude Code does on Windows: the project's `settings.local.json`, then its `settings.json`, then the user's
+/// file, and the two modes that work without asking count only from the user's. `copied` says whether a file of the project
+/// is in the copies. Nothing else in the files is looked at, and only the modes known here come out. An organization's
+/// managed settings are not looked at.
+pub fn own_mode(user: &Path, top: &Path, copied: impl Fn(&str) -> bool) -> &'static str {
+    let of = |path: &Path| {
+        let v = read_settings(path).map(|(v, _)| v).unwrap_or_default();
+        match v["permissions"]["defaultMode"].as_str().unwrap_or_default() {
+            "default" | "manual" => "default",
+            "acceptEdits" => "acceptEdits",
+            "plan" => "plan",
+            "dontAsk" => "dontAsk",
+            "auto" => "auto",
+            "bypassPermissions" => "bypassPermissions",
+            _ => "",
+        }
+    };
+    for file in [".claude/settings.local.json", ".claude/settings.json"] {
+        let mode = of(&top.join(file));
+        if !matches!(mode, "" | "auto" | "bypassPermissions") && copied(file) {
+            return mode;
+        }
+    }
+    of(user)
 }
 
 pub fn plan(path: &Path, exe: &Path) -> Result<HooksPlan, String> {
@@ -766,11 +786,14 @@ mod tests {
     fn only_the_mode_is_read_from_the_users_settings() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
+        let own_mode = |p: &Path| own_mode(p, &dir.path().join("project"), |_| true);
         assert_eq!(own_mode(&path), "");
         for (text, is) in [
             (r#"{"permissions":{"defaultMode":"bypassPermissions","allow":["Bash(secret)"]}}"#, "bypassPermissions"),
             ("\u{feff}{\"permissions\":{\"defaultMode\":\"acceptEdits\"}}", "acceptEdits"),
+            (r#"{"permissions":{"defaultMode":"manual"}}"#, "default"),
             (r#"{"permissions":{"defaultMode":7}}"#, ""),
+            (r#"{"permissions":{"defaultMode":"my secret"}}"#, ""),
             (r#"{"permissions":[]}"#, ""),
             ("{}", ""),
             ("not json", ""),
@@ -779,6 +802,37 @@ mod tests {
             assert_eq!(own_mode(&path), is, "{text}");
             assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
         }
+    }
+
+    #[test]
+    fn a_projects_own_settings_win_over_the_users() {
+        let dir = tempfile::tempdir().unwrap();
+        let (user, top) = (dir.path().join("settings.json"), dir.path().join("project"));
+        std::fs::create_dir_all(top.join(".claude")).unwrap();
+        let mode = |m: &str| if m.is_empty() { "{}".into() } else { format!(r#"{{"permissions":{{"defaultMode":"{m}"}}}}"#) };
+        for (local, shared, own, is) in [
+            ("", "", "bypassPermissions", "bypassPermissions"),
+            ("", "acceptEdits", "bypassPermissions", "acceptEdits"),
+            ("plan", "acceptEdits", "bypassPermissions", "plan"),
+            ("", "default", "", "default"),
+            // Claude takes these two only from the user's own file
+            ("bypassPermissions", "", "", ""),
+            ("bypassPermissions", "auto", "acceptEdits", "acceptEdits"),
+            ("auto", "plan", "bypassPermissions", "plan"),
+            ("my secret", "", "acceptEdits", "acceptEdits"),
+        ] {
+            std::fs::write(top.join(".claude/settings.local.json"), mode(local)).unwrap();
+            std::fs::write(top.join(".claude/settings.json"), mode(shared)).unwrap();
+            std::fs::write(&user, mode(own)).unwrap();
+            assert_eq!(own_mode(&user, &top, |_| true), is, "{local} {shared} {own}");
+        }
+        // a file that Git ignores is not in a builder's copy, so Claude does not see it there
+        std::fs::write(top.join(".claude/settings.local.json"), mode("plan")).unwrap();
+        std::fs::write(top.join(".claude/settings.json"), mode("acceptEdits")).unwrap();
+        assert_eq!(own_mode(&user, &top, |f| f != ".claude/settings.local.json"), "acceptEdits");
+        assert_eq!(own_mode(&user, &top, |_| false), "acceptEdits");
+        std::fs::write(&user, mode("bypassPermissions")).unwrap();
+        assert_eq!(own_mode(&user, &top, |_| false), "bypassPermissions");
     }
 
     #[test]

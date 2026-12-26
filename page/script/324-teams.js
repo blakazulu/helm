@@ -40,13 +40,13 @@ function teamSheet(cwd,goal='',then){
   if(TEAM||TT){toast('One team at a time. Close the open team first.');teamMode('open');return;}
   const on=aiOn();if(!on.length){toast('No agent is on. Turn one on in Settings > Agents.');return;}
   closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen=true;
-  /* who: the user's picks; several, free, custom, lim: their switches and team size; can, own and mem: what Helm looks up below */
+  /* who: the user's picks; several, free (off each time), custom, lim: their switches and team size; can, own and mem: what Helm looks up below */
   const S={...TMR.lastTime(store.get(TEAM_KEY),on.map(a=>a.id)),can:null,own:null,mem:0},gb=memTakes();
   const scrim=document.createElement('div');scrim.className='peek-scrim dlg-scrim';
   const d=document.createElement('div');d.className='dlg tm-sheet';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','Start a team');
   const seg=(k,label,list)=>`<div class="tm-seg" role="group" aria-label="${label}">${list.map(([id,h])=>`<button data-k="${k}" data-v="${id}">${h}</button>`).join('')}</div>`,nums=l=>l.map(n=>[n,n]);
   const ln=(name,small,end,more='')=>`<div class="tm-ln"${more}><div>${name}${small}</div>${end}</div>`,sw=(k,id)=>`<button class="switch" role="switch" data-t="${k}" aria-labelledby="${id}" aria-describedby="${id}-s"></button>`;
-  d.innerHTML=`<h3>Start a team</h3><p>Say what must be true when it is done. The orchestrator works towards that.</p><textarea aria-label="Goal" rows="2" spellcheck="true" placeholder="For example: limit login to 5 tries a minute. It must survive a restart, and all tests must pass."></textarea>`
+  d.innerHTML=`<div class="tm-body"><h3>Start a team</h3><p>Say what must be true when it is done. The orchestrator works towards that.</p><textarea aria-label="Goal" rows="2" spellcheck="true" placeholder="For example: limit login to 5 tries a minute. It must survive a restart, and all tests must pass."></textarea>`
     +TM_KEYS.map(k=>ln(`<b data-n="${k}"></b>`,`<small data-s="${k}"></small>`,seg(k,TM_ROLE[k][0],on.map(a=>[a.id,`<span class="mk" style="--c:${a.c}"></span>${a.s}<i>${TMR.gbs(gb[a.id])}</i>`])))+(k==='builder'?'<div class="tm-why" data-warn hidden></div>':'')).join('')
     +ln('<b id="tm-sv">Allow multiple builders</b>','<small id="tm-sv-s"></small>',sw('several','tm-sv'))
     +`<div class="tm-more" hidden>${ln('<b>Team size</b>','<small data-size></small>',seg('custom','Team size',[['','Default'],['1','Custom']]))}`
@@ -54,10 +54,12 @@ function teamSheet(cwd,goal='',then){
     +`<label class="tm-ln"><div><b>Get each copy ready</b><small>Runs once in each copy. Your .env files are copied too.</small></div><input class="tm-in tm-set" type="text" spellcheck="false" autocomplete="off" placeholder="npm ci"></label>`
     +ln('<b id="tm-fr">Builders do not ask for permission</b>','<small id="tm-fr-s"></small>',sw('free','tm-fr'))+'</div>'
     +ln('<b>Rounds</b>','<small data-rn></small>',seg('rounds','Rounds',[[0,'Until done'],[3,'3'],[5,'5'],[10,'10']]),' data-rounds')
-    +`<label class="tm-ln"><div><b>Check before each review</b><small data-chk></small></div><input class="tm-in tm-chk" type="text" spellcheck="false" autocomplete="off" placeholder="npm test"></label>`
-    +`<div class="tm-mem" role="status"><span class="gauge" aria-hidden="true"><i></i></span><span data-mem></span></div><small class="tm-n"></small><div class="acts"><button class="btn ghosty" data-a="no">Cancel</button><button class="btn" data-a="go"></button></div>`;
+    +`<label class="tm-ln"><div><b>Check before each review</b><small data-chk></small></div><input class="tm-in tm-chk" type="text" spellcheck="false" autocomplete="off" placeholder="npm test"></label></div>`
+    +`<div class="tm-foot"><div class="tm-mem" role="status"><span class="gauge" aria-hidden="true"><i></i></span><span data-mem></span></div><small class="tm-n"></small><div class="acts"><button class="btn ghosty" data-a="no">Cancel</button><button class="btn" data-a="go"></button></div></div>`;
   const q=s=>d.querySelector(s),ck=q('.tm-chk'),su=q('.tm-set'),ta=q('textarea'),go=q('[data-a=go]'),put=(e,x)=>{if(e.textContent!==x)e.textContent=x;};
-  const kept=(k,el,guess)=>{const v=(store.get(k)||{})[FS.norm(cwd)];el.value=v??'';if(v==null)guess().then(c=>{if(c&&!el.value&&document.activeElement!==el)el.value=c;});};
+  /* late: the fields whose suggestion is still on its way */
+  const late=new Set(),kept=(k,el,guess)=>{const v=(store.get(k)||{})[FS.norm(cwd)];el.value=v??'';if(v==null){late.add(el);guess().then(c=>{late.delete(el);if(c&&!el.value&&document.activeElement!==el)el.value=c;});}};
+  const keep=(el,key)=>{const c=el.value.trim();if(TMR.keeps(c,late.has(el)))teamCheckKeep(cwd,c,key);return c;};
   kept(TM_CHECKS,ck,async()=>REAL?teamCheckGuess(cwd):'');kept(TM_SETUPS,su,()=>teamSetupGuess(cwd));
   const now=()=>TMR.start({pick:S.who,on:on.map(a=>a.id),several:S.several,can:S.can,codex:S.own?.codex??'on'});
   function paint(){
@@ -66,7 +68,7 @@ function teamSheet(cwd,goal='',then){
     for(const b of d.querySelectorAll('.tm-seg button')){const {k,v:x}=b.dataset;b.setAttribute('aria-pressed',String(String(is[k])===x));
       if(!TM_KEYS.includes(k)){if(k==='all')b.disabled=!n.all.find(a=>a.n===+x).ok;continue;}
       const low=!TMR.room(S.mem,gb[x],[]);b.disabled=k==='builder'&&v.no.includes(x);b.lastChild.classList.toggle('low',low);
-      b.dataset.tip=`One takes about ${TMR.gbs(gb[x])}`+(!S.mem?'':low?`, and only ${TMR.gbs(S.mem)} is free`:`. ${TMR.gbs(S.mem)} is free`);b.setAttribute('aria-description',b.dataset.tip);}
+      b.dataset.tip=TMR.tip(gb[x],S.mem);b.setAttribute('aria-description',b.dataset.tip);}
     for(const k of TM_KEYS){const [n,s,ns=n,ss=s]=TM_ROLE[k];put(q(`[data-n=${k}]`),several?ns:n);put(q(`[data-s=${k}]`),several?ss:s);}
     const w=q('[data-warn]');w.hidden=!v.warn;put(w,v.warn);
     const s=q('[data-t=several]'),f=q('[data-t=free]');s.setAttribute('aria-checked',String(several));s.disabled=!!v.why;f.setAttribute('aria-checked',String(S.free));
@@ -77,28 +79,35 @@ function teamSheet(cwd,goal='',then){
     put(q('[data-rn]'),S.rounds?'Asks you after this many, even if there is more to fix':'Goes on until the orchestrator says the goal is met');
     const {manager,...who}=v.who,m=TMR.memLine(TMR.memory({orchestrator:manager,...who},several?n.lim:{builders:1,reviewers:1,all:3},gb,S.mem),several);
     q('.tm-mem').classList.toggle('low',m.low);q('.tm-mem .gauge i').style.width=m.part*100+'%';put(q('[data-mem]'),m.text);
-    const r=repoFor(cwd);put(q('.tm-n'),several?TMR.noteLine(r?repoChanges(r).length:0,S.can?.inner||0):`Helm asks you when the same problem comes back ${TM_STUCK} times, and before anything is committed or pushed.`);}
+    const r=repoFor(cwd);put(q('.tm-n'),several?TMR.noteLine(r?repoChanges(r).length:0,S.can?.inner||0):`Helm asks you when the same problem comes back ${TM_STUCK} times, and before anything is committed or pushed.`);ok();edge();}
+  const ok=()=>go.disabled=!TMR.mayStart(ta.value,S.several,S.can);
+  /* the foot has a line above it only while the rest is longer than the window */
+  const body=q('.tm-body'),edge=()=>d.classList.toggle('long',body.scrollHeight>body.clientHeight+1);new ResizeObserver(edge).observe(body);
   /* what Helm looks up: whether the project can have copies, what the agents' own settings say, and the free memory */
   const look=(f,done)=>f().then(done).then(()=>{if(d.isConnected)paint();});
   const mem=()=>look(memFree,m=>{S.mem=m;});
-  ta.value=goal;go.textContent='Start in '+baseName(cwd);const ok=()=>go.disabled=!ta.value.trim();ok();ta.oninput=ok;paint();
+  ta.value=goal;go.textContent='Start in '+baseName(cwd);ta.oninput=ok;paint();
   const done=()=>{dialogOpen=false;document.removeEventListener('keydown',key,true);for(const e of [scrim,d])e.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);};
+  /* a team with several builders is being started. The window stays until it runs, so a refusal loses nothing */
+  let busy=false;const hold=on=>{busy=d.inert=on;go.textContent=(on?'Starting in ':'Start in ')+baseName(cwd);};
   /* keys: app.dialog */
-  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done();}
+  const key=e=>{if(busy){e.preventDefault();e.stopPropagation();}
+    else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done();}
     else if(e.key==='Tab'){const f=[...d.querySelectorAll('button:not(:disabled),textarea,input')].filter(x=>x.offsetParent),i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus();}};
-  d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const {k,v,t,a}=b.dataset;
+  d.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||busy)return;const {k,v,t,a}=b.dataset;
     if(k){if(TM_KEYS.includes(k))S.who[k]=v;else if(k==='custom')S.custom=!!v;else if(k==='rounds')S.rounds=+v;else S.lim={...S.lim,[k]:+v};paint();}
     /* the switches are the user's yes: to agents that the team opens, and to builders that do not ask */
     else if(t&&(e.isTrusted||!IN_TAURI)){S[t]=!S[t];paint();if(t==='several'&&S[t])mem();}
     else if(a==='no')done();
     else if(a==='go'&&(e.isTrusted||!IN_TAURI)){
-      const g=ta.value.trim();if(!g)return;const c=ck.value.trim(),s=now(),{git,...who}=s.who,{several,free,custom,lim,rounds}=S;
-      store.set(TEAM_KEY,{...S.who,rounds,several,free,custom,lim});teamCheckKeep(cwd,c);done();then?.();
-      if(!s.several){teamStart(cwd,g,who,rounds,c);return;}
-      const setup=su.value.trim();teamCheckKeep(cwd,setup,TM_SETUPS);
-      /* git: not before Codex's setting is known; the engine looks for itself then */
-      teamStart(cwd,g,S.own?{...who,git}:who,0,c,null,{lim:TMR.sizes(custom,lim).lim,free,setup});}});
-  scrim.onclick=done;surface.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(goal?go:ta).focus({preventScroll:true});});
+      if(!TMR.mayStart(ta.value,S.several,S.can))return;const g=ta.value.trim(),s=now(),{git,...who}=s.who,{free,custom,lim,rounds}=S;
+      store.set(TEAM_KEY,TMR.toKeep(S));const c=keep(ck,TM_CHECKS);
+      if(!s.several){done();then?.();teamStart(cwd,g,who,rounds,c);return;}
+      const setup=keep(su,TM_SETUPS);hold(true);
+      /* git: not before Codex's setting is known; the engine looks for itself then. null: it says why in a toast */
+      const T=await teamStart(cwd,g,S.own?{...who,git}:who,0,c,null,{lim:TMR.sizes(custom,lim).lim,free,setup}).catch(()=>null);
+      hold(false);if(T){done();then?.();}else go.focus({preventScroll:true});}});
+  scrim.onclick=()=>{if(!busy)done();};surface.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(goal&&!go.disabled?go:ta).focus({preventScroll:true});});
   document.addEventListener('keydown',key,true);
   mem();look(()=>teamCan(cwd),r=>{S.can=r;});look(()=>teamOwn(cwd),r=>{S.own=r;});}
 

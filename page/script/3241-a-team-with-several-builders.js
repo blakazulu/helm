@@ -104,7 +104,8 @@ function ttRun(T,dir,cmd,ms=TT_MS.check){
 /* {cwd, goal, who, lim, free, setup, check}; who.manager is the older word for the orchestrator. The app only: the demo's
    run is made up */
 async function ttStart({cwd,goal,who,lim,free=false,setup='',check=''}){
-  if(TEAM||TT||!REAL)return null;
+  if(TEAM||TT)return null;
+  if(!REAL){toast('The demo cannot run several builders yet. Turn the switch off to see a team of three.',6000);return null;}
   const w={orchestrator:who.orchestrator??who.manager,builder:who.builder,reviewer:who.reviewer,git:who.git??who.reviewer};
   const T=TT={id:'t'+Math.random().toString(36).slice(2,9).padEnd(7,'0'),cwd,goal,who:w,lim:TMR.limits(lim),free:!!free,setup,check,facts:'',tasks:[],agents:[],asks:[],st:'run',m:'',start:'',head:'',
     n:{},work:[],queue:[],job:null,finish:false,refused:false,sum:'',put:[],before:null,kept:[],modes:[],ship:null,trees:new Set(),git:ttLine(),heavy:ttLine()};
@@ -156,13 +157,17 @@ async function ttBase(T){
   T.m=await T.git(()=>H.teamAdd(T.cwd,T.id,'m',c));T.start=T.head=c;await T.git(()=>H.teamReady(T.cwd,T.m));}
 async function ttBuild(a){
   const T=TT,H=desktop.helm,t=ttTask(a),ok=()=>TT===T&&T.st==='run'&&TMR.live(a);t.st='now';t.by=a.id;
-  try{
+  if(!a.ready)try{
     await ttBase(T);if(!ok())return;
     const base=T.head;T.trees.add(a.id);a.dir=await T.git(()=>H.teamAdd(T.cwd,T.id,a.id,base));a.base=base;if(!ok())return;
     await T.git(()=>H.teamReady(T.cwd,a.dir));if(!ok())return;
     if(T.setup){a.setup=await ttRun(T,a.dir,T.setup,TT_MS.setup);if(!ok())return;}
+    /* that can take long, so the memory is looked at once more. It waits with its copy ready (ttFill comes back to it) */
+    a.ready=true;const fits=await ttRoom(T,a);if(!ok())return;if(!fits){a.waits='memory';return;}
   }catch(e){if(ok())ttEnd(a,'It could not start. '+ttSay(e));return;}
   a.mocks=Date.now();a.step='building';ttWork(a,ttTaskText(a));if(!await ttWindow(a)&&ok())ttLost(a);}
+/* one without a window is not needed any more; its copy may be there already */
+function ttUnheld(a){const T=TT;T.agents=T.agents.filter(x=>x!==a);if(a.dir&&a.role==='builder')ttTree(T,a.id);}
 /* a builder whose work is merged takes the task of one that waits (p), in its own window */
 async function ttReuse(b,p){
   const T=TT,J=T.job={kind:'next',a:b};let to=null;try{to=await ttTries(T,()=>desktop.helm.teamNext(T.cwd,T.id,b.id));}catch{}
@@ -170,7 +175,7 @@ async function ttReuse(b,p){
   /* its folder cannot be used again: another builder opens */
   if(!to)ttLeave(b);
   else if(TMR.live(b)&&TMR.live(p)&&T.agents.includes(p)){
-    T.agents=T.agents.filter(x=>x!==p);b.box.push(...p.box);const t=T.tasks.find(t=>t.id===p.task);t.st='now';t.by=b.id;
+    ttUnheld(p);b.box.push(...p.box);const t=T.tasks.find(t=>t.id===p.task);t.st='now';t.by=b.id;
     Object.assign(b,{task:t.id,base:to,ver:'',files:[],made:[],looks:null,ask:false,round:0,opens:0,step:'building',mocks:Date.now()});
     ttWork(b,'Your last task is merged. This is a new one, and your folder has the merged work of all builders now.\n\n'+ttTaskText(b));}
   ttMerge();}
@@ -407,7 +412,7 @@ function ttPlan(a,x){
   const r=TMR.replan(T.tasks,x.tasks);if(!r.ok){T.refused=true;ttNo(a,r.why);log.info('agents','team plan refused');ttPaint();return;}
   const late=[...r.gone,...r.changed].filter(ttMerging);if(late.length)return ttNo(a,`${late.map(id=>TMR.name(T.tasks.find(t=>t.id===id))).join(' and ')}: approved, and being merged now. Leave it as it is in your plan, or call get_work and wait until it is merged.`);
   const out=r.gone.map(ttHands).filter(Boolean),facts=ttText(x.goal_facts),news=facts&&T.facts&&facts!==T.facts;ttKeepTasks(r.tasks);T.facts=facts||T.facts;
-  for(const b of out)if(ttHeld(b))T.agents=T.agents.filter(y=>y!==b);else ttEnd(b,'');
+  for(const b of out)if(ttHeld(b))ttUnheld(b);else ttEnd(b,'');
   for(const t of T.tasks)t.held=false;
   for(const id of r.changed)ttRetask(T.tasks.find(t=>t.id===id));
   for(const b of T.agents.filter(b=>b.role==='builder'&&b.t&&b.step!=='merged'&&TMR.live(b))){
