@@ -142,7 +142,7 @@ function world(opts = {}) {
     },
     closeTile: (t) => { tiles.splice(tiles.indexOf(t), 1); w.closed.push(t.role); },
     tmSay: (t, text, error = false) => { if (!t.tmHold) return; const h = t.tmHold; t.tmHold = null; (t.said ??= []).push({ n: h.n, tool: h.tool, text, error }); },
-    tmTrust, tmName: (t) => (t.ai === 'codex' ? 'Codex' : 'Claude'), tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), tmAsking: (t) => t.ag?.st === 'waiting' || t.aiSt === 'waiting', tmRests: (t) => t.state !== 'busy', tmStopped: (t) => !!t.stopped, tmKeys: () => false,
+    tmTrust, tmPrompted: new Function('tmTrust', 'Date', three.match(/^const tmPrompted=.*$/m)[0] + ';return tmPrompted;')(tmTrust, { now }), tmName: (t) => (t.ai === 'codex' ? 'Codex' : 'Claude'), tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), tmAsking: (t) => t.ag?.st === 'waiting' || t.aiSt === 'waiting', tmRests: (t) => t.state !== 'busy', tmStopped: (t) => !!t.stopped, tmKeys: () => false,
     tailOf: (s) => s, performance, setInterval: () => 0, clearInterval() {}, setTimeout: (f, ms) => { w.waits.push(ms); return setImmediate(() => gen === w.gen && f()); }, clearTimeout() {},
     /* what Helm keeps in its settings, as text; what the user is asked, and what they click (w.picks, in turn) */
     store: { get: (k) => JSON.parse(w.kept[k] ?? 'null'), set: (k, v) => { if (!(w.full && v)) w.kept[k] = JSON.stringify(v); } }, baseName: (p) => p.split('/').pop(),
@@ -2018,7 +2018,7 @@ const ENDS = {
   '450 ckEnd 1': 'press', '450 ckStop 1': 'press', '450 ckClick 1': 'press', '460 svStop 1': 'other', '660 win.close 2': 'ask', '757 ttDoes 1': 'ask', '757 team 1': 'other', '760 novaMediaStep 1': 'other', '790 wtRemove 1': 'other', '800 dockRestore 2': 'other' };
 /* who calls the functions above that type into the window they are given, and the answer of the cockpit */
 const THROUGH = {
-  '275 tfSendTo 1': 'shut', '324 teamFrame 1': 'press', '324 teamGo 1': 'engine', '324 teamNudge 1': 'engine', '324 teamWake 1': 'engine', '324 tmType 1': 'engine', '3241 ttAnswer 1': 'user', '3241 ttWatch 1': 'engine', '450 ckClick 2': 'press', '450 ckTryAnswer 1': 'press', '450 wkSend 1': 'press',
+  '275 tfSendTo 1': 'shut', '324 teamFrame 1': 'press', '324 teamGo 1': 'engine', '324 teamNudge 1': 'engine', '324 teamWake 1': 'engine', '324 tmLater 1': 'engine', '3241 ttAnswer 1': 'user', '3241 ttWatch 1': 'engine', '450 ckClick 2': 'press', '450 ckTryAnswer 1': 'press', '450 wkSend 1': 'press',
   '670 novaTypeTask 1': 'shut', '670 novaTypeWhenReady 2': 'shut', '670 send_to_claude 1': 'shut', '755 clmSwitch 1': 'shut', '768 padSendTo 1': 'shut', '7693 nsAnswer 1': 'press', '76991 tkPump 1': 'shut' };
 test('every place that types into a window, or closes or ends one, has its reason why Nova cannot use it on an agent', () => {
   assert.deepEqual(calls(/sess\??\.write\(|\bmnWrite\??\.?\(|\bterm\??\.(?:paste|input)\(|\bclipPaste\??\.?\(/g), Object.keys(TYPES).sort());
@@ -2497,6 +2497,7 @@ test("Claude's and Codex's own question about the folder is recognised on their 
     ['  Do you trust the contents of this directory? Working with untrusted contents comes with risk.\n\n› 1. Yes, continue\n  2. No, quit\n\n  Press enter to continue', false],
     /* so narrow that the last line and an option are broken */
     [SCR.claudeTrust.replace('   Yes, I trust this folder', '   Yes, I trust\n   this folder').replace(' enter to confirm · esc to cancel', ' enter to confirm · esc\n to cancel'), true],
+    ['  Trust this folder?\n\n› 1. Trust and continue\n  2. Back\n\n  enter continue · esc\n  back · ctrl+c quit', false],
     [SCR.claudeTrust.replace('Trust this folder?', 'Do you trust this workspace?').replace('No, exit', 'Exit'), true],
   ]) assert.deepEqual(reads(s), { no }, s);
 });
@@ -2505,6 +2506,8 @@ test('what only names it is none: an agent that writes about it, another questio
   for (const [k, s] of Object.entries(SCR)) if (typeof s === 'string' && !own.has(k)) assert.equal(reads(s), null, k);
   for (const s of [
     '', 'Trust this folder?', SCR.claudeTrust + '\nPS C:\\Work\\shop> ', SCR.claudeTrust + '\n\n● Reading the project\n\n✻ Pondering… (3s · esc to interrupt)\n\n● More',
+    /* the program ended, or went on, and its last frame stays above: shells with a prompt of their own, and any word */
+    ...['❯ ', '~\\shop on main via v24.1.0\n❯ ', '╭─ me  ~\\shop  main\n╰─❯ ', 'Working', 'shop'].flatMap((x) => [SCR.claudeTrust, SCR.claudeTrustYes, SCR.codexTrust].flatMap((s) => [s + '\n\n' + x, ...(x === 'shop' ? [] : [s + '\n' + x])])),
     /* read in a terminal, and a question of an agent's about it */
     'PS C:\\Work> cat prompt.txt\n' + SCR.claudeTrust + '\nPS C:\\Work> ',
     ' Should the site trust the files in this folder?\n\n ❯ 1. Yes\n   2. No\n   3. Type something.\n\n Enter to select · ↑/↓ to navigate · Esc to cancel',
@@ -2561,21 +2564,49 @@ test("the orchestrator's own first prompt: the question is there while the team 
   /* a builder that shows its prompt comes forward by the rule of any question */
   await w.get('o'); await w.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', 'a'), task('2', 'b')] }); await w.get('b1'); await tick(w, 1); w.a('b2').t.scr = SCR.codexTrust; await tick(w, 2); assert.equal(w.E.TT.side, 'b2');
 });
+/* the real tmType, with a clock of its own: run(n) lets n of its waits pass, each as long as it asked for */
+const typer = () => {
+  const src = three.slice(three.indexOf('function tmType('), three.indexOf('/* the goal was met and the user asked')), typed = [], later = [], c = { now: 1000 }, live = { on: true, over: false };
+  const f = new Function('tmTrust', 'tmLive', 'teamOver', 'setTimeout', 'Date', three.match(/^const tmPrompted=.*$/m)[0] + '\n' + src + ';return{tmType};')(tmTrust, () => live.on, () => live.over, (f, ms) => later.push([f, ms]), { now: () => c.now });
+  const t = { tm: 'b1', scr: SCR.claudeTrust, term: {}, sess: { write: (x) => typed.push(x) } };
+  const run = (n = 1) => { for (let i = 0; i < n; i++) { const l = later.splice(0); if (l.length) c.now += Math.max(...l.map(([, ms]) => ms)); l.forEach(([f]) => f()); } };
+  return { ...f, t, typed, later, live, run };
+};
 test('nothing is typed into a window with a first prompt, no Enter and no Esc: what was to be typed waits until it is gone', () => {
-  const src = three.match(/^(?:async )?function tmType\([^]*?\n(?=\/\*|const |function |async )/m)[0], typed = [], later = [];
-  const t = { tm: 'b1', scr: SCR.claudeTrust, term: {}, sess: { write: (x) => typed.push(x) } }, live = { on: true };
-  const tmType = new Function('tmTrust', 'tmLive', 'setTimeout', src + ';return tmType;')(tmTrust, () => live.on, (f, ms) => later.push([f, ms])), run = () => later.splice(0).forEach(([f]) => f());
-  tmType(t, 'Go on.'); for (let i = 0; i < 20; i++) run(); assert.deepEqual(typed, []); assert.equal(later.length, 1);
-  t.scr = SCR.realIdle; run(); assert.deepEqual(typed, ['Go on.']); run(); assert.deepEqual(typed, ['Go on.', '\r']); assert.equal(later.length, 0);
+  const { tmType, t, typed, later, run } = typer();
+  tmType(t, 'Go on.'); run(20); assert.deepEqual(typed, []); assert.equal(later.length, 1);
+  /* a window that is drawn again is without it for one look, or two: that is not gone */
+  for (const n of [1, 2, 2]) { t.scr = ''; run(n); t.scr = SCR.claudeTrust; run(); assert.deepEqual(typed, []); }
+  t.scr = SCR.realIdle; run(3); assert.deepEqual(typed, ['Go on.']); run(); assert.deepEqual(typed, ['Go on.', '\r']); assert.equal(later.length, 0);
+  /* where no prompt was, it goes out at once */
+  typed.length = 0; tmType(t, 'y'); assert.deepEqual(typed, ['y']); run(); assert.deepEqual(typed, ['y', '\r']);
   /* it came between the line and its Enter: no Enter goes there, and the line is typed again after it */
-  typed.length = 0; tmType(t, 'x'); t.scr = SCR.codexTrust; for (let i = 0; i < 5; i++) run(); assert.deepEqual(typed, ['x']); t.scr = ''; run(); run(); assert.deepEqual(typed, ['x', 'x', '\r']);
-  /* nobody waits for it any more: the window is gone, the team is over, or it called meanwhile */
-  for (const end of [() => (live.on = false), () => (t.tm = null), () => (t.tmHold = { n: 1 })]) { Object.assign(t, { tm: 'b1', tmHold: null, scr: SCR.claudeTrust }); live.on = true; typed.length = 0; tmType(t, 'x'); end(); t.scr = ''; run(); run(); assert.deepEqual([typed, later.length], [[], 0]); }
+  typed.length = 0; tmType(t, 'x'); t.scr = SCR.codexTrust; run(5); assert.deepEqual(typed, ['x']); t.scr = ''; run(4); assert.deepEqual(typed, ['x', 'x', '\r']);
+  /* two lines for the same window: one Enter each would answer something. Only the newest waits */
+  typed.length = 0; t.scr = SCR.claudeTrust; tmType(t, 'A'); tmType(t, 'B'); assert.equal(later.length, 1); run(2); t.scr = ''; run(6); assert.deepEqual([typed, later.length], [['B', '\r'], 0]);
+});
+test('a line that waits for a first prompt is given up: at Stop, when the goal is met, when the window goes or the agent called', () => {
+  for (const end of [(x) => (x.live.on = false), (x) => (x.t.tm = null), (x) => (x.t.tmHold = { n: 1 }), (x) => (x.live.over = true)]) {
+    const x = typer(); x.tmType(x.t, 'x'); x.run(2); end(x); x.run(2); x.t.scr = ''; x.run(8); assert.deepEqual([x.typed, x.later.length], [[], 0], String(end)); }
+  /* what says that a team is over is the same for both kinds, and Stop sets it */
+  const over = three.match(/^const teamOver=.*$/m)[0]; for (const [TEAM, TT, no] of [[{ st: 'run' }, null, false], [{ st: 'paused' }, null, false], [{ st: 'stopped' }, null, true], [null, { st: 'run' }, false], [null, { st: 'stopped' }, true]]) assert.equal(new Function('TEAM', 'TT', 'ttOver', over + ';return teamOver();')(TEAM, TT, () => TT.st === 'stopped'), no);
+});
+test('a window whose program is gone shows no first prompt, whatever its screen still holds', async () => {
+  for (const [more, is] of [[{}, true], [{ state: 'dead' }, false], [{ ag: { st: 'ended' } }, false], [{ ag: { st: 'starting' } }, true]]) assert.equal(!!tmTrust({ term: {}, state: 'idle', scr: SCR.claudeTrust, ...more }), is, JSON.stringify(more));
+  /* its question goes, and the agent is opened again as any other whose program ended */
+  const w = await prompted(SCR.claudeTrust, { kind: 'agent', ai: undefined, ag: { st: 'starting' } }); assert.equal(callOf(w, 'b1').length, 1); const t = w.a('b1').t;
+  t.ag.st = 'ended'; await tick(w, 3); assert.deepEqual(callOf(w, 'b1'), []); await tick(w, 8); assert.notEqual(w.a('b1').t, t); assert.equal(w.opened.filter((r) => r === 'maker').length, 3);
+});
+test('the prompt is over, and a shell that Helm does not know stands under it: the question goes, and the user is called again', async () => {
+  const w = await prompted(SCR.claudeTrust); assert.equal(callOf(w, 'b1')[0].kind, 'program'); w.a('b1').t.scr = SCR.claudeTrust + '\n\n❯ ';
+  await tick(w, 3); assert.deepEqual(callOf(w, 'b1'), []); await tick(w, 61); assert.equal(callOf(w, 'b1')[0].kind, 'look');
 });
 test('Stop sends no Esc to a first prompt, where it would close the program: in both kinds of team', async () => {
   const w = await prompted(); w.a('b2').t.tmHold = null; w.E.ttStop(); await w.rest(); assert.deepEqual(w.typed, [['lead', '\x1b'], ['maker', '\x1b']], 'the orchestrator and builder 2'); assert.equal(step(w, 'b1'), 'Stopped');
+  /* the window is drawn again at that moment, and one look misses the prompt */
+  const v = await prompted(); v.a('b1').t.scr = ''; v.a('b2').t.tmHold = v.a('o').t.tmHold = null; v.E.ttStop(); await v.rest(); assert.equal(v.typed.length, 2);
   const src = three.match(/^function teamStop\([^]*?\n(?=\/\*)/m)[0];
-  for (const [scr, n] of [[SCR.claudeTrust, 0], [SCR.realIdle, 1]]) { const typed = [], t = { scr, term: {}, sess: { write: (x) => typed.push(x) } }; new Function('TEAM', 'teamOver', 'tmLive', 'teamEnd', 'teamForget', 'teamPaint', 'log', 'tmTrust', src + ';teamStop();')({ st: 'run', turn: 'builder', t: { builder: t } }, () => false, () => true, () => {}, () => {}, () => {}, { info() {} }, tmTrust); assert.equal(typed.length, n); }
+  for (const [scr, n] of [[SCR.claudeTrust, 0], [SCR.realIdle, 1]]) { const typed = [], t = { scr, term: {}, sess: { write: (x) => typed.push(x) } }; new Function('TEAM', 'teamOver', 'tmLive', 'teamEnd', 'teamForget', 'teamPaint', 'log', 'tmPrompted', src + ';teamStop();')({ st: 'run', turn: 'builder', t: { builder: t } }, () => false, () => true, () => {}, () => {}, () => {}, { info() {} }, tmTrust); assert.equal(typed.length, n); }
 });
 test("the user's own Send, from the mockup preview or the browser panel, does not go into a first prompt", async () => {
   const a = { role: 'claude', term: {}, scr: SCR.claudeTrust }, p = preview(null, [a]), t = { pv: { pick: 'C:/p/mockups/x.html', mockFiles: [], top: 'C:/p' } };

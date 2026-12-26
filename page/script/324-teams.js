@@ -196,12 +196,16 @@ function teamPass(from,k,text,line){const T=TEAM;T.work={k,text};T.next[from]=nu
 function teamDrop(k){const T=TEAM,t=T.t[k];delete T.t[k];if(T.rest)T.rest[k]=false;if(T.look===k)T.look='';t.tm=null;t.tmHold=null;tmStill(t);t.el.classList.remove('tm');closeTile(t);}
 /* a member that stopped when the goal was met is told to take its work again (T.rest) */
 function teamWake(k){const T=TEAM,t=T.t[k];if(!T.rest?.[k])return;T.rest[k]=false;if(!t||t.tmHold)return;tmType(t,'There is new work for the team. Call the helm tool get_work.');}
-/* a line and Enter for a member. Never into its program's own first prompt (tmTrust), where Enter takes the marked choice and
-   Claude's is "No, exit": it waits until that is gone, as long as the member still is to hear it */
+/* a line and Enter for a member. Never into its program's own first prompt (tmPrompted), where Enter takes the marked choice and
+   Claude's is "No, exit": it waits until that is gone */
 function tmType(t,x){
-  const later=()=>setTimeout(()=>{if(t.tm&&!t.tmHold&&tmLive(t))tmType(t,x);},1000);
-  if(tmTrust(t)){later();return;}
-  t.sess?.write(x);setTimeout(()=>{if(tmTrust(t))later();else t.sess?.write('\r');},120);}
+  if(t.tmLine!=null){t.tmLine=x;return;}
+  if(tmPrompted(t)){tmLater(t,x);return;}
+  t.sess?.write(x);setTimeout(()=>{if(tmPrompted(t))tmLater(t,x);else t.sess?.write('\r');},120);}
+/* the line that waits for window t, the newest one only. Given up when the team is over, the window is gone or it called */
+function tmLater(t,x){
+  if(t.tmLine!=null)return;t.tmLine=x;
+  setTimeout(()=>{const x=t.tmLine;t.tmLine=null;if(t.tm&&!teamOver()&&!t.tmHold&&tmLive(t))tmType(t,x);},1000);}
 /* the goal was met and the user asked the orchestrator for more: the same team goes on, with a round count of its own */
 function teamMore(goal){
   const T=TEAM;Object.assign(T,{st:'run',rd:0,plan:[],cur:-1,planned:false,more:true,review:null,ship:null,sum:'',report:null,quiet:0,q:null,asks:0,rest:{builder:true,reviewer:true}});if(goal)T.goal=goal;
@@ -329,7 +333,7 @@ function teamEnd(word){if(TEAM.ship?.st!=='run')TEAM.ship=null;for(const k of TM
 /* Stop: the one at work is interrupted (Esc), the others are told */
 function teamStop(){
   const T=TEAM;if(!T||teamOver())return;const t=T.t[T.turn],busy=t&&!t.tmHold&&tmLive(t);
-  T.st='stopped';T.msg=null;teamEnd('The user stopped the team. Stop here.');teamForget();if(busy&&!tmTrust(t))t.sess?.write('\x1b');log.info('agents','team stopped',{rounds:T.rd});teamPaint();}
+  T.st='stopped';T.msg=null;teamEnd('The user stopped the team. Stop here.');teamForget();if(busy&&!tmPrompted(t))t.sess?.write('\x1b');log.info('agents','team stopped',{rounds:T.rd});teamPaint();}
 /* what the team needs from the user: ship (a yes to a push), or for the member at work ask (its own question), look (it never called: a sign-in or another
    screen of its own is up, so nothing is typed into it), quiet (it stopped before it finished) or '' */
 function teamNeeds(){
@@ -490,8 +494,10 @@ const teamAlone=()=>!TEAM.plan.length&&TEAM.turn==='manager'&&!TEAM.look&&!TEAM.
 const tmAsking=t=>!!t&&(IN_TAURI&&t.ag?.st==='waiting'||t.aiSt==='waiting');
 /* window t shows its program's own first prompt, whether the user trusts the folder (AGP.trust): only the user answers it, in that
    window, and nothing is typed there. Read when it is asked for: before something is typed, and once a second in a team with
-   several builders until the agent called for the first time (ttProgram) */
-const tmTrust=t=>t.term?AGP.trust(ckLines(t,40)):null;
+   several builders until the agent called for the first time (ttProgram). Never of a program that is gone: its last screen stays.
+   tmPrompted: it did so in the last 3 seconds, as a window that is drawn again can be without it for a moment */
+const tmTrust=t=>t.term&&t.state!=='dead'&&t.ag?.st!=='ended'?AGP.trust(ckLines(t,40)):null;
+const tmPrompted=t=>{if(tmTrust(t))t.tmFirstAt=Date.now();return t.tmFirstAt>Date.now()-3000;};
 function teamSees(){
   const T=TEAM;/* a push to say yes to shows, before anything else */if(T.ship&&T.ship.st!=='wait')return T.look;
   const ask=['builder','reviewer'].find(k=>tmAsking(T.t[k]));

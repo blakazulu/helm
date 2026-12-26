@@ -516,7 +516,7 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       await page.keyboard.press('Enter');
       await t.at('b1', 'Building');
       await expect(card).toHaveCount(0);
-      await expect.poll(() => got('b1')).toBe('\rGo on.\r');
+      await expect.poll(() => got('b1'), { timeout: 20_000 }).toBe('\rGo on.\r');
       await t.at('b2', 'Waits for you');
       await js(page, '(ttStop(),1)');
       await page.waitForTimeout(500);

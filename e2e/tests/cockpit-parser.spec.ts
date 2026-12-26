@@ -173,6 +173,8 @@ test.describe('the screen reader', { tag: ['@demo', '@cockpit'] }, () => {
     expect(AGP.trust(S.lines(S.claudeTrustYes))).toEqual({ no: false });
     expect(AGP.trust(S.lines(S.codexTrust))).toEqual({ no: false });
     for (const s of [S.trustProse, S.trustPermission, S.realIdle, S.realModelMenu, S.working, S.shellAfterExit]) expect(AGP.trust(S.lines(s))).toBeNull();
+    // it is over, and a shell with a prompt of its own stands under it
+    for (const s of ['\n\n❯ ', '\n❯ ', '\n\nWorking']) expect(AGP.trust(S.lines(S.claudeTrust + s))).toBeNull();
     // the reader of an ordinary Claude window says what it said before
     expect(read(S.claudeTrust).st).toBe('unknown');
   });

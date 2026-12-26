@@ -280,7 +280,7 @@ function ttStop(a=null,why='The user stopped it.',how=''){
   if(a&&a.role!=='orchestrator'){if(a.step==='merged'||a.step==='reported')ttLeave(a);else ttEnd(a,why);ttFill();ttPaint();return;}
   if(how==='drop')for(const x of T.agents)if(x.step==='merged')ttLeave(x);
   T.st='stopped';T.halted=true;T.how=how;ttForget(T);T.finish=false;T.queue=[];ttDrop(T);if(T.ship?.st!=='run')T.ship=null;clearInterval(T.timer);TM.free=false;
-  for(const x of T.agents){if(!TMR.live(x))continue;x.step='stopped';x.waits='';x.lost=x.low=x.ask=false;x.mark++;const t=x.t;if(!t)continue;if(t.tmHold)tmSay(t,'The user stopped the team. Stop here.');else if(tmLive(t)&&!tmTrust(t))t.sess?.write('\x1b');}
+  for(const x of T.agents){if(!TMR.live(x))continue;x.step='stopped';x.waits='';x.lost=x.low=x.ask=false;x.mark++;const t=x.t;if(!t)continue;if(t.tmHold)tmSay(t,'The user stopped the team. Stop here.');else if(tmLive(t)&&!tmPrompted(t))t.sess?.write('\x1b');}
   /* a merge that is not done goes back, so the merge folder holds only good work */
   T.ending=Promise.all([ttJobOff(T,T.job),T.putting]).then(()=>how==='put'?ttPutEnd(T):how==='drop'&&TT===T?ttDropEnd(T):null);log.info('agents','team stopped',{tasks:T.tasks.length,done:T.tasks.filter(t=>t.st==='done').length});ttPaint();ttEmpty(T);}
 /* a team that is over closes with its last window (ttWindowGone). Without any it closes now, or no other could ever start */
@@ -437,7 +437,7 @@ function ttSure(b){
 function ttProgram(a,said=''){
   const T=TT,t=a.t,k=t.ag?.ask,hook=!k||k.kind==='hook',first=t.tmMet?null:tmTrust(t);let was=T.asks.find(q=>q.st==='open'&&q.kind==='program'&&q.from===a.id);
   if(first){
-    a.off=0;if(was?.key==='first')return;const x={kind:'program',text:TMR.first(tmName(t),first.no),choices:[],keys:[],key:'first',own:false,at:Date.now()};
+    a.off=0;t.tmFirstAt=Date.now();if(was?.key==='first')return;const x={kind:'program',text:TMR.first(tmName(t),first.no),choices:[],keys:[],key:'first',own:false,at:Date.now()};
     if(was){Object.assign(was,{text:x.text,choices:[],keys:[],key:x.key,own:false});ttPaint();return;}
     const q=TMR.askUser(T,a,null,x).q;q.told=TMR.tells(T,a).map(b=>b.id);log.info('agents',"a team agent's program asks whether to trust the folder",{role:a.role});
     ttTell(q,'notice',`${TMR.who(a)} waits for the user: its program asks whether to trust the folder, and only the user can answer that.\n\nThe others go on, and you hear when it is answered. Call get_work.`);
