@@ -49,7 +49,7 @@ function ttClick(e){
   if(g==='row')ttPick(b.dataset.id,b.dataset.id===T.at);
   /* never waits for what it gives: that can take as long as a command that still runs */
   else if(g==='close')ttAskClose();
-  else if(g==='stop')ttAskStop();
+  else if(g==='stop')ttAskStop(null,e.isTrusted===true);
   else if(g==='min')teamMode('min');else if(g==='fill')teamMode(T.mode==='fill'?'open':'fill');else if(g==='fold')teamMode(T.mode==='fold'?'open':'fold');
   else if(g==='diff')openShip(T.cwd);
   /* a push is the user's own click on this button, and not one that was on its way to what was there before */
@@ -71,7 +71,7 @@ function ttField(el,on){
   const box=el.parentElement,top=box.scrollTop;if(on)f.scrollIntoView({block:'nearest'});if(box.scrollTop!==top){TT.drawn=null;ttFit();}}
 async function ttStopOne(a){
   const T=TT;if(!T||ttOver()||!TMR.live(a))return;const x=TMR.stopAsk(T,a);
-  if(await askChoice(x.title,x.text,[['cancel','Keep it',false,true],['stop','Stop it',true,false,true]])==='stop'&&TT===T&&TMR.live(a))ttAskStop(a);}
+  if(await askChoice(x.title,x.text,[['cancel','Keep it',false,true],['tt-stop','Stop it',true,false,true]])==='tt-stop'&&TT===T&&TMR.live(a)){ttAskStop(a);return true;}}
 
 /* the rows and the questions of this moment, and the row that shows after them */
 const ttSee=T=>({rows:TMR.flat(TMR.tree(T,!ttWideOn(T))),asks:TMR.asks(T)});

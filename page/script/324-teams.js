@@ -38,13 +38,14 @@ const teamOwn=async cwd=>{if(!REAL)return{claude:'',codex:'on'};try{return await
 
 /* ---- the setup (round 95, mockups start-window.html and start-window-low-memory.html). What holds, what it says and what is
    kept for next time come from TMR.start and the functions around it; here it is only drawn ---- */
-function teamSheet(cwd,goal='',then){
+/* fill: Nova opens it for the user (part 757), with {who, several} and maybe {custom, lim} picked */
+function teamSheet(cwd,goal='',then,fill=null){
   if(TEAM||TT){toast('One team at a time. Close the open team first.');teamMode('open');return;}
   const on=aiOn();if(!on.length){toast('No agent is on. Turn one on in Settings > Agents.');return;}
-  if(REAL&&teamKept()){teamClear().then(ok=>{if(ok)teamSheet(cwd,goal,then);});return;}
+  if(REAL&&teamKept()){teamClear().then(ok=>{if(ok)teamSheet(cwd,goal,then,fill);});return;}
   closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen=true;
   /* who: the user's picks; several, free (off each time), custom, lim: their switches and team size; can, own and mem: what Helm looks up below */
-  const S={...TMR.lastTime(store.get(TEAM_KEY),on.map(a=>a.id)),can:null,own:null,mem:0},gb=memTakes();
+  const S={...TMR.lastTime(store.get(TEAM_KEY),on.map(a=>a.id)),can:null,own:null,mem:0,...fill},gb=memTakes(),t0=Date.now();
   const scrim=document.createElement('div');scrim.className='peek-scrim dlg-scrim';
   const d=document.createElement('div');d.className='dlg tm-sheet';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','Start a team');
   const seg=(k,label,list)=>`<div class="tm-seg" role="group" aria-label="${label}">${list.map(([id,h])=>`<button data-k="${k}" data-v="${id}">${h}</button>`).join('')}</div>`,nums=l=>l.map(n=>[n,n]);
@@ -104,7 +105,8 @@ function teamSheet(cwd,goal='',then){
     /* the switches are the user's yes: to agents that the team opens, and to builders that do not ask */
     else if(t&&(e.isTrusted||!IN_TAURI)){S[t]=!S[t];paint();if(t==='several'&&S[t])mem();}
     else if(a==='no')done();
-    else if(a==='go'&&(e.isTrusted||!IN_TAURI)){
+    /* the user did not open it when Nova did, so a click that was on its way to something else does not start it */
+    else if(a==='go'&&(e.isTrusted||!IN_TAURI)&&!(fill&&Date.now()-t0<TT_TWICE)){
       if(!TMR.mayStart(ta.value,S.several,S.can))return;const g=ta.value.trim(),s=now(),{git,...who}=s.who,{free,custom,lim,rounds}=S;
       store.set(TEAM_KEY,TMR.toKeep(S));const c=keep(ck,TM_CHECKS);
       if(!s.several){done();then?.();teamStart(cwd,g,who,rounds,c);return;}
@@ -112,7 +114,7 @@ function teamSheet(cwd,goal='',then){
       /* git: not before Codex's setting is known; the engine looks for itself then. null: it says why in a toast */
       const T=await teamStart(cwd,g,S.own?{...who,git}:who,0,c,null,{lim:TMR.sizes(custom,lim).lim,free,setup}).catch(e=>{log.warn('agents','team could not start',{kind:e?.name||'error'});toast('The team did not start. '+ttSay(e),5000);return null;});
       if(!d.classList.contains('on')&&!T)return;hold(false);if(T){done();then?.();}else go.focus({preventScroll:true});}});
-  scrim.onclick=()=>{if(!busy)done();};surface.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(goal&&!go.disabled?go:ta).focus({preventScroll:true});});
+  scrim.onclick=()=>{if(!busy)done();};surface.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(goal&&!go.disabled&&!fill?go:ta).focus({preventScroll:true});if(fill)q('.tm-more').scrollIntoView({block:'nearest'});});
   document.addEventListener('keydown',key,true);
   mem();look(()=>teamCan(cwd),r=>{S.can=r;});look(()=>teamOwn(cwd),r=>{S.own=r;});}
 
@@ -391,7 +393,8 @@ function teamBrief(){
   const T=TEAM;return 'This team was at work before, and Helm was restarted. The goal, from the user:\n'+T.goal+(T.plan.length?'\n\nThe plan so far:\n'+T.plan.map((p,i)=>`${i+1}. ${p.title} (${p.st==='done'?'done':p.st==='now'?'at work':'next'})`).join('\n'):'')+'\n\nGo on from here:';}
 const teamResume=async()=>{const r=teamKept();if(r?.v===2){const why=await ttResume(r);if(why)toast('The team could not go on. '+why,8000);return why?null:TT;}return r?teamStart(r.cwd,r.goal,r.who,r.max||0,r.check||'',r):Promise.resolve(null);};
 /* the question about the kept team: at the start of Helm; how: new, before another team starts, or asked, by Nova. One at a
-   time: who asks meanwhile gets the same answer, or the next question when that one had nothing to show */
+   time: who asks meanwhile gets the same answer, or the next question when that one had nothing to show. shown: called when
+   the question comes on the screen (teamAsked, part 757) */
 async function teamOffer(how=''){
   while(teamOffer.on)if(await teamOffer.on.catch(()=>false)||!how)return;
   try{await(teamOffer.on=teamOfferOne('',how));}finally{teamOffer.on=null;}}
@@ -401,7 +404,7 @@ async function teamOfferOne(why,how){
   if(!(await desktop.fs.exists(r.cwd).catch(()=>false))){teamForget();return;}
   if(!await teamHold()){if(how)toast(TT_ELSE+' One team at a time.',6000);return;}
   const off=()=>TEAM||TT||teamKept()?.v!==1,free=()=>{if(!TEAM)teamFree();};if(off()){free();return;}
-  const n=r.plan.filter(p=>p.st==='done').length,a=await askChoice('Go on with the team?',`A team was at work in ${baseName(r.cwd)} when Helm closed${r.plan.length?`, with ${n} of ${r.plan.length} tasks done`:''}.${how==='new'?' Helm can keep only one team, so decide about this one before you start another.':''}`,[...(how==='new'?[['cancel','Not now']]:[]),['no','Let it go'],['go','Go on',true]]);
+  teamOffer.shown?.();const n=r.plan.filter(p=>p.st==='done').length,a=await askChoice('Go on with the team?',`A team was at work in ${baseName(r.cwd)} when Helm closed${r.plan.length?`, with ${n} of ${r.plan.length} tasks done`:''}.${how==='new'?' Helm can keep only one team, so decide about this one before you start another.':''}`,[...(how==='new'?[['cancel','Not now']]:[]),['no','Let it go'],['go','Go on',true]]);
   /* Esc keeps it for the next start */
   if(off())free();
   else if(a==='no'){teamForget();log.info('agents','kept team let go');}

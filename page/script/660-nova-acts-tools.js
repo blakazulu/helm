@@ -192,7 +192,8 @@ const novaTfDef=()=>{if(hkLive(front)&&front.kind==='term')return null;
   const ts=tiles.filter(o=>o.kind==='term'&&hkLive(o)&&tfCan(o)).sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0));return ts.length?[ts[0]]:null;};
 const novaTfOk=t=>novaTermOk(t,true)||(t.kind!=='term'?{error:'That works from a terminal; '+novaWinsSay([t])+' is not one.'}:
   !tfCan(t)?{error:'There is no output to take from '+novaWinsSay([t])+': it counts from the last Enter there, and not while a full-screen program is up.'}:null);
-const novaTermOk=(t,any)=>!t.term?{error:novaWinsSay([t])+' is not a terminal.'}:!any&&(!t.sess||t.state==='dead')?{error:'The shell in '+novaWinsSay([t])+' has ended.'}:null;
+const novaTermOk=(t,any)=>!t.term?{error:novaWinsSay([t])+' is not a terminal.'}:!any&&(!t.sess||t.state==='dead')?{error:'The shell in '+novaWinsSay([t])+' has ended.'}
+  :!any&&tmNeeds(t)?{error:novaWinsSay([t])+' is asking you something. Only you answer it.'}:null;
 /* Ctrl+C into a Claude window only while that Claude is working and not waiting on a question (the cockpit's model,
    read from its screen now); a terminal's is always fine */
 function novaClaudeStop(t){

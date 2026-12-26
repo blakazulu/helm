@@ -320,6 +320,64 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
     });
   });
 
+  test('Nova: she reads the team and its question, and neither answers, stops nor starts one by herself', { tag: '@nova' }, async ({ app, sandbox }) => {
+    const { page } = app;
+    type Said = { ok?: boolean; said?: string; error?: string; items?: string[]; plan?: string };
+    const nova = (tool: string, args: object) => js<Said>(page, `novaRunTool('${tool}',${JSON.stringify(args)})`);
+    const say = (args: object) => nova('helm_tool', { tool: 'team', args: JSON.stringify(args) });
+    let dir = '';
+    await withTeam(page, sandbox, 'tree-nova', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
+      dir = t.dir;
+      await t.call('o', 'get_work');
+      await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
+      for (const id of ['b1', 'b2']) await t.call(id, 'get_work');
+      await t.ask('b1', 'ask_user', { question: 'A table or a list?', choices: ['A table', 'A list'] });
+      await t.at('b1', 'Waits for you');
+      const r = await say({});
+      expect(r.said).toContain('Builder 1 waits for you.');
+      expect(r.items).toContain('Builder 2: Building (Task 2)');
+      expect(r.plan).toContain('A table or a list?');
+      expect(r.plan).toContain('1. A table; 2. A list');
+      // her press is refused, and one that a script makes counts for nothing
+      await expect(page.locator('.tt-ask [data-g=tta]')).toHaveCount(2);
+      expect((await nova('use_helm', { action: 'press', name: 'A table' })).error).toContain('Only you');
+      await js(page, "(document.querySelector('.tt-ask [data-g=tta]').click(),1)");
+      await t.at('b1', 'Waits for you');
+      // the Stop of the bar, by her and by her tool: the user is asked, and only their own click ends it
+      const dlg = page.locator('.dlg.on');
+      expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-acts [data-g=stop]'))") })).said).toContain('Stop the team?');
+      expect((await nova('use_helm', { action: 'press', name: 'Stop the team' })).error).toContain('Only you');
+      await dlg.getByRole('button', { name: 'Keep working' }).click();
+      await expect(page.locator('.dlg')).toHaveCount(0);
+      // the close light of a builder that only waits asks too
+      await js(page, "(NOVA.pressing=1,requestClose(TT.agents.find(a=>a.id==='b1').t),NOVA.pressing=0,1)");
+      await dlg.getByRole('button', { name: 'Keep it' }).click();
+      await expect(page.locator('.dlg')).toHaveCount(0);
+      await t.at('b1', 'Waits for you');
+      expect((await say({ action: 'stop' })).said).toContain('asks the user');
+      expect(await js(page, 'TT.st')).toBe('run');
+      await dlg.getByRole('button', { name: 'Stop the team' }).click();
+      await expect.poll(() => js(page, 'TT.st')).toBe('stopped');
+    });
+    // a new one: the start window, filled in, with the keys in the goal and not on Start
+    const r = await say({ action: 'start', project: path.basename(dir), goal: 'All good', builders: 4, agents: 12 });
+    expect(r.said).toContain('Nothing has started');
+    const s = page.locator('.tm-sheet');
+    try {
+      await expect(s.locator('[data-t=several]')).toHaveAttribute('aria-checked', 'true');
+      await expect(s.locator('[data-t=free]')).toHaveAttribute('aria-checked', 'false');
+      for (const [k, v] of [['builders', '4'], ['reviewers', '1'], ['all', '12']]) await expect(s.locator(`[data-k=${k}][data-v="${v}"]`)).toHaveAttribute('aria-pressed', 'true');
+      await expect(s.locator('textarea')).toHaveValue('All good');
+      await expect(s.locator('textarea')).toBeFocused();
+      await expect(s.locator('[data-a=go]')).toBeEnabled();
+      expect((await nova('use_helm', { action: 'press', name: 'Start in ' + path.basename(dir) })).error).toContain('Only you');
+      expect(await js(page, 'TT||TEAM')).toBeNull();
+    } finally {
+      await s.locator('[data-a=no]').click();
+      await expect(s).toHaveCount(0);
+    }
+  });
+
   test('a restart in the middle of a merge and with an open question: both go on', async ({ app, sandbox }) => {
     const { page } = app;
     await withTeam(page, sandbox, 'tree-again', { builders: 2, reviewers: 1, all: 6 }, async (t) => {

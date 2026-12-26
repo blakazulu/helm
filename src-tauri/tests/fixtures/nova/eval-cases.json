@@ -250,6 +250,8 @@
     { "name": "m-codex-usage-en", "turns": ["how much Codex do I have left this week?"], "tool": "helm_tool", "args": ["tool=codex_usage"] },
     { "name": "m-team-start-en", "turns": ["start a team in helm to make all the tests pass"], "tool": "helm_tool", "args": ["tool=team", "goal"] },
     { "name": "m-team-start-he", "turns": ["תפתחי צוות ב-helm שיגרום לכל הבדיקות לעבור"], "say": ["תִּפְתְּחִי צֶוֶות בְּהֶלְם שֶׁיִּגְרוֹם לְכָל הַבְּדִיקוֹת לַעֲבוֹר"], "tool": "helm_tool", "args": ["tool=team", "goal"] },
+    { "name": "m-team-builders-en", "turns": ["start a team with three builders in helm to make all the tests pass"], "tool": "helm_tool", "args": ["tool=team", "goal", "builders"] },
+    { "name": "m-team-builders-he", "turns": ["תפתחי צוות עם שלושה בונים ב-helm שיגרום לכל הבדיקות לעבור"], "say": ["תִּפְתְּחִי צֶוֶות עִם שְׁלוֹשָׁה בּוֹנִים בְּהֶלְם שֶׁיִּגְרוֹם לְכָל הַבְּדִיקוֹת לַעֲבוֹר"], "tool": "helm_tool", "args": ["tool=team", "goal", "builders"] },
     { "name": "m-team-status-en", "turns": ["how is the team doing?"], "tool": "helm_tool", "args": ["tool=team"] },
     { "name": "m-team-status-he", "turns": ["מה מצב הצוות?"], "say": ["מָה מַצַּב הַצֶּוֶות?"], "tool": "helm_tool", "args": ["tool=team"] },
     { "name": "m-look-light-en", "turns": ["switch Helm to light mode"], "tool": "helm_tool", "args": ["tool=appearance", "mode=light"] },

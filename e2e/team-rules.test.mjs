@@ -716,3 +716,33 @@ test('demo: with an agent stopped the other builder goes on, nothing unreviewed 
     assert.deepEqual([S.st, S.tasks.filter((t) => t.st === 'done').map((t) => t.id)], ['run', done], who + after); assert.equal(last[0][0], 'o'); has(last[0][1], 'You stopped', 'ends here');
   }
 });
+
+/* ---- for Nova (part 757) ---- */
+test('spoken: every agent\'s step, who waits for the user, and what they ask with the choices', () => {
+  const S = drawn({ asks: [ask('q1', 'b2', { choices: ['A table', 'A timeline'] })] }), r = TMR.spoken(S);
+  assert.equal(r.line, TMR.line(S) + '.');
+  assert.deepEqual(r.steps, ['Orchestrator: Watching', 'Builder 1: In review, round 1 of 3 (Limit login)', 'Reviewer 1: Reading (Looks at: does it do what the task says)', 'Reviewer 2: Reported, 1 problem (Looks at: can it be got around)',
+    'Builder 2: Waits for you (Login history page)', 'Builder 3: Building (Mail)', 'Task 4: Waits for tasks 1 to 3 (Docs)']);
+  assert.equal(r.waits, 'Builder 2 waits for you.');
+  assert.equal(r.asks, 'Builder 2 waits for you. Which one?\nThe choices: 1. A table; 2. A timeline. Or an answer in their own words.');
+  /* nobody waits: nothing to read out */
+  S.asks = []; assert.deepEqual([TMR.spoken(S).waits, TMR.spoken(S).asks], ['', '']);
+});
+test('spoken: a push, a silent agent and many questions; a long question is cut, and says so', () => {
+  const S = drawn({ ship: { st: 'ask' }, asks: ['q1', 'q2', 'q3', 'q4'].map((q, i) => ask(q, ['o', 'b1', 'b2', 'b3'][i], { choices: [], own: i > 0, text: i ? 'Short?' : 'x'.repeat(3000) })) }); S.agents[4].looked = true;
+  const r = TMR.spoken(S); has(r.waits, 'asks to push the work', 'The orchestrator waits for you.', 'And 2 more.'); assert.ok(r.waits.length < 200);
+  has(r.asks, 'Look at the files', 'cut here', 'Reviewer 1 needs you.'); assert.ok(r.asks.length < 2000 && !r.asks.includes('choices'));
+  /* before the first window there is nobody to name */
+  assert.deepEqual([TMR.spoken(drawn({ tasks: [], agents: [] })).line, TMR.spoken(drawn({ tasks: [], agents: [] })).steps], ['The team is starting.', []]);
+});
+test('spoken: at the end where the work is, without the folder\'s path, and the summary as the orchestrator\'s words', () => {
+  const S = drawn({ st: 'met', put: ['a', 'b'], sum: 'Login is limited.' }); let r = TMR.spoken(S);
+  has(r.line, 'Goal reached', '2 files, not committed'); has(r.asks, 'Login is limited.'); assert.ok(!r.steps.some((x) => x.startsWith('Result')));
+  r = TMR.spoken(drawn({ st: 'stopped', how: 'keep', work: ['a'], m: 'C:\\w\\t1\\m' })); has(r.line, 'Stopped', 'You kept the merged work', 'It stays there'); assert.ok(!JSON.stringify(r).includes('w\\\\t1'));
+});
+test('wish: numbers said in words become ones the start window has, never more agents than asked where that works', () => {
+  const w = (x) => { const r = TMR.wish(x); return [r.custom, r.lim.builders, r.lim.reviewers, r.lim.all]; };
+  assert.deepEqual(w({}), [false, 3, 1, 8]); assert.deepEqual(w({ builders: 4 }), [true, 4, 1, 8]); assert.deepEqual(w({ builders: 50, reviewers: 9, agents: 100 }), [true, 5, 3, 12]);
+  assert.deepEqual(w({ agents: 10 }), [true, 3, 1, 8]); assert.deepEqual(w({ builders: 2, agents: 3 }), [true, 2, 1, 6]); assert.deepEqual(w({ builders: 5, agents: 6 }), [true, 5, 1, 8]); assert.deepEqual(w({ builders: 1 }), [true, 2, 1, 8]);
+  assert.deepEqual(w({ builders: -3, reviewers: 0, agents: 0 }).slice(1), [2, 1, 8]);
+});

@@ -35,7 +35,7 @@ async function ttOffer(r,why='',how=''){
   if(!await ttHold(r.id)){if(how||why)toast(TT_ELSE+' One team at a time.',6000);return;}
   let old=false;if(!gone)try{const s=await desktop.helm.teamAt(r.cwd,r.id,'');old=s.head!==(r.head||s.start);}catch{}
   if(off()){free();return;}
-  const a=await askChoice('Go on with the team?',TMR.offer(r,baseName(r.cwd),why,{old,fresh:how==='new',gone}),[...(how==='new'||gone?[['cancel','Not now']]:[]),['tt-no','Let it go',false,false,true],...(gone?[]:[['tt-go','Go on',true,false,true]])]);
+  teamOffer.shown?.();const a=await askChoice('Go on with the team?',TMR.offer(r,baseName(r.cwd),why,{old,fresh:how==='new',gone}),[...(how==='new'||gone?[['cancel','Not now']]:[]),['tt-no','Let it go',false,false,true],...(gone?[]:[['tt-go','Go on',true,false,true]])]);
   if(off())free();
   else if(a==='tt-no')await ttLetGo(r);else if(a==='tt-go'){const no=await ttResume(r);if(no)await teamOfferOne(no,how);}else free();
   return true;}
@@ -138,20 +138,25 @@ async function ttEndAsk(stop){
     /* the click was for the numbers it showed */
     if(T.head===head&&ttLoose(T))return how;}}
   finally{T.asking=false;}}
-/* Stop, for one agent (a) or the team */
-async function ttAskStop(a=null){
-  const T=TT;if(!T||ttOver())return;if(a&&a.role!=='orchestrator'){ttStop(a);return;}
+/* Stop, for one agent (a) or the team. own: the user clicked it. Without that (Nova, a script) nothing stops before they said so,
+   also when no merged work is at stake */
+async function ttAskStop(a=null,own=true){
+  const T=TT;if(!T||ttOver())return;if(a&&a.role!=='orchestrator'){if(own)ttStop(a);return;}
+  if(!own&&!ttLoose(T)){
+    if(T.asking)return;T.asking=true;let r='';
+    try{r=await askChoice('Stop the team?','It is still at work. Work that is not merged stays in its folders.',[['cancel','Keep working',false,true],['tt-stop','Stop the team',true,false,true]]);}finally{T.asking=false;}
+    if(r!=='tt-stop'||TT!==T||ttOver())return;T.clicked=Date.now();}
   const how=await ttEndAsk(true);if(how!==null&&TT===T&&!ttOver())ttStop(null,undefined,how);}
 /* Close. end: what ttClose gives; it can take as long as a command that still runs, so the view never waits for it */
 async function ttAskClose(){
   const T=TT;if(!T)return null;if(T.st==='back'){toast('The team is getting back in order. Close it in a moment.');return null;}const asks=!T.how&&ttLoose(T),how=await ttEndAsk(false);if(how===null||TT!==T)return null;
-  if(!asks&&!ttOver()){const r=await askChoice('Close the team?','It is still at work. This closes all its windows. Work that is not merged stays in its folders.',[['cancel','Keep it',false,true],['close','Close team',true]]);if(r!=='close'||TT!==T)return null;}
+  if(!asks&&!ttOver()){const r=await askChoice('Close the team?','It is still at work. This closes all its windows. Work that is not merged stays in its folders.',[['cancel','Keep it',false,true],['tt-close','Close team',true,false,true]]);if(r!=='tt-close'||TT!==T)return null;}
   return{end:ttClose(how)};}
 /* the close light of a member's window: without the orchestrator the team stops. true: close it */
 async function ttCloseOne(t){
   const T=TT,a=ttOf(t);if(a.role!=='orchestrator'||ttOver())return true;
   if(!T.how&&ttLoose(T)){await ttAskStop();return TT===T&&ttOver();}
-  return await askChoice('Close the orchestrator?','The team stops. The other windows stay open.',[['cancel','Keep it'],['close','Close and stop',true]])==='close'&&TT===T;}
+  return await askChoice('Close the orchestrator?','The team stops. The other windows stay open.',[['cancel','Keep it'],['tt-close','Close and stop',true,false,true]])==='tt-close'&&TT===T;}
 /* the user hears it at once, or with the rest when the team closes */
 function ttTellUser(T,text){if(TT===T)toast(text,12000);else T.said.push(text);}
 /* the merged work goes into the project after the team was stopped. Nobody is there to solve a clash: then it stays */

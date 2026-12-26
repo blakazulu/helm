@@ -241,9 +241,10 @@ function seeRef(el){for(const [r,e] of NOVA_SEE.refs)if(e===el)return r;const r=
 const NOVA_PRESS_NEVER=[
   /* the answers to Claude's question (the window's tray, the cockpit's Needs you, the work drawer): only the user */
   {sel:SEE_ANSWER,why:"That answers Claude's question, which only you do: click your answer in Helm."},
-  /* agents together (parts 136 and 324): starting an agent on another agent's request, the team's Start, an answer to a
-     member's question and Continue; they act only on the user's own click too. Her own way is helm_tool team */
-  {sel:'.tm-ask button,.tm-ask input,.tm-sheet [data-a=go],.tm-sheet .switch,.tm-chk,.tm-set,.tmg [data-g=go],.tmg [data-g=ans],.tmg [data-g=push],.tmg [data-g=nopush],.tmg [data-g=tta],.tmg [data-g=ttsend],.tmg [data-g=putin],.tt-own,.tt-stop,.tm-msg button',why:'Only you start an agent another one asked for, or answer it: click it yourself.'},
+  /* agents together (parts 136, 324 and 3244): starting an agent on another agent's request, the team's Start and what the user
+     allows it, an answer to a member's question, Continue, Push, the work into the project and Stop for one agent; they act only
+     on the user's own click too. Her own way is helm_tool team */
+  {sel:'.tm-ask button,.tm-ask input,.tm-sheet [data-a=go],.tm-sheet .switch,.tm-chk,.tm-set,.tmg [data-g=go],.tmg [data-g=ans],.tmg [data-g=push],.tmg [data-g=nopush],.tmg [data-g=tta],.tmg [data-g=ttsend],.tmg [data-g=putin],.tt-own,.tt-stop,.tm-msg button',why:'Only you start agents this way, answer them or decide about their work: click it yourself.'},
   /* the inner browser (parts 326 and 327): which site an agent may use, what Point sends, Take over, and what is allowed or kept in Settings */
   {sel:'.br-ask button,.br-note button,.br-note textarea,.br-drive button,[data-sw="agentWeb"],[data-act^="web-"]',why:'Only you decide what agents do in the browser: click it yourself.'},
   /* the task card's Keep waiting (slice 6, Task 3): after a restart a stored task goes into Claude only by the user's click */
@@ -295,7 +296,8 @@ const NOVA_PRESS_NEVER=[
      her own tools and the user's yes; Keep and Skip act only on the user's own click (memKeep, memSkip) */
   {sel:'.nmc button:not([data-mc=folder]),.nmc textarea,.nmc input,.nmc [role=button],.nmf button,.nmf input,.nmf textarea,[data-sw="novaMemory"],[data-act="mem-change"]',why:'Only you change your notes and profile on the Memory card or in Settings. Ask Nova to remember or forget something instead.'},
   {test:el=>!!el.closest('.dlg[aria-label="Forget this note?"],.dlg[aria-label="Turn memory on?"]'),why:'Only you answer that question about your notes.'},
-  /* a team with several builders (part 3242): whether it goes on, and what becomes of its merged work */
+  /* a team with several builders (parts 3242 and 3244): whether it, or one of its agents, goes on or stops (tt-), and what
+     becomes of its merged work */
   {test:el=>!!el.closest('.dlg')&&/^tt-/.test(el.dataset?.ans||'')||!!el.closest('.dlg[aria-label="Stop the team?"],.dlg[aria-label="Close the team?"]')&&['drop','keep','put'].includes(el.dataset?.ans),why:'Only you decide about the team and its work: click your answer in Helm.'},
   /* the Nova check card's Fix buttons (round 81 B, part 76992): one opens Windows Settings, outside Helm; they act only on
      the user's own click (nkClick, e.isTrusted) */

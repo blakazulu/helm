@@ -5,6 +5,8 @@ const stillRunning=(t,key)=>t.state!=='dead'&&(t.kind==='agent'?key||t.ag?.st===
 async function requestClose(t,key,nova){
   if(t.tm&&TEAM)return teamCloseOne(t);
   if(ttOf(t)?.role==='orchestrator'&&!ttOver()){if(await ttCloseOne(t)&&tiles.includes(t))closeTile(t);return;}
+  /* another agent of that team: its work ends with its window, so Nova asks first, also when it only waits */
+  if((nova||NOVA.pressing)&&!ttOver()&&TMR.live(ttOf(t))){if(await ttStopOne(ttOf(t))&&tiles.includes(t))closeTile(t,true);return;}
   /* Nova's close (round 54 A) stays hers through the question, which only the user answers */
   nova=!!(nova||NOVA.pressing);
   if(t.kind==='file'&&t.view?.dirty){const r=await askSave(baseName(t.path));if(r==='cancel')return;if(r==='save'&&!(await t.view.save()))return;}

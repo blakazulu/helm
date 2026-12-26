@@ -353,6 +353,11 @@ const TMR=(()=>{
     const all=SIZES.all.map(n=>({n,ok:limits({...lim,all:n}).all===n}));if(!SIZES.all.includes(lim.all))lim.all=all.find(x=>x.ok).n;
     const {builders:b,reviewers:r}=lim,need=1+b+b*r;
     return{lim,all,text:`Up to ${b} builders, ${r} reviewer${r>1?'s':''} for each, ${lim.all} agents in all.`+(need>lim.all?` All at once is ${need}, so some wait.`:'')};}
+  /* the team size that somebody asked for in words (Nova, part 757), as this window can show it: never more agents than asked,
+     where that works. custom: a number was said */
+  function wish({builders,reviewers,agents}){
+    const n=limits({builders,reviewers,all:agents});
+    return{custom:[builders,reviewers,agents].some(x=>x!=null),lim:sizes(true,{builders:Math.max(SIZES.builders[0],n.builders),reviewers:n.reviewers,all:SIZES.all.filter(x=>x<=n.all).at(-1)??SIZES.all[0]}).lim};}
   /* m: what memory() gave; part: how much of the free memory it is */
   function memLine(m,several){
     const all=`The whole team can use about ${gbs(m.use)}`,low=!!m.free&&!m.fits;
@@ -526,6 +531,18 @@ const TMR=(()=>{
     some('Left out by the git reviewer',t1([...S.tasks.flatMap(t=>t.out||[]),...(S.out||[])]));
     some('Good to know',[S.kept.length?ended({kept:S.kept}):'',S.modes.length?'Windows cannot mark a file as a program. Git can, with git update-index --chmod=+x: '+S.modes.join(', ')+'.':'',S.shown?.length?ended({shown:S.shown}):'',put&&S.before?ended({before:[S.before]}):'']);
     return{title:over?'Goal reached':'Stopped',text:S.sum||'',parts};}
+  /* the team in words for Nova (part 757), from what the tree shows: line, how far it is (at the end also where the work is, without
+     the folder's path); steps, each agent and each task that nobody has; waits, who needs the user; asks, what they ask, with the
+     choices, or the summary at the end. asks is in the agents' own words */
+  function spoken(S){
+    const cut=(s,n,more='...')=>{s=str(s).replace(/\s+/g,' ');return s.length>n?s.slice(0,n).trimEnd()+more:s;};
+    const at=a=>S.agents.find(x=>x.id===a),rows=flat(tree(S,true)).filter(r=>r.id!=='end'),of=r=>live(at(r.agent)),l=calls(S),over=S.st==='met'||S.st==='stopped',end=over?finished(S):null;
+    const rest=S.agents.filter(a=>live(a)&&!rows.some(r=>r.agent===a.id)).map(a=>row('a:'+a.id,a)),names=l.map(c=>c.title);
+    return{line:S.agents.length?[line(S)+'.',...(end?.parts.find(p=>!p.head)?.l.map(x=>S.m?x.replace(': '+S.m,''):x)||[])].join(' '):'The team is starting.',
+      steps:[...rows.filter(of),...rest,...rows.filter(r=>!of(r))].map(r=>`${r.name}: ${r.step}`+(r.small?` (${cut(r.small,80)})`:'')),
+      waits:[...names.slice(0,4),...(names.length>4?[`And ${names.length-4} more.`]:[])].join(' '),
+      asks:[...l.map(c=>`${c.title} ${cut(c.text||c.small,600,'... (cut here, the rest is on the screen)')}`+(c.choices.length?`\nThe choices: ${c.choices.map((x,i)=>`${i+1}. ${cut(x,100)}`).join('; ')}.`+(c.own?' Or an answer in their own words.':''):'')),
+        ...(end?.text?['The orchestrator\'s summary: '+cut(end.text,600)]:[])].join('\n\n')};}
   /* a row whose window is not there: {title, step, text, parts}, or null */
   function detail(S,id){
     const r=flat(tree(S,true)).find(r=>r.id===id),t=id.startsWith('t:')&&S.tasks.find(t=>t.id===id.slice(2)),a=S.agents.find(a=>a.id===r?.agent),parts=[];if(!r)return null;
@@ -565,7 +582,7 @@ const TMR=(()=>{
     while(l.length&&off.has(l[0].of))l.shift();
     if(l.length===1&&S.tasks.some(t=>t.st!=='done'))l[0]={say:[['o','You stopped an agent, so this made-up run ends here. In a real team the orchestrator gives the task to a new builder.\r\n  Close the team to start again.']],f:()=>{}};
     return l[0];}
-  return{demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,finished,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,finished,spoken,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

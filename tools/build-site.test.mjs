@@ -59,6 +59,12 @@ test('build rebuilds the folder and copies lib', async (t) => {
   assert.ok(!existsSync(join(out, 'stale.txt')));
 });
 
+/* the parts are one script: a name that two of them declare stops the whole page, and no test of a single part sees it */
+test('the script of the stitched page can be read as one', () => {
+  const l = [...stitch(ROOT).matchAll(/<script>([^]*?)<\/script>/g)].map((m) => m[1]);
+  assert.ok(l.some((x) => x.length > 1e6)); for (const x of l) new vm.Script(x);
+});
+
 test('build() on a page tree writes site/demo/index.html that contains the stitched text', async (t) => {
   const dir = tempDir(t);
   const root = join(dir, 'root');

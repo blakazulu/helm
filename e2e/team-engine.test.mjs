@@ -12,7 +12,7 @@ const task = (id, files, needs = [], text = 'Do ' + id) => ({ id, title: 'T' + i
 
 /* of part 324 (the team of three) what goes on after a restart, the start, and what Nova can do (part 757) */
 const three = part('324-teams.js'), cut = (from, to) => three.slice(three.indexOf(from), three.indexOf(to));
-const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function teamSheet(', '  closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen') + 'sheetOpens(cwd,goal);}\n' + cut('function teamUngroup(', 'function teamClose(') + cut('async function teamStart(', '/* starts a member') + cut('/* ---- a team goes on after', '/* ---- the group on the board') + part('757-nova-s-team.js');
+const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function teamSheet(', '  closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen') + 'sheetOpens(cwd,goal,fill);}\n' + cut('function teamUngroup(', 'function teamClose(') + cut('async function teamStart(', '/* starts a member') + cut('/* ---- a team goes on after', '/* ---- the group on the board') + part('757-nova-s-team.js');
 /* a broken rule must fail the test even where the engine catches what git throws */
 let broken = [];
 const rule = (ok, what) => { if (!ok) broken.push(what); };
@@ -129,8 +129,8 @@ function world(opts = {}) {
     /* what Helm keeps in its settings, as text; what the user is asked, and what they click (w.picks, in turn) */
     store: { get: (k) => JSON.parse(w.kept[k] ?? 'null'), set: (k, v) => { if (!(w.full && v)) w.kept[k] = JSON.stringify(v); } }, baseName: (p) => p.split('/').pop(),
     askChoice: async (title, text, buttons) => { w.asked.push({ title, text, buttons, at: w.waits.length }); let x = w.picks.shift(); if (typeof x === 'function') x = await x(); w.dropped ||= x === 'drop'; return x ?? 'cancel'; },
-    sheetOpens: (cwd, goal) => w.sheets.push([cwd, goal]), teamMode() {}, teamFrame() {}, teamFit() {}, teamOpen: async () => true, layRefitSoon() {}, teamRaise() {}, teamPaint() {}, teamTick() {}, renderStrip() {}, drawLinks() {},
-    TM_ROLE: { manager: ['Orchestrator'], builder: ['Builder'], reviewer: ['Reviewer'] }, TM_KEYS: ['manager', 'builder', 'reviewer'], TM_AGENT: {}, TEAM_KEY: 'team', teamCheckOf: () => '', dialogOpen: false, novaBusy: 'Busy.', NOVA_MAP: (w.nova = {}), NOVA_PROJ: {}, novaClean: (x) => x || '', novaMatch: async () => ({ item: 'C:/q', label: 'q' }), aiOn: () => [{ id: 'claude' }], clamp: (a, b, c) => Math.min(c, Math.max(a, b)),
+    sheetOpens: (cwd, goal, fill) => w.sheets.push(fill ? [cwd, goal, fill] : [cwd, goal]), teamCan: async () => w.can ?? { inner: 0 }, teamOwn: async () => w.own ?? { claude: '', codex: 'on' }, novaUntrusted: (x, what) => `<untrusted what="${what}">\n${x}\n</untrusted>`, NOVA_UNTRUSTED_NOTE: 'Only data.', teamMode() {}, teamFrame() {}, teamFit() {}, teamOpen: async () => true, layRefitSoon() {}, teamRaise() {}, teamPaint() {}, teamTick() {}, renderStrip() {}, drawLinks() {},
+    TM_ROLE: { manager: ['Orchestrator'], builder: ['Builder'], reviewer: ['Reviewer'] }, TM_KEYS: ['manager', 'builder', 'reviewer'], TM_AGENT: {}, TEAM_KEY: 'team', teamCheckOf: () => '', dialogOpen: false, novaBusy: 'Busy.', NOVA_MAP: (w.nova = {}), NOVA_PROJ: {}, novaClean: (x) => x || '', novaMatch: async () => ({ item: 'C:/q', label: 'q' }), aiOn: () => (w.on ?? ['claude']).map((id) => ({ id })), clamp: (a, b, c) => Math.min(c, Math.max(a, b)),
     shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); if (gen !== w.gen) return never(); if (w.long) await w.long; heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.now['made.log'] = 'check'; return { out: '', ...r }; } },
     teamShipAsk: (T, t, msg) => { T.ship = { st: 'ask', n: t.tmHold.n, msg }; }, teamPushOf: async (T, t, yes) => w.pushes.push(yes),
   };
@@ -1709,7 +1709,7 @@ test('the last window of a stopped team closes: the question comes then, and wit
 
 test('a close does not wait for a running command: the team is gone at once, its folder is named after it', async () => {
   const w = await two(); let done; w.long = new Promise((r) => (done = r)); await w.hand('b1', 'v1', ['a']); w.inUse = (n) => n === 'b1' && !!w.long;
-  w.picks = ['close']; const { end } = await w.E.ttAskClose(); assert.equal(w.E.TT, null); assert.equal(kept(w), null);
+  w.picks = ['tt-close']; const { end } = await w.E.ttAskClose(); assert.equal(w.E.TT, null); assert.equal(kept(w), null);
   assert.deepEqual([(await end).stay, w.P.tiles.length], [['b1'], 0]); has(w.toasts.at(-1), '/b1'); done();
 });
 
@@ -1743,7 +1743,7 @@ test('the close light of the orchestrator asks, and that of another agent does n
   const w = await half(); const E = w.E, close = (t) => E.ttCloseOne(t);
   w.picks = ['cancel']; assert.equal(await close(w.a('o').t), false); assert.equal(w.E.TT.st, 'run'); assert.equal(await close(w.a('b2').t), true); assert.equal(w.asked.length, 1);
   w.picks = ['keep']; assert.equal(await close(w.a('o').t), true); assert.equal(w.E.TT.st, 'stopped');
-  const v = await two(); v.picks = ['close']; assert.equal(await v.E.ttCloseOne(v.a('o').t), true); has(v.asked[0].title, 'orchestrator');
+  const v = await two(); v.picks = ['tt-close']; assert.equal(await v.E.ttCloseOne(v.a('o').t), true); has(v.asked[0].title, 'orchestrator');
 });
 
 test("the user's changes were in, and the check left a file beside them: they go out and come in again", async () => {
@@ -1823,7 +1823,7 @@ test('a result that was written to its end before Helm heard of it: no question,
   for (const way of ['let go', 'close']) {
     const w = await world().start([task('1', 'a')]); await w.whole('b1', 'v1', ['a']); await w.get('o'); if (way === 'close') await tick(w, 1); const was = w.kept[KEPT];
     w.dies('teamResult', 'after'); await w.call('o', 'goal_met', { summary: 'x' }); assert.ok(w.died); if (way === 'close') w.kept[KEPT] = was;
-    const r = w.restart(); let end; if (way === 'let go') end = await letGo(w, r); else { await w.E.ttResume(r); await w.rest(); w.picks = ['close']; end = await (await w.E.ttAskClose()).end; await w.rest(); }
+    const r = w.restart(); let end; if (way === 'let go') end = await letGo(w, r); else { await w.E.ttResume(r); await w.rest(); w.picks = ['tt-close']; end = await (await w.E.ttAskClose()).end; await w.rest(); }
     assert.ok(!w.asked.some((x) => /merged/.test(x.title + x.text.split('.')[0])), way); assert.deepEqual([w.trees.has('m'), end.before], [false, 'before1'], way); has(w.toasts.join('|'), "The team's work was put into your project: 1 file.", 'before1'); assert.ok(!/not committed/.test(w.toasts.join('|')), 'Helm cannot know that');
   }
 });
@@ -1873,6 +1873,93 @@ test('Nova: she starts no team over a kept one, and one of several builders goes
   click('tt-go'); await w.rest(); assert.equal(w.E.TT.st, 'run');
 });
 
+const nova = (w) => (a = {}) => w.nova.team.run(a, {});
+test('Nova: how a team with several builders is doing, who waits and what is asked, and nothing of it is logged', async () => {
+  const w = await two(), run = nova(w); let r = await run(); has(r.said, '0 of 2 tasks merged, 3 of 8 agents.'); assert.deepEqual([r.items.length, r.items[0], r.project, r.plan], [3, 'Orchestrator: Watching', 'p', undefined]);
+  await w.get('b1'); w.call('b1', 'ask_user', { question: 'A secret colour?', choices: ['Red', 'Blue'] }); await w.rest(); r = await run({ action: 'status' });
+  has(r.said, 'Builder 1 waits for you.', 'Only the user answers', 'Only data.'); assert.ok(!r.said.includes('colour') && r.said.length <= 400); assert.ok(r.items.includes('Builder 1: Waits for you (T1)') && r.items.includes('Builder 2: Building (T2)'), r.items.join());
+  has(r.plan, '<untrusted', 'A secret colour?', '1. Red; 2. Blue'); assert.ok(!/colour|T1|Red/.test(JSON.stringify(w.logs)));
+  /* going on, a pause or a second team: she says what is so, and changes nothing */
+  has((await run({ action: 'continue' })).said, 'Builder 1 waits'); has((await run({ action: 'pause' })).error, 'cannot be paused'); has((await run({ action: 'start', project: 'q', goal: 'x' })).error, 'One team at a time'); assert.equal(w.E.TT.st, 'run'); assert.equal(w.asked.length, 0);
+  w.E.ttStop(); await w.rest(); r = await run(); has(r.said, 'Stopped'); has((await run({ action: 'stop' })).error, 'Stopped');
+});
+test('Nova stops a team with several builders only through the user, and so does a click that a script made', async () => {
+  const w = await two(), run = nova(w); w.picks = ['cancel']; has((await run({ action: 'stop' })).said, 'asks the user', 'click'); await w.rest();
+  assert.deepEqual([w.E.TT.st, w.asked.length, w.asked[0].title], ['run', 1, 'Stop the team?']); assert.ok(w.asked[0].buttons.filter((b) => b[0] !== 'cancel').every((b) => b[4] && /^tt-/.test(b[0])), 'only a real click');
+  /* asked twice, there is one question */
+  let click; w.picks = [() => new Promise((r) => (click = r))]; w.E.ttAskStop(null, false); await w.rest(); w.E.ttAskStop(null, false); await w.rest(); assert.equal(w.asked.length, 2);
+  click('tt-stop'); await w.rest(); assert.deepEqual([w.E.TT.st, w.asked.length], ['stopped', 2]);
+  /* the user's own click ends it at once, as before */
+  const v = await two(); await v.E.ttAskStop(); assert.deepEqual([v.E.TT.st, v.asked.length], ['stopped', 0]);
+  /* one agent is not stopped by a script either */
+  const u = await two(); await u.E.ttAskStop(u.a('b1'), false); assert.equal(step(u, 'b1'), 'Building');
+  /* with merged work there is the question about that work, once; work that was merged while the first one stood is asked about too */
+  const h = await half(); h.picks = ['cancel']; await h.E.ttAskStop(null, false); assert.deepEqual([h.asked.length, h.asked[0].buttons.length, h.E.TT.st], [1, 4, 'run']);
+  const m = await two(); m.picks = [async () => { await m.whole('b1', 'v1', ['a']); return 'tt-stop'; }, 'keep']; await m.E.ttAskStop(null, false); await m.rest(); assert.deepEqual([m.asked.length, m.asked[1].buttons.length, m.E.TT.st, m.E.TT.how], [2, 4, 'stopped', 'keep']);
+});
+test('Nova closes no window of an agent at work without the user, and types into none that waits for them', async () => {
+  const src = part('340-closing-a-working-claude-window-always-a.js'), t = { label: 'b1' }, a = { t, step: 'building' }, w = { closed: [], asked: 0, yes: false, over: false, nova: {} };
+  const close = new Function('w', 'tiles', 'a', 'TMR', src.slice(src.indexOf('const stillRunning='), src.indexOf('\n}\n', src.indexOf('async function requestClose(')) + 3)
+    + ';const TEAM=null,NOVA=w.nova,ttOf=t=>t===a.t?a:undefined,ttOver=()=>w.over,ttStopOne=async()=>(w.asked++,w.yes),closeTile=(t,n)=>w.closed.push(!!n);return requestClose;')(w, [t], a, TMR);
+  await close(t, true, true); w.nova.pressing = 1; await close(t); assert.deepEqual([w.asked, w.closed], [2, []]);
+  w.yes = true; await close(t); assert.deepEqual([w.asked, w.closed], [3, [true]]);
+  /* the user's own click, an agent that stopped before and a team that is over: as always */
+  w.nova.pressing = 0; await close(t); a.step = 'stopped'; await close(t, false, true); a.step = 'building'; w.over = true; await close(t, false, true); assert.deepEqual([w.asked, w.closed.length], [3, 4]);
+  const needs = new Function('ttOf', 'tmAsking', part('757-nova-s-team.js').match(/^const tmNeeds=.*$/m)[0] + ';return tmNeeds;')((t) => t.a, (t) => !!t.menu);
+  assert.deepEqual([{ tm: 'builder', a: { waits: 'user' } }, { tm: 'builder', menu: 1 }, { tm: 'builder', a: { waits: '' } }, { a: { waits: 'user' } }].map((t) => needs(t)), [true, true, false, false]);
+  for (const [f, from] of [['660-nova-acts-tools.js', 'const novaTermOk='], ['670-nova-acts-the-claude-tools.js', 'novaClaudeReady']]) assert.ok(part(f).slice(part(f).indexOf(from)).includes('tmNeeds(t)'), f);
+});
+test('Nova: several builders open the start window filled in, and nothing starts', async () => {
+  const w = world(), run = nova(w); let r = await run({ action: 'start', project: 'q', goal: 'All good', multiple_builders: true, builders: 9, agents: 10 }); await w.rest();
+  has(r.said, 'Nothing has started', 'Up to 5 builders, 1 reviewer for each, 8 agents in all', 'Start'); assert.deepEqual([w.E.TT, w.E.TEAM, w.opened], [null, null, []]);
+  const [cwd, goal, fill] = w.sheets[0]; assert.deepEqual([cwd, goal, fill.several, fill.custom, fill.lim, 'free' in fill, fill.who.builder], ['C:/q', 'All good', true, true, { builders: 5, reviewers: 1, all: 8 }, false, 'claude']);
+  /* no numbers: as the user left the window; a number alone means several too, unless she says no */
+  r = await run({ action: 'start', project: 'q', goal: 'x', multiple_builders: true }); assert.ok(!('custom' in w.sheets[1][2]) && !('lim' in w.sheets[1][2])); has(r.said, 'Up to 3 builders');
+  await run({ goal: 'x', project: 'q', builders: 2 }); assert.equal(w.sheets.length, 3); assert.equal(w.E.TEAM, null);
+  /* a project that cannot have copies is said, and no window opens */
+  w.can = { why: 'It has no commit yet.' }; has((await run({ action: 'start', project: 'q', goal: 'x', multiple_builders: true })).error, 'It has no commit yet.'); assert.equal(w.sheets.length, 3);
+  /* without these the switch is off, whatever the user chose last: a team of three starts, as today */
+  w.kept.team = JSON.stringify({ several: true, custom: true }); assert.ok((await run({ action: 'start', project: 'q', goal: 'x', builders: 1 })).ok); assert.deepEqual([w.sheets.length, w.E.TEAM.goal, w.E.TT], [3, 'x', null]);
+  const v = world(); assert.ok((await nova(v)({ action: 'start', project: 'q', goal: 'x', multiple_builders: false, builders: 3 })).ok); assert.deepEqual([v.sheets.length, v.E.TT], [0, null]);
+});
+test('Nova: what she says about a kept team is true when another Helm window has it', async () => {
+  const w = await half(); w.restart(); const run = nova(w); w.held.add(w.E.ttKept().id); w.P.desktop.helm.teamHold = async () => { throw new Error('Another Helm works on this team.'); };
+  has((await run()).said, 'unless it is at work in another Helm window');
+  for (const a of [{ action: 'continue' }, { action: 'start', project: 'q', goal: 'x' }]) { const r = await run(a); await w.rest(); assert.ok(!r.said, JSON.stringify(r)); has(r.error, 'another Helm window'); assert.ok(!/asks the user/.test(r.error)); }
+  assert.deepEqual([w.asked.length, w.E.TT, w.E.TEAM], [0, null, null]);
+});
+test('Nova takes the old name manager for the orchestrator, and the new one wins', async () => {
+  const start = async (x) => { const w = world(); w.P.TM_AGENT.codex = 'codex'; w.P.TM_AGENT.claude = 'claude'; w.on = ['claude', 'codex']; const r = await nova(w)({ action: 'start', project: 'q', goal: 'x', ...x }); assert.ok(r.ok, r.error); has(r.said, 'orchestrator'); return w.E.TEAM.who.manager; };
+  assert.deepEqual([await start({}), await start({ manager: 'codex' }), await start({ orchestrator: 'codex' }), await start({ orchestrator: 'claude', manager: 'codex' })], ['claude', 'codex', 'codex', 'claude']);
+});
+test('ask_manager of a window from before the rename still reaches the orchestrator', () => {
+  for (const tool of ['ask_orchestrator', 'ask_manager']) {
+    const said = [], passed = [], t = { tm: 'builder' }, T = { st: 'run', t: { builder: t }, turn: 'builder', task: { title: 'Limit' }, asks: 0, next: {} };
+    new Function('TEAM', 'clamp', 'teamOver', 'tmSay', 'teamPass', 'log', 'TM_ASKS', cut('function tmMember(', 'function teamAnswer(') + ';return tmMember;')(T, (a, b, c) => Math.min(c, Math.max(a, b)), () => false, (...a) => said.push(a), (...a) => passed.push(a), { info() {} }, 3)(t, tool, { question: ' For good? ' });
+    assert.deepEqual([said, passed.length, passed[0].slice(0, 2), T.q.text], [[], 1, ['builder', 'manager'], 'For good?'], tool);
+  }
+});
+/* what NOVA_PRESS_NEVER compares: the button itself (el.matches), here by its tag, classes and data in the group it is in */
+const presses = () => {
+  const src = part(readdirSync(new URL('../page/script/', import.meta.url)).find((f) => f.startsWith('690-'))), l = new Function('SEE_ANSWER', src.match(/const NOVA_PRESS_NEVER=\[[^]*?\n[^\n]*\];/)[0] + ';return NOVA_PRESS_NEVER;')('.x');
+  const one = (s, el) => { const m = /^(\w+)?((?:\.[\w-]+)*)((?:\[[^\]]+\])*)$/.exec(s); if (!m) return false; const [, tag, cls, at] = m;
+    return (!tag || tag === el.tag) && cls.split('.').filter(Boolean).every((c) => el.cls.includes(c)) && [...at.matchAll(/\[data-([\w-]+)(?:="?([^"\]]*)"?)?\]/g)].every(([, k, v]) => k in el.data && (v === undefined || el.data[k] === v)) && (!at || /^(?:\[data-[\w-]+(?:="?[^"\]^]*"?)?\])+$/.test(at)); };
+  return (box, tag, cls, data = {}) => l.some((e) => !e.type && e.sel?.split(',').some((s) => { const p = s.trim().split(/\s+/); return one(p.at(-1), { tag, cls, data }) && p.slice(0, -1).every((x) => one(x, { tag: 'section', cls: box, data: {} })); }));
+};
+test('Nova presses only the buttons of a team that change nothing: every one of them is named here', () => {
+  const never = presses(), tree = part('3244-a-team-as-a-tree.js') + three.slice(three.indexOf('function teamShipSay('), three.indexOf('function teamRead(')), all = new Set([...tree.matchAll(/data-g="(\w+)"/g), ...tree.matchAll(/(?<![\w.])b\('(\w+)'/g), ...tree.matchAll(/\w+:\['(\w+)','[A-Z]/g)].map((m) => m[1]));
+  /* stop and close ask the user (ttAskStop, ttAskClose) */
+  const may = ['row', 'close', 'min', 'fill', 'fold', 'stop', 'diff', 'mock', 'own', 'goto'], no = ['tta', 'ttsend', 'push', 'nopush', 'putin'];
+  assert.deepEqual([...all].sort(), [...may, ...no].sort()); for (const g of may) assert.ok(!never(['tmg', 'ttg'], 'button', ['mini'], { g }), g); for (const g of no) assert.ok(never(['tmg', 'ttg'], 'button', ['mini'], { g }), g);
+  assert.ok(never(['tmg', 'ttg'], 'input', ['tt-own']) && never(['tile'], 'button', ['mini', 'tt-stop']));
+  /* the start window: she fills in the goal, the programs and the numbers when it opens, and the rest is the user's */
+  assert.ok(never(['dlg', 'tm-sheet'], 'button', ['btn'], { a: 'go' }) && !never(['dlg', 'tm-sheet'], 'button', ['btn', 'ghosty'], { a: 'no' }) && !never(['dlg', 'tm-sheet'], 'button', [], { k: 'builders', v: '4' }));
+  for (const t of ['several', 'free']) assert.ok(never(['dlg', 'tm-sheet'], 'button', ['switch'], { t }), t); for (const c of ['tm-chk', 'tm-set']) assert.ok(never(['dlg', 'tm-sheet'], 'input', ['tm-in', c]), c);
+});
+test('every question about such a team has buttons that only the user can press', () => {
+  const l = [...(part('3242-a-team-after-a-restart.js') + part('3244-a-team-as-a-tree.js') + part('323-team-rules.js')).matchAll(/\['([\w-]+)','[A-Z][^'\]]*',(?:true|false)[^\]]*\]/g)].filter((m) => m[1] !== 'cancel');
+  assert.ok(l.length >= 8, l.length + ' buttons'); for (const [x, id] of l) { assert.match(x, /,true\]$/, x); assert.match(id, /^(?:tt-(?:go|no|stop|close)|drop|keep|put)$/, x); assert.equal(x.split(',').length, 5, x); }
+});
 test('Nova presses none of the answers about a team', () => {
   const src = part(readdirSync(new URL('../page/script/', import.meta.url)).find((f) => f.startsWith('690-'))), l = new Function('SEE_ANSWER', src.match(/const NOVA_PRESS_NEVER=\[[^]*?\n[^\n]*\];/)[0] + ';return NOVA_PRESS_NEVER;')('.x');
   const never = (title, ans) => l.some((e) => e.test && e.test({ textContent: 'x', dataset: { ans }, closest: (sel) => (sel.includes('.dlg') && (!sel.includes('aria-label') || sel.includes(`"${title}"`)) ? {} : null) }));

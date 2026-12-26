@@ -26,7 +26,7 @@ function novaClaudeReady(t){
   if(!t.term)return{why:n+' is still starting.',wait:true};
   const p=AGP.screen(ckLines(t));ckApply(t,p);const a=t.ag;
   if(!a||a.st==='ended')return{why:n+' has ended.'};
-  if(a.st==='waiting'||p.ask?.menu||a.ask)return{why:n+' is asking you something. Only you answer its questions.',wait:true};
+  if(a.st==='waiting'||p.ask?.menu||a.ask||tmNeeds(t))return{why:n+' is asking you something. Only you answer its questions.',wait:true};
   if(a.st==='working')return{why:n+' is working. Try again when it is done.',wait:true};
   if(a.st==='failed')return{why:n+' stopped on an error. Look at it first.'};
   if((a.st!=='idle'&&a.st!=='done')||!p.box)return{why:n+' is still starting.',wait:true};
