@@ -14,7 +14,7 @@
 //! All of it goes through `git` below, never through Ship's `git::run`. An error is a sentence for the user or an agent:
 //! no path, no file name and nothing of what Git said.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::os::windows::fs::{symlink_dir, symlink_file, FileTypeExt, OpenOptionsExt};
@@ -759,7 +759,29 @@ pub struct Fit {
 
 /// Whether several builders can work in the project at `top`; the text says why not (the start window shows it).
 pub fn can(top: &str) -> Result<Fit, String> {
-    Ok(Fit { inner: fit_repo(top)?.inner(&[])?.len() })
+    let g = fit_repo(top)?;
+    // as `inner`, with the files that are in the project too. One list for both: git walks the folders once
+    let all = ok(g.git(&["ls-files", "-c", "-o", "--exclude-standard", "--deduplicate", "-z"], &[], LONG_MS)?, UNREADABLE)?;
+    let (inner, files): (Vec<&str>, Vec<&str>) = all.split('\0').filter(|p| !p.is_empty()).partition(|p| p.ends_with('/'));
+    // no merge could ever put these into the project (`no_twins`)
+    if has_twins(&files) { Err(TWINS.into()) } else { Ok(Fit { inner: inner.len() }) }
+}
+
+/// Whether Windows cannot have all of these files, because names differ only in capital letters. A folder in two spellings
+/// is one folder, and no harm.
+fn has_twins(files: &[&str]) -> bool {
+    let low: Vec<String> = files.iter().map(|p| p.to_lowercase()).collect();
+    let mut names: HashSet<&str> = HashSet::with_capacity(low.len());
+    if !low.iter().all(|p| names.insert(p)) {
+        return true;
+    }
+    // a file with the name of a folder; the list is sorted, so a folder's files are mostly together
+    let mut last = "";
+    low.iter().filter_map(|p| p.rfind('/').map(|i| &p[..i])).any(|dir| {
+        let new = dir != last;
+        last = dir;
+        new && (names.contains(dir) || dir.match_indices('/').any(|(i, _)| names.contains(&dir[..i])))
+    })
 }
 
 /// A commit of the project as it is on disk, with what is not committed, and without what Git ignores. Nothing points to
@@ -3291,6 +3313,52 @@ mod tests {
         assert_eq!(can(l.t()), Ok(Fit { inner: 1 }));
         git(&l.top, &["add", "sub"]);
         assert!(can(l.t()).unwrap_err().contains("submodules"));
+    }
+
+    /// Names Windows cannot keep apart, as a repository from another system may have them: never merged, so never begun.
+    #[test]
+    fn names_that_differ_only_in_capital_letters_are_refused() {
+        let add = |l: &Lab, name: &str| {
+            let id = git(&l.top, &["rev-parse", "HEAD:a.txt"]);
+            git(&l.top, &["update-index", "--add", "--cacheinfo", &format!("100644,{},{name}", id.trim())]);
+        };
+        // not committed yet, committed, in a folder, in other letters than a to z, and a file named as a folder
+        for name in ["A.txt", "SRC/C.txt", "\u{c4}.txt", "Src"] {
+            let l = Lab::new();
+            l.put("\u{e4}.txt", "x\n");
+            l.commit("second");
+            assert_eq!(can(l.t()), Ok(Fit { inner: 0 }));
+            add(&l, name);
+            assert_eq!(can(l.t()), Err(TWINS.into()), "{name}");
+            git(&l.top, &["commit", "--quiet", "-m", "twins"]);
+            assert_eq!(can(l.t()), Err(TWINS.into()), "{name}");
+        }
+        // a folder in two spellings is one folder with other files, and a new file of its own is no twin
+        let l = Lab::new();
+        add(&l, "SRC/other.txt");
+        l.put("new.txt", "x\n");
+        assert_eq!(can(l.t()), Ok(Fit { inner: 0 }));
+    }
+
+    /// What `can` costs on a large project: `cargo test --lib -- --ignored --nocapture what_can_costs`.
+    #[test]
+    #[ignore]
+    fn what_can_costs() {
+        let l = Lab::new();
+        let id = git(&l.top, &["rev-parse", "HEAD:a.txt"]);
+        let mut list = String::new();
+        for n in 0..300_000 {
+            list += &format!("100644 {}\tpackages/part{:03}/src/folder{:02}/a_file_with_a_name_{n}.ts\n", id.trim(), n % 500, n % 37);
+        }
+        let file = l.dir.path().join("list");
+        fs::write(&file, list).unwrap();
+        let ok = std::process::Command::new("git").args(["update-index", "--index-info"]).current_dir(&l.top).stdin(File::open(&file).unwrap()).status().unwrap();
+        assert!(ok.success());
+        for _ in 0..3 {
+            let t = std::time::Instant::now();
+            assert!(can(l.t()).is_ok());
+            println!("can, 300,000 files in the index: {:?}", t.elapsed());
+        }
     }
 
     #[test]

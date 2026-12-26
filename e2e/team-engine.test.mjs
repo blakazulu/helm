@@ -51,6 +51,7 @@ function world(opts = {}) {
   };
   const ver = (n) => w.ver[n] ?? 'v0';
   const helm = {
+    teamOwn: async () => { if (!w.own) throw new Error('Not read.'); return w.own; },
     teamCan: git('can', () => { if (opts.cannot) throw new Error(opts.cannot); return { inner: 0 }; }),
     teamSnapshot: git('snapshot', (dir) => { const n = nameOf(dir); if (dir === 'C:/p') return 'c0'; (was[n] ??= {})[ver(n)] = [...(w.changed[n] ?? [])]; return ver(n); }),
     teamAdd: git('add', (top, team, name) => `C:/w/${team}/${name}`),
@@ -362,6 +363,17 @@ test('more reviewers open only while there is a place', async () => {
   has(await w.get('b1'), 'Reviewer 1 (r1), 0 problems', 'Reviewer 2 (r2), 1 problem');
 });
 
+test('Codex is no builder while its own Windows sandbox is off, and solves no clash unless it is on', async () => {
+  const w = world(); w.own = { claude: '', codex: 'off' };
+  assert.equal(await w.E.ttStart({ cwd: 'C:/p', goal: 'x', who: { manager: 'claude', builder: 'codex', reviewer: 'claude' } }), null);
+  assert.match(w.toasts[0], /Codex.*sandbox is off/); assert.deepEqual([w.E.TT, w.opened], [null, []]);
+  const git = async (own, who) => { const w = world(); w.own = own; await w.E.ttStart({ cwd: 'C:/p', goal: 'x', who: { manager: 'claude', builder: 'claude', reviewer: 'codex', ...who } }); return w.E.TT.who.git; };
+  assert.equal(await git({ codex: 'on' }), 'codex');
+  assert.equal(await git({ codex: 'off' }), 'claude');
+  /* it could not be read */
+  assert.equal(await git(null), 'claude');
+  assert.equal(await git({ codex: 'off' }, { git: 'open' }), 'open');
+});
 test('no memory: the second builder waits, the first one never does', async () => {
   const w = world(); let room = false; w.E.fits(async () => room);
   await w.start([task('1', 'a'), task('2', 'b')]);

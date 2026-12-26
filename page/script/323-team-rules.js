@@ -94,11 +94,14 @@ const TMR=(()=>{
     if(role==='reviewer'&&(reviewers(opener)>=lim.reviewers||last&&reviewers(opener)))return'wait';
     if(role==='builder'&&(count(a=>a.role==='builder')>=lim.builders||last))return'wait';
     return'ok';}
-  /* the most the team can use at once, in GB. who: the program of each role, gb: what one agent of each program takes.
-     Tried for every number of builders, since a reviewer can take more than a builder; + 1 is the git reviewer */
+  /* the most the team can use at once, in GB. who: the program of each role (git: the reviewer's when it is left out), gb:
+     what one agent of each program takes. Tried for every number of builders, since a reviewer can take more than a builder,
+     and with and without the git reviewer */
   function memory(who,lim,gb,freeGb){
-    let most=0;
-    for(let b=1;b<=Math.min(lim.builders,lim.all-1);b++)most=Math.max(most,b*gb[who.builder]+Math.min(b*lim.reviewers+1,lim.all-1-b)*gb[who.reviewer]);
+    let most=0;const git=gb[who.git??who.reviewer],rev=gb[who.reviewer];
+    for(let b=1;b<=Math.min(lim.builders,lim.all-1);b++){
+      const r=b*lim.reviewers,left=lim.all-1-b;
+      most=Math.max(most,b*gb[who.builder]+Math.max(Math.min(r,left)*rev,left?git+Math.min(r,left-1)*rev:0));}
     const use=Math.round((gb[who.orchestrator]+most)*100)/100;
     return{use,free:freeGb,fits:use<=freeGb-KEEP};}
 
@@ -332,7 +335,53 @@ const TMR=(()=>{
     if(!x.owes||x.keys)return'';
     if(!x.stop)return x.secs>=120?'look':'';
     return x.secs<(x.slow?90:15)?'':x.told?'reopen':'remind';}
-  return{ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+
+  /* ---- the start window (part 324) and what an agent takes (part 3243). Memory is in GB, and 0 free means that it is not
+     known: too little is a warning, never a block ---- */
+  const TYPICAL={claude:.9,codex:.35,open:1},LAST=5;
+  const takes=had=>Object.fromEntries(Object.entries(TYPICAL).map(([k,v])=>[k,Number.isFinite(had?.[k])&&had[k]>0?had[k]:v]));
+  /* one more measurement: the last ones, and the highest of them */
+  function peak(l,gb){const last=[...(Array.isArray(l)?l:[]),Math.round(gb*100)/100].slice(-LAST);return{last,gb:Math.max(...last)};}
+  const gbs=n=>Math.round(n*10)/10+' GB';
+  /* whether one more agent that takes gb fits. young: the ones that opened just now, {gb, used}: they still grow to their gb */
+  const room=(free,gb,young)=>!free||Math.round((free-KEEP-gb-young.reduce((n,y)=>n+Math.max(0,y.gb-y.used),0))*100)>=0;
+  const SIZES={builders:[2,3,4,5],reviewers:[1,2,3],all:[6,8,12]};
+  /* the team size as it is picked (l, only with custom): lim, all with which of its numbers can be picked, and the line */
+  function sizes(custom,l){
+    const of=k=>custom&&SIZES[k].includes(l?.[k])?l[k]:undefined,lim=limits({builders:of('builders'),reviewers:of('reviewers'),all:of('all')});
+    const all=SIZES.all.map(n=>({n,ok:limits({...lim,all:n}).all===n}));if(!SIZES.all.includes(lim.all))lim.all=all.find(x=>x.ok).n;
+    const {builders:b,reviewers:r}=lim,need=1+b+b*r;
+    return{lim,all,text:`Up to ${b} builders, ${r} reviewer${r>1?'s':''} for each, ${lim.all} agents in all.`+(need>lim.all?` All at once is ${need}, so some wait.`:'')};}
+  /* m: what memory() gave; part: how much of the free memory it is */
+  function memLine(m,several){
+    const all=`The whole team can use about ${gbs(m.use)}`,low=!!m.free&&!m.fits;
+    return{low,part:m.free?Math.min(1,m.use/m.free):0,text:!m.free?all+'.':!low?`${all}. ${gbs(m.free)} is free, so it fits.`
+      :`${all}, and ${gbs(m.free)} is free. `+(several?`Helm keeps ${KEEP} GB for your PC, so some wait.`:'Your PC may get slow.')};}
+  /* who solves clashes: the reviewer's program, but it changes files, which Codex can only with its own sandbox on */
+  const joiner=(who,codex)=>who.reviewer==='codex'&&codex!=='on'?who.builder:who.reviewer;
+  /* what holds, from what the user picked. pick: the program of each role (manager, builder, reviewer); on: the programs that
+     are on; several: the switch; can: null while it is looked up, {inner}, or {why}; codex: its sandbox for Windows, on, off or
+     unknown. Gives several, why it cannot be on, who, no (the programs that cannot be builders) and warn, a line about that */
+  function start({pick,on,several,can,codex}){
+    const fix='Type /setup-default-sandbox in a Codex window to turn it on',may=on.filter(i=>i!=='codex'||codex!=='off');
+    const why=can?.why||(may.length?'':`Only Codex is on, and it could not change files as a builder: its own sandbox is off. ${fix}, or turn on another agent in Settings > Agents.`);
+    if(!several||why)return{several:false,why,who:{...pick},no:[],warn:''};
+    const builder=may.includes(pick.builder)?pick.builder:may[0],no=on.filter(i=>!may.includes(i)),who={...pick,builder};
+    return{several:true,why,who:{...who,git:joiner(who,codex)},no,warn:no.length?`Codex cannot be a builder yet: its own sandbox is off, so it could not change files. ${fix}.`
+      :builder==='codex'&&codex==='unknown'?'Helm could not see whether Codex may change files on this PC. If its builders cannot, pick another agent.':''};}
+  /* under "Builders do not ask for permission". mode: Claude Code's own, from the user's settings */
+  const freeLine=(on,builder,mode)=>builder==='claude'&&mode==='bypassPermissions'?'Claude already works without asking: its own settings say so. A command could reach outside their copy.'
+    :'They work without asking. A command could reach outside their copy.'+(on&&builder==='claude'?' The first time, Claude shows a warning in its window, and you have to accept it there.':'');
+  const noteLine=(files,inner)=>(files?`The builders also see your ${files} uncommitted file${files>1?'s':''}. `:'')
+    +(inner?`${inner} git project${inner>1?'s':''} inside this one ${inner>1?'are':'is'} left out of their copies. `:'')+'Helm asks before it commits or pushes.';
+  /* the choices as they were kept (s), with what is missing or wrong as at the first time. on: the programs that are on */
+  function lastTime(s,on){
+    const who={};['manager','builder','reviewer'].forEach((k,i)=>who[k]=on.includes(s?.[k])?s[k]:on[i%on.length]);
+    return{who,rounds:[3,5,10].includes(s?.rounds)?s.rounds:0,several:s?.several===true,free:s?.free===true,custom:s?.custom===true,lim:sizes(true,s?.lim).lim};}
+  /* a first suggestion for the command that gets a copy ready. has: whether the project's folder has that file */
+  const LOCKS=[['package-lock.json','npm ci'],['pnpm-lock.yaml','pnpm install --frozen-lockfile'],['yarn.lock','yarn install'],['bun.lock','bun install --frozen-lockfile'],['bun.lockb','bun install --frozen-lockfile']];
+  const setupOf=has=>!has('package.json')?'':LOCKS.find(([f])=>has(f))?.[1]||'npm install --no-package-lock';
+  return{KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,memLine,joiner,start,freeLine,noteLine,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

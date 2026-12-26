@@ -457,6 +457,13 @@ pub(crate) fn read_settings(path: &Path) -> Result<(Value, bool), String> {
     }
 }
 
+/// How Claude Code starts by the user's own settings (`permissions.defaultMode`), or "" when they do not say. Nothing else
+/// in them is looked at.
+pub fn own_mode(path: &Path) -> String {
+    let v = read_settings(path).map(|(v, _)| v).unwrap_or_default();
+    v["permissions"]["defaultMode"].as_str().unwrap_or_default().to_string()
+}
+
 pub fn plan(path: &Path, exe: &Path) -> Result<HooksPlan, String> {
     let (v, exists) = read_settings(path)?;
     let cmd = hook_command(exe);
@@ -754,6 +761,25 @@ pub fn uninstall(path: &Path, backups: &Path) -> Result<HooksDone, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_mode_is_read_from_the_users_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        assert_eq!(own_mode(&path), "");
+        for (text, is) in [
+            (r#"{"permissions":{"defaultMode":"bypassPermissions","allow":["Bash(secret)"]}}"#, "bypassPermissions"),
+            ("\u{feff}{\"permissions\":{\"defaultMode\":\"acceptEdits\"}}", "acceptEdits"),
+            (r#"{"permissions":{"defaultMode":7}}"#, ""),
+            (r#"{"permissions":[]}"#, ""),
+            ("{}", ""),
+            ("not json", ""),
+        ] {
+            std::fs::write(&path, text).unwrap();
+            assert_eq!(own_mode(&path), is, "{text}");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        }
+    }
 
     #[test]
     fn hook_input_keeps_no_text() {

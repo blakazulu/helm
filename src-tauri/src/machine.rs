@@ -551,6 +551,8 @@ pub(crate) struct Detail {
     pub started: u64,
     pub cpu: u64,
     pub ram: u64,
+    /// All it asked for itself, also what Windows moved out of the memory.
+    pub private: u64,
     pub path: Option<String>,
 }
 
@@ -564,13 +566,13 @@ pub(crate) fn detail(pid: u32, want_path: bool) -> Option<Detail> {
             cb: size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32,
             ..Default::default()
         };
-        let ram =
+        let (ram, private) =
             if K32GetProcessMemoryInfo(h, &mut m as *mut _ as *mut PROCESS_MEMORY_COUNTERS, m.cb)
                 .as_bool()
             {
-                m.PrivateWorkingSetSize as u64
+                (m.PrivateWorkingSetSize as u64, m.PrivateUsage as u64)
             } else {
-                0
+                (0, 0)
             };
         let path = if want_path {
             let mut buf = [0u16; 1024];
@@ -586,6 +588,7 @@ pub(crate) fn detail(pid: u32, want_path: bool) -> Option<Detail> {
             started: if times { ticks(c) } else { 0 },
             cpu: if times { ticks(k) + ticks(u) } else { 0 },
             ram,
+            private,
             path,
         })
     }
@@ -875,7 +878,8 @@ fn cpu_name() -> String {
     String::from_utf16_lossy(&buf[..n]).trim().to_string()
 }
 
-fn memory() -> (u64, u64) {
+/// What is used and all there is, in bytes; zeros when it cannot be read.
+pub(crate) fn memory() -> (u64, u64) {
     let mut m = MEMORYSTATUSEX {
         dwLength: size_of::<MEMORYSTATUSEX>() as u32,
         ..Default::default()

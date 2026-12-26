@@ -68,6 +68,42 @@ pub fn look(home: &Path) -> Result<Look, String> {
     Ok(Look { list, model: get(MODEL), effort: get(EFFORT) })
 }
 
+/// Whether Codex's own sandbox for Windows is on: "on", "off" or "unknown". While it is off, Codex turns the write access
+/// of `-s workspace-write` into read-only, so a builder could change nothing. `home`: Codex's folder, `system`: the
+/// folder with this PC's defaults, `top`: the project. Read only, and nothing else in these files is looked at.
+pub fn sandbox(home: &Path, system: Option<&Path>, top: &Path) -> &'static str {
+    let user = said(&home.join("config.toml")).or_else(|| said(&system?.join("config.toml"))).unwrap_or("off");
+    // the project's own file comes first in Codex, but only once Codex trusts the project
+    match said(&top.join(".codex").join("config.toml")) {
+        Some(s) if s != user => "unknown",
+        _ => user,
+    }
+}
+
+/// What one of Codex's files says about it: "on", "unknown", or nothing. The keys and what they do were seen with
+/// `codex doctor` of 0.180.0, which names the sandbox it would use.
+fn said(file: &Path) -> Option<&'static str> {
+    let Ok(doc) = read(file).and_then(|t| parse(&t)) else {
+        return Some("unknown");
+    };
+    let get = |table: &str, key: &str| doc.get(table).and_then(|t| t.get(key));
+    let on = |table: &str, key: &str| get(table, key).and_then(Item::as_bool);
+    if let Some(v) = get("windows", "sandbox") {
+        return Some(match v.as_str() {
+            Some("elevated" | "unelevated") => "on",
+            Some("mxc") if on("windows", "allow_mxc") != Some(false) => "on",
+            // Codex refuses the file
+            _ => "unknown",
+        });
+    }
+    // the older switches still count
+    if ["elevated_windows_sandbox", "experimental_windows_sandbox"].iter().any(|k| on("features", k) == Some(true)) {
+        return Some("on");
+    }
+    // taken where this PC has it
+    (on("features", "prefer_mxc") == Some(true)).then_some("unknown")
+}
+
 /// One top-level line gets a new value; what stands around it (a comment, spaces) stays.
 fn put(doc: &mut DocumentMut, key: &str, val: &str) {
     let mut v = toml_edit::Value::from(val);
@@ -145,6 +181,50 @@ mod tests {
         set(t.path(), &bk, "gpt-6-luna", "low").unwrap();
         assert_eq!(std::fs::read_to_string(bk.join("codex-config-before-helm.toml")).unwrap(), was);
         assert_eq!(std::fs::read_to_string(bk.join("codex-config-last.toml")).unwrap(), now);
+    }
+
+    /// Each file as `codex doctor` of 0.180.0 read it.
+    #[test]
+    fn the_windows_sandbox_as_codex_reads_it() {
+        let (sys, top) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for (config, is) in [
+            ("", "off"),
+            ("model = \"x\"\nsandbox_mode = \"workspace-write\"\n", "off"),
+            ("[windows]\n", "off"),
+            ("\u{feff}[windows]\nsandbox = \"unelevated\"\n", "on"),
+            ("windows.sandbox = \"elevated\"\n", "on"),
+            ("windows = { sandbox = \"mxc\" }\n", "on"),
+            ("[features]\nelevated_windows_sandbox = true\n", "on"),
+            ("[features]\nexperimental_windows_sandbox = true\n", "on"),
+            ("[features]\nelevated_windows_sandbox = false\n", "off"),
+            // used where this PC has it
+            ("[features]\nprefer_mxc = true\n", "unknown"),
+            // Codex does not start with these
+            ("[windows]\nsandbox = \"yes\"\n", "unknown"),
+            ("[windows]\nsandbox = \"mxc\"\nallow_mxc = false\n", "unknown"),
+            ("windows = [nope", "unknown"),
+        ] {
+            let t = home(config);
+            assert_eq!(sandbox(t.path(), Some(sys.path()), top.path()), is, "{config}");
+            assert_eq!(std::fs::read_to_string(t.path().join("config.toml")).unwrap(), config);
+        }
+        // no file at all
+        assert_eq!(sandbox(&sys.path().join("none"), None, top.path()), "off");
+    }
+
+    #[test]
+    fn the_windows_sandbox_from_the_pc_and_from_the_project() {
+        let (sys, top) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let on = "[windows]\nsandbox = \"elevated\"\n";
+        std::fs::write(sys.path().join("config.toml"), on).unwrap();
+        assert_eq!(sandbox(home("model = \"x\"\n").path(), Some(sys.path()), top.path()), "on");
+        // the project's counts once Codex trusts the project, which Helm does not look up
+        std::fs::create_dir(top.path().join(".codex")).unwrap();
+        std::fs::write(top.path().join(".codex/config.toml"), on).unwrap();
+        assert_eq!(sandbox(home("").path(), None, top.path()), "unknown");
+        assert_eq!(sandbox(home(on).path(), None, top.path()), "on");
+        std::fs::write(top.path().join(".codex/config.toml"), "model = \"x\"\n").unwrap();
+        assert_eq!(sandbox(home("").path(), None, top.path()), "off");
     }
 
     #[test]

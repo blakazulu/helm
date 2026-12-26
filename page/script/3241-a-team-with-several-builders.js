@@ -70,7 +70,7 @@ function ttTalk(a,tool,x){
 const TT_AGAIN=2,TT_DUE=3,/* failed tries of the git reviewer */TT_TRY=2,/* ms */TT_MS={pause:1500,check:600000,setup:1200000};
 /* the tree on the board (its own part) draws from here, at most once a frame */
 let ttDraw=()=>{};
-/* whether there is memory for one more agent; the start window's part measures it */
+/* whether there is memory for one more agent (part 3243) */
 let ttFits=async(T,a)=>true;
 const ttOver=()=>!TT||TT.st==='met'||TT.st==='stopped',ttLead=()=>TT.agents[0],ttTask=a=>TT.tasks.find(t=>t.id===a.task);
 const ttWait=ms=>new Promise(r=>setTimeout(r,ms)),ttSay=e=>e?.message??String(e);
@@ -112,6 +112,10 @@ async function ttStart({cwd,goal,who,lim,free=false,setup='',check=''}){
   if(ids.some(i=>!aiHere(i)))await aiLook();
   const not=ids.find(i=>!aiHere(i));if(not)return no((aiOf(not)?.n||'An agent')+' is not on this PC, so the team did not start. Install it in Settings > Agents.');
   try{await desktop.helm.teamCan(cwd);}catch(e){return no('Several builders cannot work here. '+ttSay(e));}
+  /* the start window says this before; the project or Codex's settings may have changed since, and Nova has no window */
+  let codex='unknown';try{codex=(await desktop.helm.teamOwn(cwd)).codex;}catch{}
+  if(w.builder==='codex'&&codex==='off')return no('Codex cannot be a builder yet: its own sandbox is off, so it could not change files.');
+  w.git=who.git??TMR.joiner(w,codex);
   if(TT!==T)return null;
   TM.free=T.free;const o=ttAgent('orchestrator','',{step:'reading'});
   ttWork(o,`The goal, from the user:\n\n${goal}\n\nAt most ${T.lim.builders} builders work at the same time. Tasks beyond that wait.`);

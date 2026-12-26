@@ -61,6 +61,7 @@ mod statusline;
 mod team;
 mod team_git;
 mod team_guard;
+mod team_mem;
 mod transfer;
 mod update;
 mod watch;
@@ -673,6 +674,8 @@ pub fn run() {
             commands::team_take,
             commands::team_reply,
             commands::team_can,
+            commands::team_own,
+            commands::team_mem,
             commands::team_snapshot,
             commands::team_add,
             commands::team_ready,

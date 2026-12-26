@@ -101,6 +101,8 @@ function tauriDesktop(){
       /* Helm's two Claude Code mods, auto-model and watch: [{name, state: on|own|off}] */
       /* Codex's own hooks (live status of its windows), and that the first run's setup was opened */
       teamConfig:()=>call('team_config'),teamTake:ids=>call('team_take',{ids}),teamReply:(id,n,text,error,image)=>call('team_reply',{id,n,text,error,image:image??null}),
+      /* teamOwn: what the agents' own settings say, read only: claude, its permission mode or '', and codex, whether its sandbox for Windows is on, off or unknown. teamMem gives {free, used}, in bytes: used is what each of these programs takes with all it started, 0 when it ended */
+      teamOwn:top=>call('team_own',{top}),teamMem:pids=>call('team_mem',{pids}),
       /* a team's worktrees (team_git.rs): teamCan gives {inner}, how many git projects inside this one are left out, and its error says why several builders cannot work here; teamRemove gives {gone,kept,before}: gone is false when work is not merged; kept and before (as in teamResult) are for 'm', and nothing else tells them once it is gone */
       teamCan:top=>call('team_can',{top}),teamSnapshot:top=>call('team_snapshot',{top}),teamAdd:(top,team,name,commit)=>call('team_add',{top,team,name,commit}),teamReady:(top,dir)=>call('team_ready',{top,dir}),teamChanged:(dir,base)=>call('team_changed',{dir,base}),teamRemove:(top,team,name,force=false)=>call('team_remove',{top,team,name,force}),
       /* the mockups (HTML files) a builder saved in its worktree after ms, and their copies in the project's mockups/<folder>: {file, at} for each, at being its path in the project, or '' when it could not be copied */

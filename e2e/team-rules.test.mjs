@@ -234,6 +234,133 @@ test('waiting comes before the step, and stopped before both', () => {
   for (const role of ['orchestrator', 'builder', 'reviewer', 'git']) assert.equal(TMR.step({ role, step: 'stopped', waits: 'user' }), 'Stopped');
 });
 
+/* ---- the start window and the memory ---- */
+test('memory counts the git reviewer by its own program', () => {
+  const use = (git, lim = { builders: 3, reviewers: 1, all: 8 }) => TMR.memory({ orchestrator: 'claude', builder: 'claude', reviewer: 'codex', git }, lim, GB, 21).use.toFixed(2);
+  assert.equal(use(undefined), '5.00');
+  assert.equal(use('codex'), '5.00');
+  assert.equal(use('open'), '5.65');
+  /* one place left: it goes to whichever takes more */
+  assert.equal(use('open', { builders: 1, reviewers: 1, all: 3 }), '2.80');
+});
+test('what an agent takes: typical numbers until one was measured, then the highest of the last five', () => {
+  assert.deepEqual(TMR.takes(null), GB);
+  assert.deepEqual(TMR.takes({ claude: 1.4, codex: 'x', open: 0, other: 3 }), { ...GB, claude: 1.4 });
+  let l = [];
+  for (const gb of [2, 1.1, 1.2, 1.3, 1.25]) l = TMR.peak(l, gb).last;
+  assert.deepEqual(TMR.peak(l, 1), { last: [1.1, 1.2, 1.3, 1.25, 1], gb: 1.3 });
+  assert.deepEqual(TMR.peak([2, 1.1], 1.5), { last: [2, 1.1, 1.5], gb: 2 });
+  assert.deepEqual(TMR.peak('broken', 1), { last: [1], gb: 1 });
+  assert.equal(TMR.peak([], 0.123456).gb, 0.12);
+});
+test('sizes in GB have one digit', () => {
+  assert.deepEqual([0.35, 0.9, 1, 5.05, 21, 21.34].map(TMR.gbs), ['0.4 GB', '0.9 GB', '1 GB', '5.1 GB', '21 GB', '21.3 GB']);
+});
+test('one more agent opens when 2 GB stay free, also with what the newest ones will still take', () => {
+  assert.equal(TMR.room(2.9, 0.9, []), true);
+  assert.equal(TMR.room(2.8, 0.9, []), false);
+  assert.equal(TMR.room(3.5, 0.9, [{ gb: 0.9, used: 0.3 }]), true);
+  assert.equal(TMR.room(3.4, 0.9, [{ gb: 0.9, used: 0.3 }]), false);
+  /* one that takes more than expected gives nothing back */
+  assert.equal(TMR.room(2.9, 0.9, [{ gb: 0.9, used: 3 }]), true);
+  /* it could not be read: a warning at most, never a block */
+  assert.equal(TMR.room(0, 0.9, []), true);
+});
+test('team size: Default is 3, 1 and 8, Custom keeps what was picked and says when some wait', () => {
+  const d = TMR.sizes(false, { builders: 5, reviewers: 3, all: 12 });
+  assert.deepEqual(d.lim, { builders: 3, reviewers: 1, all: 8 });
+  assert.equal(d.text, 'Up to 3 builders, 1 reviewer for each, 8 agents in all.');
+  const c = TMR.sizes(true, { builders: 4, reviewers: 2, all: 8 });
+  assert.deepEqual(c.lim, { builders: 4, reviewers: 2, all: 8 });
+  assert.equal(c.text, 'Up to 4 builders, 2 reviewers for each, 8 agents in all. All at once is 13, so some wait.');
+  assert.deepEqual(c.all, [{ n: 6, ok: true }, { n: 8, ok: true }, { n: 12, ok: true }]);
+  /* a reviewer can always open: 5 builders and 6 agents do not go together */
+  const f = TMR.sizes(true, { builders: 5, reviewers: 1, all: 6 });
+  assert.deepEqual([f.lim, f.all[0]], [{ builders: 5, reviewers: 1, all: 8 }, { n: 6, ok: false }]);
+  assert.deepEqual(TMR.limits(f.lim), f.lim);
+  /* numbers the window does not offer */
+  assert.deepEqual(TMR.sizes(true, { builders: 1, reviewers: 9, all: 7 }).lim, { builders: 3, reviewers: 1, all: 8 });
+  assert.deepEqual(TMR.sizes(true, null).lim, { builders: 3, reviewers: 1, all: 8 });
+});
+test('the memory line: fits, too little for several builders, too little for the team of today, not known', () => {
+  const m = (use, free) => ({ use, free, fits: use <= free - 2 });
+  assert.deepEqual(TMR.memLine(m(5, 21), true), { low: false, part: 5 / 21, text: 'The whole team can use about 5 GB. 21 GB is free, so it fits.' });
+  assert.deepEqual(TMR.memLine(m(5, 5.5), true), { low: true, part: 5 / 5.5, text: 'The whole team can use about 5 GB, and 5.5 GB is free. Helm keeps 2 GB for your PC, so some wait.' });
+  /* that team does not wait for memory */
+  const old = TMR.memLine(m(2.15, 3), false);
+  assert.equal(old.low, true);
+  assert.equal(old.text, 'The whole team can use about 2.2 GB, and 3 GB is free. Your PC may get slow.');
+  assert.deepEqual(TMR.memLine(m(5, 0), true), { low: false, part: 0, text: 'The whole team can use about 5 GB.' });
+  assert.equal(TMR.memLine(m(9, 3), true).part, 1);
+});
+const PICK = { manager: 'claude', builder: 'claude', reviewer: 'codex' };
+test('the switch: off without a wish, refused with the reason, and the wish is no yes', () => {
+  const s = (x) => TMR.start({ pick: PICK, on: ['claude', 'codex'], several: true, can: { inner: 0 }, codex: 'on', ...x });
+  assert.deepEqual([s({ several: false }).several, s({}).several, s({ can: null }).several], [false, true, true]);
+  const r = s({ can: { why: 'This project has submodules.' } });
+  assert.deepEqual([r.several, r.why], [false, 'This project has submodules.']);
+  /* the reason also shows while it is off */
+  assert.equal(s({ several: false, can: { why: 'No.' } }).why, 'No.');
+});
+test('Codex is no builder while its own sandbox is off, and only with the switch on', () => {
+  const s = (x) => TMR.start({ pick: { ...PICK, builder: 'codex' }, on: ['codex', 'open', 'claude'], several: true, can: { inner: 0 }, codex: 'off', ...x });
+  const r = s({});
+  assert.deepEqual([r.several, r.who.builder, r.no], [true, 'open', ['codex']]);
+  assert.match(r.warn, /Codex cannot be a builder/);
+  /* the team of today: as ever, with the user's own pick */
+  const o = s({ several: false });
+  assert.deepEqual([o.who, o.no, o.warn], [{ manager: 'claude', builder: 'codex', reviewer: 'codex' }, [], '']);
+  /* with it on it may, and when Helm cannot tell it may, with a word about it */
+  assert.deepEqual([s({ codex: 'on' }).who.builder, s({ codex: 'on' }).no, s({ codex: 'on' }).warn], ['codex', [], '']);
+  assert.deepEqual([s({ codex: 'unknown' }).who.builder, s({ codex: 'unknown' }).no], ['codex', []]);
+  assert.match(s({ codex: 'unknown' }).warn, /could not see/);
+  assert.equal(s({ codex: 'unknown', pick: PICK }).warn, '');
+  /* nobody else is on */
+  const a = s({ on: ['codex'] });
+  assert.equal(a.several, false);
+  assert.match(a.why, /Only Codex is on/);
+  /* it is not on at all: no word about it */
+  assert.deepEqual([s({ on: ['claude'], pick: { manager: 'claude', builder: 'claude', reviewer: 'claude' } }).warn], ['']);
+});
+test('the git reviewer writes files too: not Codex, unless its sandbox is on', () => {
+  const g = (codex, builder = 'claude', reviewer = 'codex') => TMR.joiner({ builder, reviewer }, codex);
+  assert.deepEqual([g('on'), g('off'), g('unknown'), g('off', 'open', 'claude')], ['codex', 'claude', 'claude', 'claude']);
+  assert.equal(TMR.start({ pick: PICK, on: ['claude', 'codex'], several: true, can: null, codex: 'off' }).who.git, 'claude');
+});
+test('the line under the permission switch', () => {
+  const plain = 'They work without asking. A command could reach outside their copy.';
+  assert.equal(TMR.freeLine(false, 'claude', ''), plain);
+  assert.equal(TMR.freeLine(true, 'codex', 'bypassPermissions'), plain);
+  assert.match(TMR.freeLine(true, 'claude', 'acceptEdits'), /^They work without asking\. .*warning.*accept/);
+  for (const on of [true, false]) assert.match(TMR.freeLine(on, 'claude', 'bypassPermissions'), /^Claude already works without asking.*own settings/);
+});
+test('the note: what the copies have and what they do not', () => {
+  const end = 'Helm asks before it commits or pushes.';
+  assert.equal(TMR.noteLine(2, 0), 'The builders also see your 2 uncommitted files. ' + end);
+  assert.equal(TMR.noteLine(1, 1), 'The builders also see your 1 uncommitted file. 1 git project inside this one is left out of their copies. ' + end);
+  assert.equal(TMR.noteLine(0, 3), '3 git projects inside this one are left out of their copies. ' + end);
+  assert.equal(TMR.noteLine(0, 0), end);
+});
+test('the choices of last time, whatever is stored', () => {
+  const first = { who: { manager: 'claude', builder: 'codex', reviewer: 'claude' }, rounds: 0, several: false, free: false, custom: false, lim: { builders: 3, reviewers: 1, all: 8 } };
+  for (const s of [null, undefined, 'x', { manager: 'gone', rounds: 4, several: 'yes', free: 1, lim: 'x' }]) assert.deepEqual(TMR.lastTime(s, ['claude', 'codex']), first);
+  /* as today's team stored them */
+  assert.deepEqual(TMR.lastTime({ manager: 'codex', builder: 'claude', reviewer: 'claude', rounds: 5 }, ['claude', 'codex']), { ...first, who: { manager: 'codex', builder: 'claude', reviewer: 'claude' }, rounds: 5 });
+  const all = { manager: 'codex', builder: 'claude', reviewer: 'codex', rounds: 3, several: true, free: true, custom: true, lim: { builders: 5, reviewers: 2, all: 12 } };
+  const { manager, builder, reviewer, ...rest } = all;
+  assert.deepEqual(TMR.lastTime(all, ['claude', 'codex']), { who: { manager, builder, reviewer }, ...rest });
+});
+test('the command that gets a copy ready, by the lock file', () => {
+  const g = (...files) => TMR.setupOf((f) => files.includes(f));
+  assert.equal(g('package.json', 'package-lock.json'), 'npm ci');
+  assert.equal(g('package.json', 'pnpm-lock.yaml'), 'pnpm install --frozen-lockfile');
+  assert.equal(g('package.json', 'yarn.lock'), 'yarn install');
+  assert.equal(g('package.json', 'bun.lock'), 'bun install --frozen-lockfile');
+  /* npm install would add a lock file that nobody owns */
+  assert.equal(g('package.json'), 'npm install --no-package-lock');
+  assert.equal(g('Cargo.toml', 'package-lock.json'), '');
+});
+
 /* ---- what the engine decides ---- */
 const T = (id, files, more = {}) => ({ id, title: 'T' + id, task: 'do ' + id, files: [].concat(files), needs: [], ...more });
 const A = (id, role, more = {}) => ({ id, role, opener: role === 'reviewer' ? 'b1' : 'o', step: 'building', box: [], waits: '', ...more });

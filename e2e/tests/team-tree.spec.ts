@@ -21,6 +21,10 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
   for (const [k, v] of [['user.name', 'Helm E2E'], ['user.email', 'e2e@helm.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git('config', k, v);
   git('add', '-A');
   git('commit', '--quiet', '--no-verify', '-m', 'first');
+  // Codex is a builder only with its own Windows sandbox on, and Helm reads that from its settings
+  const own = path.join(sandbox, '.codex', 'config.toml'), had = fs.existsSync(own) ? fs.readFileSync(own) : null;
+  fs.mkdirSync(path.dirname(own), { recursive: true });
+  fs.writeFileSync(own, '[windows]\nsandbox = "unelevated"\n');
   // the windows start no real program
   await js(page, "(globalThis.__k=[aiLook,AIC.info,aiCmd],aiLook=async()=>{},AIC.info={claude:{path:'claude',onPath:true},codex:{path:'codex',onPath:true},open:{path:''}},aiCmd=()=>'echo x',aiSet('codex',true),1)");
   const calls = await js<string>(page, 'CK.dir');
@@ -84,6 +88,8 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
   const end = async () => {
     if (ended) return;
     ended = true;
+    if (had) fs.writeFileSync(own, had);
+    else fs.rmSync(own, { force: true });
     await js(page, 'Promise.resolve(TT&&ttClose()).then(()=>1)');
     await js(page, '([aiLook,AIC.info,aiCmd]=__k,1)');
   };
