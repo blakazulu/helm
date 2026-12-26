@@ -249,14 +249,18 @@ function svPvTargetMenu(t,b){
   const r=b.getBoundingClientRect(),ags=ckAgents().filter(a=>a.state!=='dead');
   openMenu(r.left,r.top-6,{title:'Send the pick to',noShells:true,groups:[{title:'',items:ags.length?ags.map(a=>['✻','Claude · '+ckName(a),CLAUDE,()=>{t.pv.target=a;svPvMocksPaint(t,t.pv.mockFiles.map(x=>({path:x,name:baseName(x)})));},baseName(a.cwd)]):[['·','No Claude window is open','#98989D',()=>{}]]}]});
 }
-/* only the user's own click: it says which mockup they want. To an agent of a team that asked, it is the answer to its question
-   (ttAnswer, which takes none that comes right after the question came or moved); anything else is typed */
+/* only the user's own click, and not the second half of a double click: it says which mockup they want. For an agent of a team with
+   several builders it is the answer to its question about them (ttAnswer, which takes none that comes right after the question
+   came or moved), or nothing: a line and Enter could answer something else there. Any other window gets it typed */
 async function svPvSend(t,e){
-  const pv=t.pv,a=svSendTarget(t);if(!pv.pick||!a||IN_TAURI&&e?.isTrusted!==true)return;
-  const q=ttMockOf(pv.pick);
-  if(q?.t===a){
-    if(ttAnswer(e,q.id,{pick:q.pick})){log.info('servers','mockup sent to a team agent',{files:pv.mockFiles.length});toast('Sent '+baseName(pv.pick)+' to '+TMR.short(ttOf(a)));}
-    else if(!(e.detail>1)){if(['min','fold'].includes(TT.mode))teamMode('open');toast('Nothing was sent. The question is in the team: look at it there, then answer or click Send again.',5000);}
+  const pv=t.pv,a=svSendTarget(t);if(!pv.pick||!a||IN_TAURI&&e?.isTrusted!==true||e?.detail>1)return;
+  const q=ttMockOf(pv.pick),g=ttOf(a);
+  if(g&&q?.t!==a){toast('Nothing was sent. '+TMR.short(g)+' has no open question about this mockup. Pick another window, or write in its own.',5000);return;}
+  if(g){
+    if(ttAnswer(e,q.id,{pick:q.pick})){log.info('servers','mockup sent to a team agent',{files:pv.mockFiles.length});toast('Sent '+baseName(pv.pick)+' to '+TMR.short(g));
+      /* used up: the next click has nothing to send */
+      pv.pick=null;svPvMocksPaint(t,pv.mockFiles.map(x=>({path:x,name:baseName(x)})));}
+    else{if(['min','fold'].includes(TT.mode))teamMode('open');toast('Nothing was sent. The question is in the team: look at it there, then answer or click Send again.',5000);}
     return;}
   const text=svSendText(pv.pick,pv.top);
   log.info('servers','mockup sent to Claude',{files:pv.mockFiles.length});

@@ -354,6 +354,8 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect((await nova('use_helm', { action: 'press', name: 'A table' })).ok).toBeFalsy();
       await js(page, "(document.querySelector('.tt-ask [data-g=tta]').click(),1)");
       await t.at('b1', 'Waits for you');
+      // nor does she type into an agent at work, also while it rests
+      expect((await nova('send_to_claude', { target: await js(page, 'ttLead().t.wid'), instructions: '/exit' })).ok).toBeFalsy();
       // the Stop of the bar, by her and by her tool: the user is asked, and only their own click ends it
       const dlg = page.locator('.dlg.on');
       expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-acts [data-g=stop]'))") })).said).toContain('Stop the team?');

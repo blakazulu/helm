@@ -8,9 +8,11 @@
    e2e/team-engine.test.mjs. */
 /* a team's window whose agent, or its program, waits for the user's answer */
 const tmNeeds=t=>!!t.tm&&(ttOf(t)?.waits==='user'||tmAsking(t));
-/* also one of an agent at work in a team with several builders: no Ctrl+C, no paste and no end by Nova. Her send_to_claude
-   still reaches one that rests and waits for nobody (novaClaudeReady) */
-const tmShut=t=>!!t&&(tmNeeds(t)||!!ttOf(t)&&!ttOver()&&TMR.live(ttOf(t)));
+/* the window of an agent that is part of a team with several builders at work, also while it rests: only the team and the user's own
+   keys type there. Text of Nova, a terminal or the pad would come between it and its work, or go off with Helm's next reminder */
+const tmAtWork=t=>!!ttOf(t)&&!ttOver()&&TMR.live(ttOf(t));
+/* any of these: no text, no Ctrl+C and no end by Nova */
+const tmShut=t=>!!t&&(tmNeeds(t)||tmAtWork(t));
 /* a press on el would do that: Stop in the cockpit (its row is about window data-aid), Talk, Paste again, the question about
    text that was dropped on the window, and the @ list, which writes into the window it was opened from */
 function tmHandsOff(el){

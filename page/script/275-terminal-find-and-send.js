@@ -288,11 +288,12 @@ function tfSync(t){
     const tip=ok?TF_TIP[k][0]:alt?'A full-screen program is up: '+TF_TIP[k][1]+' works once it closes':'Press Enter in this terminal first: '+TF_TIP[k][1]+' takes the output since your last Enter';
     if(b.disabled===ok)b.disabled=!ok;if(b.dataset.tip!==tip)b.dataset.tip=tip;}
 }
-/* the Claude windows a terminal's output goes to: its project's, newest first; outside any project, every one */
+/* the Claude windows a terminal's output goes to: its project's, newest first; outside any project, every one. None of a team at
+   work (novaPasteNoEnter refuses those) */
 const tfLive=o=>o.kind==='agent'&&tiles.includes(o)&&o.state!=='dead'&&o.ag?.st!=='ended'&&!o.el.classList.contains('closing');
 function tfTargets(t){
   const proj=projOf(t.cwd)?.top||null,k=proj&&FS.norm(proj);
-  return{proj,wins:tiles.filter(o=>tfLive(o)&&(!proj||FS.norm(projOf(o.cwd)?.top||'')===k)).reverse()};
+  return{proj,wins:tiles.filter(o=>tfLive(o)&&!tmAtWork(o)&&(!proj||FS.norm(projOf(o.cwd)?.top||'')===k)).reverse()};
 }
 function tfNo(why){toast(why,4000);return{error:why};}
 /* a refusal of a Send with a src (the error card's): src.refused hears a fixed word, never the text */
@@ -346,7 +347,7 @@ function tfSendMenu(t,proj,wins,at,src){
   if(wins.length)groups.push({title:proj?'Claude in '+name:'Claude windows',items:wins.map(item)});
   groups.push({items:[['✻',proj?'Open Claude in '+name+' and send':'Open Claude here and send',CLAUDE,()=>{tfGuard(t,()=>tfOpenSend(t,src)).catch(()=>{});},undefined,mid]]});
   /* none in the project: the other projects' Claude windows too */
-  if(proj&&!wins.length){const others=tiles.filter(tfLive).reverse();if(others.length)groups.push({title:'Other projects',items:others.map(item)});}
+  if(proj&&!wins.length){const others=tiles.filter(o=>tfLive(o)&&!tmAtWork(o)).reverse();if(others.length)groups.push({title:'Other projects',items:others.map(item)});}
   openMenu(r.left,r.bottom+6,{title:src?src.head:'Send output to Claude',noShells:true,groups});
 }
 /* a new Claude window in the terminal's folder; the output goes in once Claude sits idle at its input box (as

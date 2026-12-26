@@ -26,7 +26,9 @@ function novaClaudeReady(t){
   if(!t.term)return{why:n+' is still starting.',wait:true};
   const p=AGP.screen(ckLines(t));ckApply(t,p);const a=t.ag;
   if(!a||a.st==='ended')return{why:n+' has ended.'};
-  if(a.st==='waiting'||p.ask?.menu||a.ask||tmNeeds(t))return{why:n+' is asking you something. Only you answer its questions.',wait:true};
+  if(a.st==='waiting'||p.ask?.menu||a.ask||tmNeeds(t))return{why:n+' is asking you something. Only you answer its questions.',wait:!tmAtWork(t)};
+  /* no wait: nothing is kept for later either */
+  if(tmAtWork(t))return{why:n+' is an agent at work in a team. Only you type there.'};
   if(a.st==='working')return{why:n+' is working. Try again when it is done.',wait:true};
   if(a.st==='failed')return{why:n+' stopped on an error. Look at it first.'};
   if((a.st!=='idle'&&a.st!=='done')||!p.box)return{why:n+' is still starting.',wait:true};
@@ -61,6 +63,7 @@ function novaPasteNoEnter(t,text){
   const p=AGP.screen(ckLines(t));ckApply(t,p);const a=t.ag;
   if(!a||a.st==='ended')return{why:n+' has ended.'};
   if(a.st==='waiting'||p.ask?.menu||a.ask||tmNeeds(t))return{why:n+' is asking you something. Only you answer its questions.'};
+  if(tmAtWork(t))return{why:n+' is an agent at work in a team. Type in its window yourself.'};
   if(a.st==='working')return{why:n+' is working.',wait:true};
   if(!p.box)return{why:n+' is still starting.'};
   if(t.novaTyping)return{why:'Nova is still typing into '+n+'.',wait:true};

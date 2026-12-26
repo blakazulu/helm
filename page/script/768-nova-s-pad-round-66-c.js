@@ -343,7 +343,7 @@ function padGone(wid){
 function padSend(id,at){
   const it=PAD.items.find(i=>i.id===id);if(!it||it.done)return;
   const r=(at?.isConnected&&at.getClientRects().length?at:NS.layer).getBoundingClientRect();
-  const z=o=>+o.el.style.zIndex||0,wins=tiles.filter(tfLive).sort((a,b)=>z(b)-z(a));
+  const z=o=>+o.el.style.zIndex||0,wins=tiles.filter(o=>tfLive(o)&&!tmAtWork(o)).sort((a,b)=>z(b)-z(a));
   const item=w=>{const n=hkOrder().indexOf(w)+1;
     return['✻',ckName(w),CLAUDE,()=>{padSendTo(it,w).catch(()=>{});},[CK_LABEL[w.ag?.st]||'',n?'window '+n:''].filter(Boolean).join(', ')];};
   const groups=[];
