@@ -60,7 +60,7 @@ function ttTalk(a,tool,x){
    folder; start and head, the commit it began with and the last one that is good; queue, the builders whose approved work
    waits for its merge; job, the one merge at work; work, all files that came
    into the merge folder; putting, the result while it is written; put, before, kept, modes, sum: what became of the result;
-   trees, the worktrees there are.
+   trees, the worktrees there are; earlier, the goals this team met before this one, with their summaries, or ''.
    An agent also: task, dir, round, base (the commit its folder began with), ver (the version that was handed in), files (what
    it changed), made (those of them that nobody owns: they came while the check ran), looks, look, report, last (what Helm
    told it last), opens (how often it was opened again), due (how often in a row it was told what it owes), mark (goes up when
@@ -83,6 +83,8 @@ const TT_AGAIN=2,TT_DUE=3,/* failed tries of the git reviewer */TT_TRY=2,/* ms *
 /* the tree on the board (part 3244) draws from here, at most once a frame. ttUndraw: the team is gone. ttSpot: where a new
    agent's window goes (for aiOpen); ttSeat: that window is there */
 let ttDraw=()=>{},ttUndraw=()=>{},ttSpot=a=>({}),ttSeat=a=>{};
+/* the group of T, whose goal is met, becomes that of N, which goes on with the same orchestrator */
+let ttPass=(T,N)=>{};
 /* whether there is memory for one more agent (part 3243) */
 let ttFits=async(T,a)=>true;
 const ttOver=()=>!TT||TT.st==='met'||TT.st==='stopped',ttLead=()=>TT.agents[0],ttTask=a=>TT.tasks.find(t=>t.id===a.task);
@@ -141,28 +143,36 @@ function ttGoOn(e){
 function ttUnhold(a){const h=a.t?.tmHold,x=h?.held;if(!x)return null;h.held=null;return x;}
 
 /* ---- start ---- */
-/* {cwd, goal, who, lim, free, setup, check}; who.manager is the older word for the orchestrator. The demo's run is made up
-   (ttDemo, part 3244). null: it did not start, and a toast said why, or the user cancelled it (ttStartOff) */
-async function ttStart({cwd,goal,who,lim,free=false,setup='',check=''}){
-  if(TEAM||TT)return null;
+/* a team that has not begun; who.manager is the older word for the orchestrator */
+function ttNew({cwd,goal,who,lim,free=false,setup='',check=''}){
   const w={orchestrator:who.orchestrator??who.manager,builder:who.builder,reviewer:who.reviewer,git:who.git??who.reviewer};
-  const T=TT={id:'t'+Math.random().toString(36).slice(2,9).padEnd(7,'0'),cwd,goal,who:w,lim:TMR.limits(lim),free:!!free,setup,check,facts:'',tasks:[],agents:[],asks:[],st:'run',m:'',start:'',head:'',
-    n:{},work:[],queue:[],job:null,finish:false,refused:false,sum:'',put:[],before:null,kept:[],modes:[],ship:null,how:'',said:[],shown:[],trees:new Set(),paused:false,heldAt:0,heldMs:0,git:ttLine(),heavy:ttLine()};
-  if(!REAL)return ttDemo(T);T.starting=true;
-  /* cancelled meanwhile: nothing is said, and nothing stays */
-  const no=why=>{ttFree(T.id);if(TT!==T)return null;TT=null;TM.free=false;ttUndraw(T);toast(why,5000);return null;},off=()=>TT!==T,ids=Object.values(w);
-  try{
-  if(ids.some(i=>!aiHere(i)))await aiLook();if(off())return no();
-  const not=ids.find(i=>!aiHere(i));if(not)return no((aiOf(not)?.n||'An agent')+' is not on this PC, so the team did not start. Install it in Settings > Agents.');
-  try{await desktop.helm.teamCan(cwd);}catch(e){return no('Several builders cannot work here. '+ttSay(e));}
+  const T={id:'t'+Math.random().toString(36).slice(2,9).padEnd(7,'0'),cwd,goal,who:w,lim:TMR.limits(lim),free:!!free,setup,check,facts:'',tasks:[],agents:[],asks:[],st:'run',m:'',start:'',head:'',
+    n:{},work:[],queue:[],job:null,finish:false,refused:false,sum:'',put:[],before:null,kept:[],modes:[],ship:null,how:'',said:[],shown:[],earlier:'',trees:new Set(),paused:false,heldAt:0,heldMs:0,git:ttLine(),heavy:ttLine()};
+  return T;}
+/* whether T can begin: '', or why not; null when it is not wanted any more (off). git: the program that was chosen for the git
+   reviewer, or none. From here on this Helm holds T's id, also after a no: who asks lets it go (ttFree) */
+async function ttAble(T,off,git){
+  const w=T.who,ids=Object.values(w);
+  if(ids.some(i=>!aiHere(i)))await aiLook();if(off())return null;
+  const not=ids.find(i=>!aiHere(i));if(not)return(aiOf(not)?.n||'An agent')+' is not on this PC, so the team did not start. Install it in Settings > Agents.';
+  try{await desktop.helm.teamCan(T.cwd);}catch(e){return'Several builders cannot work here. '+ttSay(e);}
   /* the start window says this before; the project or Codex's settings may have changed since, and Nova has no window */
-  let codex='unknown';if(off())return no();try{codex=(await desktop.helm.teamOwn(cwd)).codex;}catch{}if(off())return no();
-  if(w.builder==='codex'&&codex==='off')return no('Codex cannot be a builder yet: its own sandbox is off, so it could not change files.');
-  w.git=who.git??TMR.joiner(w,codex);
-  try{await desktop.helm.teamHold(T.id);}catch(e){return no(ttSay(e));}
-  if(off())return no();
+  let codex='unknown';if(off())return null;try{codex=(await desktop.helm.teamOwn(T.cwd)).codex;}catch{}if(off())return null;
+  if(w.builder==='codex'&&codex==='off')return'Codex cannot be a builder yet: its own sandbox is off, so it could not change files.';
+  w.git=git??TMR.joiner(w,codex);
+  try{await desktop.helm.teamHold(T.id);}catch(e){return ttSay(e);}
+  return off()?null:'';}
+/* x is what ttNew takes. The demo's run is made up (ttDemo, part 3244). null: it did not start, and a toast said why, or the user
+   cancelled it (ttStartOff) */
+async function ttStart(x){
+  if(TEAM||TT)return null;
+  const T=TT=ttNew(x),w=T.who;if(!REAL)return ttDemo(T);T.starting=true;
+  /* cancelled meanwhile: nothing is said, and nothing stays */
+  const no=why=>{ttFree(T.id);if(TT!==T)return null;TT=null;TM.free=false;ttUndraw(T);toast(why,5000);return null;};
+  try{
+  const why=await ttAble(T,()=>TT!==T,x.who.git);if(why!=='')return no(why);
   TM.free=T.free;const o=ttAgent('orchestrator','',{step:'reading'});
-  ttWork(o,`The goal, from the user:\n\n${goal}\n\nAt most ${T.lim.builders} builders work at the same time. Tasks beyond that wait.`);
+  ttWork(o,`The goal, from the user:\n\n${T.goal}\n\nAt most ${T.lim.builders} builders work at the same time. Tasks beyond that wait.`);
   if(!await ttWindow(o))return no(aiOf(w.orchestrator).n+' could not be started, so the team did not start.');
   T.starting=false;T.timer=setInterval(ttTick,1000);log.info('agents','team with several builders started',{...w,...T.lim,free:T.free});ttPaint();return T;
   }catch(e){log.warn('agents','team with several builders could not start',{kind:e?.name||'error'});for(const a of T.agents)ttShut(a);return no('The team did not start. '+ttSay(e));}}
@@ -275,7 +285,7 @@ async function ttReopen(a){
 /* what an agent that starts new must know */
 function ttWhere(a){
   const T=TT,t=ttTask(a),head='Your window was opened again. '+(a.dir?'The files in your folder are as they were.':'The team is still at work.')+'\n\n';
-  if(a.role==='orchestrator')return head+`The goal, from the user:\n${T.goal}\n\n`+(T.tasks.length?'Your plan so far:\n'+ttList(T.tasks.map(x=>TMR.name(x)+': '+(x.st==='done'?'merged':x.decide?'it waits for your decision':x.held?'nobody works on it until you say so':x.st==='now'?'at work':'next')))+(T.facts?'\n\nThe facts you gave:\n'+T.facts:'')+'\n\nThe last thing Helm told you:\n'+a.last+'\n\nCall get_work to go on.':'You have no plan yet.');
+  if(a.role==='orchestrator')return head+`The goal, from the user:\n${T.goal}\n\n`+(T.earlier?`What the team did before:\n${T.earlier}\n\n`:'')+(T.tasks.length?'Your plan so far:\n'+ttList(T.tasks.map(x=>TMR.name(x)+': '+(x.st==='done'?'merged':x.decide?'it waits for your decision':x.held?'nobody works on it until you say so':x.st==='now'?'at work':'next')))+(T.facts?'\n\nThe facts you gave:\n'+T.facts:'')+'\n\nThe last thing Helm told you:\n'+a.last+'\n\nCall get_work to go on.':'You have no plan yet.');
   if(a.role==='git'&&T.job?.g===a&&T.job.anew)return'Your window was opened again. Helm was restarted, so the merge was begun again, and what you changed in the merge folder is gone. Do it again.\n\n'+a.last;
   if(a.role==='reviewer'&&a.step==='reported')return head+'Your review is handed in. Call get_work and wait: the next version may come.';
   if(a.role==='git'&&T.job?.g===a&&a.last!==T.job.text)return head+T.job.text+'\n\nThe last thing Helm told you:\n'+a.last;
@@ -336,6 +346,9 @@ async function ttMergeOut(T){
    before: for the user, nothing tells them again. It waits for a command that still runs in the merge folder */
 async function ttClose(how=''){
   const T=TT;if(!T)return null;const over=ttOver();if(!over)ttStop(null,undefined,how);else if(how){T.how=how;if(how==='put')T.ending=Promise.resolve(T.ending).then(()=>ttPutEnd(T));}ttForget(T);TT_CLOSING.add(T.id);for(const a of T.agents)ttShut(a,'The user closed the team. Stop here.');clearInterval(T.timer);TM.free=false;TT=null;ttUndraw(T);
+  return ttOut(T);}
+/* the folders of T, which is over and is not TT any more */
+async function ttOut(T){
   await T.ending;const stay=[];let m=null;
   for(const n of[...T.trees])if(n!=='m'&&!(await ttTree(T,n))?.gone)stay.push(n);
   if(T.trees.has('m')){if(T.how==='drop'||T.st==='met'||T.head===T.start||T.all===T.head)m=await ttMergeOut(T);if(!m?.gone)stay.push('m');}
@@ -398,6 +411,8 @@ function ttCall(a,tool,x){
     TMR.called(T,a,t.tmHold.n);const o=a.role==='orchestrator'&&T.st==='met';
     if(o&&tool==='ship')ttShip(a,ttText(x.message));else if(!(o&&tool==='get_work'&&ttTake(a,true)))tmSay(t,T.st==='met'?'The goal is met'+(o?', and the user sees your summary':'')+'. Stop here.':'This team was stopped. Stop here.');
     return;}
+  /* a call from before it read the next goal (ttNextGoal) is about the last one: it does nothing for this one */
+  if(T.earlier&&a.role==='orchestrator'&&tool!=='get_work'&&a.box.some(m=>m.kind==='work'))return ttNo(a,'The user has a next goal for this team, and you made this call before you read it. Nothing was done. Call get_work.');
   /* it calls again: what its program asked is answered, most of the time */
   if(T.asks.some(q=>q.st==='open'&&q.kind==='program'&&q.from===a.id))ttProgram(a);
   if(T.paused&&tool!=='ask_user'){ttKeepBack(a,{tool,x});return;}

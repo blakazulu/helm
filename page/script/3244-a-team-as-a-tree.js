@@ -37,6 +37,12 @@ ttUndraw=T=>{
   cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);if(!T.el)return;T.el.remove();T.el=null;
   for(const t of tiles)if(t.tm){t.tm=null;t.el.classList.remove('tm','ttw','tt-at','tm-need');}
   for(const t of T.down||[])if(tiles.includes(t))restore(t);T.down=null;renderStrip();drawLinks();layRefitSoon();};
+/* no window of T changes: only the orchestrator's is left, and it stays as it is. Its terminal never gets the keys here, or Helm could not
+   type its line there (tmKeys) */
+ttPass=(T,N)=>{
+  cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);const el=T.el;if(!el)return;
+  const {rect,mode,lay,down}=T,keys=el.contains(document.activeElement);el.remove();T.el=T.down=null;
+  ttFrame(N);Object.assign(N,{rect,mode,lay,down});teamRaise();ttNow();if(keys)ttKeys();};
 
 function ttFrame(T){
   const el=T.el=document.createElement('section');T.mode='open';T.lay=null;T.askH=0;T.ui={};T.rows=new Map();T.calls=new Map();T.side='';
@@ -223,7 +229,7 @@ function ttAside(T,on){
 /* ---- the demo: a made-up run (TMR.demo), drawn as a real one. No program, no git, and nothing is kept ---- */
 let TT_DEMO_MS=3200;
 async function ttDemo(T){
-  T.demo=true;const o=ttAgent('orchestrator','',{step:'reading'});if(!await ttWindow(o)){if(TT===T){TT=null;ttUndraw(T);}return null;}
+  T.demo=true;/* with a next goal its window is there */const o=ttLead()||ttAgent('orchestrator','',{step:'reading'});if(!o.t&&!await ttWindow(o)){if(TT===T){TT=null;ttUndraw(T);}return null;}
   /* the made-up program in a window would draw over what is told here: it stops, and its first words go */
   const mark=(t,st)=>{if(t?.kind==='agent')Object.assign(ckOf(t),{seen:true,scr:st,st,task:st==='working'?'Working in the team':''});ckPaint();};
   const say=(a,x)=>{const t=a?.t;if(!t?.term)return;

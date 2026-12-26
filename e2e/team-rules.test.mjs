@@ -830,3 +830,25 @@ test('wish: numbers said in words become ones the start window has, never more a
   assert.deepEqual(w({ agents: 10 }), [true, 3, 1, 8]); assert.deepEqual(w({ builders: 2, agents: 3 }), [true, 2, 1, 6]); assert.deepEqual(w({ builders: 5, agents: 6 }), [true, 5, 1, 8]); assert.deepEqual(w({ builders: 1 }), [true, 2, 1, 8]);
   assert.deepEqual(w({ builders: -3, reviewers: 0, agents: 0 }).slice(1), [2, 1, 8]);
 });
+/* ---- more work for a team whose goal is met ---- */
+test('nextGoal: what the orchestrator hears about the next goal', () => {
+  assert.equal(TMR.nextGoal('Add a search\nto the list', 2), `The user has a next goal for this team:
+
+Add a search
+to the list
+
+Your last goal is met, and its work is in the user's project. The user may have changed or committed it since. Builders start from the project as it is now. Plan only the new goal with set_plan: the old tasks are done, and Helm does not know them any more.
+
+At most 2 builders work at the same time. Tasks beyond that wait.`);
+});
+test('earlier: the goals before this one with their summaries, the newest last and always whole, at most 4,000 characters', () => {
+  const one = TMR.earlier({ goal: 'Add a login', sum: 'There is a login.' }); has(one, 'Add a login', 'There is a login.');
+  const two = TMR.earlier({ goal: 'Add a search', sum: '', earlier: one }); assert.ok(two.startsWith(one) && two.indexOf('Add a login') < two.indexOf('Add a search'));
+  /* many goals: the oldest go */
+  let l = ''; for (let i = 1; i <= 60; i++) { l = TMR.earlier({ goal: `Goal ${i}.`, sum: 'Done. '.repeat(20), earlier: l }); assert.ok(l.length <= 4000, l.length); } has(l, 'Goal 60.', 'Goal 59.'); assert.ok(!l.includes('Goal 1.') && l.indexOf('Goal 59.') < l.indexOf('Goal 60.'));
+  /* a long one is cut, with its beginning kept, and never through the middle of a character */
+  for (const n of [0, 1]) { const x = TMR.earlier({ goal: 'G' + 'x'.repeat(n) + '\u{1F600}'.repeat(5000), sum: 'S' + 'x'.repeat(n) + '\u{1F600}'.repeat(5000), earlier: 'o'.repeat(n) + '\u{1F600}'.repeat(1900) }); assert.ok(x.length <= 4000 && x.isWellFormed()); has(x, 'G' + 'x'.repeat(n) + '\u{1F600}', 'S' + 'x'.repeat(n) + '\u{1F600}'); }
+});
+test('the earlier goals are kept for a restart', () => {
+  const T = { ...drawn(), earlier: 'Before', trees: new Set(), queue: [], job: null }; assert.equal(JSON.parse(JSON.stringify(TMR.keep(T, () => ''))).earlier, 'Before');
+});

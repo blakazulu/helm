@@ -75,13 +75,13 @@ function tmSay(t,text,error=false,image=null){
   const h=t.tmHold;if(!h)return;t.tmHold=null;if(IN_TAURI)tmHand(t,h,[text,error,image]);}
 /* h: the call. off (tmCall): the program gave it up meanwhile */
 async function tmHand(t,h,a){
-  (t.tmSent??=new Set()).add(h);
+  (t.tmSent??=new Set()).add(h);const was=ttOf(t);
   for(let i=0;!h.off;i++)try{await desktop.helm.teamReply(t.aid,h.n,...a);break;}
   catch(e){
     if(i<2){await new Promise(r=>setTimeout(r,TM.retry));continue;}
     log.warn('agents','an answer could not be handed over',{reason:e?.message??String(e)});
     /* its message goes back into the box. The program still waits in that call, whatever its tool is: any message ends it */
-    const g=!h.off&&ttOf(t);if(g){const now=t.tmHold;ttBack(g,h.n);if(now)ttTake(g,true);else t.tmHold={...h,any:true};}
+    const g=!h.off&&ttOf(t);if(g){const now=t.tmHold;ttBack(g,h.n);if(now)ttTake(g,true);else{t.tmHold={...h,any:true};/* the window went on to a next goal meanwhile (ttNextGoal), which waits for a call */if(g!==was)ttTake(g,true);}}
     break;}
   t.tmSent.delete(h);}
 async function tmStart(){

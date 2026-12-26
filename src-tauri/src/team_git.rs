@@ -5039,6 +5039,37 @@ mod tests {
         same(&l.top, &before);
     }
 
+    /// A team that goes on with a next goal is a new team for git: it begins with what the first one put into the project.
+    #[test]
+    fn a_next_team_starts_from_what_the_first_one_left() {
+        for user_commits in [false, true] {
+            let l = Lab::new();
+            // one round: `m` from the project as it is, one builder changes the line, and the result goes into the project
+            let round = |team: &str, was: &str, text: &str| {
+                let m = add(l.t(), team, "m", &snapshot(l.t()).unwrap()).unwrap();
+                assert_eq!(read(m.join("a.txt")), was);
+                let b = add(l.t(), team, "b1", git(&m, &["rev-parse", "HEAD"]).trim()).unwrap();
+                put(&b, "a.txt", text);
+                assert!(matches!(merge(l.t(), team, "b1").unwrap(), Merge::Done { files, .. } if files == ["a.txt"]));
+                let Outcome::Put { files, failed, kept, .. } = result(l.t(), team).unwrap() else { panic!("{team}") };
+                assert_eq!((files, failed.len(), kept.len()), (vec!["a.txt".to_string()], 0, 0));
+                assert_eq!(read(l.top.join("a.txt")), text);
+                // nothing in them is only there
+                for n in ["b1", "m"] {
+                    assert_eq!(remove(l.t(), team, n, false), Ok(true), "{team} {n}");
+                }
+            };
+            let there = names_in(&l, "");
+            round("t1", "a\n", "first\n");
+            if user_commits {
+                l.commit("the first goal");
+            }
+            round("t2", "first\n", "second\n");
+            assert_eq!(names_in(&l, ""), there, "no other version of the file is kept beside it");
+            assert_eq!(git(&l.top, &["status", "--porcelain"]), " M a.txt\n");
+        }
+    }
+
     #[test]
     fn a_file_deleted_here_and_edited_there() {
         for user_deletes in [true, false] {

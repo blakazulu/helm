@@ -842,3 +842,10 @@ test("an answer of the user's that could not be handed over goes to the call tha
     else { assert.deepEqual([b1.box.map((m) => m.id), t.tmHold?.any], [['q1'], true]); }
   }
 });
+test('an answer that cannot be handed over, and the window went on to a next goal meanwhile: the call that still waits gets the goal, once', async () => {
+  let fails = 3; const p = wire(() => fails-- > 0), next = team().S, o = next.agents[0], t = p.S.agents[0].t; p.TM.retry = 1; o.t = t;
+  p.call(t.aid, 1, 'get_work'); p.tmSay(t, 'The goal is met.');
+  /* as ttNextGoal does it: the window is the new team's, and the goal waits in its box */
+  p.set(next); p.ttSend(o, { kind: 'work', from: '', text: 'The next goal' }); for (let i = 0; i < 200 && !p.said.length; i++) await new Promise((r) => setTimeout(r, 1));
+  assert.deepEqual([p.said, t.tmHold, o.box.length], [[[t.aid, 1, 'The next goal', false]], null, 0]);
+});

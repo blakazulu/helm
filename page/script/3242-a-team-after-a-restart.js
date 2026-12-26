@@ -7,7 +7,8 @@
    own changes came in; cut, a result was being written when Helm closed; writing, one is; how, what the user chose for the
    merged work (put, keep, drop); said, what became of it, for the close; shown, the folders in the project with copied mockups;
    old, git has more merged work than the settings knew, so the tasks are not all of it; all, the head that the project has all
-   of; dirs, the folders that were there, by name; clicked (ms), when the user last answered a question about its end */
+   of; dirs, the folders that were there, by name; clicked (ms), when the user last answered a question about its end;
+   nexting, Helm looks whether the user's next goal can begin (ttNextGoal) */
 const ttSid=a=>(a.t?.tmMet&&SESSION_ID.test(a.t.sid||'')?a.t.sid:a.sid)||'';
 /* soon, at most three times a second; now: before and after each step that git remembers */
 function ttSave(now=false){
@@ -188,6 +189,35 @@ async function ttDropEnd(T){
   if(r?.gone){T.kept=TMR.add(T.kept,r.kept,x=>x.at);T.before||=r.before;}
   ttTellUser(T,r?.gone?'The merged work was thrown away.':'The merged work could not be thrown away yet: a program still uses its folder, or there is more in it now. It is still in '+T.m+'. Close the team to try again.');}
 const ttDir=(T,n)=>(n==='m'?T.m:T.agents.find(a=>a.id===n)?.dir)||T.dirs?.[n]||'';
+
+/* ---- a next goal, after the first one is met. The round that is over is closed out as at Close, and a new one begins as at Start, with
+   the same settings and around the same orchestrator: its window, its session and the group on the board stay. The new round is a team
+   of its own (N), with its own id, folders and line of calls to git, so nothing of the two mixes ---- */
+/* text: the goal; e: the user's own click or key, and nothing else begins it. true: it began. false: it did not, and nothing
+   changed; when something stands in the way a toast said what */
+async function ttNextGoal(e,text){
+  const T=TT,goal=ttText(text);if(!T||e?.isTrusted!==true||e.detail>1||!goal||!TMR.won(T)||T.nexting)return false;
+  const N=ttNew({cwd:T.cwd,goal,who:T.who,lim:T.lim,free:T.free,setup:T.setup,check:T.check});
+  /* only one team can be kept, and ttKept tells of no other one while a team is open */
+  const bars=()=>T.ship?.st==='run'?'Helm still commits and pushes. Try again when that is done.':REAL&&store.get(TM_KEPT)?'Helm can keep only one team, and there is another one: it is at work in another Helm window, or waits to go on.':'';
+  const no=why=>{T.nexting=false;ttFree(N.id);if(why&&TT===T)toast('The next goal did not start. '+why,6000);return false;};
+  let why=bars();if(why)return no(why);T.nexting=true;
+  /* the last builders' folders are still on their way out. In T's line, as the look at the project is a call to git: Close waits for it */
+  try{await Promise.all(T.leaving||[]);why=REAL?await T.git(()=>ttAble(N,()=>TT!==T)):'';}catch(e){why=ttSay(e);}
+  if(TT!==T)return no('');why||=bars();if(why)return no(why);
+  /* from here on without a pause, so nobody sees half of it. mid: its program is in the middle of a call, and goes on by itself */
+  const a=ttLead(),t=a.t,sid=ttSid(a),mid=!!t.tmHold;
+  /* the question about a push is answered with "Not now", also one that Helm was still getting ready: that call would wait for ever */
+  if(T.ship){T.ship.st='ask';ttPush(false);}
+  /* the window is N's now. T would close it with its own */
+  a.t=null;TT=N;N.earlier=TMR.earlier(T);const o=ttAgent('orchestrator','',{step:'reading',t,sid,since:a.since});ttPass(T,N);TM.free=N.free;
+  log.info('agents','team goes on with a next goal',{tasks:T.tasks.length,files:T.put.length});if(!REAL){ttDemo(N);return true;}
+  /* first in N's line: no folder of N is made before those of T are gone */
+  TT_CLOSING.add(T.id);N.git(()=>ttOut(T)).catch(()=>{});N.timer=setInterval(ttTick,1000);
+  ttWork(o,TMR.nextGoal(goal,N.lim.builders));ttSave(true);
+  /* it is told now, if that disturbs nobody. Else ttWatch does it later, as with any message */
+  if(!mid&&o.box.length&&tmRests(t)&&!ttEnded(t)&&!tmAsking(t)&&!tmKeys(t)){tmType(t,TT_REMIND.get);o.told=1;o.since=Date.now();}
+  ttPaint();return true;}
 
 /* ---- at a start of Helm: the folders of teams that are over. Only what loses nothing goes. The rest is named, once ---- */
 const TT_LEFT='canvas-terminal-team-left',TT_CLOSING=new Set(),/* ms */TT_READ=10000;

@@ -414,7 +414,7 @@ const TMR=(()=>{
   const LOCKS=[['package-lock.json','npm ci'],['pnpm-lock.yaml','pnpm install --frozen-lockfile'],['yarn.lock','yarn install'],['bun.lock','bun install --frozen-lockfile'],['bun.lockb','bun install --frozen-lockfile']];
   const setupOf=has=>!has('package.json')?'':LOCKS.find(([f])=>has(f))?.[1]||'npm install --no-package-lock';
   /* ---- after a restart, and the end (part 3242) ---- */
-  const KEPT='id cwd goal who lim free setup check facts tasks asks n m start head was mark work finish refused sum put before kept modes short shown old out paused'.split(' ');
+  const KEPT='id cwd goal who lim free setup check facts tasks asks n m start head was mark work finish refused sum put before kept modes short shown old out paused earlier'.split(' ');
   /* the team as plain data, v 2 (the team of three keeps v 1). sid: an agent's session. Of one that is gone only what names it */
   function keep(T,sid){
     const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,busy,off,since,mark,due,opens,looked,stalled,low,paused,...x}=a;
@@ -451,6 +451,14 @@ const TMR=(()=>{
   const shortLine=dir=>`Something outside Helm changed the team's merge folder, so it may not have all of the merged work any more. Helm puts nothing more from it into your project. The folder is ${dir}.`;
   /* the same when Helm wrote it before it was closed, and nobody was told: what the user did with it since is not known */
   const wasPut=n=>`The team's work was put into your project: ${many(n,'file')}.`;
+  /* ---- a next goal for a team whose goal is met (ttNextGoal, part 3242) ---- */
+  const nextGoal=(goal,builders)=>`The user has a next goal for this team:\n\n${goal}\n\nYour last goal is met, and its work is in the user's project. The user may have changed or committed it since. Builders start from the project as it is now. Plan only the new goal with set_plan: the old tasks are done, and Helm does not know them any more.\n\nAt most ${builders} builders work at the same time. Tasks beyond that wait.`;
+  /* the goals up to this one, which is met, with their summaries: for an orchestrator that lost its session. The newest is the last,
+     and always there; the oldest go when it gets too long */
+  const PAST=4000,PAST_GOAL=1200,PAST_SUM=2500,PART='\n\n---\n\n';
+  function earlier(S){
+    const cut=(x,n)=>{x=str(x);return x.length>n?x.slice(0,n).replace(/[\uD800-\uDBFF]$/,'')+'...':x;},one=`The goal:\n${cut(S.goal,PAST_GOAL)}\n\nThe summary:\n${cut(S.sum,PAST_SUM)||'None.'}`;
+    let l=S.earlier?S.earlier+PART+one:one;while(l.length>PAST){const i=l.indexOf(PART);l=i<0?one:l.slice(i+PART.length);}return l;}
   /* the last words about a team: the folders that stay, the other versions of files, the way back, the copied mockups; or '' */
   function ended({said=[],stay=[],kept=[],before=[],shown=[]}){
     return[...said,...(stay.length?['Work of a team that is not in your project is still in: '+stay.join(', ')+'.']:[]),
@@ -616,7 +624,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,spoken,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,spoken,detail,startNote,won,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */
