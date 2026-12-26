@@ -329,6 +329,22 @@ test('tmCall: an off that comes late, and a get_work beside a question', () => {
   assert.equal(x.b1.box.length, 1);
 });
 
+/* the team of three (part 324) has the same way in: what its calls ask for is done at once, but for a push and a step in the browser */
+test('tmCall in a team of three: a get_work beside a push or a browser step is refused, and beside any other call it is as it was', async () => {
+  const three = part('324-teams.js'), cut = (from, to) => three.slice(three.indexOf(from), three.indexOf(to));
+  const said = [], seen = [], t = { aid: 'm', tmKey: 'k', tm: 'manager', tmRole: 'manager', tmHold: null, el: { classList: { contains: () => false } } }, desktop = { helm: { teamReply: async (id, n, text, error) => { said.push([n, text, error]); } } };
+  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', 'TEAM', 'seen', 'clamp', 'teamOver', 'shipOf', 'shipRun', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + cut('function tmMember(', '/* the builder asks the orchestrator about') + cut('async function teamPushOf(', '/* the team waits for th')
+    + 'const teamPaint=()=>{};function teamShip(t,msg){TEAM.ship={st:"ask",n:t.tmHold.n,msg,top:"C:/p",branch:"main"};}function brCall(t,tool){seen.push(tool);}function teamGive(){}function tmList(l){return l||[];}return{tmCall,push:y=>teamPushOf(TEAM,t(),y,teamPaint)};function t(){return tiles[0];}')(
+    TMR, [t], desktop, { debug() {}, info() {}, warn() {} }, true, { st: 'met', t: { manager: t }, plan: [], next: {} }, seen, (a, b, c) => Math.min(c, Math.max(a, b)), () => true, () => ({ steps: [], i: 0 }), async () => true);
+  const call = (n, tool, args = {}) => P.tmCall({ id: 'm', n, key: 'k', tool, args }), of = (n) => said.filter((s) => s[0] === n);
+  call(1, 'ship', { message: 'Add it' }); call(2, 'get_work'); assert.deepEqual(of(2), [[2, TMR.busy, true]]); await P.push(true); assert.deepEqual(of(1), [[1, 'Committed and pushed (main).', false]]);
+  call(3, 'browser_open', { url: 'http://localhost:1' }); call(4, 'get_work'); assert.deepEqual([of(3), of(4), t.tmHold.n, seen], [[], [[4, TMR.busy, true]], 3, ['browser_open']]);
+  /* a call whose work is done, and that waits for what comes: as before */
+  t.tmHold = { n: 5, tool: 'give_task' }; call(6, 'get_work'); assert.deepEqual([of(5).length, of(6).length], [0, 1]); has(of(6)[0][1], 'The goal is met');
+  /* an answer that could not be handed over (any) waits for any message, whatever its tool was */
+  t.tmHold = { n: 7, tool: 'ship', any: true }; call(8, 'get_work'); assert.notEqual(of(8)[0][1], TMR.busy);
+});
+
 /* part 136: what starts the agents */
 const start = () => new Function('TMR', 'SET', 'AIC', 'IN_TAURI', 'brTools', 'SL_SHELLS', 'shellBase', part('136-agents-ask.js') + ";TM.cfg={config:'C:/h/helm-tool.mcp',exe:'C:/h/helm.exe'};return{TM,TM_FIRST,tmArgs,tmEnv,tmCall,set:f=>f};")(TMR, {}, { on: ['claude'] }, true, () => false, new Set(['pwsh']), (x) => x);
 const sh = { id: 'pwsh' }, NEW = ['lead', 'maker', 'checker', 'joiner'];

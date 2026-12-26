@@ -38,10 +38,11 @@ function ttGone(a){
   /* one that held it may hold up the goal too (ttDone): whoever waits for that has to wake */
   for(const q of l)ttTell(q,q.kind==='program'?'note':'notice',TMR.who(a)+' does not wait for the user any more: it is gone.');}
 /* a asks again what its waiting call asks: the program gave that one up, and says so later. The same for any call that
-   waits for the user's answer. A call that a pause holds: only the same one, about the same thing */
+   waits for the user's answer. A call that is not done yet, since a pause holds it or Helm still looks
+   for mockups: only the same one, about the same thing */
 const ttAgain=(a,tool,x)=>{
   const h=a.t.tmHold,ask=tool==='ask_opener'||tool==='ask_user';
-  return h?.held?TMR.same(h.held,tool,x):ask?TT.asks.some(q=>q.st==='open'&&q.from===a.id&&q.n===h?.n&&(q.to==='user')===(tool==='ask_user')&&q.text===String(x.question??'').trim()):tool===h?.tool&&!!TMR.holds(TT,a);};
+  return h?.held||h?.look?TMR.same(h.held||h.look,tool,x):ask?TT.asks.some(q=>q.st==='open'&&q.from===a.id&&q.n===h?.n&&(q.to==='user')===(tool==='ask_user')&&q.text===String(x.question??'').trim()):tool===h?.tool&&!!TMR.holds(TT,a);};
 /* the calls that are messages, and the end of work that is still open. false: the call is the engine's */
 function ttTalk(a,tool,x){
   const t=a.t,n=t.tmHold.n,text=v=>String(v??'').trim(),bad=why=>tmSay(t,why,true);TMR.called(TT,a,n);
@@ -400,10 +401,10 @@ function ttCall(a,tool,x){
   /* it calls again: what its program asked is answered, most of the time */
   if(T.asks.some(q=>q.st==='open'&&q.kind==='program'&&q.from===a.id))ttProgram(a);
   if(T.paused&&tool!=='ask_user'){ttKeepBack(a,{tool,x});return;}
-  /* a builder's mockups first, and only then what it calls for */
+  /* a builder's mockups first, and only then what it calls for: until then a second call does not take its place (tmCall) */
   if(!a.mocks||TMR.holds(T,a)&&tool!=='ask_user'){ttCalled(a,tool,x,null);return;}
-  const h=t.tmHold;h.look=true;
-  ttMocks(a).then(l=>{h.look=false;if(TT===T&&a.t===t&&t.tmHold===h){
+  const h=t.tmHold;h.look={tool,x};
+  ttMocks(a).then(l=>{h.look=null;if(TT===T&&a.t===t&&t.tmHold===h){
     /* paused meanwhile: it is held too, but for a question about its mockups */
     if(T.paused&&!l&&tool!=='ask_user'&&!ttOver())ttKeepBack(a,{tool,x});else ttCalled(a,tool,x,l);}});}
 /* fresh: the mockups that nobody asked about (ttMocks), or null */

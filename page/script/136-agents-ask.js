@@ -97,12 +97,15 @@ function tmCall(a){
   const x=a.args||{},g=ttOf(t);t.tmMet=true;
   if(a.tool==='off'){for(const h of t.tmSent||[])if(h.n===a.n)h.off=true;const w=t.tmHold?.n===a.n?t.tmHold.tool:'';if(w)t.tmHold=null;if(g)ttOff(g,a.n);
     if(w.startsWith('browser_'))brOff(t);else if(w&&!g)tmOff(t);return;}
-  /* a second call while one waits: the program sent two at once. One that a pause holds is not done yet, so it gives way only to
-     itself */
-  const held=!!g&&!!t.tmHold?.held,again=!!t.tmHold&&!!g&&ttAgain(g,a.tool,x);
-  if(t.tmHold&&(held||a.tool!=='get_work')&&!again){const h=t.tmHold;t.tmHold={n:a.n,tool:a.tool};tmSay(t,TMR.busy,true);t.tmHold=h;return;}
+  /* a second call while one waits: the program sent two at once. One whose work is not done yet gives way only to itself (then: a
+     pause holds it, or Helm still looks for mockups), or to nothing: a step in the browser, a push, and what waits until the user
+     answered something else. any: only its answer is missing */
+  const now=t.tmHold,then=!!now&&!!g&&!!(now.held||now.look),web=!!now?.tool.startsWith('browser_'),
+    undone=!!now&&!now.any&&(then||web||now.tool==='ship'||!!g&&now.tool!=='ask_user'&&!!TMR.holds(TT,g)),
+    again=!!now&&!!g&&!web&&ttAgain(g,a.tool,x);
+  if(t.tmHold&&(undone||a.tool!=='get_work')&&!again){const h=t.tmHold;t.tmHold={n:a.n,tool:a.tool};tmSay(t,TMR.busy,true);t.tmHold=h;return;}
   /* a get_work beside another call, or the same question again: the other one ends, or the program would wait for it for ever */
-  if(t.tmHold&&g)tmSay(t,held?TMR.took(a.tool):`Your ${!again?'get_work':a.tool.startsWith('ask_')?'same question':'new '+a.tool} took the place of this call. What it waited for comes there.`,true);
+  if(t.tmHold&&g)tmSay(t,then?TMR.took(a.tool,TT.paused):`Your ${!again?'get_work':a.tool.startsWith('ask_')?'same question':'new '+a.tool} took the place of this call. What it waited for comes there.`,true);
   t.tmHold={n:a.n,tool:a.tool};log.debug('agents','an agent called',{tool:a.tool,role:t.tmRole||'none'});
   if(a.tool.startsWith('browser_'))brCall(t,a.tool,x);
   else if(g)ttCall(g,a.tool,x);

@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A double click on Send in the mockup preview sends your pick once, not twice.
 - While Claude or Codex still asks whether you trust a folder, Helm types nothing into that window: no team reminder, no Esc when you stop a team, and no Send from the mockup preview or the browser panel. In Claude an Enter there could mean No and close it.
 - A team that is at work in one Helm window is no longer offered or started in a second Helm window.
+- When an agent's program sent Helm two requests at once, the first one could be lost: a step in Helm's browser or the result of a push, and in a team with several builders also a question, a note or finished work. The first one is now carried out, and the agent is told to do one thing at a time.
 
 ## [0.20.1] - 2026-12-25
 

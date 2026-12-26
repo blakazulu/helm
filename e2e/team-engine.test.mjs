@@ -135,7 +135,7 @@ function world(opts = {}) {
     log: { debug: (...a) => w.logs.push(a), info: (...a) => w.logs.push(a), warn: (...a) => { w.logs.push(a); calls.push('WARN ' + a[1]); } }, Date: { now },
     /* the cockpit's own: what it types into a window counts */
     ckTryAnswer: new Function('ttFirst,ckScan,ckDot,ckPaint,ckSleep,ckSoon,dgAnswered,toast,log', part('450-the-drawer-and-its-cards.js').match(/function ckTryAnswer[^]*?(?=\nfunction ckFocus)/)[0] + ';return ckTryAnswer;')((t) => w.E.first(t), (t) => w.scan?.(t), () => {}, () => {}, async () => {}, () => {}, () => {}, () => {}, { info() {} }),
-    svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/' }, toast: (x) => w.toasts.push(x), aiHere: () => !w.missing, aiLook: async () => { w.looking?.(); }, aiOf: (id) => ({ n: id, s: id }),
+    svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/' }, toast: (x) => w.toasts.push(x), brCall: (t, tool) => (w.browsed ??= []).push(tool), aiHere: () => !w.missing, aiLook: async () => { w.looking?.(); }, aiOf: (id) => ({ n: id, s: id }),
     aiOpen: async (id, cwd, { role, sid }) => {
       if (gen !== w.gen) return never(); await w.opening?.(); if (w.noWindow?.(role)) return null;
       const t = { id: tiles.length, cwd, role, sid: sid || 's' + tiles.length, resumed: sid, tmHold: null, state: 'idle', kind: 'term', ai: id, el: { addEventListener() {}, contains: () => false, classList: { contains: () => false } }, sess: { write: (x) => w.typed.push([t.role, x]) }, term: {} };
@@ -2806,6 +2806,53 @@ test('paused: only the same call again takes the place of the held one, which he
   const u = await two(); await u.get('b1'); await u.get('o'); const p = wired(u, 'b1'), a = p.send('ask_opener', { question: 'Tabs?' }); await u.rest(); const b = p.send('get_work'); await u.rest(); has(p.got(a).text, 'What it waited for comes there.'); assert.equal(p.got(b), null);
   /* also after Resume, when the held one was given back to the engine */
   const y = await two(); await y.get('b1'); await y.get('o'); const r = wired(y, 'b1'); y.E.ttPause(); const c = r.send('ask_opener', { question: 'Tabs?' }); await resume(y); const d = r.send('get_work'); await y.rest(); has(r.got(c).text, 'What it waited for comes there.'); assert.equal(r.got(d), null);
+});
+/* the same without a pause: while Helm looks for a builder's mockups, its call is not carried out yet */
+test('two calls at once while Helm looks for mockups: a get_work does not take the place of a question to the opener', async () => {
+  const w = await two(); await w.get('b1'); await w.get('o'); const p = wired(w, 'b1'), a = p.send('ask_opener', { question: 'Tabs?' }), b = p.send('get_work'); await w.rest();
+  assert.deepEqual([w.E.TT.asks.map((q) => q.text), p.got(a), step(w, 'b1')], [['Tabs?'], null, 'Waits for an answer']); refused(p.got(b)); await w.call('o', 'answer', { id: 'q1', text: 'Yes, tabs' }); has(p.got(a).text, 'Yes, tabs');
+});
+test('two calls at once while Helm looks for mockups: a get_work does not take the place of a hand-in', async () => {
+  const w = await two(); await w.get('b1'); w.ver.b1 = 'v1'; w.changed.b1 = ['a']; const p = wired(w, 'b1'), a = p.send('finish_work', { result: 'Did it' }), b = p.send('get_work'); await w.rest();
+  assert.deepEqual([step(w, 'b1'), w.checks, w.a('b1').result], ['In review, round 1 of 3', ['b1:test'], 'Did it']); has(p.got(a).text, 'Helm looks at it now'); refused(p.got(b));
+});
+test('two calls at once while Helm looks for mockups: a get_work does not take the place of a note', async () => {
+  const w = await two(); await w.hand('b1', 'v1', ['a']); await w.get('b1'); await w.call('b1', 'open_reviewers', { looks_at: ['x'] }); await w.get('r1'); const p = wired(w, 'b1'), a = p.send('tell', { agent: 'r1', text: 'Note one' }), b = p.send('get_work'); await w.rest();
+  has(texts(w, 'r1'), 'Note one'); has(p.got(a).text, 'gets your note'); refused(p.got(b));
+});
+test('two calls at once while Helm looks for mockups: only the same call again takes the place of the first, also a question to the user', async () => {
+  const w = await two(); await w.get('b1'); w.ver.b1 = 'v1'; w.changed.b1 = ['a']; const p = wired(w, 'b1'), a = p.send('finish_work', { result: 'One' }), b = p.send('finish_work', { result: 'Two' });
+  assert.deepEqual([p.got(a)?.text, p.got(a)?.error], ['Your new finish_work took the place of this call. This one is not carried out: the new one is.', true]); await w.rest(); assert.deepEqual([w.checks, w.a('b1').result], [['b1:test'], 'Two']); has(p.got(b).text, 'Helm looks at it now');
+  const v = await two(); await v.get('b1'); const q = wired(v, 'b1'), c = q.send('ask_user', { question: 'Which?' }), d = q.send('ask_user', { question: 'Why?' }), e = q.send('ask_user', { question: ' Which? ' }); refused(q.got(d)); has(q.got(c).text, 'not carried out'); await v.rest();
+  assert.deepEqual([q.got(e), v.list.map((x) => x.text)], [null, ['Which?']]);
+});
+test('one call at a time is answered as before: the look alone refuses nothing', async () => {
+  const w = await two(); await w.get('b1'); await w.get('o'); const p = wired(w, 'b1'), a = p.send('ask_opener', { question: 'Tabs?' }); await w.rest(); const b = p.send('get_work'); await w.rest();
+  has(p.got(a).text, 'What it waited for comes there.'); assert.equal(p.got(b), null); await w.call('o', 'answer', { id: 'q1', text: 'Yes' }); has(p.got(b).text, 'Yes');
+  /* the program gives up on a call in the look: the next one is no second one */
+  const c = p.send('ask_opener', { question: 'More?' }); w.E.tmCall({ id: 'b1', key: 'k', n: c, tool: 'off' }); const d = p.send('ask_opener', { question: 'Less?' }); await w.rest(); assert.deepEqual([p.got(d), w.E.TT.asks.length, w.E.TT.asks.at(-1).text], [null, 2, 'Less?']);
+});
+test('two calls at once around a pause: in the look when Pause comes, and in the one right after Resume', async () => {
+  const w = await two(); await w.get('b1'); await w.get('o'); const p = wired(w, 'b1'), a = p.send('ask_opener', { question: 'Tabs?' }); w.E.ttPause(); refused(p.got(p.send('get_work'))); await w.rest(); refused(p.got(p.send('get_work'))); assert.deepEqual([p.got(a), step(w, 'b1')], [null, 'Paused']);
+  w.clock += 1000; assert.equal(w.E.ttGoOn(click), true); refused(p.got(p.send('get_work'))); await w.rest(); assert.deepEqual([p.got(a), w.E.TT.asks.map((q) => q.text)], [null, ['Tabs?']]);
+});
+/* the other calls that wait before what they ask for is done */
+test('two calls at once: one that waits for the user first is not lost to a get_work', async () => {
+  const w = await two(); await w.get('b1'); mock(w, 'b1', 'x.html'); const p = wired(w, 'b1'), a = p.send('finish_work', { result: 'x' }); await w.rest(); assert.equal(step(w, 'b1'), 'Waits for you'); refused(p.got(p.send('get_work'))); await answer(w, w.list[0].id, { pick: 0 }); has(p.got(a).text, 'Your call of finish_work was not carried out');
+});
+test('two calls at once: a get_work beside one whose work goes on without it gets what that one waited for', async () => {
+  /* a question to the user is there, and a get_work that waits for its answer has nothing else to do: the next get_work gets the answer */
+  const v = await two(); await v.get('b1'); const q = wired(v, 'b1'), c = q.send('ask_user', { question: 'Which?' }); await v.rest(); const d = q.send('get_work'), e = q.send('get_work'); await v.rest(); has(q.got(c).text, 'comes there'); has(q.got(d).text, 'comes there'); await answer(v, v.list[0].id, { text: 'Red' }); has(q.got(e).text, 'Red');
+  const u = await two(); await u.whole('b1', 'v1', ['a']); await u.whole('b2', 'v2', ['b']); await u.get('o'); const g = hold(u, 'teamResult'), o = wired(u, 'o'), f = o.send('goal_met', { summary: 'Done' }); await spin(() => g.in); const h = o.send('get_work'); g.go(); await u.rest();
+  assert.equal(u.E.TT.st, 'met'); has(o.got(f).text, 'comes there'); has(o.got(h).text, 'The goal is met');
+});
+test('two calls at once: get_work does not take the place of a push that waits for the user', async () => {
+  const w = await two(); await play(w); assert.equal(w.E.TT.st, 'met'); const o = wired(w, 'o'), a = o.send('ship', { message: 'Add it' }); await w.rest(); refused(o.got(o.send('get_work'))); assert.deepEqual([o.got(a), w.a('o').t.tmHold.n], [null, a]);
+});
+test('two calls at once: get_work does not take the place of a step in the browser', async () => {
+  const v = await two(); await v.get('b1'); const p = wired(v, 'b1'), b = p.send('browser_open', { url: 'http://localhost:1' }); refused(p.got(p.send('get_work'))); refused(p.got(p.send('browser_read'))); assert.deepEqual([p.got(b), v.a('b1').t.tmHold.tool, v.browsed], [null, 'browser_open', ['browser_open']]);
+  /* also while a question of its own is open, which it gave up on: two steps of one kind are two steps */
+  const u = await two(); await u.get('b1'); await u.call('b1', 'ask_user', { question: 'Which?' }); const q = wired(u, 'b1'), c = q.send('browser_click', { n: 1 }); refused(q.got(q.send('browser_click', { n: 2 }))); assert.deepEqual([q.got(c), u.browsed], [null, ['browser_click']]);
 });
 test('paused: an agent whose window ends is opened again on Resume, and that is no try', async () => {
   for (const how of ['shell', 'program']) {
