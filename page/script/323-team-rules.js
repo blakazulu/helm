@@ -375,9 +375,11 @@ const TMR=(()=>{
     const builder=may.includes(pick.builder)?pick.builder:may[0],no=on.filter(i=>!may.includes(i)),who={...pick,builder};
     return{several:true,why,who:{...who,git:joiner(who,codex)},no,warn:no.length?`Codex cannot be a builder yet: its own sandbox is off, so it could not change files. ${fix}.`
       :builder==='codex'&&codex==='unknown'?'Helm could not see whether Codex may change files on this PC. If its builders cannot, pick another agent.':''};}
-  /* under "Builders do not ask for permission". mode: Claude Code's own, from its settings */
-  const freeLine=(on,builder,mode)=>builder==='claude'&&mode==='bypassPermissions'?'Claude already works without asking: its own settings say so. A command could reach outside their copy.'
-    :'They work without asking. A command could reach outside their copy.'+(on&&builder==='claude'?' The first time, Claude shows a warning in its window, and you have to accept it there.':'');
+  /* under "Builders do not ask for permission". mode: Claude Code's own, from its settings. A Claude builder keeps the user's own MCP
+     servers (tmArgs, part 136), and the guard sees only shell commands */
+  const TOOLS='Claude can also use the tools you connected to it (MCP servers) without asking, and Helm does not hold those back.';
+  const freeLine=(on,builder,mode)=>(builder==='claude'&&mode==='bypassPermissions'?'Claude already works without asking: its own settings say so. A command could reach outside their copy.'
+    :'They work without asking. A command could reach outside their copy.')+(on&&builder==='claude'?' '+TOOLS:'')+(on&&builder==='claude'&&mode!=='bypassPermissions'?' The first time, Claude shows a warning in its window, and you have to accept it there.':'');
   const noteLine=(files,inner)=>(files?`The builders also see your ${files} uncommitted file${files>1?'s':''}. `:'')
     +(inner?`${inner} git project${inner>1?'s':''} inside this one ${inner>1?'are':'is'} left out of their copies. `:'')+'Helm asks before it commits or pushes.';
   /* the tip of a program that takes gb. It holds for the team of three too, which does not wait */
@@ -427,6 +429,8 @@ const TMR=(()=>{
       buttons:[['cancel',over?'Not now':'Keep working',false,true],['drop','Throw it away',false,false,true],['keep','Keep it',false,false,true],['put','Put it in the project',true,false,true]]};}
   /* what became of merged work that was put in after the team was stopped. dir: the merge folder */
   const putLine=(n,why,dir)=>!why?`The team's work is in your project: ${many(n,'file')}, not committed.`:`${n?'Only a part of the team\'s work':'The team\'s work'} ${n?`is in your project: ${many(n,'file')}`:'is not in your project'}. ${why} ${n?'The rest':'It'} is still in ${dir}.`;
+  /* the merge folder (dir) does not have all of the merged work any more */
+  const shortLine=dir=>`Something outside Helm changed the team's merge folder, so it may not have all of the merged work any more. Helm puts nothing more from it into your project. The folder is ${dir}.`;
   /* the same when Helm wrote it before it was closed, and nobody was told: what the user did with it since is not known */
   const wasPut=n=>`The team's work was put into your project: ${many(n,'file')}.`;
   /* the last words about a team: the folders that stay, the other versions of files, the way back, the copied mockups; or '' */
@@ -582,7 +586,7 @@ const TMR=(()=>{
     while(l.length&&off.has(l[0].of))l.shift();
     if(l.length===1&&S.tasks.some(t=>t.st!=='done'))l[0]={say:[['o','You stopped an agent, so this made-up run ends here. In a real team the orchestrator gives the task to a new builder.\r\n  Close the team to start again.']],f:()=>{}};
     return l[0];}
-  return{demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,finished,spoken,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,finished,spoken,detail,startNote,won,short,keep,kept,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

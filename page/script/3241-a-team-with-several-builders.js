@@ -571,12 +571,13 @@ function ttApprove(b){b.step='merging';ttTask(b).round=0;for(const r of ttReview
 /* b's work stays out: b waits for the user, and the answer may change it */
 const ttStays=b=>b.waits==='user'||!!b.sure;
 const TT_SHORT='The merge folder does not have all of the merged work any more: something changed it from outside.';
-/* brings the merge folder back to its last good head. It can fail while a program holds a file there: then it is called again */
-async function ttUndo(T){
+/* brings the merge folder back to its last good head. It can fail while a program holds a file there: then it is called again.
+   quiet: who calls says itself what is missing (ttMend, part 3242), as the end does when the work was to go in or away */
+async function ttUndo(T,quiet=false){
   const h=await(T.undo??=(async()=>{T.half=true;const h=await ttTries(T,()=>desktop.helm.teamUndo(T.cwd,T.id),5);T.half=false;return h;})().finally(()=>{T.undo=null;}));
   /* the user's own changes are out again, and the next result brings them */
   if(h!==T.head&&T.was&&h===T.was){T.head=h;T.was='';return;}
-  if(h!==T.head){T.short=true;log.warn('agents','the merge folder is not where it was left');throw new Error(TT_SHORT);}}
+  if(h!==T.head){T.short=true;log.warn('agents','the merge folder is not where it was left');if(!quiet&&!['put','drop'].includes(T.how))ttShortTell(T);throw new Error(TT_SHORT);}}
 /* J is given up or called off: its merge goes out again, once. A second undo for the same job could come after the next merge
    and take that one out */
 const ttJobUndo=(T,J)=>J.undo??=(async()=>{await T.heavy(()=>{});await ttUndo(T);})().catch(()=>{});

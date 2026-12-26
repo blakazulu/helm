@@ -334,6 +334,10 @@ test('the line under the permission switch', () => {
   assert.equal(TMR.freeLine(false, 'claude', ''), plain);
   assert.equal(TMR.freeLine(true, 'codex', 'bypassPermissions'), plain);
   assert.match(TMR.freeLine(true, 'claude', 'acceptEdits'), /^They work without asking\. .*warning.*accept/);
+  /* a Claude builder keeps the user's own MCP servers, whichever way it came to not ask */
+  const tools = 'Claude can also use the tools you connected to it (MCP servers) without asking, and Helm does not hold those back.';
+  for (const mode of ['', 'acceptEdits', 'bypassPermissions']) { assert.ok(TMR.freeLine(true, 'claude', mode).includes(tools), mode); assert.ok(!TMR.freeLine(false, 'claude', mode).includes(tools), mode); }
+  for (const b of ['codex', 'open']) assert.ok(!TMR.freeLine(true, b, '').includes('MCP'), b);
   for (const on of [true, false]) assert.match(TMR.freeLine(on, 'claude', 'bypassPermissions'), /^Claude already works without asking.*own settings/);
 });
 test('the note: what the copies have and what they do not', () => {

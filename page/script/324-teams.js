@@ -302,14 +302,15 @@ async function teamShipAsk(T,t,msg,first,paint){
   Object.assign(S,{st:'ask',files,branch:convFor(r.top)?.br.join(' and ')||r.branch||'main'});
   log.info('agents','team asks to push',{files:files.length});paint();tmNote(t,'the team wants to push');}
 function teamPush(yes){return teamPushOf(TEAM,TEAM?.t.manager,yes,teamPaint);}
+/* t: the orchestrator's window, or none when it is gone meanwhile */
 async function teamPushOf(T,t,yes,paint){
-  const S=T?.ship;if(S?.st!=='ask')return;
-  if(!yes){T.ship=null;log.info('agents','team push refused');tmSay(t,'The user said not now. Nothing was committed or pushed. Do not ask again unless the user does.');paint();return;}
+  const S=T?.ship,say=(...x)=>{if(t)tmSay(t,...x);};if(S?.st!=='ask')return;
+  if(!yes){T.ship=null;log.info('agents','team push refused');say('The user said not now. Nothing was committed or pushed. Do not ask again unless the user does.');paint();return;}
   S.st='run';paint();const s=shipOf(S.top);let ok=false;
   if(s.st!=='running'){s.msg=S.msg;ok=await shipRun(S.top).catch(()=>false);}
   const bad=s.steps[s.i];log.info('agents','team push',{ok});
   if(T.ship===S)T.ship=null;
-  tmSay(t,ok?'Committed and pushed ('+S.branch+').':'It was not pushed. This step failed: '+(bad?.t||'start')+'\n'+(bad?.out||'')+(T.agents?'\nTell the user.':'\nGive the builder a task if the project has to change, or tell the user.'),!ok);
+  say(ok?'Committed and pushed ('+S.branch+').':'It was not pushed. This step failed: '+(bad?.t||'start')+'\n'+(bad?.out||'')+(T.agents?'\nTell the user.':'\nGive the builder a task if the project has to change, or tell the user.'),!ok);
   if((TEAM||TT)===T)paint();}
 /* the team waits for the user: what Continue does */
 function teamAsk(st,go){TEAM.st=st;TEAM.go=go;teamPaint();tmNote(TEAM.t.manager,'the team needs you');}

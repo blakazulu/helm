@@ -321,6 +321,7 @@
     { "glob": "e2e/team-rules.test.mjs", "tags": "none" },
     { "glob": "e2e/team-messages.test.mjs", "tags": "none" },
     { "glob": "e2e/team-engine.test.mjs", "tags": "none" },
+    { "glob": "e2e/team-dom.mjs", "tags": "none" },
     { "glob": "e2e/team-memory.test.mjs", "tags": "none" },
     { "glob": "e2e/hooks/**", "tags": "none" },
     { "glob": "e2e/stress/**", "tags": "none", "stress": true },

@@ -11,7 +11,7 @@ import { expect, test } from '../fixtures';
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const task = (id: string, files: string[], needs: string[] = []) => ({ id, title: 'Task ' + id, task: 'Do part ' + id, files, needs });
 
-async function team(page: Page, sandbox: string, name: string, lim: object) {
+async function team(page: Page, sandbox: string, name: string, lim: object, manager = 'codex') {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
   const dir = path.join(sandbox, name);
   fs.mkdirSync(dir, { recursive: true });
@@ -25,10 +25,10 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
   const own = path.join(sandbox, '.codex', 'config.toml'), had = fs.existsSync(own) ? fs.readFileSync(own) : null;
   fs.mkdirSync(path.dirname(own), { recursive: true });
   fs.writeFileSync(own, '[windows]\nsandbox = "unelevated"\n');
-  // the windows start no real program
-  await js(page, "(globalThis.__k=[aiLook,AIC.info,aiCmd],aiLook=async()=>{},AIC.info={claude:{path:'claude',onPath:true},codex:{path:'codex',onPath:true},open:{path:''}},aiCmd=()=>'echo x',aiSet('codex',true),1)");
+  // the windows start no real program, and what the PC has free decides nothing
+  await js(page, "(globalThis.__k=[aiLook,AIC.info,aiCmd,desktop.helm.teamMem],desktop.helm.teamMem=async l=>({free:21*2**30,used:l.map(()=>0)}),aiLook=async()=>{},AIC.info={claude:{path:'claude',onPath:true},codex:{path:'codex',onPath:true},open:{path:''}},aiCmd=()=>'echo x',aiSet('codex',true),1)");
   const calls = await js<string>(page, 'CK.dir');
-  await js(page, `(addRepo(${JSON.stringify(dir)}),teamStart(${JSON.stringify(dir)},'All parts are done',{manager:'codex',builder:'codex',reviewer:'codex'},0,'type a.txt',null,{lim:${JSON.stringify(lim)}}).then(()=>1))`);
+  await js(page, `(addRepo(${JSON.stringify(dir)}),teamStart(${JSON.stringify(dir)},'All parts are done',{manager:'${manager}',builder:'codex',reviewer:'codex'},0,'type a.txt',null,{lim:${JSON.stringify(lim)}}).then(()=>1))`);
   const agent = <T = unknown>(id: string, what: string) => js<T>(page, `(a=>a&&(${what}))(TT.agents.find(a=>a.id==='${id}'))`);
   const n: Record<string, number> = {};
   /** a call of an agent; its number is needed only for the answer */
@@ -100,13 +100,13 @@ async function team(page: Page, sandbox: string, name: string, lim: object) {
     if (had) fs.writeFileSync(own, had);
     else fs.rmSync(own, { force: true });
     await js(page, 'Promise.resolve(TT&&ttClose()).then(()=>1)');
-    await js(page, '([aiLook,AIC.info,aiCmd]=__k,1)');
+    await js(page, '([aiLook,AIC.info,aiCmd,desktop.helm.teamMem]=__k,1)');
   };
   return { dir, git, agent, ask, call, step, at, st, merged, told, write, approve, card, reply, restart, end };
 }
 /** the team and the replaced start line never outlive the test, also when it fails (then the first error counts) */
-async function withTeam(page: Page, sandbox: string, name: string, lim: object, run: (t: Awaited<ReturnType<typeof team>>) => Promise<void>) {
-  const t = await team(page, sandbox, name, lim);
+async function withTeam(page: Page, sandbox: string, name: string, lim: object, run: (t: Awaited<ReturnType<typeof team>>) => Promise<void>, manager?: string) {
+  const t = await team(page, sandbox, name, lim, manager);
   try {
     await run(t);
   } catch (e) {
@@ -118,6 +118,9 @@ async function withTeam(page: Page, sandbox: string, name: string, lim: object, 
 
 test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }, () => {
   test.setTimeout(240_000);
+  // the tree is drawn beside the engine: what throws there shows only as an error of the page
+  test.beforeEach(({ app }) => { app.consoleErrors.length = 0; });
+  test.afterEach(({ app }) => { expect(app.consoleErrors).toEqual([]); });
 
   test('two builders to the goal: a refused plan, a file outside, and the work in the project at the end', async ({ app, sandbox }) => {
     const { page } = app;
@@ -264,7 +267,9 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await card.getByRole('button', { name: 'Blue' }).click();
       expect(await t.reply(out)).toMatch(/Which color\?[^]*Blue/);
       await t.at('b1', 'Building');
-      await expect(page.locator('.tt-ask')).toHaveCount(0);
+      // an agent that rests for a minute gets a card of its own, which is no question of b1
+      expect(await js(page, "TMR.asks(TT).filter(q=>q.agent==='b1').length")).toBe(0);
+      await expect(page.locator('.tt-ask:not([data-q^="look:"])')).toHaveCount(0);
       expect(await t.call('o', 'get_work')).toMatch(/The user answered Builder 1 \(b1\)[^]*Blue/);
     });
   });
@@ -354,8 +359,8 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect((await nova('use_helm', { action: 'press', name: 'A table' })).ok).toBeFalsy();
       await js(page, "(document.querySelector('.tt-ask [data-g=tta]').click(),1)");
       await t.at('b1', 'Waits for you');
-      // nor does she type into an agent at work, also while it rests
-      expect((await nova('send_to_claude', { target: await js(page, 'ttLead().t.wid'), instructions: '/exit' })).ok).toBeFalsy();
+      // nor does she type into an agent at work, also while it rests. The orchestrator is a Claude window here: any other is refused as one
+      expect((await nova('send_to_claude', { target: await js(page, 'ttLead().t.wid'), instructions: '/exit' })).error).toContain('is an agent at work in a team');
       // the Stop of the bar, by her and by her tool: the user is asked, and only their own click ends it
       const dlg = page.locator('.dlg.on');
       expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-acts [data-g=stop]'))") })).said).toContain('Stop the team?');
@@ -377,7 +382,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await dlg.getByRole('button', { name: 'Keep it' }).click();
       await expect(page.locator('.dlg')).toHaveCount(0);
       expect(await js(page, 'TT.st')).toBe('stopped');
-    });
+    }, 'claude');
     // a new one: the start window, filled in, with the keys in the goal and not on Start
     const r = await say({ action: 'start', project: path.basename(dir), goal: 'All good', builders: 4, agents: 12 });
     expect(r.said).toContain('Nothing has started');
@@ -439,6 +444,12 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await t.at('b2', 'In review');
       await t.approve('b2');
       await t.merged('2');
+      // and once more, now that both merges are over: the orchestrator comes back, and it goes on to the goal
+      const dlg2 = await t.restart();
+      await expect(dlg2).toContainText(/Some of its work is merged|2 of 2 tasks merged/);
+      await dlg2.getByRole('button', { name: 'Go on' }).click();
+      await expect.poll(() => js(page, 'TT?.st'), { timeout: 60_000 }).toBe('run');
+      await expect(page.locator('.tt-tree .ag').filter({ has: page.locator('b', { hasText: 'Builder 1' }) })).toContainText('Merged');
       await t.told('o', 'Every task is merged');
       await t.call('o', 'get_work');
       expect(await t.call('o', 'goal_met', { summary: 'Done' })).toContain("in the user's project");
@@ -447,9 +458,10 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
     });
   });
 
-  test('stop with merged work: one question, and only a real click puts it in, keeps it or throws it away', async ({ app, sandbox }) => {
-    const { page } = app;
-    for (const how of ['put', 'keep', 'drop', 'later'])
+  const ways = { put: 'puts it in', keep: 'keeps it', drop: 'throws it away', later: 'keeps it, and then puts it in' };
+  for (const [how, what] of Object.entries(ways))
+    test(`stop with merged work: one question, and only a real click ${what}`, async ({ app, sandbox }) => {
+      const { page } = app;
       await withTeam(page, sandbox, 'tree-stop-' + how, { builders: 2, reviewers: 1, all: 6 }, async (t) => {
         await t.call('o', 'get_work');
         await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
@@ -488,5 +500,5 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
         await js(page, 'ttSweep().then(()=>1)');
         expect([fs.existsSync(m), fs.existsSync(b2)]).toEqual([how === 'keep', true]);
       });
-  });
+    });
 });

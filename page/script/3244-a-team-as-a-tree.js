@@ -5,7 +5,9 @@
    The words, the rows, who is chosen and what the end says are TMR's (part 323); the engine calls ttDraw (part 3241); the
    group's frame, place and modes are shared with the team of three (part 324). On TT, none of it kept: el, rect, mode and lay
    as there; ui, what is chosen (TMR.choose); rows and calls, the drawn ones by id; side, what shows beside the tree (an agent's
-   id, or '' for text); askH, the height of the list, and askW, for what sizes it was read; list, the calls as drawn */
+   id, or '' for text); at, the chosen row's id; askH, the height of the list, and askW, for what sizes it was read; list, the calls as drawn;
+   demoMark, the demo's own step after a draw. The engine and the restart write on the same TT: no name here may be one of theirs
+   (FIELDS in e2e/team-engine.test.mjs) */
 const TT_BAR=48,/* from here on the orchestrator has a place of its own */TT_WIDE=1010,TT_PAD=10;
 /* the tree and the windows under the list of questions are never lower than this: the least height of a window (.tile) */
 const TT_LEAST=170;
@@ -151,7 +153,7 @@ function ttNow(){
     if(ab&&ab.textContent!==x)ab.textContent=ab.dataset.tip=x;c.toggle('tt-at',a.id===side);c.toggle('tm-need',a.waits==='user'||calls.some(k=>k.kind==='look'&&k.agent===a.id));
     const s=t.el.querySelector('.tt-stop');if(s)s.hidden=T.st!=='run';}
   const sb=strip.querySelector('.tm-sb');if(sb){put(sb.lastChild,TMR.brief(T));sb.classList.toggle('waiting',need);}
-  T.mark?.();}
+  T.demoMark?.();}
 /* the rows, each in its place under the one that opened it. A row that stays is never made again, so it keeps the keys */
 function ttRows(T,ul,list,ids){
   if(ids)for(const [id,x] of T.rows)if(!ids.has(id)){x.li.remove();T.rows.delete(id);}
@@ -215,11 +217,11 @@ async function ttDemo(T){
   /* the made-up program in a window would draw over what is told here: it stops, and its first words go */
   const mark=(t,st)=>{if(t?.kind==='agent')Object.assign(ckOf(t),{seen:true,scr:st,st,task:st==='working'?'Working in the team':''});ckPaint();};
   const say=(a,x)=>{const t=a?.t;if(!t?.term)return;
-    if(!t.ttQuiet){t.ttQuiet=true;t.sess.onData(()=>{});t.sess.kill();t.sess.write=t.sess.resize=()=>{};t.term.write('\x1b[2J\x1b[3J\x1b[H');T.mark();}
+    if(!t.ttQuiet){t.ttQuiet=true;t.sess.onData(()=>{});t.sess.kill();t.sess.write=t.sess.resize=()=>{};t.term.write('\x1b[2J\x1b[3J\x1b[H');T.demoMark();}
     let l=' ';for(const w of x.replace(/\r?\n/g,' \n ').split(' ')){if(w==='\n'||l.length+w.length+1>t.term.cols){t.term.write(l+'\r\n');l=' ';}if(w&&w!=='\n')l+=' '+w;}
     t.term.write(l+'\r\n\r\n');};
   /* the state in each window's bar is the one in the tree */
-  T.mark=()=>{for(const a of T.agents){const t=a.t,st=ttOver()||!steps.length?'idle':a.waits==='user'?'waiting':'working';if(t?.ttQuiet&&t.ttSt!==st){t.ttSt=st;mark(t,st);}}};
+  T.demoMark=()=>{for(const a of T.agents){const t=a.t,st=ttOver()||!steps.length?'idle':a.waits==='user'?'waiting':'working';if(t?.ttQuiet&&t.ttSt!==st){t.ttSt=st;mark(t,st);}}};
   const steps=TMR.demo();log.info('agents','demo team started',{});
   const step=async()=>{
     /* it waits for the user's answer; without one that the user stopped, the other builder goes on */

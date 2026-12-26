@@ -34,6 +34,9 @@ const drawn = (page: Page) => js(page, 'new Promise(r=>{ttPaint();requestAnimati
 const settle = async (page: Page) => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
 
 test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board'] }, () => {
+  // a draw that throws shows only as an error of the page
+  test.afterEach(({ preview }) => { expect(preview.consoleErrors).toEqual([]); });
+
   test('a run: the tree, a question that is answered once, and the end', async ({ preview }) => {
     const { page } = preview;
     try {

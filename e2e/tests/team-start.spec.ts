@@ -50,6 +50,12 @@ const project = (sandbox: string, name: string) => {
 
 for (const w of ['app', 'demo'] as const)
   test.describe(`The window that starts a team (${w})`, { tag: [`@${w}`, '@agents'] }, () => {
+    // no error of the page meanwhile
+    if (w === 'demo') test.afterEach(({ preview }) => { expect(preview.consoleErrors).toEqual([]); });
+    else {
+      test.beforeEach(({ app }) => { app.consoleErrors.length = 0; });
+      test.afterEach(({ app }) => { expect(app.consoleErrors).toEqual([]); });
+    }
     const flow = async (page: Page, dir?: string) => {
       await setUp(page);
       try {
@@ -135,6 +141,9 @@ for (const w of ['app', 'demo'] as const)
   });
 
 test.describe('What the start window of a team finds out (app)', { tag: ['@app', '@agents'] }, () => {
+  test.beforeEach(({ app }) => { app.consoleErrors.length = 0; });
+  test.afterEach(({ app }) => { expect(app.consoleErrors).toEqual([]); });
+
   test('a project that cannot have copies, Codex without its sandbox, and Claude that never asks', async ({ app, sandbox }) => {
     const { page } = app;
     const codex = path.join(sandbox, '.codex', 'config.toml'), claude = path.join(sandbox, '.claude', 'settings.json');
@@ -188,6 +197,7 @@ test.describe('What the start window of a team finds out (app)', { tag: ['@app',
       await expect(t.pick('builder', 'codex')).toBeDisabled();
       await t.pick('builder', 'claude').click();
       await t.free.click();
+      await expect(t.s.locator('#tm-fr-s')).toContainText('MCP servers');
       await expect(t.s.locator('#tm-fr-s')).toContainText('you have to accept it there');
       expect(fs.readFileSync(claude, 'utf8')).toBe('{"permissions":{"defaultMode":"bypassPermissions"}}');
     } finally {

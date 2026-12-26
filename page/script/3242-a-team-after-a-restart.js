@@ -7,7 +7,7 @@
    own changes came in; cut, a result was being written when Helm closed; writing, one is; how, what the user chose for the
    merged work (put, keep, drop); said, what became of it, for the close; shown, the folders in the project with copied mockups;
    old, git has more merged work than the settings knew, so the tasks are not all of it; all, the head that the project has all
-   of; at, the folders that were there, by name; clicked (ms), when the user last answered a question about its end */
+   of; dirs, the folders that were there, by name; clicked (ms), when the user last answered a question about its end */
 const ttSid=a=>(a.t?.tmMet&&SESSION_ID.test(a.t.sid||'')?a.t.sid:a.sid)||'';
 /* soon, at most three times a second; now: before and after each step that git remembers */
 function ttSave(now=false){
@@ -47,11 +47,11 @@ function ttFrom(r){
 /* the folders as they are, and the merge folder back at its last good head. Gives the builders' folders, by name. An error:
    the team cannot go on now, and stays kept */
 async function ttMend(T){
-  const H=desktop.helm,l=(await T.git(()=>H.teamLeft())).filter(x=>x.team===T.id),there=new Set(l.filter(x=>x.top).map(x=>x.name));T.at={};
+  const H=desktop.helm,l=(await T.git(()=>H.teamLeft())).filter(x=>x.team===T.id),there=new Set(l.filter(x=>x.top).map(x=>x.name));T.dirs={};
   /* no new agent gets the name of a folder that is there */
-  for(const x of l){T.trees.add(x.name);T.at[x.name]=x.dir;const [,c,n]=/^([a-z])(\d+)$/.exec(x.name)||[];if(c)T.n[c]=Math.max(T.n[c]||0,+n);}
+  for(const x of l){T.trees.add(x.name);T.dirs[x.name]=x.dir;const [,c,n]=/^([a-z])(\d+)$/.exec(x.name)||[];if(c)T.n[c]=Math.max(T.n[c]||0,+n);}
   /* where they really are, not what the settings say */
-  T.m=T.at.m||'';for(const a of T.agents)a.dir=(a.role==='builder'?T.at[a.id]:a.role==='reviewer'?T.at[a.opener]:a.role==='git'?T.m:'')||'';
+  T.m=T.dirs.m||'';for(const a of T.agents)a.dir=(a.role==='builder'?T.dirs[a.id]:a.role==='reviewer'?T.dirs[a.opener]:a.role==='git'?T.m:'')||'';
   if(!T.start){
     if(!T.trees.has('m'))return there;
     /* closed while it was made, and nobody worked from it yet */
@@ -64,7 +64,7 @@ async function ttMend(T){
   /* the last merge is good, and an undo must not take it out */
   if(T.mark){try{await T.git(()=>H.teamMerge(T.cwd,T.id,T.mark));}catch{}T.mark='';}
   const look=()=>ttTries(T,()=>H.teamAt(T.cwd,T.id,T.head)),good=s=>s.clean&&s.head===T.head;let s=await look();
-  if(!good(s))try{await ttUndo(T);s=await look();}catch(e){
+  if(!good(s))try{await ttUndo(T,true);s=await look();}catch(e){
     /* a merge was good, or the project has it already, and Helm closed before that was kept: it stays in. Its builder is
        merged again, which changes nothing but is checked. Only what is half done, or not from here, is an error */
     s=await look();if(s.clean&&s.has){T.head=s.head;T.half=T.short=false;T.old=true;}else if(T.half)throw e;}
@@ -112,7 +112,7 @@ async function ttResume(r){
   TM.free=T.free;ttBrief(o);if(!await ttWindow(o,o.sid))return no(aiOf(T.who.orchestrator).n+' could not be started.');
   /* its window was closed at once: that stopped the team */
   if(TT!==T||T.st!=='back')return'';T.st='run';T.timer=setInterval(ttTick,1000);log.info('agents','kept team goes on',{tasks:T.tasks.length,done:T.tasks.filter(t=>t.st==='done').length,agents:T.agents.filter(TMR.live).length});
-  ttSave(true);for(const a of redo)ttCheck(a);if(T.finish)ttPut();ttIdle();ttMerge();ttFill();ttPaint();return'';}
+  if(T.short)ttShortTell(T);ttSave(true);for(const a of redo)ttCheck(a);if(T.finish)ttPut();ttIdle();ttMerge();ttFill();ttPaint();return'';}
 /* the user does not want it any more: it closes like any other, with the same question about its merged work. Gives {end}, as
    ttAskClose, or null */
 async function ttLetGo(r){
@@ -121,6 +121,8 @@ async function ttLetGo(r){
   log.info('agents','kept team let go');
   /* what cannot be brought in order stays as it is, and nobody can say what is in it */
   try{await ttMend(T);}catch{T.half=true;}
+  /* with the last words, which would take the place of a toast */
+  if(T.short)T.said.push(TMR.shortLine(T.m));
   const how=T.half||T.short?'keep':await ttEndAsk(false);return TT===T?{end:ttClose(how||'keep')}:null;}
 
 /* ---- the end: merged work that is not in the project. Nothing is deleted or written without the user's own click ---- */
@@ -161,6 +163,8 @@ async function ttCloseOne(t){
   return await askChoice('Close the orchestrator?','The team stops. The other windows stay open.',[['cancel','Keep it'],['tt-close','Close and stop',true,false,true]])==='tt-close'&&TT===T;}
 /* the user hears it at once, or with the rest when the team closes */
 function ttTellUser(T,text){if(TT===T)toast(text,12000);else T.said.push(text);}
+/* the merge folder lacks merged work (T.short): once, and not left to the orchestrator to tell */
+function ttShortTell(T){if(T.shortTold)return;T.shortTold=true;ttTellUser(T,TMR.shortLine(T.m));}
 /* the merged work goes into the project after the team was stopped. Nobody is there to solve a clash: then it stays */
 async function ttPutEnd(T){
   let why='';
@@ -181,7 +185,7 @@ async function ttDropEnd(T){
   await Promise.all(T.leaving||[]);const r=await ttMergeOut(T);log.info('agents','merged work thrown away',{ok:!!r?.gone});
   if(r?.gone){T.kept=TMR.add(T.kept,r.kept,x=>x.at);T.before||=r.before;}
   ttTellUser(T,r?.gone?'The merged work was thrown away.':'The merged work could not be thrown away yet: a program still uses its folder, or there is more in it now. It is still in '+T.m+'. Close the team to try again.');}
-const ttDir=(T,n)=>(n==='m'?T.m:T.agents.find(a=>a.id===n)?.dir)||T.at?.[n]||'';
+const ttDir=(T,n)=>(n==='m'?T.m:T.agents.find(a=>a.id===n)?.dir)||T.dirs?.[n]||'';
 
 /* ---- at a start of Helm: the folders of teams that are over. Only what loses nothing goes. The rest is named, once ---- */
 const TT_LEFT='canvas-terminal-team-left',TT_CLOSING=new Set(),/* ms */TT_READ=10000;
