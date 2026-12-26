@@ -862,9 +862,8 @@ What this changes in earlier decisions:
 
 The user asked to hear only when all of it is built. These are the builders' and reviewers' calls that a user would notice. **None of them is the user's decision yet: each can be overruled.**
 
-- **No Pause button.** The picked mockup (round 95 A) shows one, but the design has no pause for this team, and a button that does nothing is worse. Nova says that such a team cannot be paused. A real pause is on the roadmap.
 - **Nova writes to no agent of such a team while it is at work, the orchestrator included.** The design gives her four things: every agent's step, who waits, starting a team, reading out a question. It does not say that she may write to an agent, and her text would come between an agent and its work.
-- **Nova does not start such a team by herself.** She opens the start window filled in, and the user reads it and clicks Start, because the team opens its own agents. The design says "Nova can start a team with several builders". She also stops nothing without the user's own click, and changes nothing in the start window once it is open.
+- **Nova stops no such team without the user's own click,** and changes nothing in the start window once it is open.
 - **Nova no longer presses Send in the mockup preview,** for any window, since Send there can answer an agent's question about its mockups.
 - **The Send menus of a terminal and of the pad do not list the windows of a team at work,** also for the user: such text would come between an agent and its work.
 - **A new team never replaces a kept one without the user's word.** "Start a team" first shows the kept team: Not now, Let it go, Go on.
@@ -872,7 +871,6 @@ The user asked to hear only when all of it is built. These are the builders' and
 - **Copied mockups stay in the project's `mockups` folder** after the team is done. Git shows them as new files.
 - **Work that changed after its review is reviewed again** before it is merged.
 - **Reviewers after the first are optional.** A builder's first reviewer always gets its place. More open only when there is a place and memory at that moment; otherwise the first one looks at their part too, so a team never waits for ever.
-- **New work after the goal is met needs a new team.** Only a push still works then. This differs from the team of three, which goes on when the user asks for more (the user, 2026-12-24).
 - **Codex is refused as a builder when its own Windows sandbox is off,** because it could not change files then. When Helm cannot tell, it only warns. The git reviewer uses the reviewer's program, or the builder's when the reviewer's is Codex and its sandbox is not surely on.
 - **The 2 GB that stay free** (the design's rule): an agent that does not fit waits with "Waiting for memory", also after a crash or a restart. The first agent of each role always opens. When the free memory cannot be read, nothing waits. The number beside a program is the highest of its last five measurements, each taken a minute after a window opened.
 - **Across a restart:** the plan, the agents, the questions, the folders and "Builders do not ask for permission" are kept, and the offer names the commands Helm will run and builders that do not ask. Not kept: the windows (each comes back as memory allows), how often an agent was opened again (each has its two tries again), and what a git reviewer had changed in the merge folder (that merge is begun again). An agent that waits for the user gets its window back only after the answer. A builder whose folder is gone ends, and its task waits for the orchestrator. A merge folder that is gone with merged work cannot go on: the team can only be let go.
@@ -888,6 +886,67 @@ The user asked to hear only when all of it is built. These are the builders' and
 - **A narrow group:** when the team's group is less than 1010 px wide, the orchestrator is a row of the tree and not a window of its own beside it.
 - **Folders of earlier teams** go at a start of Helm when nothing in them is lost. The rest is named to the user once.
 - **The demo** plays a made-up run of two builders with one question. It runs no program and no git.
+
+## A team with several builders: pause, the end and more work (round 96 B, the user, 2026-12-26)
+
+Design: `docs/superpowers/specs/2026-12-26-team-pause-stay-nova-design.md`. Mockups: `mockups/round96/` (A a done card, B the result and what is next, C from the team's bar, and the team after Stay; not committed).
+
+- **The bar gets Pause.** A paused team is held, not over. Resume is the user's own click.
+- **When the goal is met, a popup over the team's group says so and asks what is next** (round 96 B). Not A or C.
+- **Stay keeps the orchestrator's window, the tree and the result.** The orchestrator is "Waiting for your next goal".
+- **"Send to the team" in that popup is the only way a met team takes new work.** The orchestrator then opens builders again. When the user writes it more work in its window, it sends them to the popup.
+- **Nova may start such a team after the user's spoken approval,** as she may delete a file. She reads out what would start, and when something changed since, she asks again.
+- **Claude builders keep the user's own MCP servers,** also with "Builders do not ask for permission" on. Nothing was built for it.
+
+What this changes in earlier decisions:
+
+- **"Nova asks approval only to delete, paste and stop" (2026-12-08):** the start of a team with several builders needs her spoken approval too.
+- **"A team whose goal was met goes on when the user asks its manager for more" (2026-12-24):** still so for the team of three. With several builders it goes on only through the popup.
+
+### The builders' calls, not yet seen by the user
+
+**None of them is the user's decision yet: each can be overruled.** Each says what it costs if it is wrong.
+
+Pause:
+
+- The answer to what an agent's own program asks, such as a permission, goes to its window at once, also in a pause. If wrong: that program does one step more while the team is held.
+- Questions between agents, handed in work and notes wait for Resume; only questions to the user still come. If wrong: an agent waits for an answer it could have had.
+- A check, an install or a merge that already runs goes on to its end. If wrong: the PC stays busy for up to 10 to 20 minutes after Pause.
+- A window whose program ends in a pause opens again on Resume, and that is not one of its two tries. If wrong: one reopening more than the rule of two.
+- After a restart of Helm the offer says that the team was paused, and "Go on" ends the pause too. If wrong: the user clicks Pause once more.
+- Resume takes no click in the first 600 ms after Pause, and neither button takes the second half of a double click. If wrong: a quick click has to be made again.
+- Nova may pause the team and never resumes it. If wrong: the user has to click after they paused by voice.
+- When an agent's program sends two calls at once, the first is carried out and the second refused, unless it is the same call again. If wrong: a program that always sends two sees a refusal each time.
+
+The popup and Stay:
+
+- The popup shows only while the team's group is open on the board, brings nothing to the front, and is there again when a folded group opens. If wrong: a goal met in a folded team is noticed later.
+- It does not come for a team that was stopped and then had its work put in. If wrong: such a team needs a new one for more work.
+- "Waiting for your next goal" is the orchestrator's word from the moment the goal is met, not only after Stay. If wrong: one condition more.
+- The number of tests that passed is only in the orchestrator's summary, since Helm does not know it. If wrong: Helm has to read it from the check's output.
+- The time leaves out the pauses, and is not shown for a team that went on after a restart. If wrong: the user misses the time of such a team.
+- The field sends only by its button, and Enter makes a new line. If wrong: a shortcut to add.
+- Esc is Stay only with the keys in the popup or nowhere, so an Esc in a terminal stays there. If wrong: one click more.
+- Keys that come to the team at its goal, from the bar of windows, a window shortcut or a jump, go to the popup's field and never to a button. If wrong: who wants a button by keyboard presses Tab first.
+- Nova presses and types nothing in the popup, and may press "What is next?", which only opens it. If wrong: the user has to click.
+- A team that stays is not kept when Helm closes; its work is in the project. If wrong: the orchestrator's conversation is lost with a restart.
+
+A next goal:
+
+- It has the settings the team was started with, "Builders do not ask for permission" included, and the popup says beside Send when the builders will work without asking. If wrong: a risk is taken twice by a user who overlooks that line.
+- A push question that is still open counts as "Not now" when the user sends the next goal. If wrong: the user has to push themselves.
+- The earlier result leaves the board, and the orchestrator keeps the earlier goals and summaries. If wrong: the user misses the old summary.
+- While the user is in the orchestrator's window, or typed there in the last minute, Helm's line with the goal waits, because it would join half typed text. If wrong: the next goal starts up to a minute later.
+
+Nova's start:
+
+- The start window opens instead when the user asks to see it, when what she would read is over 900 characters, and when the start is a step of a plan card. If wrong: one more click in rare cases.
+- Her start changes none of the choices the start window remembers, runs only the commands kept or suggested for the project, and never has "Builders do not ask for permission" on. If wrong: whoever wants that has to use the start window.
+- When Claude Code's own settings let Claude work without asking, she says so, and the start by voice stays possible. If wrong: a team whose builders do not ask starts by voice, after the user heard exactly that.
+- For every other builder she says only that Helm does not turn off its questions, and that whether it asks is up to its own settings. If wrong: a longer sentence to hear.
+- Free memory is in what she reads, but a change of it does not make her ask again. If wrong: a team starts with less free memory than she said.
+- Other natural words for the yes count too, such as "I approve the team", in English and Hebrew, when nothing else is said beside them. If wrong: a loose sentence starts the team she just read out.
+- While her question about several builders is open, a start without several builders is refused. If wrong: the user has to say "cancel" first.
 
 ## Agents working together (the user, 2026-12-24)
 
