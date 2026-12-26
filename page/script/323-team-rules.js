@@ -111,11 +111,12 @@ const TMR=(()=>{
     reviewer:{reading:'Reading',reported:'Reported'},
     git:{solving:'Solving a clash',checking:'Checking the result',done:'Done'}};
   const WAITS={place:'Waiting for a place',memory:'Waiting for memory',user:'Waits for you',answer:'Waits for an answer'};
-  /* reads five fields: role; step, a key of STEPS[role] or 'stopped'; waits, a key of WAITS or empty, which shows in place
-     of the step; low, its window is gone and there is no memory to open it again; round, 1 to 3, only while a builder's step
-     is review */
+  /* reads six fields: role; step, a key of STEPS[role] or 'stopped'; waits, a key of WAITS or empty, which shows in place
+     of the step; low, its window is gone and there is no memory to open it again; paused, the team is paused and its call waits
+     for Resume, but what waits for the user says so first; round, 1 to 3, only while a builder's step is review */
   function step(a){
     if(a.step==='stopped')return'Stopped';
+    if(a.paused&&a.waits!=='user')return'Paused';
     if(a.waits||a.low)return WAITS[a.waits||'memory'];
     return STEPS[a.role][a.step]+(a.step==='review'?`, round ${a.round} of ${ROUNDS}`:'');}
 
@@ -398,10 +399,10 @@ const TMR=(()=>{
   const LOCKS=[['package-lock.json','npm ci'],['pnpm-lock.yaml','pnpm install --frozen-lockfile'],['yarn.lock','yarn install'],['bun.lock','bun install --frozen-lockfile'],['bun.lockb','bun install --frozen-lockfile']];
   const setupOf=has=>!has('package.json')?'':LOCKS.find(([f])=>has(f))?.[1]||'npm install --no-package-lock';
   /* ---- after a restart, and the end (part 3242) ---- */
-  const KEPT='id cwd goal who lim free setup check facts tasks asks n m start head was mark work finish refused sum put before kept modes short shown old out'.split(' ');
+  const KEPT='id cwd goal who lim free setup check facts tasks asks n m start head was mark work finish refused sum put before kept modes short shown old out paused'.split(' ');
   /* the team as plain data, v 2 (the team of three keeps v 1). sid: an agent's session. Of one that is gone only what names it */
   function keep(T,sid){
-    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,busy,off,since,mark,due,opens,looked,stalled,low,...x}=a;
+    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,busy,off,since,mark,due,opens,looked,stalled,low,paused,...x}=a;
       return live(a)?{...x,sid:sid(a)}:{id:a.id,role:a.role,opener:a.opener,task:a.task,dir:a.dir,step:a.step,gone:!!a.gone,round:a.round,waits:'',box:[],out:[]};};
     return{v:2,...Object.fromEntries(KEPT.map(k=>[k,T[k]])),agents:T.agents.map(agent),trees:[...T.trees],queue:T.queue.map(id),job:T.job&&{kind:T.job.kind,a:id(T.job.a),g:id(T.job.g)}};}
   /* whether r is such a team */
@@ -414,7 +415,7 @@ const TMR=(()=>{
     const done=r.tasks.filter(t=>t.st==='done').length,q=asks(r).filter(q=>q.kind!=='program').length;
     const runs=[r.setup&&`"${r.setup}" in each copy`,r.check&&`"${r.check}" to check the work`].filter(Boolean).join(' and ');
     return(why?`The team could not go on. ${why}\n\n`:'')+`A team with several builders was at work in ${project} when Helm closed${old?'. Some of its work is merged':r.tasks.length?`, with ${done} of ${many(r.tasks.length,'task')} merged`:''}.`
-      +(q?` ${q===1?'1 question waits':q+' questions wait'} for you.`:'')+(r.free===true?' "Builders do not ask for permission" is on for this team, so its builders work without asking.':'')
+      +(q?` ${q===1?'1 question waits':q+' questions wait'} for you.`:'')+(r.free===true?' "Builders do not ask for permission" is on for this team, so its builders work without asking.':'')+(r.paused===true&&!gone?' It was paused, and "Go on" ends the pause too.':'')
       +(gone?' The project\'s folder is not there now. If you let the team go, its work stays in its own folders, and Helm names them.':runs?` When it goes on, Helm runs ${runs}.`:'')
       +(fresh?' Helm can keep only one team, so decide about this one before you start another.':'');}
   /* the question at Stop (stop) or Close: merged work that the project does not have. It says what throwing it away deletes.
@@ -450,7 +451,7 @@ const TMR=(()=>{
     if(t.held||t.decide)return'Waits for the orchestrator';
     const l=t.needs.filter(n=>S.tasks.find(x=>x.id===n)?.st!=='done'),n=l.map(Number),row=n.length>2&&n.every((x,i)=>Number.isInteger(x)&&(!i||x===n[i-1]+1));
     return!l.length?WAITS.place:'Waits for '+(l.length>1?'tasks ':'task ')+(row?l[0]+' to '+l.at(-1):list(l));}
-  const row=(id,a,more)=>({id,agent:a?.id||'',name:a?short(a):'',step:a?step(a):'',small:'',at:null,busy:!!a&&live(a)&&!a.waits&&!a.low&&!a.lost&&!['reported','merged','done'].includes(a.step),
+  const row=(id,a,more)=>({id,agent:a?.id||'',name:a?short(a):'',step:a?step(a):'',small:'',at:null,busy:!!a&&live(a)&&!a.waits&&!a.low&&!a.lost&&!a.paused&&!['reported','merged','done'].includes(a.step),
     user:a?.waits==='user',dim:!!a&&(a.step==='stopped'||a.waits==='place'||a.waits==='memory'||!!a.low),open:!!a?.t,kids:[],...more});
   /* one row for each task, in the plan's order: its builder, or why it has none. lead: with the orchestrator, when its
      window has no place of its own; and the result, once the team is over */
@@ -461,7 +462,7 @@ const TMR=(()=>{
       const r=a?row('t:'+t.id,a,{small:t.title,at:done?5:(AT[a.step]??0),...(done&&a.waits!=='user'?{step:STEPS.builder.merged,dim:false,busy:false}:{})})
         :row('t:'+t.id,null,{name:'Task '+t.id,step:done?STEPS.builder.merged:taskWait(S,t),small:t.title,at:done?5:null,dim:!done});
       for(const x of S.agents)if(live(x)&&!seen.has(x)&&(x.role==='reviewer'&&a&&x.opener===a.id||x.role==='git'&&x.task===t.id)){seen.add(x);
-        r.kids.push(x.role==='git'?git(x):row('a:'+x.id,x,{small:x.look?'Looks at: '+x.look:'',...(x.step==='reported'&&x.report&&!x.waits?{step:step(x)+', '+problems(x.report.n)}:{})}));}
+        r.kids.push(x.role==='git'?git(x):row('a:'+x.id,x,{small:x.look?'Looks at: '+x.look:'',...(x.step==='reported'&&x.report&&!x.waits&&!x.paused?{step:step(x)+', '+problems(x.report.n)}:{})}));}
       return r;});
     for(const x of S.agents)if(x.role==='git'&&live(x)&&!seen.has(x))l.push(git(x));
     if(lead&&S.agents[0])l.unshift(row('o',S.agents[0],rests(S,S.agents[0])?{step:STEPS.git.done,busy:false}:{}));
@@ -488,7 +489,8 @@ const TMR=(()=>{
     const r=rows.find(r=>r.id===id),asking=asks.some(q=>q.agent&&q.agent===r?.agent);
     return{...s,pick:id==='end'?'':id,hand:id!=='end',seen:asking?s.seen||[]:asks.map(q=>q.id)};}
   /* what waits for the user, as it is drawn: a push, the questions with the oldest first, and the agents whose window only the
-     user can read. go: there is something to see in its window (or, for a push, in the result) */
+     user can read. go: there is something to see in its window (or, for a push, in the result). While the team is paused nobody goes
+     on, and an agent that does nothing is no news */
   function calls(S){
     const by=id=>S.agents.find(a=>a.id===id),lead=a=>a.role==='orchestrator',The=a=>lead(a)?'The orchestrator':short(a),qs=asks(S),out=[];
     const others=a=>{const l=S.agents.filter(x=>x!==a&&x.role==='builder'&&live(x)&&!x.waits&&x.step!=='merged').map(x=>x.id.slice(1));
@@ -497,9 +499,9 @@ const TMR=(()=>{
     for(const q of qs){
       const a=by(q.agent),base=c=>c.split('/').at(-1),bad=q.files.filter(f=>!f.at),/* mockups named a-table, b-map: their letters */abc=q.choices.slice(0,-1).map(c=>/^([a-z])(?:[-_. ]|$)/i.exec(base(c))?.[1].toUpperCase()),letters=q.kind==='mockups'&&abc.every(Boolean)&&new Set(abc).size===abc.length,
         of=(c,i)=>letters&&i<abc.length?abc[i]:q.kind==='mockups'&&i<q.choices.length-1&&q.choices.filter(x=>base(x)===base(c)).length===1?base(c):c;
-      out.push({id:q.id,kind:q.kind,agent:q.agent,title:The(a)+' waits for you.',text:q.text,small:others(a),choices:q.choices.map(of),tips:q.choices,own:q.own,open:q.files.find(f=>f.at)?.at||'',go:q.kind==='program',
+      out.push({id:q.id,kind:q.kind,agent:q.agent,title:The(a)+' waits for you.',text:q.text,small:S.paused?'The team is paused.'+(q.kind==='program'?'':' It gets your answer when you click Resume.'):others(a),choices:q.choices.map(of),tips:q.choices,own:q.own,open:q.files.find(f=>f.at)?.at||'',go:q.kind==='program',
         miss:!bad.length?'':(q.files.length===1?'The mockup':bad.length+' of '+q.files.length+' mockups')+' could not be copied into your project, so the preview does not have '+(bad.length===1?'it':'them')+': '+bad.map(f=>f.file).join(', ')+'.'});}
-    if(S.st==='run')for(const a of S.agents)if((a.looked||a.stalled)&&live(a)&&a.t&&!qs.some(q=>q.agent===a.id))
+    if(S.st==='run'&&!S.paused)for(const a of S.agents)if((a.looked||a.stalled)&&live(a)&&a.t&&!qs.some(q=>q.agent===a.id))
       out.push({id:'look:'+a.id,kind:'look',agent:a.id,title:The(a)+' needs you.',text:'It does nothing, and Helm cannot see why. Its window may show a sign-in or a limit.',small:'',choices:[],tips:[],own:false,open:'',miss:'',go:true});
     return out;}
   /* since when each question is what and where it is. l: [id, key] in their order, key being all that a click there would mean.
@@ -516,16 +518,16 @@ const TMR=(()=>{
     return{title:'Stop '+lower(a)+'?',text:text+(a.waits==='user'?' Its question to you goes too.':'')};}
   function line(S){
     const n=S.tasks.filter(t=>t.st==='done').length,m=S.tasks.length,done=m?n+' of '+many(m,'task')+' merged':'',l=S.agents.filter(a=>live(a)&&a.waits!=='place'&&a.waits!=='memory').length;
-    const x=S.st==='back'?['Getting the team back in order']:S.st==='met'||S.st==='stopped'?[won(S)?'Goal reached':'Stopped',done]:S.finish?['Putting the work into your project']:[done,l+' of '+S.lim.all+' agents'];
+    const x=S.st==='back'?['Getting the team back in order']:S.st==='met'||S.st==='stopped'?[won(S)?'Goal reached':'Stopped',done]:S.paused?['Paused',done]:S.finish?['Putting the work into your project']:[done,l+' of '+S.lim.all+' agents'];
     return x.filter(Boolean).join(', ');}
   /* the state of a's window, for the cockpit: {w, st}, w being the tree's word for its step, and st what it looks like there */
   function word(S,a){
     const done=rests(S,a);
-    return{w:done?STEPS.git.done:step(a),st:a.waits==='user'?'waiting':done||['merged','reported','done'].includes(a.step)?'done':a.waits||a.step==='stopped'?'idle':'working'};}
+    return{w:done?STEPS.git.done:step(a),st:a.waits==='user'?'waiting':a.paused?'idle':done||['merged','reported','done'].includes(a.step)?'done':a.waits||a.step==='stopped'?'idle':'working'};}
   /* a's program asks whether the user trusts the folder, before it does anything. who: its name; no: the marked choice says no */
   const first=(who,no)=>`${who} asks whether to trust this folder. Answer in its window`+(no?': "No" is marked there, so choose Yes before you press Enter.':'.');
   /* the same for the bar of windows */
-  const brief=S=>'Team: '+(calls(S).length?'needs you':S.st==='back'?'coming back':S.st==='met'||S.st==='stopped'?(won(S)?'goal reached':'stopped'):S.tasks.length?S.tasks.filter(t=>t.st==='done').length+' of '+S.tasks.length+' merged':'planning');
+  const brief=S=>'Team: '+(calls(S).length?'needs you':S.st==='back'?'coming back':S.st==='met'||S.st==='stopped'?(won(S)?'goal reached':'stopped'):S.paused?'paused':S.tasks.length?S.tasks.filter(t=>t.st==='done').length+' of '+S.tasks.length+' merged':'planning');
   /* what an agent may do, in the bar of its window */
   function about(S,a){
     const o=S.agents.find(x=>x.id===a.opener);

@@ -362,6 +362,46 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
     });
   });
 
+  test('Pause holds the team, and Resume goes on from there', async ({ app, sandbox }) => {
+    const { page } = app;
+    await withTeam(page, sandbox, 'tree-pause', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
+      const acts = page.locator('.tm-acts button'), row = (name: string) => page.locator('.tt-tree .ag').filter({ has: page.locator('b', { hasText: name }) });
+      await t.call('o', 'get_work');
+      await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
+      for (const id of ['b1', 'b2']) await t.call(id, 'get_work');
+      await t.write('b1', 'a.txt', 'a two\n');
+      await expect(acts).toHaveText(['Pause', 'Stop', 'Fold']);
+      await acts.first().click();
+      await expect(acts).toHaveText(['Resume', 'Stop', 'Fold']);
+      await expect(page.locator('.tm-num')).toHaveText('Paused, 0 of 2 tasks merged');
+
+      // what b1 hands in waits, with what it says
+      const work = await t.ask('b1', 'finish_work', { result: 'Done' });
+      await expect(row('Builder 1')).toContainText('Paused');
+      await expect(row('Builder 2')).toContainText('Building');
+      // a question to the user still shows, and its answer waits too
+      const out = await t.ask('b2', 'ask_user', { question: 'Which color?', choices: ['Red', 'Blue'] });
+      const card = await t.card('b2');
+      await expect(card).toContainText('The team is paused. It gets your answer when you click Resume.');
+      await card.getByRole('button', { name: 'Blue' }).click();
+      await t.at('b2', 'Paused');
+      await expect(page.locator('.tt-ask')).toHaveCount(0);
+      // a click made by a script goes on with nothing
+      await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+      await acts.first().evaluate((b) => (b as HTMLElement).click());
+      expect(await js(page, 'TT.paused')).toBe(true);
+      await expect(row('Builder 1')).toContainText('Paused');
+      expect([fs.existsSync(work), fs.existsSync(out)]).toEqual([false, false]);
+
+      await acts.first().click();
+      await expect(acts).toHaveText(['Pause', 'Stop', 'Fold']);
+      expect(await t.reply(work)).toContain('Helm looks at it now');
+      expect(await t.reply(out)).toMatch(/Which color\?[^]*Blue/);
+      await t.at('b1', 'In review');
+      await t.at('b2', 'Building');
+    });
+  });
+
   test('Nova: she reads the team and its question, and neither answers, stops nor starts one by herself', { tag: '@nova' }, async ({ app, sandbox }) => {
     const { page } = app;
     type Said = { ok?: boolean; said?: string; error?: string; items?: string[]; plan?: string };
@@ -401,6 +441,15 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await dlg.getByRole('button', { name: 'Keep it' }).click();
       await expect(page.locator('.dlg')).toHaveCount(0);
       await t.at('b1', 'Waits for you');
+      // she may pause it, and only the user goes on
+      expect((await say({ action: 'pause' })).said).toContain('Paused the team.');
+      expect((await say({ action: 'continue' })).error).toContain('Only the user goes on');
+      await expect(page.locator('.tm-acts [data-g=go]')).toHaveText('Resume');
+      expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-acts [data-g=go]'))") })).error).toContain('Only you');
+      expect(await js(page, 'TT.paused')).toBe(true);
+      await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+      await page.locator('.tm-acts [data-g=go]').click();
+      await expect.poll(() => js(page, 'TT.paused')).toBe(false);
       expect((await say({ action: 'stop' })).said).toContain('asks the user');
       expect(await js(page, 'TT.st')).toBe('run');
       await dlg.getByRole('button', { name: 'Stop the team' }).click();

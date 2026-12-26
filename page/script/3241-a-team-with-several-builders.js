@@ -11,21 +11,23 @@ const ttOf=t=>TT?.agents.find(a=>a.t===t);
 /* m: {kind, from, id?, text}; from is an agent's id, or '' for Helm. kind note wakes nobody */
 function ttSend(to,m){TMR.send(TT,to,m);ttTake(to);}
 /* all that waits for a, if its get_work does (any: a call whose answer failed); fresh: that call came just now. Not while
-   Helm still looks for mockups (look), or the user has to answer first */
+   Helm still looks for mockups (look), the user has to answer first, or the team is paused */
 function ttTake(a,fresh=false){
-  const h=a.t?.tmHold;if(h?.tool!=='get_work'&&!h?.any||h.look||TMR.holds(TT,a))return false;
+  const h=a.t?.tmHold;if(TT.paused||h?.tool!=='get_work'&&!h?.any||h.look||TMR.holds(TT,a))return false;
   const s=TMR.take(a,h.n,fresh);if(s===null)return false;
   /* it has something new: what it owes from here on is told again (ttDue) */
   a.due=0;tmSay(a.t,s);return true;}
 const ttOpen=a=>TMR.open(TT,a);
-/* an answer (TMR.answer, TMR.gone) on its way to the one who asked */
+/* an answer (TMR.answer, TMR.gone) on its way to the one who asked. While the team is paused it waits in the box, and the call
+   that asked gets it on Resume (any) */
 function ttReply(r){
-  if(r.n!==null){if(r.to.t?.tmHold?.n===r.n){tmSay(r.to.t,r.say);return;}
+  if(r.n!==null){const h=r.to.t?.tmHold,is=h?.n===r.n;if(is&&!TT.paused){tmSay(r.to.t,r.say);return;}
     /* its window has no such call any more: into the box */
-    TMR.off(TT,r.to,r.n);}
+    TMR.off(TT,r.to,r.n);if(is)ttKeepBack(r.to);}
   ttTake(r.to);}
 /* the program gave up on call n. That can be told after its next call came */
 function ttOff(a,n){const s=TT.ship;if(s&&s.n===n&&s.st!=='run'&&a.role==='orchestrator'){TT.ship=null;ttPaint();}
+  if(a.paused&&!a.t?.tmHold){a.paused=false;ttPaint();}
   ttBack(a,n);ttTake(a,true);}
 /* what a's call n got did not reach it: back into the box, or to the call that asks the user the same again */
 function ttBack(a,n){
@@ -36,10 +38,10 @@ function ttGone(a){
   /* one that held it may hold up the goal too (ttDone): whoever waits for that has to wake */
   for(const q of l)ttTell(q,q.kind==='program'?'note':'notice',TMR.who(a)+' does not wait for the user any more: it is gone.');}
 /* a asks again what its waiting call asks: the program gave that one up, and says so later. The same for any call that
-   waits for the user's answer */
+   waits for the user's answer, or for the end of a pause */
 const ttAgain=(a,tool,x)=>{
   const h=a.t.tmHold,ask=tool==='ask_opener'||tool==='ask_user';
-  return ask?TT.asks.some(q=>q.st==='open'&&q.from===a.id&&q.n===h?.n&&(q.to==='user')===(tool==='ask_user')&&q.text===String(x.question??'').trim()):tool===h?.tool&&!!TMR.holds(TT,a);};
+  return h?.held&&tool===h.tool?true:ask?TT.asks.some(q=>q.st==='open'&&q.from===a.id&&q.n===h?.n&&(q.to==='user')===(tool==='ask_user')&&q.text===String(x.question??'').trim()):tool===h?.tool&&!!TMR.holds(TT,a);};
 /* the calls that are messages, and the end of work that is still open. false: the call is the engine's */
 function ttTalk(a,tool,x){
   const t=a.t,n=t.tmHold.n,text=v=>String(v??'').trim(),bad=why=>tmSay(t,why,true);TMR.called(TT,a,n);
@@ -68,6 +70,11 @@ function ttTalk(a,tool,x){
    what it does, by TMR.fresh; drawn: the same on the board, with its place there (part 3244). starting: the
    orchestrator has no window yet. halted: it was stopped, also when its work was put in after that. allWait: nothing goes on before the user answers.
    An agent also: stalled, it waits and owes something, and nothing Helm tells it helps.
+   Pause holds the team, and st stays run, so that what runs can end: a git call, a command, a merge. paused: it is held now;
+   heldAt (ms), since when; heldMs, how long all pauses were; heldSaid, the user knows that answers wait; gate: {p, open}, what
+   waits before a window opens, a command runs or something is written into the project (ttGate). An agent's next call is held
+   with what it says (t.tmHold.held: {tool, x}) and runs on Resume; only its questions to the user go through. An agent also:
+   paused, its call waits for Resume. Only the user's own click goes on (ttGoOn). Stop, Close and the goal end a pause too.
    A task also: by, round, fails, review, decide, twice, held (nobody works on it until the orchestrator says so), touched
    (the files its work changed), left ({why, text}: accepted with these problems), out ({file, reason}: what the git reviewer left out) ---- */
 const TT_AGAIN=2,TT_DUE=3,/* failed tries of the git reviewer */TT_TRY=2,/* ms */TT_MS={pause:1500,check:600000,setup:1200000};
@@ -97,12 +104,39 @@ function ttWork(a,text,kind='work'){a.last=text;ttSend(a,{kind,from:'',text});}
 /* one thing after another, whether the one before failed or not */
 function ttLine(){let p=Promise.resolve();return f=>{const r=p.then(f);p=r.catch(()=>{});return r;};}
 async function ttTries(T,f,n=3){for(let i=1;;i++)try{return await T.git(f);}catch(e){if(i>=n)throw e;await ttWait(TT_MS.pause);}}
-/* a command of the user's, one at a time for the whole team: several checks at once would take the whole PC */
-function ttRun(T,dir,cmd,ms=TT_MS.check){
+/* a command of the user's, one at a time for the whole team: several checks at once would take the whole PC. on: whether it is
+   still wanted once its turn came */
+function ttRun(T,dir,cmd,ms=TT_MS.check,on=()=>true){
   return T.heavy(async()=>{
-    if(TT!==T||ttOver())return{ok:false,out:''};let ok=false,out='';const t0=performance.now();
+    await ttGate(T);if(TT!==T||ttOver()||!on())return{ok:false,out:''};let ok=false,out='';const t0=performance.now();
     try{const r=await shipGit.exec(dir,cmd,ms);ok=r.code===0;out=r.out||'';if(r.code==null)out+=`\nIt did not end in ${ms/60000} minutes.`;}catch(e){out=ttSay(e);}
     log.info('agents','team command',{ok,seconds:Math.round((performance.now()-t0)/1000)});return{ok,out:tailOf(out,80).slice(-8000)};});}
+
+/* ---- Pause and Resume ---- */
+/* what is about to begin waits here while the team is paused. Whoever waited looks again whether it is still wanted */
+async function ttGate(T){while(T.paused)await T.gate.p;}
+/* the pause is over, whatever ended it: all that waits at the gate goes on. Gives how long it was (ms) */
+function ttUngate(T){
+  if(!T.paused)return 0;const ms=Date.now()-T.heldAt;T.paused=false;T.heldMs+=ms;for(const a of T.agents)a.paused=false;T.gate.open();return ms;}
+/* a's call stays open until Resume. held: what it asks for, to be done then; without it an answer waits in the box */
+function ttKeepBack(a,held=null){const h=a.t.tmHold;if(held)h.held=held;else h.any=true;a.paused=true;ttPaint();}
+/* true: it is paused now. Nova may do this too */
+function ttPause(){
+  const T=TT;if(!T||T.st!=='run'||T.starting||T.paused)return false;
+  let open;const p=new Promise(r=>{open=r;});T.gate={p,open};T.paused=true;T.heldAt=Date.now();T.heldSaid=false;log.info('agents','team paused');ttSave(true);ttPaint();return true;}
+/* the program in window t is gone */
+const ttEnded=t=>t.state==='dead'||t.ag?.st==='ended';
+/* Resume: only the user's own click, not the second half of a double click, and none that was meant for Pause, which was in this
+   place. The calls that were held run now, as if they came now. true: the team goes on */
+function ttGoOn(e){
+  const T=TT;if(!T||T.st!=='run'||!T.paused||e?.isTrusted!==true||e.detail>1||Date.now()-T.heldAt<TT_TWICE)return false;
+  /* a program that ended meanwhile is opened again, and that is no try: so before the pause is over */
+  for(const a of[...T.agents])if(TMR.live(a)&&a.t&&!a.t.tmHold&&a.waits!=='user'&&ttEnded(a.t))ttLost(a);
+  log.info('agents','team goes on',{seconds:Math.round(ttUngate(T)/1000)});
+  for(const a of[...T.agents]){if(TT!==T)return true;if(!TMR.live(a))continue;a.quiet=0;const h=ttUnhold(a);if(h)ttCall(a,h.tool,h.x);else ttTake(a);}
+  if(TT===T){ttIdle();ttMerge();ttFill();ttSave(true);ttPaint();}return true;}
+/* what a's call was held with, once, or null */
+function ttUnhold(a){const h=a.t?.tmHold,x=h?.held;if(!x)return null;h.held=null;return x;}
 
 /* ---- start ---- */
 /* {cwd, goal, who, lim, free, setup, check}; who.manager is the older word for the orchestrator. The demo's run is made up
@@ -111,7 +145,7 @@ async function ttStart({cwd,goal,who,lim,free=false,setup='',check=''}){
   if(TEAM||TT)return null;
   const w={orchestrator:who.orchestrator??who.manager,builder:who.builder,reviewer:who.reviewer,git:who.git??who.reviewer};
   const T=TT={id:'t'+Math.random().toString(36).slice(2,9).padEnd(7,'0'),cwd,goal,who:w,lim:TMR.limits(lim),free:!!free,setup,check,facts:'',tasks:[],agents:[],asks:[],st:'run',m:'',start:'',head:'',
-    n:{},work:[],queue:[],job:null,finish:false,refused:false,sum:'',put:[],before:null,kept:[],modes:[],ship:null,how:'',said:[],shown:[],trees:new Set(),git:ttLine(),heavy:ttLine()};
+    n:{},work:[],queue:[],job:null,finish:false,refused:false,sum:'',put:[],before:null,kept:[],modes:[],ship:null,how:'',said:[],shown:[],trees:new Set(),paused:false,heldAt:0,heldMs:0,git:ttLine(),heavy:ttLine()};
   if(!REAL)return ttDemo(T);T.starting=true;
   /* cancelled meanwhile: nothing is said, and nothing stays */
   const no=why=>{ttFree(T.id);if(TT!==T)return null;TT=null;TM.free=false;ttUndraw(T);toast(why,5000);return null;},off=()=>TT!==T,ids=Object.values(w);
@@ -134,7 +168,8 @@ async function ttStart({cwd,goal,who,lim,free=false,setup='',check=''}){
 function ttStartOff(){const T=TT;if(!T?.starting||T.agents.some(a=>a.t))return false;TT=null;TM.free=false;ttUndraw(T);log.info('agents','team start cancelled');return true;}
 /* starts an agent's window. The tree shows it (part 3244) */
 async function ttWindow(a,sid=''){
-  const T=TT,t=await aiOpen(T.who[a.role],a.dir||T.cwd,{...ttSpot(a),role:TMR.ROLES[a.role].env,sid}).catch(()=>null);
+  const T=TT;await ttGate(T);if(TT!==T||ttOver()||!TMR.live(a))return TT===T&&!TMR.live(a);
+  const t=await aiOpen(T.who[a.role],a.dir||T.cwd,{...ttSpot(a),role:TMR.ROLES[a.role].env,sid}).catch(()=>null);
   if(TT!==T||ttOver()||!TMR.live(a)){if(t)closeTile(t);return TT===T&&!TMR.live(a);}
   if(!t)return false;
   a.t=t;a.told=a.quiet=a.busy=a.off=0;a.since=Date.now();a.looked=false;ttSeat(a);t.el.addEventListener('keydown',()=>{t.tmKeyAt=Date.now();},true);
@@ -142,8 +177,8 @@ async function ttWindow(a,sid=''){
 
 /* ---- who opens: one window after another ---- */
 async function ttFill(){
-  const T=TT;if(!T||T.st!=='run'||T.demo)return;if(T.filling){T.more=true;return;}T.filling=true;
-  try{do{T.more=false;while(TT===T&&T.st==='run'&&await ttFillOne(T));}while(TT===T&&T.st==='run'&&T.more);}
+  const T=TT;if(!T||T.st!=='run'||T.demo||T.paused)return;if(T.filling){T.more=true;return;}T.filling=true;
+  try{do{T.more=false;while(TT===T&&T.st==='run'&&!T.paused&&await ttFillOne(T));}while(TT===T&&T.st==='run'&&!T.paused&&T.more);}
   catch(e){log.warn('agents','a team agent could not be opened',{kind:e?.name||'error'});}
   finally{T.filling=false;}
   if(TT===T)ttPaint();}
@@ -155,7 +190,7 @@ async function ttFillOne(T){
       if(!back.low&&back.lost&&TMR.live(back)){back.low=true;log.info('agents','a team agent waits for memory',{role:back.role});
         const o=T.agents.find(x=>x.id===back.opener);if(o)ttSend(o,{kind:'note',from:'',text:TMR.who(back)+' waits for memory: this PC has too little free now. Helm opens it as soon as there is enough.'});}
       continue;}
-    if(TT===T&&T.st==='run'&&back.lost&&TMR.live(back)&&!TMR.holds(T,back))await ttReopen(back);return true;}
+    if(TT===T&&T.st==='run'&&!T.paused&&back.lost&&TMR.live(back)&&!TMR.holds(T,back))await ttReopen(back);return true;}
   /* a builder for each task that can start */
   for(const id of TMR.ready(T.tasks)){const t=T.tasks.find(t=>t.id===id);if(!t.held&&!t.decide&&!ttHands(id))ttAgent('builder',ttLead().id,{task:id,step:'preparing',waits:'place'});}
   const r=TMR.fill(T,T.lim);
@@ -165,7 +200,7 @@ async function ttFillOne(T){
   /* the merge folder holds something that is not sure yet */
   if(use){if(T.job)return false;await ttReuse(use,a);return true;}
   if(!await ttRoom(T,a)){if(a.waits)a.waits='memory';return false;}
-  if(TT!==T||T.st!=='run'||!TMR.live(a)||!T.agents.includes(a))return true;
+  if(TT!==T||T.st!=='run'||T.paused||!TMR.live(a)||!T.agents.includes(a))return true;
   if(drop)ttLeave(drop);a.waits='';ttPaint();
   await(a.role==='builder'?ttBuild:a.role==='reviewer'?ttRead:ttJoin)(a);return true;}
 /* the first builder, reviewer and git reviewer always open */
@@ -182,7 +217,7 @@ async function ttBuild(a){
     /* after a restart it may be there already */
     if(!a.dir){const base=T.head;T.trees.add(a.id);a.dir=await T.git(()=>H.teamAdd(T.cwd,T.id,a.id,base));a.base=base;if(!ok())return;ttSave(true);}
     await T.git(()=>H.teamReady(T.cwd,a.dir));if(!ok())return;
-    if(T.setup){a.setup=await ttRun(T,a.dir,T.setup,TT_MS.setup);if(!ok())return;}
+    if(T.setup){a.setup=await ttRun(T,a.dir,T.setup,TT_MS.setup,ok);if(!ok())return;}
     /* that can take long, so the memory is looked at once more. It waits with its copy ready (ttFill comes back to it) */
     a.ready=true;const fits=await ttRoom(T,a);if(!ok())return;if(!fits){a.waits='memory';return;}
   }catch(e){if(ok())ttEnd(a,'It could not start. '+ttSay(e));return;}
@@ -219,6 +254,8 @@ function ttLost(a){
   /* the user can take as long as they want: that is no crash to count. The question stays, and the answer opens it again, or
      lets it go when its work is merged (ttIdle) */
   if(TMR.holds(T,a)){a.lost=true;log.info('agents','a team agent that waits for the user is gone',{role:a.role});ttPaint();ttFill();return;}
+  /* it is opened again on Resume, and that is no try */
+  if(T.paused){a.lost=true;a.paused=false;log.info('agents','a team agent is gone in a pause',{role:a.role});ttPaint();return;}
   if(a.opens>=TT_AGAIN){if(a.role==='orchestrator'){toast('The orchestrator stopped working, so the team stopped.',6000);ttStop();}else ttEnd(a,'It stopped working, and opening it again did not help.',true);return;}
   a.opens++;a.lost=true;log.info('agents','a team agent is opened again',{role:a.role,n:a.opens});
   const o=T.agents.find(x=>x.id===a.opener);if(o)ttSend(o,{kind:'note',from:'',text:TMR.who(a)+' stopped before it was done. Helm opens it again.'});
@@ -281,6 +318,8 @@ function ttStop(a=null,why='The user stopped it.',how=''){
   if(how==='drop')for(const x of T.agents)if(x.step==='merged')ttLeave(x);
   T.st='stopped';T.halted=true;T.how=how;ttForget(T);T.finish=false;T.queue=[];ttDrop(T);if(T.ship?.st!=='run')T.ship=null;clearInterval(T.timer);TM.free=false;
   for(const x of T.agents){if(!TMR.live(x))continue;x.step='stopped';x.waits='';x.lost=x.low=x.ask=false;x.mark++;const t=x.t;if(!t)continue;if(t.tmHold)tmSay(t,'The user stopped the team. Stop here.');else if(tmLive(t)&&!tmPrompted(t))t.sess?.write('\x1b');}
+  /* what waits at the gate gives up now. Before the undo, which waits for a command that waits there */
+  ttUngate(T);
   /* a merge that is not done goes back, so the merge folder holds only good work */
   T.ending=Promise.all([ttJobOff(T,T.job),T.putting]).then(()=>how==='put'?ttPutEnd(T):how==='drop'&&TT===T?ttDropEnd(T):null);log.info('agents','team stopped',{tasks:T.tasks.length,done:T.tasks.filter(t=>t.st==='done').length});ttPaint();ttEmpty(T);}
 /* a team that is over closes with its last window (ttWindowGone). Without any it closes now, or no other could ever start */
@@ -317,7 +356,9 @@ const TT_REMIND={get:'Helm has something for you. Call the helm tool get_work.',
 const TT_WORKS=5,TT_GONE=3;
 function ttTick(){
   const T=TT;if(!T||T.st!=='run')return;
-  for(const a of[...T.agents])if(a.t&&TMR.live(a)){ttProgram(a);ttWatch(a);}
+  /* paused: only new questions are looked for. Nobody is reminded, called stuck or opened again */
+  for(const a of[...T.agents])if(a.t&&TMR.live(a)){ttProgram(a);if(!T.paused)ttWatch(a);}
+  if(T.paused){ttPaint();return;}
   /* what waited for the user may go on now, also when their answer went straight to the program */
   ttIdle();ttMerge();T.allWait=ttAllWait(T);ttFill();ttPaint();}
 function ttWatch(a){
@@ -327,7 +368,7 @@ function ttWatch(a){
   a.busy=tmRests(t)?0:(a.busy||0)+1;
   if((a.looked||a.stalled)&&(a.busy>=TT_WORKS||(t.tmKeyAt||0)>a.looked)){a.looked=a.stalled=false;a.quiet=0;}
   a.quiet=tmRests(t)?a.quiet+1:0;const owes=TMR.owes(TT,a);
-  const w=TMR.stuck({secs:a.quiet,slow:t.ai==='open',ended:t.state==='dead'||t.ag?.st==='ended',met:!!t.tmMet,user:a.waits==='user'||tmAsking(t),owes,stop:tmStopped(t,a.since),keys:tmKeys(t),told:a.told});
+  const w=TMR.stuck({secs:a.quiet,slow:t.ai==='open',ended:ttEnded(t),met:!!t.tmMet,user:a.waits==='user'||tmAsking(t),owes,stop:tmStopped(t,a.since),keys:tmKeys(t),told:a.told});
   if(w==='reopen')ttLost(a);
   else if(w==='remind'){a.told=1;a.quiet=0;a.since=Date.now();log.info('agents','a team agent reminded',{role:a.role});tmType(t,TT_REMIND[owes]);}
   /* only the user can see what it is */
@@ -357,10 +398,13 @@ function ttCall(a,tool,x){
     return;}
   /* it calls again: what its program asked is answered, most of the time */
   if(T.asks.some(q=>q.st==='open'&&q.kind==='program'&&q.from===a.id))ttProgram(a);
+  if(T.paused&&tool!=='ask_user'){ttKeepBack(a,{tool,x});return;}
   /* a builder's mockups first, and only then what it calls for */
   if(!a.mocks||TMR.holds(T,a)&&tool!=='ask_user'){ttCalled(a,tool,x,null);return;}
   const h=t.tmHold;h.look=true;
-  ttMocks(a).then(l=>{h.look=false;if(TT===T&&a.t===t&&t.tmHold===h)ttCalled(a,tool,x,l);});}
+  ttMocks(a).then(l=>{h.look=false;if(TT===T&&a.t===t&&t.tmHold===h){
+    /* paused meanwhile: it is held too, but for a question about its mockups */
+    if(T.paused&&!l&&tool!=='ask_user'&&!ttOver())ttKeepBack(a,{tool,x});else ttCalled(a,tool,x,l);}});}
 /* fresh: the mockups that nobody asked about (ttMocks), or null */
 function ttCalled(a,tool,x,fresh){
   const T=TT,q=TMR.holds(T,a),n=a.t.tmHold.n;
@@ -392,7 +436,7 @@ async function ttMocks(a){
   return{at,files:l.map(file=>({file,at:copies.find(c=>c.file===file)?.at||''}))};}
 function ttAsk(a,x,fresh){
   const T=TT,t=a.t,r=TMR.askUser(T,a,t.tmHold.n,{...x,files:fresh?.files,at:Date.now()});
-  if(!r.ok)return ttNo(a,r.why);if(r.say){tmSay(t,r.say);return;}
+  if(!r.ok)return ttNo(a,r.why);if(r.say){ttReply({to:a,n:t.tmHold.n,say:r.say});return;}
   if(fresh)a.mocks=fresh.at;if(r.again){ttPaint();return;}
   const q=r.q,n=q.files.length;q.told=TMR.tells(T,a).map(b=>b.id);log.info('agents','a team agent asks the user',{role:a.role,kind:q.kind,choices:q.choices.length,mockups:n});
   ttTell(q,'notice',`${TMR.who(a)} waits for the user${n?`: ${n} ${n===1?'mockup to look at':'mockups to choose from'}`:''}.${q.kind==='ask'?' It asked:\n'+q.text:''}\n\nThe others go on, and you hear the answer. Call get_work.`);
@@ -419,6 +463,7 @@ function ttAnswer(e,id,x={}){
   const kind=q?.kind,since=q?.at,r=TMR.settle(T,id,x);if(!r.ok){toast(r.why,4000);return false;}
   T.answered=Date.now();log.info('agents','the user answered a team agent',{role:a.role,kind,seconds:Math.round((Date.now()-since)/1000)});a.quiet=a.told=0;
   ttTell(q,'notice',`The user answered ${TMR.who(a)}:\n${r.said}`);ttReply(r);
+  if(T.paused&&!T.heldSaid){T.heldSaid=true;toast('The team is paused. The agent gets your answer when you click Resume.',5000);}
   if(a.role==='builder'&&['checking','review','merging'].includes(a.step)){a.heard=true;if(T.queue.includes(a))ttSure(a);}
   ttIdle();ttFill();ttPaint();return true;}
 /* the open question about mockups that has the one at path, a file in the project: {t, the asker's window, id, pick}, or null.
@@ -531,7 +576,7 @@ async function ttCheck(a){
     const foreign=out=>{log.info('agents','team files outside',{n:out.length});back(`You changed files that are not yours:\n${ttShort(out.map(f=>{const o=TMR.owner(T.tasks,f,t.id),b=o&&ttHands(o.id);return f+': '+(o?`it belongs to ${TMR.name(o)}${b?', '+TMR.who(b):''}`:'nobody owns it');}))}\n\nPut them back as they were (git restore, or delete what is new). If you need one of them, ask the orchestrator for it with ask_opener. Then call finish_work again.`);},out=free(l,a.made||[]);
     if(out.length)return foreign(out);
     if(T.check){
-      const r=await ttRun(T,a.dir,T.check);if(!ok())return;
+      const r=await ttRun(T,a.dir,T.check,TT_MS.check,ok);if(!ok())return;
       if(!r.ok){
         t.fails++;back(`Helm ran the check of this project (${T.check}) on your work, and it failed. Fix that and call finish_work again. The end of its output:\n\n${r.out}`);
         if(t.fails%TM_STUCK===0)ttSend(ttLead(),{kind:'notice',from:'',text:`The project's check failed ${t.fails} times in a row on the work of ${TMR.who(a)}, ${TMR.name(t)}. It goes on with it. If the task is the reason, call change_task. The end of the output:\n\n${tailOf(r.out,20)}`});
@@ -607,7 +652,7 @@ async function ttInto(T,J,f){try{return await T.git(f);}catch{await ttUndo(T);if
 /* J is still the job, and nobody called it off */
 const ttOn=(T,J)=>TT===T&&T.st==='run'&&T.job===J&&!J.off;
 async function ttMerge(){
-  const T=TT;if(!T||T.st!=='run'||T.job)return;const i=T.queue.findIndex(b=>!ttStays(b));if(i<0)return;
+  const T=TT;if(!T||T.st!=='run'||T.job||T.paused)return;const i=T.queue.findIndex(b=>!ttStays(b));if(i<0)return;
   const H=desktop.helm,[b]=T.queue.splice(i,1),t=ttTask(b),J=T.job={kind:'merge',a:b,tries:0,files:b.files};
   const back=text=>{T.job=null;ttSpare(T);b.step='building';ttWork(b,text,'back');ttMerge();ttFill();ttPaint();};
   try{
@@ -625,10 +670,10 @@ async function ttMerge(){
 /* the check in the merge folder. New packages came with a merge: then the install command runs there again */
 const TT_PACKS=/(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|cargo\.(toml|lock)|requirements[^/]*\.txt|pyproject\.toml|uv\.lock|poetry\.lock|pipfile(\.lock)?|gemfile(\.lock)?|composer\.(json|lock)|go\.(mod|sum))$/i;
 async function ttProve(T,J){
-  if(!T.check)return{ok:true};
-  if(T.setup&&!T.mReady){T.mReady=true;await ttRun(T,T.m,T.setup,TT_MS.setup);if(!ttOn(T,J))return{ok:false,out:''};}
-  let r=await ttRun(T,T.m,T.check);
-  if(!r.ok&&ttOn(T,J)&&T.setup&&!J.packs&&J.files.some(f=>TT_PACKS.test(f))){J.packs=true;await ttRun(T,T.m,T.setup,TT_MS.setup);if(ttOn(T,J))r=await ttRun(T,T.m,T.check);}
+  if(!T.check)return{ok:true};const on=()=>ttOn(T,J);
+  if(T.setup&&!T.mReady){T.mReady=true;await ttRun(T,T.m,T.setup,TT_MS.setup,on);if(!ttOn(T,J))return{ok:false,out:''};}
+  let r=await ttRun(T,T.m,T.check,TT_MS.check,on);
+  if(!r.ok&&ttOn(T,J)&&T.setup&&!J.packs&&J.files.some(f=>TT_PACKS.test(f))){J.packs=true;await ttRun(T,T.m,T.setup,TT_MS.setup,on);if(ttOn(T,J))r=await ttRun(T,T.m,T.check,TT_MS.check,on);}
   return r;}
 /* files: where the two sides clash; null: they went together, and only the check fails (out) */
 async function ttClash(T,J,files,out=''){
@@ -703,8 +748,9 @@ async function ttJobOff(T,J){
   if(!J)return;J.off=true;if(J.g&&TT===T&&T.st==='run'&&TMR.live(J.g))ttEnd(J.g,'');
   if(J.begun)await ttJobUndo(T,J);
   if(T.job!==J||J.kind==='next')return;T.job=null;if(TT===T&&T.st==='run'){ttMerge();ttFill();}}
-/* builders without a next task, or without a window, close, once the user answered what they asked */
-function ttIdle(){const T=TT,next=T.tasks.some(t=>t.st==='next');for(const b of T.agents)if((!next||b.lost)&&b.step==='merged'&&b.waits!=='user'&&T.job?.a!==b)ttLeave(b);}
+/* builders without a next task, or without a window, close, once the user answered what they asked. Not in a pause: an answer may
+   still wait for them */
+function ttIdle(){const T=TT;if(T.paused)return;const next=T.tasks.some(t=>t.st==='next');for(const b of T.agents)if((!next||b.lost)&&b.step==='merged'&&b.waits!=='user'&&T.job?.a!==b)ttLeave(b);}
 function ttAllDone(){
   const T=TT;if(T.tasks.length&&T.tasks.every(t=>t.st==='done')&&!T.finish)ttWork(ttLead(),`Every task is merged${T.check?', and the check passed on all the work together':''}. If the whole goal is met, call goal_met. If something is missing, add it with set_plan, each task with a new id.`,'notice');}
 
@@ -726,12 +772,12 @@ async function ttWrite(T){
     /* Helm closed while it wrote: what was there already is in the project too, and git does not name it again */
     if(T.cut&&!r.failed.length)try{const now=new Set((await T.git(()=>H.teamChanged(T.m,T.start))).map(TMR.path));T.put=TMR.add(T.put,T.work.filter(f=>now.has(TMR.path(f))),TMR.path);T.cut=false;}catch{}}
   ttSave(true);return r;}
-/* the answer to a goal_met that still waits, or a message */
-function ttTold(text,error=false){const a=ttLead();if(a.t?.tmHold?.tool==='goal_met'){a.last=text;tmSay(a.t,text,error);}else ttWork(a,text,'result');}
+/* the answer to a goal_met that still waits, or a message. In a pause it waits for Resume */
+function ttTold(text,error=false){const a=ttLead(),h=a.t?.tmHold;if(TT.paused){ttWork(a,text,'result');if(h?.tool==='goal_met'&&!h.held)ttKeepBack(a);}else if(a.t?.tmHold?.tool==='goal_met'){a.last=text;tmSay(a.t,text,error);}else ttWork(a,text,'result');}
 function ttPut(){const T=TT;return T.putting=ttPutting(T);}
 /* the team was stopped or closed while its result was written. That cannot be called back, so the user hears what is there */
 function ttLate(T,r){
-  if(!T.put.length)return;const all=r.t==='put'&&!r.failed.length;if(all)T.st='met';log.info('agents','team result after the stop',{put:T.put.length,all});
+  if(!T.put.length)return;const all=r?.t==='put'&&!r.failed.length;if(all)T.st='met';log.info('agents','team result after the stop',{put:T.put.length,all});
   ttTellUser(T,`${all?"The team's work":"A part of the team's work"} is in your project already: ${T.put.length} ${T.put.length===1?'file':'files'}, not committed.${all?'':' The rest is in its merge folder.'}`);if(TT===T)ttPaint();}
 async function ttPutting(T){
   const H=desktop.helm,on=()=>TT===T&&T.st==='run';let r;
@@ -739,6 +785,7 @@ async function ttPutting(T){
     /* an undo that failed before: nothing works in the merge folder until it is done */
     if(T.half)await ttUndo(T);
     for(let i=0;;i++){
+      await ttGate(T);if(!on())return ttLate(T,r);
       r=await ttWrite(T);
       if(!on())return ttLate(T,r);if(r.t!=='put'||!r.failed.length||i>=2)break;await ttWait(TT_MS.pause);if(!on())return ttLate(T,r);}
     log.info('agents','team result',{put:T.put.length,failed:r.failed?.length||0,clash:r.t==='clash'});
@@ -746,16 +793,19 @@ async function ttPutting(T){
       if(!r.failed.length){ttMet(`The goal is met. The work is in the user's project, ${T.put.length} ${T.put.length===1?'file':'files'}, as changes that are not committed. The user sees your summary. If it should be pushed, call ship with a commit message, once. Then stop.`);return;}
       T.finish=false;ttTold(`${T.put.length?'Not all of the work':'The work'} could be put into the project. These files are in the way:\n${ttShort(r.failed.map(f=>f.file+': '+f.why))}\n\nTell the user what to do about them. Then call goal_met again: Helm goes on where it was.`,true);tmNote(ttLead().t,'the team needs you');ttPaint();return;}
     /* the user changed the same lines: a clash like any other. The call is answered now, since the git reviewer may ask */
+    await ttGate(T);if(!on())return ttLate(T,r);
     const J=T.job={kind:'user',a:null,tries:0,files:r.files,begun:true};ttTold('The user changed the same lines while the team worked. Helm brings both together, with a git reviewer if it has to, and then goes on by itself. Call get_work and wait.');
     const m=await ttInto(T,J,()=>H.teamAbsorb(T.cwd,T.id));if(!ttOn(T,J))return;J.files=m.files;
     if(m.t==='clash'){ttClash(T,J,m.files);return;}
     J.head=m.head;const c=await ttProve(T,J);if(!ttOn(T,J))return;if(c.ok)await ttJobGood(T,J);else ttClash(T,J,null,c.out);
   }catch(e){if(!on())return;T.job=null;T.finish=false;ttTold('The work could not be put into the project. '+ttSay(e)+'\n\nIt is safe in the merge folder. Tell the user if they have to do something, then call goal_met again.',true);ttPaint();}}
 function ttMet(text){
-  const T=TT;T.st='met';ttForget(T);T.finish=false;ttDrop(T);clearInterval(T.timer);TM.free=false;for(const a of T.agents)if(a.role!=='orchestrator')ttLeave(a);
+  const T=TT;T.st='met';ttUngate(T);ttForget(T);T.finish=false;ttDrop(T);clearInterval(T.timer);TM.free=false;for(const a of T.agents)if(a.role!=='orchestrator')ttLeave(a);
   log.info('agents','team goal met',{tasks:T.tasks.length,files:T.put.length,kept:T.kept.length});ttTold(text+(T.kept.length?'\n\nOther versions of some of the user\'s files are beside them. Tell the user:\n'+ttShort(T.kept.map(k=>k.file+': '+k.at)):'')
     +(T.modes.length?'\n\nWindows cannot mark a file as a program. Tell the user to do it with git update-index --chmod for:\n'+ttShort(T.modes):''));
-  ttPaint();const t=ttLead().t;if(t)tmNote(t,'the team reached its goal');else{if(T.put.length)T.said.push(TMR.putLine(T.put.length,''));ttEmpty(T);}}
+  /* a call of the orchestrator's that the pause held */
+  const o=ttLead(),h=ttUnhold(o);if(h)ttCall(o,h.tool,h.x);
+  ttPaint();const t=o.t;if(t)tmNote(t,'the team reached its goal');else{if(T.put.length)T.said.push(TMR.putLine(T.put.length,''));ttEmpty(T);}}
 
 /* ---- commit and push: as the other team does (teamShipAsk, part 324). The yes is the user's own click ---- */
 function ttShip(a,msg){

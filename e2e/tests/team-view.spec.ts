@@ -212,7 +212,7 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await toQuestion(page);
       // a folded group keeps its question
       await page.locator('.tm-acts [data-g=fold]').click();
-      await expect(page.locator('.tm-acts button')).toHaveText(['Stop', 'Open']);
+      await expect(page.locator('.tm-acts button')).toHaveText(['Pause', 'Stop', 'Open']);
       await expect(page.locator('.tt-ask')).toBeVisible();
       await expect(page.locator('.tt-tree')).toBeHidden();
       await page.locator('.tm-acts [data-g=fold]').click();

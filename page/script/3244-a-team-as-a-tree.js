@@ -2,7 +2,8 @@
    Round 95 A (mockups/round95/a-team-tree.html): the orchestrator's window, the tree of who works for whom, and the window of
    the agent that is chosen there. The others keep running, hidden. On a narrow group there is place for one window beside the
    tree, and the orchestrator is a row like the rest. What waits for the user is one list above all of it, the oldest first.
-   The words, the rows, who is chosen and what the end says are TMR's (part 323); the engine calls ttDraw (part 3241); the
+   The words, the rows, who is chosen and what the end says are TMR's (part 323); the engine calls ttDraw (part 3241); the bar has
+   Pause, and Resume in its place while the team is paused (ttPause, ttGoOn), before Stop and Fold; the
    group's frame, place and modes are shared with the team of three (part 324). On TT, none of it kept: el, rect, mode and lay
    as there; ui, what is chosen (TMR.choose); rows and calls, the drawn ones by id; side, what shows beside the tree (an agent's
    id, or '' for text); at, the chosen row's id; askH, the height of the list, and askW, for what sizes it was read; list, the calls as drawn;
@@ -52,6 +53,8 @@ function ttClick(e){
   /* never waits for what it gives: that can take as long as a command that still runs */
   else if(g==='close')ttAskClose(e.isTrusted===true);
   else if(g==='stop')ttAskStop(null,e.isTrusted===true);
+  /* the two have one place in the bar: neither takes the second half of a double click. Resume is the user's own click (ttGoOn) */
+  else if(g==='pause'){if(!(e.detail>1))ttPause();}else if(g==='go')ttGoOn(e);
   else if(g==='min')teamMode('min');else if(g==='fill')teamMode(T.mode==='fill'?'open':'fill');else if(g==='fold')teamMode(T.mode==='fold'?'open':'fold');
   else if(g==='diff')openShip(T.cwd);
   /* a push is the user's own click on this button, and not one that was on its way to what was there before */
@@ -139,9 +142,11 @@ function ttNow(){
   const T=TT;if(!T?.el)return;const el=T.el,q=s=>el.querySelector(s),over=ttOver(),put=(e,x)=>{if(e.textContent!==x)e.textContent=x;};
   const calls=TMR.calls(T),wide=ttWideOn(T),tree=TMR.tree(T,!wide),rows=TMR.flat(tree);
   put(q('.tm-num'),TMR.line(T));
-  const acts=[T.st==='run'?'stop':'',over&&T.put.length?'diff':'',T.mode==='fold'?'open':'fold'].filter(Boolean).join();
-  if(T.acts!==acts){T.acts=acts;const b={stop:['stop','Stop'],diff:['diff','See changes'],open:['fold','Open'],fold:['fold','Fold']},was=q('.tm-acts').contains(document.activeElement);
-    q('.tm-acts').innerHTML=acts.split(',').map(k=>`<button class="mini" data-g="${b[k][0]}">${b[k][1]}</button>`).join('');if(was)q('.tm-acts').lastChild.focus({preventScroll:true});}
+  const acts=[T.st==='run'&&!T.starting?T.paused?'go':'pause':'',T.st==='run'?'stop':'',over&&T.put.length?'diff':'',T.mode==='fold'?'open':'fold'].filter(Boolean).join();
+  if(T.acts!==acts){T.acts=acts;const b={pause:['pause','Pause'],go:['go','Resume'],stop:['stop','Stop'],diff:['diff','See changes'],open:['fold','Open'],fold:['fold','Fold']},f=document.activeElement,was=q('.tm-acts').contains(f)?f.dataset.g:'';
+    q('.tm-acts').innerHTML=acts.split(',').map(k=>`<button class="mini" data-g="${b[k][0]}">${b[k][1]}</button>`).join('');
+    /* the keys stay on the same button, or on the one that took its place */
+    if(was)(q(`.tm-acts [data-g=${{pause:'go',go:'pause'}[was]||was}]`)||q('.tm-acts').lastChild).focus({preventScroll:true});}
   const need=calls.length>0,met=TMR.won(T)&&!need;el.classList.toggle('need',need);el.classList.toggle('met',met);
   if(ttCallsDraw(T,calls))T.askW='';
   /* a push to say yes to comes to the front once */
@@ -230,7 +235,7 @@ async function ttDemo(T){
   const steps=TMR.demo();log.info('agents','demo team started',{});
   const step=async()=>{
     /* it waits for the user's answer; without one that the user stopped, the other builder goes on */
-    if(TT!==T||ttOver())return;const s=TMR.demoNext(T,steps);
+    if(TT!==T||ttOver())return;if(T.paused){T.dt=setTimeout(step,TT_DEMO_MS);return;}const s=TMR.demoNext(T,steps);
     if(!(s.hold&&TMR.asks(T).length)){
       steps.shift();for(const id of s.f(T)||[]){await ttWindow(ttAgentOf(id));if(TT!==T||ttOver())return;}
       /* the windows have their new size before anything is written in them */

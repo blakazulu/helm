@@ -39,11 +39,12 @@ async function ttOffer(r,why='',how=''){
   if(off())free();
   else if(a==='tt-no')await ttLetGo(r);else if(a==='tt-go'){const no=await ttResume(r);if(no)await teamOfferOne(no,how);}else free();
   return true;}
-/* st back: not at work yet, so nothing opens, merges or is saved */
+/* st back: not at work yet, so nothing opens, merges or is saved. A team that was paused is not any more: Go on is the user's own
+   click, as Resume is */
 function ttFrom(r){
   const {v,queue,...x}=JSON.parse(JSON.stringify(r)),at=id=>x.agents.find(a=>a.id===id);
   for(const a of x.agents){a.t=null;if(!TMR.live(a))continue;TMR.lost(x,a);Object.assign(a,{opens:0,told:0,quiet:0,since:0,mark:0,due:0,lost:false});}
-  return{...x,free:x.free===true,n:{...x.n},st:'back',queue:queue.map(at).filter(TMR.live),job:null,ship:null,how:'',said:[],cut:!!x.finish,trees:new Set(x.trees),git:ttLine(),heavy:ttLine()};}
+  return{...x,free:x.free===true,n:{...x.n},st:'back',queue:queue.map(at).filter(TMR.live),job:null,ship:null,how:'',said:[],cut:!!x.finish,paused:false,heldMs:0,trees:new Set(x.trees),git:ttLine(),heavy:ttLine()};}
 /* the folders as they are, and the merge folder back at its last good head. Gives the builders' folders, by name. An error:
    the team cannot go on now, and stays kept */
 async function ttMend(T){
@@ -126,7 +127,8 @@ async function ttLetGo(r){
   const how=T.half||T.short?'keep':await ttEndAsk(false);return TT===T?{end:ttClose(how||'keep')}:null;}
 
 /* ---- the end: merged work that is not in the project. Nothing is deleted or written without the user's own click ---- */
-const ttLoose=T=>T.st!=='met'&&!!T.head&&T.head!==T.start&&T.all!==T.head&&!T.writing&&!(T.finish&&!T.job);
+/* a result on its way into the project is none, unless a pause holds it */
+const ttLoose=T=>T.st!=='met'&&!!T.head&&T.head!==T.start&&T.all!==T.head&&!T.writing&&!(T.finish&&!T.job&&!T.paused);
 /* put, keep or drop; '' when there is nothing to ask, or it was asked before; null: not now */
 async function ttEndAsk(stop){
   const T=TT;if(T.asking)return null;T.asking=true;

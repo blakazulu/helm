@@ -521,6 +521,9 @@ test('offer: says how far it was, what waits, and that the builders do not ask',
   const old = TMR.offer(run, 'shop', '', { old: true }); has(old, 'Some of its work is merged'); assert.ok(!/\d of|\d task/.test(old));
   has(TMR.offer(k, 'shop', '', { fresh: true }), 'only one team', 'before you start another'); const gone = TMR.offer(run, 'shop', '', { gone: true }); has(gone, 'not there now', 'stays in its own folders'); assert.ok(!/Helm runs/.test(gone));
   assert.ok(!/without asking/.test(TMR.offer({ ...k, free: 'yes' }, 'shop')));
+  /* it was paused: Go on ends that too, where it can go on */
+  const held = TMR.keep(crew({ paused: true }), () => ''); assert.equal(held.paused, true); has(TMR.offer(held, 'shop'), ' It was paused, and "Go on" ends the pause too.');
+  for (const [r, x] of [[k, {}], [{ ...k, paused: 'yes' }, {}], [held, { gone: true }]]) assert.ok(!/paused/.test(TMR.offer(r, 'shop', '', x)));
 });
 test('endAsk: how many tasks and files go, and only what the project does not have', () => {
   const S = crew({ work: ['a', 'b', 'c'], put: ['A'] }), x = TMR.endAsk(S, true); has(x.title, 'Stop'); has(x.text, '1 task ', '2 changed files', '1 file is in your project already', 'this task in 2 files for good');
@@ -653,6 +656,24 @@ test('line: how far the team is, in a few words', () => {
   assert.equal(TMR.line({ ...S, st: 'met' }), 'Goal reached, 1 of 4 tasks merged');
   assert.equal(TMR.line({ ...S, st: 'stopped' }), 'Stopped, 1 of 4 tasks merged'); assert.equal(TMR.line({ ...S, st: 'met', halted: true }), 'Stopped, 1 of 4 tasks merged');
   assert.equal(TMR.line({ ...S, finish: true }), 'Putting the work into your project');
+});
+test('a paused team says so, and only the agents whose call is held', () => {
+  const S = drawn({ paused: true }); S.agents.find((a) => a.id === 'b3').paused = true;
+  assert.equal(TMR.line(S), 'Paused, 0 of 4 tasks merged');
+  assert.equal(TMR.line(drawn({ paused: true, tasks: [] })), 'Paused');
+  assert.deepEqual([row(S, 't:3').step, row(S, 't:3').busy, row(S, 't:2').step, row(S, 't:1').step.startsWith('In review')], ['Paused', false, 'Waits for you', true]);
+  assert.equal(TMR.word(S, S.agents.find((a) => a.id === 'b3')).st, 'idle');
+  assert.equal(TMR.brief(S), 'Team: paused'); S.asks.push(ask('q1', 'b2')); assert.equal(TMR.brief(S), 'Team: needs you');
+  /* nothing counts as stuck, and nobody "goes on" */
+  S.agents.find((a) => a.id === 'b3').stalled = true; S.agents.find((a) => a.id === 'b3').t = {};
+  assert.deepEqual(TMR.calls(S).map((c) => c.kind), ['ask']); assert.equal(TMR.calls(S)[0].small, 'The team is paused. It gets your answer when you click Resume.');
+  /* the answer to a program does not wait, so nothing says that it does */
+  S.asks[0].kind = 'program'; assert.equal(TMR.calls(S)[0].small, 'The team is paused.');
+  /* a held call waits for the user first, and what it reported is no part of the word */
+  const [, b1, b2, , , r2] = S.agents; b2.paused = r2.paused = true; assert.equal(row(S, 't:2').step, 'Waits for you'); assert.equal(TMR.word(S, b2).st, 'waiting');
+  assert.deepEqual([row(S, 'a:r2').step, TMR.word(S, r2)], ['Paused', { w: 'Paused', st: 'idle' }]); b1.waits = 'answer'; b1.paused = true; assert.equal(row(S, 't:1').step, 'Paused');
+  /* the calls are gone after a restart */
+  const k = TMR.keep({ ...S, trees: new Set(), queue: [], job: null }, () => ''); assert.ok(k.paused === true && k.agents.every((a) => !('paused' in a)));
 });
 test('about: what an agent may do, for the bar of its window', () => {
   const S = drawn(), of = (id) => TMR.about(S, S.agents.find((a) => a.id === id));

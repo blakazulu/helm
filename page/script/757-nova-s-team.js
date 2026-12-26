@@ -1,7 +1,8 @@
 /* ==================== Nova and the agents' team (parts 324 and 3241) ====================
    helm_tool team: start one, say how it goes, pause, go on, stop. Her words go into the goal only; the start of a team of
    three is the user's spoken request. One with several builders opens its own agents, so she only opens the start window
-   filled in, and the user reads it and clicks Start; it also stops only by their click (ttAskStop). She answers nothing an
+   filled in, and the user reads it and clicks Start; it also stops only by their click (ttAskStop), and she may pause it, but only
+   their click on Resume goes on. She answers nothing an
    agent asks: the Start buttons on an agent's request, an agent's own question, a push, a member that stopped by itself and
    what becomes of the work are the user's clicks (NOVA_PRESS_NEVER), and she types into no window that waits for them. What
    else reaches such a window from outside the team is held by tmShut and tmHandsOff; every way in is in a table in
@@ -44,8 +45,11 @@ async function ttWant(p,goal,who,on,a,ctx){
   return{ok:true,said:`Nothing has started. Helm shows the start window for ${p.label}, filled in; the user looks at it and clicks Start. ${(n.custom?TMR.sizes(true,n.lim):TMR.sizes(last.custom,last.lim)).text}${v.warn?' '+v.warn:''}`};}
 /* pause, continue and stop while a team with several builders is there */
 function ttDoes(k){
-  const r=ttSays();if(ttOver())return{error:r.said};if(k==='continue')return r;
-  if(k==='pause')return{error:'A team with several builders cannot be paused. The user can stop it, or one agent of it.'};
+  const r=ttSays();if(ttOver())return{error:r.said};
+  if(k==='continue')return TT.paused?{error:'The team is paused. Only the user goes on with it, with Resume in the team.'}:r;
+  if(k==='pause'){
+    if(TT.starting||TT.st!=='run')return{error:'Nothing was paused: '+(TT.starting?'the team is still starting':'Helm is still getting the team back in order')+'. Try again in a moment.'};
+    return ttPause()?{ok:true,said:"Paused the team. Every agent finishes the step it is in and then waits. Only the user's own click on Resume goes on."}:r;}
   if(TT.starting)return{error:'Nothing was stopped: the team is still starting. The user can click Cancel in the start window, or stop it in a moment.'};
   if(TT.st!=='run')return{error:'Nothing was stopped: Helm is still getting the team back in order. Try again in a moment.'};
   if(dialogOpen)return{error:novaBusy};ttAskStop(null,false).catch(()=>{});
@@ -59,7 +63,7 @@ Object.assign(NOVA_MAP,{
       if(a.mode||a.style||a.terminals){applySettings(true);if(NWZ.su&&NWZ.el&&nwzHas('helm'))suAgain('helm');}
       return{ok:true,mode:SET.mode,style:SET.look,terminals:SET.term};}},
   team:{line:'a team of AI agents on a goal: start, status, pause, continue, stop',nd:'Team',main:'action',
-    decl:{description:'A team is an orchestrator, a builder and a reviewer: AI agents that work on one goal in a project until it is met. No action says how it is doing: each agent\'s step, who waits for the user and what is asked. start needs project and goal, in the user\'s own words; name an agent for a role only when the user did. multiple_builders, only when the user wants several builders at once: start opens the start window filled in, and the user clicks Start. You never answer an agent.',
+    decl:{description:'A team is an orchestrator, a builder and a reviewer: AI agents that work on one goal in a project until it is met. No action says how it is doing: each agent\'s step, who waits for the user and what is asked. start needs project and goal, in the user\'s own words; name an agent for a role only when the user did. multiple_builders, only when the user wants several builders at once: start opens the start window filled in, and the user clicks Start; pause holds it, and only the user goes on. You never answer an agent.',
       parameters:{type:'object',properties:{action:{type:'string',enum:['start','status','pause','continue','stop']},project:NOVA_PROJ,goal:{type:'string',description:'What must be true when it is done'},
         orchestrator:{type:'string',enum:['claude','codex','opencode']},manager:{type:'string',enum:['claude','codex','opencode'],description:'Old name of orchestrator'},builder:{type:'string',enum:['claude','codex','opencode']},reviewer:{type:'string',enum:['claude','codex','opencode']},
         rounds:{type:'integer',description:'The most rounds; left out, until the goal is met'},

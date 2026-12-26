@@ -202,10 +202,11 @@ function tmType(t,x){
   if(t.tmLine!=null){t.tmLine=x;return;}
   if(tmPrompted(t)){tmLater(t,x);return;}
   t.sess?.write(x);setTimeout(()=>{if(tmPrompted(t))tmLater(t,x);else t.sess?.write('\r');},120);}
-/* the line that waits for window t, the newest one only. Given up when the team is over, the window is gone or it called */
+/* the line that waits for window t, the newest one only. Given up when the team is over, the window is gone or it called. While a
+   team with several builders is paused it waits on */
 function tmLater(t,x){
   if(t.tmLine!=null)return;t.tmLine=x;
-  setTimeout(()=>{const x=t.tmLine;t.tmLine=null;if(t.tm&&!teamOver()&&!t.tmHold&&tmLive(t))tmType(t,x);},1000);}
+  setTimeout(()=>{const x=t.tmLine;t.tmLine=null;if(t.tm&&!teamOver()&&!t.tmHold&&tmLive(t)){if(TT?.paused&&ttOf(t))tmLater(t,x);else tmType(t,x);}},1000);}
 /* the goal was met and the user asked the orchestrator for more: the same team goes on, with a round count of its own */
 function teamMore(goal){
   const T=TEAM;Object.assign(T,{st:'run',rd:0,plan:[],cur:-1,planned:false,more:true,review:null,ship:null,sum:'',report:null,quiet:0,q:null,asks:0,rest:{builder:true,reviewer:true}});if(goal)T.goal=goal;
