@@ -24,18 +24,21 @@ const ttHold=id=>desktop.helm.teamHold(id).catch(()=>false),ttFree=id=>{desktop.
 const TT_ELSE='This team is at work in another Helm window.';
 
 /* ---- Go on ---- */
-/* the question about the kept team r (teamOffer, part 324, has how and why). A real click only: it can turn on builders that
-   do not ask, and runs commands */
+/* the question about the kept team r (teamOfferOne, part 324, has how, why and what it gives). A real click only: it can turn
+   on builders that do not ask, and runs commands */
 async function ttOffer(r,why='',how=''){
   const gone=!(await desktop.fs.exists(r.cwd).catch(()=>false)),free=()=>{if(TT?.id!==r.id&&!TT_CLOSING.has(r.id))ttFree(r.id);};
+  /* another team is open, or this one is not kept any more */
+  const off=()=>TEAM||TT||store.get(TM_KEPT)?.id!==r.id;
   /* a drive that is not there today: it is offered again at the next start, or when it is in the way */
   if(gone&&!how)return;
   if(!await ttHold(r.id)){if(how||why)toast(TT_ELSE+' One team at a time.',6000);return;}
   let old=false;if(!gone)try{const s=await desktop.helm.teamAt(r.cwd,r.id,'');old=s.head!==(r.head||s.start);}catch{}
-  if(TEAM||TT)return free();
+  if(off()){free();return;}
   const a=await askChoice('Go on with the team?',TMR.offer(r,baseName(r.cwd),why,{old,fresh:how==='new',gone}),[...(how==='new'||gone?[['cancel','Not now']]:[]),['tt-no','Let it go',false,false,true],...(gone?[]:[['tt-go','Go on',true,false,true]])]);
-  if(TEAM||TT)return free();
-  if(a==='tt-no')await ttLetGo(r);else if(a==='tt-go'){const no=await ttResume(r);if(no)return teamOffer(no,how);}else free();}
+  if(off())free();
+  else if(a==='tt-no')await ttLetGo(r);else if(a==='tt-go'){const no=await ttResume(r);if(no)await teamOfferOne(no,how);}else free();
+  return true;}
 /* st back: not at work yet, so nothing opens, merges or is saved */
 function ttFrom(r){
   const {v,queue,...x}=JSON.parse(JSON.stringify(r)),at=id=>x.agents.find(a=>a.id===id);

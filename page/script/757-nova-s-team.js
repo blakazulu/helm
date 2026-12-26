@@ -32,12 +32,12 @@ Object.assign(NOVA_MAP,{
         if(REAL&&!(await desktop.fs.exists(m.item).catch(()=>false)))return{error:'That folder is gone.'};
         if(ctx?.cancelled)return{error:'Called off.'};
         /* a new team would take the place of the kept one, and only the user can let that go */
-        if(REAL&&teamKept()){if(dialogOpen)return{error:novaBusy};teamOffer('','new').catch(()=>{});return{error:'A team from before Helm was closed still waits, and Helm can keep only one. Helm asks the user on screen what becomes of it. Start the new one once they answered.'};}
+        if(REAL&&teamKept()){if(dialogOpen)return{error:novaBusy};teamOffer('new').catch(()=>{});return{error:'A team from before Helm was closed still waits, and Helm can keep only one. Helm asks the user on screen what becomes of it. Start the new one once they answered.'};}
         const T=await teamStart(m.item,goal,who,clamp(0,a.rounds|0,99),teamCheckOf(m.item));
         return T?{ok:true,said:`Started a team in ${m.label}: ${TM_KEYS.map(r=>TM_ROLE[r][0].toLowerCase()+' '+aiOf(who[r]).s).join(', ')}.`}:{error:'The team could not start.'};}
       /* a team with several builders runs commands, and its builders may work without asking: the offer says so, and only the
          user's own click takes it on */
-      if(!TEAM&&k==='continue'&&teamKept()?.v===2){if(dialogOpen)return{error:novaBusy};teamOffer('','asked').catch(()=>{});return{ok:true,said:'Helm asks the user on screen whether the team goes on. Only their own click starts it.'};}
+      if(!TEAM&&k==='continue'&&teamKept()?.v===2){if(dialogOpen)return{error:novaBusy};teamOffer('asked').catch(()=>{});return{ok:true,said:'Helm asks the user on screen whether the team goes on. Only their own click starts it.'};}
       if(!TEAM&&k==='continue'&&teamKept()){const T=await teamResume();return T?{ok:true,said:'The team goes on where it was when Helm closed.'}:{error:'The team could not start.'};}
       if(!TEAM)return{error:'No team is open.'};if(teamOver())return{error:teamSays().said};
       if(k==='pause'){if(TEAM.st!=='run')return teamSays();teamPause();return{ok:true,said:'Paused the team.'};}

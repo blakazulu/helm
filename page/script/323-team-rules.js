@@ -422,13 +422,15 @@ const TMR=(()=>{
       buttons:[['cancel',over?'Not now':'Keep working',false,true],['drop','Throw it away',false,false,true],['keep','Keep it',false,false,true],['put','Put it in the project',true,false,true]]};}
   /* what became of merged work that was put in after the team was stopped. dir: the merge folder */
   const putLine=(n,why,dir)=>!why?`The team's work is in your project: ${many(n,'file')}, not committed.`:`${n?'Only a part of the team\'s work':'The team\'s work'} ${n?`is in your project: ${many(n,'file')}`:'is not in your project'}. ${why} ${n?'The rest':'It'} is still in ${dir}.`;
+  /* the same when Helm wrote it before it was closed, and nobody was told: what the user did with it since is not known */
+  const wasPut=n=>`The team's work was put into your project: ${many(n,'file')}.`;
   /* the last words about a team: the folders that stay, the other versions of files, the way back, the copied mockups; or '' */
   function ended({said=[],stay=[],kept=[],before=[],shown=[]}){
     return[...said,...(stay.length?['Work of a team that is not in your project is still in: '+stay.join(', ')+'.']:[]),
       ...(kept.length?['Helm kept other versions of your files beside them: '+kept.map(x=>x.at).join(', ')+'.']:[]),
       ...(before.length?[`Your project as it was before the team is commit ${before.map(c=>c.slice(0,12)).join(', ')}. Git keeps it for about two weeks.`]:[]),
       ...(shown.length?['The mockups it showed you stay in your project: '+shown.join(', ')+'.']:[])].join(' ');}
-  return{keep,kept,offer,endAsk,putLine,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{keep,kept,offer,endAsk,putLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,memLine,joiner,start,freeLine,noteLine,tip,mayStart,keeps,toKeep,lastTime,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

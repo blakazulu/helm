@@ -287,7 +287,7 @@ async function ttClose(how=''){
   for(const n of[...T.trees])if(n!=='m'&&!(await ttTree(T,n))?.gone)stay.push(n);
   if(T.trees.has('m')){if(T.how==='drop'||T.st==='met'||T.head===T.start||T.all===T.head)m=await ttMergeOut(T);if(!m?.gone)stay.push('m');}
   /* the project had it before Helm was closed, and nobody was told */
-  if(T.st!=='met'&&T.head&&T.all===T.head&&T.head!==T.start)T.said.push(TMR.putLine(T.work.length,''));
+  if(T.st!=='met'&&T.head&&T.all===T.head&&T.head!==T.start)T.said.push(TMR.wasPut(T.work.length));
   const kept=TMR.add(T.kept,m?.kept,x=>x.at),before=T.put.length||T.cut?T.before||m?.before:null;
   const dirs=stay.map(n=>ttDir(T,n)).filter(Boolean),text=TMR.ended({said:T.said,stay:dirs,kept,before:before?[before]:[],shown:T.shown||[]});if(text)ttName(text,dirs);
   TT_CLOSING.delete(T.id);ttFree(T.id);
