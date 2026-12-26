@@ -1,7 +1,8 @@
 /* ==================== Nova and the agents' team (parts 324 and 3241) ====================
    helm_tool team: start one, say how it goes, pause, go on, stop. Her words go into the goal only; the start of a team of
-   three is the user's spoken request. One with several builders opens its own agents, so she only opens the start window
-   filled in, and the user reads it and clicks Start; it also stops only by their click (ttAskStop), and she may pause it, but only
+   three is the user's spoken request. One with several builders opens its own agents and runs commands, so she starts it only
+   after the user's spoken approval of all that she read out (ttWant, novaApprove), never with builders that do not ask; in the
+   start window she may press nothing but Cancel. It stops only by their click (ttAskStop), and she may pause it, but only
    their click on Resume goes on. She answers nothing an
    agent asks: the Start buttons on an agent's request, an agent's own question, a push, a member that stopped by itself and
    what becomes of the work are the user's clicks (NOVA_PRESS_NEVER), and she types into no window that waits for them. What
@@ -36,13 +37,30 @@ function teamSays(){
     :T.checking?'Helm runs the project\'s check on the builder\'s work.':T.st==='check'?'The team waits for the user: the project\'s check failed '+TM_STUCK+' times.':T.st==='cant'?'The '+who.toLowerCase()+' could not be started. The user can click Continue on the team.':n==='ask'?'The '+who.toLowerCase()+' asks something only the user can answer, in its window.':n==='look'?'The '+who.toLowerCase()+' has not started yet; the user should look at its window.':n==='quiet'?'The '+who.toLowerCase()+' stopped before it finished. The user can click Continue on the team.':T.q?'The builder asked the orchestrator a question, and the orchestrator is on it.':'The '+who.toLowerCase()+' is at work.';
   const now=!teamOver()&&T.plan[T.cur]?.title;
   return{ok:true,said:s+(T.plan.length?` ${tmDone()} of ${T.plan.length} tasks done, round ${T.rd}.`:'')+(now?' '+NOVA_UNTRUSTED_NOTE:''),project:baseName(T.cwd),...tmWrote(now&&'Task at work: '+now)};}
-/* start with several builders: the start window with what the user said, for them to read and start (teamSheet). p: the project */
+/* the start window with what the user said, for them to read and start (teamSheet). p: the project; more: what else she says */
+function ttShows(p,goal,fill,more=''){
+  teamSheet(p.item,goal,undefined,fill);return{ok:true,said:`Nothing has started. Helm shows the start window for ${p.label}, filled in; the user looks at it and clicks Start.${more}`};}
+/* start with several builders. The first call answers needs_approval with read, all that the user must hear; the same call after their
+   spoken approval starts the team, with every check of the Start click. All of it is worked out on each call: when something is not
+   as she read it out, the approval is gone and she asks again. Only the user turns on builders that do not ask, and the commands are
+   the project's own (teamRuns): nothing she says sets either. The start window opens instead when the user wants to see it, when it is
+   more than can be read out, and for a card (a step of a plan, a click), which does not show what is read */
+const TT_ALOUD=1500;
 async function ttWant(p,goal,who,on,a,ctx){
-  const can=await teamCan(p.item),own=await teamOwn(p.item),v=TMR.start({pick:who,on,several:true,can,codex:own.codex}),n=TMR.wish(a),last=TMR.lastTime(store.get(TEAM_KEY),on);
+  const [can,own,runs,free]=await Promise.all([teamCan(p.item),teamOwn(p.item),teamRuns(p.item),memFree()]);
+  const v=TMR.start({pick:who,on,several:true,can,codex:own.codex}),n=TMR.wish(a),last=TMR.lastTime(store.get(TEAM_KEY),on),size=n.custom?TMR.sizes(true,n.lim):TMR.sizes(last.custom,last.lim),warn=v.warn?' '+v.warn:'';
   if(ctx?.cancelled)return{error:'Called off.'};if(v.why)return{error:'Several builders cannot work in '+p.label+'. '+v.why};
   if(TEAM||TT)return{error:'A team is open already. One team at a time.'};if(dialogOpen)return{error:novaBusy};
-  teamSheet(p.item,goal,undefined,{who,several:true,...(n.custom?n:{})});
-  return{ok:true,said:`Nothing has started. Helm shows the start window for ${p.label}, filled in; the user looks at it and clicks Start. ${(n.custom?TMR.sizes(true,n.lim):TMR.sizes(last.custom,last.lim)).text}${v.warn?' '+v.warn:''}`};}
+  const {manager,...rest}=v.who,m=TMR.memLine(TMR.memory({orchestrator:manager,...rest},size.lim,memTakes(),free),true),x={cwd:p.item,goal,who:v.who,lim:size.lim,...runs};
+  const read=TMR.readBack({...x,project:p.label,names:Object.fromEntries(Object.values(v.who).map(i=>[i,aiOf(i).n])),low:m.low?m.text:''}),key=TMR.startKey(x);
+  if(a.show_window||ctx?.plan||ctx?.userOk||read.length>TT_ALOUD)return ttShows(p,goal,{who,several:true,...(n.custom?n:{})},` ${size.text}${warn}`);
+  if(NAP.apr&&NAP.apr.key!==key&&String(NAP.apr.key).startsWith('team:'))NAP.apr=null;
+  const g=await novaApprove(ctx,{tool:'team',key,act:'starting a team in '+p.label,words:[p.label],note:warn});if(g)return g.needs_approval?{...g,read}:g;
+  /* the yes can take seconds to come */
+  if(ctx?.cancelled)return{error:'Called off.'};if(TEAM||TT)return{error:'A team is open already. One team at a time.'};if(dialogOpen)return{error:novaBusy};
+  const T=await novaSettle(teamStart(p.item,goal,v.who,0,runs.check,null,{lim:size.lim,free:false,setup:runs.setup}),novaLeft(ctx,5000));
+  if(T===NOVA_GOING||T===NOVA_ASKED)return{ok:true,said:'The team is starting.'};
+  return T?{ok:true,said:`Started a team in ${p.label}. ${size.text}`}:{error:'The team did not start. The message on the screen says why.'};}
 /* pause, continue and stop while a team with several builders is there */
 function ttDoes(k){
   const r=ttSays();if(ttOver())return{error:r.said};
@@ -63,11 +81,11 @@ Object.assign(NOVA_MAP,{
       if(a.mode||a.style||a.terminals){applySettings(true);if(NWZ.su&&NWZ.el&&nwzHas('helm'))suAgain('helm');}
       return{ok:true,mode:SET.mode,style:SET.look,terminals:SET.term};}},
   team:{line:'a team of AI agents on a goal: start, status, pause, continue, stop',nd:'Team',main:'action',
-    decl:{description:'A team is an orchestrator, a builder and a reviewer: AI agents that work on one goal in a project until it is met. No action says how it is doing: each agent\'s step, who waits for the user and what is asked. start needs project and goal, in the user\'s own words; name an agent for a role only when the user did. multiple_builders, only when the user wants several builders at once: start opens the start window filled in, and the user clicks Start; pause holds it, and only the user goes on. You never answer an agent.',
+    decl:{description:'A team is an orchestrator, a builder and a reviewer: AI agents that work on one goal in a project until it is met. No action says how it is doing: each agent\'s step, who waits for the user and what is asked. start needs project and goal, in the user\'s own words; name an agent for a role only when the user did. multiple_builders, only when the user wants several builders at once: the first call answers needs_approval with read. Read all of it out, ask for the phrase, then make the same call again. pause holds it, and only the user goes on. You never answer an agent.',
       parameters:{type:'object',properties:{action:{type:'string',enum:['start','status','pause','continue','stop']},project:NOVA_PROJ,goal:{type:'string',description:'What must be true when it is done'},
         orchestrator:{type:'string',enum:['claude','codex','opencode']},manager:{type:'string',enum:['claude','codex','opencode'],description:'Old name of orchestrator'},builder:{type:'string',enum:['claude','codex','opencode']},reviewer:{type:'string',enum:['claude','codex','opencode']},
         rounds:{type:'integer',description:'The most rounds; left out, until the goal is met'},
-        multiple_builders:{type:'boolean'},builders:{type:'integer',description:'How many at once, 2 to 5'},reviewers:{type:'integer',description:'For each builder, 1 to 3'},agents:{type:'integer',description:'In all: 6, 8 or 12'}}}},
+        multiple_builders:{type:'boolean'},show_window:{type:'boolean',description:'Only when the user wants to see or change the start window first'},builders:{type:'integer',description:'How many at once, 2 to 5'},reviewers:{type:'integer',description:'For each builder, 1 to 3'},agents:{type:'integer',description:'In all: 6, 8 or 12'}}}},
     run:async(a,ctx)=>{
       const k=a.action||(novaClean(a.goal)?'start':'status');if(k==='status')return teamSays();
       if(k==='start'){
@@ -86,7 +104,8 @@ Object.assign(NOVA_MAP,{
           if(await teamAsked('new'))return{error:'A team from before Helm was closed still waits, and Helm can keep only one. Helm asks the user on screen what becomes of it. Start the new one once they answered.'};
           if(teamKept())return{error:TT_ELSE+' One team at a time.'};}
         if(several)return ttWant(m,goal,who,on,a,ctx);
-        const T=await teamStart(m.item,goal,who,clamp(0,a.rounds|0,99),teamCheckOf(m.item));
+        const rounds=clamp(0,a.rounds|0,99);if(a.show_window)return ttShows(m,goal,{who,several:false,...(rounds?{rounds}:{})});
+        const T=await teamStart(m.item,goal,who,rounds,teamCheckOf(m.item));
         return T?{ok:true,said:`Started a team in ${m.label}: ${TM_KEYS.map(r=>TM_ROLE[r][0].toLowerCase()+' '+aiOf(who[r]).s).join(', ')}.`}:{error:'The team could not start.'};}
       /* a team with several builders runs commands, and its builders may work without asking: the offer says so, and only the
          user's own click takes it on */

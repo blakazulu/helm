@@ -402,9 +402,9 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
     });
   });
 
-  test('Nova: she reads the team and its question, and neither answers, stops nor starts one by herself', { tag: '@nova' }, async ({ app, sandbox }) => {
+  test('Nova: she reads the team and its question, and neither answers nor stops it by herself, and starts one only after the approval', { tag: '@nova' }, async ({ app, sandbox }) => {
     const { page } = app;
-    type Said = { ok?: boolean; said?: string; error?: string; items?: string[]; plan?: string };
+    type Said = { ok?: boolean; said?: string; error?: string; items?: string[]; plan?: string; needs_approval?: boolean; phrase?: string; read?: string };
     const nova = (tool: string, args: object) => js<Said>(page, `novaRunTool('${tool}',${JSON.stringify(args)})`);
     const say = (args: object) => nova('helm_tool', { tool: 'team', args: JSON.stringify(args) });
     let dir = '';
@@ -461,8 +461,8 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await expect(page.locator('.dlg')).toHaveCount(0);
       expect(await js(page, 'TT.st')).toBe('stopped');
     }, 'claude');
-    // a new one: the start window, filled in, with the keys in the goal and not on Start
-    const r = await say({ action: 'start', project: path.basename(dir), goal: 'All good', builders: 4, agents: 12 });
+    // a new one that the user wants to see first: the start window, filled in, with the keys in the goal and not on Start
+    const r = await say({ action: 'start', project: path.basename(dir), goal: 'All good', builders: 4, agents: 12, show_window: true });
     expect(r.said).toContain('Nothing has started');
     const s = page.locator('.tm-sheet');
     try {
@@ -483,6 +483,34 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
     } finally {
       await s.locator('[data-a=no]').click();
       await expect(s).toHaveCount(0);
+    }
+    // without the window: she gets what to read out, and only the user's approval of that starts it. No real program starts
+    const kept = await js(page, "localStorage.getItem('canvas-terminal-team')");
+    await js(page, "(globalThis.__k=[aiLook,AIC.info,aiCmd],aiLook=async()=>{},AIC.info={claude:{path:'claude',onPath:true},codex:{path:'codex',onPath:true},open:{path:''}},aiCmd=()=>'echo x',1)");
+    try {
+      const ask = { action: 'start', project: path.basename(dir), goal: 'All good', multiple_builders: true, builders: 2 };
+      const first = await say(ask);
+      expect(first).toMatchObject({ needs_approval: true, phrase: 'I approve starting a team in ' + path.basename(dir) });
+      for (const x of ['The goal: All good', 'The project: ' + path.basename(dir), 'Up to 2 builders', 'Builders ask the user for permission.']) expect(first.read).toContain(x);
+      // her own second call is no approval
+      expect((await say(ask)).error).toContain('did not hear the approval');
+      expect(await js(page, '!TT&&!TEAM')).toBe(true);
+      await expect(s).toHaveCount(0);
+      // the user's yes, which the test stands in for, holds for this goal only
+      await js(page, '(NAP.apr.ok=true,1)');
+      expect((await say({ ...ask, goal: 'All very good' })).read).toContain('The goal: All very good');
+      expect(await js(page, '!TT&&!NAP.apr.ok')).toBe(true);
+      await say(ask);
+      await js(page, '(NAP.apr.ok=true,1)');
+      const r2 = await say(ask);
+      expect(r2.ok, JSON.stringify(r2)).toBe(true);
+      expect(await js(page, '[TT.free,TT.goal,TT.lim.builders]')).toEqual([false, 'All good', 2]);
+      await expect(s).toHaveCount(0);
+      await expect.poll(() => js(page, '!!TT.agents[0]?.t&&!TT.starting'), { timeout: 60_000 }).toBe(true);
+      expect(await js(page, "localStorage.getItem('canvas-terminal-team')")).toBe(kept);
+    } finally {
+      await js(page, 'Promise.resolve(TT&&ttClose()).then(()=>1)');
+      await js(page, '([aiLook,AIC.info,aiCmd]=__k,NAP.apr=null,1)');
     }
   });
 

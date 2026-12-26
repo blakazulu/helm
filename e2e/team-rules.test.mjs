@@ -786,6 +786,23 @@ test('spoken: at the end where the work is, without the folder\'s path, and the 
   has(r.line, 'Goal reached', '2 files, not committed'); has(r.asks, 'Login is limited.'); assert.ok(!r.steps.some((x) => x.startsWith('Result')));
   r = TMR.spoken(drawn({ st: 'stopped', how: 'keep', work: ['a'], m: 'C:\\w\\t1\\m' })); has(r.line, 'Stopped', 'You kept the merged work', 'It stays there'); assert.ok(!JSON.stringify(r).includes('w\\\\t1'));
 });
+test('readBack: all that Nova reads out before she starts several builders, and startKey: what may not change until the yes', () => {
+  const names = { claude: 'Claude Code', codex: 'Codex' }, who = { manager: 'claude', builder: 'codex', reviewer: 'claude', git: 'claude' }, lim = { builders: 3, reviewers: 1, all: 8 };
+  const x = { project: 'helm', goal: 'All tests pass', who, names, lim, setup: 'npm ci', check: 'npm test', low: '' }, line = (o) => TMR.readBack({ ...x, ...o }).split('\n')[4];
+  assert.equal(TMR.readBack(x), `The goal: All tests pass
+The project: helm
+The orchestrator is Claude Code, the builders are Codex, the reviewers are Claude Code, and the git reviewer is Claude Code.
+Up to 3 builders, 1 reviewer for each, 8 agents in all.
+Helm runs "npm ci" in each copy and "npm test" to check the work.
+Builders ask the user for permission.`);
+  assert.deepEqual([line({ setup: '', check: '' }), line({ check: '' }), line({ setup: '' })], ['Helm runs no command.', 'Helm runs "npm ci" in each copy.', 'Helm runs "npm test" to check the work.']);
+  assert.equal(TMR.readBack({ ...x, low: 'Too little is free.' }), TMR.readBack(x) + '\nToo little is free.');
+  const k = { cwd: 'C:/helm', goal: 'All tests pass', who, lim, setup: 'npm ci', check: 'npm test' }, key = TMR.startKey(k); assert.ok(key.startsWith('team:'));
+  for (const o of [{ cwd: 'C:/helm2' }, { goal: 'All tests' }, ...Object.keys(who).map((r) => ({ who: { ...who, [r]: 'open' } })), ...Object.keys(lim).map((n) => ({ lim: { ...lim, [n]: 5 } })), { setup: '' }, { check: 'npm t' }, { setup: 'npm test', check: 'npm ci' }]) assert.notEqual(TMR.startKey({ ...k, ...o }), key, JSON.stringify(o));
+  assert.equal(TMR.startKey({ ...k, low: 'Too little is free.' }), key);
+  /* the same in another order is the same */
+  assert.equal(TMR.startKey({ ...k, who: { git: 'claude', reviewer: 'claude', builder: 'codex', manager: 'claude' }, lim: { all: 8, reviewers: 1, builders: 3 } }), key);
+});
 test('wish: numbers said in words become ones the start window has, never more agents than asked where that works', () => {
   const w = (x) => { const r = TMR.wish(x); return [r.custom, r.lim.builders, r.lim.reviewers, r.lim.all]; };
   assert.deepEqual(w({}), [false, 3, 1, 8]); assert.deepEqual(w({ builders: 4 }), [true, 4, 1, 8]); assert.deepEqual(w({ builders: 50, reviewers: 9, agents: 100 }), [true, 5, 3, 12]);

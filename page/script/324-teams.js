@@ -32,13 +32,19 @@ async function teamSetupGuess(cwd){
   if(!REAL)return 'npm ci';
   const l=['package.json',...TMR.LOCKS.map(([f])=>f)],is=await Promise.all(l.map(f=>desktop.fs.exists(cwd+FS.sep+f).catch(()=>false)));
   return TMR.setupOf(f=>is[l.indexOf(f)]);}
+/* the two commands as the start window fills its fields: what is kept for the project, also when it is kept empty, else the
+   suggestion */
+async function teamRuns(cwd){
+  const of=async(key,guess)=>String((store.get(key)||{})[FS.norm(cwd)]??await guess()).trim();
+  const [check,setup]=await Promise.all([of(TM_CHECKS,async()=>REAL?teamCheckGuess(cwd):''),of(TM_SETUPS,()=>teamSetupGuess(cwd))]);
+  return{check,setup};}
 /* whether several builders can work in the project: {inner}, or {why} not. The demo's answers are made up */
 const teamCan=async cwd=>{if(!REAL)return{inner:0};try{return await desktop.helm.teamCan(cwd);}catch(e){return{why:ttSay(e)};}};
 const teamOwn=async cwd=>{if(!REAL)return{claude:'',codex:'on'};try{return await desktop.helm.teamOwn(cwd);}catch{return{claude:'',codex:'unknown'};}};
 
 /* ---- the setup (round 95, mockups start-window.html and start-window-low-memory.html). What holds, what it says and what is
    kept for next time come from TMR.start and the functions around it; here it is only drawn ---- */
-/* fill: Nova opens it for the user (part 757), with {who, several} and maybe {custom, lim} picked */
+/* fill: Nova opens it for the user (part 757), with {who, several} and maybe {custom, lim} or {rounds} picked */
 function teamSheet(cwd,goal='',then,fill=null){
   if(TEAM||TT){toast('One team at a time. Close the open team first.');teamMode('open');return;}
   const on=aiOn();if(!on.length){toast('No agent is on. Turn one on in Settings > Agents.');return;}

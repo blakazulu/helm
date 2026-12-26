@@ -222,6 +222,11 @@ impl Answers {
         let entry = if name == "helm_tool" { args.get("tool").and_then(Value::as_str).unwrap_or_default() } else { "" };
         let entry_action = args.get("args").and_then(Value::as_str).and_then(|s| serde_json::from_str::<Value>(s).ok())
             .and_then(|v| v.get("action").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
+        // a team with several builders starts after its approval; one of three, and the start window, at once (part 757)
+        let team = if entry == "team" { map_call(args).1 } else { Value::Null };
+        let more = |k: &str, n: i64| team.get(k).and_then(Value::as_i64).is_some_and(|v| v > n);
+        let many = team.get("multiple_builders").and_then(Value::as_bool).unwrap_or_else(|| more("builders", 1) || more("reviewers", 1) || more("agents", 3));
+        let goal = text_arg(&team, "goal");
         let approve = match name {
             // the sidebar's file actions: only delete asks first
             "files" => action == "delete",
@@ -235,6 +240,7 @@ impl Answers {
             "helm_tool" => match entry {
                 "git" => entry_action == "pull" || entry_action == "switch",
                 "terminal" => entry_action == "stop",
+                "team" => many && !goal.is_empty() && matches!(entry_action.as_str(), "" | "start") && team.get("show_window").and_then(Value::as_bool) != Some(true),
                 // replace in files asks before it writes; its undo runs at once
                 "replace_in_files" => !args.get("args").and_then(Value::as_str)
                     .and_then(|s| serde_json::from_str::<Value>(s).ok())
@@ -256,6 +262,7 @@ impl Answers {
                 "helm_action" => id.to_string(),
                 "helm_tool" if entry == "git" => if entry_action == "pull" { "pulling helm" } else { "switching helm to dev" }.to_string(),
                 "helm_tool" if entry == "replace_in_files" => "replacing in 3 files".to_string(),
+                "helm_tool" if entry == "team" => "starting a team in helm".to_string(),
                 "helm_tool" => "stopping the command in the helm window".to_string(),
                 "ship" if action == "run" => "committing helm".to_string(),
                 "ship" => "pushing helm".to_string(),
@@ -269,7 +276,12 @@ impl Answers {
                 ("ship", "push") => "The push is on the card. Ask the user to approve it there or to say \"I approve pushing\".".to_string(),
                 _ => format!("Ask the user to approve it: \"{phrase}\" is enough. Do not say it as if it were theirs; ask them to say it."),
             };
-            return json!({ "needs_approval": true, "phrase": phrase, "said": said });
+            let mut ask = json!({ "needs_approval": true, "phrase": phrase, "said": said });
+            if entry == "team" {
+                // what she must read out first (TMR.readBack, shorter)
+                ask["read"] = json!(format!("The goal: {goal}\nThe project: helm\nUp to 3 builders, 1 reviewer for each, 8 agents in all.\nHelm runs \"npm test\" to check the work.\nBuilders ask the user for permission."));
+            }
+            return ask;
         }
         match name {
             "list_windows" => json!({ "ok": true, "said": "3 windows", "count": 3, "items": [
@@ -998,7 +1010,7 @@ mod tests {
         let plain = cs.iter().find(|c| c.name == "m-team-start-en").unwrap();
         let fits = |c: &Call| plain.args.iter().all(|w| arg_hit(c, w));
         assert!(fits(&team("{\"action\":\"start\",\"goal\":\"x\"}")));
-        for more in ["\"multiple_builders\":true", "\"builders\":3", "\"reviewers\":2", "\"agents\":8"] {
+        for more in ["\"multiple_builders\":true", "\"builders\":3", "\"reviewers\":2", "\"agents\":8", "\"show_window\":true"] {
             assert!(!fits(&team(&format!("{{\"goal\":\"x\",{more}}}"))), "{more}");
         }
     }
@@ -1114,6 +1126,15 @@ mod tests {
         let rp = json!({ "tool": "replace_in_files", "args": "{\"find\":\"a\",\"replace\":\"b\"}" });
         assert_eq!(a.answer("helm_tool", &rp)["needs_approval"], true);
         assert_eq!(a.answer("helm_tool", &rp), json!({ "ok": true }));
+        // a team with several builders: its first call gives what to read out; one of three, and the start window, run at once
+        let many = json!({ "tool": "team", "args": "{\"action\":\"start\",\"project\":\"helm\",\"goal\":\"x\",\"builders\":3}" });
+        for args in ["{\"action\":\"start\",\"goal\":\"x\"}", "{\"goal\":\"x\",\"builders\":3,\"show_window\":true}", "{\"action\":\"status\"}"] {
+            assert_eq!(a.answer("helm_tool", &json!({ "tool": "team", "args": args })), json!({ "ok": true }), "{args}");
+        }
+        let asked = a.answer("helm_tool", &many);
+        assert_eq!((&asked["needs_approval"], &asked["phrase"]), (&json!(true), &json!("I approve starting a team in helm")));
+        assert!(asked["read"].as_str().is_some_and(|r| r.starts_with("The goal: x\n")));
+        assert_eq!(a.answer("helm_tool", &many), json!({ "ok": true }));
         let undo = json!({ "tool": "replace_in_files", "args": "{\"undo\":true}" });
         assert_eq!(a.answer("helm_tool", &undo), json!({ "ok": true }));
         // ship: status and a run without a message answer at once; a run with a message opens the commit card and

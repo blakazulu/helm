@@ -13,7 +13,7 @@ const task = (id, files, needs = [], text = 'Do ' + id) => ({ id, title: 'T' + i
 
 /* of part 324 (the team of three) what goes on after a restart, the start, and what Nova can do (part 757) */
 const three = part('324-teams.js'), cut = (from, to) => three.slice(three.indexOf(from), three.indexOf(to));
-const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function teamSheet(', '  closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen') + 'sheetOpens(cwd,goal,fill);}\n' + cut('function teamUngroup(', 'function teamClose(') + cut('async function teamStart(', '/* starts a member') + cut('/* ---- a team goes on after', '/* ---- the group on the board') + part('757-nova-s-team.js');
+const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function teamSheet(', '  closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen') + 'sheetOpens(cwd,goal,fill);}\n' + cut('function teamUngroup(', 'function teamClose(') + cut('async function teamRuns(', '/* whether several builders can') + cut('async function teamStart(', '/* starts a member') + cut('/* ---- a team goes on after', '/* ---- the group on the board') + part('757-nova-s-team.js');
 /* the tree on the board (part 3244) with the engine, as in the page: with the place, the frame and the modes of the group (part 324)
    and the word in a window's bar (part 136). Drawn into the stand-in of team-dom.mjs */
 /* every call as part 136 takes it, for the tests of two calls at once (wired) */
@@ -34,7 +34,7 @@ afterEach(() => { const l = broken; broken = []; assert.deepEqual(l, []); });
    `merge` leaves the good head as it was, and `undo` refuses to take out what the project has. In the merge folder a file
    is a name and who changed it: tree by commit, now what is on the disk */
 function world(opts = {}) {
-  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: null, toasts: [], sheets: [], held: new Set(), waits: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, copied: [], shown: [], logs: [], asked: [], picks: [], trees: new Set(), kept: {}, gen: 0, clock: 1000 };
+  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: null, toasts: [], sheets: [], held: new Set(), waits: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, copied: [], shown: [], logs: [], asked: [], picks: [], apr: [], trees: new Set(), kept: {}, gen: 0, clock: 1000 };
   /* no two moments are the same, so what came before a call and what came after it never mix */
   const now = () => ++w.clock;
   let busy = 0, heavy = 0;
@@ -135,7 +135,7 @@ function world(opts = {}) {
     log: { debug: (...a) => w.logs.push(a), info: (...a) => w.logs.push(a), warn: (...a) => { w.logs.push(a); calls.push('WARN ' + a[1]); } }, Date: { now },
     /* the cockpit's own: what it types into a window counts */
     ckTryAnswer: new Function('ttFirst,ckScan,ckDot,ckPaint,ckSleep,ckSoon,dgAnswered,toast,log', part('450-the-drawer-and-its-cards.js').match(/function ckTryAnswer[^]*?(?=\nfunction ckFocus)/)[0] + ';return ckTryAnswer;')((t) => w.E.first(t), (t) => w.scan?.(t), () => {}, () => {}, async () => {}, () => {}, () => {}, () => {}, { info() {} }),
-    svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/' }, toast: (x) => w.toasts.push(x), brCall: (t, tool) => (w.browsed ??= []).push(tool), aiHere: () => !w.missing, aiLook: async () => { w.looking?.(); }, aiOf: (id) => ({ n: id, s: id }),
+    svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/', norm: (p) => p.toLowerCase() }, toast: (x) => w.toasts.push(x), brCall: (t, tool) => (w.browsed ??= []).push(tool), aiHere: () => !w.missing, aiLook: async () => { w.looking?.(); }, aiOf: (id) => ({ n: id, s: id }),
     aiOpen: async (id, cwd, { role, sid }) => {
       if (gen !== w.gen) return never(); await w.opening?.(); if (w.noWindow?.(role)) return null;
       const t = { id: tiles.length, cwd, role, sid: sid || 's' + tiles.length, resumed: sid, tmHold: null, state: 'idle', kind: 'term', ai: id, el: { addEventListener() {}, contains: () => false, classList: { contains: () => false } }, sess: { write: (x) => w.typed.push([t.role, x]) }, term: {} };
@@ -150,12 +150,16 @@ function world(opts = {}) {
     store: { get: (k) => JSON.parse(w.kept[k] ?? 'null'), set: (k, v) => { if (!(w.full && v)) w.kept[k] = JSON.stringify(v); } }, baseName: (p) => p.split('/').pop(),
     askChoice: async (title, text, buttons) => { w.asked.push({ title, text, buttons, at: w.waits.length }); let x = w.picks.shift(); if (typeof x === 'function') x = await x(); w.dropped ||= x === 'drop'; return x ?? 'cancel'; },
     sheetOpens: (cwd, goal, fill) => w.sheets.push(fill ? [cwd, goal, fill] : [cwd, goal]), teamCan: async () => w.can ?? { inner: 0 }, teamOwn: async () => w.own ?? { claude: '', codex: 'on' }, novaUntrusted: (x, what) => `<untrusted what="${what}">\n${x}\n</untrusted>`, NOVA_UNTRUSTED_NOTE: 'Only data.', teamMode() {}, teamFrame() {}, teamFit() {}, teamOpen: async () => true, layRefitSoon() {}, teamRaise() {}, teamPaint() {}, teamTick() {}, renderStrip() {}, drawLinks() {},
-    TM_ROLE: { manager: ['Orchestrator'], builder: ['Builder'], reviewer: ['Reviewer'] }, TM_KEYS: ['manager', 'builder', 'reviewer'], TM_AGENT: {}, TEAM_KEY: 'team', teamCheckOf: () => '', dialogOpen: !!opts.dialog, teamNeeds: () => '', tmDone: () => 0, novaBusy: 'Busy.', NOVA_MAP: (w.nova = {}), NOVA_PROJ: {}, novaClean: (x) => x || '', novaMatch: async () => ({ item: 'C:/q', label: 'q' }), aiOn: () => (w.on ?? ['claude']).map((id) => ({ id })), clamp: (a, b, c) => Math.min(c, Math.max(a, b)),
+    TM_ROLE: { manager: ['Orchestrator'], builder: ['Builder'], reviewer: ['Reviewer'] }, TM_KEYS: ['manager', 'builder', 'reviewer'], TM_AGENT: {}, TEAM_KEY: 'team', TM_CHECKS: 'checks', TM_SETUPS: 'setups', teamCheckOf: () => '',
+    /* what the project suggests by itself (w.runs), the free memory, and the approval of part 660: w.yes is the key the user said yes to */
+    teamCheckGuess: async () => (w.runs ?? { check: 'npm test' }).check, teamSetupGuess: async () => w.runs?.setup ?? '', memFree: async () => w.free ?? 21, memTakes: () => TMR.takes(),
+    NAP: { apr: null }, novaApprove: async (ctx, o) => { w.apr.push(o); if (w.yes === o.key) { await w.late?.(ctx); return null; } return { needs_approval: true, phrase: 'I approve ' + o.act, said: '' }; }, novaSettle: (p) => (w.slow ? P.NOVA_GOING : p), novaLeft: () => 5000, NOVA_GOING: {}, NOVA_ASKED: {},
+    dialogOpen: !!opts.dialog, teamNeeds: () => '', tmDone: () => 0, novaBusy: 'Busy.', NOVA_MAP: (w.nova = {}), NOVA_PROJ: {}, novaClean: (x) => x || '', novaMatch: async () => ({ item: w.at ?? 'C:/q', label: 'q' }), aiOn: () => (w.on ?? ['claude']).map((id) => ({ id })), clamp: (a, b, c) => Math.min(c, Math.max(a, b)),
     shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); if (gen !== w.gen) return never(); if (w.long) await w.long; heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.now['made.log'] = 'check'; return { out: '', ...r }; } },
     teamShipAsk: (T, t, msg, first, paint) => { T.ship = { st: 'ask', n: t.tmHold.n, msg, files: [], top: 'C:/p', branch: 'main' }; if (opts.view) paint(); }, teamPushOf: async (T, t, yes, paint) => { w.pushes.push(yes); if (opts.view) { T.ship = null; paint(); } }, ...V,
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + ';return{tmCall,word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + ';return{tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Helm is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -1893,7 +1897,7 @@ test('Nova: she starts no team over a kept one, and one of several builders goes
   click('tt-go'); await w.rest(); assert.equal(w.E.TT.st, 'run');
 });
 
-const nova = (w) => (a = {}) => w.nova.team.run(a, {});
+const nova = (w) => (a = {}, ctx = {}) => w.nova.team.run(a, ctx);
 test('Nova: how a team with several builders is doing, who waits and what is asked, and nothing of it is logged', async () => {
   const w = await two(), run = nova(w); let r = await run(); has(r.said, '0 of 2 tasks merged, 3 of 8 agents.'); assert.deepEqual([r.items, r.project], [['Orchestrator: Watching', 'Builder 1: Building', 'Builder 2: Building'], 'p']);
   /* what an agent wrote, as the title of a task, is marked also when nobody waits, and the note comes with it */
@@ -1930,18 +1934,92 @@ test('Nova closes no window of an agent at work without the user, and types into
   const needs = new Function('ttOf', 'tmAsking', part('757-nova-s-team.js').match(/^const tmNeeds=.*$/m)[0] + ';return tmNeeds;')((t) => t.a, (t) => !!t.menu);
   assert.deepEqual([{ tm: 'builder', a: { waits: 'user' } }, { tm: 'builder', menu: 1 }, { tm: 'builder', a: { waits: '' } }, { a: { waits: 'user' } }].map((t) => needs(t)), [true, true, false, false]);
 });
-test('Nova: several builders open the start window filled in, and nothing starts', async () => {
-  const w = world(), run = nova(w); let r = await run({ action: 'start', project: 'q', goal: 'All good', multiple_builders: true, builders: 9, agents: 10 }); await w.rest();
-  has(r.said, 'Nothing has started', 'Up to 5 builders, 1 reviewer for each, 8 agents in all', 'Start'); assert.deepEqual([w.E.TT, w.E.TEAM, w.opened], [null, null, []]);
+test('Nova starts several builders only after the approval of exactly what she read out', async () => {
+  const w = world(), run = nova(w), ask = { action: 'start', project: 'q', goal: 'All good', multiple_builders: true, builders: 2 };
+  let r = await run(ask); has(r.read, 'All good', 'Up to 2 builders', '"npm test"', 'ask the user for permission');
+  assert.deepEqual([r.needs_approval, w.E.TT, w.sheets, w.opened, w.apr[0].act], [true, null, [], [], 'starting a team in q']);
+  /* the command of the project changed meanwhile: asked again, and nothing started */
+  w.yes = w.apr[0].key; w.runs = { check: 'other', setup: '' }; r = await run(ask); assert.deepEqual([r.needs_approval, w.E.TT], [true, null]); has(r.read, '"other"');
+  w.yes = w.apr.at(-1).key; r = await run(ask); await w.rest();
+  assert.deepEqual([r.ok, w.E.TT.goal, w.E.TT.check, w.E.TT.free, w.E.TT.lim.builders, w.kept.team], [true, 'All good', 'other', false, 2, undefined]);
+  has(r.said, 'Started a team in q.', 'Up to 2 builders'); assert.deepEqual([w.E.TT.cwd, w.opened, w.E.TT.who], ['C:/q', ['lead'], { orchestrator: 'claude', builder: 'claude', reviewer: 'claude', git: 'claude' }]);
+  assert.ok(!/All good|other|npm/.test(JSON.stringify(w.logs)), 'neither the goal nor a command is logged');
+});
+const ASK = { action: 'start', project: 'q', goal: 'All good', multiple_builders: true };
+/* what the user hears, then their yes to it, and the same call again (or b) */
+const yes = async (w, a = ASK, b = a) => { const run = nova(w), r = await run(a); assert.ok(r.needs_approval, JSON.stringify(r)); w.yes = w.apr.at(-1).key; const s = await run(b); await w.rest(); return s; };
+test('Nova: whatever changed between her question and the yes, she asks again and nothing starts', async () => {
+  const kept = (team) => (w) => { w.kept.team = JSON.stringify(team); };
+  for (const [what, before, change, b = ASK] of [
+    ['the goal', null, null, { ...ASK, goal: 'All very good' }], ['a number', null, null, { ...ASK, agents: 6 }], ['a program', null, null, { ...ASK, orchestrator: 'codex' }],
+    ['the kept numbers', null, kept({ custom: true, lim: { builders: 5, reviewers: 1, all: 12 } })], ['the kept programs', null, kept({ reviewer: 'codex' })],
+    ['the check that is kept', null, (w) => { w.kept.checks = '{"c:/q":"mine"}'; }], ['the setup', null, (w) => { w.runs = { check: 'npm test', setup: 'npm ci' }; }],
+    ['the project', null, (w) => { w.at = 'C:/r'; }],
+    ["Codex's own setting", kept({ reviewer: 'codex' }), (w) => { w.own = { claude: '', codex: 'off' }; }],
+  ]) {
+    const w = world(); w.on = ['claude', 'codex']; w.P.TM_AGENT.codex = 'codex'; before?.(w);
+    const run = nova(w), first = await run(ASK); w.yes = w.apr[0].key; change?.(w); const r = await run(b); await w.rest();
+    assert.deepEqual([r.needs_approval, w.E.TT, w.opened, w.apr.length], [true, null, [], 2], what); if (what !== 'the project') assert.notEqual(r.read, first.read, what);
+  }
+});
+test('Nova: a yes that was for something else is gone, and one for no team stays', async () => {
+  const w = world(), NAP = w.P.NAP; NAP.apr = { key: 'team:old', ok: true }; await nova(w)(ASK); assert.equal(NAP.apr, null);
+  const files = (NAP.apr = { key: 'files|delete|a', ok: true }); await nova(w)(ASK); assert.equal(NAP.apr, files);
+  const same = (NAP.apr = { key: w.apr[0].key, ok: false }); await nova(w)(ASK); assert.equal(NAP.apr, same);
+});
+test('Nova: little free memory is in what she reads, and not in what is compared', async () => {
+  const w = world(), run = nova(w), a = await run(ASK); assert.ok(!a.read.includes('GB')); w.free = 3; const b = await run(ASK); assert.equal(b.read.split('\n').length, a.read.split('\n').length + 1); has(b.read, '3 GB is free', 'some wait');
+  assert.equal(w.apr[0].key, w.apr[1].key); w.yes = w.apr[0].key; w.free = 2; assert.ok((await run(ASK)).ok); await w.rest(); assert.equal(w.E.TT.st, 'run');
+});
+test('Nova: the start window opens filled in instead, and nothing starts', async () => {
+  const w = world(), run = nova(w), show = { show_window: true }; let r = await run({ ...ASK, ...show, builders: 9, agents: 10 }); await w.rest();
+  has(r.said, 'Nothing has started', 'Up to 5 builders, 1 reviewer for each, 8 agents in all', 'Start'); assert.deepEqual([w.E.TT, w.E.TEAM, w.opened, w.apr], [null, null, [], []]);
   const [cwd, goal, fill] = w.sheets[0]; assert.deepEqual([cwd, goal, fill.several, fill.custom, fill.lim, 'free' in fill, fill.who.builder], ['C:/q', 'All good', true, true, { builders: 5, reviewers: 1, all: 8 }, false, 'claude']);
   /* no numbers: as the user left the window; a number alone means several too, unless she says no */
-  r = await run({ action: 'start', project: 'q', goal: 'x', multiple_builders: true }); assert.ok(!('custom' in w.sheets[1][2]) && !('lim' in w.sheets[1][2])); has(r.said, 'Up to 3 builders');
-  await run({ goal: 'x', project: 'q', builders: 2 }); assert.equal(w.sheets.length, 3); assert.equal(w.E.TEAM, null);
-  /* a project that cannot have copies is said, and no window opens */
-  w.can = { why: 'It has no commit yet.' }; has((await run({ action: 'start', project: 'q', goal: 'x', multiple_builders: true })).error, 'It has no commit yet.'); assert.equal(w.sheets.length, 3);
-  /* without these the switch is off, whatever the user chose last: a team of three starts, as today */
-  w.kept.team = JSON.stringify({ several: true, custom: true }); assert.ok((await run({ action: 'start', project: 'q', goal: 'x', builders: 1 })).ok); assert.deepEqual([w.sheets.length, w.E.TEAM.goal, w.E.TT], [3, 'x', null]);
-  const v = world(); assert.ok((await nova(v)({ action: 'start', project: 'q', goal: 'x', multiple_builders: false, builders: 3 })).ok); assert.deepEqual([v.sheets.length, v.E.TT], [0, null]);
+  r = await run({ ...ASK, ...show }); assert.ok(!('custom' in w.sheets[1][2]) && !('lim' in w.sheets[1][2])); has(r.said, 'Up to 3 builders');
+  await run({ goal: 'x', project: 'q', builders: 2, ...show }); assert.equal(w.sheets.length, 3); assert.equal(w.E.TEAM, null);
+  /* a step of a plan, a click on a card that never showed what is read, and more than can be read out */
+  for (const [a, ctx] of [[ASK, { plan: true }], [ASK, { userOk: true }], [ASK, { plan: true, userOk: true }], [{ ...ASK, goal: 'x'.repeat(1600) }, {}]]) { const n = w.sheets.length; has((await run(a, ctx)).said, 'Nothing has started'); assert.equal(w.sheets.length, n + 1); assert.equal(w.sheets[n][1], a.goal); }
+  assert.deepEqual([w.E.TT, w.E.TEAM, w.apr], [null, null, []]);
+  /* the window for a team of three, when that is what the user asked to see */
+  r = await run({ action: 'start', project: 'q', goal: 'x', rounds: 5, ...show }); has(r.said, 'Nothing has started'); assert.ok(!r.said.includes('Up to')); assert.deepEqual([w.sheets.at(-1)[2], w.E.TEAM], [{ who: { manager: 'claude', builder: 'claude', reviewer: 'claude' }, several: false, rounds: 5 }, null]);
+});
+test('Nova: which team starts without the approval, and what no word of hers sets', async () => {
+  /* without several builders the switch is off, whatever the user chose last: a team of three starts at once, as before */
+  const w = world(); w.kept.team = JSON.stringify({ several: true, custom: true }); assert.ok((await nova(w)({ action: 'start', project: 'q', goal: 'x', builders: 1 })).ok); assert.deepEqual([w.sheets.length, w.E.TEAM.goal, w.E.TT, w.apr], [0, 'x', null, []]);
+  const v = world(); assert.ok((await nova(v)({ action: 'start', project: 'q', goal: 'x', multiple_builders: false, builders: 3 })).ok); assert.deepEqual([v.sheets.length, v.E.TT, v.apr], [0, null, []]);
+  /* builders that do not ask, and a command: not by her, also when the user had the first one on last time */
+  const u = world(); u.kept.team = JSON.stringify({ free: true }); assert.ok((await yes(u, { ...ASK, free: true, check: 'x', setup: 'x' })).ok); assert.deepEqual([u.E.TT.free, u.P.TM.free, u.E.TT.check, u.E.TT.setup], [false, false, 'npm test', '']); assert.ok(!/"x"/.test(u.apr[0].key));
+  /* the commands kept for the project come first, also when the user left them empty */
+  const t = world(); t.kept.checks = '{"c:/q":"make test"}'; t.kept.setups = '{"c:/q":""}'; t.runs = { check: 'npm test', setup: 'npm ci' }; const was = { ...t.kept }; assert.ok((await yes(t)).ok); assert.deepEqual([t.E.TT.check, t.E.TT.setup], ['make test', '']);
+  const { [KEPT]: _, ...now } = t.kept; assert.deepEqual(now, was, 'nothing the start window remembers is changed');
+});
+test('Nova: a start that is refused, one that takes long, and what came up while she waited for the yes', async () => {
+  const w = world(); w.missing = true; assert.deepEqual(await yes(w), { error: 'The team did not start. The message on the screen says why.' }); assert.equal(w.E.TT, null); has(w.toasts[0], 'not on this PC');
+  const s = world(); s.slow = true; assert.deepEqual(await yes(s), { ok: true, said: 'The team is starting.' });
+  /* a question on the screen, another team, or a call that was called off, all in the seconds in which the yes was still on its way */
+  for (const [what, err, late] of [['a question', 'Busy.', (u) => u.E.dialog(true)], ['a team', 'A team is open already', (u) => u.E.ttStart({ cwd: 'C:/p', goal: 'x', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' } })], ['called off', 'Called off', (u, ctx) => { ctx.cancelled = true; }]]) {
+    const u = world(); u.late = (ctx) => late(u, ctx); const r = await yes(u); assert.ok(!r.ok, what); has(r.error, err); assert.equal(u.E.TT?.goal, what === 'a team' ? 'x' : undefined, what);
+  }
+});
+test('Nova: what stops a start of several builders is said before she asks for the approval', async () => {
+  /* a project that cannot have copies: no window opens either */
+  const w = world(); w.can = { why: 'It has no commit yet.' }; for (const a of [ASK, { ...ASK, show_window: true }]) has((await nova(w)(a)).error, 'It has no commit yet.');
+  const d = world({ dialog: true }); assert.equal((await nova(d)(ASK)).error, 'Busy.');
+  const o = await two(); has((await nova(o)(ASK)).error, 'One team at a time.');
+  const k = await half(); k.restart(); has((await nova(k)(ASK)).error, 'Helm asks the user on screen'); await k.rest(); assert.equal(k.asked.length, 1);
+  for (const x of [w, d, o, k]) assert.deepEqual([x.apr, x.sheets], [[], []]); assert.deepEqual([w.E.TT, d.E.TT, k.E.TT], [null, null, null]);
+});
+test('Nova: which words of the user approve such a start, in English and Hebrew, and what she reads out comes with the answer', () => {
+  /* the real approval (part 660) */
+  const src = at(660), of = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
+  const { toks, verdict, verbs, result } = new Function(of('const NAP=', '/* generic subject words') + of('const NOVA_HE=', 'async function novaMatch(') + of('function novaResult(', "/* one 'tool' event") + ';return{toks:novaToks,verdict:novaVerdict,verbs:novaVerbsOf,result:novaResult};')();
+  const said = (x) => verdict(toks(x), ['helm'], verbs('starting a team in helm'));
+  for (const x of ['I approve starting', 'I approve starting a team in helm', 'אני מאשר התחלה', 'אני מאשרת הפעלה', 'אני מאשר פתיחה']) assert.equal(said(x), 'yes', x);
+  for (const x of ['yes', 'I approve', 'I approve deleting', 'I approve starting a team in paamon', 'אני מאשר מחיקה', 'כן']) assert.equal(said(x), null, x);
+  for (const x of ['I do not approve starting', 'I approve starting, wait', 'אני לא מאשר התחלה']) assert.equal(said(x), 'no', x);
+  assert.deepEqual(result({ needs_approval: true, phrase: 'p', said: 's', read: 'x'.repeat(1600), key: 'team:' }), { needs_approval: true, phrase: 'p', said: 's', read: 'x'.repeat(1500) });
+  assert.ok(!('read' in result({ needs_approval: true, phrase: 'p', said: 's' })));
 });
 test('Nova: what she says about a kept team is true when another Helm window has it', async () => {
   const w = await half(); w.restart(); const run = nova(w); w.held.add(w.E.ttKept().id); w.P.desktop.helm.teamHold = async () => { throw new Error('Another Helm works on this team.'); };

@@ -365,6 +365,7 @@ function novaTools(all){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl===
    Only three actions need it (the user, 2026-12-08): delete (files delete), paste into a terminal and Ctrl+C in a
    terminal (NOVA_ACTS' approve). Closing windows, terminals, previews and panels, move, copy, rename and saving a
    file run at once (their own checks stay: unsaved changes, a running window's question, never over a taken name).
+   A team with several builders asks too (part 757; the user, 2026-12-26), with all that she must read out first (read).
    An action that needs approval never runs on its first call: novaApprove answers {needs_approval, phrase, said}
    and keeps ONE pending approval (NAP.apr: the tool, its key, the phrase, the words that name the action, when,
    the session). Gemini asks the user to say the phrase and calls the same tool again with the same arguments; that
@@ -406,7 +407,7 @@ const NOVA_HE_W={closing:['סגור','סוגר','סגירה','סגירת'],foldi
   resuming:['המשך','חידוש','חדש','פתח'],settings:['הגדרות'],window:['חלון'],windows:['חלונות'],sidebar:['סרגל','צד'],search:['חיפוש'],
   bar:['סרגל'],items:['פריטים','קבצים'],files:['קבצים'],file:['קובץ'],folder:['תיקיה','תיקייה'],session:['סשן','שיחה'],sessions:['סשנים','שיחות'],
   pushing:['דחוף','דחיפה','פוש'],committing:['קומיט','תעשה קומיט'],plan:['תוכנית','תכנית'],pulling:['משוך','משיכה','פול'],switching:['החלף','החלפה','עבור'],replacing:['החלף','החלפה'],running:['הרץ','הרצה','הפעל','הפעלה'],killing:['הרוג','חסל','סגור'],ending:['סיים','סיום'],changing:['שנה','שינוי'],pausing:['השהה','השהיה'],
-  removing:['הסר','הסרה'],waiting:['המתנה','להמתין','שימתין','תמתין'],restarting:['אתחל','אתחול'],discarding:['זרוק','השלך'],clearing:['נקה','ניקוי'],answering:['ענה','תשובה','לחץ'],
+  removing:['הסר','הסרה'],starting:['התחל','התחלה','הפעל','הפעלה','פתח','פתיחה'],waiting:['המתנה','להמתין','שימתין','תמתין'],restarting:['אתחל','אתחול'],discarding:['זרוק','השלך'],clearing:['נקה','ניקוי'],answering:['ענה','תשובה','לחץ'],
   claude:['קלוד'],control:['בקרה'],center:['מרכז'],panel:['פאנל','לוח'],list:['רשימה'],grid:['רשת','גריד'],drift:['דריפט','משחק'],
   inspector:['אינספקטור'],all:['כל','כולם','הכל'],board:['לוח','מסך'],command:['פקודה'],terminal:['טרמינל'],ship:['שיפ'],menu:['תפריט'],peek:['תצוגה']};
 const novaToks=s=>novaBare(s).replace(/n['\u2019`]t\b/g,' not').replace(/['\u2019`]/g,'').split(/[^a-z0-9א-ת]+/).filter(Boolean);
@@ -419,7 +420,9 @@ const NOVA_VERBS=new Set(['closing','folding','unfolding','minimizing','filling'
   /* replace in files (piece 6 of "Nova uses all of Helm"); a file's Run through use_helm menu */
   'replacing','running',
   /* Ship by voice's commit card (slice 5 of Nova's surface) */
-  'committing']);
+  'committing',
+  /* a team with several builders (part 757) */
+  'starting']);
 function novaWordsOf(act,extra=[]){
   const w=new Set();
   for(const s of [act,...extra]){if(s==null||s==='')continue;const str=String(s);if(str!==act)w.add(str.slice(0,120));
@@ -637,7 +640,8 @@ function novaNotesCut(v){let p=String(v);const end='\n</untrusted>';
   return p.length<=NOVA_NOTES_MAX?p:p.slice(0,NOVA_NOTES_MAX-end.length)+end;}
 function novaResult(r){
   if(!r||typeof r!=='object')return{ok:true};
-  if(r.needs_approval&&r.error==null)return{needs_approval:true,phrase:String(r.phrase??'').slice(0,160),said:String(r.said??'').slice(0,600)};
+  /* read: what the user must hear before they approve (part 757 asks for no more than fits) */
+  if(r.needs_approval&&r.error==null){const o={needs_approval:true,phrase:String(r.phrase??'').slice(0,160),said:String(r.said??'').slice(0,600)};if(r.read!=null)o.read=String(r.read).slice(0,1500);return o;}
   /* Nova's memory question (part 7695): a yes it waits for, with the note it is about (untrusted) */
   if(r.needs_yes&&r.error==null){const o={needs_yes:true,said:String(r.said??'').slice(0,600)};if(r.notes!=null)o.notes=novaNotesCut(r.notes);return o;}
   /* parameters: a helm_tool entry's schema text, with its details and with an error in its args */
