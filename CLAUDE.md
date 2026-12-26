@@ -48,7 +48,7 @@ npm run e2e            # all: builds the debug app (e2e/tauri.e2e.json) and the 
 npm run e2e:perf       # idle CPU, memory and a 50,000-line burst (e2e/perf/perf.spec.ts says how to run it on a release build)
 ```
 
-Other checks: `node --test e2e/smart/smart.test.mjs e2e/affected.test.mjs` (which tests run), `node --test tools/build-site.test.mjs` (site build), `node --test tools/release-check.test.mjs` (release notes), `node --test tools/markdown.test.mjs tools/sheets.test.mjs` (Markdown preview; Excel times and CSV columns).
+Other checks: `node --test e2e/smart/smart.test.mjs e2e/affected.test.mjs` (which tests run), `node --test tools/build-site.test.mjs` (site build), `node --test tools/release-check.test.mjs` (release notes), `node --test tools/markdown.test.mjs tools/sheets.test.mjs` (Markdown preview; Excel times and CSV columns), `node --test e2e/team-rules.test.mjs e2e/team-messages.test.mjs e2e/team-engine.test.mjs e2e/team-memory.test.mjs` (a team with several builders: its rules, messages, the engine with stand-ins for windows and git, and memory).
 
 ## Testing routine (every builder follows it)
 
@@ -100,6 +100,7 @@ The user's rules (2026-11-30) come first:
 - **Frames and IPC:** never loosen the app CSP for previews, and Helm's CSP never names localhost; an HTML preview frame never gets `allow-same-origin`; never frame a dev page straight in Helm's page; never add a `remote` capability; keep the vendored Tauri patch until upstream fixes it.
 - **Ask first:** deleting files (Recycle Bin or for good), End (processes), power presets, pausing a task, Kill port.
 - **Claude Code integration:** answers are typed only from a click or key on a cockpit button, and only for the question it was drawn for. Helm never writes `statusLine` into Claude Code's settings; status line mode prints nothing and keeps running the user's own command. Of Helm's hook events only `SessionStart` and `SubagentStart` print (`MOCKUPS_NOTE`). Ship never force-pushes. The user's watch and auto-model mods are the other halves of Helm's formats: change both together.
+- **Teams with several builders:** Helm makes no branch and no commit on the user's branch, and deletes no work that is not in the project without asking. Answers, Start, Go on, Push, Put it in and Throw it away act only on the user's own click, for what the button was drawn for. Nobody but the engine and the user types into a team at work, Nova included. One `team_git` call at a time for a team. More: `.claude/rules/architecture.md`.
 - **Sandbox mode:** relaunch-as-admin code checks `e2e::active()` and never relaunches in sandbox mode.
 - **Window config:** a change to the app's window in `tauri.conf.json` is repeated in `e2e/tauri.e2e.json` (with `"visible": false`; Tauri replaces the `windows` list rather than merging it, and `app.setup.ts` fails when the two drift apart).
 - **Shortcuts:** `KEYS` is the one table; every handler names the ids it serves in a `/* keys: ... */` comment (`e2e/tests/settings-sheet.spec.ts` checks they match). A new or changed shortcut updates both.

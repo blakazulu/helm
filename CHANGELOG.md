@@ -8,23 +8,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Start a team has a new switch, "Allow multiple builders". Several builders then work at the same time, each in its own copy of the project, and the team opens its own agents. You choose how many, or keep the default of 3 builders with 1 reviewer each and 8 agents in all. The switch is off until you turn it on, and Helm remembers it and the team size for next time.
-- Start a team shows how much memory each agent takes on your PC and whether the whole team fits in what is free. With several builders, an agent waits when less than 2 GB would stay free for the rest of your PC.
-- A team with several builders shows as a tree in the middle of the board: every task with its builder, how far it is and the reviewers under it, the orchestrator on one side and the agent you picked on the other. What waits for you is in one list at the top, oldest first, with buttons to answer, to look at the mockups or to write your own answer. The one that asks comes up by itself, but not while you type. In a narrow window the orchestrator becomes a row of the tree.
-- You can stop one agent of such a team on its own. At the end the team shows what was done, which files are in your project and what is not, and you say yes or no to a push after you saw its files and message.
-- The demo plays a team with several builders: two builders, one question for you, and the merged result.
-- Nova knows teams with several builders. Ask her for one and she fills in the start window for you to check and start. She can tell you what every agent does, who waits for you and what it asks. Answering, pushing and stopping such a team stay your own click, and she types nothing into its windows.
-- When an agent of a team with several builders asks about its mockups, Send in the mockup preview answers it with the one you picked.
+- Start a team has a new switch, "Allow multiple builders". The orchestrator then splits your goal into tasks, and several builders work at the same time, each in its own copy of the project. Each builder opens reviewers for its work, and Helm merges what was approved, one builder at a time. If two builders' changes clash, a git reviewer opens to bring them together. At the end the work is in your project as changes that are not committed. If you changed the same lines meanwhile, nothing of yours is written over: both are brought together first.
+- You choose how many agents such a team may open, or keep the default of 3 builders with 1 reviewer each and 8 agents in all. The switch is off until you turn it on, and Helm remembers it and the team size for next time. It needs a Git project with at least one commit. When a project cannot use it, the window says why.
 - With several builders you can let them work without asking for permission. This is off for every new team until you turn it on.
-- A team with several builders goes on after Helm was closed: at the next start Helm offers it, with its plan, its windows and the questions that wait for you. When you stop or close a team and merged work is not in your project yet, Helm asks whether to put it in, keep it or throw it away. What you keep when you stop can still be put in from the result until you close the team. Folders with work that is not merged stay, and Helm tells you where they are. When you start a new team while an earlier one still waits, Helm first asks what becomes of the earlier one.
+- Start a team shows how much memory one agent of each program takes on your PC, and whether the whole team fits in what is free. With several builders, an agent waits when less than 2 GB would stay free for the rest of your PC. The first builder and the first reviewer always open.
+- A team with several builders shows as a tree in the middle of the board: every task with its builder, how far it is and the reviewers under it, the orchestrator on one side and the agent you picked on the other. In a narrow group the orchestrator becomes a row of the tree.
+- An agent of such a team that needs you, or that saved mockups, waits for your answer while the others go on. What waits for you is in one list at the top, oldest first, with buttons to answer, to look at the mockups or to write your own answer. The one that asks comes up by itself, but not while you type. Mockups are copied into your project's mockups folder so the preview shows them, and they stay there. Send in the mockup preview answers the agent with the one you picked.
+- You can stop one agent of such a team on its own. At the end the team shows what was done, which files are in your project and what is not, and you say yes or no to a push after you saw its files and message. For more work after that, start a new team.
+- A team with several builders goes on after Helm was closed: at the next start Helm offers it, with its plan, its windows and the questions that wait for you. While it is at work it belongs to one Helm window, and a second one does not offer it.
+- When you stop or close such a team and merged work is not in your project yet, Helm asks whether to put it in, keep it or throw it away. What you keep when you stop can still be put in from the result until you close the team. Folders with work that is not merged stay, and Helm tells you where they are.
+- When you start a new team while an earlier one still waits to go on, Helm first asks what becomes of the earlier one.
+- Nova knows teams with several builders. Ask her for one and she fills in the start window for you to check and start. She can tell you what every agent does, who waits for you and what it asks. Answering, pushing and stopping such a team stay your own click, and while the team is at work she types nothing into its windows.
+- The demo plays a team with several builders: two builders, one question for you, and the merged result.
 
 ### Changed
 - Teams: the Manager is now called the Orchestrator, in the team's windows, its texts and what Nova says.
 - Nova no longer presses Send in the mockup preview, and she changes nothing in the Start a team window once it is open. Both are up to you.
+- Send to Claude from a terminal or the pad, and "Ask Claude why", no longer go to a team's agent that waits for your answer, or to any agent of a team with several builders that is at work.
 
 ### Fixed
 - Teams: a builder or reviewer that runs in Claude Code is now also stopped from committing or pushing when "Claude status in Helm" is off in Settings, and when it writes the command in a more unusual way. Searching the project for words such as "git push" is no longer stopped.
-- Start a team: when the Start button is off, the window says why, and Cancel also works while the team is starting.
+- A double click on Send in the mockup preview sends your pick once, not twice.
+- A team that is at work in one Helm window is no longer offered or started in a second Helm window.
 
 ## [0.20.1] - 2026-12-25
 

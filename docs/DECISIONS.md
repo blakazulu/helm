@@ -831,6 +831,64 @@ The user picked round 81 B (`mockups/round81/b-nova-card.html`): the check is on
 - Nova still never moves the dock: the three position items keep `data-mid="hub.pos.l|c|r"` and stay in `NOVA_PRESS_NEVER`.
 
 
+## A team with several builders (round 95 A, the user, 2026-12-25)
+
+The user's goal: give a goal to an orchestrator that opens as many builders as it needs, each of which opens as many reviewers as its work needs, and reach it with as little of the user's time as possible. Read for it: `docs/research/2026-12-25-agent-teams-findings.md`. Design: `docs/superpowers/specs/2026-12-25-dynamic-team-design.md`. Mockups: `mockups/round95/` (A the Team tree, B lanes, C all windows, and the start window with and without enough memory; not committed).
+
+- **Who opens whom:** the goal goes to an orchestrator, which opens builders, which open their reviewers.
+- **Talk goes both ways** between an agent and whoever opened it. A reviewer can also reach the orchestrator.
+- **No overlapping work:** no two agents do the same work.
+- **Each builder works in its own git worktree.** A git reviewer does the merge, and opens only when changes clash.
+- **The switch "Allow multiple builders"** in Start a team, off at first. Off is the team of three as it was. On is also the user's yes for the team to open its own agents. A push still needs the user's click.
+- **Reach the goal with clear steps and as little interruption of the user as possible.**
+- **An agent that makes a mockup or needs the user waits for the answer.** Only that agent waits, and whoever opened it is told.
+- **The view is the Team tree** (round 95 A): the orchestrator left, the tree with every agent's step in the middle, the window of the chosen agent right. Not B (lanes) or C (all windows).
+- **Team size in the start window: Default or Custom.** The defaults are 3 builders, 1 reviewer for each and 8 agents in all.
+- **"Builders do not ask for permission" is offered, off at first,** and never remembered for a new team.
+- **The Manager is called the Orchestrator** everywhere in Helm.
+- **Memory:** the memory each program takes shows next to each program choice, and the team is checked against the free memory.
+- **Only the orchestrator's side can push** ("Only the manager can push", from before the rename). No builder, reviewer or git reviewer commits or pushes.
+
+What this changes in earlier decisions:
+
+- **Agents working together (2026-12-24), "A team is a manager, a builder and a reviewer":** still so with the switch off. With it on, a team is an orchestrator, several builders, the reviewers of each and a git reviewer.
+- **"Not to be done: several builders in one folder" (teams that hold up on their own, 2026-12-24):** kept. Several builders are now possible because each has a folder of its own.
+- **The team's flow (round 93 C):** stays for the team of three. A team with several builders shows as the Team tree instead.
+- **"The builder can ask the manager ... the reviewer cannot ask" (2026-12-25):** with several builders a builder, a reviewer and the git reviewer can each ask the one that opened it, and a reviewer can also write to the orchestrator.
+- **"Rounds go on until the goal is met, unless the user picks 3, 5 or 10":** the Rounds choice shows only with the switch off. With several builders each task has at most 3 review rounds, and then the orchestrator decides.
+- **"Parallel agents in git worktrees" (`docs/ROADMAP.md`, Later):** built in this form. The roadmap keeps what is still open.
+
+## A team with several builders: decided while building, not yet seen by the user (2026-12-26)
+
+The user asked to hear only when all of it is built. These are the builders' and reviewers' calls that a user would notice. **None of them is the user's decision yet: each can be overruled.**
+
+- **No Pause button.** The picked mockup (round 95 A) shows one, but the design has no pause for this team, and a button that does nothing is worse. Nova says that such a team cannot be paused. A real pause is on the roadmap.
+- **Nova writes to no agent of such a team while it is at work, the orchestrator included.** The design gives her four things: every agent's step, who waits, starting a team, reading out a question. It does not say that she may write to an agent, and her text would come between an agent and its work.
+- **Nova does not start such a team by herself.** She opens the start window filled in, and the user reads it and clicks Start, because the team opens its own agents. The design says "Nova can start a team with several builders". She also stops nothing without the user's own click, and changes nothing in the start window once it is open.
+- **Nova no longer presses Send in the mockup preview,** for any window, since Send there can answer an agent's question about its mockups.
+- **The Send menus of a terminal and of the pad do not list the windows of a team at work,** also for the user: such text would come between an agent and its work.
+- **A new team never replaces a kept one without the user's word.** "Start a team" first shows the kept team: Not now, Let it go, Go on.
+- **Close does not ask a second time after "Keep it".** The plan says to ask once. The result names the folder and offers "Put it in the project" for as long as the team is open.
+- **Copied mockups stay in the project's `mockups` folder** after the team is done. Git shows them as new files.
+- **Work that changed after its review is reviewed again** before it is merged.
+- **Reviewers after the first are optional.** A builder's first reviewer always gets its place. More open only when there is a place and memory at that moment; otherwise the first one looks at their part too, so a team never waits for ever.
+- **New work after the goal is met needs a new team.** Only a push still works then. This differs from the team of three, which goes on when the user asks for more (the user, 2026-12-24).
+- **Codex is refused as a builder when its own Windows sandbox is off,** because it could not change files then. When Helm cannot tell, it only warns. The git reviewer uses the reviewer's program, or the builder's when the reviewer's is Codex and its sandbox is not surely on.
+- **The 2 GB that stay free** (the design's rule): an agent that does not fit waits with "Waiting for memory", also after a crash or a restart. The first agent of each role always opens. When the free memory cannot be read, nothing waits. The number beside a program is the highest of its last five measurements, each taken a minute after a window opened.
+- **Across a restart:** the plan, the agents, the questions, the folders and "Builders do not ask for permission" are kept, and the offer names the commands Helm will run and builders that do not ask. Not kept: the windows (each comes back as memory allows), how often an agent was opened again (each has its two tries again), and what a git reviewer had changed in the merge folder (that merge is begun again). An agent that waits for the user gets its window back only after the answer. A builder whose folder is gone ends, and its task waits for the orchestrator. A merge folder that is gone with merged work cannot go on: the team can only be let go.
+- **A team belongs to one Helm window.** A second Helm window does not offer, take on or clean it, and the same now holds for the team of three.
+- **Stop:** stopping one agent asks first. The team's Stop asks only about merged work that is not in the project (put it in, keep it, throw it away); from Nova or a script it always asks. A team that is stopped while its whole result was being written ends as "goal met", because its work is in the project.
+- **When the orchestrator decides:** after a third review round with problems, after a clash the git reviewer could not solve twice, or when a task's reviewers stopped working twice. It can accept what is left with a reason the user sees, so work can end up accepted without a review. From its second decision about one task on it is told to ask the user; that is words only.
+- **Files the project's check makes** that no task owns are not held against a builder. They are named to the reviewers and the orchestrator, and reach the project unless Git ignores them.
+- **Which projects can use the switch:** not one without Git or a commit, with submodules, with an unfinished merge, or with two names that differ only in capital letters. Git projects inside the project that Git does not track are left out of the copies, and the start window says so.
+- **What holds agents back:** builders, reviewers and the git reviewer are also kept from stash, branches, tags, the Git config and worktrees, since their folders share these with the user's project. A Codex builder always runs in Codex's `workspace-write` sandbox without the network, whatever the user's own Codex settings say, so it cannot install packages by itself. In the windows of such a team Claude Code's Workflow, EnterWorktree and Monitor tools are off, besides its helper agents.
+- **Questions:** a question takes no click in its first 600 ms after it came, changed or moved, and a double click answers once. Own words are never sent to a program's menu. An agent that asks comes to the front, but not while the user types in the shown window (15 seconds) or in the answer field. Only builders' mockups are asked about, and an edited mockup is asked about again.
+- **The start window:** the memory line shows with the switch off too. When the team does not fit there, it ends "Your PC may get slow.", because that team never waits. It counts the true most the team can take, not the mockup's formula. With several builders the window stays until the team runs, so a refused start loses nothing; the team of three still closes it at once.
+- **The permission line** under "Builders do not ask for permission" does not read an organization's managed Claude Code settings.
+- **A narrow group:** when the team's group is less than 1010 px wide, the orchestrator is a row of the tree and not a window of its own beside it.
+- **Folders of earlier teams** go at a start of Helm when nothing in them is lost. The rest is named to the user once.
+- **The demo** plays a made-up run of two builders with one question. It runs no program and no git.
+
 ## Agents working together (the user, 2026-12-24)
 
 Picked from round 89: linked windows (A) with a team (C) on top. Design: `docs/superpowers/specs/2026-12-24-agents-together-design.md`.
