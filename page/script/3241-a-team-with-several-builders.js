@@ -26,12 +26,15 @@ function ttReply(r){
   ttTake(r.to);}
 /* the program gave up on call n. That can be told after its next call came */
 function ttOff(a,n){const s=TT.ship;if(s&&s.n===n&&s.st!=='run'&&a.role==='orchestrator'){TT.ship=null;ttPaint();}
-  const r=TMR.off(TT,a,n);if(r){ttTell(r.q,'notice',TMR.who(a)+' does not wait for the user any more: the answer you know of had not reached it, and it has it now.');ttReply(r);ttPaint();}
-  ttTake(a,true);}
+  ttBack(a,n);ttTake(a,true);}
+/* what a's call n got did not reach it: back into the box, or to the call that asks the user the same again */
+function ttBack(a,n){
+  const r=TMR.off(TT,a,n);if(r){ttTell(r.q,'notice',TMR.who(a)+' does not wait for the user any more: the answer you know of had not reached it, and it has it now.');ttReply(r);ttPaint();}}
 /* a was stopped or closed: nobody waits for its answers, or for the user's */
 function ttGone(a){
   const T=TT,l=T.asks.filter(q=>q.st==='open'&&q.to==='user'&&q.from===a.id);TMR.gone(T,a).forEach(ttReply);
-  for(const q of l)ttTell(q,'note',TMR.who(a)+' does not wait for the user any more: it is gone.');}
+  /* one that held it may hold up the goal too (ttDone): whoever waits for that has to wake */
+  for(const q of l)ttTell(q,q.kind==='program'?'note':'notice',TMR.who(a)+' does not wait for the user any more: it is gone.');}
 /* a asks again what its waiting call asks: the program gave that one up, and says so later. The same for any call that
    waits for the user's answer */
 const ttAgain=(a,tool,x)=>{
@@ -182,8 +185,9 @@ function ttTaskText(a){
 function ttLost(a){
   const T=TT,t=a.t;if(t){a.sid=SESSION_ID.test(t.sid||'')?t.sid:'';ttShut(a);}
   TMR.lost(T,a);
-  if(a.step==='merged'||a.step==='reported'){ttLeave(a);ttFill();return;}
-  /* the user can take as long as they want: that is no crash to count. The question stays, and the answer opens it again */
+  if(a.step==='merged'&&!TMR.holds(T,a)||a.step==='reported'){ttLeave(a);ttFill();return;}
+  /* the user can take as long as they want: that is no crash to count. The question stays, and the answer opens it again, or
+     lets it go when its work is merged (ttIdle) */
   if(TMR.holds(T,a)){a.lost=true;log.info('agents','a team agent that waits for the user is gone',{role:a.role});ttPaint();ttFill();return;}
   if(a.opens>=TT_AGAIN){if(a.role==='orchestrator'){toast('The orchestrator stopped working, so the team stopped.',6000);ttStop();}else ttEnd(a,'It stopped working, and opening it again did not help.',true);return;}
   a.opens++;a.lost=true;log.info('agents','a team agent is opened again',{role:a.role,n:a.opens});
@@ -618,8 +622,8 @@ async function ttJobOff(T,J){
   if(!J)return;J.off=true;if(J.g&&TT===T&&T.st==='run'&&TMR.live(J.g))ttEnd(J.g,'');
   if(J.begun)await ttJobUndo(T,J);
   if(T.job!==J||J.kind==='next')return;T.job=null;if(TT===T&&T.st==='run'){ttMerge();ttFill();}}
-/* builders without a next task close, once the user answered what they asked */
-function ttIdle(){const T=TT;if(!T.tasks.some(t=>t.st==='next'))for(const b of T.agents)if(b.step==='merged'&&b.waits!=='user'&&T.job?.a!==b)ttLeave(b);}
+/* builders without a next task, or without a window, close, once the user answered what they asked */
+function ttIdle(){const T=TT,next=T.tasks.some(t=>t.st==='next');for(const b of T.agents)if((!next||b.lost)&&b.step==='merged'&&b.waits!=='user'&&T.job?.a!==b)ttLeave(b);}
 function ttAllDone(){
   const T=TT;if(T.tasks.length&&T.tasks.every(t=>t.st==='done')&&!T.finish)ttWork(ttLead(),`Every task is merged${T.check?', and the check passed on all the work together':''}. If the whole goal is met, call goal_met. If something is missing, add it with set_plan, each task with a new id.`,'notice');}
 

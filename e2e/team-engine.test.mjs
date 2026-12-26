@@ -1275,3 +1275,53 @@ test('a double click answers one question, also when the next one is drawn in it
   assert.equal(v.cards[0].f(click, { pick: 0 }), false);
   v.clock += 1000; assert.equal(v.cards[0].f(click, { pick: 0 }), true);
 });
+
+/* every task is merged, b1 asked the user while its merge ran, and the orchestrator, refused with goal_met, waits */
+const blocked = async (tasks = [task('1', 'a')]) => {
+  const w = await world().start(tasks);
+  await w.hand('b1', 'v1', ['a']); const g = hold(w, 'teamMerge'); w.review('b1'); await spin(() => g.in);
+  w.a('b1').t.tmHold = null; w.a('b1').mocks = 0; w.call('b1', 'ask_user', { question: 'A?', choices: ['x', 'y'] }); await spin(() => TMR.asks(w.E.TT).length);
+  g.go(); await w.rest();
+  if (tasks.length > 1) return w;
+  await w.get('o'); has((await w.call('o', 'goal_met', { summary: 'x' })).text, 'still waits for an answer');
+  assert.equal(await w.get('o'), ''); await tick(w, 20); assert.ok(w.a('o').t.tmHold);
+  return w;
+};
+/* the orchestrator was woken, is told what it owes, and the goal can be met */
+const goes = async (w, word) => {
+  assert.equal(w.a('o').t.tmHold, null, 'its call still waits'); has(w.a('o').t.said.at(-1).text, word);
+  has(await w.get('o'), 'goal_met');
+  assert.equal((await w.call('o', 'goal_met', { summary: 'x' })).error, false); assert.equal(w.E.TT.st, 'met');
+};
+
+test('however a question that holds up the goal goes away, the orchestrator is woken', async () => {
+  { const w = await blocked(); await answer(w, 'q1', { pick: 0 }); await goes(w, 'The user answered Builder 1 (b1)'); }
+  { const w = await blocked(); w.E.ttStop(w.a('b1')); await w.rest(); await goes(w, 'does not wait for the user any more'); }
+  /* the user closed its window */
+  { const w = await blocked(), b = w.a('b1'); b.t.el.classList.contains = (c) => c === 'closing'; w.E.ttWindowGone(b); await w.rest(); await goes(w, 'does not wait for the user any more'); }
+  /* another question took its place: that one holds it up now, and is told */
+  { const w = await blocked(), b = w.a('b1'), n = b.t.tmHold.n; b.t.tmHold = null; w.E.ttOff(b, n);
+    await w.call('b1', 'ask_user', { question: 'B?', choices: ['x'] }); has(w.a('o').t.said.at(-1).text, 'B?');
+    has((await w.call('o', 'goal_met', { summary: 'x' })).text, 'still waits for an answer'); await w.get('o');
+    w.E.ttStop(b); await w.rest(); await goes(w, 'does not wait for the user any more'); }
+  /* the whole team is stopped */
+  { const w = await blocked(); w.E.ttStop(); await w.rest(); assert.equal(w.a('o').t.tmHold, null); has(w.a('o').t.said.at(-1).text, 'stopped the team'); }
+});
+
+test('the question of a merged builder outlives its program, and its answer lets the goal be met', async () => {
+  const w = await blocked(), opened = w.opened.length;
+  w.E.ttWindowGone(w.a('b1')); await w.rest(); await tick(w, 5);
+  assert.deepEqual([TMR.asks(w.E.TT).map((q) => q.id), w.cards.map((c) => c.t === w.a('o').t), step(w, 'b1')], [['q1'], [true], 'Waits for you']);
+  assert.ok(w.a('o').t.tmHold);
+  await answer(w, 'q1', { pick: 1 });
+  /* it has nothing left to do, so no window opens for it */
+  assert.deepEqual([w.a('b1').gone, w.opened.length], [true, opened]);
+  await goes(w, 'The user answered Builder 1 (b1)');
+  /* the same while another task still waits for one at work */
+  const v = await blocked([task('1', 'a'), task('2', 'b'), task('3', 'c', ['2'])]);
+  v.E.ttWindowGone(v.a('b1')); await v.rest(); const n = v.opened.length;
+  await answer(v, 'q1', { pick: 0 }); await tick(v, 3);
+  assert.deepEqual([v.st('3'), v.a('b1').gone, v.opened.length], ['next', true, n]);
+  /* stopped after its program ended */
+  const u = await blocked(); u.E.ttWindowGone(u.a('b1')); await u.rest(); u.E.ttStop(u.a('b1')); await u.rest(); await goes(u, 'does not wait for the user any more');
+});

@@ -619,7 +619,7 @@ const wire = (fails = () => false) => {
   const said = [], x = team(), tiles = [];
   for (const a of x.S.agents) tiles.push((a.t = { aid: a.id, tmKey: 'k', tmRole: 'x', tmHold: null, el: { classList: { contains: () => false } } }));
   const desktop = { helm: { teamReply: (id, n, text, error) => { if (fails(id)) return Promise.reject(new Error('disk')); said.push([id, n, text, error]); return Promise.resolve(); } } };
-  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';return{TM,tmCall,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
+  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';return{TM,tmCall,tmSay,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
   P.set(x.S);
   return { ...P, ...x, said, call: (id, n, tool, args = {}) => P.tmCall({ id, n, key: 'k', tool, args }), of: (n) => said.filter((s) => s[1] === n) };
 };
@@ -808,4 +808,21 @@ test('an answer in the box is none for new mockups, and comes before the new ans
   const s = TMR.settle(S, 'q2', { text: 'yes' }).say;
   assert.ok(s.indexOf('rounder') >= 0 && s.indexOf('rounder') < s.indexOf('yes'), s);
   assert.equal(b1.box.length, 0);
+});
+test("an answer of the user's that could not be handed over goes to the call that asked the same again", async () => {
+  const wait = () => new Promise((r) => setTimeout(r, 30));
+  for (const waits of [true, false]) {
+    let fails = 3;
+    const p = wire((id) => id === 'b1' && fails-- > 0), { S, b1 } = p, t = b1.t; S.tasks = []; p.TM.retry = 5;
+    const ask = (n) => { t.tmHold = { n, tool: 'ask_user' }; TMR.called(S, b1, n); return mine(S, b1, n, 'Which?').q; };
+    ask(1).told = []; p.tmSay(t, TMR.settle(S, 'q1', { text: 'blue' }).say);
+    const q = ask(2); q.told = ['o'];
+    /* that call can be given up as well, before the answer fails for good */
+    if (!waits) { t.tmHold = null; TMR.off(S, b1, 2); }
+    await wait();
+    assert.deepEqual([q.st, TMR.holds(S, b1)], ['done', undefined]);
+    has(p.o.box.map((m) => m.text).join(), 'does not wait for the user any more');
+    if (waits) { assert.equal(p.of(2).length, 1); has(p.of(2)[0][2], 'blue'); assert.deepEqual([t.tmHold, b1.box.length], [null, 0]); }
+    else { assert.deepEqual([b1.box.map((m) => m.id), t.tmHold?.any], [['q1'], true]); }
+  }
 });

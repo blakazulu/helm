@@ -81,7 +81,7 @@ async function tmHand(t,h,a){
     if(i<2){await new Promise(r=>setTimeout(r,TM.retry));continue;}
     log.warn('agents','an answer could not be handed over',{reason:e?.message??String(e)});
     /* its message goes back into the box. The program still waits in that call, whatever its tool is: any message ends it */
-    const g=!h.off&&ttOf(t);if(g){TMR.off(TT,g,h.n);if(t.tmHold)ttTake(g,true);else t.tmHold={...h,any:true};}
+    const g=!h.off&&ttOf(t);if(g){const now=t.tmHold;ttBack(g,h.n);if(now)ttTake(g,true);else t.tmHold={...h,any:true};}
     break;}
   t.tmSent.delete(h);}
 async function tmStart(){
