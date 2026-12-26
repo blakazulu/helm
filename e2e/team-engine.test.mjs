@@ -24,6 +24,8 @@ const SCR = {}; new Function('S', readFileSync(new URL('./fixtures/tui-samples.t
 /* the cockpit's reader of screens (part 440), and what a window with a program's own first prompt is (part 324): t.scr is what its terminal shows */
 const cockpit = part('440-agent-cockpit.js'), AGP = new Function(cockpit.slice(cockpit.indexOf('/* @agp-start'), cockpit.indexOf('/* @agp-end */')) + ';return AGP;')();
 const tmTrust = new Function('AGP', 'ckLines', three.match(/^const tmTrust=.*$/m)[0] + ';return tmTrust;')(AGP, (t, max) => SCR.lines(t.scr ?? '').slice(-max));
+/* what part 324 says of a window's state. hooks: the last event of each window, as the cockpit has it. A world uses its tmRests and tmStopped with w.real */
+const says = (hooks) => new Function('CK', 'IN_TAURI', [/^const tmRests=.*$/m, /^function tmStopped\(.*$/m, /^const tmAsking=.*$/m, /^const tmMenu=.*$/m].map((x) => three.match(x)?.[0] ?? '').join('\n') + ';return{tmRests,tmStopped,tmAsking,tmMenu:typeof tmMenu==="undefined"?undefined:tmMenu};')({ hooks }, true);
 /* the approval of part 660 itself, with a clock of its own. yes(text): Nova stops speaking, and a second later the user says that */
 const approving = () => {
   const src = part('660-nova-acts-tools.js'), of = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from))), k = { t: 1000 };
@@ -39,13 +41,14 @@ afterEach(() => { const l = broken; broken = []; assert.deepEqual(l, []); });
    as team_git.rs: `missing` comes only from an open clash, `next` gives null for work that is not merged, an early error of
    `merge` leaves the good head as it was, and `undo` refuses to take out what the project has. In the merge folder a file
    is a name and who changed it: tree by commit, now what is on the disk. Each team has folders and a merge folder of its own:
-   w.trees, w.m, w.ver and w.changed are those of the one that made a merge folder last (cur), and w.past has the earlier ones */
+   w.trees, w.m, w.ver and w.changed are those of the one that made a merge folder last (cur), and w.past has the earlier ones.
+   A snapshot of the project is another commit once the project changed (w.edits: a result, or the user), and the same one until then */
 function world(opts = {}) {
-  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: null, toasts: [], sheets: [], held: new Set(), waits: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, copied: [], shown: [], logs: [], asked: [], picks: [], apr: [], trees: new Set(), past: new Map(), kept: {}, gen: 0, clock: 1000 };
+  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: null, toasts: [], sheets: [], held: new Set(), waits: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, copied: [], shown: [], logs: [], asked: [], picks: [], apr: [], trees: new Set(), past: new Map(), snaps: [], edits: 0, hooks: new Map(), kept: {}, gen: 0, clock: 1000 };
   /* no two moments are the same, so what came before a call and what came after it never mix */
   const now = () => ++w.clock;
   let busy = 0, heavy = 0;
-  const blank = () => ({ log: ['c0'], good: 'c0', open: false, n: 0, has: new Set(), had: { c0: new Set() }, put: '', part: false, writing: false, tree: { c0: {} }, now: {} });
+  const blank = (c = 'c0') => ({ log: [c], good: c, open: false, n: 0, has: new Set(), had: { [c]: new Set() }, put: '', part: false, writing: false, tree: { [c]: {} }, now: {} });
   let m = (w.m = blank()), cur = '';
   const own = () => ({ m, trees: w.trees, ver: w.ver }), idNow = () => cur || (w.E.TT?.id ?? w.id), mine = (team, name) => rule(!cur || team === cur, name + ' for another team');
   const head = () => m.log.at(-1), commit = () => { const c = 'c' + ++m.n; m.log.push(c); m.tree[c] = { ...m.now }; m.had[c] = new Set(m.has); return c; };
@@ -79,10 +82,12 @@ function world(opts = {}) {
   const helm = {
     teamOwn: async () => { if (!w.own) throw new Error('Not read.'); return w.own; },
     teamCan: git('can', () => { if (opts.cannot) throw new Error(opts.cannot); return { inner: 0 }; }),
-    teamSnapshot: git('snapshot', (dir) => { const n = nameOf(dir); if (dir === 'C:/p') return 'c0'; (was[n] ??= {})[ver(n)] = [...(w.changed[n] ?? [])]; return ver(n); }),
+    teamSnapshot: git('snapshot', (dir) => { const n = nameOf(dir); if (dir === 'C:/p') { const c = w.edits ? 'p' + w.edits : 'c0'; w.snaps.push(c); return c; } (was[n] ??= {})[ver(n)] = [...(w.changed[n] ?? [])]; return ver(n); }),
     teamAdd: git('add', (top, team, name, c) => {
       /* the merge folder of another team: from the project as it is, with nothing merged in it */
-      if (name === 'm' && cur && cur !== team) { w.past.set(cur, own()); m = w.m = blank(); was = {}; Object.assign(w, { trees: new Set(), ver: {}, changed: {} }); }
+      if (name === 'm') rule(w.snaps.includes(c), 'the merge folder is from no snapshot: ' + c);
+      if (name === 'm' && !cur && c !== 'c0') m = w.m = blank(c);
+      if (name === 'm' && cur && cur !== team) { w.past.set(cur, own()); m = w.m = blank(c); was = {}; Object.assign(w, { trees: new Set(), ver: {}, changed: {} }); }
       if (name === 'm') cur = team; mine(team, 'add');
       if (w.trees.has(name)) throw new Error('There is already a worktree with this name.');
       rule(m.tree[c], 'no such commit: ' + c); w.trees.add(name); return `C:/w/${team}/${name}`;
@@ -124,7 +129,7 @@ function world(opts = {}) {
       rule(top === 'C:/p' && TMR.path(folder) !== null && !folder.includes('/'), 'copied to ' + folder); if (w.noCopy) throw new Error('No place.');
       return [...new Set((w.mocks[nameOf(dir)] ?? []).filter((x) => x.t > ms).map((x) => x.f))].sort().map((file) => { const at = `mockups/${folder}/${file.slice(8)}`; w.copied.push(at); return { file, at }; });
     }),
-    teamResult: git('result', (top, team) => { mine(team, 'result'); const r = w.results.shift() ?? { t: 'put', files: ['a.txt'], failed: [], modes: [], before: 'before1', kept: [] }; if (r.t === 'put') { m.writing = false; m.part = r.failed.length > 0; if (r.files.length) m.put = head(); } return r; }),
+    teamResult: git('result', (top, team) => { mine(team, 'result'); const r = w.results.shift() ?? { t: 'put', files: ['a.txt'], failed: [], modes: [], before: 'before1', kept: [] }; if (r.t === 'put') { m.writing = false; m.part = r.failed.length > 0; if (r.files.length) { m.put = head(); w.edits++; } } return r; }),
     /* without force: only what is merged, or has nothing in it; and the merge folder when the project has all of it */
     teamRemove: git('remove', (top, team, n, force) => {
       if (w.inUse?.(n)) throw new Error('A program still uses it.');
@@ -160,7 +165,7 @@ function world(opts = {}) {
     },
     closeTile: (t) => { tiles.splice(tiles.indexOf(t), 1); w.closed.push(t.role); },
     tmSay: (t, text, error = false) => { if (!t.tmHold) return; const h = t.tmHold; t.tmHold = null; (t.said ??= []).push({ n: h.n, tool: h.tool, text, error }); },
-    tmTrust, tmPrompted: new Function('tmTrust', 'Date', three.match(/^const tmPrompted=.*$/m)[0] + ';return tmPrompted;')(tmTrust, { now }), tmName: (t) => (t.ai === 'codex' ? 'Codex' : 'Claude'), tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), tmAsking: (t) => t.ag?.st === 'waiting' || t.aiSt === 'waiting', tmRests: (t) => t.state !== 'busy', tmStopped: (t) => !!t.stopped, tmKeys: () => !!w.typing,
+    tmTrust, tmPrompted: new Function('tmTrust', 'Date', three.match(/^const tmPrompted=.*$/m)[0] + ';return tmPrompted;')(tmTrust, { now }), tmName: (t) => (t.ai === 'codex' ? 'Codex' : 'Claude'), tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), ...says(w.hooks), tmRests: (t) => (w.real ? says(w.hooks).tmRests(t) : t.state !== 'busy'), tmStopped: (...a) => (w.real ? says(w.hooks).tmStopped(...a) : !!a[0].stopped), tmKeys: () => !!w.typing,
     tailOf: (s) => s, performance, setInterval: () => 0, clearInterval() {}, setTimeout: (f, ms) => { w.waits.push(ms); return setImmediate(() => gen === w.gen && f()); }, clearTimeout() {},
     /* what Helm keeps in its settings, as text; what the user is asked, and what they click (w.picks, in turn) */
     store: { get: (k) => JSON.parse(w.kept[k] ?? 'null'), set: (k, v) => { if (!(w.full && v)) w.kept[k] = JSON.stringify(v); } }, baseName: (p) => p.split('/').pop(),
@@ -3076,6 +3081,8 @@ test('a met team takes the next goal: same orchestrator, new round, and the old 
   has(await w.get('o'), 'Add a search', 'the project as it is now');
   await w.call('o', 'set_plan', { tasks: [task('1', 'a')] }); const l = w.calls.slice(n);
   assert.ok(l.findIndex((c) => c.startsWith('remove')) < l.findIndex((c) => c.startsWith('add'))); assert.ok(w.a('b1').t);
+  /* from the project as it is once the old folders are gone, not from what the first round began with */
+  const rm = l.findLastIndex((c) => c.startsWith('remove')), sn = l.indexOf('snapshot'); assert.deepEqual([rm < sn, w.snaps, l.find((c) => c.startsWith('add'))], [true, ['c0', 'p1'], `add ${N.id} m p1`]); assert.equal(N.start, 'p1');
   await play(w); assert.equal(w.E.TT.st, 'met');
   /* and once more: what came before is kept, the newest last, and nothing of it is logged */
   assert.equal(await next(w, 'Add a filter'), true); has(w.E.TT.earlier, 'All good', 'Add a search'); assert.ok(w.E.TT.earlier.indexOf('All good') < w.E.TT.earlier.indexOf('Add a search'));
@@ -3085,7 +3092,8 @@ test('a met team takes the next goal: same orchestrator, new round, and the old 
 test('the first call to git of a next goal waits until the old folders are gone, however long that takes', async () => {
   const w = await met(), T = w.E.TT, g = hold(w, 'teamRemove'); assert.deepEqual(oldFolders(w, T), ['m']); const n = w.calls.length;
   await w.E.ttNextGoal(CLICK, 'Add a search'); assert.equal(kept(w)?.id, w.E.TT.id, 'kept at once'); await w.get('o'); await w.call('o', 'set_plan', { tasks: [task('1', 'a')] }); await spin(() => g.in); await w.rest();
-  assert.ok(!w.calls.slice(n).some((c) => /^(snapshot|add)/.test(c))); assert.ok(w.held.has(T.id), 'no other Helm cleans it meanwhile'); g.go(); await w.rest();
+  assert.ok(!w.calls.slice(n).some((c) => /^(snapshot|add)/.test(c))); assert.ok(w.held.has(T.id), 'no other Helm cleans it meanwhile'); /* what the user does until then is in it */ w.edits = 7; g.go(); await w.rest();
+  assert.deepEqual([w.snaps, w.calls.slice(n).find((c) => c.startsWith('add')), w.E.TT.start], [['c0', 'p7'], `add ${w.E.TT.id} m p7`, 'p7']);
   assert.ok(w.a('b1').t && !w.held.has(T.id)); assert.deepEqual(oldFolders(w, T), []);
   /* and this Helm's own look at the folders of earlier teams leaves it alone */
   const v = await met(), h = slow(v, 'teamRemove'); await v.E.ttNextGoal(CLICK, 'x'); await spin(() => h.in); v.E.ttSweep(); await new Promise((r) => setTimeout(r, 5)); assert.equal(h.in, 1); h.go(); await v.rest();
@@ -3198,4 +3206,70 @@ test('the demo goes on with a next goal in the window that is there, without a c
   await w.E.ttStart(goal); await run(); const T = w.E.TT, t = w.a('o').t, n = w.opened.filter((r) => r === 'lead').length; assert.equal(await w.E.ttNextGoal(CLICK, 'Add a search'), true);
   assert.deepEqual([w.E.TT !== T, w.E.TT.goal, w.E.TT.demo, w.a('o').t === t], [true, 'Add a search', true, true]); await run(); calm(w);
   assert.deepEqual([w.opened.filter((r) => r === 'lead').length, w.calls, [...w.held], w.typed, kept(w)], [n, [], [], [], null]); assert.equal(w.P.board.querySelectorAll('.ttg').length, 1);
+});
+/* the real words of part 324 about the orchestrator's window, a Claude one. ev: the last event of its hooks, which came after the goal was met */
+const GET = ['lead', 'Helm has something for you. Call the helm tool get_work.'], ASKS = { kind: 'ask', q: 'Shall I push it?', opts: [], yesno: true };
+const rested = async (st, ev, kind = '') => { const w = await met(), t = w.a('o').t; w.real = true; Object.assign(t, { kind: 'agent', aid: 'o', ag: st }); if (st.ask) st.askKey = JSON.stringify(st.ask); if (ev) w.hooks.set('o', { event: ev, kind, ts: w.clock += 1000 }); return w; };
+const looks = (w) => w.notes.filter((x) => x === 'the team needs you').length;
+test('the user was in the window, and its turn ended long ago: the next goal is told once they are gone, whatever its last event was', async () => {
+  for (const [ev, kind] of [['Stop'], ['Notification', 'idle'], ['Notification', 'other'], ['UserPromptSubmit'], [null]]) {
+    const w = await rested({ st: 'done' }, ev, kind); w.typing = true; assert.equal(await next(w), true); const n = looks(w); await tick(w, 40); assert.deepEqual(w.typed, [], ev + kind); w.typing = false; await tick(w, 16); assert.deepEqual([w.typed, looks(w) - n], [[GET], 0], ev + kind);
+    has(await w.get('o'), 'Add a search'); await tick(w, 5); assert.equal(w.typed.length, 1);
+  }
+});
+test('a question in its last reply, or a step for the user, holds the next goal back neither at once nor later, and is none of the new round', async () => {
+  for (const ask of [ASKS, { kind: 'multi', q: 'Two', items: ['a?', 'b?'], opts: [] }, { kind: 'work', q: 'Look at it', opts: [], items: [{ step: true, t: 'Look at it' }] }]) for (const keys of [false, true]) {
+    const w = await rested({ st: 'waiting', ask }, 'Notification', 'idle'), t = w.a('o').t; w.typing = keys; await next(w); const n = looks(w); if (keys) { await tick(w, 40); assert.deepEqual(w.typed, []); w.typing = false; } await tick(w, 16);
+    assert.deepEqual([w.typed, w.E.TT.asks, looks(w) - n, w.a('o').waits], [[GET], [], 0, ''], ask.kind + keys); has(await w.get('o'), 'Add a search');
+    /* the goal is read: from now on its questions count as ever */
+    t.ag = { st: 'working' }; await tick(w, 1); t.ag = { st: 'waiting', ask: ASKS, askKey: 'new' }; await tick(w, 1); assert.deepEqual(w.E.TT.asks.map((q) => [q.kind, q.text]), [['program', ASKS.q]]);
+  }
+});
+test('a menu, a permission or its first prompt: nothing is typed there, the user hears of it, and the next goal is told when it is gone', async () => {
+  const cases = { menu: [{ st: 'waiting', ask: { kind: 'choice', menu: true, q: 'Which?', opts: [{ k: '1', label: 'A' }] } }, 'Stop'], permission: [{ st: 'waiting', ask: { kind: 'permission', menu: true, q: 'Do you want to proceed?', opts: [] } }, 'Notification', 'permission'], hook: [{ st: 'waiting', ask: { kind: 'hook', q: 'Claude needs you in this window', opts: [] } }, 'Stop'], reply: [{ st: 'waiting', ask: ASKS }, 'Notification', 'permission'] };
+  for (const [why, a] of Object.entries(cases)) {
+    const w = await rested(...a), t = w.a('o').t; await next(w); await tick(w, 200); assert.deepEqual([w.typed, w.E.TT.asks.map((q) => [q.kind, q.st])], [[], [['program', 'open']]], why);
+    t.ag = { st: 'done' }; w.hooks.set('o', { event: 'Notification', kind: 'idle', ts: w.clock }); await tick(w, 20); assert.deepEqual([w.typed, w.E.TT.asks.map((q) => q.st)], [[GET], ['done']], why);
+  }
+  /* Codex has no words for what it asks: it is always a permission */
+  const c = await met(), u = c.a('o').t; c.real = true; u.aiSt = 'waiting'; await next(c); await tick(c, 200); assert.deepEqual(c.typed, []);
+  const w = await rested({ st: 'done' }, 'Stop'), t = w.a('o').t; t.scr = SCR.claudeTrust; assert.ok(w.P.tmTrust(t)); await next(w); await tick(w, 200); assert.deepEqual(w.typed, []); t.scr = ''; w.clock += 4000; await tick(w, 20); assert.deepEqual(w.typed, [GET]);
+});
+test('told of the next goal, and its turn ended without a call: it is opened again with its session, also when that turn ended with a question or long ago', async () => {
+  for (const [st, ev, kind] of [[{ st: 'done' }, 'Stop'], [{ st: 'done' }, 'Notification', 'idle'], [{ st: 'waiting', ask: ASKS }, 'Stop']]) {
+    const w = await rested({ st: 'done' }, 'Stop'), t = w.a('o').t; await next(w); assert.deepEqual(w.typed, [GET]); await tick(w, 60); assert.equal(w.a('o').t, t, 'its old turn is no answer to the line');
+    t.ag = st; w.hooks.set('o', { event: ev, kind, ts: w.clock += 1000 }); await tick(w, 16); assert.equal(w.sids.at(-1), 'lead:' + t.sid, st.st + ev); has(await w.get('o'), 'Add a search'); assert.equal(w.typed.length, 1);
+  }
+});
+test('the reminders of a team at work are as they were: only its own Stop counts, and a question in a reply is the user\'s', async () => {
+  const at = async (st, ev, kind = '') => { const w = await two(); await w.get('b1'); const t = w.a('b1').t; w.real = true; Object.assign(t, { kind: 'agent', aid: 'b1', ag: st }); w.hooks.set('b1', { event: ev, kind, ts: w.clock += 1000 }); await tick(w, 14); assert.equal(w.typed.length, 0); return w; };
+  const mine = (w) => w.typed.filter((x) => x[0] === 'maker').length;
+  const a = await at({ st: 'done' }, 'Stop'); await tick(a, 2); assert.equal(mine(a), 1);
+  /* the user stopped it with Esc: there is no Stop, and a minute later its program says that it is idle. Nothing is typed, the user is called */
+  const b = await at({ st: 'done' }, 'Notification', 'idle'); await tick(b, 100); assert.equal(mine(b), 0); assert.ok(!b.a('b1').looked); await tick(b, 20); assert.equal(mine(b), 0); assert.ok(b.a('b1').looked);
+  const c = await at({ st: 'waiting', ask: ASKS, askKey: 'k' }, 'Stop'); await tick(c, 200); assert.equal(mine(c), 0); assert.deepEqual(c.E.TT.asks.map((q) => [q.kind, q.text]), [['program', ASKS.q]]);
+  /* the orchestrator too, in a first goal that it did not read yet, and in a next one that it read */
+  const d = await two(); d.a('o').box.push({ kind: 'work', from: '', text: 'x', st: 'waiting' }); const e = await met(); await next(e); await e.get('o');
+  for (const w of [d, e]) { const t = w.a('o').t; w.typed.length = 0; w.real = true; Object.assign(t, { kind: 'agent', aid: 'o', tmHold: null, ag: { st: 'done' } }); w.hooks.set('o', { event: 'Notification', kind: 'idle', ts: w.clock += 1000 }); await tick(w, 100); assert.deepEqual(w.typed.filter((x) => x[0] === 'lead'), []); }
+});
+test('the reminders of the team of three are as they were', () => {
+  const src = cut('function teamNeeds(){', '/* a team\'s window is at rest') + cut('function teamTick(){', '/* the program gave up on its call');
+  for (const [ev, kind, st, n] of [['Stop', '', 'done', 1], ['Notification', 'idle', 'done', 0], ['Stop', '', 'waiting', 0], ['UserPromptSubmit', '', 'done', 0]]) {
+    const hooks = new Map([['m', { event: ev, kind, ts: 50 }]]), typed = [], t = { kind: 'agent', aid: 'm', state: 'idle', tmMet: true, tmHold: null, ag: { st, ask: st === 'waiting' ? ASKS : null } }, T = { st: 'run', turn: 'builder', t: { builder: t }, next: {}, quiet: 0, nudged: 0, gaveAt: 10 }, S = says(hooks);
+    const go = new Function('TEAM', 'tmAsking', 'tmRests', 'tmStopped', 'tmKeys', 'tmType', 'teamPaint', 'log', src + ';return teamTick;')(T, S.tmAsking, S.tmRests, S.tmStopped, () => false, (t, x) => typed.push(x), () => {}, { info() {} });
+    for (let i = 0; i < 200; i++) go(); assert.equal(typed.length, n, ev + kind + st);
+  }
+});
+test('without the orchestrator\'s window there is no next goal, also when it goes during the checks', async () => {
+  for (const late of [false, true]) {
+    const w = await met(), T = w.E.TT, h = late && slow(w, 'teamCan'), was = [...w.held], a = w.a('o'), t = a.t; if (!late) a.t = null; const p = w.E.ttNextGoal(CLICK, 'x'); if (late) { await spin(() => h.in); a.t = null; h.go(); }
+    assert.equal(await p, false); await w.rest(); has(w.toasts.at(-1), 'The next goal did not start. ', 'window'); assert.deepEqual([w.E.TT === T, !!T.nexting, [...w.held], w.P.TM.free], [true, false, was, false]);
+    a.t = t; assert.equal(await next(w), true);
+  }
+});
+test('an error while the old folders go is logged by its kind only, and the old id is let go', async () => {
+  const w = await met(), T = w.E.TT, bad = Promise.reject(new RangeError('C:/secret')); bad.catch(() => {}); T.ending = bad; assert.equal(await next(w), true);
+  assert.deepEqual([...w.held], [w.E.TT.id]); const l = w.logs.filter((x) => x[2]?.kind === 'RangeError'); assert.equal(l.length, 1); assert.ok(!JSON.stringify(w.logs).includes('secret'));
+  /* a later look at the folders takes what it left */
+  await w.E.ttSweep(); assert.deepEqual(oldFolders(w, T), []); await play(w); assert.equal(w.E.TT.st, 'met');
 });

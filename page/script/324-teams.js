@@ -348,9 +348,11 @@ function teamNeeds(){
   if(tmAsking(t))return 'ask';
   return T.quiet<(t.ai==='open'?90:15)?'':t.tmMet?'quiet':'look';}
 /* a team's window is at rest; its own hook said that its turn ended, after since; the user has its keys, or had them in the
-   last minute (both kinds of team) */
+   last minute (both kinds of team). next: it has a next goal that it did not read (ttNextGoal), and its turn can have ended long
+   ago or with a question. Claude's note that it is idle comes a minute after a turn, also after one that the user stopped, so it
+   says nothing about a member at work */
 const tmRests=t=>t.state!=='busy'&&!(t.kind==='agent'&&t.ag?.st==='working')&&t.aiSt!=='working';
-function tmStopped(t,since){const h=t.kind==='agent'?CK.hooks.get(t.aid):{event:t.aiEv,ts:t.aiTs};return h?.event==='Stop'&&h.ts>since&&(t.ag?.st||t.aiSt)==='done';}
+function tmStopped(t,since,next){const h=t.kind==='agent'?CK.hooks.get(t.aid):{event:t.aiEv,ts:t.aiTs};return(h?.event==='Stop'||!!next&&h?.event==='Notification'&&h.kind==='idle')&&h.ts>since&&((t.ag?.st||t.aiSt)==='done'||!!next&&tmAsking(t)&&!tmMenu(t));}
 const tmKeys=t=>Date.now()-(t.tmKeyAt||0)<60000||document.hasFocus()&&t.el.contains(document.activeElement);
 /* once a second while a team works: a member at rest that holds no call has stopped (a usage limit, Esc, an error). A
    call that waits is not a stop: Claude shows its turn as done while a long call goes on behind it */
@@ -499,6 +501,9 @@ function teamRoom(a,n){
 const teamAlone=()=>!TEAM.plan.length&&TEAM.turn==='manager'&&!TEAM.look&&!TEAM.ship;
 /* the demo's Claude asks a made-up question in every window: that holds no team up */
 const tmAsking=t=>!!t&&(IN_TAURI&&t.ag?.st==='waiting'||t.aiSt==='waiting');
+/* it asks with a menu or for a permission, which a line typed there could answer. A question in its last reply is none, nor is a step
+   for the user */
+const tmMenu=t=>tmAsking(t)&&(!t.ag?.ask||t.ag.ask.kind==='hook'||!!t.ag.ask.menu||CK.hooks.get(t.aid)?.kind==='permission');
 /* window t shows its program's own first prompt, whether the user trusts the folder (AGP.trust): only the user answers it, in that
    window, and nothing is typed there. Read when it is asked for: before something is typed, and once a second in a team with
    several builders until the agent called for the first time (ttProgram). Not of a shell that ended: its last screen stays.

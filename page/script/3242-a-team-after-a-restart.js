@@ -199,7 +199,7 @@ async function ttNextGoal(e,text){
   const T=TT,goal=ttText(text);if(!T||e?.isTrusted!==true||e.detail>1||!goal||!TMR.won(T)||T.nexting)return false;
   const N=ttNew({cwd:T.cwd,goal,who:T.who,lim:T.lim,free:T.free,setup:T.setup,check:T.check});
   /* only one team can be kept, and ttKept tells of no other one while a team is open */
-  const bars=()=>T.ship?.st==='run'?'Helm still commits and pushes. Try again when that is done.':REAL&&store.get(TM_KEPT)?'Helm can keep only one team, and there is another one: it is at work in another Helm window, or waits to go on.':'';
+  const bars=()=>!ttLead()?.t?'The window of the orchestrator is closed. Close the team and start a new one.':T.ship?.st==='run'?'Helm still commits and pushes. Try again when that is done.':REAL&&store.get(TM_KEPT)?'Helm can keep only one team, and there is another one: it is at work in another Helm window, or waits to go on.':'';
   const no=why=>{T.nexting=false;ttFree(N.id);if(why&&TT===T)toast('The next goal did not start. '+why,6000);return false;};
   let why=bars();if(why)return no(why);T.nexting=true;
   /* the last builders' folders are still on their way out. In T's line, as the look at the project is a call to git: Close waits for it */
@@ -213,10 +213,10 @@ async function ttNextGoal(e,text){
   a.t=null;TT=N;N.earlier=TMR.earlier(T);const o=ttAgent('orchestrator','',{step:'reading',t,sid,since:a.since});ttPass(T,N);TM.free=N.free;
   log.info('agents','team goes on with a next goal',{tasks:T.tasks.length,files:T.put.length});if(!REAL){ttDemo(N);return true;}
   /* first in N's line: no folder of N is made before those of T are gone */
-  TT_CLOSING.add(T.id);N.git(()=>ttOut(T)).catch(()=>{});N.timer=setInterval(ttTick,1000);
+  TT_CLOSING.add(T.id);N.git(()=>ttOut(T)).catch(e=>{log.warn('agents','folders of the last goal could not be closed out',{kind:e?.name||'error'});TT_CLOSING.delete(T.id);ttFree(T.id);});N.timer=setInterval(ttTick,1000);
   ttWork(o,TMR.nextGoal(goal,N.lim.builders));ttSave(true);
   /* it is told now, if that disturbs nobody. Else ttWatch does it later, as with any message */
-  if(!mid&&o.box.length&&tmRests(t)&&!ttEnded(t)&&!tmAsking(t)&&!tmKeys(t)){tmType(t,TT_REMIND.get);o.told=1;o.since=Date.now();}
+  if(!mid&&o.box.length&&ttClear(t)){tmType(t,TT_REMIND.get);o.told=1;o.since=Date.now();}
   ttPaint();return true;}
 
 /* ---- at a start of Helm: the folders of teams that are over. Only what loses nothing goes. The rest is named, once ---- */

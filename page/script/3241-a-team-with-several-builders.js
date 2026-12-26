@@ -376,14 +376,18 @@ function ttTick(){
   if(T.paused){ttPaint();return;}
   /* what waited for the user may go on now, also when their answer went straight to the program */
   ttIdle();ttMerge();T.allWait=ttAllWait(T);ttFill();ttPaint();}
+/* a did not read the user's next goal yet (ttNextGoal) */
+const ttUnread=a=>!!TT.earlier&&a.role==='orchestrator'&&a.box.some(m=>m.kind==='work');
+/* a line can be typed into window t now: it rests, nothing there could be answered by it, and the user is not in it */
+const ttClear=t=>tmRests(t)&&!ttEnded(t)&&!tmMenu(t)&&!tmPrompted(t)&&!tmKeys(t);
 function ttWatch(a){
-  const t=a.t;if(t.tmHold){a.quiet=0;a.since=Date.now();return;}
+  const t=a.t,next=ttUnread(a);if(t.tmHold){a.quiet=0;a.since=Date.now();return;}
   /* it works again, or the user is there: nobody has to look any more, before it did nothing for as long once more. A window
      that shows or gets another size draws its prompt again, which looks like work for a moment: that is none */
   a.busy=tmRests(t)?0:(a.busy||0)+1;
   if((a.looked||a.stalled)&&(a.busy>=TT_WORKS||(t.tmKeyAt||0)>a.looked)){a.looked=a.stalled=false;a.quiet=0;}
   a.quiet=tmRests(t)?a.quiet+1:0;const owes=TMR.owes(TT,a);
-  const w=TMR.stuck({secs:a.quiet,slow:t.ai==='open',ended:ttEnded(t),met:!!t.tmMet,user:a.waits==='user'||tmAsking(t),owes,stop:tmStopped(t,a.since),keys:tmKeys(t),told:a.told});
+  const w=TMR.stuck({secs:a.quiet,slow:t.ai==='open',ended:ttEnded(t),met:!!t.tmMet,user:a.waits==='user'||(next?tmMenu(t)||tmPrompted(t):tmAsking(t)),owes,/* the first line about a next goal needs no more than at Send */stop:next&&!a.told||tmStopped(t,a.since,next),keys:tmKeys(t),told:a.told});
   if(w==='reopen')ttLost(a);
   else if(w==='remind'){a.told=1;a.quiet=0;a.since=Date.now();log.info('agents','a team agent reminded',{role:a.role});tmType(t,TT_REMIND[owes]);}
   /* only the user can see what it is */
@@ -412,7 +416,7 @@ function ttCall(a,tool,x){
     if(o&&tool==='ship')ttShip(a,ttText(x.message));else if(!(o&&tool==='get_work'&&ttTake(a,true)))tmSay(t,T.st==='met'?'The goal is met'+(o?', and the user sees your summary':'')+'. Stop here.':'This team was stopped. Stop here.');
     return;}
   /* a call from before it read the next goal (ttNextGoal) is about the last one: it does nothing for this one */
-  if(T.earlier&&a.role==='orchestrator'&&tool!=='get_work'&&a.box.some(m=>m.kind==='work'))return ttNo(a,'The user has a next goal for this team, and you made this call before you read it. Nothing was done. Call get_work.');
+  if(tool!=='get_work'&&ttUnread(a))return ttNo(a,'The user has a next goal for this team, and you made this call before you read it. Nothing was done. Call get_work.');
   /* it calls again: what its program asked is answered, most of the time */
   if(T.asks.some(q=>q.st==='open'&&q.kind==='program'&&q.from===a.id))ttProgram(a);
   if(T.paused&&tool!=='ask_user'){ttKeepBack(a,{tool,x});return;}
@@ -506,8 +510,8 @@ function ttProgram(a,said=''){
     if(!tmAsking(t))tmNote(t,'the team needs you');ttPaint();return;}
   /* a window that is drawn again can be without it for a moment */
   if(was?.key==='first'&&!t.tmMet&&++a.off<TT_GONE)return;
-  /* while a call waits, a question in the words of its last reply is none */
-  const is=tmAsking(t)&&!(t.tmHold&&!hook&&!k.menu),key=is&&!hook?t.ag.askKey||'':'',own=!!key&&!k.menu;
+  /* while a call waits, a question in the words of its last reply is none, nor is one from before a next goal that it did not read */
+  const is=tmAsking(t)&&!(t.tmHold&&!hook&&!k.menu)&&!(ttUnread(a)&&!tmMenu(t)),key=is&&!hook?t.ag.askKey||'':'',own=!!key&&!k.menu;
   if(!is&&!was||is&&was&&(was.key===key||!key))return;
   const opts=key&&!k.items?k.opts||[]:[],x={kind:'program',text:key&&k.q||'Its program asks something in its window.',choices:opts.map(o=>String(o.t||o.label||o.k)),keys:opts.map(o=>String(o.k)),key,own,at:Date.now()};
   /* now it can be read: still the same one */
