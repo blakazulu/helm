@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-27
+
+### Fixed
+- A team whose orchestrator is Codex starts on your next goal at once. Helm's line about the new goal could stay unsent in Codex's window, so nothing happened until you pressed Enter there.
+- A team agent that does nothing for two minutes is listed as needing you, also when it is Codex. Its window redraws itself about once a minute, and Helm took that for work.
+- When Claude asks an agent of a team whether you trust the folder and its window is low, the team's list says so. Before, it only said that the agent does nothing.
+
 ## [0.21.0] - 2026-12-27
 
 ### Added

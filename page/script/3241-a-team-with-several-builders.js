@@ -387,7 +387,7 @@ function ttWatch(a){
      that shows or gets another size draws its prompt again, which looks like work for a moment: that is none */
   a.busy=tmRests(t)?0:(a.busy||0)+1;
   if((a.looked||a.stalled)&&(a.busy>=TT_WORKS||(t.tmKeyAt||0)>a.looked)){a.looked=a.stalled=false;a.quiet=0;}
-  a.quiet=tmRests(t)?a.quiet+1:0;const owes=TMR.owes(TT,a);
+  a.quiet=tmRests(t)?a.quiet+1:t.state==='busy'&&a.busy<TT_WORKS&&t.ag?.st!=='working'&&t.aiSt!=='working'?a.quiet:0;const owes=TMR.owes(TT,a);
   const w=TMR.stuck({secs:a.quiet,slow:t.ai==='open',ended:ttEnded(t),met:!!t.tmMet,user:a.waits==='user'||(next?tmMenu(t)||tmPrompted(t):tmAsking(t)),owes,/* the first line about a next goal needs no more than at Send */stop:next&&!a.told||tmStopped(t,a.since,next),keys:tmKeys(t),told:a.told});
   if(w==='reopen')ttLost(a);
   else if(w==='remind'){a.told=1;a.quiet=0;a.since=Date.now();log.info('agents','a team agent reminded',{role:a.role});tmType(t,TT_REMIND[owes]);}

@@ -163,9 +163,12 @@ const AGP=(()=>{
     const n=L.length;if(!n||SHELLP.some(r=>r.test(L[n-1])))return null;
     let m=n-1;while(m>=Math.max(0,n-12)&&!PICK.test(L[m]))m--;if(m<Math.max(0,n-12))return null;
     let a=m,b=m;while(a>0&&L[a-1].trim()&&!/\?$/.test(L[a-1])&&!RULE.test(L[a-1]))a--;while(b<n-1&&L[b+1].trim())b++;
-    const opts=L.slice(a,b+1).join(' '),foot=L.slice(b+1);while(foot.length&&!foot[0].trim())foot.shift();
     /* one paragraph, broken in a narrow window, of keys and what they do */
-    const keys=cl(foot.join(' ')),ends=foot.length>0&&foot.length<4&&foot.every(s=>s.trim())&&/\benter\b/i.test(keys)&&keys.split(/\s*[·•|,()]\s*(?:or |and )?| (?:or|and) /).filter(Boolean).every(s=>KEY.test(s));
+    const isKeys=f=>{const keys=cl(f.join(' '));return f.length>0&&f.length<4&&f.every(s=>s.trim())&&/\benter\b/i.test(keys)&&keys.split(/\s*[·•|,()]\s*(?:or |and )?| (?:or|and) /).filter(Boolean).every(s=>KEY.test(s));};
+    /* in a low window Claude Code leaves out the blank lines: then the keys are the last of the lines under the choices */
+    if(b===n-1)for(let k=1;k<4&&b-k>=m;k++)if(isKeys(L.slice(n-k))){b-=k;break;}
+    const opts=L.slice(a,b+1).join(' '),foot=L.slice(b+1);while(foot.length&&!foot[0].trim())foot.shift();
+    const ends=isKeys(foot);
     if(b===a||b-a>8||!/\b(?:yes|trust|continue|proceed)\b/i.test(opts)||OWNQ.test(opts)||!ends)return null;
     /* the last question above the choices, in a paragraph of its own */
     const ps=[''];for(let i=a-1;i>=Math.max(0,a-24)&&!RULE.test(L[i]);i--)if(L[i].trim())ps[0]=cl(L[i])+' '+ps[0];else ps.unshift('');

@@ -934,7 +934,7 @@ The popup and Stay:
 
 A next goal:
 
-- It has the settings the team was started with, "Builders do not ask for permission" included. The popup says beside Send that the builders will work without asking when that switch is on, or when Claude Code's own settings let Claude builders do so. If wrong: a risk is taken twice by a user who overlooks that line.
+- It has the settings the team was started with, "Builders do not ask for permission" included. The popup says beside Send that the builders will work without asking when that switch is on, or when Claude Code's own settings let Claude builders do so. **Confirmed by the user, 2026-12-27.**
 - For a Codex or OpenCode builder with that switch off the popup says nothing, because Helm does not know whether its own settings let it work without asking. The user accepted those settings at Start, and a line in every such popup would be noise. If wrong: a user whose Codex never asks gets no reminder beside Send.
 - A push question that is still open counts as "Not now" when the user sends the next goal. If wrong: the user has to push themselves.
 - The earlier result leaves the board, and the orchestrator keeps the earlier goals and summaries. If wrong: the user misses the old summary.

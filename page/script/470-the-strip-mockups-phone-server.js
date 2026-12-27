@@ -265,7 +265,7 @@ async function svPvSend(t,e){
   if(tmTrust(a)){toast('Nothing was sent. '+tmName(a)+' asks whether to trust this folder. Answer it first, then send',4000);return;}
   const text=svSendText(pv.pick,pv.top);
   log.info('servers','mockup sent to Claude',{files:pv.mockFiles.length});
-  a.sess.write(text.replace(/[\r\n]+/g,' '));await ckSleep(80);a.sess.write('\r');
+  a.sess.write(text.replace(/[\r\n]+/g,' '));await ckSleep(TM_ENTER);a.sess.write('\r');
   toast('Sent '+baseName(pv.pick)+' to Claude in '+ckName(a));jump(a);ckSoon(a,500);
 }
 /* starts once the world is known (mxStart): the backend; nothing polls until something shows ports */

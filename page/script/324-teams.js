@@ -203,11 +203,13 @@ function teamDrop(k){const T=TEAM,t=T.t[k];delete T.t[k];if(T.rest)T.rest[k]=fal
 /* a member that stopped when the goal was met is told to take its work again (T.rest) */
 function teamWake(k){const T=TEAM,t=T.t[k];if(!T.rest?.[k])return;T.rest[k]=false;if(!t||t.tmHold)return;tmType(t,'There is new work for the team. Call the helm tool get_work.');}
 /* a line and Enter for a member. Never into its program's own first prompt (tmPrompted), where Enter takes the marked choice and
-   Claude's is "No, exit": it waits until that is gone */
+   Claude's is "No, exit": it waits until that is gone. TM_ENTER: an Enter that comes within 120 ms after fast text is part of a
+   paste for Codex, a new line and no Enter, and a busy PC brings the two closer together */
+const /* ms */TM_ENTER=400;
 function tmType(t,x){
   if(t.tmLine!=null){t.tmLine=x;return;}
   if(tmPrompted(t)){tmLater(t,x);return;}
-  t.sess?.write(x);setTimeout(()=>{if(tmPrompted(t))tmLater(t,x);else t.sess?.write('\r');},120);}
+  t.sess?.write(x);setTimeout(()=>{if(tmPrompted(t))tmLater(t,x);else t.sess?.write('\r');},TM_ENTER);}
 /* the line that waits for window t, the newest one only. Given up when the team is over, the window is gone or it called. While a
    team with several builders is paused it waits on */
 function tmLater(t,x){

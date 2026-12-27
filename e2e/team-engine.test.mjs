@@ -2217,7 +2217,7 @@ test('Ctrl+C and a paste by her tools are refused for an agent as the Stop in th
 });
 /* the preview's Send, with its target */
 const preview = (w, wins, o = {}) => {
-  const s = at(470), typed = [], toasts = [], P = { tiles: wins, ckAgents: () => wins, within: () => true, svTopOf: () => 'C:/p', ckLines: () => [], baseName: (p) => p.split('/').pop(), svSendText: (p) => 'Go with ' + p, log: { info() {} }, ckSleep: async () => {}, toast: (x) => toasts.push(x), ckName: (t) => t.role, jump() {}, ckSoon() {}, svPvMocksPaint: (t) => (t.drawn = (t.drawn ?? 0) + 1), IN_TAURI: !o.demo, ttMockOf: (p) => w?.E.ttMockOf(p) ?? null, ttAnswer: (...a) => w.E.ttAnswer(...a), ttOf: (t) => w?.E.TT?.agents.find((a) => a.t === t), teamMode() {}, TMR, tmTrust, tmName: () => 'Claude' };
+  const s = at(470), typed = [], toasts = [], P = { tiles: wins, ckAgents: () => wins, within: () => true, svTopOf: () => 'C:/p', ckLines: () => [], baseName: (p) => p.split('/').pop(), svSendText: (p) => 'Go with ' + p, log: { info() {} }, ckSleep: async () => {}, TM_ENTER: 400, toast: (x) => toasts.push(x), ckName: (t) => t.role, jump() {}, ckSoon() {}, svPvMocksPaint: (t) => (t.drawn = (t.drawn ?? 0) + 1), IN_TAURI: !o.demo, ttMockOf: (p) => w?.E.ttMockOf(p) ?? null, ttAnswer: (...a) => w.E.ttAnswer(...a), ttOf: (t) => w?.E.TT?.agents.find((a) => a.t === t), teamMode() {}, TMR, tmTrust, tmName: () => 'Claude' };
   for (const t of wins) { t.state = 'idle'; t.el = { ...t.el, style: { zIndex: '1' } }; t.sess = { write: (x) => typed.push([t.role, x]) }; }
   const f = new Function(...Object.keys(P), s.slice(s.indexOf('function svSendTarget('), s.indexOf('function svPvTargetMenu(')) + s.slice(s.indexOf('async function svPvSend('), s.indexOf('/* starts once the world is known')) + ';return{svPvSend,svSendTarget};')(...Object.values(P));
   return { ...f, typed, toasts };
@@ -2641,6 +2641,15 @@ test('a window of an open team that hides gives the front only to another one of
 
 /* ---- a program's own first prompt ---- */
 const reads = (s) => AGP.trust(SCR.lines(s));
+test('a first prompt in a low window, where Claude Code leaves out the blank lines and shortens the paths, is still one', () => {
+  const low = (no, yes, foot = ' enter to confirm · esc to cancel') => '─'.repeat(61) + '\n Trust this repository?\n C:/Users/me/AppDat… [+26 chars] …1RpB/shop\n Opened from C:\\Users\\me… [+55 chars] …s\\td41wkou\\b1\n Files here can run code without asking. Learn more\n'
+    + ` ${no} No, exit\n ${yes} Yes, I trust this repository\n` + foot;
+  assert.deepEqual(reads(low('>', ' ')), { no: true });
+  assert.deepEqual(reads(low(' ', '>')), { no: false });
+  assert.deepEqual(reads(low('>', ' ', ' enter to confirm · esc\n to cancel')), { no: true });
+  /* no line with the keys, or something after it */
+  for (const f of ['', ' Working', ' enter to confirm · esc to cancel\nClaude Code did not start.', ' enter to confirm · esc to cancel\nPS C:\\Work>']) assert.equal(reads(low('>', ' ', f)), null, f);
+});
 test("Claude's and Codex's own question about the folder is recognised on their screens, also when it is worded a little differently", () => {
   assert.deepEqual([reads(SCR.claudeTrust), reads(SCR.claudeTrustYes), reads(SCR.codexTrust)], [{ no: true }, { no: false }, { no: false }]);
   const foot = '\n\n Enter to confirm · Esc to exit', rule = '─'.repeat(60) + '\n';
@@ -2721,7 +2730,7 @@ test("the orchestrator's own first prompt: the question is there while the team 
 });
 /* the real tmType, with a clock of its own: run(n) lets n of its waits pass, each as long as it asked for */
 const typer = () => {
-  const src = three.slice(three.indexOf('function tmType('), three.indexOf('/* the goal was met and the user asked')), typed = [], later = [], c = { now: 1000 }, live = { on: true, over: false };
+  const src = three.slice(three.indexOf('const /* ms */TM_ENTER='), three.indexOf('/* the goal was met and the user asked')), typed = [], later = [], c = { now: 1000 }, live = { on: true, over: false };
   const team = { paused: false }, f = new Function('TT', 'ttOf', 'tmTrust', 'tmLive', 'teamOver', 'setTimeout', 'Date', three.match(/^const tmPrompted=.*$/m)[0] + '\n' + src + ';return{tmType};')(team, (t) => !live.three && !!t, tmTrust, () => live.on, () => live.over, (f, ms) => later.push([f, ms]), { now: () => c.now });
   const t = { tm: 'b1', scr: SCR.claudeTrust, term: {}, sess: { write: (x) => typed.push(x) } };
   const run = (n = 1) => { for (let i = 0; i < n; i++) { const l = later.splice(0); if (l.length) c.now += Math.max(...l.map(([, ms]) => ms)); l.forEach(([f]) => f()); } };
@@ -2739,6 +2748,25 @@ test('nothing is typed into a window with a first prompt, no Enter and no Esc: w
   typed.length = 0; tmType(t, 'x'); t.scr = SCR.codexTrust; run(5); assert.deepEqual(typed, ['x']); t.scr = ''; run(4); assert.deepEqual(typed, ['x', 'x', '\r']);
   /* two lines for the same window: one Enter each would answer something. Only the newest waits */
   typed.length = 0; t.scr = SCR.claudeTrust; tmType(t, 'A'); tmType(t, 'B'); assert.equal(later.length, 1); run(2); t.scr = ''; run(6); assert.deepEqual([typed, later.length], [['B', '\r'], 0]);
+});
+test('Enter follows the line later than what Codex takes for a paste, where it would only be a new line', () => {
+  const { tmType, t, typed, later, run } = typer(); t.scr = ''; tmType(t, 'Go on.');
+  /* Codex: an Enter within 120 ms after fast text belongs to that text (paste_burst.rs) */
+  assert.deepEqual(typed, ['Go on.']); assert.ok(later[0][1] >= 300, String(later[0][1])); run(); assert.deepEqual(typed, ['Go on.', '\r']);
+});
+test('a window that is drawn again now and then still rests: after two minutes the user hears of it, also when a line was typed', async () => {
+  for (const told of [0, 1]) {
+    const w = await two(); await w.get('b1'); const a = w.a('b1'), t = a.t; t.tmMet = true; t.tmHold = null; a.told = told;
+    /* as Codex at rest: a second of output about once a minute */
+    for (let i = 0; i < 3; i++) { t.state = 'busy'; await tick(w, 1); t.state = 'idle'; await tick(w, 45); }
+    assert.ok(a.looked, String(told));
+  }
+  /* work that goes on is none of it */
+  const w = await two(); await w.get('b1'); const a = w.a('b1'), t = a.t; t.tmMet = true; t.tmHold = null;
+  for (let i = 0; i < 5; i++) { t.state = 'busy'; await tick(w, 6); t.state = 'idle'; await tick(w, 45); }
+  assert.ok(!a.looked);
+  w.real = true; for (let i = 0; i < 5; i++) { t.aiSt = 'working'; await tick(w, 1); t.aiSt = 'done'; await tick(w, 45); }
+  assert.ok(!a.looked);
 });
 test('a line that waits for a first prompt is given up: at Stop, when the goal is met, when the window goes or the agent called', () => {
   for (const end of [(x) => (x.live.on = false), (x) => (x.t.tm = null), (x) => (x.t.tmHold = { n: 1 }), (x) => (x.live.over = true)]) {
