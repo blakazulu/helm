@@ -19,7 +19,7 @@ const SOURCE = `
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
-public static class HelmMouse {
+public static class NovaMouse {
   [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
   [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public MOUSEINPUT mi; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
@@ -76,19 +76,19 @@ public static class HelmMouse {
  */
 export function osDrag(pid: number, from: Point, to: Point, steps = 24, stepMs = 25): string {
   const script =
-    `$ErrorActionPreference='Stop';Add-Type -TypeDefinition $env:HELM_MOUSE_SRC;` +
-    `[HelmMouse]::Drag([int]$env:HELM_X1,[int]$env:HELM_Y1,[int]$env:HELM_X2,[int]$env:HELM_Y2,[uint32]$env:HELM_PID,${steps},${stepMs})`;
+    `$ErrorActionPreference='Stop';Add-Type -TypeDefinition $env:NOVA_MOUSE_SRC;` +
+    `[NovaMouse]::Drag([int]$env:NOVA_X1,[int]$env:NOVA_Y1,[int]$env:NOVA_X2,[int]$env:NOVA_Y2,[uint32]$env:NOVA_PID,${steps},${stepMs})`;
   return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
     encoding: 'utf8',
     windowsHide: true,
     env: {
       ...process.env,
-      HELM_MOUSE_SRC: SOURCE,
-      HELM_X1: String(Math.round(from.x)),
-      HELM_Y1: String(Math.round(from.y)),
-      HELM_X2: String(Math.round(to.x)),
-      HELM_Y2: String(Math.round(to.y)),
-      HELM_PID: String(pid),
+      NOVA_MOUSE_SRC: SOURCE,
+      NOVA_X1: String(Math.round(from.x)),
+      NOVA_Y1: String(Math.round(from.y)),
+      NOVA_X2: String(Math.round(to.x)),
+      NOVA_Y2: String(Math.round(to.y)),
+      NOVA_PID: String(pid),
     },
   }).trim();
 }

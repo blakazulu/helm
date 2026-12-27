@@ -1,34 +1,34 @@
-/* ==================== Nova's command block (round 68 E): run a command ====================
-   The kind 'command' of Nova's surface (plan docs/superpowers/plans/2026-12-11-nova-surface-slice-5.md, Task 3, rulings
+/* ==================== Nova AI's command block (round 68 E): run a command ====================
+   The kind 'command' of Nova AI's surface (plan docs/superpowers/plans/2026-12-11-nova-surface-slice-5.md, Task 3, rulings
    P13 to P15, P17, P20, P21; mockups/round68/e-plan-command.html's cmBody, the user's pick; style part 279). show
    {kind:'command', args:{command, window?, project?}} puts the exact line on a card "Before it runs", with where it runs
-   (the terminal, its shell, the folder, the branch) and Helm's own risk pill (cmRisk: fixed patterns, never the model).
-   Nothing is typed from Nova's call: only the user's trusted click on Approve (e.isTrusted), a trusted Enter on the card
+   (the terminal, its shell, the folder, the branch) and Nova's own risk pill (cmRisk: fixed patterns, never the model).
+   Nothing is typed from Nova AI's call: only the user's trusted click on Approve (e.isTrusted), a trusted Enter on the card
    (part 764 calls the approve hook) or the spoken phrase "I approve running ..." heard by novaHeard (novaApprove, the
    same call made again). The line is cleaned once (cmClean: one line, no control, bidi or zero-width characters, 500 at
-   most); what the card shows is what the key holds and what Helm types, then Enter (\r), never a bracketed paste. Only
+   most); what the card shows is what the key holds and what Nova types, then Enter (\r), never a bracketed paste. Only
    into a plain terminal (kind term), never a Claude window; at approval the terminal is checked again (alive, idle, not
    on the alternate screen; cmCheck) and a refusal leaves the card in review. A project target opens its terminal at
-   approval. The output is read (cmRead, through tfOutput from the mark Helm sets as it types) on the terminal's idle
+   approval. The output is read (cmRead, through tfOutput from the mark Nova sets as it types) on the terminal's idle
    edges (cmEdge, from setState) and once a second while it runs, the card is open and the page visible: never per
    output chunk; the last CM_OUT lines, each cut to CM_LINE, as text. Done is the idle edge after the command (no exit
-   code: Helm has no shell hooks). The output never goes to Gemini. One command card at a time (P21): a new one replaces
+   code: Nova has no shell hooks). The output never goes to Gemini. One command card at a time (P21): a new one replaces
    one in review and is refused while one runs. Memory only (no store key). Logs: command {op, mode, ms}, fixed words
    only; never the command, a folder, a window name or the output.
    Ship by voice (Task 4, rulings P2, P3, P11, P16): mode commit (cmShip) shows the commit message (editable: Edit,
    Done; an edit changes the key and drops a spoken approval) and the changed files, and on approval runs Ship's commit
    part (shipRun(top, 0, 'commit')); its done state offers Push..., a card of its own (cmPush, mode push) that runs the
    push part. Both check Ship's own refusals again at approval (novaShipBusy, a question on screen) and have no Stop.
-   Mode script (cmScript): a script Nova started at once, as a click in the menu does, shown already running. */
+   Mode script (cmScript): a script Nova AI started at once, as a click in the menu does, shown already running. */
 const CM={x:null,seq:0,poll:0};
 const CM_MAX=500,CM_OUT=200,CM_LINE=300;
 const CM_TITLE={run:'Run a command',commit:'Commit',push:'Push',script:'Run a script'};
 const CM_IC={branch:nsSv('<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2.5 3-7 4"/>'),
   ok:nsSv('<path d="M3.5 8.5l3 3 6-6.5"/>')};
-const CM_BUSY='The terminal is busy, so Helm did not type the command.',CM_GONE='The terminal has closed, so Helm did not type the command.';
+const CM_BUSY='The terminal is busy, so Nova did not type the command.',CM_GONE='The terminal has closed, so Nova did not type the command.';
 const CM_NOTYET='The terminal is not ready yet. Try approving again in a moment.';
-const CM_CLAUDE='Helm never types a command into a Claude window. Name a terminal or a project.';
-const cmAi=t=>'Helm never types a command into '+(t.ai==='codex'?'a Codex':'an OpenCode')+' window. Name a terminal or a project.';
+const CM_CLAUDE='Nova never types a command into a Claude window. Name a terminal or a project.';
+const cmAi=t=>'Nova never types a command into '+(t.ai==='codex'?'a Codex':'an OpenCode')+' window. Name a terminal or a project.';
 const cmLog=(op,mode,ms)=>log.info('nova','command',ms==null?{op,mode}:{op,mode,ms:Math.round(ms)});
 
 /* ---- the line (P13) ---- */
@@ -44,12 +44,12 @@ function cmCleanAll(s){
   s=s.replace(CM_STRIP,'').trim();
   return s||null;
 }
-/* the line as Helm shows, keys and types it (CM_MAX at most), or null */
+/* the line as Nova shows, keys and types it (CM_MAX at most), or null */
 function cmClean(s){
   const c=cmCleanAll(s);if(c==null)return null;
   return Array.from(c).slice(0,CM_MAX).join('').trim()||null;
 }
-/* ---- the risk pill (P14): Helm's own patterns. Every command asks, whatever its pill ---- */
+/* ---- the risk pill (P14): Nova's own patterns. Every command asks, whatever its pill ---- */
 const CM_RISK={warn:'Deletes, ends or changes the system',safe:'Reads only',ask:'Runs a command'};
 const CM_W='(?:^|[\\s;&|(`])',CM_E='(?=$|[\\s;&|)`])';
 const CM_WARN=[
@@ -69,7 +69,7 @@ function cmRisk(line){
 
 /* ---- where it runs ---- */
 const cmTile=x=>x?.wid?tiles.find(o=>o.wid===x.wid)||null:null;
-/* {t} a terminal, {top, name} a project whose terminal opens at approval, or an answer for Nova */
+/* {t} a terminal, {top, name} a project whose terminal opens at approval, or an answer for Nova AI */
 async function cmTarget(a,ctx){
   if(novaStr(a.window)){
     const w=novaWins(a.window,false);if(w.error)return w;
@@ -91,7 +91,7 @@ async function cmTarget(a,ctx){
 }
 /* a shell that is up: the real makers in place, a session, quiet, its prompt on screen */
 const cmShellUp=t=>{const b=t?.term?.buffer.active;return REAL_READY===IN_TAURI&&!!t.sess&&t.state==='idle'&&!!b&&(b.cursorX>0||b.cursorY>0);};
-/* why Helm will not type into t now (P13's run-time checks), or ''. A terminal Helm opened for a project (t.cmFresh)
+/* why Nova will not type into t now (P13's run-time checks), or ''. A terminal Nova opened for a project (t.cmFresh)
    must first show its shell up once: until then it is not ready */
 function cmCheck(t){
   if(!t||!tiles.includes(t)||t.closing||t.el?.classList.contains('closing')||t.state==='dead')return CM_GONE;
@@ -150,7 +150,7 @@ async function cmApprove(by){
     nvDropApr(x.key);x.by=by;nvApproved('command',by);
     x.state='run';x.t0=performance.now();x.ms=0;x.out=[];x.sawBusy=false;x.stopped=false;
     x.name=novaWinName(t)||x.name;x.cwd=t.cwd||x.cwd;
-    if(!cmType(t)){x.state='fail';x.res='Helm could not type into the terminal.';cmLog('failed',x.mode);nsPaintSoon('command');return{error:x.res};}
+    if(!cmType(t)){x.state='fail';x.res='Nova could not type into the terminal.';cmLog('failed',x.mode);nsPaintSoon('command');return{error:x.res};}
     clearInterval(CM.poll);CM.poll=setInterval(cmTick,1000);
     nsPaintSoon('command');
     return{ok:true};
@@ -204,7 +204,7 @@ function cmDone(x){
 /* the terminal's edges (setState, part 260): the idle edge after the command reads the output and ends the run */
 function cmEdge(t,prev,s){
   const x=CM.x;if(!x||x.state!=='run'||(x.mode!=='run'&&x.mode!=='script')||t.wid!==x.wid)return;
-  /* a script's terminal: only what comes after Helm typed its line counts (the shell's own start comes before) */
+  /* a script's terminal: only what comes after Nova typed its line counts (the shell's own start comes before) */
   if(x.mode==='script'&&!t.tf?.mark)return;
   if(s==='busy'){x.sawBusy=true;return;}
   /* read once xterm has parsed what came before the edge (an empty write's callback runs after it) */
@@ -223,7 +223,7 @@ function cmTick(){
   if(!document.hidden&&NS.chips.get('command')?.card)cmRead();
   const el=performance.now()-x.t0;
   if(x.mode==='run'&&!x.sawBusy&&t.state==='idle'&&el>=3000){cmRead();cmDone(x);}
-  /* a script: quiet since Helm typed it (3 s) ends by the prompt; one still going after CM_SCRIPT_MS stops the poll
+  /* a script: quiet since Nova typed it (3 s) ends by the prompt; one still going after CM_SCRIPT_MS stops the poll
      (it runs on in its terminal, Stop stays) */
   else if(x.mode==='script'){
     if(t.tf?.mark&&!x.sawBusy&&t.state==='idle'&&el>=3000){cmRead();x.going=!cmPromptBack(t);cmDone(x);}
@@ -348,7 +348,7 @@ function cmPromptBack(t){
   const l=b.getLine(b.baseY+b.cursorY)?.translateToString(true)||'';
   return /(?:^PS .*>|[>$#%])\s*$/.test(l.slice(0,b.cursorX+1).trimEnd()+' ');
 }
-/* a script Nova started (scripts run): the card shows it already running, never in review; only when the card is free
+/* a script Nova AI started (scripts run): the card shows it already running, never in review; only when the card is free
    (no card, or one done, cancelled or failed). Answers the card or null */
 function cmScript(t,top,cmd){
   const o=CM.x;if(o&&!['done','cancel','fail'].includes(o.state))return null;
@@ -363,7 +363,7 @@ function cmScript(t,top,cmd){
   return x;
 }
 
-/* ---- what Nova does (show command) ---- */
+/* ---- what Nova AI does (show command) ---- */
 const CM_SAID={review:"Waiting for the user's approval.",run:'Running.',done:'Finished.',cancel:'Cancelled.',fail:'It did not run.'};
 async function cmAct(a,ctx){
   a=a||{};
@@ -384,8 +384,8 @@ async function cmAct(a,ctx){
     if(x.state==='review'){
       o.key=x.key;
       const g=await novaApprove(ctx,o);if(g)return g;
-      /* the card the phrase was for, still waiting: not replaced, edited or answered while Nova waited */
-      if(CM.x!==x||x.key!==o.key||x.state!=='review')return{error:'The card changed while Nova waited. The user approves it there.'};
+      /* the card the phrase was for, still waiting: not replaced, edited or answered while Nova AI waited */
+      if(CM.x!==x||x.key!==o.key||x.state!=='review')return{error:'The card changed while Nova AI waited. The user approves it there.'};
       const r=await cmApprove('voice');if(r.error)return r;
       return{ok:true,said:'Running it on the card.',shown:false};
     }
@@ -438,7 +438,7 @@ function cmEditToggle(){
   else{x.edit=true;x.focusEd=true;}
   nsPaintSoon('command');
 }
-/* the body is .ns-q inside .ns-pl (see_helm names its controls by their aria-label only; Nova never presses them,
+/* the body is .ns-q inside .ns-pl (see_app names its controls by their aria-label only; Nova AI never presses them,
    NOVA_PRESS_NEVER): the line, the folder and the output as text only */
 function cmBody(b){
   b.classList.add('ns-q');cmWire(b);
@@ -523,6 +523,6 @@ nsReg('command',{title:'Before it runs',icon:NS_IC.plan,color:'var(--gold)',w:44
   label:()=>({review:'Approve?',run:'Running',done:'Done',cancel:'Cancelled',fail:'Failed'})[CM.x?.state]||'Command',
   tip:()=>CM.x?'Before it runs: '+CM_TITLE[CM.x.mode]:'Before it runs',meta:()=>CM.x?CM_TITLE[CM.x.mode]:'',body:b=>cmBody(b),
   review:()=>CM.x?.state==='review',approve:by=>cmApprove(by),cancel:by=>cmCancel(by),primary:()=>CM.x&&document.querySelector('.ns-card[data-kind="command"] [data-cm="ok"]'),
-  line:'one shell command in a terminal: command (exact, one line), window or project. Helm shows it on a card the user approves; after they say I approve running, call again the same way',
+  line:'one shell command in a terminal: command (exact, one line), window or project. Nova shows it on a card the user approves; after they say I approve running, call again the same way',
   params:{type:'object',properties:{command:{type:'string'},window:{type:'string'},project:{type:'string'}}},
   act:(a,ctx)=>cmAct(a,ctx),nd:()=>'Command'});

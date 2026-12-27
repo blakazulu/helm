@@ -1,4 +1,4 @@
-//! Nova's choice of key and model: which key to use, which rung of the model ladder, and the
+//! Nova AI's choice of key and model: which key to use, which rung of the model ladder, and the
 //! notices shown when that changes. Pure and in memory (one `Ladder` per app run): it sees key
 //! ids and labels only, never secrets, and takes `now` (unix seconds) as a parameter.
 
@@ -68,7 +68,7 @@ pub enum DayCap {
 /// Google's free-tier limits per rung, in `LADDER`'s order: (requests a day, tokens a minute,
 /// `None` when not known: the meter says "unknown", never a guess). Approximate: what AI Studio's limits page showed for a free key on
 /// 2026-12-06 (the phase 1 spike); Google has no API that says them or what is left, and changes
-/// them. The usage meter shows them next to what Helm counted, labelled approximate.
+/// them. The usage meter shows them next to what Nova counted, labelled approximate.
 pub const FREE: [(DayCap, Option<u32>); 4] = [
     (DayCap::None, Some(65_000)),
     (DayCap::None, Some(65_000)),
@@ -94,7 +94,7 @@ pub const OUT_TEXT: &str = "I've hit today's free limit, back after midnight Pac
 /// The `text` notice: the Live rungs are used up, the text rung is next.
 pub const TEXT_TEXT: &str = "Live voice is used up for today. Using a text model and Windows' own voice.";
 /// The `offline` notice.
-pub const OFFLINE_TEXT: &str = "Cannot reach Google. Check the connection and click Nova to try again.";
+pub const OFFLINE_TEXT: &str = "Cannot reach Google. Check the connection and click Nova AI to try again.";
 
 /// A Live rung out of quota is skipped this long (Live has no daily cap on the free tier, only
 /// tokens per minute); the text rung's quota and a missing model last the Pacific day.
@@ -275,7 +275,7 @@ impl Ladder {
                     ),
                     None => notice(
                         "refused",
-                        "Google refused your key. Check it in Settings > Nova keys and usage."
+                        "Google refused your key. Check it in Settings > Nova AI keys and usage."
                             .to_string(),
                     ),
                 }
@@ -316,7 +316,7 @@ impl Ladder {
             Fail::Network => notice("offline", OFFLINE_TEXT.to_string()),
             Fail::Other => notice(
                 "failed",
-                "Something went wrong talking to Google. Click Nova to try again.".to_string(),
+                "Something went wrong talking to Google. Click Nova AI to try again.".to_string(),
             ),
         }
     }
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(n.kind, "refused");
         assert_eq!(
             n.text,
-            "Google refused your key. Check it in Settings > Nova keys and usage."
+            "Google refused your key. Check it in Settings > Nova AI keys and usage."
         );
         assert_eq!(l.pick(&ks, NOON), Pick::NoKeys);
     }
@@ -510,7 +510,7 @@ mod tests {
         assert_eq!(n.kind, "offline");
         assert_eq!(
             n.text,
-            "Cannot reach Google. Check the connection and click Nova to try again."
+            "Cannot reach Google. Check the connection and click Nova AI to try again."
         );
         assert_eq!(l.pick(&ks, NOON), use_of("A", 0));
     }
@@ -524,7 +524,7 @@ mod tests {
         assert_eq!(n.kind, "failed");
         assert_eq!(
             n.text,
-            "Something went wrong talking to Google. Click Nova to try again."
+            "Something went wrong talking to Google. Click Nova AI to try again."
         );
         assert_eq!(l.pick(&ks, NOON), use_of("A", 0));
     }

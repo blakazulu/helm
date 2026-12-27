@@ -3,11 +3,11 @@ import { expect, test } from '../fixtures';
 import { sideCards } from '../fixtures/deck';
 
 /**
- * Nova sees and uses Helm (docs/superpowers/specs/2026-12-08-nova-sees-and-uses-helm-design.md, pieces 1 and 2; the
- * user's goal, 2026-12-08: whatever the mouse and keyboard do inside Helm, Nova does too). see_helm answers an outline
- * of the controls Helm shows, grouped by region, top layer first, each with a ref (b1, b2...) valid until the next
- * outline; never terminal text. use_helm presses, types into, picks or toggles one control by ref or name; nothing
- * changed is ok + unverified. NOVA_PRESS_ASK and the answers to Helm's own question (but its Cancel) wait for the
+ * Nova AI sees and uses Nova (docs/superpowers/specs/2026-12-08-nova-sees-and-uses-app-design.md, pieces 1 and 2; the
+ * user's goal, 2026-12-08: whatever the mouse and keyboard do inside Nova, Nova AI does too). see_app answers an outline
+ * of the controls Nova shows, grouped by region, top layer first, each with a ref (b1, b2...) valid until the next
+ * outline; never terminal text. use_app presses, types into, picks or toggles one control by ref or name; nothing
+ * changed is ok + unverified. NOVA_PRESS_ASK and the answers to Nova's own question (but its Cancel) wait for the
  * user's spoken approval; NOVA_PRESS_NEVER is refused with its reason. The tests call novaRunTool directly, as Rust's
  * 'tool' event does, in the app and in the demo.
  */
@@ -19,12 +19,12 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 type Answer = { ok?: boolean; said?: string; error?: string; choices?: string[]; needs_approval?: boolean; phrase?: string; unverified?: boolean; outline?: string; count?: number };
 const run = (page: Page, name: string, args: unknown) => js<Answer>(page, `novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)})`);
 const see = async (page: Page, where?: string) => {
-  const r = await run(page, 'see_helm', where ? { where } : {});
+  const r = await run(page, 'see_app', where ? { where } : {});
   expect(r.ok, JSON.stringify(r)).toBe(true);
   return r.outline!;
 };
-const use = (page: Page, args: Record<string, unknown>) => run(page, 'use_helm', args);
-/** The user's words as Rust's 'heard' event brings them, once Nova asked for them (as in nova-acts.spec.ts). */
+const use = (page: Page, args: Record<string, unknown>) => run(page, 'use_app', args);
+/** The user's words as Rust's 'heard' event brings them, once Nova AI asked for them (as in nova-acts.spec.ts). */
 const heard = (page: Page, text: string) =>
   js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
     NAP.talking=false;NAP.talkEnd=a?a.at+500:now-1000;NAP.cap=null;novaHeard(${JSON.stringify(text)},true);return true})()`);
@@ -46,18 +46,18 @@ async function terms(page: Page, n: number) {
   await expect.poll(() => js<number>(page, 'hkOrder().filter(t=>t.term).length')).toBe(n);
 }
 
-bodies.push(['the catalog has see_helm and use_helm, short', async (page, errors) => {
+bodies.push(['the catalog has see_app and use_app, short', async (page, errors) => {
   await ready(page);
   const tools = await js<{ name: string; description: string; parameters?: any }[]>(page, 'novaTools(true)');
   const by = Object.fromEntries(tools.map((t) => [t.name, t]));
-  expect(by.see_helm.description).toContain('Never terminal text');
-  expect(by.use_helm.parameters.properties.action.enum).toEqual(['press', 'type', 'pick', 'toggle', 'scroll', 'menu']);
-  expect(by.use_helm.parameters.properties.item.type).toBe('array');
-  expect(by.use_helm.parameters.properties.direction.enum).toEqual(['up', 'down', 'top', 'bottom']);
-  expect(by.see_helm.parameters.properties.folder.type).toBe('string');
-  expect(by.use_helm.parameters.required).toEqual(['action']);
-  for (const t of ['see_helm', 'use_helm']) expect(JSON.stringify(by[t]).length, t).toBeLessThan(1_260);
-  // the whole catalog stays under 25,000 characters (14,418 with these two on 2026-12-08, 14,833 with scroll and folder, 14,932 with menu, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries and 18,070 with reopen, terminal and git and 18,156 with replace_in_files on 2026-12-09; 16,971 with show on 2026-12-10, when the limit rose to 25,000 for Nova's cards; 17,717 with show's kinds pad, time, answer and news; 17,824 with digest (measured in the demo, 2026-12-10), 17,834 with the nova.chime key (measured in the demo, 2026-12-11), 18,271 with show's kinds error and claude (measured in the demo, 2026-12-11), 18,738 with plan and command (measured in the demo, 2026-12-11), 19,025 with task and when_free (measured in the demo, 2026-12-11), 19,224 with claude_usage and claude_model (measured in the demo, 2026-12-11))
+  expect(by.see_app.description).toContain('Never terminal text');
+  expect(by.use_app.parameters.properties.action.enum).toEqual(['press', 'type', 'pick', 'toggle', 'scroll', 'menu']);
+  expect(by.use_app.parameters.properties.item.type).toBe('array');
+  expect(by.use_app.parameters.properties.direction.enum).toEqual(['up', 'down', 'top', 'bottom']);
+  expect(by.see_app.parameters.properties.folder.type).toBe('string');
+  expect(by.use_app.parameters.required).toEqual(['action']);
+  for (const t of ['see_app', 'use_app']) expect(JSON.stringify(by[t]).length, t).toBeLessThan(1_260);
+  // the whole catalog stays under 25,000 characters (14,418 with these two on 2026-12-08, 14,833 with scroll and folder, 14,932 with menu, 15,349 with nova_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries and 18,070 with reopen, terminal and git and 18,156 with replace_in_files on 2026-12-09; 16,971 with show on 2026-12-10, when the limit rose to 25,000 for Nova AI's cards; 17,717 with show's kinds pad, time, answer and news; 17,824 with digest (measured in the demo, 2026-12-10), 17,834 with the nova.chime key (measured in the demo, 2026-12-11), 18,271 with show's kinds error and claude (measured in the demo, 2026-12-11), 18,738 with plan and command (measured in the demo, 2026-12-11), 19,025 with task and when_free (measured in the demo, 2026-12-11), 19,224 with claude_usage and claude_model (measured in the demo, 2026-12-11))
   expect(JSON.stringify(tools).length).toBeLessThan(25_000);
   expect(errors).toEqual([]);
 }]);
@@ -72,7 +72,7 @@ bodies.push(["the outline lists the top question's buttons first; Cancel answers
   expect(o.split('\n')[1]).toMatch(/^Behind the question \(answer it first\): .*the sidebar/);
   expect(o).not.toContain('[b3 ');
   // a control behind the question is not pressed
-  expect(await use(page, { action: 'press', name: 'Collapse to rail' })).toEqual({ error: 'Helm is asking you something on screen. Answer it first.' });
+  expect(await use(page, { action: 'press', name: 'Collapse to rail' })).toEqual({ error: 'Nova is asking you something on screen. Answer it first.' });
   // Delete (by its ref) waits for the user's spoken approval; the question stays
   const d = await use(page, { action: 'press', ref: 'b2' });
   expect(d.needs_approval).toBe(true);
@@ -150,7 +150,7 @@ bodies.push(['type into the sidebar search filters the folders', async (page, er
 bodies.push(['a press that changes nothing is unverified', async (page, errors) => {
   await ready(page);
   await settingsAt(page, 'appearance');
-  expect(await use(page, { action: 'press', name: 'Appearance' })).toEqual({ ok: true, unverified: true, said: 'Done, but nothing in Helm changed.' });
+  expect(await use(page, { action: 'press', name: 'Appearance' })).toEqual({ ok: true, unverified: true, said: 'Done, but nothing in Nova changed.' });
   await js(page, 'closePrefs(true);true');
   expect(errors).toEqual([]);
 }]);
@@ -168,22 +168,22 @@ bodies.push(['an ask-first button waits for the spoken approval, then runs', asy
   expect((await use(page, { action: 'press', name: 'Reset' })).error).toBe('I did not hear the approval. Ask the user to say: "I approve resetting".');
   expect(await js<number>(page, 'SET.size')).toBe(17);
   await heard(page, 'I approve resetting');
-  expect(await use(page, { action: 'press', name: 'Reset' })).toEqual({ ok: true, said: 'Helm says: Settings reset to defaults' });
+  expect(await use(page, { action: 'press', name: 'Reset' })).toEqual({ ok: true, said: 'Nova says: Settings reset to defaults' });
   expect(await js<number>(page, 'SET.size')).toBe(await js<number>(page, 'SET_DEFAULT.size'));
   await js(page, 'closePrefs(true);NAP.apr=null;true');
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['a never button is refused with its reason; Nova never types into a terminal', async (page, errors) => {
+bodies.push(['a never button is refused with its reason; Nova AI never types into a terminal', async (page, errors) => {
   await ready(page);
   await js(page, 'SET.nova=true;true');
   await settingsAt(page, 'nova');
-  expect(await use(page, { action: 'toggle', name: 'Nova on', on: false })).toEqual({ error: 'That turns Nova off; only you do that, in Settings > Nova.' });
+  expect(await use(page, { action: 'toggle', name: 'Nova AI on', on: false })).toEqual({ error: 'That turns Nova AI off; only you do that, in Settings > Nova AI.' });
   expect(await js<boolean>(page, 'SET.nova!==false')).toBe(true);
   await js(page, 'closePrefs(true);true');
   await terms(page, 1);
   expect(await use(page, { action: 'type', name: 'terminal', text: 'dir' })).toEqual({
-    error: 'Nova never types into a terminal. To give Claude text, use send_to_claude; a paste into a terminal is helm_action term.paste.',
+    error: 'Nova AI never types into a terminal. To give Claude text, use send_to_claude; a paste into a terminal is nova_action term.paste.',
   });
   expect(errors).toEqual([]);
 }]);
@@ -207,12 +207,12 @@ bodies.push(['terminal text never appears in an outline', async (page, errors) =
   expect(errors).toEqual([]);
 }]);
 
-test.describe('Nova sees and uses Helm (app)', { tag: ['@app', '@nova', '@dialogs', '@settings', '@sidebar'] }, () => {
+test.describe('Nova AI sees and uses Nova (app)', { tag: ['@app', '@nova', '@dialogs', '@settings', '@sidebar'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
 
-test.describe('Nova sees and uses Helm (demo)', { tag: ['@demo', '@nova', '@dialogs', '@settings', '@sidebar'] }, () => {
+test.describe('Nova AI sees and uses Nova (demo)', { tag: ['@demo', '@nova', '@dialogs', '@settings', '@sidebar'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 
   test('the window git menu: a press opens it, its Push asks first, then pushes', async ({ preview }) => {
@@ -241,7 +241,7 @@ test.describe('Nova sees and uses Helm (demo)', { tag: ['@demo', '@nova', '@dial
     // the sidebar does not follow the new terminal (150 ms after it opens, follow would step the drawer from scripts to
     // nebula-app, so under load seed.js was gone by the right-click below); this test is about the menu, not follow
     await js(page, 'SET.follow=false;true');
-    expect((await run(page, 'see_helm', { folder: 'nebula-app/scripts' })).outline).toMatch(/\[b\d+ file seed\.js\]/);
+    expect((await run(page, 'see_app', { folder: 'nebula-app/scripts' })).outline).toMatch(/\[b\d+ file seed\.js\]/);
     const terms = () => js<number>(page, 'tiles.length');
     const n = await terms();
     const a = await use(page, { action: 'menu', name: 'seed.js', item: ['Run seed.js'] });
@@ -249,7 +249,7 @@ test.describe('Nova sees and uses Helm (demo)', { tag: ['@demo', '@nova', '@dial
     expect(a.phrase).toBe('I approve running Run seed.js in the menu "seed.js"');
     // nothing runs before the approval; the key holds the file's exact path, so it is never spent on another file
     expect(await terms()).toBe(n);
-    expect(await js<string>(page, 'NAP.apr.key')).toBe('use_helm|running|Run seed.js|the menu "seed.js"|~/Code/nebula-app/scripts/seed.js');
+    expect(await js<string>(page, 'NAP.apr.key')).toBe('use_app|running|Run seed.js|the menu "seed.js"|~/Code/nebula-app/scripts/seed.js');
     await heard(page, 'I approve running');
     const ok = await use(page, { action: 'menu', name: 'seed.js', item: ['Run seed.js'] });
     expect(ok.ok, JSON.stringify(ok)).toBe(true);
@@ -257,7 +257,7 @@ test.describe('Nova sees and uses Helm (demo)', { tag: ['@demo', '@nova', '@dial
     // the user's own click on the item runs at once, as ever
     await js(page, "(()=>{const r=[...document.querySelectorAll('#tree .row')].find(r=>r.dataset.path?.endsWith('/seed.js'));r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:200,clientY:200}));return true})()");
     await expect.poll(() => js<boolean>(page, "!!menu&&!!menu.querySelector('[data-mid=\"file.run\"]')")).toBe(true);
-    // Nova's menu from the run above may still be on its way out: click in the one menu left
+    // Nova AI's menu from the run above may still be on its way out: click in the one menu left
     await expect(page.locator('.menu.on')).toHaveCount(1);
     await page.locator('.menu.on [data-mid="file.run"]').click();
     await expect.poll(terms).toBe(n + 2);
@@ -276,7 +276,7 @@ test.describe('Nova sees and uses Helm (demo)', { tag: ['@demo', '@nova', '@dial
     for (const [sel, name] of [['hand', 'Hand to Claude'], ['retry', 'Retry']]) {
       const ask = await js<{ key: string; act: string } | null>(page, `seeAsk({el:SH.el.querySelector('.ck-step.fail [data-sh="${sel}"]'),name:${JSON.stringify(name)},ctx:'',g:{short:'ship'}})`);
       expect(ask, sel).not.toBeNull();
-      expect(ask!.key).toBe(`use_helm|pushing|${name}|ship`);
+      expect(ask!.key).toBe(`use_app|pushing|${name}|ship`);
       expect(ask!.act).toBe(`pushing ${name} in ship`);
     }
     await js(page, 'closeShip(true);true');

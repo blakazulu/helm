@@ -1,4 +1,4 @@
-//! Nova's last rung: when every Live model is used up for the day on the key in use, a Gemini
+//! Nova AI's last rung: when every Live model is used up for the day on the key in use, a Gemini
 //! text model hears the user's recorded words and Windows' own voice (WinRT
 //! `SpeechSynthesizer`) says the reply.
 //!
@@ -65,7 +65,7 @@ const WAV_MAX: u64 = 64 << 20;
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
 /// The system instruction on the text rung: the persona, the phase 2 rules without the Live
-/// tool (the goodbye is the answer's `end`), that Nova can only talk here (this rung has no
+/// tool (the goodbye is the answer's `end`), that Nova AI can only talk here (this rung has no
 /// tools), then the JSON rule.
 pub fn system_text(p: &NovaPrefs, langs: &[String]) -> String {
     let rules = nova_session::PHASE2_RULES.replace(LIVE_GOODBYE, ".");
@@ -512,7 +512,7 @@ pub struct TextCtx<'a> {
     pub floor: &'a mut NoiseFloor,
     /// The session's echo canceller and barge gate.
     pub ear: &'a mut Ear,
-    /// Esc while Nova speaks (`Nova::hush`): her voice stops, the talk goes on.
+    /// Esc while Nova AI speaks (`Nova::hush`): her voice stops, the talk goes on.
     pub hush: &'a mut Option<mpsc::UnboundedReceiver<nova_session::Hush>>,
     /// A sample plays beside the talk (`Nova::claim`): while it is true the microphone is not
     /// heard, her voice is cut, and the quiet end waits.
@@ -705,7 +705,7 @@ impl Turns<'_> {
         true
     }
 
-    /// Esc while Nova speaks: her voice stops; the next tick goes on as when a reply
+    /// Esc while Nova AI speaks: her voice stops; the next tick goes on as when a reply
     /// ends (`listening`, or the end after a goodbye).
     fn cut(&mut self) -> bool {
         if !self.c.spk.playing() {
@@ -725,7 +725,7 @@ impl Turns<'_> {
             return;
         }
         let dt = (f.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE)) as u32;
-        // Nova's own voice taken out (once the canceller has the speaker's reference)
+        // Nova AI's own voice taken out (once the canceller has the speaker's reference)
         let snd = self.c.ear.clean(f, &**self.c.spk, dt);
         let lv = snd.level;
         self.mic_level = lv;
@@ -744,7 +744,7 @@ impl Turns<'_> {
             self.keep(f);
         }
         match self.c.ear.gate(snd, dt) {
-            // Nova's own voice from the speakers
+            // Nova AI's own voice from the speakers
             Gate::Hold => return,
             Gate::Barge => {
                 nova_session::log_barge(snd.raw, lv, self.c.ear.gate.echo(), self.c.ear.aec());
@@ -869,7 +869,7 @@ impl Turns<'_> {
             }
         };
         tracing::info!(area = "nova", ms, end, "nova text answer");
-        // only "stop" (or "enough", "quiet", "די", ...): Nova says nothing and waits
+        // only "stop" (or "enough", "quiet", "די", ...): Nova AI says nothing and waits
         let reply = if !end && nova_session::stop_only(&heard) {
             tracing::info!(area = "nova", "nova stop words");
             String::new()
@@ -1174,9 +1174,9 @@ mod tests {
         assert!(s.contains("When the user says goodbye or asks to end the talk, say a short goodbye."), "{s}");
         // "stop" alone only stops her talking
         assert!(s.contains("stop talking: say nothing at all and wait"), "{s}");
-        // no tools on this rung: Nova says it can only talk, and never names helm_action
+        // no tools on this rung: Nova AI says it can only talk, and never names nova_action
         assert!(s.contains(nova_session::TALK_RULE), "{s}");
-        assert!(!s.contains("helm_action"), "{s}");
+        assert!(!s.contains("nova_action"), "{s}");
         assert!(JSON_RULE.ends_with(" \"end\" is true only when the user said goodbye or asked to end the talk."), "{JSON_RULE}");
     }
 }

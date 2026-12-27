@@ -2,7 +2,7 @@
    A boat on open water behind every window (design: mockups/round19/1-drift.html; spec:
    docs/superpowers/specs/2026-12-01-drift-design.md). Every window that is not away(t) is an island. Mouse only:
    it never takes the keys. Nothing exists while it is off; the loop runs only while it is on, not paused and
-   Helm has the focus (mxAway). A Claude window waiting on the user pauses it (ckWaiting, from ckRender); only
+   Nova has the focus (mxAway). A Claude window waiting on the user pauses it (ckWaiting, from ckRender); only
    a click on Resume goes on. The best score is kept in canvas-terminal-drift; on/off never is. */
 /* var, not const: applySettings, renderStrip, ckRender and the board's right-click read DR before this runs */
 var DR={on:false,paused:false,why:'',ask:null,answered:false,k:1,w:0,h:0,canvas:null,ctx:null,hud:null,card:null,ro:null,
@@ -15,7 +15,7 @@ function drIslands(){
   return out;
 }
 const drIn=(x,y,m)=>DR.isl.some(r=>x>r.x-m&&x<r.x+r.w+m&&y>r.y-m&&y<r.y+r.h+m);
-/* the water ends at the Nova hub's top while the bar is docked (the dock covers the board's bottom edge) */
+/* the water ends at the Nova AI hub's top while the bar is docked (the dock covers the board's bottom edge) */
 const drBot=()=>DR.h-hubReserve();
 const drOpen=(x,y,m)=>{const k=DR.k;return x>20*k&&y>56*k&&x<DR.w-20*k&&y<Math.min(DR.h-64*k,drBot()-14*k)&&!drIn(x,y,m);};
 function drSpawn(){
@@ -209,5 +209,5 @@ function ebPaint(){
       +(dr?`<span class="dr">Bored? ${esc(dr)} starts Drift, a game behind the windows</span>`:'');}
   EB.el.hidden=false;
 }
-/* Helm can start with nothing open: renderStrip already ran before this part, so paint the empty board and bar once more */
+/* Nova can start with nothing open: renderStrip already ran before this part, so paint the empty board and bar once more */
 setTimeout(()=>{ebPaint();renderStrip();},0);

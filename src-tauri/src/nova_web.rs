@@ -1,14 +1,14 @@
-//! Nova's web search with the user's own Tavily key.
+//! Nova AI's web search with the user's own Tavily key.
 //!
 //! The key check (`GET /usage`): the answer's numbers (`parse_usage`), the reason a Test shows
 //! (`test_with`), at most one Test per `TEST_EVERY` (`Gate`).
 //!
 //! The search (`POST /search`, `web_search_with`, the command `nova_web_search`): only the query
-//! leaves Helm, and only what `query_ok` allows (no paths, key-like text, long codes or pasted
+//! leaves Nova, and only what `query_ok` allows (no paths, key-like text, long codes or pasted
 //! lines; cut to `QUERY_MAX`). The body asks for a basic search of `MAX_RESULTS` and nothing
 //! extra (`request_body`: no answer, no raw content, no images, no favicons). Results are
 //! untrusted data: `parse_found` cleans titles and snippets (`nova_live::clean_text`), keeps
-//! http(s) links only (`nova_live::web_uri`) and never fetches a result page. Helm's own caps
+//! http(s) links only (`nova_live::web_uri`) and never fetches a result page. Nova's own caps
 //! (`Caps`: `PER_MIN` a minute, `PER_DAY` a Pacific day from the meter) refuse before the network.
 //! Failures are fixed codes (`code_of`, `EGROUNDED`, `ENOKEY`, `EQUERY`, `ECAP:minute|day`,
 //! `EUNREAD`, `ENET`); never a query, a result, a URL or the key in an error.
@@ -47,7 +47,7 @@ pub const QUERY_MAX: usize = 200;
 pub const SNIPPET_MAX: usize = 300;
 /// Results asked for and kept.
 pub const MAX_RESULTS: usize = 5;
-/// Helm's own caps: searches in any 60 s, and per Pacific day (the meter's day).
+/// Nova's own caps: searches in any 60 s, and per Pacific day (the meter's day).
 pub const PER_MIN: usize = 6;
 pub const PER_DAY: u32 = 60;
 /// A search waits this long for Tavily's whole answer.
@@ -104,7 +104,7 @@ pub fn parse_usage(body: &str) -> Usage {
     Usage { used, limit, plan: plan.trim().to_string() }
 }
 
-/// Tavily, as Helm calls it. `TavilyApi` on the network, `SandboxSearch` in sandbox mode.
+/// Tavily, as Nova calls it. `TavilyApi` on the network, `SandboxSearch` in sandbox mode.
 pub trait SearchApi {
     /// The key's usage (`GET /usage`).
     fn usage(&self, key: &str) -> Result<Usage, Fail>;
@@ -390,7 +390,7 @@ fn long_code(s: &str) -> bool {
     })
 }
 
-/// Text that must never leave Helm in a search: a path or an environment reference, key-like
+/// Text that must never leave Nova in a search: a path or an environment reference, key-like
 /// text, a secret's label or assignment, a user name in a web address, an email address, or a
 /// long code.
 fn private_text(s: &str) -> bool {
@@ -450,7 +450,7 @@ fn collapse(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The query as it may leave Helm: fullwidth letters folded to ASCII; `hidden_mark` characters
+/// The query as it may leave Nova: fullwidth letters folded to ASCII; `hidden_mark` characters
 /// (tags, variation selectors, soft hyphen, fillers) dropped; control, bidi and other invisible
 /// characters (zero-width, format) become spaces; whitespace collapses; cut to `QUERY_MAX`
 /// characters. `EQUERY` (fixed, never any of the text) for an empty
@@ -581,7 +581,7 @@ pub fn search(api: &dyn SearchApi, key: &str, q: &str, topic: Option<&str>, time
     search_status(api, key, q, topic, time).0.map_err(String::from)
 }
 
-/// Helm's own caps: the times of the searches sent in the last minute (memory); the day's count
+/// Nova's own caps: the times of the searches sent in the last minute (memory); the day's count
 /// comes from the meter.
 pub struct Caps {
     minute: VecDeque<Instant>,
@@ -705,7 +705,7 @@ pub struct KeyView {
     #[serde(flatten)]
     pub info: nova::SearchKeyInfo,
     pub state: &'static str,
-    /// What Helm saw of Google Search in this run (`Nova::google_state`: `on`, `refused`,
+    /// What Nova saw of Google Search in this run (`Nova::google_state`: `on`, `refused`,
     /// `unknown`) and, when refused, the refused key's label (the user's own words, for the lane).
     pub google: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]

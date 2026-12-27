@@ -3,7 +3,7 @@ import { expect, test } from '../fixtures';
 
 /**
  * A layout the user picks (Grid, Side by side, Stacked, Focus) stays on: the windows are fitted again when the sidebar,
- * Helm's window or the set of windows changes, until the user moves or resizes one. Cascade is laid out once.
+ * Nova's window or the set of windows changes, until the user moves or resizes one. Cascade is laid out once.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 type R = { id: string; x: number; y: number; w: number; h: number };
@@ -61,7 +61,7 @@ async function drag(page: Page, id: string, where: 'bar' | 'grip', dx: number) {
 type Body = (page: Page, errors: string[]) => Promise<void>;
 const bodies: [string, Body][] = [];
 
-bodies.push(['a grid fits the board again when the sidebar folds and unfolds, and when Helm gets smaller', async (page, errors) => {
+bodies.push(['a grid fits the board again when the sidebar folds and unfolds, and when Nova gets smaller', async (page, errors) => {
   await start(page, 4);
   await js(page, "arrange('grid')");
   const first = await rects(page);

@@ -1,7 +1,7 @@
-//! Live status of Codex windows: Codex runs `helm.exe --codex-hook` for a few of its events, and that writes the
+//! Live status of Codex windows: Codex runs `nova.exe --codex-hook` for a few of its events, and that writes the
 //! window's state file as Claude Code's hooks do (agents.rs: never a prompt or an answer). The hooks go into Codex's
 //! own `hooks.json` only on the user's click, next to what is there and after a backup. Codex asks the user once
-//! whether it may run them. A window Helm opened with Codex has `HELM_AI=codex`: a Codex that Claude started, or the
+//! whether it may run them. A window Nova opened with Codex has `NOVA_AI=codex`: a Codex that Claude started, or the
 //! other way round, says nothing about the window it runs in.
 
 use std::path::{Path, PathBuf};
@@ -21,10 +21,10 @@ pub fn file() -> Option<PathBuf> {
 /// Codex runs a hook in PowerShell on Windows, where a quoted program needs `&` before it.
 fn entry(exe: &Path) -> Value {
     let cmd = format!("& \"{}\" {ARG}", exe.to_string_lossy().replace('\\', "/"));
-    json!({ "hooks": [{ "type": "command", "command": cmd, "timeout": 3, "statusMessage": "Helm live status" }] })
+    json!({ "hooks": [{ "type": "command", "command": cmd, "timeout": 3, "statusMessage": "Nova live status" }] })
 }
 
-/// In for every event, for this Helm.
+/// In for every event, for this Nova.
 pub fn on(path: &Path, exe: &Path) -> Result<bool, String> {
     let (v, _) = agents::read_settings(path)?;
     let want = &entry(exe)["hooks"][0]["command"];
@@ -54,8 +54,8 @@ pub fn remove(path: &Path, backups: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Helm itself goes: its hooks go too, and `app` notes it, so the next Helm puts them back.
-pub fn remove_with_helm(path: &Path, backups: &Path, app: &mut settings::AppSettings) {
+/// Nova itself goes: its hooks go too, and `app` notes it, so the next Nova puts them back.
+pub fn remove_with_nova(path: &Path, backups: &Path, app: &mut settings::AppSettings) {
     if remove(path, backups) == Ok(true) {
         app.codex_hooks_back = true;
     }
@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn goes_in_beside_the_users_hooks_and_out_again() {
         let t = tempfile::tempdir().unwrap();
-        let (path, bk, exe) = (t.path().join("hooks.json"), t.path().join("bk"), Path::new(r"C:\Helm\helm.exe"));
+        let (path, bk, exe) = (t.path().join("hooks.json"), t.path().join("bk"), Path::new(r"C:\Nova\nova.exe"));
         let mine = json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}});
         std::fs::write(&path, mine.to_string()).unwrap();
         assert!(!on(&path, exe).unwrap());
@@ -85,11 +85,11 @@ mod tests {
         assert!(on(&path, exe).unwrap());
         let (v, _) = agents::read_settings(&path).unwrap();
         assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 2);
-        assert_eq!(v["hooks"]["PermissionRequest"][0]["hooks"][0]["command"], "& \"C:/Helm/helm.exe\" --codex-hook");
+        assert_eq!(v["hooks"]["PermissionRequest"][0]["hooks"][0]["command"], "& \"C:/Nova/nova.exe\" --codex-hook");
         assert_eq!(std::fs::read_dir(&bk).unwrap().count(), 2, "one backup and the note");
-        // Helm goes and comes back, then the user takes them out
+        // Nova goes and comes back, then the user takes them out
         let mut app = settings::AppSettings::default();
-        remove_with_helm(&path, &bk, &mut app);
+        remove_with_nova(&path, &bk, &mut app);
         assert!(app.codex_hooks_back && !on(&path, exe).unwrap());
         keep(&path, exe, &bk, &mut app).unwrap();
         assert!(!app.codex_hooks_back && on(&path, exe).unwrap());
@@ -100,11 +100,11 @@ mod tests {
     }
 
     #[test]
-    fn a_file_helm_cannot_read_stays() {
+    fn a_file_nova_cannot_read_stays() {
         let t = tempfile::tempdir().unwrap();
         let path = t.path().join("hooks.json");
         std::fs::write(&path, "{ nope").unwrap();
-        assert!(install(&path, Path::new("helm.exe"), t.path()).is_err());
+        assert!(install(&path, Path::new("nova.exe"), t.path()).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ nope");
     }
 }

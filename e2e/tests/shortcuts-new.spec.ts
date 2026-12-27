@@ -8,7 +8,7 @@ import { expect, test } from '../fixtures';
  * The nine new rebindable shortcuts (round 39 B): Fold all (Ctrl+Shift+F6), the recent Claude sessions (Ctrl+Shift+L),
  * the front window's git menu (Ctrl+Shift+K), this project's mockups (Ctrl+Shift+O), Ship (Ctrl+Shift+S), the dev
  * servers (Ctrl+Shift+P), the sidebar file list (Ctrl+Shift+E), talk to Claude (Ctrl+Shift+U, the app only) and talk
- * to Nova (Ctrl+Shift+Q).
+ * to Nova AI (Ctrl+Shift+Q).
  *
  * Each default does its action; with no front window (or the wrong one) a toast says why; the controls that do the
  * same show the keys; Settings > Shortcuts lists them; and every id a "keys:" comment names is in KEYS.
@@ -21,10 +21,10 @@ type Dirs = { git: string; plain: string; mock: string };
 type Body = (page: Page, errors: string[], w: World, d: Dirs) => Promise<void>;
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const bodies: [string, Body][] = [];
-/* WebView2 runs Tauri's start-up scripts in every frame; the mockups preview's pages (helmpreview frames without
+/* WebView2 runs Tauri's start-up scripts in every frame; the mockups preview's pages (novapreview frames without
    allow-scripts) refuse them and say so in the console, sometimes after their test ended (the app is shared by the
-   file's tests): the sandbox at work, not an error of Helm's (as in previews.spec.ts) */
-const SANDBOX_NOTE = /^Blocked script execution in 'http:\/\/helmpreview\.localhost\/\w+(?:\/[^']+)?' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
+   file's tests): the sandbox at work, not an error of Nova's (as in previews.spec.ts) */
+const SANDBOX_NOTE = /^Blocked script execution in 'http:\/\/novapreview\.localhost\/\w+(?:\/[^']+)?' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
 const real = (errors: string[]) => errors.filter((e) => !SANDBOX_NOTE.test(e));
 
 async function ready(page: Page) {
@@ -190,12 +190,12 @@ bodies.push(['sidebar list: the keys move into the file list, the folded sidebar
   expect(real(errors)).toEqual([]);
 }]);
 
-bodies.push(['talk to Claude: dictation in the front Claude window; Nova live, another window or the demo say why', async (page, errors, w) => {
+bodies.push(['talk to Claude: dictation in the front Claude window; Nova AI live, another window or the demo say why', async (page, errors, w) => {
   await ready(page);
   if (w === 'demo') {
     await board(page);
     await page.keyboard.press('Control+Shift+KeyU');
-    await expect.poll(() => toastText(page)).toBe('Talk to Claude needs the Helm app');
+    await expect.poll(() => toastText(page)).toBe('Talk to Claude needs the Nova app');
     expect(real(errors)).toEqual([]);
     return;
   }
@@ -213,7 +213,7 @@ bodies.push(['talk to Claude: dictation in the front Claude window; Nova live, a
   expect(await js<string[]>(page, '__mic.typed')).toEqual([' ']);
   // nothing starts on screen: the space is taken back
   await expect(mic).toHaveAttribute('data-st', 'idle', { timeout: 8000 });
-  // Nova has the microphone: her talk ends, then dictation starts (the user, 2026-12-07; here no session runs in
+  // Nova AI has the microphone: her talk ends, then dictation starts (the user, 2026-12-07; here no session runs in
   // Rust, so the stop finds none and the page clears itself)
   await js(page, 'NOVA.live=true');
   await page.keyboard.press('Control+Shift+KeyU');
@@ -230,7 +230,7 @@ bodies.push(['talk to Claude: dictation in the front Claude window; Nova live, a
   expect(real(errors)).toEqual([]);
 }]);
 
-bodies.push(['talk to Nova: talks as a click on NOVA AI does, and a hidden Nova stays hidden; off says so', async (page, errors) => {
+bodies.push(['talk to Nova AI: talks as a click on NOVA AI does, and a hidden Nova AI stays hidden; off says so', async (page, errors) => {
   await ready(page);
   await js(page, 'window.__talk=0;window.__ot=novaOnTalk;novaOnTalk=()=>{window.__talk++}');
   try {
@@ -239,7 +239,7 @@ bodies.push(['talk to Nova: talks as a click on NOVA AI does, and a hidden Nova 
     await js(page, "tiles.find(t=>t.term&&t.state!=='dead').term.focus()");
     await page.keyboard.press('Control+Shift+KeyQ');
     await expect.poll(() => js<number>(page, 'window.__talk')).toBe(1);
-    // round 43 A: the key no longer shows Nova; a hidden Nova talks
+    // round 43 A: the key no longer shows Nova AI; a hidden Nova AI talks
     expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
     // a click on NOVA AI is the same
     await page.locator('#nova-ai').click();
@@ -250,12 +250,12 @@ bodies.push(['talk to Nova: talks as a click on NOVA AI does, and a hidden Nova 
     await page.keyboard.press('Control+Shift+KeyQ');
     await expect.poll(() => js<number>(page, 'window.__talk')).toBe(3);
     // the sphere says both keys
-    expect(await js<string>(page, 'NOVA.hit.dataset.tip')).toBe('Nova: click or Ctrl+Shift+Q to talk, drag to move, scroll to resize. Ctrl+Shift+Y minimizes it');
-    // Nova turned off
+    expect(await js<string>(page, 'NOVA.hit.dataset.tip')).toBe('Nova AI: click or Ctrl+Shift+Q to talk, drag to move, scroll to resize. Ctrl+Shift+Y minimizes it');
+    // Nova AI turned off
     await js(page, 'SET.nova=false');
     await board(page);
     await page.keyboard.press('Control+Shift+KeyQ');
-    await expect.poll(() => toastText(page)).toBe('Nova is off. Turn it on in Settings > Nova');
+    await expect.poll(() => toastText(page)).toBe('Nova AI is off. Turn it on in Settings > Nova AI');
     expect(await js<number>(page, 'window.__talk')).toBe(3);
   } finally {
     await js(page, 'SET.nova=true;novaOnTalk=window.__ot;delete window.__ot;novaShow(false);true');

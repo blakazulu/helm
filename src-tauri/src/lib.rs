@@ -107,7 +107,7 @@ fn browser_keys_off(main: &tauri::WebviewWindow) -> Result<(), String> {
 /// Frames never leave the HTML preview's origin or a dev server on this PC (the
 /// preview window): a frame navigation anywhere else (a page setting
 /// `location`, a meta refresh, a link) is cancelled before it starts, so the
-/// frame keeps its page. Helm has no other frames.
+/// frame keeps its page. Nova has no other frames.
 fn frames_stay(main: &tauri::WebviewWindow) -> Result<(), String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_4, ICoreWebView2Frame2};
     use webview2_com::{
@@ -135,7 +135,7 @@ fn frames_stay(main: &tauri::WebviewWindow) -> Result<(), String> {
                     })),
                     &mut token,
                 )?;
-                // Helm's own frames, each by the role it has when created: only the preview window's
+                // Nova's own frames, each by the role it has when created: only the preview window's
                 // frame (named DEV_FRAME) may go to a dev server; HTML previews and thumbnails stay
                 // on the preview origin, so a page there cannot reach localhost
                 let core4: ICoreWebView2_4 = core.cast()?;
@@ -184,7 +184,7 @@ fn frames_stay(main: &tauri::WebviewWindow) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-/// What Helm does when one of WebView2's processes fails.
+/// What Nova does when one of WebView2's processes fails.
 #[derive(Debug, PartialEq)]
 enum Recovery {
     /// The page's process ended: load the page again (it says so in a toast).
@@ -200,7 +200,7 @@ enum Recovery {
     Log,
 }
 
-/// Reloads allowed within `RELOAD_WINDOW` before Helm gives up.
+/// Reloads allowed within `RELOAD_WINDOW` before Nova gives up.
 const MAX_RELOADS: usize = 3;
 const RELOAD_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -226,9 +226,9 @@ fn recovery(kind: i32, reloads: &mut Vec<Instant>, now: Instant) -> Recovery {
 
 /// The page lives in a WebView2 renderer process. If that process ends (a crash,
 /// out of memory, the GPU driver taking it down, someone ending it), WebView2
-/// leaves the window empty and Helm, whose title bar and controls are part of
+/// leaves the window empty and Nova, whose title bar and controls are part of
 /// the page, could not be used or even closed from its own buttons. wry does not
-/// watch for this, so Helm does: the page is loaded again (with `#recovered`, so
+/// watch for this, so Nova does: the page is loaded again (with `#recovered`, so
 /// it tells the user). The old page's terminals end on their own (their events
 /// can no longer be delivered, see `pty::start_tracked`).
 fn page_recovers(main: &tauri::WebviewWindow) -> Result<(), String> {
@@ -303,10 +303,10 @@ fn page_recovers(main: &tauri::WebviewWindow) -> Result<(), String> {
 }
 
 /// Ctrl+C in a terminal must stop the program running there. Whether a process
-/// ignores Ctrl+C is inherited from its parent: a Helm started by a program that
+/// ignores Ctrl+C is inherited from its parent: a Nova started by a program that
 /// ignores it (a test runner, another tool's shell) would hand that on to every
 /// shell and program it starts, and Ctrl+C (or the cockpit's Stop) would do
-/// nothing. Helm clears it for itself, so its shells start with Ctrl+C working.
+/// nothing. Nova clears it for itself, so its shells start with Ctrl+C working.
 fn ctrl_c_reaches_children() {
     use windows::Win32::System::Console::SetConsoleCtrlHandler;
     // SAFETY: no handler routine; only the process's "ignore Ctrl+C" flag changes.
@@ -316,32 +316,32 @@ fn ctrl_c_reaches_children() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Claude Code's hook (helm.exe --agent-hook): write the state file, exit.
+    // Claude Code's hook (nova.exe --agent-hook): write the state file, exit.
     if let Some(code) = agents::hook_main() {
         std::process::exit(code);
     }
-    // The tool an agent in a Helm window asks others with (helm.exe --team-tool): serve it, exit.
+    // The tool an agent in a Nova window asks others with (nova.exe --team-tool): serve it, exit.
     if let Some(code) = team::main() {
         std::process::exit(code);
     }
-    // Claude Code's guard in a team's builder or reviewer window (helm.exe --team-guard): deny commit and push, exit.
+    // Claude Code's guard in a team's builder or reviewer window (nova.exe --team-guard): deny commit and push, exit.
     if let Some(code) = team_guard::main() {
         std::process::exit(code);
     }
-    // Codex's hook for its own helper agents (helm.exe --codex-helper): name or hold their model, exit.
+    // Codex's hook for its own helper agents (nova.exe --codex-helper): name or hold their model, exit.
     if let Some(code) = codexhelper::main() {
         std::process::exit(code);
     }
-    // Claude Code's status line in a Helm window (helm.exe --status-line): keep the row's numbers, exit.
+    // Claude Code's status line in a Nova window (nova.exe --status-line): keep the row's numbers, exit.
     if let Some(code) = statusline::main() {
         std::process::exit(code);
     }
-    // The uninstaller (helm.exe --remove-hooks): take Helm's hooks out, exit.
+    // The uninstaller (nova.exe --remove-hooks): take Nova's hooks out, exit.
     if let Some(code) = agents::remove_hooks_main() {
         std::process::exit(code);
     }
     ctrl_c_reaches_children();
-    // End-to-end tests only (HELM_E2E=1 and its own flag): the clipboard
+    // End-to-end tests only (NOVA_E2E=1 and its own flag): the clipboard
     // keeper runs instead of the app, and nothing else starts.
     if let Some(code) = clip::e2e_keeper() {
         std::process::exit(code);
@@ -368,7 +368,7 @@ pub fn run() {
     perf::start_sampler();
     // Create the kill-on-close job before any child process starts.
     job::global();
-    // Claude Code hooks: Helm puts them in once (normally the installer already did).
+    // Claude Code hooks: Nova puts them in once (normally the installer already did).
     std::thread::spawn(agents::auto_install_at_start);
     // Installers left by an earlier update check are not kept.
     std::thread::spawn(|| update::clean(&e2e::app_data_dir().join("updates")));
@@ -385,14 +385,14 @@ pub fn run() {
         .manage(std::sync::Arc::new(machine::Machine::default()))
         .manage(std::sync::Arc::new(android::Adb::default()))
         .manage(std::sync::Arc::new(jobs::Tasks::default()))
-        // Nova: the running voice session and the model ladder (one per run).
+        // Nova AI: the running voice session and the model ladder (one per run).
         .manage({
             let nova = nova_session::Nova::with_usage(e2e::app_data_dir().join(nova_usage::FILE));
             // whether a Tavily key is saved, for web search (the key commands keep it current)
             nova.set_web_key(nova::search_key().has);
             std::sync::Arc::new(nova)
         })
-        // Settings > Nova's samples kept (memory and `<app data>\nova\samples`) and its warm-ups.
+        // Settings > Nova AI's samples kept (memory and `<app data>\nova\samples`) and its warm-ups.
         .manage(std::sync::Arc::new(nova_samples::Samples::at(&e2e::app_data_dir())))
         // "Hey Nova": the wake word listener (nothing runs while its switch is off).
         .manage(std::sync::Arc::new(nova_wake::Wake::default()))
@@ -415,7 +415,7 @@ pub fn run() {
             }
         })
         // The dev preview's wrapper: a page with no script that frames one dev
-        // server address, so Helm's own CSP never has to name localhost.
+        // server address, so Nova's own CSP never has to name localhost.
         .register_uri_scheme_protocol(preview::DEV_SCHEME, |_, req| preview::dev_respond(&req))
         // Video and audio previews: one file per random token, in ranges, read on
         // a worker thread (never the main thread, never a whole file).
@@ -429,18 +429,18 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(move || responder.respond(m.respond(&req)));
         })
         .plugin(
-            tauri::plugin::Builder::<tauri::Wry>::new("helm-frames")
+            tauri::plugin::Builder::<tauri::Wry>::new("nova-frames")
                 .js_init_script_on_all_frames(preview::FRAME_GUARD)
                 .build(),
         )
-        // A close request the page does not answer in time closes Helm anyway.
+        // A close request the page does not answer in time closes Nova anyway.
         .on_window_event(|window, event| {
             winstate::on_window_event(window, event);
             closing::on_window_event(window, event);
             if matches!(event, tauri::WindowEvent::Moved(_)) {
                 browser::moved();
             }
-            // Nova's talk microphone pauses while Helm is not in focus (the user, 2026-12-08).
+            // Nova AI's talk microphone pauses while Nova is not in focus (the user, 2026-12-08).
             // Sandbox mode never: its window never takes the focus by design.
             if let tauri::WindowEvent::Focused(focused) = event
                 && window.label() == "main"
@@ -448,20 +448,20 @@ pub fn run() {
             {
                 use tauri::Manager;
                 if let Some(nova) = window.try_state::<std::sync::Arc<nova_session::Nova>>() {
-                    // a website of the inner browser took the keyboard: the user is still in Helm
+                    // a website of the inner browser took the keyboard: the user is still in Nova
                     nova.set_focus(*focused || browser::in_front(window.app_handle()));
                 }
             }
         })
         .setup(move |app| {
             use tauri::Manager;
-            // The watcher never reports Helm's own writes (log, settings,
+            // The watcher never reports Nova's own writes (log, settings,
             // WebView2 profile), even inside a watched home folder.
             let own = e2e::own_dirs(&app.config().identifier);
             search::set_own_dirs(&own);
             app.manage(std::sync::Arc::new(watch::Watcher::new(&own)));
             // No Windows title bar: ask for the rounded corners Windows 11
-            // gives normal windows (the page draws Helm's own top strip).
+            // gives normal windows (the page draws Nova's own top strip).
             if let Some(main) = app.get_webview_window("main") {
                 let _ = logging::timed("window", "round corners", || frame::round_corners(&main));
                 // End-to-end tests: the test build creates the window hidden
@@ -521,25 +521,25 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::helm_readdir,
-            commands::helm_stat,
-            commands::helm_path_kind,
-            commands::helm_path_tail,
-            commands::helm_exists,
-            commands::helm_path_state,
-            commands::helm_read_file,
-            commands::helm_read_text,
-            commands::helm_read_bytes,
+            commands::nova_readdir,
+            commands::nova_stat,
+            commands::nova_path_kind,
+            commands::nova_path_tail,
+            commands::nova_exists,
+            commands::nova_path_state,
+            commands::nova_read_file,
+            commands::nova_read_text,
+            commands::nova_read_bytes,
             commands::preview_put,
             commands::preview_drop,
             commands::media_open,
             commands::media_close,
             commands::os_scrollbars_always,
-            commands::helm_write_file,
-            commands::helm_exec,
-            commands::helm_open_path,
-            commands::helm_os,
-            commands::helm_e2e,
+            commands::nova_write_file,
+            commands::nova_exec,
+            commands::nova_open_path,
+            commands::nova_os,
+            commands::nova_e2e,
             commands::git_status,
             commands::find_repos,
             commands::git_last_commit,
@@ -739,9 +739,9 @@ pub fn run() {
             tracing::error!(
                 area = "app",
                 reason = e.to_string().as_str(),
-                "Helm could not run"
+                "Nova could not run"
             );
-            panic!("error while running Helm: {e}");
+            panic!("error while running Nova: {e}");
         })
         // Closing: the page has already asked about unsaved files (its close
         // request handler) before the window goes. When the process ends,
@@ -751,10 +751,10 @@ pub fn run() {
                 tracing::info!(
                     area = "app",
                     uptime_s = started.elapsed().as_secs(),
-                    "Helm closing"
+                    "Nova closing"
                 );
                 use tauri::Manager;
-                // Nova's usage counts not written yet (a talk that ended in the last second, or
+                // Nova AI's usage counts not written yet (a talk that ended in the last second, or
                 // one going on) are written now.
                 if let Some(nova) = app.try_state::<std::sync::Arc<nova_session::Nova>>() {
                     nova.usage_flush();

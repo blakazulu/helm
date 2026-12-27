@@ -282,12 +282,12 @@ test.describe('Fleet Deck (demo)', { tag: ['@demo', '@sidebar', '@rail'] }, () =
     await expect(page.locator('#svcard')).toHaveClass(/\bon\b/);
   });
 
-  test('the head has Helm, Settings, Keyboard shortcuts and Control center; three clicks on Helm start the easter egg; the machine strip sits above the Claude dock', async ({ preview }) => {
+  test('the head has Nova, Settings, Keyboard shortcuts and Control center; three clicks on Nova start the easter egg; the machine strip sits above the Claude dock', async ({ preview }) => {
     const page = preview.page;
     await deckReady(page);
     for (const id of ['set-btn', 'keys-btn', 'cc-btn']) await expect(page.locator(`.deck-head #${id}`)).toBeVisible();
     const brand = page.locator('.deck-head .deck-brand b');
-    await expect(brand).toHaveText('Helm');
+    await expect(brand).toHaveText('Nova');
     await brand.click({ clickCount: 3 });
     await expect(page.locator('.cap-win')).toBeVisible();
     await js(page, 'capClose()');

@@ -1,7 +1,7 @@
 # Vendored Tauri 2.12.7 with one security fix
 
 `vendor/tauri` is the `tauri` crate 2.12.7 from crates.io, used through `[patch.crates-io]` in
-`src-tauri/Cargo.toml`. The only change is in `src/webview/mod.rs` (search for `HELM PATCH`):
+`src-tauri/Cargo.toml`. The only change is in `src/webview/mod.rs` (search for `NOVA PATCH`):
 `Webview::on_message` lets the channel data command `plugin:__TAURI_CHANNEL__|fetch` skip the ACL
 only for the app's own origin (`channel_fetch_allowed`), instead of for every origin.
 
@@ -12,12 +12,12 @@ equivalent fix; then re-run `e2e/tests/devservers.spec.ts` (the channel thief) a
 The change, in `src/webview/mod.rs` (`on_message`) and `src/lib.rs`:
 
 - `on_message` builds `app_origins` (the `tauri` protocol URL and the app URL) and the ACL
-  exemption reads `!helm_channel_fetch_allowed(&request.cmd, &request.url, &app_origins)` instead of
+  exemption reads `!nova_channel_fetch_allowed(&request.cmd, &request.url, &app_origins)` instead of
   `request.cmd != crate::ipc::channel::FETCH_CHANNEL_DATA_COMMAND`.
-- `pub fn helm_channel_fetch_allowed(cmd, origin, app_origins)` (end of `src/webview/mod.rs`): the
+- `pub fn nova_channel_fetch_allowed(cmd, origin, app_origins)` (end of `src/webview/mod.rs`): the
   command is the channel fetch and the origin (scheme, host, port) is one of the app's.
-- `pub const HELM_PATCHED: bool = true;` in `src/lib.rs`. Helm's `src/patch_check.rs` asserts it at
-  compile time and unit-tests `helm_channel_fetch_allowed`, so the build or `cargo test` fails if
+- `pub const NOVA_PATCHED: bool = true;` in `src/lib.rs`. Nova's `src/patch_check.rs` asserts it at
+  compile time and unit-tests `nova_channel_fetch_allowed`, so the build or `cargo test` fails if
   the patched crate is not the one in use.
 
 ## Moving to a newer Tauri before upstream fixes it
@@ -26,7 +26,7 @@ The change, in `src/webview/mod.rs` (`on_message`) and `src/lib.rs`:
    origin (or limits it to the app's own origin), drop the vendored copy instead.
 2. Copy the new crate from the registry (`~/.cargo/registry/src/*/tauri-<version>`) over
    `src-tauri/vendor/tauri`, keeping this file.
-3. Re-apply the three changes above (search for `HELM PATCH` in the old copy, or `git diff` the
+3. Re-apply the three changes above (search for `NOVA PATCH` in the old copy, or `git diff` the
    previous vendor commit against the registry copy it came from).
 4. Bump `tauri` in `src-tauri/Cargo.toml` to the same version (the `[patch.crates-io]` entry only
    applies when the versions match; `cargo tree -i tauri` must show `vendor/tauri`).

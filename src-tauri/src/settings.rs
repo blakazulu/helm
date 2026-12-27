@@ -1,8 +1,8 @@
-//! Helm's own settings file, `<app data dir>\settings.json`.
+//! Nova's own settings file, `<app data dir>\settings.json`.
 //!
 //! It holds what must be known before the window opens (the page's own
 //! settings stay in its localStorage): **Start as administrator**, and whether
-//! Helm has already put its Claude Code hooks in once.
+//! Nova has already put its Claude Code hooks in once.
 //! The folder comes from `e2e::app_data_dir()`, so the end-to-end tests use a
 //! file inside their sandbox and never the user's.
 
@@ -18,32 +18,32 @@ use crate::{agents, e2e};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
-    /// Start Helm elevated (one UAC prompt at launch). On by default.
+    /// Start Nova elevated (one UAC prompt at launch). On by default.
     pub start_admin: bool,
-    /// Helm put its Claude Code hooks in once (or found them there), on its
+    /// Nova put its Claude Code hooks in once (or found them there), on its
     /// first start; it never does again, so an Uninstall stays uninstalled.
     pub hooks_auto: bool,
-    /// The set of hooks (`agents::HOOKS_SET`) Helm last put in or left out on
-    /// purpose; 0 before sets were counted. A newer Helm with more hooks adds
-    /// them once, unless the user took Helm's hooks out.
+    /// The set of hooks (`agents::HOOKS_SET`) Nova last put in or left out on
+    /// purpose; 0 before sets were counted. A newer Nova with more hooks adds
+    /// them once, unless the user took Nova's hooks out.
     pub hooks_set: u32,
-    /// Helm's Claude Code mods were on when an uninstall took them out: the next Helm puts them back (mods.rs).
+    /// Nova's Claude Code mods were on when an uninstall took them out: the next Nova puts them back (mods.rs).
     pub mods_back: bool,
-    /// The same for Helm's hooks in Claude Code (agents.rs) and in Codex (codexhooks.rs).
+    /// The same for Nova's hooks in Claude Code (agents.rs) and in Codex (codexhooks.rs).
     pub hooks_back: bool,
     pub codex_hooks_back: bool,
     /// The first-run setup was opened on this PC: what it did not put in stays out.
     pub setup_seen: bool,
-    /// Ask GitHub for a newer Helm at start (update.rs). On by default; Settings > About and logs switches it.
+    /// Ask GitHub for a newer Nova at start (update.rs). On by default; Settings > About and logs switches it.
     pub update_check: bool,
-    /// Nova's Google AI keys, in failover order: only an id and a label. The
+    /// Nova AI's Google AI keys, in failover order: only an id and a label. The
     /// secret itself lives in Windows Credential Manager (nova.rs), never here.
     pub nova_keys: Vec<NovaKey>,
-    /// Nova's voice and personality (Settings > Nova); nova.rs checks them.
+    /// Nova AI's voice and personality (Settings > Nova AI); nova.rs checks them.
     pub nova_prefs: NovaPrefs,
-    /// "Hey Nova" (Settings > Nova's switch; nova_wake.rs checks the numbers).
+    /// "Hey Nova" (Settings > Nova AI's switch; nova_wake.rs checks the numbers).
     pub nova_wake: NovaWake,
-    /// Nova's Tavily key for web search (one at a time): only an id and the label `Tavily`.
+    /// Nova AI's Tavily key for web search (one at a time): only an id and the label `Tavily`.
     /// The secret lives in Windows Credential Manager (nova.rs), never here.
     #[serde(default)]
     pub nova_search_key: Option<NovaKey>,
@@ -51,11 +51,11 @@ pub struct AppSettings {
     /// (nova.rs `key_search`; round 71 A). Never a key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub nova_key_search: BTreeMap<String, bool>,
-    /// Nova's memory (nova_memory.rs): on or off, and the vault folder.
+    /// Nova AI's memory (nova_memory.rs): on or off, and the vault folder.
     pub nova_memory: MemorySettings,
 }
 
-/// Nova's memory. A missing field means its default: on, in the default folder.
+/// Nova AI's memory. A missing field means its default: on, in the default folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MemorySettings {
@@ -78,10 +78,10 @@ impl Default for MemorySettings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NovaWake {
-    /// Listen for "Hey Nova" while Helm runs. Counts only once the user chose (`chosen`): until
+    /// Listen for "Hey Nova" while Nova runs. Counts only once the user chose (`chosen`): until
     /// then it is on (the user, 2026-12-07; `is_on`).
     pub on: bool,
-    /// The user turned the switch on or off (Settings > Nova, Nova's `nova_settings`). A file
+    /// The user turned the switch on or off (Settings > Nova AI, Nova AI's `nova_settings`). A file
     /// from before this field has none, so a saved `on: false` the user never chose counts as
     /// never chosen, and the wake word is on.
     pub chosen: bool,
@@ -112,7 +112,7 @@ impl NovaWake {
     }
 }
 
-/// Nova's voice and personality. A missing field means its default.
+/// Nova AI's voice and personality. A missing field means its default.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NovaPrefs {
@@ -122,11 +122,11 @@ pub struct NovaPrefs {
     pub persona: String,
     /// 0 (no jokes) to 3 (merciless).
     pub humor: u8,
-    /// The user's own description of how Nova talks (persona `custom`), at most 1000 characters.
+    /// The user's own description of how Nova AI talks (persona `custom`), at most 1000 characters.
     pub custom: String,
-    /// The microphone Nova listens with, by name; `None` = the Windows default.
+    /// The microphone Nova AI listens with, by name; `None` = the Windows default.
     pub mic: Option<String>,
-    /// The speaker Nova talks through, by name; `None` = the Windows default.
+    /// The speaker Nova AI talks through, by name; `None` = the Windows default.
     pub speaker: Option<String>,
 }
 
@@ -143,7 +143,7 @@ impl Default for NovaPrefs {
     }
 }
 
-/// One of Nova's keys as listed in the settings file (no secret).
+/// One of Nova AI's keys as listed in the settings file (no secret).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NovaKey {
     pub id: String,
@@ -181,9 +181,9 @@ pub fn path() -> PathBuf {
 pub fn try_load_from(file: &Path) -> Result<AppSettings, String> {
     match std::fs::read_to_string(file) {
         Ok(text) => serde_json::from_str(&text)
-            .map_err(|e| format!("EIO: Helm's settings file is not valid ({e})")),
+            .map_err(|e| format!("EIO: Nova's settings file is not valid ({e})")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(AppSettings::default()),
-        Err(e) => Err(format!("EIO: could not read Helm's settings file ({e})")),
+        Err(e) => Err(format!("EIO: could not read Nova's settings file ({e})")),
     }
 }
 
@@ -222,7 +222,7 @@ static LOCK: Mutex<()> = Mutex::new(());
 /// The one way to change the settings file: under one process-wide lock, reads it (the
 /// defaults when it is not there), lets `change` edit it, and writes it back when it
 /// changed. A file that is there but cannot be read or parsed is never written over (that
-/// would drop every other setting, such as the list of Nova's keys whose secrets are in
+/// would drop every other setting, such as the list of Nova AI's keys whose secrets are in
 /// Credential Manager): the error comes back and `change` never runs. An error from
 /// `change` saves nothing.
 pub fn update_at<T>(
@@ -239,19 +239,19 @@ pub fn update_at<T>(
     Ok(out)
 }
 
-/// `update_at` on Helm's settings file.
+/// `update_at` on Nova's settings file.
 pub fn update<T>(change: impl FnOnce(&mut AppSettings) -> Result<T, String>) -> Result<T, String> {
     update_at(&path(), change)
 }
 
-/// Reads Helm's settings file under the same lock as `update` (the defaults when it cannot
-/// be read), so what `look` checks next to it (Nova's secrets) matches the list it sees.
+/// Reads Nova's settings file under the same lock as `update` (the defaults when it cannot
+/// be read), so what `look` checks next to it (Nova AI's secrets) matches the list it sees.
 pub fn view<T>(look: impl FnOnce(&AppSettings) -> T) -> T {
     let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
     look(&load_from(&path()))
 }
 
-/// Settings > Agents Install or Uninstall: the user chose, so Helm never puts
+/// Settings > Agents Install or Uninstall: the user chose, so Nova never puts
 /// this set of hooks in by itself again (`hooks_auto`, `hooks_set`). The other
 /// settings stay.
 pub fn mark_hooks_chosen_at(file: &Path) -> Result<(), String> {
@@ -262,12 +262,12 @@ pub fn mark_hooks_chosen_at(file: &Path) -> Result<(), String> {
     })
 }
 
-/// `mark_hooks_chosen_at` on Helm's settings file.
+/// `mark_hooks_chosen_at` on Nova's settings file.
 pub fn mark_hooks_chosen() -> Result<(), String> {
     mark_hooks_chosen_at(&path())
 }
 
-/// The settings from Helm's settings file.
+/// The settings from Nova's settings file.
 pub fn load() -> AppSettings {
     load_from(&path())
 }

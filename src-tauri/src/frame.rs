@@ -1,4 +1,4 @@
-//! Helm's own window frame (no Windows title bar): rounded corners as Windows
+//! Nova's own window frame (no Windows title bar): rounded corners as Windows
 //! 11 gives normal windows, and a read-out of the backdrop Windows is drawing
 //! (Mica or none), so Settings > Reduce effects can be checked end to end.
 //! The Mica effect itself is set by Tauri (tauri.conf.json, and the page's
@@ -79,7 +79,7 @@ mod imp {
     }
 }
 
-/// Asks Windows 11 to round the corners of Helm's undecorated window, as it
+/// Asks Windows 11 to round the corners of Nova's undecorated window, as it
 /// does for windows with a title bar (maximized windows stay square).
 #[cfg(windows)]
 pub fn round_corners(window: &tauri::WebviewWindow) -> Result<(), String> {

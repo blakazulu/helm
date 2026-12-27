@@ -6,8 +6,8 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * The inner browser (round 91 D, parts 326 and 327, browser.rs). A website is drawn by Windows over Helm's page, so
- * the app's tests ask what Helm told it (BR.sent) and read websites through browser_act, never through the DOM.
+ * The inner browser (round 91 D, parts 326 and 327, browser.rs). A website is drawn by Windows over Nova's page, so
+ * the app's tests ask what Nova told it (BR.sent) and read websites through browser_act, never through the DOM.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const ready = (page: Page) => expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
@@ -93,11 +93,11 @@ test.describe('What the address field takes (demo)', { tag: ['@demo', '@browser'
     expect(await to('  ')).toBe('');
   });
 
-  test('Nova opens a page and closes the panel, also when she wraps the call in itself', { tag: '@nova' }, async ({ preview: { page: demo } }) => {
+  test('Nova AI opens a page and closes the panel, also when she wraps the call in itself', { tag: '@nova' }, async ({ preview: { page: demo } }) => {
     await ready(demo);
     const run = (tool: string, args: object) => js<{ ok?: boolean; error?: string }>(demo, `novaRunTool(${JSON.stringify(tool)},${JSON.stringify(args)})`);
     const url = async (args: object) => {
-      expect(await run('helm_tool', { tool: 'browser', args: JSON.stringify(args) })).toMatchObject({ ok: true });
+      expect(await run('nova_tool', { tool: 'browser', args: JSON.stringify(args) })).toMatchObject({ ok: true });
       return js<string>(demo, 'BR.cur.url');
     };
     // what comes after ? and # never leaves with her
@@ -105,10 +105,10 @@ test.describe('What the address field takes (demo)', { tag: ['@demo', '@browser'
     expect(await url({ tool: 'browser', args: JSON.stringify({ url: 'https://github.com' }) })).toBe('https://github.com/');
     expect(await url({ tool: 'browser', url: 'https://example.com/a' })).toBe('https://example.com/a');
     // details asked for with the address in the same call: it opens; with no arguments it only explains
-    expect(await run('helm_tool', { tool: 'browser', details: true, args: JSON.stringify({ url: 'https://example.com/b' }) })).toMatchObject({ ok: true });
+    expect(await run('nova_tool', { tool: 'browser', details: true, args: JSON.stringify({ url: 'https://example.com/b' }) })).toMatchObject({ ok: true });
     expect(await js(demo, 'BR.cur.url')).toBe('https://example.com/b');
-    expect(await run('helm_tool', { tool: 'browser', details: true, args: JSON.stringify({ tool: 'browser' }) })).toHaveProperty('parameters');
-    expect((await run('helm_tool', { tool: 'browser', args: JSON.stringify({ url: 'https://me:pw@example.com' }) })).error).toBeTruthy();
+    expect(await run('nova_tool', { tool: 'browser', details: true, args: JSON.stringify({ tool: 'browser' }) })).toHaveProperty('parameters');
+    expect((await run('nova_tool', { tool: 'browser', args: JSON.stringify({ url: 'https://me:pw@example.com' }) })).error).toBeTruthy();
     expect(await run('close_panel', { what: 'browser' })).toMatchObject({ ok: true });
     expect(await js(demo, 'BR.open')).toBe(false);
   });
@@ -135,7 +135,7 @@ test.describe('Websites in the browser panel (app)', { tag: ['@app', '@browser']
       await js(page, 'closeMenu();1');
       await expect.poll(() => shown(page)).toBe(true);
       // a link to a new window is a tab
-      await js(page, `desktop.helm.browserAct(BR.cur.id,'${s.url}',{what:'read'}).then(()=>desktop.helm.browserAct(BR.cur.id,'${s.url}',{what:'click',n:3})).then(()=>1)`);
+      await js(page, `desktop.nova.browserAct(BR.cur.id,'${s.url}',{what:'read'}).then(()=>desktop.nova.browserAct(BR.cur.id,'${s.url}',{what:'click',n:3})).then(()=>1)`);
       await expect(page.locator('.br-t')).toHaveCount(2);
       await expect(page.locator('.br-t.on')).toContainText('Page /two');
       await page.click('#tb-web');

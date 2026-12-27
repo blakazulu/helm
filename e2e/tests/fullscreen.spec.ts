@@ -2,13 +2,13 @@ import type { Page } from '@playwright/test';
 import { expect, smallWindows, test } from '../fixtures';
 
 /*
- * Full screen (F11). The app: Helm's window itself goes full screen (Tauri's setFullscreen, read back here through the
+ * Full screen (F11). The app: Nova's window itself goes full screen (Tauri's setFullscreen, read back here through the
  * window's own isFullscreen and isMaximized), from anywhere, a terminal included; the top bar slides away and comes
  * back, over the board, while the pointer rests at the very top edge; Esc does not leave; F11 or the top bar's restore
  * button leaves, and the window is then as it was before, maximized or not. A short note says how to leave. During a
- * talk with Nova the top bar stays (its NOVA AI button is the only sign that the microphone is on). The demo:
+ * talk with Nova AI the top bar stays (its NOVA AI button is the only sign that the microphone is on). The demo:
  * the browser's full screen of the page. Both: "Full screen" at the end of the board's right-click menu, one fixed row
- * in the KEYS table, and an action Nova can run.
+ * in the KEYS table, and an action Nova AI can run.
  *
  * The app tests share one app and run in order. The test window never takes the focus and stays on the test screen:
  * full screen fills that screen.
@@ -18,7 +18,7 @@ type World = 'app' | 'demo';
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const win = (page: Page, what: 'isFullscreen' | 'isMaximized' | 'toggleMaximize') =>
   page.evaluate((w) => (window as any).__TAURI__.window.getCurrentWindow()[w](), what) as Promise<boolean>;
-/** Whether Helm is in full screen, asked from the window (the app) or the browser (the demo). */
+/** Whether Nova is in full screen, asked from the window (the app) or the browser (the demo). */
 const isFull = (page: Page, w: World) => (w === 'app' ? win(page, 'isFullscreen') : js<boolean>(page, 'document.fullscreenElement===document.documentElement'));
 
 async function ready(page: Page) {
@@ -55,7 +55,7 @@ const bar = (page: Page) =>
     "(b=>({vis:getComputedStyle(b).visibility,top:Math.round(b.getBoundingClientRect().top),drag:b.getAttribute('data-tauri-drag-region'),on:FULL.bar}))(document.querySelector('#topbar'))",
   );
 
-/** The parts both worlds share: the menu item, the one KEYS row, Settings and Nova. */
+/** The parts both worlds share: the menu item, the one KEYS row, Settings and Nova AI. */
 async function menuAndKeys(page: Page, errors: string[], w: World) {
   await ready(page);
   await plain(page, w);
@@ -87,12 +87,12 @@ async function menuAndKeys(page: Page, errors: string[], w: World) {
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
 
-  // Nova: the action is there, labelled, waits for the window and says where it left it
+  // Nova AI: the action is there, labelled, waits for the window and says where it left it
   expect(await js<boolean>(page, "novaActable('app.fullscreen')&&!!NOVA_LABEL['app.fullscreen']")).toBe(true);
-  expect(await js<string>(page, "NOVA_NOW['app.fullscreen']()")).toBe('Helm is not in full screen.');
+  expect(await js<string>(page, "NOVA_NOW['app.fullscreen']()")).toBe('Nova is not in full screen.');
   if (w === 'app') {
     // (the demo's browser only goes full screen from a key or a click, never from a voice)
-    expect(await js<string>(page, "(async()=>{await HK_RUN['app.fullscreen']();return NOVA_NOW['app.fullscreen']()})()")).toBe('Helm is in full screen. F11 leaves it.');
+    expect(await js<string>(page, "(async()=>{await HK_RUN['app.fullscreen']();return NOVA_NOW['app.fullscreen']()})()")).toBe('Nova is in full screen. F11 leaves it.');
     expect(await isFull(page, w)).toBe(true);
   }
   await plain(page, w);
@@ -109,7 +109,7 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
     for (const round of ['as the test window opens', 'the other way round']) {
       const maxBefore = await win(page, 'isMaximized');
       const sizeBefore = await js<number[]>(page, '[innerWidth,innerHeight]');
-      // from inside a terminal: the key is Helm's, the shell never gets it (the terminal's own replies, a cursor
+      // from inside a terminal: the key is Nova's, the shell never gets it (the terminal's own replies, a cursor
       // position report or a focus report while the shell starts, are not keys and are left out)
       await js(page, "(()=>{window.__f11=[];const t=tiles.find(t=>t.kind==='term');t.term.focus();const d=t.term.onData(d=>{if(!/^\\x1b\\[(\\d+;\\d+R|I|O)$/.test(d))window.__f11.push(d);});window.__f11off=()=>d.dispose();return 1})()");
       await page.keyboard.press('F11');
@@ -118,7 +118,7 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
       expect(await js<string[]>(page, 'window.__f11')).toEqual([]);
       expect(await rootClass(page)).toMatch(/\bfscr\b/);
       await expect.poll(() => toastText(page)).toBe('Press F11 to leave full screen');
-      // Helm has the whole screen: no top bar (it is gone once its slide away has ended), nothing kept free for it
+      // Nova has the whole screen: no top bar (it is gone once its slide away has ended), nothing kept free for it
       await expect.poll(async () => (await bar(page)).vis).toBe('hidden');
       const b = await bar(page);
       expect(b.on).toBe(false);
@@ -126,7 +126,7 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
       expect(await js<string>(page, 'getComputedStyle(document.body).paddingTop')).toBe('0px');
       await expect.poll(() => js<boolean>(page, 'Math.abs(innerWidth-screen.width)<=2&&Math.abs(innerHeight-screen.height)<=2'), { message: round }).toBe(true);
       await expect(page.locator('#tb-max')).toHaveAttribute('data-tip', 'Leave full screen (F11)');
-      // Esc closes things in Helm and never leaves full screen
+      // Esc closes things in Nova and never leaves full screen
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
       // a key is handled where it is pressed: no change of the window was started, and the window says so too
@@ -218,7 +218,7 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('during a talk with Nova the top bar stays, so the red NOVA AI button is never out of sight', async ({ app }) => {
+  test('during a talk with Nova AI the top bar stays, so the red NOVA AI button is never out of sight', async ({ app }) => {
     const { page } = app;
     await ready(page);
     await plain(page, 'app');
@@ -280,7 +280,7 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('Full screen is in the board menu, in the KEYS table and among Nova\'s actions', async ({ app }) => {
+  test('Full screen is in the board menu, in the KEYS table and among Nova AI\'s actions', async ({ app }) => {
     await menuAndKeys(app.page, app.consoleErrors, 'app');
   });
 });
@@ -307,7 +307,7 @@ test.describe('full screen (demo)', { tag: ['@demo', '@frame', '@hotkeys'] }, ()
     await expect.poll(() => js<boolean>(page, 'FULL.on')).toBe(false);
     expect(preview.consoleErrors).toEqual([]);
   });
-  test('Full screen is in the board menu, in the KEYS table and among Nova\'s actions', async ({ preview }) => {
+  test('Full screen is in the board menu, in the KEYS table and among Nova AI\'s actions', async ({ preview }) => {
     await ready(preview.page);
     test.skip(!(await js<boolean>(preview.page, 'document.fullscreenEnabled')), 'this browser has no full screen');
     await menuAndKeys(preview.page, preview.consoleErrors, 'demo');

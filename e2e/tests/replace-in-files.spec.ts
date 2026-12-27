@@ -10,7 +10,7 @@ import { expect, test, typeText } from '../fixtures';
  * files that cannot change in a locked "Cannot change" group, and one Apply that counts the matches ticked (every
  * match of a long line is shown; a line with more than one says how many). Apply writes
  * only the ticked lines of files still as reviewed (a file changed on disk since is named and left alone); the result
- * shows Undo, which puts the exact bytes back. Esc goes back to the matches first. Nova's helm_tool replace_in_files
+ * shows Undo, which puts the exact bytes back. Esc goes back to the matches first. Nova AI's nova_tool replace_in_files
  * opens the review, asks the spoken approval and then answers counts; undo:true is Undo.
  *
  * Each test writes its own files with a word nothing else has, in a folder of its own, and searches only there (the
@@ -31,7 +31,7 @@ const bodies: [string, Body][] = [];
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 let n = 0;
 
-/** A fresh folder of files for one test (the app's on disk from outside Helm; the demo's in FILES). */
+/** A fresh folder of files for one test (the app's on disk from outside Nova; the demo's in FILES). */
 async function files(page: Page, w: World, sandbox: string, init: Record<string, string>): Promise<Files> {
   const name = 'rp-' + ++n + '-' + Date.now().toString(36);
   if (w === 'app') {
@@ -84,7 +84,7 @@ async function dirtyWindow(page: Page, full: string) {
   await js(page, 'window.__rpf.view.dirty=true;true');
 }
 const closeDirty = (page: Page) => js(page, 'if(window.__rpf){window.__rpf.view.dirty=false;closeTile(window.__rpf);delete window.__rpf;}true');
-/** The user's words as Rust's 'heard' event brings them, once Nova asked for them (as in nova-see-use.spec.ts). */
+/** The user's words as Rust's 'heard' event brings them, once Nova AI asked for them (as in nova-see-use.spec.ts). */
 const heard = (page: Page, text: string) =>
   js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
     NAP.talking=false;NAP.talkEnd=a?a.at+500:now-1000;NAP.cap=null;novaHeard(${JSON.stringify(text)},true);return true})()`);
@@ -144,13 +144,13 @@ bodies.push(['the review shows every changed line side by side; unticking change
 bodies.push(['files that cannot change are listed in their own group and never written; Esc goes back to the matches first', async (page, errors, w, f) => {
   await f.write('ok.txt', 'zqLock here\n');
   await f.write('open.txt', 'zqLock in an open file\n');
-  // a file with unsaved edits in Helm
+  // a file with unsaved edits in Nova
   await dirtyWindow(page, f.full('open.txt'));
   await review(page, f, 'zqLock', 'zqDone');
   await expect(page.locator('.spot .sp-rh')).toHaveText('Cannot change');
   await expect(page.locator('.spot .sp-rr.blk')).toHaveCount(1);
   await page.locator('.spot .sp-rr.blk').click();
-  await expect(page.locator('.spot .sp-rmsg')).toContainText('Unsaved edits in Helm');
+  await expect(page.locator('.spot .sp-rmsg')).toContainText('Unsaved edits in Nova');
   await expect(apply(page)).toHaveText('Apply 1 change in 1 file');
   // Esc: back to the matches, the bar stays; a second Esc closes it
   await page.keyboard.press('Escape');
@@ -208,7 +208,7 @@ bodies.push(['a long line shows every match in the review, and the counts are ma
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Undo leaves a file with unsaved edits in Helm, names it, and puts it back on a later Undo', async (page, errors, w, f) => {
+bodies.push(['Undo leaves a file with unsaved edits in Nova, names it, and puts it back on a later Undo', async (page, errors, w, f) => {
   await f.write('u1.txt', 'zqUndo one\n');
   await f.write('u2.txt', 'zqUndo two\n');
   await review(page, f, 'zqUndo', 'zqBack');
@@ -216,15 +216,15 @@ bodies.push(['Undo leaves a file with unsaved edits in Helm, names it, and puts 
   await expect(page.locator('.spot .sp-rdone b')).toHaveText('Replaced 2 matches in 2 files');
   await dirtyWindow(page, f.full('u1.txt'));
   await page.locator('.spot .sp-rdone [data-undo]').click();
-  await expect(page.locator('#toast')).toContainText('Unsaved edits in Helm, not undone yet: u1.txt');
+  await expect(page.locator('#toast')).toContainText('Unsaved edits in Nova, not undone yet: u1.txt');
   expect(await f.read('u1.txt')).toBe('zqBack one\n');
   expect(await f.read('u2.txt')).toBe('zqUndo two\n');
   // the result stays, with Undo for the file left
   await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'done');
   await expect(page.locator('.spot .sp-rdone [data-undo]')).toContainText('Undo 1 file left');
-  // Nova's undo answers the counts with it
-  const u = await js<any>(page, `novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args: '{"undo":true}' })})`);
-  expect(u.said).toContain('1 file has unsaved edits in Helm');
+  // Nova AI's undo answers the counts with it
+  const u = await js<any>(page, `novaRunTool('nova_tool',${JSON.stringify({ tool: 'replace_in_files', args: '{"undo":true}' })})`);
+  expect(u.said).toContain('1 file has unsaved edits in Nova');
   expect(await f.read('u1.txt')).toBe('zqBack one\n');
   // once it is saved or closed, Undo puts it back
   await closeDirty(page);
@@ -261,13 +261,13 @@ bodies.push(['with a replacement typed, a search that fails shows its error in t
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Nova: replace_in_files opens the review and asks first; approved, it replaces what is ticked and answers counts; undo puts it back', async (page, errors, w, f) => {
+bodies.push(['Nova AI: replace_in_files opens the review and asks first; approved, it replaces what is ticked and answers counts; undo puts it back', async (page, errors, w, f) => {
   const text = 'zqNova one\nzqNova two\n';
   await f.write('n.txt', text);
   await js(page, 'closePrefs(true);closeMenu(true);spClose(true);NAP.apr=null;true');
   const folder = w === 'app' ? path.relative(await js<string>(page, 'spRoot()'), f.dir) : f.dir.replace('~/Code/', '');
   const args = JSON.stringify({ find: 'zqNova', replace: 'zqDone', folder });
-  const call = () => js<any>(page, `novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args })})`);
+  const call = () => js<any>(page, `novaRunTool('nova_tool',${JSON.stringify({ tool: 'replace_in_files', args })})`);
   const asked = await call();
   expect(asked.needs_approval, JSON.stringify(asked)).toBe(true);
   expect(asked.phrase).toBe('I approve replacing in 1 file');
@@ -275,7 +275,7 @@ bodies.push(['Nova: replace_in_files opens the review and asks first; approved, 
   await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'review');
   // nothing written before the approval
   expect(await f.read('n.txt')).toBe(text);
-  // the user unticks line 2 in the review: the ask was for two changes, so it is dropped and Nova asks again for
+  // the user unticks line 2 in the review: the ask was for two changes, so it is dropped and Nova AI asks again for
   // the one that is ticked (an approval is good for exactly the ticked set it was spoken for); then approved by voice
   await page.locator('.spot .sp-rw.ch[data-n="2"] .sp-cb').click();
   expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
@@ -290,32 +290,32 @@ bodies.push(['Nova: replace_in_files opens the review and asks first; approved, 
   expect(done.said).toContain('Replaced 1 match in 1 file');
   expect(await f.read('n.txt')).toBe('zqDone one\nzqNova two\n');
   await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'done');
-  const undo = await js<any>(page, `novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args: '{"undo":true}' })})`);
+  const undo = await js<any>(page, `novaRunTool('nova_tool',${JSON.stringify({ tool: 'replace_in_files', args: '{"undo":true}' })})`);
   expect(undo.said).toBe('Put back 1 file.');
   expect(await f.read('n.txt')).toBe(text);
-  // the user types in the bar while Nova's search runs: the review is theirs, nothing is asked or replaced
+  // the user types in the bar while Nova AI's search runs: the review is theirs, nothing is asked or replaced
   await js(page, 'spClose(true);NAP.apr=null;true');
   await f.write('n.txt', text);
   // (the typing lands just before the review reads the bar: rpOpen wrapped for this call only)
   const typed = await js<any>(page, `(async()=>{const o=rpOpen;rpOpen=async function(){SP.rpIn.value='zqUserTyped';
     SP.rpIn.dispatchEvent(new Event('input',{bubbles:true}));return o();};
-    try{return await novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args })});}finally{rpOpen=o;}})()`);
+    try{return await novaRunTool('nova_tool',${JSON.stringify({ tool: 'replace_in_files', args })});}finally{rpOpen=o;}})()`);
   expect(typed.error, JSON.stringify(typed)).toContain('changed while the review opened');
   expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
   expect(await f.read('n.txt')).toBe(text);
   // nothing found: no review, no approval asked
-  const none = await js<any>(page, `novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args: JSON.stringify({ find: 'zqNeverThere', replace: 'x', folder }) })})`);
+  const none = await js<any>(page, `novaRunTool('nova_tool',${JSON.stringify({ tool: 'replace_in_files', args: JSON.stringify({ find: 'zqNeverThere', replace: 'x', folder }) })})`);
   expect(none.said).toContain('nothing to replace');
   expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
   await js(page, 'spClose(true);true');
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(["Nova: use_helm's press on the review's Apply asks first and writes nothing; approved, it applies that review only", async (page, errors, w, f) => {
+bodies.push(["Nova AI: use_app's press on the review's Apply asks first and writes nothing; approved, it applies that review only", async (page, errors, w, f) => {
   const text = 'zqPress one\nzqPress two\n';
   await f.write('p.txt', text);
   await js(page, 'NAP.apr=null;true');
-  const press = () => js<any>(page, `novaRunTool('use_helm',${JSON.stringify({ action: 'press', name: 'Apply 2 changes in 1 file' })})`);
+  const press = () => js<any>(page, `novaRunTool('use_app',${JSON.stringify({ action: 'press', name: 'Apply 2 changes in 1 file' })})`);
   // in type mode the same button is Review... and is no Apply: it is not marked
   await js(page, 'closePrefs(true);closeMenu(true);spClose(true);true');
   await page.evaluate((dir) => (globalThis as any).eval('spOpen')('content', { now: true, scope: { type: 'folder', path: dir } }), f.dir);
@@ -360,13 +360,13 @@ bodies.push(["Nova: use_helm's press on the review's Apply asks first and writes
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Nova: an approval is good for exactly the ticked set that was spoken (use_helm press and replace_in_files)', async (page, errors, w, f) => {
+bodies.push(['Nova AI: an approval is good for exactly the ticked set that was spoken (use_app press and replace_in_files)', async (page, errors, w, f) => {
   const text = 'zqTick one\nzqTick two\nzqTick three\n';
   await f.write('t.txt', text);
   await js(page, 'NAP.apr=null;true');
   await review(page, f, 'zqTick', 'zqTicked');
   await expect(apply(page)).toHaveText('Apply 3 changes in 1 file');
-  const pressAs = (name: string) => js<any>(page, `novaRunTool('use_helm',${JSON.stringify({ action: 'press', name })})`);
+  const pressAs = (name: string) => js<any>(page, `novaRunTool('use_app',${JSON.stringify({ action: 'press', name })})`);
   const asked3 = await pressAs('Apply 3 changes in 1 file');
   expect(asked3.needs_approval, JSON.stringify(asked3)).toBe(true);
   const k3 = await js<string>(page, 'NAP.apr.key');
@@ -390,14 +390,14 @@ bodies.push(['Nova: an approval is good for exactly the ticked set that was spok
   expect((await pressAs('Apply 2 changes in 1 file')).needs_approval).toBe(true);
   await heard(page, 'I approve replacing');
   const late = await js<any>(page, `(async()=>{const o=novaApprove;novaApprove=async(c,a)=>{const g=await o(c,a);RP.plan.ok[0].on.delete(2);return g;};
-    try{return await novaRunTool('use_helm',${JSON.stringify({ action: 'press', name: 'Apply 2 changes in 1 file' })});}finally{novaApprove=o;}})()`);
+    try{return await novaRunTool('use_app',${JSON.stringify({ action: 'press', name: 'Apply 2 changes in 1 file' })});}finally{novaApprove=o;}})()`);
   expect(late.error, JSON.stringify(late)).toContain('changed while it waited');
   expect(await f.read('t.txt')).toBe(text);
   // replace_in_files: approve, then a tick changes, then the same call: it asks again and writes nothing
   await js(page, 'spClose(true);NAP.apr=null;true');
   const folder = w === 'app' ? path.relative(await js<string>(page, 'spRoot()'), f.dir) : f.dir.replace('~/Code/', '');
   const args = JSON.stringify({ find: 'zqTick', replace: 'zqNova', folder });
-  const call = () => js<any>(page, `novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args })})`);
+  const call = () => js<any>(page, `novaRunTool('nova_tool',${JSON.stringify({ tool: 'replace_in_files', args })})`);
   expect((await call()).needs_approval).toBe(true);
   await heard(page, 'I approve replacing');
   await page.locator('.spot .sp-rw.ch[data-n="1"] .sp-cb').click();

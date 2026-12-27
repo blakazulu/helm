@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const MARK = '# helm: e2e pre-push hook (e2e/hooks/install.mjs)';
+const MARK = '# nova: e2e pre-push hook (e2e/hooks/install.mjs)';
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const hooks = resolve(root, execFileSync('git', ['rev-parse', '--git-path', 'hooks'], { cwd: root, encoding: 'utf8' }).trim());
 const file = join(hooks, 'pre-push');

@@ -8,8 +8,8 @@ function rebuildChg(){CHG=new Map();for(const r of REPOS.values())for(const [k,o
 /* one project's changes: normalized path -> {st, path, mtime}, or null when git cannot answer.
    One Rust call (git status plus the file times). */
 async function statusOf(r){
-  const s=await desktop.helm.gitStatus(r.top),next=new Map();
-  /* the branch comes with every status, so a checkout outside Helm updates the pill */
+  const s=await desktop.nova.gitStatus(r.top),next=new Map();
+  /* the branch comes with every status, so a checkout outside Nova updates the pill */
   if(s.branch)r.branch=s.branch;
   r.upstream=s.upstream||'';r.ahead=s.ahead||0;r.behind=s.behind||0;
   for(const e of s.entries){const o={st:e.st,path:e.path};if(e.mtimeMs!=null)o.mtime=e.mtimeMs;next.set(FS.norm(e.path),o);}
@@ -17,7 +17,7 @@ async function statusOf(r){
 }
 async function refreshRepo(r){
   /* in the app, a change the watcher reports while a check runs gets a check of its own right after; a caller that
-     waits (refreshFor: Nova's ship, a save) waits for that one, so it never reads the status from before it asked */
+     waits (refreshFor: Nova AI's ship, a save) waits for that one, so it never reads the status from before it asked */
   if(r.busy){r.again=true;return r.nextP||(r.nextP=new Promise(res=>{r.nextRes=res;}));}r.busy=true;r.at=Date.now();const t0=r.at;
   try{
     const was=r.ahead||0,wasBr=r.branch;const next=await statusOf(r);if(!next)return;
@@ -25,7 +25,7 @@ async function refreshRepo(r){
     const glow=diffChg(r.chg,next),first=!r.polled;r.polled=true;r.chg=next;r.statusAt=t0;rebuildChg();
     updateBadges(first?null:glow);if(!first)glow.forEach(fileChanged);rmPushed(r,was,wasBr);
   }catch{
-    /* the project's folder is gone (deleted or moved outside Helm): stop checking it, or every check would fail and log
+    /* the project's folder is gone (deleted or moved outside Nova): stop checking it, or every check would fail and log
        for as long as a window there stays open; the sidebar finds it again if it comes back */
     if(REAL&&REPOS.get(FS.norm(r.top))===r&&!repoMoving(r)&&await repoLost(r,r.top,'top')&&!repoMoving(r)){r.again=false;log.info('git','project folder gone, no longer checked');moveRepos(r.top,null);}
     /* the folder is there but its .git is gone (git deinit, a re-clone under way): the same, or every change in it
@@ -41,9 +41,9 @@ async function refreshRepo(r){
 }
 /* Which projects need checking, and how often:
    - only "active" ones: the sidebar root's repo, a project row you can see, or one with a window or peek in it;
-   - every 4 s while a terminal in it is working, every 15 s otherwise, and idle ones only while Helm has focus;
-   - right away when a terminal in it goes quiet, when Helm regains focus, or when you save (refreshFor).
-   In the Helm app (Tauri) a file watcher on the active projects calls refreshFor(path) on every change,
+   - every 4 s while a terminal in it is working, every 15 s otherwise, and idle ones only while Nova has focus;
+   - right away when a terminal in it goes quiet, when Nova regains focus, or when you save (refreshFor).
+   In the Nova app (Tauri) a file watcher on the active projects calls refreshFor(path) on every change,
    and the timer runs every 60 s instead of 4 s as a safety net (4 s again if the watcher cannot start). */
 const inRepo=(r,p)=>{if(!p)return false;const k=FS.norm(r.top),q=FS.norm(p);return q===k||q.startsWith(k+FS.sep);};
 function activeRepos(){
@@ -61,7 +61,7 @@ async function refreshChanges(force){
     let every=busy?4000:focused?15000:Infinity;if(watched.has(FS.norm(r.top)))every=Math.max(every,50000);return force?now-(r.at||0)>2500:now-(r.at||0)>=every;});
   for(const r of due.slice(0,6))await refreshRepo(r);
 }
-/* A project whose folder is gone (deleted, moved or renamed outside Helm) leaves REPOS, and with it the rail. refreshRepo
+/* A project whose folder is gone (deleted, moved or renamed outside Nova) leaves REPOS, and with it the rail. refreshRepo
    only ever looks at an active project, and one without a row or a window is not active: it would keep its chip, with its
    last changes, until a restart. So each of these asks once whether a project's top is still there (one exists call, nothing
    on a timer of its own): a listing that lost a folder's row (patchDir), a watcher event at or above a top (watchHit), and
@@ -80,7 +80,7 @@ async function repoLost(r,p,k){
   if(!m[k]){m[k]=Date.now();return false;}
   return Date.now()-m[k]>=REPO_MISS;
 }
-/* Helm itself is moving, renaming or deleting the project's folder or one above it (busyOps): the old place is empty
+/* Nova itself is moving, renaming or deleting the project's folder or one above it (busyOps): the old place is empty
    before followMove has taken the project to the new one, so nothing drops it meanwhile */
 const repoMoving=r=>busyOps.some(b=>b.deep&&within(r.top,b.path));
 async function repoGone(r){

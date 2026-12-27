@@ -1,10 +1,10 @@
 /* ==================== shared state ==================== */
 let FS=demoFS,REAL=false,desktop=null,rootPath=DEMO_TOP;
-/* end-to-end tests: in the Tauri app with HELM_E2E=1 this is the sandbox folder to use as the sidebar root (null otherwise) */
+/* end-to-end tests: in the Tauri app with NOVA_E2E=1 this is the sandbox folder to use as the sidebar root (null otherwise) */
 let E2E_ROOT=null;
 let makeSession=demoSession,makeAgent=demoAgent;
-/* the Helm app before startReal has its real makers and root (about the first second after launch): a terminal opened
-   then (the + button, a key, a drop, Nova) gets a session that waits for them and starts the real shell in the real
+/* the Nova app before startReal has its real makers and root (about the first second after launch): a terminal opened
+   then (the + button, a key, a drop, Nova AI) gets a session that waits for them and starts the real shell in the real
    folder, never a demo shell. realUp() is called once they are in; realDown() if real mode failed to start */
 let realUp=()=>{},realDown=()=>{},REAL_READY=false;
 if(window.__TAURI__){
@@ -23,7 +23,7 @@ if(window.__TAURI__){
       s=agent?makeAgent(...a):makeSession(...a);
       for(const [k,f] of Object.entries(cb))s[k]?.(f);
       for(const d of q)s.write(d);
-    },e=>{cb.onError?.(e||new Error('Helm could not start'));});
+    },e=>{cb.onError?.(e||new Error('Nova could not start'));});
     return o;};
   makeSession=later(false);makeAgent=later(true);
 }

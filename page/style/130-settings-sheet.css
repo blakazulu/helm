@@ -1,7 +1,7 @@
 /* ---- Settings sheet: System Settings style, centered over a dimmed board (round 6, picked: the sheet) ---- */
 .side-head .plus{margin-left:0}
 .side-head b{min-width:0;overflow:hidden}
-/* the demo adds Settings and Keyboard shortcuts here: slightly smaller buttons, a little closer, so "Helm" fits at the narrowest sidebar */
+/* the demo adds Settings and Keyboard shortcuts here: slightly smaller buttons, a little closer, so "Nova" fits at the narrowest sidebar */
 html:not(.tauri) .side-head{gap:5px;padding-left:14px}
 html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px*var(--k))}
 .tauri .side-head .pf-open,.tauri #rail-set,.tauri #rail-cc{display:none}
@@ -51,7 +51,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .pf-row .lb .restart{margin-top:7px}
 .pf-row .url{font-family:var(--mono);user-select:text;overflow-wrap:anywhere}
 .pf-row a.mini{display:inline-grid;place-items:center;text-decoration:none;color:inherit}
-/* Settings > Nova keys and usage, Google AI keys (round 69 E: its first card; round 44 A's list): the key list (a "missing" mark, the test's answer, the order), the add row */
+/* Settings > Nova AI keys and usage, Google AI keys (round 69 E: its first card; round 44 A's list): the key list (a "missing" mark, the test's answer, the order), the add row */
 .nova-add{box-shadow:inset 0 .5px 0 var(--hair)}
 .nova-add .lb{flex:none}
 .prefs .nova-add input,.prefs .nv-st-add input{flex:1;min-width:0;height:calc(26px*var(--k));padding:0 8px;border:0;border-radius:7px;background:var(--w250);box-shadow:inset 0 0 0 .5px var(--i120);outline:0;font-size:calc(12px*var(--k))}
@@ -68,7 +68,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .nv-krow.confirm{background:rgba(255,69,58,.06);margin:0 -14px;padding-left:14px;padding-right:14px}
 .mini.warn{background:rgba(255,69,58,.2);color:light-dark(#d11505,#ff8a80)}
 .nv-knone{color:var(--faint);font-size:calc(11.5px*var(--k))}
-/* Settings > Nova keys and usage, today's Gemini use: Google's day as a thin bar, filled up to now, orange marks where a limit was hit */
+/* Settings > Nova AI keys and usage, today's Gemini use: Google's day as a thin bar, filled up to now, orange marks where a limit was hit */
 .nu-bar{position:relative;height:calc(5px*var(--k));border-radius:999px;background:var(--i070);margin:calc(7px*var(--k)) 0 calc(3px*var(--k));overflow:hidden}
 .nu-bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;background:linear-gradient(90deg,rgba(255,200,60,.28),rgba(255,200,60,.7))}
 .nu-bar>b{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--orange)}
@@ -80,9 +80,9 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .nw-bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--i060);border-radius:2px;overflow:hidden}
 .nw-bar[hidden]{display:none}
 .nw-bar i{display:block;height:100%;width:100%;background:var(--blue);transform-origin:left;transform:scaleX(0);transition:transform 120ms linear}
-/* Settings > Nova (round 44 A, mockups/round44/a-one-page.html): one page. The Nova switch in the head; a state strip; the try-out row;
+/* Settings > Nova AI (round 44 A, mockups/round44/a-one-page.html): one page. The Nova AI switch in the head; a state strip; the try-out row;
    Voice and Personality side by side; four folded groups below (one open at a time); the Apply bar at the sheet's bottom. Picks change a
-   draft: a green "In use" and a purple "Not applied yet" mark tell them apart (--draft, Nova's accent only for that) */
+   draft: a green "In use" and a purple "Not applied yet" mark tell them apart (--draft, Nova AI's accent only for that) */
 .prefs{--draft:light-dark(#a41de7,#BF5AF2);--draft-bg:rgba(191,90,242,.14);--draft-line:rgba(191,90,242,.55)}
 .pf-hsw{display:flex;align-items:center;gap:10px;margin-left:12px}.pf-hsw:empty{display:none}.pf-hsw .switch{margin-left:0}
 .nva{display:flex;flex-direction:column;gap:10px;margin-top:2px}
@@ -216,8 +216,8 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .nv-seg button[aria-pressed=true]{background:var(--i160);color:var(--f1000)}
 .prefs .nv-seg button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 .nv-note{color:var(--faint);font-size:calc(11px*var(--k));margin:10px 2px}
-/* Settings > Nova keys and usage (round 69 E, mockups/round69/e-nova-api-section.html): plain titled cards with a hint at the title's
-   end; the cards look as they did inside Nova's folds */
+/* Settings > Nova AI keys and usage (round 69 E, mockups/round69/e-nova-api-section.html): plain titled cards with a hint at the title's
+   end; the cards look as they did inside Nova AI's folds */
 .na .pf-card-t{display:flex;align-items:center;gap:8px;margin:16px 2px 6px}
 .na .pf-card-t:first-child{margin-top:4px}
 .na .pf-card-t .hint{margin-left:auto;font-weight:400;font-size:calc(10.5px*var(--k));color:var(--faint)}

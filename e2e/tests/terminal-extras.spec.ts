@@ -44,7 +44,7 @@ test.describe('terminal extras (demo)', { tag: ['@demo', '@terminal', '@sidebar'
     expect(await js<string>(page, 'window.__w.join("")')).not.toContain('pasted-e2e');
   });
 
-  test('a program that reads the mouse gets the right-click; Helm does not paste as well', async ({ preview }) => {
+  test('a program that reads the mouse gets the right-click; Nova does not paste as well', async ({ preview }) => {
     const { page } = preview;
     await expect.poll(() => js<boolean>(page, "tiles.some(t=>t.term)"), { timeout: 20_000 }).toBe(true);
     const i = await termIdx(page);
@@ -83,8 +83,8 @@ test.describe('terminal web links (app)', { tag: ['@app', '@terminal'] }, () => 
   test('open_link takes http and https only', async ({ app }) => {
     const { page } = app;
     await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
-    expect(await js(page, "desktop.helm.openLink('https://example.com/x').then(()=>'ok',e=>String(e))")).toBe('ok');
-    expect(await js(page, "desktop.helm.openLink('file:///C:/Windows/notepad.exe').then(()=>'ok',e=>String(e))")).toContain('only opens http');
+    expect(await js(page, "desktop.nova.openLink('https://example.com/x').then(()=>'ok',e=>String(e))")).toBe('ok');
+    expect(await js(page, "desktop.nova.openLink('file:///C:/Windows/notepad.exe').then(()=>'ok',e=>String(e))")).toContain('only opens http');
     expect(app.consoleErrors).toEqual([]);
   });
 });

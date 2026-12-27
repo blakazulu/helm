@@ -1,10 +1,10 @@
 // A stand-in for Codex, for auto-model (codex-models.spec.ts): its app server over stdio, and a window that connects with
-// --remote, asks two things and prints the model each ran on. It never uses the network beyond Helm's own port.
+// --remote, asks two things and prints the model each ran on. It never uses the network beyond Nova's own port.
 import { execFileSync } from 'node:child_process';
 import readline from 'node:readline';
 
 const args = process.argv.slice(2);
-// what Helm's hook for helper agents answers when one asks for more than the user allows, run as Codex runs it
+// what Nova's hook for helper agents answers when one asks for more than the user allows, run as Codex runs it
 const helper = () => {
   const run = /spawn_agent",hooks=\[\{type="command",command='([^']+)'/.exec(args.find((a) => a.startsWith('hooks.PreToolUse')) ?? '')?.[1];
   if (!run) return 'no-hook';
@@ -32,7 +32,7 @@ if (args[0] === 'app-server') {
       t.model = p.model || t.model;
       say({ id, result: { turn: { id: 'x' } } });
       const pick = { model: text.includes('small') ? 'luna' : 'sol', effort: 'high', newTask: true, failed: 'no', confidence: 1, risky: 0 };
-      const out = t.picks ? JSON.stringify(pick) : `${t.model} ${p.effort ?? 'same'} ${process.env.HELM_AGENT_ID ? 'id' : 'no-id'} ${process.env.HELM_CODEX_KEY ? 'KEY' : 'no-key'} ${args.join(' ').includes('mcp_servers.helm') ? 'tool' : 'no-tool'} ${helper()}`;
+      const out = t.picks ? JSON.stringify(pick) : `${t.model} ${p.effort ?? 'same'} ${process.env.NOVA_AGENT_ID ? 'id' : 'no-id'} ${process.env.NOVA_CODEX_KEY ? 'KEY' : 'no-key'} ${args.join(' ').includes('mcp_servers.nova') ? 'tool' : 'no-tool'} ${helper()}`;
       say({ method: 'item/completed', params: { threadId: p.threadId, item: { type: 'agentMessage', text: out } } });
       say({ method: 'turn/completed', params: { threadId: p.threadId } });
     }

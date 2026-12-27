@@ -3,8 +3,8 @@ import { expect, test, typeText } from '../fixtures';
 import { lines, permission, realIdle, working } from '../fixtures/tui-samples';
 
 /**
- * Nova's pad (round 66 C; spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Pad"): the kind 'pad'
- * of Nova's surface, a checklist card. Nova changes it through show {kind:'pad', args} (add, due, item with set,
+ * Nova AI's pad (round 66 C; spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Pad"): the kind 'pad'
+ * of Nova AI's surface, a checklist card. Nova AI changes it through show {kind:'pad', args} (add, due, item with set,
  * clear_done, or a read whose open lines come back only inside an untrusted block); the user through the card (the
  * add field with Enter, nova.cardadd; the tick; the due button's cycle; Send to Claude, which pastes into a Claude
  * window without Enter and then follows that window's state). Kept in canvas-terminal-nova-pad; a broken value starts
@@ -12,7 +12,7 @@ import { lines, permission, realIdle, working } from '../fixtures/tui-samples';
  * read before every change and written after, its other lines kept byte for byte, a read error changing nothing. Hebrew and long text wrap inside the card (Review Focus 3); Send to Claude refuses while
  * Claude asks and drops the row's Claude line when the window closes (Review Focus 5). The Claude windows are cut off
  * from their program as in terminal-find.spec.ts (the demo's scripted Claude or the app's fake one): the test draws
- * Claude Code's screens and records what Helm writes. Every test runs in the app and the demo.
+ * Claude Code's screens and records what Nova writes. Every test runs in the app and the demo.
  */
 
 type Body = (page: Page, errors: string[]) => Promise<void>;
@@ -259,7 +259,7 @@ async function noClaude(page: Page) {
   await js(page, "tiles.filter(t=>t.kind==='agent').forEach(t=>closeTile(t));true");
   await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='agent').length")).toBe(0);
 }
-/* a Claude window in the sidebar folder, idle at its input box; in the app the start command Helm types first is
+/* a Claude window in the sidebar folder, idle at its input box; in the app the start command Nova types first is
    waited for and forgotten */
 async function newClaude(page: Page): Promise<number> {
   const i = await js<number>(page, `(globalThis.__pdT||=[]).push((${OWN})(openAgent(rootPath,{cmd:CK.agentCmd(),w:900,h:420})))-1`);
@@ -448,7 +448,7 @@ bodies.push(['a change writes the checklist line, a read error changes nothing',
     expect(await fileText(page, p)).toBe(`- [ ] Buy milk (due ${due})\n`);
     await show(page, { add: ['Call Dana'] });
     expect(await fileText(page, p)).toBe(`- [ ] Buy milk (due ${due})\n- [ ] Call Dana\n`);
-    // a line added outside Helm shows on the next read
+    // a line added outside Nova shows on the next read
     await putFile(page, p, `- [ ] Buy milk (due ${due})\n- [ ] Call Dana\n- [ ] From the editor\n`);
     expect((await show(page)).said).toContain('3 left');
     // the file cannot be read: nothing changes, the card says so
@@ -501,13 +501,13 @@ bodies.push(['a write that fails tells Gemini a fixed line and the card names th
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Keep in Helm unlinks and keeps the items', async (page, errors) => {
+bodies.push(['Keep in Nova unlinks and keeps the items', async (page, errors) => {
   await ready(page);
   await reset(page);
   const p = await padPath(page, 'pad-keep.md');
   try {
     await putFile(page, p, '# Mine\n- [ ] From the file\n');
-    await show(page, { add: ['From Helm'] }, true);
+    await show(page, { add: ['From Nova'] }, true);
     // the chip menu's Keep in a file... turns the card's foot into the file name field; Esc goes back
     await page.locator('.ns-chip[data-kind=pad]').click({ button: 'right' });
     await padMenuItem(page, 'Keep in a file...').click();
@@ -518,7 +518,7 @@ bodies.push(['Keep in Helm unlinks and keeps the items', async (page, errors) =>
     await page.keyboard.press('Escape');
     await expect(field).toBeHidden();
     await expect(page.locator(CARD)).toHaveCount(1);
-    // again, and Enter links: the file's lines stay, Helm's to-do goes in after them
+    // again, and Enter links: the file's lines stay, Nova's to-do goes in after them
     await page.locator('.ns-chip[data-kind=pad]').click({ button: 'right' });
     await padMenuItem(page, 'Keep in a file...').click();
     await expect(field).toBeFocused();
@@ -526,18 +526,18 @@ bodies.push(['Keep in Helm unlinks and keeps the items', async (page, errors) =>
     await page.keyboard.press('Enter');
     await expect.poll(() => js<string | null>(page, 'PAD.file')).toBe(p);
     await expect(field).toBeHidden();
-    expect(await fileText(page, p)).toBe('# Mine\n- [ ] From the file\n- [ ] From Helm\n');
+    expect(await fileText(page, p)).toBe('# Mine\n- [ ] From the file\n- [ ] From Nova\n');
     await expect.poll(() => js<string>(page, `document.querySelector('${CARD} .ns-meta').textContent`)).toBe('2 left · pad-keep.md');
-    // Keep in Helm: unlinked, the to-dos stay in Helm's store, the file stays as it was
+    // Keep in Nova: unlinked, the to-dos stay in Nova's store, the file stays as it was
     await page.locator('.ns-chip[data-kind=pad]').click({ button: 'right' });
     await expect(padMenuItem(page, 'Keep in a file...')).toHaveCount(0);
-    await padMenuItem(page, 'Keep in Helm').click();
+    await padMenuItem(page, 'Keep in Nova').click();
     await expect.poll(() => js<string | null>(page, 'PAD.file')).toBe(null);
-    expect(await js<string[]>(page, 'store.get(PAD_KEY).items.map(i=>i.t)')).toEqual(['From the file', 'From Helm']);
+    expect(await js<string[]>(page, 'store.get(PAD_KEY).items.map(i=>i.t)')).toEqual(['From the file', 'From Nova']);
     expect(await js<boolean>(page, "store.get(PAD_KEY).items.every(i=>!('f' in i))")).toBe(true);
     await expect.poll(() => js<string>(page, `document.querySelector('${CARD} .ns-meta').textContent`)).toBe('2 left');
-    await show(page, { add: ['Only in Helm'] });
-    expect(await fileText(page, p)).toBe('# Mine\n- [ ] From the file\n- [ ] From Helm\n');
+    await show(page, { add: ['Only in Nova'] });
+    expect(await fileText(page, p)).toBe('# Mine\n- [ ] From the file\n- [ ] From Nova\n');
   } finally {
     await reset(page);
   }
@@ -622,14 +622,14 @@ bodies.push(['a link that would pass 200 to-dos is refused and changes nothing',
   await reset(page);
   const p = await padPath(page, 'pad-full.md');
   try {
-    // the file: 179 open to-dos and "shared" done; Helm: "shared" open and 50 more, so 30 would not fit
+    // the file: 179 open to-dos and "shared" done; Nova: "shared" open and 50 more, so 30 would not fit
     const text = Array.from({ length: 179 }, (_, k) => `- [ ] f${k + 1}`).join('\n') + '\n- [x] shared\n';
     await putFile(page, p, text);
     await show(page, { add: ['shared'] });
     await show(page, { add: Array.from({ length: 50 }, (_, k) => `h${k + 1}`) });
     const before = await js<any>(page, 'PAD.items.map(i=>({id:i.id,t:i.t,done:i.done,nova:i.nova}))');
     const r = await link(page, p);
-    expect(r.error).toBe("The list holds at most 200 to-dos: 30 of Helm's to-dos would not fit in pad-full.md. Nothing was changed.");
+    expect(r.error).toBe("The list holds at most 200 to-dos: 30 of Nova's to-dos would not fit in pad-full.md. Nothing was changed.");
     expect(await js<string | null>(page, 'PAD.file')).toBe(null);
     expect(await js<any>(page, 'PAD.items.map(i=>({id:i.id,t:i.t,done:i.done,nova:i.nova}))')).toEqual(before);
     expect(await js<boolean>(page, "PAD.items.every(i=>!('f' in i))")).toBe(true);
@@ -650,13 +650,13 @@ bodies.push(['a linked file that is gone refuses every change and is never made 
     expect((await link(page, p)).ok).toBe(true);
     await show(page, {}, true);
     await expect(page.locator(CARD)).toHaveCount(1);
-    // the file goes outside Helm
-    await js(page, `(async()=>{const p=${JSON.stringify(p)};if(IN_TAURI)await desktop.helm.deletePermanent(p);else delete FILES[drel(p)];return true;})()`);
+    // the file goes outside Nova
+    await js(page, `(async()=>{const p=${JSON.stringify(p)};if(IN_TAURI)await desktop.nova.deletePermanent(p);else delete FILES[drel(p)];return true;})()`);
     expect(await fileText(page, p)).toBe(null);
-    // Nova's change: refused, the file never made again, the pad as it was; the card names the file, Gemini hears "the file"
+    // Nova AI's change: refused, the file never made again, the pad as it was; the card names the file, Gemini hears "the file"
     const r = await show(page, { add: ['Lost'] });
-    expect(r.error).toBe('The file is gone. Keep in Helm, then keep it in a file again.');
-    await expect(page.locator(`${CARD} .ns-pd-err`)).toHaveText('pad-gone.md is gone. Keep in Helm, then keep it in a file again.');
+    expect(r.error).toBe('The file is gone. Keep in Nova, then keep it in a file again.');
+    await expect(page.locator(`${CARD} .ns-pd-err`)).toHaveText('pad-gone.md is gone. Keep in Nova, then keep it in a file again.');
     expect(await js<string[]>(page, 'PAD.items.map(i=>i.t)')).toEqual(['one', 'two']);
     expect(await fileText(page, p)).toBe(null);
     // a tick on the card: the same
@@ -688,7 +688,7 @@ bodies.push(['the keys stay on a row control when the card repaints', async (pag
     await js(page, `(()=>{const b=document.querySelector('${CARD} li[data-id="'+PAD.items[1].id+'"] [data-pd=due]');b.focus();b.click();return true;})()`);
     await expect.poll(() => js<string | null>(page, 'PAD.items[1].due')).not.toBe(null);
     await expect.poll(focused).toBe(`${await id(1)}:due`);
-    // its tick; then row 2 goes (Nova removes it): the keys go to the row now in its place
+    // its tick; then row 2 goes (Nova AI removes it): the keys go to the row now in its place
     await js(page, `document.querySelector('${CARD} li[data-id="'+PAD.items[1].id+'"] [data-pd=tick]').focus();true`);
     expect((await show(page, { item: '2', set: 'remove' })).said).toBe('Removed.');
     await expect.poll(focused).toBe(`${await id(1)}:tick`);
@@ -724,11 +724,11 @@ bodies.push(['Esc in the Send menu after a repaint goes back to the Send button'
   expect(errors).toEqual([]);
 }]);
 
-test.describe("Nova's pad (app)", { tag: ['@app', '@novasurface', '@cockpit'] }, () => {
+test.describe("Nova AI's pad (app)", { tag: ['@app', '@novasurface', '@cockpit'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors));
 });
 
-test.describe("Nova's pad (demo)", { tag: ['@demo', '@novasurface', '@cockpit'] }, () => {
+test.describe("Nova AI's pad (demo)", { tag: ['@demo', '@novasurface', '@cockpit'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors));
 });

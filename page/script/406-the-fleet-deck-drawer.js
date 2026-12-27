@@ -2,7 +2,7 @@
    deckStep shows a project's root in #tree (renderDir, the 400-row cap, patchDir keep working on it), opens again the
    folders that were open there (DECK.open, kept across restarts) and, with sub, opens the way to that folder. The stage
    slides between the deck and the drawer; going from one project to another changes the rows with a 140 ms fade. Back goes
-   to the cards; Forward into the project last left. The mouse's back and forward buttons never navigate Helm's page: one
+   to the cards; Forward into the project last left. The mouse's back and forward buttons never navigate Nova's page: one
    capture listener cancels them everywhere and acts as Back and Forward only over the sidebar, and a same-URL history entry
    catches the browser's own back (a swipe, Alt+Left outside the sidebar). A click within DECK_NAV_GUARD_MS of a step, or
    the second click of a double-click, does nothing, so a fast double-click never opens what slid under the pointer. */
@@ -121,7 +121,7 @@ sideFull.addEventListener('keydown',e=>{
   if((e.key==='Backspace'&&!e.altKey&&!e.shiftKey)||(e.altKey&&!e.shiftKey&&e.key==='ArrowLeft')){e.preventDefault();e.stopPropagation();HK_RUN['side.back']();}
   else if(e.altKey&&!e.shiftKey&&e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();HK_RUN['side.forward']();}
 });
-/* The mouse's back (3) and forward (4) buttons: cancelled everywhere, so Helm's page never goes back; over the sidebar or
+/* The mouse's back (3) and forward (4) buttons: cancelled everywhere, so Nova's page never goes back; over the sidebar or
    the rail peek they are the sidebar's Back and Forward */
 /* keys: side.back side.forward */
 {
@@ -130,8 +130,8 @@ sideFull.addEventListener('keydown',e=>{
   for(const t of ['pointerdown','pointerup','mousedown','mouseup','auxclick'])document.addEventListener(t,nav,true);
   /* the browser's own back (a touchpad swipe, the BrowserBack key) lands on this same-page entry and is put back */
   let over=false;for(const el of [sideEl,rpeekEl]){el.addEventListener('pointerenter',()=>{over=true;});el.addEventListener('pointerleave',()=>{over=false;});}
-  try{if(!history.state?.helm)history.pushState({helm:1},'');}catch{}
-  addEventListener('popstate',()=>{try{history.pushState({helm:1},'');}catch{}
+  try{if(!history.state?.nova)history.pushState({nova:1},'');}catch{}
+  addEventListener('popstate',()=>{try{history.pushState({nova:1},'');}catch{}
     if(over&&Date.now()-(DECK.navAt||0)>500)HK_RUN['side.back']();});
 }
 /* spring-loaded folders: a drag resting 600 ms on a folder row opens it, on the crumb's back button goes to the cards */

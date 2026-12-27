@@ -1,6 +1,6 @@
-/* ---- Nova's What Claude did (round 68 C, mockups/round68/c-look-picture.html's .cd*, the user's pick; spec
+/* ---- Nova AI's What Claude did (round 68 C, mockups/round68/c-look-picture.html's .cd*, the user's pick; spec
    docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md). The mockup's .cd* as .ns-cd-*; the source row,
-   Nova's words, the header, the buttons and the diff are the looks family's (.ns-lk-*, .ns-lb-h, .ns-diff in style 272).
+   Nova AI's words, the header, the buttons and the diff are the looks family's (.ns-lk-*, .ns-lb-h, .ns-diff in style 272).
    Mockup values as they are: plain pixels take var(--s), text sizes and the sizes the mockup scaled with text var(--k).
    The diff opens with the mockup's grid-rows spring (320 ms); reduced motion: at once. ---- */
 .ns-card[data-kind=claude]{--ok:light-dark(#1a7839,#5fe08a);--ok-bg:rgba(48,209,88,.13);--bad:light-dark(#d11505,#ff8a80);--bad-bg:rgba(255,69,58,.15)}

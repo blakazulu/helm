@@ -1083,7 +1083,7 @@
 
     for (let i = 0; i < 6; i++) {
       add('close_normal', 'Close (30–50 cm) · Normal', 'Hey Nova', 'hey_nova', 'close', 'Close (30–50 cm)', 'normal', 'Normal voice',
-        'Sit normally at your desk. Say it the way you will really say it to Helm.');
+        'Sit normally at your desk. Say it the way you will really say it to Nova.');
     }
     for (let i = 0; i < 4; i++) {
       add('close_quiet', 'Close · Quiet (mumble)', 'Hey Nova', 'hey_nova', 'close', 'Close (30–50 cm)', 'quiet', 'Quiet (almost a mumble)',
@@ -1106,16 +1106,16 @@
         'Run the two words together quickly: "heynova".');
     }
     for (let i = 0; i < 2; i++) {
-      add('close_pause', 'Close · With a pause ("Hey... Nova")', 'Hey... Nova', 'hey_nova', 'close', 'Close (30–50 cm)', 'pause', 'With a short pause',
-        'Leave a brief beat between the two words: "Hey... Nova".');
+      add('close_pause', 'Close · With a pause ("Hey... Nova AI")', 'Hey... Nova AI', 'hey_nova', 'close', 'Close (30–50 cm)', 'pause', 'With a short pause',
+        'Leave a brief beat between the two words: "Hey... Nova AI".');
     }
-    // 3 "Hi Nova" takes (spec: 2-4, any distance/volume)
-    add('hi_nova', '"Hi Nova" (2–4 takes)', 'Hi Nova', 'hi_nova', 'close', 'Close (30–50 cm)', 'normal', 'Normal voice',
-      'Say "Hi Nova" naturally at normal desk distance.');
-    add('hi_nova', '"Hi Nova" (2–4 takes)', 'Hi Nova', 'hi_nova', '1m', "Arm's length (~1 m)", 'normal', 'Normal voice',
-      'Say "Hi Nova" from about 1 meter away.');
-    add('hi_nova', '"Hi Nova" (2–4 takes)', 'Hi Nova', 'hi_nova', 'close', 'Close (30–50 cm)', 'quiet', 'Quiet voice',
-      'Say "Hi Nova" softly at close range.');
+    // 3 "Hi Nova AI" takes (spec: 2-4, any distance/volume)
+    add('hi_nova', '"Hi Nova AI" (2–4 takes)', 'Hi Nova AI', 'hi_nova', 'close', 'Close (30–50 cm)', 'normal', 'Normal voice',
+      'Say "Hi Nova AI" naturally at normal desk distance.');
+    add('hi_nova', '"Hi Nova AI" (2–4 takes)', 'Hi Nova AI', 'hi_nova', '1m', "Arm's length (~1 m)", 'normal', 'Normal voice',
+      'Say "Hi Nova AI" from about 1 meter away.');
+    add('hi_nova', '"Hi Nova AI" (2–4 takes)', 'Hi Nova AI', 'hi_nova', 'close', 'Close (30–50 cm)', 'quiet', 'Quiet voice',
+      'Say "Hi Nova AI" softly at close range.');
 
     // Optional: 3 starter slots for another person at home
     add('other', 'Optional · Another person (_other)', 'Hey Nova', 'hey_nova', 'close', 'Close (30–50 cm)', 'normal', 'Other voice · normal',
@@ -1237,7 +1237,7 @@
             name: f.name,
             groupId: 'other',
             groupLabel: 'Optional · Another person (_other)',
-            phrase: f.name.startsWith('hi_nova') ? 'Hi Nova' : 'Hey Nova',
+            phrase: f.name.startsWith('hi_nova') ? 'Hi Nova AI' : 'Hey Nova',
             distLabel: 'Custom',
             volLabel: 'Other voice',
             tip: 'Existing take found on disk.',
@@ -1950,7 +1950,7 @@
     if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
   }
 
-  // ---- Commands mode: every turn of Nova's routing eval as <case>.<turn>.wav ----
+  // ---- Commands mode: every turn of Nova AI's routing eval as <case>.<turn>.wav ----
   const CMD_SERVER_HINT = 'Commands mode needs the local server: run node tools/wake-recorder.mjs and open its http://127.0.0.1 link.';
   const cmd = {
     cases: [],

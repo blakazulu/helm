@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 
 /** What the fake GitHub serves, and how it misbehaves. */
 export type FakeGithubOptions = {
-  /** The release's version (tag `v<version>`); default 0.99.0, newer than any Helm. */
+  /** The release's version (tag `v<version>`); default 0.99.0, newer than any Nova. */
   version?: string;
   /** Bullets under "## Changes in this version". */
   notes?: string[];
@@ -25,7 +25,7 @@ export type FakeGithubOptions = {
 };
 
 export type FakeGithub = {
-  /** The address Helm is told to ask (HELM_UPDATE_URL). */
+  /** The address Nova is told to ask (NOVA_UPDATE_URL). */
   url: string;
   /** "GET /release" and "GET /asset", in the order they arrived. */
   requests: string[];
@@ -49,7 +49,7 @@ export async function startFakeGithub(opts: FakeGithubOptions = {}): Promise<Fak
       if (opts.html) return void res.writeHead(200, { 'content-type': 'text/html' }).end('<html><body>Sign in</body></html>');
       if (opts.brokenJson) return void res.writeHead(200, { 'content-type': 'application/json' }).end('{"tag_name": "v1');
       const version = opts.version ?? '0.99.0';
-      const name = `Helm_${version}_x64-setup.exe`;
+      const name = `Nova_${version}_x64-setup.exe`;
       const a: Record<string, unknown> = {
         name,
         size: opts.wrongSize ? asset.length + 5 : asset.length,

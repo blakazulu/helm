@@ -1,8 +1,8 @@
-/* ---- Nova's answer: the web answer card (round 67 B, mockups/round67/b-page-answer.html, the user's pick; spec
+/* ---- Nova AI's answer: the web answer card (round 67 B, mockups/round67/b-page-answer.html, the user's pick; spec
    docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Answer page"). The mockup's .an* rules as .ns-an*,
    its .fv as .ns-fv, .r66-add as the pad's .ns-add, r64's .lnk and .btn as .ns-an-o and .ns-an-b, its flash as
    .ns-an-s li.fl. Box sizes the mockup scaled with the text keep var(--k), its plain pixels take var(--s); text sizes
-   var(--k). Text from Nova or the web reads in its own direction (dir="auto", unicode-bidi:plaintext). Since round 77 A
+   var(--k). Text from Nova AI or the web reads in its own direction (dir="auto", unicode-bidi:plaintext). Since round 77 A
    the answer block is the web card's reader while an answer is selected (part 7690's pane host): the answer scrolls
    (.ns-an-sc), Ask more and the footer stay under it (.ns-an-bt, as the story pane's footer). ---- */
 .ns-an{--ok:light-dark(#1a7839,#5fe08a);--ok-bg:rgba(48,209,88,.13);min-width:0;min-height:0;display:flex;flex-direction:column}

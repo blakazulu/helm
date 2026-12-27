@@ -1,20 +1,20 @@
 /* ---- the black hole delete (round 51 A, mockups/round51/a-fly-over.html + fx.js; the user, 2026-12-08) ----
-   When Nova deletes (files delete, after the spoken approval) she flies to the file's row on a slight arc while
+   When Nova AI deletes (files delete, after the spoken approval) she flies to the file's row on a slight arc while
    shrinking to 56%, becomes a dark core with a gold accretion ring of her own dots (NOVA.bh, drawn by novaRender), the
    row spirals into her, and she flies home and reforms: 1.65 s, several rows one after another (NOVA_HOLE_STEP apart,
    under 2 s in all). The delete never waits for it: it starts with the delete and only follows it. A copy of the row
    (.nova-ghost, transform and opacity only) plays it over the page; the real row's item stays in its place, hidden
    (li._hole: patchDir keeps it and only marks it _gone), until the copy is swallowed, then it goes and the rows under it
-   close the gap (220 ms, transform only). Nova herself is drawn, as she is (her look, state, glow and bloom), from her
+   close the gap (220 ms, transform only). Nova AI herself is drawn, as she is (her look, state, glow and bloom), from her
    own canvases onto one canvas over the page (.nova-hole) at the flight's place and scale, since #surface clips her at
    the board's edge; her own place, size, captions and click stay where they are, so a talk goes on.
    - A row out of sight (a closed folder, scrolled away, the sidebar hidden or folded): no flight; she becomes the black
      hole where she is for a moment (0.9 s) and the row just goes (the builder's call).
-   - Nova hidden: a small black hole opens at the NOVA AI button and the rows spiral into it (above the top bar).
+   - Nova AI hidden: a small black hole opens at the NOVA AI button and the rows spiral into it (above the top bar).
    - Reduced motion: no flight and no black hole; the row fades out in 400 ms and the gap closes at once.
    - A second delete while one plays waits for it (its rows stay as they are until their turn); a hide or show flight,
-     Nova hidden or turned off, or Helm out of sight ends it at once (the rows just go).
-   Everything moves in Nova's own frame loop (novaTick, novaRun keeps it running); the layout is read once when a run
+     Nova AI hidden or turned off, or Nova out of sight ends it at once (the rows just go).
+   Everything moves in Nova AI's own frame loop (novaTick, novaRun keeps it running); the layout is read once when a run
    starts. NOVA.fx is the run now ({kind:'hole'|'fade', from:'nova'|'button'|'here'|'row', t, rows}), NOVA.fxLast the
    last one, NOVA.fxN how many ran */
 const NOVA_HOLE_STEP=.08,NOVA_HOLE_GHOSTS=8,NOVA_HOLE_FADE_MS=400,NOVA_HOLE_SLIDE_MS=220,NOVA_HOLE_SHRINK=.56,NOVA_HOLE_ARC=60;
@@ -28,7 +28,7 @@ const NOVA_OUT=novaBez(.23,1,.32,1),NOVA_INOUT=novaBez(.77,0,.175,1);
 const novaSeg=(t,a,b)=>t<=a?0:t>=b?1:(t-a)/(b-a);
 /* the rows held for a run, by path (novaHoleKeep finds a row whose delete failed) */
 const NOVA_HOLD=new Map();
-/* paths Nova deletes now: the effect starts with the delete. Returns whether anything plays */
+/* paths Nova AI deletes now: the effect starts with the delete. Returns whether anything plays */
 function novaHole(paths){
   for(const [k,x] of NOVA_HOLD)if(!x.li.isConnected)NOVA_HOLD.delete(k);
   const rows=[];
@@ -98,7 +98,7 @@ function novaHoleStart(rows){
   NOVA.fx=E;novaSync();
   return true;
 }
-/* reduced motion: the rows fade out in 400 ms, then go (no slide); Nova stays as she is */
+/* reduced motion: the rows fade out in 400 ms, then go (no slide); Nova AI stays as she is */
 function novaHoleFade(rows){
   const live=rows.filter(x=>x.li.isConnected);
   for(const x of live){x.li.style.transition=`opacity ${NOVA_HOLE_FADE_MS}ms cubic-bezier(.23,1,.32,1)`;x.li.style.opacity='0';}
@@ -141,7 +141,7 @@ function novaHoleShow(x){NOVA_HOLD.delete(FS.norm(x.path));x.li._hole=false;Obje
 function novaHoleKeep(paths){
   for(const p of paths){const x=NOVA_HOLD.get(FS.norm(p));if(!x)continue;x.keep=true;if(x.taken)novaHoleShow(x);}
 }
-/* one frame of the run, before Nova is drawn: her place and scale in flight, the black hole's amount, the copies of
+/* one frame of the run, before Nova AI is drawn: her place and scale in flight, the black hole's amount, the copies of
    the rows, and the NOVA AI button's small hole */
 function novaHoleStep(dt){
   const E=NOVA.fx;if(!E||E.kind!=='hole')return;
@@ -162,7 +162,7 @@ function novaHoleStep(dt){
   if(E.from==='button')novaHoleBtn(E,t);
   if(E.t>=E.dur)novaHoleEnd(false);
 }
-/* a copy of a row: a small nudge while Nova comes, then it stretches and spirals into the hole (fx.js's A) */
+/* a copy of a row: a small nudge while Nova AI comes, then it stretches and spirals into the hole (fx.js's A) */
 function novaGhost(g,t,P,nudge){
   const el=g.el,mv=(x,y,rot,sx,sy,op)=>{el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${rot.toFixed(3)}rad) scale(${Math.max(.04,sx).toFixed(3)},${Math.max(.04,sy).toFixed(3)})`;el.style.opacity=op.toFixed(3);};
   if(t<g.a){if(nudge)mv(6*NOVA_OUT(t/g.a),0,0,1,1,1);return;}
@@ -172,7 +172,7 @@ function novaGhost(g,t,P,nudge){
   mv(x-g.cx,y-g.cy,(th-th0)*.6,s*(1+.8*sp),s*(1-.4*sp),p<.6?1:1-NOVA_OUT(novaSeg(p,.6,1)));
   if(t>=g.b){el.style.opacity='0';g.done=true;}
 }
-/* Nova, as drawn this frame on her own canvases (the bloom under the dots), onto the run's canvas at her flight's place
+/* Nova AI, as drawn this frame on her own canvases (the bloom under the dots), onto the run's canvas at her flight's place
    and scale; her own canvases wait hidden meanwhile (#nova.hole) */
 function novaHoleDraw(){
   const E=NOVA.fx;if(!E||E.kind!=='hole'||E.from!=='nova'||!E.ctx||!NOVA.cur||E.k==null)return;
@@ -182,7 +182,7 @@ function novaHoleDraw(){
   if(NOVA.blur)c.drawImage(NOVA.tv,x,y,s,s);
   c.drawImage(NOVA.cv,x,y,s,s);E.dr=[x-2,y-2,s+4,s+4];
 }
-/* Nova hidden: the small black hole at the NOVA AI button (a ring of her gold dots round a dark core with a thin
+/* Nova AI hidden: the small black hole at the NOVA AI button (a ring of her gold dots round a dark core with a thin
    photon ring), opening from a third of its size and closing the same way (fx.js's C hole) */
 function novaHoleBtn(E,t){
   const c=E.ctx;if(!c)return;const P=E.P;
@@ -200,7 +200,7 @@ function novaHoleBtn(E,t){
   c.strokeStyle=`rgba(255,234,128,${(.6*o).toFixed(3)})`;c.lineWidth=1;c.beginPath();c.arc(P.x,P.y,R*.96,0,NOVA_TAU);c.stroke();
   c.globalCompositeOperation='source-over';
 }
-/* the run is over (cut: at once, from a flight, Nova hidden or off, or Helm out of sight): Nova as she was, the canvas
+/* the run is over (cut: at once, from a flight, Nova AI hidden or off, or Nova out of sight): Nova AI as she was, the canvas
    and the copies gone, the rows taken; the next waiting run starts (or, cut, its rows just go) */
 function novaHoleEnd(cut){
   const E=NOVA.fx;if(!E||E.kind!=='hole')return;

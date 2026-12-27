@@ -4,13 +4,13 @@ Guidance for Claude Code (claude.ai/code) in this repository.
 
 ## What this is
 
-Helm is a desktop terminal built from one self-contained page (CSS, markup, one inline script), kept as part files under `page/` and joined by `tools/stitch.mjs` (`helm.html` does not exist; the page is one file only once stitched), that runs in two worlds:
+Nova is a desktop terminal built from one self-contained page (CSS, markup, one inline script), kept as part files under `page/` and joined by `tools/stitch.mjs` (`nova.html` does not exist; the page is one file only once stitched), that runs in two worlds:
 
-- **The Helm desktop app (Tauri 2, Windows), the main way Helm runs:** `src-tauri/` wraps the page in WebView2 with a Rust backend (real shells, files, git, file watcher, admin, Explorer clipboard). `tools/build-web.ps1` stitches `page/` and wraps the page into `dist/index.html`.
+- **The Nova desktop app (Tauri 2, Windows), the main way Nova runs:** `src-tauri/` wraps the page in WebView2 with a Rust backend (real shells, files, git, file watcher, admin, Explorer clipboard). `tools/build-web.ps1` stitches `page/` and wraps the page into `dist/index.html`.
 - **Demo mode** anywhere else (browser, local preview): a fake `~/Code` folder and fake shells.
 
-- The repo is public (MIT): https://github.com/blakazulu/helm.
-- Helm was also a Claude artifact until 2026-11-29; that world, its code and the published artifact were removed (`docs/DECISIONS.md`). Do not bring it back.
+- The repo is public (MIT): https://github.com/blakazulu/nova.
+- Nova was also a Claude artifact until 2026-11-29; that world, its code and the published artifact were removed (`docs/DECISIONS.md`). Do not bring it back.
 - `mockups/` holds only the design round in progress (reference only, not shipped). Code, tests and docs still name past rounds: rounds 1 to 13 (and their screenshots) come back with `git show f668771:mockups/<name>`; the onboarding round and rounds 14, 18 and 19 come back from commit `574bf3d` the same way; rounds 15 to 17 and 20 to 22 were never committed, so `docs/DECISIONS.md` and the specs are the only record of what they showed and what was picked.
 - `site/` is the website (`helm.esekpo.co.il`). **Every push to `master` publishes it** (Netlify, `netlify.toml`), so never push unfinished site work. Site details: `.claude/rules/site.md`.
 - `docs/`: `ARCHITECTURE.md` (how the code works, read it for any area you change), `DECISIONS.md` (the user's decisions: **read it before changing behavior or look**), `ROADMAP.md` (everything still to build: Now, Later, Never), `STRESS.md` (stress findings).
@@ -30,12 +30,12 @@ The app (Rust and the Tauri CLI; `cargo` lives in `~/.cargo/bin`):
 
 ```powershell
 cd src-tauri
-cargo tauri dev     # debug Helm on your real folders; restart it after editing a part under `page/` (it stitches once at start)
-cargo tauri build   # release + per-user NSIS installer: target\release\bundle\nsis\Helm_<version>_x64-setup.exe
+cargo tauri dev     # debug Nova on your real folders; restart it after editing a part under `page/` (it stitches once at start)
+cargo tauri build   # release + per-user NSIS installer: target\release\bundle\nsis\Nova_<version>_x64-setup.exe
 cargo test; cargo clippy
 ```
 
-**Never stop Helm by name** (`taskkill /IM helm.exe`, `Stop-Process -Name helm`, `pkill helm`): the user's installed Helm is also `helm.exe`, and it hosts this very session's terminal. To end a dev build, stop only that exe by its path: `Get-Process helm | ? Path -like '*\target\*' | Stop-Process -Force`. A dev build keeps its own data and WebView2 profile in `%LOCALAPPDATA%\Helm-dev` (copied once from the installed Helm on its first start; delete the folder to copy it fresh).
+**Never stop Nova by name** (`taskkill /IM nova.exe`, `Stop-Process -Name nova`, `pkill nova`): the user's installed Nova is also `nova.exe`, and it hosts this very session's terminal. Until the old Helm is uninstalled, its `helm.exe` is also installed and running: never stop that by name either. To end a dev build, stop only that exe by its path: `Get-Process nova | ? Path -like '*\target\*' | Stop-Process -Force`. A dev build keeps its own data and WebView2 profile in `%LOCALAPPDATA%\Helm-dev` (copied once from the installed Nova on its first start; delete the folder to copy it fresh).
 
 Never run the installer or the release app on the user's behalf (it changes their system and shows a UAC prompt); hand them the installer path.
 
@@ -58,7 +58,7 @@ The user's rules (2026-11-30) come first:
 - **Tell the user before starting an e2e run:** what will run and why. When every area comes out as affected, say that too.
 - **Never run stress tests unless the user asks.** A reminder that `e2e:affected` prints is no reason to run them.
 
-1. **Before a rebuild: only the affected tests.** `npm run e2e:affected` (user's picks, 2026-12-24) runs `npm run check:tags` first (every test has an area tag, `page/order.txt` and `html.parts` agree, `helm.html` does not exist), then:
+1. **Before a rebuild: only the affected tests.** `npm run e2e:affected` (user's picks, 2026-12-24) runs `npm run check:tags` first (every test has an area tag, `page/order.txt` and `html.parts` agree, `nova.html` does not exist), then:
    - It remembers which code each test last passed on (`e2e/.memory`, git-ignored; `e2e/smart/memory.mjs`) and runs only the tests that a change since then touches (area tags, `e2e/areas.json`), the edited specs and what failed last time. A test with no result yet is compared with `origin/master`. The `@smoke` tests come along whenever anything runs.
    - A change in `page/order.txt`, `lib.rs`, `commands.rs`, `Cargo.toml` or `Cargo.lock` asks only for the part, module or command it is about (`e2e/smart/shared.mjs`). A change it cannot place (fixtures, Playwright config, `tauri.conf.json`, `e2e.rs`, start-up code, an updated package, unknown files) runs every area and says why.
    - A test that is the same in both worlds runs in the app; the demo runs its own tests and the first shared one of each file (`--twins`: all).
@@ -81,13 +81,13 @@ The user's rules (2026-11-30) come first:
 - **Release:** bump the version and move the changelog entries first. A tag `v<version>` on a `master` commit then makes a draft release and a public, permanent build record (its build files are also downloadable for 7 days). If the run fails, never rerun it or delete the draft without asking. Check the draft's files (hash, `gh attestation verify`, no personal paths). The user installs and tests that exact file before the draft is published; never run it for them.
 - **Never move or reuse a tag, or replace a release file.** Fix a bad release in a new version.
 - `tools/release-check.mjs` checks the versions, tag and changelog and writes the release notes. Never rename their `## Changes in this version` heading: the update popup reads it (`update.rs`, `notes_from`).
-- The build job runs third-party code, so it can only read the repo: never give it write access or secrets. The draft job can write, so it never checks out or runs Helm's code.
+- The build job runs third-party code, so it can only read the repo: never give it write access or secrets. The draft job can write, so it never checks out or runs Nova's code.
 
 ## Page rules that shape the code
 
 - No `<!doctype>`, `<html>`, `<head>` or `<body>` in the page; it starts with `<title>` then `<style>` (that is `page/head.html`). `tools/build-web.ps1` (app) and `tools/preview.ps1` (demo) add the skeleton.
-- xterm and its addons are part of Helm: `lib/xterm` (published files, byte for byte, see `lib/README.md`), loaded by relative path and copied into `dist/` by `tools/build-web.ps1`. Helm must start and open terminals offline (`e2e/tests/offline.spec.ts`); never load a start-up script from the network.
-- The app's CSP (`tauri.conf.json`): scripts only from Helm's own files and jsdelivr (preview libraries, on first use); stylesheets only from Google Fonts. Hence xterm's CSS is inlined and Settings' font choices load from Google Fonts.
+- xterm and its addons are part of Nova: `lib/xterm` (published files, byte for byte, see `lib/README.md`), loaded by relative path and copied into `dist/` by `tools/build-web.ps1`. Nova must start and open terminals offline (`e2e/tests/offline.spec.ts`); never load a start-up script from the network.
+- The app's CSP (`tauri.conf.json`): scripts only from Nova's own files and jsdelivr (preview libraries, on first use); stylesheets only from Google Fonts. Hence xterm's CSS is inlined and Settings' font choices load from Google Fonts.
 - `localStorage` goes through `store.get/set` (try/catch). Keys keep the old `canvas-terminal-*` prefix on purpose so saved settings survive the rename.
 - Renaming something in the page that the site build uses (`NEEDS` in `tools/build-site.mjs`) fails the build: update both.
 
@@ -96,11 +96,11 @@ The user's rules (2026-11-30) come first:
 - **Both worlds:** keep new features working in the app and, where they make sense, the demo; Tauri-only behavior goes behind `IN_TAURI`.
 - **Animations:** keep every existing animation exactly as it looks (springs, materialize, flowing links, pulsing dots, glows, ping). Performance work may make them cheaper, never different; the one exception is a setting the user chooses (Settings > Link flow: fewer frames a second, off by default).
 - **Performance:** never per-output-chunk DOM work, never per-scroll-event DOM work (scroll handlers only schedule a frame).
-- **Logging:** failures, timings, counts, states and sizes only. One exception (the user, 2026-12-16): `nova_trace.rs`'s talk record in development builds only (never a release build, sandbox mode or Helm's own log). Never log terminal output or screen text, file contents, clipboard contents, typed text, prompts, answers, commit messages, session ids, search queries, globs or searched paths, watch output, task commands, pairing codes, device addresses, URLs, titles or CI text.
-- **Frames and IPC:** never loosen the app CSP for previews, and Helm's CSP never names localhost; an HTML preview frame never gets `allow-same-origin`; never frame a dev page straight in Helm's page; never add a `remote` capability; keep the vendored Tauri patch until upstream fixes it.
+- **Logging:** failures, timings, counts, states and sizes only. One exception (the user, 2026-12-16): `nova_trace.rs`'s talk record in development builds only (never a release build, sandbox mode or Nova's own log). Never log terminal output or screen text, file contents, clipboard contents, typed text, prompts, answers, commit messages, session ids, search queries, globs or searched paths, watch output, task commands, pairing codes, device addresses, URLs, titles or CI text.
+- **Frames and IPC:** never loosen the app CSP for previews, and Nova's CSP never names localhost; an HTML preview frame never gets `allow-same-origin`; never frame a dev page straight in Nova's page; never add a `remote` capability; keep the vendored Tauri patch until upstream fixes it.
 - **Ask first:** deleting files (Recycle Bin or for good), End (processes), power presets, pausing a task, Kill port.
-- **Claude Code integration:** answers are typed only from a click or key on a cockpit button, and only for the question it was drawn for. Helm never writes `statusLine` into Claude Code's settings; status line mode prints nothing and keeps running the user's own command. Of Helm's hook events only `SessionStart` and `SubagentStart` print (`MOCKUPS_NOTE`). Ship never force-pushes. The user's watch and auto-model mods are the other halves of Helm's formats: change both together.
-- **Teams with several builders:** Helm makes no branch and no commit on the user's branch, and deletes no work that is not in the project without asking. Answers, Go on, Resume, Push, Send to the team, Put it in and Throw it away act only on the user's own click, for what the button was drawn for. Start does too, or Nova's call after the user's spoken approval of what she read out (never with Helm's "Builders do not ask for permission" on). Nobody but the engine and the user types into a team at work, Nova included. One `team_git` call at a time for a team. More: `.claude/rules/architecture.md`.
+- **Claude Code integration:** answers are typed only from a click or key on a cockpit button, and only for the question it was drawn for. Nova never writes `statusLine` into Claude Code's settings; status line mode prints nothing and keeps running the user's own command. Of Nova's hook events only `SessionStart` and `SubagentStart` print (`MOCKUPS_NOTE`). Ship never force-pushes. The user's watch and auto-model mods are the other halves of Nova's formats: change both together.
+- **Teams with several builders:** Nova makes no branch and no commit on the user's branch, and deletes no work that is not in the project without asking. Answers, Go on, Resume, Push, Send to the team, Put it in and Throw it away act only on the user's own click, for what the button was drawn for. Start does too, or Nova AI's call after the user's spoken approval of what she read out (never with Nova's "Builders do not ask for permission" on). Nobody but the engine and the user types into a team at work, Nova AI included. One `team_git` call at a time for a team. More: `.claude/rules/architecture.md`.
 - **Sandbox mode:** relaunch-as-admin code checks `e2e::active()` and never relaunches in sandbox mode.
 - **Window config:** a change to the app's window in `tauri.conf.json` is repeated in `e2e/tauri.e2e.json` (with `"visible": false`; Tauri replaces the `windows` list rather than merging it, and `app.setup.ts` fails when the two drift apart).
 - **Shortcuts:** `KEYS` is the one table; every handler names the ids it serves in a `/* keys: ... */` comment (`e2e/tests/settings-sheet.spec.ts` checks they match). A new or changed shortcut updates both.

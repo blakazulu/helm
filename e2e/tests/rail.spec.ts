@@ -275,7 +275,7 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     await expect.poll(() => read<boolean>(page, 'peekDrag'), { timeout: 3_000 }).toBe(false);
     expect(await read(page, 'sideDrag')).toBe(null);
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
-    // the same drag back over Helm: both come back
+    // the same drag back over Nova: both come back
     await read(page, "document.querySelector('#board').dispatchEvent(new DragEvent('dragover',{dataTransfer:globalThis.__dt,bubbles:true,cancelable:true}))");
     expect(await read<boolean>(page, 'peekDrag')).toBe(true);
     expect(await read<boolean>(page, '!!sideDrag')).toBe(true);
@@ -596,9 +596,9 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
 });
 
 test.describe('the Claude folder in sandbox mode', { tag: ['@app', '@rail'] }, () => {
-  test('HELM_E2E_CLAUDE_HOME points the Claude popover at another folder', async () => {
+  test('NOVA_E2E_CLAUDE_HOME points the Claude popover at another folder', async () => {
     const root = makeSandbox();
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-claude-home-'));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-claude-home-'));
     const dir = path.join(home, 'projects', 'elsewhere');
     fs.mkdirSync(dir, { recursive: true });
     const id = 'abcdef01-2345-4678-89ab-cdef01234567';
@@ -612,7 +612,7 @@ test.describe('the Claude folder in sandbox mode', { tag: ['@app', '@rail'] }, (
     );
     // what the sandbox's own .claude folder holds is not shown when the variable is set
     writeClaudeFixture(root);
-    const { app, stop } = await launchApp(root, { HELM_E2E_CLAUDE_HOME: home });
+    const { app, stop } = await launchApp(root, { NOVA_E2E_CLAUDE_HOME: home });
     try {
       const { page } = app;
       await expect(page.locator('#deck-list .pcard.repo')).toHaveCount(2, { timeout: 20_000 });

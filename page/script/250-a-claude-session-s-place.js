@@ -36,5 +36,5 @@ function plcNote(t,x,y){
 }
 /* a throw or a layout cut short (t.fly: its springs still run) leaves the window where it is */
 function plcStop(t){if(t.fly>0&&!t.saved)plcNote(t,t.x,t.y);t.fly=0;}
-/* every window gets an id for its life (Nova acts on windows by it: list_windows); never shown, never reused in a run */
+/* every window gets an id for its life (Nova AI acts on windows by it: list_windows); never shown, never reused in a run */
 let tileIds=0;

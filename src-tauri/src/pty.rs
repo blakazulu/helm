@@ -10,7 +10,7 @@
 //! - the input thread, which applies writes and resizes in the order they
 //!   arrive, so a Tauri command never waits on the console.
 //!
-//! Every shell joins Helm's kill-on-close job and a job of its own, so `kill`
+//! Every shell joins Nova's kill-on-close job and a job of its own, so `kill`
 //! ends the shell and everything it started.
 //!
 //! Flow control: the page acknowledges output once xterm has parsed it
@@ -146,7 +146,7 @@ pub struct SpawnOptions {
     pub cwd: String,
     pub cols: u16,
     pub rows: u16,
-    /// Variables added for the shell: only names that start with `HELM_`
+    /// Variables added for the shell: only names that start with `NOVA_`
     /// (which terminal and agent this is, for Claude Code hooks) and the two
     /// in `SHELL_ENV`.
     pub env: Vec<(String, String)>,
@@ -158,7 +158,7 @@ pub struct SpawnOptions {
 /// part of a command line (a folder named `a&calc` must not run anything):
 /// bash stays in the pty's folder (Git Bash, MSYS2, Cygwin), and Visual
 /// Studio's VsDevCmd.bat ends in the folder named here.
-/// The last two are for an agent Helm starts there (team.rs): the tool, for
+/// The last two are for an agent Nova starts there (team.rs): the tool, for
 /// OpenCode, and how long Claude Code waits for it.
 const SHELL_ENV: [&str; 4] = [
     "CHERE_INVOKING",
@@ -167,12 +167,12 @@ const SHELL_ENV: [&str; 4] = [
     "MCP_TOOL_TIMEOUT",
 ];
 
-/// True for a variable the page may set on a shell: `HELM_` plus capitals,
+/// True for a variable the page may set on a shell: `NOVA_` plus capitals,
 /// digits and underscores, or one of `SHELL_ENV`.
 pub fn env_allowed(name: &str) -> bool {
     SHELL_ENV.contains(&name)
         || name.len() <= 64
-            && name.strip_prefix("HELM_").is_some_and(|rest| {
+            && name.strip_prefix("NOVA_").is_some_and(|rest| {
                 !rest.is_empty()
                     && rest
                         .bytes()
@@ -347,7 +347,7 @@ fn start_thread(pid: u32, name: &str, f: impl FnOnce() + Send + 'static) -> Resu
         .map_err(|e| format!("could not start a terminal thread: {e}"))
 }
 
-/// Starts a shell in a new pseudo console. Its process joins `outer` (Helm's
+/// Starts a shell in a new pseudo console. Its process joins `outer` (Nova's
 /// global job in the app) and a job of its own for `kill`.
 pub fn spawn(opts: &SpawnOptions, outer: &Job, sink: Sink) -> Result<Pty, String> {
     let cwd = resolve_cwd(&opts.cwd)?;
@@ -991,19 +991,19 @@ mod tests {
     }
 
     #[test]
-    fn only_helm_variables_reach_a_shell() {
-        assert!(env_allowed("HELM_AGENT_ID"));
-        assert!(env_allowed("HELM_AGENT_DIR"));
+    fn only_nova_variables_reach_a_shell() {
+        assert!(env_allowed("NOVA_AGENT_ID"));
+        assert!(env_allowed("NOVA_AGENT_DIR"));
         // the two a shell needs to start in its folder without a command
         assert!(env_allowed("CHERE_INVOKING"));
         assert!(env_allowed("VSCMD_START_DIR"));
         assert!(env_allowed("OPENCODE_CONFIG_CONTENT"));
         for bad in [
             "PATH",
-            "HELM_",
-            "helm_x",
-            "HELM_a",
-            "HELM_X-Y",
+            "NOVA_",
+            "nova_x",
+            "NOVA_a",
+            "NOVA_X-Y",
             "COMSPEC",
             "",
             "chere_invoking",

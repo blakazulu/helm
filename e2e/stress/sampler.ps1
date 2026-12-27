@@ -1,9 +1,9 @@
 <#
   Process sampler for the stress and soak runs (e2e/stress). Every -Seconds it
-  walks the process tree under -RootPid (helm.exe: its WebView2, shells and what
+  walks the process tree under -RootPid (nova.exe: its WebView2, shells and what
   they run) and appends one CSV row per group to -Out:
 
-    helm      helm.exe itself (Rust: threads, handles, memory)
+    nova      nova.exe itself (Rust: threads, handles, memory)
     renderer  the WebView2 renderer processes (the page)
     webview2  the other WebView2 processes (browser, GPU, utility)
     shells    everything else (ConPTY hosts, shells, node, git)
@@ -22,7 +22,7 @@ param(
   [string]$Stop = ''
 )
 $ErrorActionPreference = 'Stop'
-Add-Type -Namespace HelmStress -Name Gui -MemberDefinition @'
+Add-Type -Namespace NovaStress -Name Gui -MemberDefinition @'
 [DllImport("user32.dll")] public static extern uint GetGuiResources(System.IntPtr hProcess, uint uiFlags);
 [DllImport("kernel32.dll")] public static extern System.IntPtr OpenProcess(uint access, bool inherit, uint pid);
 [DllImport("kernel32.dll")] public static extern bool CloseHandle(System.IntPtr h);
@@ -36,9 +36,9 @@ $prevCpu = @{}   # "pid|start" -> seconds of CPU at the last row
 $prevAt = $null
 
 function Gui([int]$id, [uint32]$flag) {
-  $h = [HelmStress.Gui]::OpenProcess(0x1000, $false, $id) # PROCESS_QUERY_LIMITED_INFORMATION
+  $h = [NovaStress.Gui]::OpenProcess(0x1000, $false, $id) # PROCESS_QUERY_LIMITED_INFORMATION
   if ($h -eq [IntPtr]::Zero) { return 0 }
-  try { return [HelmStress.Gui]::GetGuiResources($h, $flag) } finally { [void][HelmStress.Gui]::CloseHandle($h) }
+  try { return [NovaStress.Gui]::GetGuiResources($h, $flag) } finally { [void][NovaStress.Gui]::CloseHandle($h) }
 }
 
 while ($true) {
@@ -65,7 +65,7 @@ while ($true) {
   $now = Get-Date
   $secs = if ($prevAt) { ($now - $prevAt).TotalSeconds } else { 0 }
   $groups = [ordered]@{}
-  foreach ($g in 'helm', 'renderer', 'webview2', 'shells', 'total') {
+  foreach ($g in 'nova', 'renderer', 'webview2', 'shells', 'total') {
     $groups[$g] = [pscustomobject]@{ count = 0; priv = 0.0; ws = 0.0; handles = 0; threads = 0; gdi = 0; user = 0; cpu = 0.0 }
   }
   $nextCpu = @{}
@@ -74,7 +74,7 @@ while ($true) {
     $q = Get-Process -Id $id -ErrorAction SilentlyContinue
     if (-not $q) { continue }
     $name = $p.Name.ToLower()
-    $g = if ($id -eq $RootPid) { 'helm' }
+    $g = if ($id -eq $RootPid) { 'nova' }
          elseif ($name -eq 'msedgewebview2.exe' -and $p.CommandLine -match '--type=renderer') { 'renderer' }
          elseif ($name -eq 'msedgewebview2.exe') { 'webview2' }
          else { 'shells' }

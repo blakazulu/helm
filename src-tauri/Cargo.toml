@@ -1,11 +1,11 @@
 [package]
-name = "helm"
+name = "nova"
 version = "0.21.1"
-description = "Helm, a desktop terminal board"
+description = "Nova, a desktop terminal board"
 edition = "2024"
 
 [lib]
-name = "helm_lib"
+name = "nova_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -32,30 +32,30 @@ grep-regex = "0.1.15"
 grep-matcher = "0.1.10"
 nucleo-matcher = "0.3.1"
 # The machine strip: NVIDIA GPU load, VRAM, temperature and power through NVML (nvml.dll is loaded at run time;
-# without it Helm shows the CPU and memory only).
+# without it Nova shows the CPU and memory only).
 nvml-wrapper = "0.13.0"
 ureq = { version = "3.5.2", default-features = false, features = ["native-tls"] }
 sha2 = "0.11.3"
-# Nova's Google AI keys live in Windows Credential Manager (its Windows store only on Windows; nova.rs).
+# Nova AI's Google AI keys live in Windows Credential Manager (its Windows store only on Windows; nova.rs).
 keyring = "4.2.0"
-# Nova's session engine: channels and timers on the tokio runtime Tauri already runs.
+# Nova AI's session engine: channels and timers on the tokio runtime Tauri already runs.
 tokio = { version = "1.54.1", default-features = false, features = ["sync", "time", "macros", "rt", "net"] }
-# Nova's Gemini Live socket (nova_link.rs): WebSocket over TLS with Windows' certificates.
+# Nova AI's Gemini Live socket (nova_link.rs): WebSocket over TLS with Windows' certificates.
 tokio-tungstenite = { version = "0.30.0", features = ["native-tls"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
-# Nova's microphone and speaker (nova_audio.rs): WASAPI through cpal, sample rates through rubato.
+# Nova AI's microphone and speaker (nova_audio.rs): WASAPI through cpal, sample rates through rubato.
 cpal = "0.18.2"
 rubato = "5.1.0"
-# Nova's echo canceller (nova_audio.rs, `Echo`): WebRTC's AEC3, a pure Rust port (BSD-3-Clause).
+# Nova AI's echo canceller (nova_audio.rs, `Echo`): WebRTC's AEC3, a pure Rust port (BSD-3-Clause).
 sonora = "0.3.0"
-# Nova's wake word (nova_wake.rs): openWakeWord's three small ONNX models run in pure Rust (no DLL,
+# Nova AI's wake word (nova_wake.rs): openWakeWord's three small ONNX models run in pure Rust (no DLL,
 # nothing downloaded at build time). The models themselves are not in the repo or the installer.
 tract-onnx = "0.23.11"
 # Codex's config.toml: one line changes, the rest of the file stays byte for byte (codexmodels.rs).
 toml_edit = "0.25.22"
 
 [target.'cfg(windows)'.dependencies]
-# The same version wry uses, so its WebView2 types are Helm's (browser keys off, lib.rs).
+# The same version wry uses, so its WebView2 types are Nova's (browser keys off, lib.rs).
 webview2-com = "0.39.1"
 # Notifications that react to a click (the notification plugin shows them, but does not tell a Windows app of a click).
 tauri-winrt-notification = "0.8.1"
@@ -89,7 +89,7 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
     "Wdk_System_Threading",
-    # Nova's text rung (nova_text.rs): Windows' own voice through WinRT SpeechSynthesizer.
+    # Nova AI's text rung (nova_text.rs): Windows' own voice through WinRT SpeechSynthesizer.
     "Foundation_Collections",
     "Media_Core",
     "Media_SpeechSynthesis",
@@ -98,7 +98,7 @@ windows = { version = "0.62.2", features = [
 
 [dev-dependencies]
 tempfile = "3.27.0"
-# Nova's session tests run on a paused clock.
+# Nova AI's session tests run on a paused clock.
 tokio = { version = "1.54.1", default-features = false, features = ["test-util"] }
 
 # Search stays fast in debug and test builds too: the matching and walking crates are built optimized.
@@ -133,7 +133,7 @@ opt-level = 3
 opt-level = 3
 
 
-# Tauri 2.12.7 with one security fix (vendor/tauri, see vendor/HELM-PATCH.md): the channel data command
+# Tauri 2.12.7 with one security fix (vendor/tauri, see vendor/NOVA-PATCH.md): the channel data command
 # (plugin:__TAURI_CHANNEL__|fetch) skips the ACL only for the app's own origin, so a page in a frame (the dev
 # server preview) cannot take queued terminal output. Drop this once upstream ships the fix.
 [patch.crates-io]

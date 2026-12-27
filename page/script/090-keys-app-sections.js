@@ -19,7 +19,7 @@ function prefsKey(e){
     if(c===','||c==='/'){e.preventDefault();e.stopPropagation();if(!e.repeat)HK_RUN[c==='/'?'app.shortcuts':'app.settings']();return true;}
   }
   if(!PF.el)return false;
-  /* the question about Nova's changes holds the keys: Esc keeps editing, Tab stays in it */
+  /* the question about Nova AI's changes holds the keys: Esc keeps editing, Tab stays in it */
   if(NOVA.ask&&e.key==='Escape'){e.preventDefault();e.stopPropagation();NOVA.ask.done('keep');return true;}
   if(!NOVA.ask&&secKey(PF.el,e,id=>pfShow(id,false)))return true;
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();
@@ -28,7 +28,7 @@ function prefsKey(e){
     else pfTryClose(true);
     return true;}
   if(e.key==='Tab'){
-    /* Nova API's focused group title (novaApiGo) lets Tab go on from there; any other element out of the list (a button
+    /* Nova AI API's focused group title (novaApiGo) lets Tab go on from there; any other element out of the list (a button
        disabled while busy) wraps back into the sheet, so Tab never leaves it */
     const box=NOVA.ask?.sc||PF.el,a=document.activeElement,f=[...box.querySelectorAll('button:not(:disabled),input,select,textarea,a[href]')].filter(x=>x.getClientRects().length),i=f.indexOf(a);
     if((i<0&&!(box.contains(a)&&a.matches('[data-na]')))||(!e.shiftKey&&i===f.length-1)||(e.shiftKey&&i===0)){e.preventDefault();(e.shiftKey?f[f.length-1]:f[0])?.focus();}

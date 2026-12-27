@@ -1,9 +1,9 @@
-/* ---- Nova's web card (round 77 A, mockups/round77/a-one-feed.html, the user's pick; plan
+/* ---- Nova AI's web card (round 77 A, mockups/round77/a-one-feed.html, the user's pick; plan
    docs/superpowers/plans/2026-12-15-nova-web-card.md): one list of answers and stories with filters on the left, the
    reader (the pane host, filled by the story pane and the answer block) on the right. The mockup's .side, .pills, .tag
    and .ul rules as .ns-wb* (the list column as wide as the mockup draws it, 230 px: its .side is round 64's 230 px
    sidebar inside a 330 px grid column), its plain pixels take var(--s), its text sizes var(--k) at the size that renders them
-   the same at Helm's 16 px. Text from Nova or the web reads in its own direction (dir="auto", unicode-bidi:plaintext).
+   the same at Nova's 16 px. Text from Nova AI or the web reads in its own direction (dir="auto", unicode-bidi:plaintext).
    No motion of its own: the card opens and folds with nsOpen and nsFold. ---- */
 .ns-card[data-kind=web] .ns-bi{display:flex;flex-direction:column;overflow:hidden}
 .ns-card[data-kind=web] .ns-b{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;container-type:inline-size}

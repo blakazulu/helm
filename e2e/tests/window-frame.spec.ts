@@ -4,9 +4,9 @@ import type { Page } from '@playwright/test';
 import { expect, logFiles, sandboxLogs, test } from '../fixtures';
 
 /**
- * Helm's own window frame in the app: no Windows title bar, a glass strip on
- * top that drags the window (double-click maximizes) with Helm's minimize,
- * maximize and close, the ADMIN badge when Helm runs elevated, and the Mica
+ * Nova's own window frame in the app: no Windows title bar, a glass strip on
+ * top that drags the window (double-click maximizes) with Nova's minimize,
+ * maximize and close, the ADMIN badge when Nova runs elevated, and the Mica
  * backdrop, which Reduce effects turns off. The demo page has none of it.
  *
  * The tests run in order and end by minimizing and closing the window.
@@ -51,7 +51,7 @@ test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
     await expect(page.locator('#tb-min')).toHaveAttribute('data-tip', 'Minimize');
     await expect(page.locator('#tb-max')).toHaveAttribute('data-tip', 'Maximize');
     await expect(page.locator('#tb-close')).toHaveAttribute('data-tip', 'Close');
-    await expect(bar.locator('.tb-name')).toHaveText('Helm');
+    await expect(bar.locator('.tb-name')).toHaveText('Nova');
 
     const geo = await page.evaluate(() => {
       const r = document.getElementById('topbar')!.getBoundingClientRect();
@@ -76,14 +76,14 @@ test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
     });
     expect(pageScroll).toEqual({ sh: pageScroll.ch, ch: pageScroll.ch, top: 0 });
 
-    // Not elevated in the sandbox (unless the test run itself is): no badge, title "Helm"
+    // Not elevated in the sandbox (unless the test run itself is): no badge, title "Nova"
     const elevated = runnerElevated();
     await expect(page.locator('#tb-admin')).toBeVisible({ visible: elevated });
-    expect(await win(page, 'title')).toBe(elevated ? 'Helm (admin)' : 'Helm');
+    expect(await win(page, 'title')).toBe(elevated ? 'Nova (admin)' : 'Nova');
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('the ADMIN badge shows when Helm runs elevated', async ({ app }) => {
+  test('the ADMIN badge shows when Nova runs elevated', async ({ app }) => {
     const { page } = app;
     const badge = page.locator('#tb-admin');
     const before = await page.evaluate(() => (window as any).eval('ADMIN.mode'));
@@ -98,7 +98,7 @@ test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
 
   test('the strip is the drag region, never its buttons; double-click on it toggles maximize', async ({ app }) => {
     const { page } = app;
-    // One drag region in the page: the strip, with its whole subtree ("deep"), except Helm's icon and name (the easter egg's three clicks)
+    // One drag region in the page: the strip, with its whole subtree ("deep"), except Nova's icon and name (the easter egg's three clicks)
     expect(
       await page.evaluate(() => [...document.querySelectorAll('[data-tauri-drag-region]')].map((e) => e.id + '=' + e.getAttribute('data-tauri-drag-region'))),
     ).toEqual(['topbar=deep', 'tb-brand=false']);
@@ -116,7 +116,7 @@ test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
     await dbl('#topbar');
     await expect.poll(() => win(page, 'isMaximized')).toBe(false);
     await expect(page.locator('#tb-max')).toHaveAttribute('data-tip', 'Maximize');
-    // ...but not on a button, nor on Helm's icon or name
+    // ...but not on a button, nor on Nova's icon or name
     await dbl('#tb-max');
     await dbl('#topbar .tb-name');
     await page.waitForTimeout(500);
@@ -162,7 +162,7 @@ test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('minimize, then close ends Helm', async ({ app }) => {
+  test('minimize, then close ends Nova', async ({ app }) => {
     const { page } = app;
     await page.locator('#tb-min').click();
     await expect.poll(() => win(page, 'isMinimized')).toBe(true);

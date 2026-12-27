@@ -250,7 +250,7 @@ const both: [string, Body][] = [
     },
   ],
   [
-    'KEYS has side.back and side.forward, and each runs from HK_RUN; Nova may run them',
+    'KEYS has side.back and side.forward, and each runs from HK_RUN; Nova AI may run them',
     async (page) => {
       await deckReady(page);
       expect(await js<boolean[]>(page, "['side.back','side.forward'].map(id=>!!KEYS.flatMap(g=>g.items).find(i=>i.id===id)&&typeof HK_RUN[id]==='function'&&novaActable(id))")).toEqual([true, true]);
@@ -258,7 +258,7 @@ const both: [string, Body][] = [
     },
   ],
   [
-    'the drawer comes back after a restart at the same project with the same folders open; a place saved by an older Helm opens its folder',
+    'the drawer comes back after a restart at the same project with the same folders open; a place saved by an older Nova opens its folder',
     async (page) => {
       await deckReady(page);
       const w = await W(page);
@@ -469,7 +469,7 @@ test.describe('Fleet Deck: reaching in (app)', { tag: ['@app', '@sidebar', '@rai
     await drawerRow(page, 'inner').click();
     await unguarded(page);
     await expect.poll(() => openDirs(page)).toEqual(['inner']);
-    await js(page, `(async()=>{const p=${JSON.stringify(g)},np=await desktop.helm.rename(p,'gamma2');followMove(p,np);await reloadDir(rootPath);return np})()`);
+    await js(page, `(async()=>{const p=${JSON.stringify(g)},np=await desktop.nova.rename(p,'gamma2');followMove(p,np);await reloadDir(rootPath);return np})()`);
     await expect.poll(() => js<string>(page, 'baseName(DECK.top||"")+":"+DECK.view')).toBe('gamma2:drawer');
     await expect(page.locator('#view-drawer .crumb-path')).toHaveText('gamma2');
     await expect.poll(() => openDirs(page)).toEqual(['inner']);

@@ -5,10 +5,10 @@
 //! HEAD, reflog or config. The first exception is `result`, which writes the files the team changed; when one was cut off,
 //! the next `result`, `absorb` or `undo`, or `remove` of `m`, clears up what it left there. The other is `mockups_copy`,
 //! which adds new files in the project's `mockups` folder and changes none. A snapshot is a commit nothing
-//! points to, made through a copy of the index in Helm's own folder; Git's own cleaning removes it once no
+//! points to, made through a copy of the index in Nova's own folder; Git's own cleaning removes it once no
 //! worktree needs it. A worktree has no branch and lies in
 //! `<app data>\worktrees\<team>\<name>`; `<name>.start` beside it holds the commit it began with, `<name>.env` the hashes
-//! of the `.env` files Helm copied, and `<name>.making` is there only while it is made. `m` is the one the others are
+//! of the `.env` files Nova copied, and `<name>.making` is there only while it is made. `m` is the one the others are
 //! merged in.
 //!
 //! All of it goes through `git` below, never through Ship's `git::run`. An error is a sentence for the user or an agent:
@@ -47,7 +47,7 @@ const LONG_MS: u64 = 600_000;
 /// Lists of files can be long: more than this is an error, never a list cut short.
 const CAP: usize = 256 * 1024 * 1024;
 
-/// Variables that would point Git at another repository, index or config (Helm may be started from a Git hook).
+/// Variables that would point Git at another repository, index or config (Nova may be started from a Git hook).
 const NOT_OURS: &[&str] = &[
     "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_ATTR_SOURCE", "GIT_CEILING_DIRECTORIES", "GIT_COMMON_DIR", "GIT_CONFIG",
     "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_DIR", "GIT_EXTERNAL_DIFF", "GIT_GLOB_PATHSPECS", "GIT_GRAFT_FILE",
@@ -73,14 +73,14 @@ const NO_COMMIT: &str = "This project has no commit yet. Several builders need a
 const SUBMODULES: &str = "This project has submodules (Git projects inside it). Several builders cannot work with them yet.";
 const HALF_DONE: &str = "A merge, a rebase or something like it is not finished in this project. Finish or cancel it first.";
 const LOCKED: &str = "Another Git program is working in this project. Try again when it is done.";
-const MOVED: &str = "The project changed while Helm was reading it. Try again.";
+const MOVED: &str = "The project changed while Nova was reading it. Try again.";
 const UNREADABLE: &str = "Git could not read this project.";
 const NOT_READ: &str = "Git could not take in all files of this project. One may be open in another program, or have a name Git cannot use.";
 const NO_VERSION: &str = "That version is not in this project.";
-const NOT_A_TREE: &str = "That is not a worktree Helm made for this project.";
+const NOT_A_TREE: &str = "That is not a worktree Nova made for this project.";
 const STILL_USED: &str = "A program still uses this worktree. Close it and try again.";
 const STILL_MADE: &str = "This worktree is still being made. Try again in a moment.";
-const DATA_FAILED: &str = "Helm could not write to its own data folder.";
+const DATA_FAILED: &str = "Nova could not write to its own data folder.";
 
 #[cfg(not(test))]
 fn data() -> PathBuf {
@@ -88,7 +88,7 @@ fn data() -> PathBuf {
 }
 #[cfg(test)]
 thread_local! {
-    /// The tests' own data folder, never Helm's.
+    /// The tests' own data folder, never Nova's.
     static DATA: std::cell::RefCell<PathBuf> = const { std::cell::RefCell::new(PathBuf::new()) };
 }
 #[cfg(test)]
@@ -149,10 +149,10 @@ fn git(cwd: &str, args: &[&str], env: &[(&str, &str)], limit_ms: u64) -> Result<
         ("GIT_TERMINAL_PROMPT", "0"),
         // never write the user's index just to refresh it
         ("GIT_OPTIONAL_LOCKS", "0"),
-        ("GIT_AUTHOR_NAME", "Helm"),
-        ("GIT_AUTHOR_EMAIL", "helm@helm.invalid"),
-        ("GIT_COMMITTER_NAME", "Helm"),
-        ("GIT_COMMITTER_EMAIL", "helm@helm.invalid"),
+        ("GIT_AUTHOR_NAME", "Nova"),
+        ("GIT_AUTHOR_EMAIL", "nova@nova.invalid"),
+        ("GIT_COMMITTER_NAME", "Nova"),
+        ("GIT_COMMITTER_EMAIL", "nova@nova.invalid"),
         // `ok` reads git's reasons in English. Not plain `C`: the user's own filters would lose UTF-8
         ("LC_ALL", "C.UTF-8"),
         ("LANGUAGE", "en"),
@@ -166,7 +166,7 @@ fn git(cwd: &str, args: &[&str], env: &[(&str, &str)], limit_ms: u64) -> Result<
         return Err("Git took too long and was stopped.".into());
     }
     if r.truncated {
-        return Err("This project has too many files for Helm to list.".into());
+        return Err("This project has too many files for Nova to list.".into());
     }
     Ok(r)
 }
@@ -261,7 +261,7 @@ impl Repo {
         Ok(())
     }
 
-    fn is_helms(&self) -> bool {
+    fn is_novas(&self) -> bool {
         real(Path::new(&self.top)).starts_with(&format!("{}/", real(&root())))
     }
 
@@ -333,14 +333,14 @@ impl Repo {
         Ok(said.split('\0').filter_map(|l| l.strip_prefix("!! ")).filter(is_env).map(String::from).collect())
     }
 
-    /// Whether every ignored `.env` file here is as Helm copied it.
+    /// Whether every ignored `.env` file here is as Nova copied it.
     fn env_as_copied(&self) -> Result<bool, String> {
         let top = Path::new(&self.top);
         let had = copied(top);
         Ok(self.env_files()?.iter().all(|p| !is_link(&top.join(p)) && fs::read(top.join(p)).is_ok_and(|b| had.get(p) == Some(&hash(&b)))))
     }
 
-    /// Whether `dir`, which is no worktree any more, is what is left of one Helm made for this repository: it began with a
+    /// Whether `dir`, which is no worktree any more, is what is left of one Nova made for this repository: it began with a
     /// commit of this one, and has no `.git`, or one that leads to a worktree git has forgotten.
     fn is_left_over(&self, dir: &Path, start: &str) -> bool {
         let known = valid_commit(start).is_ok()
@@ -356,7 +356,7 @@ impl Repo {
             }
     }
 
-    /// A copy of the index in Helm's own folder, that shows every edit. Without an index, one of the commit `head`.
+    /// A copy of the index in Nova's own folder, that shows every edit. Without an index, one of the commit `head`.
     fn index(&self, tmp: &Tmp, head: &str) -> Result<PathBuf, String> {
         let index = tmp.0.join("index");
         let env = [("GIT_INDEX_FILE", &*index.to_string_lossy())];
@@ -379,16 +379,16 @@ impl Repo {
         let index = self.index(&tmp, head)?;
         let env = [("GIT_INDEX_FILE", &*index.to_string_lossy())];
         let inner = self.inner(&env)?;
-        // a worktree of Helm's comes from a snapshot that already agrees with its rules
-        if !self.is_helms() && self.has_rules(&env)? {
+        // a worktree of Nova's comes from a snapshot that already agrees with its rules
+        if !self.is_novas() && self.has_rules(&env)? {
             by_bytes(&index)?;
         }
         // `--sparse`: also files outside the part of a project the user has on disk; what is not on disk stays as it is
         let mut add = vec!["add", "-A", "--sparse"];
         let list = tmp.0.join("paths");
         let from = format!("--pathspec-from-file={}", list.to_string_lossy());
-        // what `result` has beside the files it writes is nobody's work. In a worktree it would be: Helm puts none there
-        let own = if self.is_helms() { String::new() } else { format!(":(exclude,glob){}\0", helm_files()) };
+        // what `result` has beside the files it writes is nobody's work. In a worktree it would be: Nova puts none there
+        let own = if self.is_novas() { String::new() } else { format!(":(exclude,glob){}\0", nova_files()) };
         if !inner.is_empty() || !own.is_empty() {
             let text: String = inner.iter().map(|p| format!(":(exclude,literal){}\0", p.trim_end_matches('/'))).chain([own]).collect();
             fs::write(&list, format!(".\0{text}")).map_err(|_| DATA_FAILED)?;
@@ -402,7 +402,7 @@ impl Repo {
             head.to_string()
         } else {
             let times = [("GIT_AUTHOR_DATE", at.as_str()), ("GIT_COMMITTER_DATE", at.as_str())];
-            self.line(&["commit-tree", &tree, "-p", head, "-m", "Helm: the project as it is"], &times, UNREADABLE)?
+            self.line(&["commit-tree", &tree, "-p", head, "-m", "Nova: the project as it is"], &times, UNREADABLE)?
         };
         // another Git program was at work meanwhile: this may be half of what it did
         if self.is_locked() || self.line(&["rev-parse", "--verify", "HEAD^{commit}"], &[], MOVED)? != head {
@@ -444,7 +444,7 @@ impl Repo {
         if ours && back && !is_link(&dir.join(".git")) && self.tree(dir)?.is_some() { Ok(d) } else { Err(NOT_A_TREE.into()) }
     }
 
-    /// The snapshot of a worktree that can go or be used again, because `safe` says that of it. `None` also when Helm cannot
+    /// The snapshot of a worktree that can go or be used again, because `safe` says that of it. `None` also when Nova cannot
     /// tell.
     fn nothing_to_lose(&self, safe: impl Fn(&str) -> bool) -> Option<String> {
         self.fit().ok()?;
@@ -472,7 +472,7 @@ impl Repo {
         links.into_iter().collect()
     }
 
-    /// Gives a worktree of Helm's the files of `commit`. Its HEAD must be off any branch.
+    /// Gives a worktree of Nova's the files of `commit`. Its HEAD must be off any branch.
     fn reset(&self, commit: &str) -> Result<(), String> {
         let had = ok(self.git(&["ls-files", "-z"], &[], LONG_MS)?, UNREADABLE)?;
         let new = ok(self.git(&["ls-tree", "-r", "-z", "--name-only", "--full-tree", commit], &[], LONG_MS)?, UNREADABLE)?;
@@ -487,7 +487,7 @@ impl Repo {
         !files.any(|p| Path::new(&self.top).join(p).symlink_metadata().is_ok_and(|m| m.is_symlink() || !m.is_dir()))
     }
 
-    /// Deletes the files of a worktree of Helm's that Git neither has nor ignores. `inner`: also git projects an agent made
+    /// Deletes the files of a worktree of Nova's that Git neither has nor ignores. `inner`: also git projects an agent made
     /// in it.
     fn clean(&self, inner: bool) -> Result<(), String> {
         let new = ok(self.git(&["ls-files", "-o", "--exclude-standard", "-z"], &[], LONG_MS)?, UNREADABLE)?;
@@ -536,7 +536,7 @@ struct Tree {
     lock: Option<String>,
 }
 
-/// A folder of Helm's own for the copy of an index; gone when dropped.
+/// A folder of Nova's own for the copy of an index; gone when dropped.
 struct Tmp(PathBuf);
 
 impl Tmp {
@@ -560,7 +560,7 @@ impl Tmp {
         loop {
             let p = at.join(format!("{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
             match fs::create_dir(&p) {
-                // left by an earlier Helm that had the same number
+                // left by an earlier Nova that had the same number
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
                 r => return r.map(|()| Tmp(p)),
             }
@@ -596,8 +596,8 @@ fn by_bytes(index: &Path) -> Result<(), String> {
 }
 
 /// The names `beside` and `Names::aside` give, for git.
-fn helm_files() -> String {
-    format!("**/.helm-{}.*", "[0-9a-f]".repeat(16))
+fn nova_files() -> String {
+    format!("**/.nova-{}.*", "[0-9a-f]".repeat(16))
 }
 
 /// A path as text to compare: links and short names resolved as far as it exists, no case, forward slashes.
@@ -649,7 +649,7 @@ fn place(team: &str, name: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// A file beside a worktree that is there, and held, only while Helm makes it; Windows removes it also when Helm ends.
+/// A file beside a worktree that is there, and held, only while Nova makes it; Windows removes it also when Nova ends.
 fn making(dir: &Path) -> io::Result<File> {
     hold_open(&dir.with_extension("making"))
 }
@@ -680,26 +680,26 @@ fn is_held(file: &Path) -> bool {
     }
 }
 
-/// Held while a call changes a team's worktrees: other calls in this Helm wait, another Helm gets an error.
+/// Held while a call changes a team's worktrees: other calls in this Nova wait, another Nova gets an error.
 struct Lock {
     team: PathBuf,
     file: Option<File>,
 }
 
-/// The teams a call of this Helm works on.
+/// The teams a call of this Nova works on.
 static BUSY: (Mutex<BTreeSet<PathBuf>>, Condvar) = (Mutex::new(BTreeSet::new()), Condvar::new());
 
-/// The teams that are at work in this Helm, each with its file (`claim`).
+/// The teams that are at work in this Nova, each with its file (`claim`).
 static OURS: Mutex<BTreeMap<PathBuf, File>> = Mutex::new(BTreeMap::new());
 
-const OTHER_HELM: &str = "Another Helm works on this team. Try again when it is done.";
+const OTHER_NOVA: &str = "Another Nova works on this team. Try again when it is done.";
 
 fn claim_file(team: &str) -> Result<PathBuf, String> {
     Ok(place(team, MERGE)?.with_file_name("").with_extension("run"))
 }
 
-/// Says that `team` is at work in this Helm, until `unclaim` or until Helm ends, however it ends: the file beside the team's
-/// folder is held as in `lock`. `false`: it is at work in another Helm, and then no call that takes the lock does anything.
+/// Says that `team` is at work in this Nova, until `unclaim` or until Nova ends, however it ends: the file beside the team's
+/// folder is held as in `lock`. `false`: it is at work in another Nova, and then no call that takes the lock does anything.
 pub fn claim(team: &str) -> Result<bool, String> {
     let at = claim_file(team)?;
     fs::create_dir_all(root()).map_err(|_| DATA_FAILED)?;
@@ -707,7 +707,7 @@ pub fn claim(team: &str) -> Result<bool, String> {
     if ours.contains_key(&at) {
         return Ok(true);
     }
-    // another Helm that only looks (`is_held`) has it open for a moment
+    // another Nova that only looks (`is_held`) has it open for a moment
     for n in 0..5 {
         match hold_open(&at) {
             Ok(f) => {
@@ -722,27 +722,27 @@ pub fn claim(team: &str) -> Result<bool, String> {
     Ok(false)
 }
 
-/// The team is over in this Helm.
+/// The team is over in this Nova.
 pub fn unclaim(team: &str) {
     if let Ok(at) = claim_file(team) {
         OURS.lock().unwrap_or_else(PoisonError::into_inner).remove(&at);
     }
 }
 
-/// Whether the team is at work in another Helm.
+/// Whether the team is at work in another Nova.
 fn is_elsewhere(team: &str) -> bool {
     let Ok(at) = claim_file(team) else { return false };
-    // held meanwhile, or a `claim` of this Helm could come between the two
+    // held meanwhile, or a `claim` of this Nova could come between the two
     let ours = OURS.lock().unwrap_or_else(PoisonError::into_inner);
     !ours.contains_key(&at) && is_held(&at)
 }
 
-/// The file is beside the team's folder, and held: Windows removes it when Helm ends, however it ends. One that another
-/// Helm holds cannot be opened, so it is never removed.
+/// The file is beside the team's folder, and held: Windows removes it when Nova ends, however it ends. One that another
+/// Nova holds cannot be opened, so it is never removed.
 fn lock(team: &str) -> Result<Lock, String> {
     let at = place(team, MERGE)?.with_file_name("").with_extension("lock");
     if is_elsewhere(team) {
-        return Err(OTHER_HELM.into());
+        return Err(OTHER_NOVA.into());
     }
     fs::create_dir_all(root()).map_err(|_| DATA_FAILED)?;
     let busy = BUSY.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -757,7 +757,7 @@ fn lock(team: &str) -> Result<Lock, String> {
             Ok(f) => break Some(f),
             // held, or about to go
             Err(e) if !matches!(e.raw_os_error(), Some(5 | 32)) => return Err(DATA_FAILED.into()),
-            Err(_) if tries == 5 => return Err(OTHER_HELM.into()),
+            Err(_) if tries == 5 => return Err(OTHER_NOVA.into()),
             Err(_) => std::thread::sleep(Duration::from_millis(60)),
         }
         tries += 1;
@@ -778,7 +778,7 @@ fn hash(b: &[u8]) -> String {
     Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// The `.env` files Helm copied into a worktree, with the hash of each as it was then.
+/// The `.env` files Nova copied into a worktree, with the hash of each as it was then.
 fn copied(dir: &Path) -> BTreeMap<String, String> {
     fs::read(env_file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
@@ -897,7 +897,7 @@ pub fn add(top: &str, team: &str, name: &str, commit: &str) -> Result<PathBuf, S
     Ok(dir)
 }
 
-/// `dir`, when it is a folder where Helm puts a worktree.
+/// `dir`, when it is a folder where Nova puts a worktree.
 fn own_tree(dir: &str) -> Result<PathBuf, String> {
     let dir = Path::new(dir);
     let word = |p: Option<&Path>| p.and_then(|p| p.file_name()).and_then(|n| n.to_str()).unwrap_or("").to_string();
@@ -921,7 +921,7 @@ pub fn ready(top: &str, dir: &str) -> Result<usize, String> {
         let r = d.git(&ask, &[], SHORT_MS)?;
         let there = if r.code == Some(1) { String::new() } else { ok(r, UNREADABLE)? };
         for p in some.iter().filter(|p| there.lines().any(|l| l == *p)) {
-            if let Some(h) = copy_new(Path::new(top), &at, p).map_err(|_| "Helm could not copy the project's .env files.")? {
+            if let Some(h) = copy_new(Path::new(top), &at, p).map_err(|_| "Nova could not copy the project's .env files.")? {
                 had.insert(p.clone(), h);
                 n += 1;
             }
@@ -972,7 +972,7 @@ pub fn changed(dir: &str, base: &str) -> Result<Vec<String>, String> {
     Ok(l)
 }
 
-/// A worktree in Helm's data.
+/// A worktree in Nova's data.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Left {
     pub team: String,
@@ -980,11 +980,11 @@ pub struct Left {
     pub dir: String,
     /// The main folder of its project; empty when it leads to none any more.
     pub top: String,
-    /// Its team is at work in another Helm (`claim`).
+    /// Its team is at work in another Nova (`claim`).
     pub busy: bool,
 }
 
-/// Every worktree Helm made and that is still there, of all teams. Nothing else that lies there, no link, and none that is
+/// Every worktree Nova made and that is still there, of all teams. Nothing else that lies there, no link, and none that is
 /// just being made. Changes nothing.
 pub fn left() -> Vec<Left> {
     let names = |dir: &Path| -> Vec<String> {
@@ -998,7 +998,7 @@ pub fn left() -> Vec<Left> {
         let busy = is_elsewhere(&team);
         for name in names(&root().join(&team)) {
             let Ok(dir) = place(&team, &name) else { continue };
-            // an empty one: Helm ended before git began, or right after it was done
+            // an empty one: Nova ended before git began, or right after it was done
             if is_making(&dir) || names(&dir).is_empty() {
                 continue;
             }
@@ -1015,7 +1015,7 @@ pub struct At {
     pub head: String,
     /// The commit it began with; empty when that is not known.
     pub start: String,
-    /// Nothing there is half done: no clash, no merge or result that was cut off, no loose file, and the head Helm left.
+    /// Nothing there is half done: no clash, no merge or result that was cut off, no loose file, and the head Nova left.
     pub clean: bool,
     /// Whether the commit that was asked about is in it.
     pub has: bool,
@@ -1025,7 +1025,7 @@ pub struct At {
     pub begun: bool,
 }
 
-/// Where `m` is, for a Helm that was started again: what it remembers can be older than what was done. `commit` may be empty.
+/// Where `m` is, for a Nova that was started again: what it remembers can be older than what was done. `commit` may be empty.
 /// Changes nothing.
 pub fn merged_at(top: &str, team: &str, commit: &str) -> Result<At, String> {
     if !commit.is_empty() {
@@ -1055,7 +1055,7 @@ pub fn merged_at(top: &str, team: &str, commit: &str) -> Result<At, String> {
 }
 
 /// Removes a worktree. `false`, and nothing is deleted, when it holds work that is not merged and `force` is off; also
-/// when Helm cannot tell. An ignored `.env` file that is new or not as Helm copied it is such work. Other files Git
+/// when Nova cannot tell. An ignored `.env` file that is new or not as Nova copied it is such work. Other files Git
 /// ignores (build output, installed packages) are not: they go with the worktree. The work in the merge worktree itself is
 /// safe once the project has all of it (`is_put`).
 ///
@@ -1078,7 +1078,7 @@ pub fn remove(top: &str, team: &str, name: &str, force: bool) -> Result<Removed,
     Ok(Removed { gone: g.remove(&dir, team, name, force)?, kept, before })
 }
 
-/// What `remove` did, and what goes out of Helm's hands with `m`.
+/// What `remove` did, and what goes out of Nova's hands with `m`.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Removed {
     /// `false`: the worktree holds work that is not merged, and is still there.
@@ -1096,7 +1096,7 @@ impl Repo {
         let there = !dir.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
         let start = fs::read_to_string(start_file(dir)).unwrap_or_default();
         let Some(known) = known else {
-            // an empty one: Helm ended before git began
+            // an empty one: Nova ended before git began
             if !there || fs::remove_dir(dir).is_ok() {
                 tidy(dir);
                 return Ok(true);
@@ -1113,10 +1113,10 @@ impl Repo {
             tidy(dir);
             return Ok(true);
         };
-        // Helm ended while git made it: git's own lock is still there, and nobody was ever told of it
+        // Nova ended while git made it: git's own lock is still there, and nobody was ever told of it
         let cut_off = start.is_empty() && known.lock.as_deref() == Some("initializing");
         if known.lock.is_some() && !cut_off {
-            return Err("This worktree is locked in Git, so Helm leaves it.".into());
+            return Err("This worktree is locked in Git, so Nova leaves it.".into());
         }
         let safe = |commit: &str| {
             if !start.is_empty() && commit == start {
@@ -1200,14 +1200,14 @@ fn unlink(links: &[PathBuf]) -> Result<(), String> {
     Ok(())
 }
 
-/// Removes the files Helm keeps beside a worktree.
+/// Removes the files Nova keeps beside a worktree.
 fn forget(dir: &Path) {
     for x in ["start", "env", "head", "good", "half", "clash", "taken", "before", "part", "put", "writing", "kept", "next", "saving"] {
         let _ = fs::remove_file(dir.with_extension(x));
     }
 }
 
-/// What Helm keeps beside a worktree that is gone, and the team's folder once it is empty.
+/// What Nova keeps beside a worktree that is gone, and the team's folder once it is empty.
 fn tidy(dir: &Path) {
     forget(dir);
     if let Some(team) = dir.parent() {
@@ -1218,15 +1218,15 @@ fn tidy(dir: &Path) {
 // ---- merging -------------------------------------------------------------------------
 //
 // All merging happens in the worktree `m`, on its detached HEAD, one call at a time (`lock`). Beside `m`: `m.head` holds
-// the head Helm gave it last, `m.good` the one before the last call that merged or tried to (`undo` goes back there),
+// the head Nova gave it last, `m.good` the one before the last call that merged or tried to (`undo` goes back there),
 // `m.half` is there while git changes its files, and stays when that was cut off, `m.clash` is there while a clash is open,
 // `m.taken` lists the versions of the project the team's work already contains, `m.put` holds the head that was last put into
 // the project, `m.before` the project as it was before that, `m.part` is there while only a part of it is written and
-// `m.writing` while files are written, and `m.kept` lists what other programs saved at that moment and Helm set aside.
+// `m.writing` while files are written, and `m.kept` lists what other programs saved at that moment and Nova set aside.
 
 const UNSOLVED: &str = "The last merge is not finished yet. Settle or undo it first.";
-const NOT_THE_MERGE: &str = "The merge Helm started is no longer open in the merge folder. Undo it and merge again.";
-const NOT_AS_LEFT: &str = "The merge folder is not as Helm left it. Undo the last merge first.";
+const NOT_THE_MERGE: &str = "The merge Nova started is no longer open in the merge folder. Undo it and merge again.";
+const NOT_AS_LEFT: &str = "The merge folder is not as Nova left it. Undo the last merge first.";
 const HALF: &str = "The merge folder was left half way. Undo the last merge first.";
 const IN_PROJECT: &str = "This work is already in the project, so it cannot be undone here.";
 const NOT_READY: &str = "This worktree is not ready for new work yet. Give it the team's files again first.";
@@ -1454,7 +1454,7 @@ impl Repo {
     /// The project's files (a commit or a tree) as a commit on top of `base`, so that a merge compares both sides with that.
     fn since(&self, base: &str, commit: &str) -> Result<String, String> {
         let tree = self.tree_of(commit)?;
-        if tree == self.tree_of(base)? { Ok(base.into()) } else { self.commit(&tree, &[base], "Helm: the project as it is") }
+        if tree == self.tree_of(base)? { Ok(base.into()) } else { self.commit(&tree, &[base], "Nova: the project as it is") }
     }
 
     /// The files of `commit`, the project as it is, as a tree to merge with the team's `head`; that as a commit on top of
@@ -1601,7 +1601,7 @@ impl Team {
             return Err(NOT_AS_LEFT.into());
         }
         if mix.clash.is_none() {
-            let head = m.commit(&mix.tree, &[&self.head, theirs], "Helm: merged")?;
+            let head = m.commit(&mix.tree, &[&self.head, theirs], "Nova: merged")?;
             save(&half_file(&self.dir), "")?;
             // not `checkout`: that says all went well when it could not write a file. There is nothing here to lose
             if let Err(e) = m.reset(&head) {
@@ -1703,7 +1703,7 @@ pub fn settle(top: &str, team: &str) -> Result<Settled, String> {
         Some(c) => {
             let good = good_head(&t.dir)?;
             let now = m.git(&["rev-parse", "--verify", "--quiet", "MERGE_HEAD^{commit}"], &[], SHORT_MS)?.stdout;
-            // committed by the agent itself, or by Helm just before it ended: looked at all the same
+            // committed by the agent itself, or by Nova just before it ended: looked at all the same
             let done = valid_commit(&c.theirs).is_ok() && m.is_ancestor(&c.theirs, &t.head)?;
             // cancelled, or another merge: its work would be marked as merged and is not there
             if !done && !(merging && now.trim() == c.theirs && t.head == good) {
@@ -1737,7 +1737,7 @@ pub fn settle(top: &str, team: &str) -> Result<Settled, String> {
     let open = matches!(sides, Some((_, _, false)));
     let tree = ok(m.git(&["write-tree"], &[], LONG_MS)?, NOT_COMMITTED)?;
     if open || tree.trim() != m.tree_of(&t.head)? {
-        ok(m.git(&["commit", "--quiet", "--no-verify", "--allow-empty", "-m", "Helm: settled"], &[], LONG_MS)?, NOT_COMMITTED)?;
+        ok(m.git(&["commit", "--quiet", "--no-verify", "--allow-empty", "-m", "Nova: settled"], &[], LONG_MS)?, NOT_COMMITTED)?;
     }
     let head = m.line(&["rev-parse", "--verify", "HEAD^{commit}"], &[], NOT_COMMITTED)?;
     save(&head_file(&t.dir), &head)?;
@@ -1870,9 +1870,9 @@ pub enum Outcome {
     Clash { files: Vec<String>, kept: Vec<Kept>, before: Option<String> },
 }
 
-/// A version of `file` that could not get its place back: what another program saved just when Helm wrote it, or what it was
+/// A version of `file` that could not get its place back: what another program saved just when Nova wrote it, or what it was
 /// before a result that was cut off or could not be written whole, when something new has its place. It is in the project as
-/// `at`, and named in every result until the user takes it away. `file` is `at` too when Helm's list of them was lost.
+/// `at`, and named in every result until the user takes it away. `file` is `at` too when Nova's list of them was lost.
 #[derive(Debug, PartialEq, Serialize, serde::Deserialize)]
 pub struct Kept {
     pub file: String,
@@ -1883,7 +1883,7 @@ pub struct Kept {
 #[derive(Serialize, serde::Deserialize)]
 struct Writing {
     top: String,
-    /// Each file with what was there and what Helm puts there.
+    /// Each file with what was there and what Nova puts there.
     files: Vec<(String, There, There)>,
     /// The notes as they were before, for when nothing of it was written.
     had: Option<Had>,
@@ -1922,16 +1922,16 @@ const LINKED: &str = "Its folder is a link to somewhere else.";
 const NOT_MADE: &str = "Windows could not make this file.";
 const NOT_WRITTEN: &str = "Windows could not write it. It is as it was.";
 const NOT_DELETED: &str = "Windows could not delete it. It is as it was.";
-const STAYED: &str = "Helm deleted it, but it is still there: another program has it open or made it again.";
+const STAYED: &str = "Nova deleted it, but it is still there: another program has it open or made it again.";
 const SAVED: &str = "Another program changed it at the last moment. It is as that program left it.";
 const MISSING: &str = "Windows stopped half way, and the file is missing now. Its old version is in the snapshot named with this result.";
-const BESIDE: &str = "Another program changed it at the last moment. A newer version is beside it, in a file whose name begins with .helm.";
-const TAKEN_BESIDE: &str = "There is a file beside it whose name begins with .helm. Look at it, and move or delete it first.";
+const BESIDE: &str = "Another program changed it at the last moment. A newer version is beside it, in a file whose name begins with .nova.";
+const TAKEN_BESIDE: &str = "There is a file beside it whose name begins with .nova. Look at it, and move or delete it first.";
 const UNSEEN: &str = "Git does not see that this file was changed, so your version of it would be lost. Save it again and try once more.";
 const WAITS: &str = "It was not deleted, because not all of the new files could be written.";
 const NOT_TRIED: &str = "It was not written, because other files of this result could not be.";
-const ASIDE: &str = "A new file has its place now. Its old version is still in the project, in a file whose name begins with .helm.";
-const UNREAD: &str = "Helm cannot read its list of what the last result was doing. Look in the project for files whose names begin with .helm and end with .old, .new or .part. One that ends with .old may be the only copy of a file that is missing: give it its name back. Move or delete the others, and try again.";
+const ASIDE: &str = "A new file has its place now. Its old version is still in the project, in a file whose name begins with .nova.";
+const UNREAD: &str = "Nova cannot read its list of what the last result was doing. Look in the project for files whose names begin with .nova and end with .old, .new or .part. One that ends with .old may be the only copy of a file that is missing: give it its name back. Move or delete the others, and try again.";
 const NOT_CLEARED: &str = "Another program has a file open that the last result left in the project. Close it and try again.";
 
 /// What is on disk where a file of the result goes.
@@ -1950,7 +1950,7 @@ type Written = (Vec<String>, Vec<Failed>, Vec<String>);
 /// One file to write or delete.
 struct Step {
     path: String,
-    /// The new file, in Helm's own folder; `None`: it goes.
+    /// The new file, in Nova's own folder; `None`: it goes.
     new: Option<PathBuf>,
     was: There,
     /// For one that goes and is in the way of a new one: where it waits until all that is new is there.
@@ -1999,7 +1999,7 @@ impl Names {
         let stays = self.at_or_above(path).map_or(parts.len(), |new| new.split('/').count()).min(parts.len()) - 1;
         let stays = self.respelled(path).map_or(stays, |n| n.min(stays));
         let name = hash(parts[stays..].join("/").to_lowercase().as_bytes());
-        parts[..stays].iter().fold(top.to_path_buf(), |p, x| p.join(x)).join(format!(".helm-{}.old", &name[..16]))
+        parts[..stays].iter().fold(top.to_path_buf(), |p, x| p.join(x)).join(format!(".nova-{}.old", &name[..16]))
     }
 }
 
@@ -2009,7 +2009,7 @@ impl Names {
 /// Files Git ignores are not transferred: what a builder made there (build output, a new `.env`) stays in its worktree.
 /// A call after one that was cut off first brings back a file that was just being replaced.
 ///
-/// At every moment, also when Helm ends there, the last version the user had of each file is on the disk: at its place, in
+/// At every moment, also when Nova ends there, the last version the user had of each file is on the disk: at its place, in
 /// the new file that was made from it, or under a name that `m.writing` or `m.kept` leads to. `put` keeps that by its order.
 pub fn result(top: &str, team: &str) -> Result<Outcome, String> {
     let g = fit_repo(top)?;
@@ -2118,8 +2118,8 @@ impl Repo {
         }
         // An entry in the reflog of `m` (its own, in no list of the user's) keeps Git's cleaning away from it for a month. An
         // older Git cannot write one: then it stays for Git's usual two weeks
-        let _ = t.m.git(&["reflog", "write", "HEAD", &s.commit, &s.commit, "Helm: the project before a result"], &[], SHORT_MS);
-        // Helm may end before it can tell the caller. After a call that wrote only a part, the way back is the one from then
+        let _ = t.m.git(&["reflog", "write", "HEAD", &s.commit, &s.commit, "Nova: the project before a result"], &[], SHORT_MS);
+        // Nova may end before it can tell the caller. After a call that wrote only a part, the way back is the one from then
         let note = |f: PathBuf| fs::read_to_string(&f).ok();
         let had = Had { first: first_before(&t.dir).is_none(), before: note(before_file(&t.dir)), put: note(put_file(&t.dir)) };
         let is_first = had.first;
@@ -2283,7 +2283,7 @@ impl Repo {
             }
         }
         // It ended before the first file: the project has nothing of it. Where a new one goes there is nothing then, or a folder,
-        // or an old file whose name differs in capital letters. Anything else may be Helm's, with the user's work in it by now
+        // or an old file whose name differs in capital letters. Anything else may be Nova's, with the user's work in it by now
         let old = |p: &str, n: &There| all.files.iter().any(|(q, was, _)| was == n && q.to_lowercase() == p.to_lowercase());
         let not_ours = |p: &str, ours: &There| match now(p) {
             None => !linked(p) && top.join(p).is_dir(),
@@ -2305,15 +2305,15 @@ impl Repo {
         if let Some(start) = fs::read_to_string(start_file(m)).ok().filter(|c| valid_commit(c).is_ok()) {
             self.line(&["rev-parse", "--verify", "--quiet", &format!("{start}^{{commit}}")], &[], NOT_A_TREE)?;
         }
-        if self.helms()?.iter().any(|p| [".old", ".new", ".part"].iter().any(|x| p.ends_with(x))) {
+        if self.novas()?.iter().any(|p| [".old", ".new", ".part"].iter().any(|x| p.ends_with(x))) {
             return Err(UNREAD.into());
         }
         fs::remove_file(writing_file(m)).map_err(|_| DATA_FAILED.into())
     }
 
-    /// The files in the project that have one of the names Helm gives there, also when an ignore rule hides them.
-    fn helms(&self) -> Result<Vec<String>, String> {
-        let ask = ["ls-files", "--cached", "--others", "-z", "--", &format!(":(top,glob){}", helm_files())];
+    /// The files in the project that have one of the names Nova gives there, also when an ignore rule hides them.
+    fn novas(&self) -> Result<Vec<String>, String> {
+        let ask = ["ls-files", "--cached", "--others", "-z", "--", &format!(":(top,glob){}", nova_files())];
         let said = ok(self.git(&ask, &[], LONG_MS)?, UNREADABLE)?;
         Ok(said.split('\0').filter(|p| !p.is_empty() && Path::new(&self.top).join(p).symlink_metadata().is_ok()).map(String::from).collect())
     }
@@ -2411,12 +2411,12 @@ impl Repo {
         };
         // the list cannot be read: they are found by their names
         let Ok(all) = all else {
-            return Ok(self.helms()?.into_iter().filter(|p| p.contains(".saved")).map(|at| Kept { file: at.clone(), at }).collect());
+            return Ok(self.novas()?.into_iter().filter(|p| p.contains(".saved")).map(|at| Kept { file: at.clone(), at }).collect());
         };
         Ok(all.into_iter().filter(|k| Path::new(&self.top).join(&k.at).symlink_metadata().is_ok()).collect())
     }
 
-    /// Writes the new files of `tree` into a folder of Helm's own, as a checkout would: with the line ends and filters of
+    /// Writes the new files of `tree` into a folder of Nova's own, as a checkout would: with the line ends and filters of
     /// the project and the rules of `tree`.
     fn lay_out(&self, tmp: &Path, tree: &str, list: &BTreeMap<String, Entry>) -> Result<PathBuf, String> {
         let (out, index, paths) = (tmp.join("out"), tmp.join("index"), tmp.join("paths"));
@@ -2528,7 +2528,7 @@ fn hold(at: &Path, s: &Step) -> Result<Option<Option<File>>, &'static str> {
         match how.open(at) {
             Ok(f) => break f,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(e) if tries == 5 => return Err(if e.raw_os_error() == Some(5) { "Windows does not let Helm change it." } else { IN_USE }),
+            Err(e) if tries == 5 => return Err(if e.raw_os_error() == Some(5) { "Windows does not let Nova change it." } else { IN_USE }),
             Err(_) => std::thread::sleep(Duration::from_millis(60)),
         }
         tries += 1;
@@ -2546,7 +2546,7 @@ fn hold(at: &Path, s: &Step) -> Result<Option<Option<File>>, &'static str> {
 
 /// Writes or deletes one file of the project. The error says what is there now.
 ///
-/// A new version is made beside the file first, and then takes its place: at no moment, also when Helm or the PC stops, is
+/// A new version is made beside the file first, and then takes its place: at no moment, also when Nova or the PC stops, is
 /// there half a file.
 fn write(top: &Path, s: &Step, held: Option<File>) -> Result<(), String> {
     let at = top.join(&s.path);
@@ -2628,10 +2628,10 @@ fn drop_empty(dir: &Path) {
 
 /// Where the new version of a file waits, where the old one goes while they change places, and where the new one is made: in
 /// its folder, as Windows replaces a file only with one on the same drive. Only the last can hold half a file, and it never
-/// holds anything but Helm's.
+/// holds anything but Nova's.
 fn beside(at: &Path) -> (PathBuf, PathBuf, PathBuf) {
     let name = at.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let name = format!(".helm-{}", &hash(name.as_bytes())[..16]);
+    let name = format!(".nova-{}", &hash(name.as_bytes())[..16]);
     (at.with_file_name(format!("{name}.new")), at.with_file_name(format!("{name}.old")), at.with_file_name(format!("{name}.part")))
 }
 
@@ -2676,7 +2676,7 @@ fn swap(at: &Path, was: &There, ours: &There, held: Option<File>) -> Result<(), 
         let _ = drop_same(&old, was);
         return Ok(());
     }
-    // now `new` gets what Helm wrote, unless there was one more save
+    // now `new` gets what Nova wrote, unless there was one more save
     if replace(at, &old, &new).is_err() || !drop_same(&new, ours).unwrap_or(false) {
         return Err(BESIDE);
     }
@@ -2801,7 +2801,7 @@ fn next_file(dir: &Path) -> PathBuf {
     dir.with_extension("next")
 }
 
-/// Writes a file whole or not at all, also when Helm ends or the power goes meanwhile. It is on the disk when this is done:
+/// Writes a file whole or not at all, also when Nova ends or the power goes meanwhile. It is on the disk when this is done:
 /// what is noted here has to be known before the project changes.
 fn save(at: &Path, text: &str) -> Result<(), String> {
     #[cfg(test)]
@@ -2854,7 +2854,7 @@ struct Caps {
     all: u64,
 }
 const CAPS: Caps = Caps { one: 64 << 20, all: 256 << 20 };
-const NO_MOCKUPS: &str = "Helm could not put the mockups into the project's mockups folder.";
+const NO_MOCKUPS: &str = "Nova could not put the mockups into the project's mockups folder.";
 
 fn millis(t: SystemTime) -> u64 {
     t.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
@@ -2930,7 +2930,7 @@ pub struct Copied {
 }
 
 /// Copies the mockups a builder saved after `ms` in its worktree `dir` into the project's own `mockups/<folder>/`, where
-/// Helm's preview shows them, and names them. What they can load comes along, however old it is: the preview gives a page
+/// Nova's preview shows them, and names them. What they can load comes along, however old it is: the preview gives a page
 /// the files of its own folder and below. Never over a file: when one is there that is not the same, all of them go into
 /// `mockups/<folder>/2/` (3 and so on), so that they stay together.
 pub fn mockups_copy(dir: &str, ms: u64, top: &str, folder: &str) -> Result<Vec<Copied>, String> {
@@ -3042,7 +3042,7 @@ mod tests {
         out
     }
 
-    /// A folder with a project in it and Helm's data beside it.
+    /// A folder with a project in it and Nova's data beside it.
     struct Lab {
         dir: tempfile::TempDir,
         top: PathBuf,
@@ -3053,7 +3053,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let top = dir.path().join(name);
             fs::create_dir(&top).unwrap();
-            DATA.set(dir.path().join("Helm data"));
+            DATA.set(dir.path().join("Nova data"));
             git(&top, &["init", "--quiet", "--initial-branch=main"]);
             for (k, v) in [("user.name", "The User"), ("user.email", "user@test.invalid"), ("commit.gpgsign", "false"), ("core.autocrlf", "false")] {
                 git(&top, &["config", k, v]);
@@ -3088,7 +3088,7 @@ mod tests {
             self.top.to_str().unwrap()
         }
         fn data(&self) -> PathBuf {
-            self.dir.path().join("Helm data")
+            self.dir.path().join("Nova data")
         }
         /// A snapshot and a worktree of it.
         fn tree(&self, name: &str) -> (PathBuf, String) {
@@ -3133,7 +3133,7 @@ mod tests {
         let mut all = files(top, &[".git"]);
         all.extend(files(&top.join(".git"), &["objects", "worktrees"]));
         let said = [&["status", "--porcelain=v1", "-b", "-uall"][..], &["stash", "list"], &["reflog", "--all"], &["for-each-ref"], &["config", "--local", "-l"]];
-        // `--all` also names each worktree's own HEAD, which is Helm's
+        // `--all` also names each worktree's own HEAD, which is Nova's
         let users = |t: String| t.lines().filter(|l| !l.contains(" worktrees/")).map(|l| format!("{l}\n")).collect();
         (all, said.iter().map(|a| users(git(top, a))).collect())
     }
@@ -3177,8 +3177,8 @@ mod tests {
         assert_eq!(remove(l.t(), "t1", "b1", true), Ok(true));
         same(&l.top, &before);
         assert_eq!(git(&l.top, &["worktree", "list"]).lines().count(), 1);
-        // Helm is the author, and nothing of the user's is in the way
-        assert_eq!(git(&l.top, &["log", "-1", "--format=%an %cn", &c]).trim(), "Helm Helm");
+        // Nova is the author, and nothing of the user's is in the way
+        assert_eq!(git(&l.top, &["log", "-1", "--format=%an %cn", &c]).trim(), "Nova Nova");
     }
 
     #[test]
@@ -3304,7 +3304,7 @@ mod tests {
         put(&d, ".env", "agent");
         assert_eq!(ready(l.t(), s(&d)), Ok(0));
         assert_eq!(read(d.join(".env")), "agent");
-        // only into a worktree of Helm's of this project
+        // only into a worktree of Nova's of this project
         assert!(ready(l.t(), l.t()).is_err());
         assert!(ready(l.t(), s(&far)).is_err());
         assert!(ready(Lab::new().t(), s(&d)).is_err());
@@ -3367,7 +3367,7 @@ mod tests {
         // its folder is gone, the commit is not
         fs::remove_dir_all(&d).unwrap();
         assert_eq!(remove(l.t(), "t1", "b1", false), Ok(false));
-        // what it began with is not known: Helm cannot tell, so it stays
+        // what it began with is not known: Nova cannot tell, so it stays
         let (d, _) = l.tree("b3");
         fs::remove_file(d.with_extension("start")).unwrap();
         assert_eq!(remove(l.t(), "t1", "b3", false), Ok(false));
@@ -3917,7 +3917,7 @@ mod tests {
         assert_eq!(git(&l.top, &["diff-tree", "-r", "--name-status", "HEAD", &c]), "M\tout/y.txt\n");
     }
 
-    /// Helm was ended while git made the worktree: git keeps it locked.
+    /// Nova was ended while git made the worktree: git keeps it locked.
     #[test]
     fn an_add_that_was_cut_off_can_be_removed() {
         let l = Lab::new();
@@ -3974,7 +3974,7 @@ mod tests {
         assert_eq!(remove(l.t(), "t1", "b1", true), Ok(true));
     }
 
-    /// Git stopped half way and forgot the worktree: what is left is Helm's own.
+    /// Git stopped half way and forgot the worktree: what is left is Nova's own.
     #[test]
     fn remove_finishes_what_git_left() {
         let l = Lab::new();
@@ -3998,13 +3998,13 @@ mod tests {
             assert_eq!(remove(l.t(), "t1", "b1", true), Ok(true));
             assert!(!d.exists() && far.join("precious.txt").exists());
         }
-        // an agent took its `.git` away: still known to git, and still Helm's
+        // an agent took its `.git` away: still known to git, and still Nova's
         let (d, _) = l.tree("b1");
         fs::remove_file(d.join(".git")).unwrap();
         assert_eq!(remove(l.t(), "t1", "b1", false), Ok(false));
         assert_eq!(remove(l.t(), "t1", "b1", true), Ok(true));
         assert_eq!(git(&l.top, &["worktree", "list"]).lines().count(), 1);
-        // without the file beside it Helm cannot know
+        // without the file beside it Nova cannot know
         let (d, _) = l.tree("b1");
         fs::remove_dir_all(l.top.join(".git/worktrees")).unwrap();
         fs::remove_file(d.join(".git")).unwrap();
@@ -4040,7 +4040,7 @@ mod tests {
         assert!(!at.join("1-1").exists() && at.join("1-2/index").exists());
     }
 
-    /// Helm reads git's reasons in English; a filter still gets UTF-8.
+    /// Nova reads git's reasons in English; a filter still gets UTF-8.
     #[test]
     fn git_speaks_english() {
         let l = Lab::new();
@@ -4157,7 +4157,7 @@ mod tests {
         undo(l.t(), "t1").unwrap();
         assert_eq!(read(m.join("ten.txt")), "one\n2\n3\n4\n5\n6\n7\n8\nnine\n10\n");
         assert!(!try_git(&m, &["symbolic-ref", "--quiet", "HEAD"]).0, "no branch");
-        assert_eq!(git(&m, &["log", "--format=%an", "-2"]), "Helm\nHelm\n");
+        assert_eq!(git(&m, &["log", "--format=%an", "-2"]), "Nova\nNova\n");
         // both are merged now, so they can go
         assert_eq!(remove(l.t(), "t1", "b1", false), Ok(true));
         put(&b, "ten.txt", TEN);
@@ -4349,7 +4349,7 @@ mod tests {
         assert_eq!(undo(l.t(), "t1").unwrap(), good);
         good_files(&m);
         assert!(!m.join("extra").exists() && m.join("debug.log").exists());
-        // Helm was killed: git's locks and half its files are there
+        // Nova was killed: git's locks and half its files are there
         l.clashed("b2");
         assert!(own.join("MERGE_HEAD").exists());
         put(&own, "index.lock", "");
@@ -4495,7 +4495,7 @@ mod tests {
         assert_eq!(remove(l.t(), "t1", "b3", false), Ok(true));
     }
 
-    /// Helm ended while git wrote the files of a merge: they are no repair to take in.
+    /// Nova ended while git wrote the files of a merge: they are no repair to take in.
     #[test]
     fn a_merge_that_was_cut_off_waits_for_undo() {
         let l = Lab::new();
@@ -4510,7 +4510,7 @@ mod tests {
         assert!(!m.with_extension("half").exists());
     }
 
-    /// The `.git` of a worktree of Helm's leads to the user's own worktree: everything done there would be done to that one.
+    /// The `.git` of a worktree of Nova's leads to the user's own worktree: everything done there would be done to that one.
     #[test]
     fn a_git_file_that_leads_to_the_users_worktree_is_refused() {
         let l = Lab::new();
@@ -4588,7 +4588,7 @@ mod tests {
         put(&m, "keep.txt", "k\n");
         let r = settle(l.t(), "t1").unwrap();
         assert_eq!(r.missing, ["keep.txt"]);
-        // Helm ended after its commit, before git and Helm forgot the merge: a second call finds the same
+        // Nova ended after its commit, before git and Nova forgot the merge: a second call finds the same
         let own = PathBuf::from(git(&m, &["rev-parse", "--absolute-git-dir"]).trim());
         let theirs = git(&l.top, &["rev-parse", &format!("{}^2", git(&m, &["rev-parse", "HEAD~1"]).trim())]);
         put(&own, "MERGE_HEAD", &theirs);
@@ -4684,7 +4684,7 @@ mod tests {
         // its next task is merged from there
         put(&a, "from-b.txt", "b, then a\n");
         assert_eq!(l.merged("b1"), ["from-b.txt"]);
-        // Helm was killed in the middle: the files are half of both, and it can still be finished
+        // Nova was killed in the middle: the files are half of both, and it can still be finished
         let had = snapshot(s(&a)).unwrap();
         next(l.t(), "t1", "b2").unwrap().unwrap();
         put(&b, "late.txt", "late\n");
@@ -4705,7 +4705,7 @@ mod tests {
         same(&l.top, &before);
     }
 
-    /// Helm ended after the builder's new files were gone and before they were there again: the next call finishes it.
+    /// Nova ended after the builder's new files were gone and before they were there again: the next call finishes it.
     #[test]
     fn a_next_that_stopped_half_way_can_be_finished() {
         let l = Lab::new();
@@ -4970,7 +4970,7 @@ mod tests {
         assert_eq!(git(&l.at("m"), &["for-each-ref"]), refs);
     }
 
-    /// Another Helm has the team, or another call in this one.
+    /// Another Nova has the team, or another call in this one.
     #[test]
     fn one_call_at_a_time_for_a_team() {
         let l = Lab::new();
@@ -4984,11 +4984,11 @@ mod tests {
             merge(l.t(), "t1", "b1").err(), absorb(l.t(), "t1").err(), settle(l.t(), "t1").err(), undo(l.t(), "t1").err(),
             next(l.t(), "t1", "b1").err(), result(l.t(), "t1").err(), remove(l.t(), "t1", "b1", true).err(),
         ] {
-            assert!(r.as_deref().is_some_and(|e| e.contains("Another Helm")), "{r:?}");
+            assert!(r.as_deref().is_some_and(|e| e.contains("Another Nova")), "{r:?}");
         }
         assert!(file.exists());
         drop(other);
-        // left by a Helm that ended: nobody holds it. In this Helm the second call waits
+        // left by a Nova that ended: nobody holds it. In this Nova the second call waits
         std::thread::scope(|x| {
             for n in ["b1", "b2"] {
                 let (data, l) = (l.data(), &l);
@@ -5257,7 +5257,7 @@ mod tests {
         let held = hold(&at, &s).unwrap().unwrap();
         assert!(write(&l.top, &s, held).is_err());
         assert_eq!(read(at.clone()), "mine\n");
-        // one that goes: no other program can delete it and make it again before Helm deletes it
+        // one that goes: no other program can delete it and make it again before Nova deletes it
         let s = Step { path: "a.txt".into(), new: None, was: There::File(hash(b"mine\n")), aside: None };
         let held = hold(&at, &s).unwrap().unwrap();
         put(l.dir.path(), "save", "the user's save\n");
@@ -5274,7 +5274,7 @@ mod tests {
         assert!(!is_link(&at) && l.top.join("b.txt").exists());
     }
 
-    /// An editor puts its own file in the place of one Helm is about to write: the user's save stays.
+    /// An editor puts its own file in the place of one Nova is about to write: the user's save stays.
     #[test]
     fn a_save_that_replaces_the_file_is_kept() {
         let l = Lab::new();
@@ -5333,7 +5333,7 @@ mod tests {
         assert_eq!(git(&l.top, &["status", "--porcelain", "-uall"]), " M a.txt\n");
     }
 
-    /// Helm ended with a save of the user's under a name of its own: it is kept under another one, told, and never written over.
+    /// Nova ended with a save of the user's under a name of its own: it is kept under another one, told, and never written over.
     #[test]
     fn a_save_that_was_set_aside_is_kept_and_told() {
         let l = Lab::new();
@@ -5375,7 +5375,7 @@ mod tests {
         kept.iter().map(|k| (k.file.clone(), read(l.top.join(&k.at)))).collect()
     }
 
-    /// Helm ended between the two renames, and the user got the missing file back from Git: their edits are only in the
+    /// Nova ended between the two renames, and the user got the missing file back from Git: their edits are only in the
     /// file beside it. They stay on disk, and the caller hears of them also when the team goes.
     #[test]
     fn the_only_copy_of_an_edit_is_never_cleared_away() {
@@ -5518,7 +5518,7 @@ mod tests {
         }
     }
 
-    /// Helm's own files beside the user's are no work of anybody, and a file that is missing for a moment is not deleted.
+    /// Nova's own files beside the user's are no work of anybody, and a file that is missing for a moment is not deleted.
     #[test]
     fn a_result_that_was_cut_off_is_no_change_of_the_users() {
         let l = Lab::new();
@@ -5529,9 +5529,9 @@ mod tests {
             fs::write(f, "x\n").unwrap();
         }
         assert_eq!(snapshot(l.t()).unwrap(), clean);
-        l.put("src/.helm-notes.old", "the user's\n");
+        l.put("src/.nova-notes.old", "the user's\n");
         assert_ne!(snapshot(l.t()).unwrap(), clean);
-        fs::remove_file(l.top.join("src/.helm-notes.old")).unwrap();
+        fs::remove_file(l.top.join("src/.nova-notes.old")).unwrap();
         fs::remove_file(new).unwrap();
         fs::rename(l.top.join("src/c.txt"), &old).unwrap();
         l.put("b.txt", "mine\n");
@@ -5540,7 +5540,7 @@ mod tests {
         assert_eq!((read(m.join("src/c.txt")), read(l.top.join("src/c.txt"))), ("c\n".into(), "c\n".into()));
     }
 
-    /// Somebody deleted the folder of `m`: a new one does not make Helm forget what is still to be repaired.
+    /// Somebody deleted the folder of `m`: a new one does not make Nova forget what is still to be repaired.
     #[test]
     fn a_new_merge_folder_waits_for_an_old_result() {
         let l = Lab::new();
@@ -5561,7 +5561,7 @@ mod tests {
         add(l.t(), "t1", "m", &l.head()).unwrap();
     }
 
-    /// A file an agent put where Helm writes its notes leads to one of the user's.
+    /// A file an agent put where Nova writes its notes leads to one of the user's.
     #[test]
     fn a_note_is_never_written_through_a_link() {
         let l = Lab::new();
@@ -5589,7 +5589,7 @@ mod tests {
         assert_eq!((read(l.top.join("b.txt")), read(m.join("b.txt"))), ("mine\n".into(), "b\n".into()));
     }
 
-    /// Something has a name Helm would use beside a file: it stays, and nothing is written.
+    /// Something has a name Nova would use beside a file: it stays, and nothing is written.
     #[test]
     fn a_name_beside_a_file_that_is_taken() {
         let l = Lab::new();
@@ -5634,7 +5634,7 @@ mod tests {
         assert_eq!(git(&l.top, &["status", "--porcelain", "-uall"]), "");
     }
 
-    /// What Helm finds at its start: every worktree it made, with the project it belongs to, and nothing else.
+    /// What Nova finds at its start: every worktree it made, with the project it belongs to, and nothing else.
     #[test]
     fn worktrees_of_every_team_are_found() {
         let l = Lab::named("My proj ש");
@@ -5643,9 +5643,9 @@ mod tests {
         l.builder("b1");
         add(l.t(), "t2", "b1", &c).unwrap();
         let root = l.data().join("worktrees");
-        // nothing Helm made: a name of another kind, a file, a link, an empty folder
+        // nothing Nova made: a name of another kind, a file, a link, an empty folder
         fs::create_dir_all(root.join(".tmp").join("x")).unwrap();
-        fs::create_dir_all(root.join("Not Helm").join("b1")).unwrap();
+        fs::create_dir_all(root.join("Not Nova").join("b1")).unwrap();
         put(&root.join("t2"), "note", "x");
         fs::create_dir(root.join("t2").join("b9")).unwrap();
         let mine = l.dir.path().join("mine");
@@ -5664,23 +5664,23 @@ mod tests {
         assert_eq!(read(mine.join("keep.txt")), "mine\n");
     }
 
-    /// A team that is at work in one Helm: another Helm sees it, and can do nothing to it.
+    /// A team that is at work in one Nova: another Nova sees it, and can do nothing to it.
     #[test]
-    fn a_team_at_work_belongs_to_one_helm() {
+    fn a_team_at_work_belongs_to_one_nova() {
         let l = Lab::new();
         l.team();
         let a = l.builder("b1");
         put(&a, "a.txt", "team\n");
         let file = l.data().join("worktrees/t1.run");
         let busy = || left().iter().map(|x| x.busy).collect::<Vec<_>>();
-        // this Helm has it: its own calls go on, and asking again is fine
+        // this Nova has it: its own calls go on, and asking again is fine
         assert_eq!((claim("t1"), claim("t1")), (Ok(true), Ok(true)));
         assert!(File::options().write(true).open(&file).is_err(), "nobody else can open it");
         assert_eq!(busy(), [false, false]);
         l.merged("b1");
         unclaim("t1");
         assert!(!file.exists());
-        // another Helm has it
+        // another Nova has it
         let other = hold_open(&file).unwrap();
         assert_eq!(claim("t1"), Ok(false));
         assert_eq!(busy(), [true, true]);
@@ -5689,7 +5689,7 @@ mod tests {
             merge(l.t(), "t1", "b1").err(), undo(l.t(), "t1").err(), result(l.t(), "t1").err(), merged_at(l.t(), "t1", &start).err(),
             remove(l.t(), "t1", "b1", false).err(), remove(l.t(), "t1", "m", true).err(),
         ] {
-            assert!(r.as_deref().is_some_and(|e| e.contains("Another Helm")), "{r:?}");
+            assert!(r.as_deref().is_some_and(|e| e.contains("Another Nova")), "{r:?}");
         }
         // another team is free
         assert_eq!(claim("t2"), Ok(true));
@@ -5704,7 +5704,7 @@ mod tests {
         assert!(claim("..").is_err());
     }
 
-    /// After a restart: where the merge folder is, whatever Helm remembers of it.
+    /// After a restart: where the merge folder is, whatever Nova remembers of it.
     #[test]
     fn where_the_merge_folder_is_after_a_restart() {
         let l = Lab::new();
@@ -5742,7 +5742,7 @@ mod tests {
         l.cut_off(&[("a.txt", Some("a\n"), "one\n")]);
         assert!(!merged_at(l.t(), "t1", &one).unwrap().clean);
         assert!(merged_at(l.t(), "t1", "HEAD").is_err());
-        // for a Helm that does not even know the start
+        // for a Nova that does not even know the start
         let s = merged_at(l.t(), "t1", "").unwrap();
         assert_eq!((s.head, s.start, s.has), (one, start, false));
     }
@@ -5833,7 +5833,7 @@ mod tests {
         assert!(matches!(result(l.t(), "t1").unwrap(), Outcome::Put { before, .. } if before == now));
     }
 
-    /// Helm ended while it wrote: no file is half written, and the next result first clears what was left.
+    /// Nova ended while it wrote: no file is half written, and the next result first clears what was left.
     #[test]
     fn a_result_that_was_cut_off_is_finished() {
         let l = Lab::new();
@@ -5864,7 +5864,7 @@ mod tests {
     /// What happens at one change of the disk, for the tests that try it at each.
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Then {
-        /// Helm ends there.
+        /// Nova ends there.
         Ends,
         /// That change fails, or that one and all after it.
         Fails,
@@ -5881,7 +5881,7 @@ mod tests {
             (1, Then::Ends) => {
                 FAULT.set((0, Then::Ends));
                 // not `panic!`, which would print
-                std::panic::resume_unwind(Box::new("Helm ended"))
+                std::panic::resume_unwind(Box::new("Nova ended"))
             }
             (1, then) => {
                 FAULT.set((usize::from(then == Then::FailsOn), then));
@@ -5913,10 +5913,10 @@ mod tests {
     fn mine(name: &str) -> String {
         ten(name).replace(&format!("{name} 2\n"), &format!("{name} is mine\n"))
     }
-    /// The files Helm has beside others in the project.
-    fn helms(l: &Lab) -> Vec<String> {
+    /// The files Nova has beside others in the project.
+    fn novas(l: &Lab) -> Vec<String> {
         let all = files(&l.top, &[".git"]);
-        all.keys().map(|p| s(p.strip_prefix(&l.top).unwrap()).replace('\\', "/")).filter(|p| p.rsplit('/').next().unwrap().starts_with(".helm-")).collect()
+        all.keys().map(|p| s(p.strip_prefix(&l.top).unwrap()).replace('\\', "/")).filter(|p| p.rsplit('/').next().unwrap().starts_with(".nova-")).collect()
     }
 
     /// The team moved a file the user has edited, and its new place cannot be written: the old one stays.
@@ -5944,7 +5944,7 @@ mod tests {
         // it is still the user's own edit, not a file they deleted
         assert_eq!(l.put_result(), ["b.txt", "shut/ten.txt", "ten.txt"]);
         assert_eq!(read(l.top.join("shut/ten.txt")), mine("ten"));
-        assert!(!l.top.join("ten.txt").exists() && helms(&l).is_empty());
+        assert!(!l.top.join("ten.txt").exists() && novas(&l).is_empty());
     }
 
     /// The same when a part was written: the way back is told until all of it is there, also with a clash.
@@ -5979,7 +5979,7 @@ mod tests {
         assert!(matches!(result(l.t(), "t1").unwrap(), Outcome::Clash { before: None, .. }));
     }
 
-    /// Helm ended after the new files and before the first one that goes.
+    /// Nova ended after the new files and before the first one that goes.
     #[test]
     fn a_result_that_ended_before_it_deleted_is_finished() {
         let l = Lab::new();
@@ -6026,7 +6026,7 @@ mod tests {
         for n in ["name.txt", "case", "plain.txt"] {
             assert!(names.iter().any(|x| x == n), "{names:?}");
         }
-        assert_eq!(helms(&l), [""; 0]);
+        assert_eq!(novas(&l), [""; 0]);
     }
 
     /// A file where a folder was and the other way round, with edits of the user's that moved along. When the new one cannot be
@@ -6068,15 +6068,15 @@ mod tests {
                 assert_eq!(read(l.top.join("was")), mine("was"));
             }
             assert_eq!(read(l.top.join("part/one.txt")), mine("part"));
-            assert_eq!(helms(&l), [""; 0]);
+            assert_eq!(novas(&l), [""; 0]);
         }
     }
 
-    /// Helm ended while old files were out of the way: by hand, for what `clear` does with each.
+    /// Nova ended while old files were out of the way: by hand, for what `clear` does with each.
     #[test]
     fn a_result_that_ended_while_files_had_made_way() {
         let id = |t: &str| There::File(hash(t.as_bytes()));
-        let up = |l: &Lab, p: &str| l.top.join(format!(".helm-{}.old", &hash(p.as_bytes())[..16]));
+        let up = |l: &Lab, p: &str| l.top.join(format!(".nova-{}.old", &hash(p.as_bytes())[..16]));
         for (placed, whole) in [(false, false), (true, false), (true, true)] {
             let l = Lab::new();
             let m = l.team();
@@ -6102,11 +6102,11 @@ mod tests {
             let kept = told(&l, &kept);
             if !placed {
                 assert_eq!((read(l.top.join("part")), read(l.top.join("was/a/x.txt"))), ("the user's part\n".into(), "the user's x\n".into()));
-                assert_eq!((kept, helms(&l)), (vec![], vec![]));
+                assert_eq!((kept, novas(&l)), (vec![], vec![]));
             } else if !whole {
                 assert_eq!(kept, [("part".to_string(), "the user's part\n".to_string()), ("was/a/x.txt".into(), "the user's x\n".into())]);
             } else {
-                assert_eq!((kept, helms(&l)), (vec![], vec![]));
+                assert_eq!((kept, novas(&l)), (vec![], vec![]));
             }
         }
     }
@@ -6143,9 +6143,9 @@ mod tests {
         }
     }
 
-    /// Helm ends after every single change `result` makes, and after every one the repair makes then; or that change fails, or
+    /// Nova ends after every single change `result` makes, and after every one the repair makes then; or that change fails, or
     /// all from there on (a full disk, a program that holds the files). At each moment every edit of the user's is in a file at
-    /// its place or under a name Helm knows, and what goes for good goes only once all that is new is there. The next result
+    /// its place or under a name Nova knows, and what goes for good goes only once all that is new is there. The next result
     /// finishes the work; it runs once for each state of the disk that a fault leaves.
     #[test]
     fn nothing_is_lost_wherever_a_result_ends() {
@@ -6186,7 +6186,7 @@ mod tests {
             assert!(mix.clash.is_none());
             let (kept, stop) = (l.dir.path().join("as it was"), l.dir.path().join("as it stopped"));
             let team = l.at("m").parent().unwrap().to_path_buf();
-            // Neither Helm's writing nor its repair changes anything else: git's folder only gets objects and a line of `m`'s
+            // Neither Nova's writing nor its repair changes anything else: git's folder only gets objects and a line of `m`'s
             // own reflog, and the worktrees only their folders' neighbours
             let keep = |to: &Path| {
                 copy_but(&l.top, &to.join("proj"), &[".git"]);
@@ -6209,7 +6209,7 @@ mod tests {
                 let has = |text: &str| {
                     all.iter().any(|(p, (b, _))| {
                         let p = s(p.strip_prefix(&l.top).unwrap()).replace('\\', "/");
-                        String::from_utf8_lossy(b).contains(text) && (!p.contains(".helm-") || known.contains(&p))
+                        String::from_utf8_lossy(b).contains(text) && (!p.contains(".nova-") || known.contains(&p))
                     })
                 };
                 for f in EDITED {
@@ -6243,7 +6243,7 @@ mod tests {
                 assert!(!l.top.join("ten.txt").exists() && !l.top.join("gone.txt").exists(), "{when}");
                 assert_eq!((read(l.top.join("to-part/one.txt")), read(l.top.join("case/new.txt"))), (mine("X/part"), "new in case\n".into()), "{when}");
                 let known = reported(&l);
-                assert!(helms(&l).iter().all(|h| known.contains(h)), "{when}");
+                assert!(novas(&l).iter().all(|h| known.contains(h)), "{when}");
             };
             for at in (first..).step_by(THREADS) {
                 let (r, came) = faulty(at, then, || g.carry(&snap, &ours, &mix.tree, &t));
@@ -6284,7 +6284,7 @@ mod tests {
                 }
                 finish(&n);
                 if !came {
-                    assert_eq!(helms(&l), [""; 0]);
+                    assert_eq!(novas(&l), [""; 0]);
                     let names = names_in(&l, "");
                     assert!(["case", "name.txt", "x"].iter().all(|n| names.iter().any(|x| x == n)), "{names:?}");
                     return at;
@@ -6377,13 +6377,13 @@ mod tests {
         l.merged("b1");
         assert_eq!(l.put_result(), ["Case/z.txt", "case/y.txt"]);
         assert!(names_in(&l, "").contains(&"case".into()), "{:?}", names_in(&l, ""));
-        assert_eq!(helms(&l), [""; 0]);
+        assert_eq!(novas(&l), [""; 0]);
     }
 
     /// A part of it is there, and git calls the new file by the folder's old name: it is one file, not two.
     #[test]
     fn a_new_file_in_a_folder_in_other_letters_is_one_file() {
-        // Helm ended when the new file was there, before and after the rest was: both ways on are open
+        // Nova ended when the new file was there, before and after the rest was: both ways on are open
         for n in [11, 15] {
             let (l, _) = recased();
             l.put("Case/z.txt", &mine("z"));
@@ -6393,7 +6393,7 @@ mod tests {
             assert!(matches!(r, Ok(Merge::Done { .. })), "{n}: {r:?}");
             l.put_result();
             assert_eq!((read(l.top.join("case/z.txt")), read(l.top.join("case/new.txt"))), (mine("z"), ten("new")), "{n}");
-            assert_eq!((names_in(&l, "case"), helms(&l)), (vec!["new.txt".to_string(), "z.txt".into()], vec![]), "{n}");
+            assert_eq!((names_in(&l, "case"), novas(&l)), (vec!["new.txt".to_string(), "z.txt".into()], vec![]), "{n}");
         }
         // the same content: nothing to say
         let (l, _) = recased();
@@ -6484,7 +6484,7 @@ mod tests {
             assert_eq!(read(l.top.join("mine.txt")), ten("mine"), "{theirs}");
             assert_eq!(read(l.top.join(ours)), team, "{theirs}");
             assert_eq!(l.put_result(), [""; 0], "{theirs}");
-            assert_eq!(helms(&l), [""; 0], "{theirs}");
+            assert_eq!(novas(&l), [""; 0], "{theirs}");
         }
     }
 
@@ -6534,7 +6534,7 @@ mod tests {
         }
     }
 
-    /// Helm ended before the first file of a result was written: the project has nothing of it, so it can be undone, and the way
+    /// Nova ended before the first file of a result was written: the project has nothing of it, so it can be undone, and the way
     /// back is still the last one. One change later it is in the project.
     #[test]
     fn a_result_that_ended_before_its_first_file_can_be_undone() {
@@ -6560,13 +6560,13 @@ mod tests {
             } else {
                 assert!(undo(l.t(), "t1").is_ok(), "stop {stop}");
                 assert_eq!((read(m.join("b.txt")), read(l.top.join("b.txt"))), ("b\n".into(), "b\n".into()));
-                assert_eq!((read(m.with_extension("before")), helms(&l)), (first, vec![]), "stop {stop}");
+                assert_eq!((read(m.with_extension("before")), novas(&l)), (first, vec![]), "stop {stop}");
                 assert!(!m.with_extension("part").exists() && !m.with_extension("writing").exists(), "stop {stop}");
             }
         }
     }
 
-    /// A new name in other capital letters: the old file is found there, and that is not Helm's. With the same content nobody can
+    /// A new name in other capital letters: the old file is found there, and that is not Nova's. With the same content nobody can
     /// tell: then it counts as written, until the next result.
     #[test]
     fn a_stop_before_a_name_got_other_letters_can_be_undone() {
@@ -6635,7 +6635,7 @@ mod tests {
         assert_eq!(super::remove(l.t(), "t1", "m", true).unwrap().before, Some(first));
     }
 
-    /// Helm's own disk is full, say: without its list or a note nothing in the project changes, and they are as they were.
+    /// Nova's own disk is full, say: without its list or a note nothing in the project changes, and they are as they were.
     #[test]
     fn a_list_that_cannot_be_written_stops_the_result() {
         // one write fails, or all from there on: then the notes cannot go back now, and do later
@@ -6695,7 +6695,7 @@ mod tests {
         }
     }
 
-    /// Helm's folder for a while leads to one of the user's: nothing is deleted there.
+    /// Nova's folder for a while leads to one of the user's: nothing is deleted there.
     #[test]
     fn old_copies_are_never_deleted_through_a_link() {
         let l = Lab::new();
@@ -6717,7 +6717,7 @@ mod tests {
         assert_eq!(read(far.join(".tmp/old/x.txt")), "mine\n");
     }
 
-    /// Helm's own lists cannot be read: it says what to do, deletes nothing, and goes on once the user did it.
+    /// Nova's own lists cannot be read: it says what to do, deletes nothing, and goes on once the user did it.
     #[test]
     fn a_list_that_cannot_be_read_is_no_dead_end() {
         let l = Lab::new();
@@ -6730,7 +6730,7 @@ mod tests {
         for junk in ["", "\0\0\0\0", "{\"top\":\"C"] {
             fs::write(m.with_extension("writing"), junk).unwrap();
             for r in [result(l.t(), "t1").err(), absorb(l.t(), "t1").err(), remove(l.t(), "t1", "m", true).err()] {
-                assert!(r.as_deref().is_some_and(|e| e.contains(".helm") && !e.contains(l.t())), "{r:?}");
+                assert!(r.as_deref().is_some_and(|e| e.contains(".nova") && !e.contains(l.t())), "{r:?}");
             }
             assert_eq!(read(old.clone()), "c\n");
         }
@@ -7130,7 +7130,7 @@ mod tests {
             assert!(mockups_copy(s(&d), 0, l.t(), bad).is_err(), "{bad}");
         }
         assert!(mockups_copy(s(&d), 0, "proj", "T").is_err());
-        // only from a worktree of Helm's, and only into the project it belongs to
+        // only from a worktree of Nova's, and only into the project it belongs to
         let (other, own) = (l.dir.path().join("other"), l.dir.path().join("own"));
         put(&other, "mockups/a.html", "a\n");
         put(&own, "mockups/a.html", "a\n");

@@ -1,4 +1,4 @@
-//! The page's side of a session (`Ui`, `NovaEvent`) and the app's one `Nova` (the session slot, the ladder, the usage meter).
+//! The page's side of a session (`Ui`, `NovaEvent`) and the app's one `Nova AI` (the session slot, the ladder, the usage meter).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -18,17 +18,17 @@ use crate::nova::NovaPrefs;
 pub enum NovaEvent {
     /// `resting`, `listening`, `thinking`, `speaking`.
     State { s: &'static str },
-    /// The voice level, 0..1 (the user's while listening, Nova's while speaking).
+    /// The voice level, 0..1 (the user's while listening, Nova AI's while speaking).
     Level { v: f32 },
     /// What the user said so far (`done` once the sentence ended).
     Heard { text: String, done: bool },
-    /// What Nova said so far.
+    /// What Nova AI said so far.
     Said { text: String, done: bool },
     Notice { kind: &'static str, text: String },
     /// The microphone opened (the first event of a conversation) or closed (just before
     /// `resting`): the page's "Mic on" chip.
     Mic { on: bool },
-    /// A tool call for the page to run (`id` is Helm's own, unique for the run); the page
+    /// A tool call for the page to run (`id` is Nova's own, unique for the run); the page
     /// answers it with `nova_tool_result`. `turn` is the reply it came in (`Session::reply_turn`),
     /// the number its `Grounding` carries too.
     Tool { id: String, name: String, args: serde_json::Value, turn: u32 },
@@ -49,7 +49,7 @@ pub enum NovaEvent {
     /// rung with them); not `changed`, nothing had to change (the user changed it back).
     Restyled { seq: u64, changed: bool },
     /// The missed-action guard sent its nudge for the user turn that just ended (`nudge_maybe`):
-    /// the page's "What Nova did" marks that turn. No text: the list lives in the page's memory.
+    /// the page's "What Nova AI did" marks that turn. No text: the list lives in the page's memory.
     Nudged,
     /// A typed turn that answered `queued` was resolved: `sent` once the setup was answered, or
     /// `dropped` (replaced by a newer one, a hold or goodbye began, the text rung, the end). No text.
@@ -127,27 +127,27 @@ impl Ui {
     }
 }
 
-/// The app's one Nova: the running session's stop signal and the ladder (kept for the run, so
+/// The app's one Nova AI: the running session's stop signal and the ladder (kept for the run, so
 /// used-up rungs and refused keys carry over to the next session).
 #[derive(Default)]
 pub struct Nova {
     pub(super) ladder: Mutex<Ladder>,
     run: Mutex<Option<Running>>,
     next: AtomicU64,
-    /// Helm's ids for the page's tool calls, unique for the run.
+    /// Nova's ids for the page's tool calls, unique for the run.
     pub(super) calls: AtomicU64,
     /// The echo canceller of the last talk, for the next one on the same devices (it knows the
     /// room): the devices' key (never logged) and the canceller.
     echo: Mutex<Option<(String, Echo)>>,
-    /// Today's Gemini use (`nova_usage`): counted by the sessions, read by Settings > Nova keys and usage.
+    /// Today's Gemini use (`nova_usage`): counted by the sessions, read by Settings > Nova AI keys and usage.
     pub(super) usage: Mutex<Meter>,
     /// A sample playing beside a talk (Play or Hear it during a talk): the talk is held while it
     /// plays. Locked after `run`, never before it.
     side: Mutex<Option<Side>>,
-    /// Helm's window does not have the focus (`set_focus`, from Tauri's window events; never in
+    /// Nova's window does not have the focus (`set_focus`, from Tauri's window events; never in
     /// sandbox mode): a talk's microphone pauses (`mic_paused`).
     away: std::sync::atomic::AtomicBool,
-    /// A running talk's microphone is paused because Helm is not in focus (`sync_away`): the
+    /// A running talk's microphone is paused because Nova is not in focus (`sync_away`): the
     /// wake listener may then listen (`busy_for_wake`).
     pub(super) mic_off: std::sync::atomic::AtomicBool,
     /// A Tavily key is saved (set at start-up from the settings file and by the key commands):
@@ -189,11 +189,11 @@ struct Running {
     /// Held while a sample plays beside it.
     hold: watch::Sender<bool>,
     stop: watch::Sender<bool>,
-    /// The page's answers to tool calls (`nova_tool_result`): (Helm's call id, result).
+    /// The page's answers to tool calls (`nova_tool_result`): (Nova's call id, result).
     results: mpsc::UnboundedSender<(String, serde_json::Value)>,
     /// Voices and styles saved while it runs (`nova_restyle`).
     restyle: mpsc::UnboundedSender<(NovaPrefs, u64)>,
-    /// Esc while Nova speaks (`nova_hush`).
+    /// Esc while Nova AI speaks (`nova_hush`).
     hush: mpsc::UnboundedSender<Hush>,
     /// Typed turns (`nova_text_turn`), each with the session's answer.
     text: mpsc::UnboundedSender<Typed>,
@@ -204,13 +204,13 @@ pub(super) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Nova {
-    /// The app's Nova: its usage meter kept in `path` (`nova_usage::FILE` in Helm's data folder).
+    /// The app's Nova AI: its usage meter kept in `path` (`nova_usage::FILE` in Nova's data folder).
     pub fn with_usage(path: std::path::PathBuf) -> Nova {
         Nova { usage: Mutex::new(Meter::at(path)), ..Nova::default() }
     }
 
-    /// Helm's window got or lost the focus (the user, 2026-12-08: while Helm is not in focus,
-    /// Nova's microphone turns off and comes back with the focus). A running talk applies it on
+    /// Nova's window got or lost the focus (the user, 2026-12-08: while Nova is not in focus,
+    /// Nova AI's microphone turns off and comes back with the focus). A running talk applies it on
     /// its next frame or tick.
     pub fn set_focus(&self, focused: bool) {
         self.away.store(!focused, Ordering::Relaxed);
@@ -235,7 +235,7 @@ impl Nova {
         self.google_search.load(Ordering::Relaxed)
     }
 
-    /// What Helm saw of Google Search in this run, for Settings' Google lane (W22): `on` once a
+    /// What Nova saw of Google Search in this run, for Settings' Google lane (W22): `on` once a
     /// talk had a grounded connection, `refused` (with the key's label) when the ladder holds a
     /// search refusal for the first usable key of `keys` on a grounded rung, else `unknown`.
     pub fn google_state(&self, keys: &[(String, String)]) -> (&'static str, Option<String>) {
@@ -288,7 +288,7 @@ impl Nova {
         lock(&self.usage).web_today(now).searches
     }
 
-    /// Today's Gemini use, the keys named as Helm's settings list them now (`keys`: id, label).
+    /// Today's Gemini use, the keys named as Nova's settings list them now (`keys`: id, label).
     pub fn usage_report(&self, keys: &[(String, String)], now: i64) -> Result<nova_usage::Report, String> {
         let mut m = lock(&self.usage);
         let rows = m.today(now, Instant::now())?;
@@ -325,7 +325,7 @@ impl Nova {
         }
     }
 
-    /// Helm is closing: the counts not written yet (a talk going on, to now) are written at once.
+    /// Nova is closing: the counts not written yet (a talk going on, to now) are written at once.
     pub fn usage_flush(&self) {
         let mut m = lock(&self.usage);
         let done = m.flush(unix_now(), Instant::now());
@@ -363,7 +363,7 @@ impl Nova {
     }
 
     /// What blocks the wake listener: a sample, or a talk whose microphone is on. A talk whose
-    /// microphone is paused (Helm is not in focus) does not: "Hey Nova" then brings Helm to the
+    /// microphone is paused (Nova is not in focus) does not: "Hey Nova" then brings Nova to the
     /// front, and the talk listens again with the focus (the user, 2026-12-09).
     pub fn busy_for_wake(&self) -> bool {
         let run = lock(&self.run);
@@ -399,7 +399,7 @@ impl Nova {
     }
 
     /// The saved voice and style for the running conversation: it reconnects with them after
-    /// Nova's reply (see the module's Restyle). `seq`: the page's number for this save, sent back
+    /// Nova AI's reply (see the module's Restyle). `seq`: the page's number for this save, sent back
     /// in `Restyled`. False when nothing runs.
     pub fn restyle_as(&self, prefs: NovaPrefs, seq: u64) -> bool {
         match lock(&self.run).as_ref() {
@@ -413,7 +413,7 @@ impl Nova {
         self.restyle_as(prefs, 0)
     }
 
-    /// Esc while Nova speaks: her voice stops at once and the rest of that reply is dropped; the
+    /// Esc while Nova AI speaks: her voice stops at once and the rest of that reply is dropped; the
     /// talk goes on. Answers whether there was a voice to cut (false when no session runs, nothing
     /// played, or the session did not answer within a second).
     pub async fn hush(&self) -> bool {
@@ -451,7 +451,7 @@ impl Nova {
         outcome
     }
 
-    /// Helm's own cue for the running talk (`line`: a sentence of `cue_line`'s table, `names`:
+    /// Nova's own cue for the running talk (`line`: a sentence of `cue_line`'s table, `names`:
     /// how many window names the page sent). Answers `none` when no talk runs, else the
     /// session's word (`on_cue`: `sent` or `busy`), or `busy` when it does not answer within a
     /// second. Never queued. Logs the counts and the outcome only, never the line or a name.
@@ -493,7 +493,7 @@ impl Nova {
     /// (the side slot) and holds the talk until it ends; anything else while the slot is taken,
     /// or a second sample beside a talk, is `EBUSY`. A talk asked for while a sample (a Play or a
     /// said line, `nova_say`) has the slot takes it (Task 6 review: a click on NOVA AI or "Hey
-    /// Nova" is never refused because a line is being said): the sample is stopped and moves
+    /// Nova AI" is never refused because a line is being said): the sample is stopped and moves
     /// beside the talk, which starts held until the sample has ended.
     pub(super) fn claim(&self, talk: bool) -> Result<Claimed, String> {
         let mut run = lock(&self.run);
@@ -578,7 +578,7 @@ impl Nova {
         }
     }
 
-    /// What the ladder would pick now, for Nova check (`nova_check::run`).
+    /// What the ladder would pick now, for Nova AI check (`nova_check::run`).
     pub fn pick_now(&self, keys: &[(String, String)], now: i64) -> Pick {
         self.pick(keys, now)
     }
@@ -650,7 +650,7 @@ pub(super) struct Pending {
     pub(super) at: Instant,
 }
 
-/// Frees the session slot by id when dropped, so a panic never leaves Nova busy for the run.
+/// Frees the session slot by id when dropped, so a panic never leaves Nova AI busy for the run.
 pub(super) struct Slot {
     nova: Arc<Nova>,
     id: u64,

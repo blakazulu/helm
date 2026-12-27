@@ -247,7 +247,7 @@ bodies.push(['Hide sidebar is in the right-click menu of the sidebar and of the 
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['while hidden: the Claude list opens from a peek, the file-list keys bring the sidebar back, and Nova and Settings know the shortcut', async (page, errors) => {
+bodies.push(['while hidden: the Claude list opens from a peek, the file-list keys bring the sidebar back, and Nova AI and Settings know the shortcut', async (page, errors) => {
   await ready(page);
   await reset(page);
   await js(page, 'void setHidden(true)');
@@ -290,7 +290,7 @@ bodies.push(['while hidden: the Claude list opens from a peek, the file-list key
   expect(await js<boolean>(page, "!SIDE.hidden&&!SIDE.collapsed&&!!document.activeElement?.closest('#tree,#deck-list')")).toBe(true);
   await settled(page);
 
-  // Nova: the action is there, labelled, and says where it left the sidebar
+  // Nova AI: the action is there, labelled, and says where it left the sidebar
   expect(await js<boolean>(page, "novaActable('app.side-hide')&&!!NOVA_LABEL['app.side-hide']")).toBe(true);
   await js(page, "void HK_RUN['app.side-hide']()");
   await settled(page);

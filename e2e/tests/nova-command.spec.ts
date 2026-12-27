@@ -5,12 +5,12 @@ import { expect, test } from '../fixtures';
 import { logFiles, sandboxLogs } from '../fixtures/paths';
 
 /**
- * Nova's command block (slice 5 of Nova's surface, plan docs/superpowers/plans/2026-12-11-nova-surface-slice-5.md,
+ * Nova AI's command block (slice 5 of Nova AI's surface, plan docs/superpowers/plans/2026-12-11-nova-surface-slice-5.md,
  * Task 3; part 7699, style 279; round 68 E). show {kind:'command', args:{command, window?, project?}} shows the exact
- * line, the terminal, the folder, the branch and Helm's own risk pill on a card in review; nothing is typed until the
- * user's trusted click, a trusted Enter on the card or the heard phrase "I approve running ..." (Nova's own call never
+ * line, the terminal, the folder, the branch and Nova's own risk pill on a card in review; nothing is typed until the
+ * user's trusted click, a trusted Enter on the card or the heard phrase "I approve running ..." (Nova AI's own call never
  * approves). The cleaned line (one line, control, bidi and zero-width characters removed, 500 at most) is what the card
- * shows, what the key holds and what Helm types, then Enter. At run time the terminal must still be a plain terminal,
+ * shows, what the key holds and what Nova types, then Enter. At run time the terminal must still be a plain terminal,
  * alive, idle and not on the alternate screen. The output is read on idle edges (and once a second while it runs),
  * never per chunk. Rulings P13 to P15, P17, P21.
  * A script run (scripts run, Task 4) opens the card already running, with no approval, when the card is free.
@@ -50,11 +50,11 @@ async function newTerm(page: Page, dir: string, swallow = false): Promise<number
   return i;
 }
 const writes = (page: Page, i: number) => js<string[]>(page, `[...__cmT[${i}].__w]`);
-/** show command through the tool, as Nova calls it */
+/** show command through the tool, as Nova AI calls it */
 const show = (page: Page, args: object | null) =>
   js<Ans>(page, `novaRunTool('show',${JSON.stringify({ kind: 'command', ...(args ? { args: JSON.stringify(args) } : {}) })},{cancelled:false,t0:performance.now()})`);
 const state = (page: Page) => js<string | null>(page, 'CM.x?.state??null');
-/** The user's words as Rust's 'heard' event brings them, once Nova asked for them (as nova-flows.spec.ts). */
+/** The user's words as Rust's 'heard' event brings them, once Nova AI asked for them (as nova-flows.spec.ts). */
 const heard = (page: Page, text: string) =>
   js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
     NAP.talking=false;NAP.talkEnd=a?a.at+500:now-1000;NAP.cap=null;novaHeard(${JSON.stringify(text)},true);return true})()`);
@@ -75,7 +75,7 @@ bodies.push(['a command opens the card in review and asks for the phrase', async
     expect(await page.locator(`${CARD} .ns-cm-where code`).textContent()).toBe(await js<string>(page, `__cmT[${i}].cwd`));
     await expect(page.locator(`${CARD} .ns-cm-where .ns-rk`)).toHaveText('Reads only');
     await expect(page.locator(`${CARD} .ns-cm-note`)).toHaveText(`Runs in the ${PROJ(w)} terminal. You can stop it there with Ctrl+C.`);
-    await expect(page.locator(`${CARD} .ns-pl-only`)).toHaveText('Only you approve. Nova never does.');
+    await expect(page.locator(`${CARD} .ns-pl-only`)).toHaveText('Only you approve. Nova AI never does.');
     expect(await state(page)).toBe('review');
     // the label and meta
     expect(await js(page, "NS_KINDS.command.label()")).toBe('Approve?');
@@ -164,7 +164,7 @@ bodies.push(['a Claude window is refused; no terminal named and no terminal in f
   try {
     await newTerm(page, PROJ(w), true);
     const wid = await js<string>(page, `(()=>{const t=openAgent(rootPath+FS.sep+${JSON.stringify(PROJ(w))},REAL?{cmd:CK.agentCmd()}:{});__cmT.push(t);bringToFront(t);return t.wid})()`);
-    const claude = 'Helm never types a command into a Claude window. Name a terminal or a project.';
+    const claude = 'Nova never types a command into a Claude window. Name a terminal or a project.';
     expect(await show(page, { command: 'git status' })).toEqual({ error: claude });
     expect(await show(page, { command: 'git status', window: wid })).toEqual({ error: claude });
     await js(page, 'front=null;true');
@@ -270,7 +270,7 @@ bodies.push(['an untrusted click on the card does nothing', async (page, errors,
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(["Nova's second call without the heard phrase runs nothing", async (page, errors, w) => {
+bodies.push(["Nova AI's second call without the heard phrase runs nothing", async (page, errors, w) => {
   await ready(page);
   await reset(page);
   try {
@@ -303,7 +303,7 @@ bodies.push(['a heard phrase runs it', async (page, errors, w) => {
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['a click while Nova waits clears the spoken approval; her next call says it runs there', async (page, errors, w) => {
+bodies.push(['a click while Nova AI waits clears the spoken approval; her next call says it runs there', async (page, errors, w) => {
   await ready(page);
   await reset(page);
   try {
@@ -342,13 +342,13 @@ bodies.push(['a busy or closed terminal refuses at run time and goes back to rev
     await show(page, { command: 'git status' });
     await js(page, `setState(__cmT[${i}],'busy');true`);
     await page.locator(OK).click();
-    await expect.poll(() => js(page, 'CM.x.why')).toBe('The terminal is busy, so Helm did not type the command.');
+    await expect.poll(() => js(page, 'CM.x.why')).toBe('The terminal is busy, so Nova did not type the command.');
     expect(await state(page)).toBe('review');
     expect(await writes(page, i)).toEqual([]);
     await js(page, `setState(__cmT[${i}],'idle');closeTile(__cmT[${i}]);true`);
     await expect.poll(() => js<boolean>(page, `tiles.includes(__cmT[${i}])`)).toBe(false);
     await page.locator(OK).click();
-    await expect.poll(() => js(page, 'CM.x.why')).toBe('The terminal has closed, so Helm did not type the command.');
+    await expect.poll(() => js(page, 'CM.x.why')).toBe('The terminal has closed, so Nova did not type the command.');
     expect(await state(page)).toBe('review');
     expect(await writes(page, i)).toEqual([]);
   } finally {
@@ -396,7 +396,7 @@ bodies.push(['Run again needs a new approval', async (page, errors, w) => {
     expect(await state(page)).toBe('review');
     expect(await js<string>(page, 'CM.x.key')).not.toBe(k1);
     expect(await js(page, 'CM.x.by')).toBeNull();
-    // Nova's call asks again; nothing more is typed until the user approves
+    // Nova AI's call asks again; nothing more is typed until the user approves
     const r = await show(page, { command: 'git status' });
     expect(r.needs_approval).toBe(true);
     expect(await writes(page, i)).toEqual(['git status\r']);
@@ -432,7 +432,7 @@ bodies.push(['a new command replaces one in review; one that runs refuses a new 
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(["the risk pill comes from Helm's own patterns", async (page, errors) => {
+bodies.push(["the risk pill comes from Nova's own patterns", async (page, errors) => {
   await ready(page);
   const risk = (l: string) => js<{ c: string; t: string }>(page, `cmRisk(${JSON.stringify(l)})`);
   const warn = { c: 'warn', t: 'Deletes, ends or changes the system' }, safe = { c: 'safe', t: 'Reads only' }, ask = { c: 'ask', t: 'Runs a command' };
@@ -578,7 +578,7 @@ appBodies.push(['a click approves, types once and reads the output', async (page
 }]);
 
 for (const [w, tag] of [['app', '@app'], ['demo', '@demo']] as const) {
-  test.describe(`Nova's command block (${w})`, { tag: [tag, '@novasurface', '@terminal'] }, () => {
+  test.describe(`Nova AI's command block (${w})`, { tag: [tag, '@novasurface', '@terminal'] }, () => {
     if (w === 'app') test.describe.configure({ mode: 'serial' });
     if (w === 'app')
       test('the log has fixed words only', async ({ app, sandbox }) => {

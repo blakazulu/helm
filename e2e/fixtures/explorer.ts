@@ -29,9 +29,9 @@ export class ExplorerVerb {
         '-NonInteractive',
         '-STA',
         '-Command',
-        `Add-Type -Path '${cs}'; exit [HelmExplorer]::Run($env:HELM_VERB, [string[]]@($env:HELM_PATHS | ConvertFrom-Json))`,
+        `Add-Type -Path '${cs}'; exit [NovaExplorer]::Run($env:NOVA_VERB, [string[]]@($env:NOVA_PATHS | ConvertFrom-Json))`,
       ],
-      { env: { ...process.env, HELM_VERB: verb, HELM_PATHS: JSON.stringify(paths) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
+      { env: { ...process.env, NOVA_VERB: verb, NOVA_PATHS: JSON.stringify(paths) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
     );
     let err = '';
     child.stderr!.setEncoding('utf8');

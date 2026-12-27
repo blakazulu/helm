@@ -42,7 +42,7 @@ function dockPaint(sec){
   if(sec==='machine'){mcFill(box);requestAnimationFrame(()=>{for(const cv of box.querySelectorAll('canvas[data-chart]'))mxChart(cv,1);});mcPaint();}
   dockSubs();
 }
-/* pinned windows sit in their corner, stacked in the order they were pinned; the bottom corners end above the Nova hub
+/* pinned windows sit in their corner, stacked in the order they were pinned; the bottom corners end above the Nova AI hub
    (boardH) */
 function dockPins(instant){
   const pinned=Object.values(DK.t).filter(t=>t.corner&&!t.mz&&!t.el.classList.contains('closing')).sort((a,b)=>(a.cornerOrder||0)-(b.cornerOrder||0));if(!pinned.length)return;
@@ -140,7 +140,7 @@ document.addEventListener('submit',e=>{
     for(const x of document.querySelectorAll('.mx [data-mx=wt-form][aria-expanded]'))x.setAttribute('aria-expanded','false');
     wtPaint();toast('Watching '+w.name+' every '+w.every+' min');}
 });
-/* the countdowns ("in 2 d 21 h", "next 4:56", "2 min ago") tick once a second while one shows and Helm has the focus */
+/* the countdowns ("in 2 d 21 h", "next 4:56", "2 min ago") tick once a second while one shows and Nova has the focus */
 let mxTicker=0;
 function mxTickSync(){
   const need=!mxAway()&&((CC.el&&(CC.cur==='jobs'||CC.cur==='watches'||CC.cur==='android'))||DK.t.jobs||DK.t.watches||Object.keys(DK.w).length);

@@ -25,8 +25,8 @@ test.describe('files that are not UTF-8', { tag: ['@app', '@files'] }, () => {
     fs.writeFileSync(legacy, CP1252);
     // The page boots after load: wait for the app's desktop shim. Polled from here: a waitForFunction
     // predicate that is not true at once keeps polling inside the page, where the CSP forbids eval.
-    await expect.poll(() => page.evaluate(() => !!(globalThis as any).eval('desktop')?.helm), { timeout: 30_000 }).toBe(true);
-    const read = (p: string) => page.evaluate((p) => (globalThis as any).eval('desktop').helm.readText(p), p);
+    await expect.poll(() => page.evaluate(() => !!(globalThis as any).eval('desktop')?.nova), { timeout: 30_000 }).toBe(true);
+    const read = (p: string) => page.evaluate((p) => (globalThis as any).eval('desktop').nova.readText(p), p);
     expect(await read(legacy)).toEqual({ text: 'caf� na�ve � 50�\r\n', lossy: true });
     expect(await read(path.join(sandbox, 'notes', 'todo.md'))).toEqual({ text: '- write tests\n', lossy: false });
     expect(app.consoleErrors).toEqual([]);
@@ -81,7 +81,7 @@ test.describe('files that are not UTF-8', { tag: ['@app', '@files'] }, () => {
     await ta.press('Control+s');
     await expect(page.locator('#toast')).toHaveText('Saved todo.md');
     expect(fs.readFileSync(todo, 'utf8')).toBe('- write tests\n- café ✓\n');
-    expect(fs.readdirSync(path.dirname(todo)).filter((n) => n.includes('.helm-'))).toEqual([]);
+    expect(fs.readdirSync(path.dirname(todo)).filter((n) => n.includes('.nova-'))).toEqual([]);
     await page.keyboard.press('Escape');
     expect(app.consoleErrors).toEqual([]);
   });

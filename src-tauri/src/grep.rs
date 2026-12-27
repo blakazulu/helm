@@ -167,7 +167,7 @@ impl Greps {
             *cur = Some((id, stop.clone()));
         }
         let spawned = std::thread::Builder::new()
-            .name("helm grep".into())
+            .name("nova grep".into())
             .spawn(move || run(id, &opts, &stop, &sink));
         if let Err(e) = spawned {
             tracing::error!(

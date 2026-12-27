@@ -1,6 +1,6 @@
 //! Runs shell commands through `cmd /C` with no console window.
 //!
-//! Every child joins Helm's global kill-on-close job, plus a job of its own so
+//! Every child joins Nova's global kill-on-close job, plus a job of its own so
 //! a timeout can end the whole tree (cmd and whatever it started).
 
 use std::io::Read;
@@ -23,7 +23,7 @@ pub const DEFAULT_TIMEOUT_MS: u64 = 30_000;
 pub const OUTPUT_CAP: usize = 4 * 1024 * 1024;
 /// How long to wait for the output pipes to close once cmd.exe has exited or
 /// been ended. A process started in the background can hold them open for
-/// as long as it runs; after this Helm returns what it has and lets the
+/// as long as it runs; after this Nova returns what it has and lets the
 /// reader threads finish on their own.
 const PIPE_GRACE: Duration = Duration::from_millis(1500);
 
@@ -35,7 +35,7 @@ pub struct ExecResult {
     pub code: Option<i32>,
     pub signal: Option<String>,
     pub truncated: bool,
-    /// Why Helm could not run or wait for the command (for the log; the
+    /// Why Nova could not run or wait for the command (for the log; the
     /// page sees the same text in `stderr`).
     #[serde(skip)]
     pub failure: Option<String>,
@@ -121,7 +121,7 @@ pub fn run_program(
     run_program_without(program, args, cwd, env, &[], OUTPUT_CAP, timeout_ms)
 }
 
-/// `run_program` for a program that must not see some of Helm's own variables
+/// `run_program` for a program that must not see some of Nova's own variables
 /// (`without`, taken out before `env` is added), keeping at most `cap` bytes
 /// of each stream.
 pub fn run_program_without(
@@ -225,7 +225,7 @@ fn run_with(
                 "could not wait for {name}: {}",
                 std::io::Error::last_os_error()
             );
-            note = format!("\nhelm: {why}");
+            note = format!("\nnova: {why}");
             failure = Some(why);
         }
         match &tree {
@@ -338,24 +338,24 @@ mod tests {
             "git",
             &["--version".to_string()],
             None,
-            &[("HELM_X", "1")],
+            &[("NOVA_X", "1")],
             30_000,
         );
         assert_eq!(r.code, Some(0));
         assert!(r.stdout.starts_with("git version"), "{}", r.stdout);
-        let r = run_program("no-such-program-helm", &[], None, &[], 5_000);
+        let r = run_program("no-such-program-nova", &[], None, &[], 5_000);
         assert_eq!(r.code, None);
         assert!(r.failure.is_some());
     }
 
     #[test]
     fn run_program_without_hides_a_variable_and_has_its_own_cap() {
-        let args = ["/d", "/c", "echo [%USERNAME%][%HELM_X%]"].map(String::from);
+        let args = ["/d", "/c", "echo [%USERNAME%][%NOVA_X%]"].map(String::from);
         let run = |without: &[&str], cap| {
-            run_program_without("cmd.exe", &args, None, &[("HELM_X", "1")], without, cap, 30_000)
+            run_program_without("cmd.exe", &args, None, &[("NOVA_X", "1")], without, cap, 30_000)
         };
         assert!(!run(&[], 1024).stdout.contains("%USERNAME%"));
-        assert_eq!(run(&["USERNAME", "HELM_X"], 1024).stdout.trim(), "[%USERNAME%][1]");
+        assert_eq!(run(&["USERNAME", "NOVA_X"], 1024).stdout.trim(), "[%USERNAME%][1]");
         let cut = run(&[], 3);
         assert!(cut.truncated && cut.stdout.len() == 3);
     }

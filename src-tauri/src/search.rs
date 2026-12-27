@@ -11,7 +11,7 @@
 //! The build runs on background-priority threads (about half the cores; CPU
 //! and disk both yield to everything else) with `ignore`'s parallel walker,
 //! skipping version control, dependency, build and cache folders (`SKIP_DIRS`),
-//! hidden system folders, the home folder's AppData, Helm's own folders and
+//! hidden system folders, the home folder's AppData, Nova's own folders and
 //! `.gitignore`d files. Its own `notify` watcher on the root keeps it current:
 //! each batch is planned under a read lock (file system calls, walks of new
 //! folders) and applied under a short write lock, so queries never wait on the
@@ -102,7 +102,7 @@ pub fn skip_name(name: &str) -> bool {
     SKIP_DIRS.iter().any(|d| name.eq_ignore_ascii_case(d))
 }
 
-/// Helm's own folders (log, settings, WebView2 profile; in sandbox mode they sit
+/// Nova's own folders (log, settings, WebView2 profile; in sandbox mode they sit
 /// inside the root): never indexed or searched. Set once at startup.
 static OWN: OnceLock<Vec<String>> = OnceLock::new();
 
@@ -119,7 +119,7 @@ fn inside_key(k: &str, d: &str) -> bool {
     k == d || (k.starts_with(d) && k.as_bytes().get(d.len()) == Some(&b'\\'))
 }
 
-/// True for one of Helm's own folders or anything inside one.
+/// True for one of Nova's own folders or anything inside one.
 pub fn own(p: &Path) -> bool {
     let Some(own) = OWN.get() else { return false };
     if own.is_empty() {
@@ -222,7 +222,7 @@ pub fn foreground_thread() {
 
 /// The walker every search uses: `.gitignore` files are read everywhere
 /// (inside a git project or not), dotfiles are kept, `SKIP_DIRS`, hidden
-/// system folders, the home folder's AppData and Helm's own folders are never
+/// system folders, the home folder's AppData and Nova's own folders are never
 /// entered, and links are not followed. `parents`: also read the `.gitignore`
 /// files above `dir` (a walk of one subfolder of the root). `see_git`: `.git`
 /// folders still come out (the caller skips them with `WalkState::Skip`), so
@@ -951,7 +951,7 @@ impl Default for Limits {
 }
 
 /// Builds the index of `root` with a parallel walk on background-priority
-/// threads; `stop` ends it early (a newer root, Helm closing). Past the limits
+/// threads; `stop` ends it early (a newer root, Nova closing). Past the limits
 /// the walk stops and the index is marked `capped`.
 pub fn build(root: &Path, stop: &(dyn Fn() -> bool + Sync), lim: Limits) -> Index {
     let parts: Arc<Mutex<Vec<Collected>>> = Arc::new(Mutex::new(Vec::new()));
@@ -1162,7 +1162,7 @@ pub fn plan(idx: &Index, ign: &mut Ignores, paths: &[PathBuf]) -> Plan {
             continue;
         };
         // inside a folder the walker never enters (dependencies, AppData of a home root,
-        // hidden system folders, Helm's own folders): never indexed, so nothing to do
+        // hidden system folders, Nova's own folders): never indexed, so nothing to do
         if inside_excluded(&root, &rel, &mut seen) {
             continue;
         }
@@ -1491,7 +1491,7 @@ fn request_rebuild(sh: &Arc<Shared>, ctl: &mut Ctl, epoch: u64, reason: &'static
             let wait = REBUILD_EVERY - d;
             let sh = sh.clone();
             let spawned = std::thread::Builder::new()
-                .name("helm index wait".into())
+                .name("nova index wait".into())
                 .spawn(move || {
                     std::thread::sleep(wait);
                     if sh.epoch.load(Ordering::SeqCst) != epoch {
@@ -1519,7 +1519,7 @@ fn start_build(sh: &Arc<Shared>, ctl: &mut Ctl, epoch: u64, reason: &'static str
     ctl.building = true;
     let sh = sh.clone();
     let spawned = std::thread::Builder::new()
-        .name("helm index".into())
+        .name("nova index".into())
         .spawn(move || {
             background_thread();
             let Some(root) = lock(&sh.ctl).root.clone() else {
@@ -1869,8 +1869,8 @@ mod tests {
             r"Work\songhunt\src\components\player\PlayerCard.tsx",
             r"Work\songhunt\src\components\player\PlayerList.tsx",
             r"Work\poc\server\routes\playlists.js",
-            r"Personal\helm\docs\ROADMAP.md",
-            r"Personal\helm\src-tauri\src\watch.rs",
+            r"Personal\nova\docs\ROADMAP.md",
+            r"Personal\nova\src-tauri\src\watch.rs",
             r"Personal\plcard\notes\other.txt",
         ] {
             idx.add(p);
@@ -1896,9 +1896,9 @@ mod tests {
         );
         assert_eq!(marked.to_lowercase(), "plcard");
         let (hits, _) = idx.query("watch.rs", 3, &[]);
-        assert_eq!(hits[0].rel, r"Personal\helm\src-tauri\src\watch.rs");
-        let (hits, _) = idx.query("helm/docs road", 3, &[]);
-        assert_eq!(hits[0].rel, r"Personal\helm\docs\ROADMAP.md");
+        assert_eq!(hits[0].rel, r"Personal\nova\src-tauri\src\watch.rs");
+        let (hits, _) = idx.query("nova/docs road", 3, &[]);
+        assert_eq!(hits[0].rel, r"Personal\nova\docs\ROADMAP.md");
         assert!(idx.query("zzzz", 5, &[]).0.is_empty());
         let (a, _) = idx.query("player", 2, &[]);
         let other = if a[0].rel.ends_with("PlayerCard.tsx") {
@@ -2056,7 +2056,7 @@ mod tests {
     }
 
     #[test]
-    fn helms_own_folders_and_home_appdata_never_reach_the_index() {
+    fn novas_own_folders_and_home_appdata_never_reach_the_index() {
         let d = tree();
         let r = d.path();
         let mut idx = built(r);
@@ -2068,13 +2068,13 @@ mod tests {
             !home_appdata(&home.join("AppData").join("Local")) && !home_appdata(&r.join("AppData"))
         );
         assert!(folder_excluded(&home.join("AppData")));
-        // Helm's own folders (set once for the process; only this test sets them)
-        let own_dir = r.join(".helm-own");
+        // Nova's own folders (set once for the process; only this test sets them)
+        let own_dir = r.join(".nova-own");
         set_own_dirs(std::slice::from_ref(&own_dir));
         if own(&own_dir) {
-            write(r, ".helm-own/logs/a.log", "x");
-            write(r, ".helm-own/profile/b.txt", "x");
-            assert!(!built(r).paths().iter().any(|p| p.starts_with(".helm-own")));
+            write(r, ".nova-own/logs/a.log", "x");
+            write(r, ".nova-own/profile/b.txt", "x");
+            assert!(!built(r).paths().iter().any(|p| p.starts_with(".nova-own")));
             let n = apply(
                 &mut idx,
                 &mut ign,

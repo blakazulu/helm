@@ -65,7 +65,7 @@ test.describe('drag and drop in the app', { tag: ['@app', '@sidebar', '@board'] 
     });
     expect(r).toEqual({ sideOver: true, sideDrop: true, stripDrop: true });
     expect(page.url()).toBe(url);
-    // A drag from inside the page (a sidebar row) is left to Helm's own drop spots.
+    // A drag from inside the page (a sidebar row) is left to Nova's own drop spots.
     const inner = await page.evaluate(() => {
       const dt = new DataTransfer();
       dt.setData('application/x-canvas-path', 'C:\\x');

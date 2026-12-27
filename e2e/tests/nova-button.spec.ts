@@ -2,12 +2,12 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Round 43 A (mockups/round43/a-gather.html): hiding Nova gathers its dots into the NOVA AI button in the top bar
+ * Round 43 A (mockups/round43/a-gather.html): hiding Nova AI gathers its dots into the NOVA AI button in the top bar
  * (quadratic curves, staggered, shrinking, about 1.25 s, a gold ring on the button as the last ones land); showing is
  * the reverse. The flight draws on a temporary .nova-fly canvas that exists only while it runs (NOVA.fly), and nothing
  * runs once it lands. Reduced motion: the same overlay, a fade only, no ring. Hiding keeps a talk going (its captions
- * move to .nova-capdock under the button). The start, the automation gate, the tour's hold and turning Nova off change
- * at once, with no flight. nova_settings (Nova's own tool) reads and changes its voice, personality, humor, captions,
+ * move to .nova-capdock under the button). The start, the automation gate, the tour's hold and turning Nova AI off change
+ * at once, with no flight. nova_settings (Nova AI's own tool) reads and changes its voice, personality, humor, captions,
  * shown or hidden and size, at once and with no approval (the wake word too: e2e/tests/nova-wake.spec.ts).
  */
 
@@ -22,7 +22,7 @@ const landed = (page: Page) => js<boolean>(page, '!NOVA.fly&&!document.querySele
 
 async function shown(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
-  // the bar never floats (the user, 2026-12-14): a hide gathers into the hub, where a hidden Nova rests (nova-hub.spec.ts)
+  // the bar never floats (the user, 2026-12-14): a hide gathers into the hub, where a hidden Nova AI rests (nova-hub.spec.ts)
   await js(page, "closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();SET.nova=true;SET.novaCaps=true;novaShow(true);novaSetState('resting');true");
   await expect(page.locator('#nova')).toBeVisible();
   await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
@@ -64,7 +64,7 @@ bodies.push(['a hide gathers the dots into the hub on a temporary canvas, rings 
     expect(await js<boolean>(page, 'NOVA.cv.parentNode===HUB.core&&NOVA.el.hidden')).toBe(true);
     // the log names the flight, never what is on screen
     expect(await js<boolean>(page, '/flight/.test(log.text())')).toBe(true);
-    // showing flies out of the button: Nova is there at once, its own canvases wait for the dots
+    // showing flies out of the button: Nova AI is there at once, its own canvases wait for the dots
     await js(page, 'novaShow(true);true');
     expect(await js<boolean>(page, "novaVisible()&&!!NOVA.fly&&NOVA.fly.goal===1&&NOVA.el.classList.contains('fly')")).toBe(true);
     await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
@@ -83,10 +83,10 @@ bodies.push(['a hide gathers the dots into the hub on a temporary canvas, rings 
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['the Settings switch flies the same way; the automation gate, the tour hold and turning Nova off do not fly', async (page, errors) => {
+bodies.push(['the Settings switch flies the same way; the automation gate, the tour hold and turning Nova AI off do not fly', async (page, errors) => {
   await shown(page);
   try {
-    // the switch is in the "On the board" group and waits for Apply like every Nova pick
+    // the switch is in the "On the board" group and waits for Apply like every Nova AI pick
     await js(page, "NOVA.edit={};PF.last='nova';openPrefs();novaFoldGo('board');true");
     const sw = page.locator('.prefs [data-sw=novaShow]');
     const apply = page.locator('.prefs [data-act=nova-apply]');
@@ -103,7 +103,7 @@ bodies.push(['the Settings switch flies the same way; the automation gate, the t
   } finally {
     await js(page, 'novaDiscard();closePrefs(true);true');
   }
-  // turning Nova off: gone at once
+  // turning Nova AI off: gone at once
   await js(page, 'SET.nova=false;applySettings(true);true');
   try {
     expect(await js<boolean>(page, "!NOVA.fly&&NOVA.el.hidden&&NOVA.btn.hidden")).toBe(true);
@@ -127,7 +127,7 @@ bodies.push(['the Settings switch flies the same way; the automation gate, the t
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Helm going out of view ends a flight at once', async (page, errors) => {
+bodies.push(['Nova going out of view ends a flight at once', async (page, errors) => {
   await shown(page);
   await js(page, 'novaShow(false);true');
   expect(await js<boolean>(page, '!!NOVA.fly')).toBe(true);
@@ -156,7 +156,7 @@ bodies.push(['nova_settings answers the settings and changes only what was asked
     // no arguments: what it is now
     const now = await run(page, 'nova_settings', {});
     expect(now.ok).toBe(true);
-    expect(now.said).toMatch(/^Voice \w+ \((female|male|neutral)\), personality \w+, humor [a-z ]+, captions on, Nova shown, size \d+ px(, wake word (on|off))?\.$/);
+    expect(now.said).toMatch(/^Voice \w+ \((female|male|neutral)\), personality \w+, humor [a-z ]+, captions on, Nova AI shown, size \d+ px(, wake word (on|off))?\.$/);
     // several at once
     const r = await run(page, 'nova_settings', { voice: 'Kore', persona: 'coach', humor: 'plenty', captions: false, size: 'smallest' });
     expect(r.needs_approval).toBeUndefined();
@@ -185,7 +185,7 @@ bodies.push(['nova_settings answers the settings and changes only what was asked
     expect((await run(page, 'nova_settings', { shown: true, captions: true, size: 'default' })).ok).toBe(true);
     await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
     expect(await js<boolean>(page, 'novaVisible()&&SET.novaCaps===true&&Math.round(NOVA.want)===NOVA_SIZE')).toBe(true);
-    // helm_action can show and hide Nova too now
+    // nova_action can show and hide Nova AI too now
     expect(await js<boolean>(page, "!NOVA_SKIP['app.nova']&&novaActable('app.nova')")).toBe(true);
     // the log has the settings' names, never a voice or a personality
     const txt = await js<string>(page, 'log.text()');
@@ -211,12 +211,12 @@ const menuItems = (page: Page) =>
   );
 const item = (page: Page, nm: string) => page.locator('.menu.on .mi').filter({ has: page.locator('.nm', { hasText: new RegExp(`^${nm}$`) }) });
 
-bodies.push(["a right-click on Nova or on NOVA AI opens Nova's menu: talk, hide or show, captions, wake word, settings", async (page, errors) => {
+bodies.push(["a right-click on Nova AI or on NOVA AI opens Nova AI's menu: talk, hide or show, captions, wake word, settings", async (page, errors) => {
   await shown(page);
   // the demo's talk stands in for a talk; in the app no talk starts here (the item is checked by its label only)
   await js(page, 'window.__ob=novaBtnClick;window.__talks=[];novaBtnClick=v=>{__talks.push(v)};true');
   try {
-    // on Nova (only its round middle takes the mouse)
+    // on Nova AI (only its round middle takes the mouse)
     const hit = await js<{ x: number; y: number }>(page, '(()=>{const r=NOVA.hit.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()');
     await page.mouse.click(hit.x, hit.y, { button: 'right' });
     await expect(page.locator('.menu.on')).toBeVisible();
@@ -227,15 +227,15 @@ bodies.push(["a right-click on Nova or on NOVA AI opens Nova's menu: talk, hide 
     const keyOf = (id: string) => js<string>(page, `hkSub(${JSON.stringify(id)})`);
     expect(its[0]).toMatchObject({ nm: 'Start a talk', sub: await keyOf('nova.talk') });
     expect(its[1]).toMatchObject({ nm: 'Minimize', sub: await keyOf('app.nova') });
-    expect(its[2]).toMatchObject({ nm: 'Show what you and Nova say', sub: '✓', role: 'menuitemcheckbox', checked: 'true' });
+    expect(its[2]).toMatchObject({ nm: 'Show what you and Nova AI say', sub: '✓', role: 'menuitemcheckbox', checked: 'true' });
     // the wake word shows only in the app with its model installed (the sandbox and the demo have none)
     const wake = await js<boolean>(page, 'IN_TAURI&&NWK.known&&NWK.installed');
     expect(its.some((i) => i.nm === 'Wake on Hey Nova')).toBe(wake);
-    expect(its[its.length - 1].nm).toBe('Nova settings');
+    expect(its[its.length - 1].nm).toBe('Nova AI settings');
     // the keyboard: the first item has the focus, as in every menu
     expect(await js(page, "document.activeElement?.querySelector('.nm')?.textContent")).toBe('Start a talk');
     // the captions item toggles the setting and the menu closes
-    await item(page, 'Show what you and Nova say').click();
+    await item(page, 'Show what you and Nova AI say').click();
     await expect(page.locator('.menu.on')).toHaveCount(0);
     expect(await js(page, 'SET.novaCaps')).toBe(false);
     expect(await js<boolean>(page, "NOVA.cap.classList.contains('nocap')")).toBe(true);
@@ -249,7 +249,7 @@ bodies.push(["a right-click on Nova or on NOVA AI opens Nova's menu: talk, hide 
     await page.locator('#nova-ai').click({ button: 'right' });
     await expect(page.locator('.menu.on')).toBeVisible();
     expect(await js(page, 'menu.dataset.from')).toBe('nova-btn');
-    expect((await menuItems(page)).map((i) => i.nm).slice(0, 3)).toEqual(['Start a talk', 'Minimize', 'Show what you and Nova say']);
+    expect((await menuItems(page)).map((i) => i.nm).slice(0, 3)).toEqual(['Start a talk', 'Minimize', 'Show what you and Nova AI say']);
     // Minimize rests her; on NOVA AI the item then reads Break NOVA out, and brings her back
     await item(page, 'Minimize').click();
     expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
@@ -273,9 +273,9 @@ bodies.push(["a right-click on Nova or on NOVA AI opens Nova's menu: talk, hide 
     await page.locator('#nova-ai').click({ button: 'right' });
     await expect(page.locator('.menu.on')).toBeVisible();
     expect((await menuItems(page))[0].nm).toBe('End the talk');
-    // Nova settings opens Settings > Nova
-    await item(page, 'Nova settings').click();
-    await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
+    // Nova AI settings opens Settings > Nova AI
+    await item(page, 'Nova AI settings').click();
+    await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova AI');
     // no dashes or emojis in it
     expect(its.map((i) => i.nm).join(' ')).not.toMatch(/[–—\u{1F300}-\u{1FAFF}]/u);
   } finally {
@@ -294,13 +294,13 @@ test.describe('NOVA AI and the gather (app)', { tag: ['@app', '@nova'] }, () => 
     await shown(page);
     await expect.poll(() => js<string>(page, '(novaPrefsRead(),NOVA.prefsState)'), { timeout: 5_000 }).toBe('read');
     const before = await js<string>(page, 'novaPrefs().voice');
-    await js(page, "window.__rs=0;window.__nr=desktop.helm.novaRestyle;desktop.helm.novaRestyle=()=>{__rs++;return __nr()};true");
+    await js(page, "window.__rs=0;window.__nr=desktop.nova.novaRestyle;desktop.nova.novaRestyle=()=>{__rs++;return __nr()};true");
     try {
       // not live: saved, nothing to restyle
       await run(page, 'nova_settings', { voice: before === 'kore' ? 'Puck' : 'Kore' });
       await js(page, 'novaPrefsFlush().then(()=>true)');
       expect(await js<number>(page, '__rs')).toBe(0);
-      // Settings > Nova open with a draft (round 44 A): Nova's own change is in use at once, the user's touched field stays
+      // Settings > Nova AI open with a draft (round 44 A): Nova AI's own change is in use at once, the user's touched field stays
       // in the draft, the untouched voice follows
       await js(page, "openPrefs();pfShow('nova',false);novaEdit('humor',novaPrefs().humor===3?0:3);true");
       await run(page, 'nova_settings', { voice: 'Leda' });
@@ -321,7 +321,7 @@ test.describe('NOVA AI and the gather (app)', { tag: ['@app', '@nova'] }, () => 
       await expect.poll(() => js<number>(page, '__rs')).toBe(1);
       expect(await js<boolean>(page, '__nr()')).toBe(false);
     } finally {
-      await js(page, `NOVA.live=false;desktop.helm.novaRestyle=window.__nr;novaSet({voice:${JSON.stringify(before)}});novaPrefsFlush().then(()=>true)`);
+      await js(page, `NOVA.live=false;desktop.nova.novaRestyle=window.__nr;novaSet({voice:${JSON.stringify(before)}});novaPrefsFlush().then(()=>true)`);
     }
     expect(app.consoleErrors).toEqual([]);
   });
@@ -331,7 +331,7 @@ test.describe('NOVA AI and the gather (demo)', { tag: ['@demo', '@nova'] }, () =
   test.afterEach(async ({ preview }) => putBack(preview.page));
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 
-  test('a click on NOVA AI plays the demo talk with Nova at rest in the hub: she rises with her captions, and it stops', async ({ preview }) => {
+  test('a click on NOVA AI plays the demo talk with Nova AI at rest in the hub: she rises with her captions, and it stops', async ({ preview }) => {
     const { page } = preview;
     await shown(page);
     await js(page, 'novaShow(false);true');

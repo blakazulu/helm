@@ -16,7 +16,7 @@ async function clickTerm(page: Page, sel = 'section.tile .xterm') {
  * files (Ctrl+Shift+F). In the app it runs on Rust (the file name index under the sidebar root, kept
  * current by its watcher; ripgrep's crates for contents, streamed and cancellable); in the demo on the
  * sample files. The same checks run in both worlds, on the same few files ("crowns"), which the app
- * test writes into the sandbox from outside Helm and the demo test adds to the sample files.
+ * test writes into the sandbox from outside Nova and the demo test adds to the sample files.
  *
  * Keys go by name (Shift, Tab, Enter, Control+Shift+F by its code), text goes in with insertText.
  */
@@ -71,7 +71,7 @@ const CROWNS: [string, string][] = [
   ['docs/crowns.md', '# Crowns\n\nEarn crowns per hunt.\n'],
 ];
 
-/** The world's root and its search files. The app writes them from outside Helm (the watcher and the walk see them). */
+/** The world's root and its search files. The app writes them from outside Nova (the watcher and the walk see them). */
 async function setup(page: Page, w: World, sandbox?: string): Promise<Data> {
   if (w === 'app') {
     await expect.poll(() => read<number>(page, 'tiles.filter(t=>t.term).length'), { timeout: 30_000 }).toBeGreaterThan(0);
@@ -436,11 +436,11 @@ test.describe('search (app)', { tag: ['@app', '@search'] }, () => {
       await body(app.page, app.consoleErrors, 'app', d);
     });
 
-  test('the index skips Helm\'s own folders, and files made, renamed or deleted outside Helm show up and go without a restart', async ({ app, sandbox }) => {
+  test('the index skips Nova\'s own folders, and files made, renamed or deleted outside Nova show up and go without a restart', async ({ app, sandbox }) => {
     const { page } = app;
     await setup(page, 'app', sandbox);
-    // the sandbox holds Helm's logs and WebView2 profile: never indexed
-    const info = await page.evaluate(() => (globalThis as any).eval('desktop').helm.indexInfo());
+    // the sandbox holds Nova's logs and WebView2 profile: never indexed
+    const info = await page.evaluate(() => (globalThis as any).eval('desktop').nova.indexInfo());
     expect(info.files).toBeLessThan(100);
     expect(info.repos.map((r: string) => path.basename(r)).sort()).toEqual(['alpha', 'beta']);
     await closeAll(page);
@@ -509,7 +509,7 @@ test.describe('search safety (app)', { tag: ['@app', '@search'] }, () => {
     // the root minus its last character, then Hebrew: the byte where the root ends falls inside a letter
     const odd = sandbox.slice(0, -1) + 'שלום\\todo.md';
     const res = await page.evaluate(
-      ([p]) => (globalThis as any).eval('desktop').helm.indexQuery('todo', 5, [p, 'C:\\שלום\\todo.md']),
+      ([p]) => (globalThis as any).eval('desktop').nova.indexQuery('todo', 5, [p, 'C:\\שלום\\todo.md']),
       [odd],
     );
     expect(res.items.map((x: any) => x.rel)).toContain('notes\\todo.md');

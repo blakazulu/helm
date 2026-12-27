@@ -12,7 +12,7 @@ import { stitch } from './stitch.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 function tempDir(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'helm-site-'));
+  const dir = mkdtempSync(join(tmpdir(), 'nova-site-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -23,7 +23,7 @@ function pageTree(dir, scriptText) {
   mkdirSync(join(dir, 'lib', 'xterm'), { recursive: true });
   writeFileSync(join(dir, 'lib', 'xterm', 'xterm.js'), '/* xterm */');
   writeFileSync(join(dir, 'page', 'order.txt'), 'head.html\nscript/010-a.js\ntail.html\n');
-  writeFileSync(join(dir, 'page', 'head.html'), '<title>Helm</title>\n<script>\n');
+  writeFileSync(join(dir, 'page', 'head.html'), '<title>Nova</title>\n<script>\n');
   writeFileSync(join(dir, 'page', 'script', '010-a.js'), scriptText);
   writeFileSync(join(dir, 'page', 'tail.html'), '</script>\n');
 }
@@ -37,11 +37,11 @@ test('checkSource names everything that is missing', () => {
   assert.throws(() => checkSource(html), { message: 'the page no longer has: function closeTile(t,nova){' });
 });
 
-test('wrap puts before, Helm and the scene in that order, and hides the page from search engines', () => {
-  const out = wrap('<title>Helm</title><script>HELM</script>', 'BEFORE', 'SCENE');
+test('wrap puts before, Nova and the scene in that order, and hides the page from search engines', () => {
+  const out = wrap('<title>Nova</title><script>NOVA</script>', 'BEFORE', 'SCENE');
   assert.match(out, /^<!doctype html>/);
   assert.match(out, /<meta name="robots" content="noindex">/);
-  assert.ok(out.indexOf('BEFORE') < out.indexOf('HELM') && out.indexOf('HELM') < out.indexOf('SCENE'));
+  assert.ok(out.indexOf('BEFORE') < out.indexOf('NOVA') && out.indexOf('NOVA') < out.indexOf('SCENE'));
 });
 
 test('wrap keeps $ signs in the sources', () => {
@@ -96,15 +96,15 @@ test('a missing name fails the build and keeps the last output', async (t) => {
 /* only the path check runs here, never build(): if the check broke, build() would delete what it is given */
 test('only site/demo and the tests own temp folders may be emptied', () => {
   for (const out of [ROOT, join(ROOT, 'site'), join(ROOT, 'site', 'media'), join(ROOT, 'site', 'demo', '..'), join(ROOT, 'site', 'demo', 'lib'),
-    join(ROOT, 'docs'), dirname(ROOT), tmpdir(), join(tmpdir(), 'other', 'demo'), join(tmpdir(), 'helm-site-x')]) {
+    join(ROOT, 'docs'), dirname(ROOT), tmpdir(), join(tmpdir(), 'other', 'demo'), join(tmpdir(), 'nova-site-x')]) {
     assert.throws(() => checkOut(out), /refusing to write/, out);
   }
   assert.equal(checkOut(join(ROOT, 'site', 'demo')), join(ROOT, 'site', 'demo'));
-  assert.equal(checkOut(join(tmpdir(), 'helm-site-x', 'demo')), join(tmpdir(), 'helm-site-x', 'demo'));
+  assert.equal(checkOut(join(tmpdir(), 'nova-site-x', 'demo')), join(tmpdir(), 'nova-site-x', 'demo'));
 });
 
 test('the script knows it was started directly, also through a linked folder', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'helm-link-'));
+  const dir = mkdtempSync(join(tmpdir(), 'nova-link-'));
   const link = join(dir, 'tools');
   /* the link goes first and the folder is removed only when empty: nothing behind the link is ever touched */
   t.after(() => { unlinkSync(link); rmdirSync(dir); });
@@ -148,14 +148,14 @@ test('storage is in memory and starts with the tour seen', () => {
   assert.equal(w.localStorage.getItem('k'), 'v');
   assert.equal(w.localStorage.getItem('missing'), null);
   assert.equal(w.realStorage.size, 0);
-  assert.equal(w.__helmSite.storage, 'memory');
-  assert.equal(w.document.body.added[0].id, 'helm-site-cover');
+  assert.equal(w.__novaSite.storage, 'memory');
+  assert.equal(w.document.body.added[0].id, 'nova-site-cover');
 });
 
 test('a browser that refuses the stand-in still skips the tour', () => {
   const w = runBefore({ replaceable: false });
   assert.equal(w.realStorage.get('canvas-terminal-onboarded'), '1');
-  assert.equal(w.__helmSite.storage, 'real');
+  assert.equal(w.__novaSite.storage, 'real');
 });
 
 test('blocked storage does not stop the page', () => {

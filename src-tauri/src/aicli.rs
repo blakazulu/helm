@@ -1,4 +1,4 @@
-//! The AI agents Helm can open in a window (round 87): Claude Code, Codex and OpenCode. Finds each one's program on
+//! The AI agents Nova can open in a window (round 87): Claude Code, Codex and OpenCode. Finds each one's program on
 //! PATH or in its usual folder and, when asked, whether it is signed in. Only yes or no leaves this module: what the
 //! programs print (an email, a plan) is dropped here and never logged.
 use std::path::{Path, PathBuf};
@@ -40,7 +40,7 @@ fn first_in(dirs: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Where an agent lands when a terminal cannot find it by name: an install made while Helm runs is not on Helm's PATH
+/// Where an agent lands when a terminal cannot find it by name: an install made while Nova runs is not on Nova's PATH
 /// yet, and the OpenCode app keeps its own copy of the command-line program.
 fn usual(id: &str, home: &Path, local: &Path, roaming: &Path) -> Vec<PathBuf> {
     let npm = roaming.join("npm");

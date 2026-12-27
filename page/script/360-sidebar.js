@@ -87,7 +87,7 @@ function patchDir(ul,entries){
   for(const li of [...ul.children]){const r=li.querySelector(':scope>.row');if(!r){li.remove();continue;}li._gone=false;have.set(entryKey(baseName(r.dataset.path),r.classList.contains('dir')),li);}
   const keep=new Set(want.map(en=>entryKey(en.name,en.dir)));
   /* a folder that went may have been a project, or held some: they leave the rail once their folder is really gone.
-     An item Nova's black hole still holds (li._hole, round 51 A) stays in its place, marked _gone, until the effect
+     An item Nova AI's black hole still holds (li._hole, round 51 A) stays in its place, marked _gone, until the effect
      takes it (novaHoleTake) */
   for(const [k,li] of have)if(!keep.has(k)){if(li._hole)li._gone=true;else li.remove();have.delete(k);const row=li.querySelector(':scope>.row');selDrop(row.dataset.path);
     if(row.classList.contains('dir'))reposGoneUnder(row.dataset.path);}
@@ -187,12 +187,12 @@ function followPaint(){const b=$('#follow-btn');if(!b)return;const on=followOn()
   b.dataset.tip=on?'Sidebar follows the focused window (click to turn off)':'Sidebar does not follow the focused window (click to turn on)';}
 $('#follow-btn').addEventListener('click',()=>{SET.follow=!followOn();store.set('canvas-terminal-settings',SET);followPaint();if(followOn())sideFollow(front);});
 followPaint();
-/* A picture on the clipboard (a screenshot) pasted into a Claude window: Rust saves it as a PNG in Helm's temp folder
+/* A picture on the clipboard (a screenshot) pasted into a Claude window: Rust saves it as a PNG in Nova's temp folder
    (pictures older than a day are swept) and the file's path is typed, which is how Claude Code takes an image. Text on the
    clipboard always wins (Rust returns nothing then), and other terminals never get it. Only success or failure is logged. */
 async function pasteImage(t,agent){
   if(!agent||!IN_TAURI)return null;
-  try{const p=await desktop.helm.clipImage();if(!p)return null;const q=quotePaths(t,[p]);if(q==null)return null;
+  try{const p=await desktop.nova.clipImage();if(!p)return null;const q=quotePaths(t,[p]);if(q==null)return null;
     picAdd(t,p);return picText(t,p,q);}
   catch(e){log.warn('clip','picture paste failed',{reason:String(e&&e.message||e).slice(0,120)});return null;}
 }
@@ -498,14 +498,14 @@ function termLinks(t,term,host){
 /* Ctrl+click: a folder is shown in the sidebar (else in Explorer); a file opens */
 function linkDefault(p,kind){if(kind==='dir'){if(!sideShow(p))explorerShow(p,true);}else linkOpen(p);}
 /* a web link from a terminal: http and https only, in the browser (the demo: a new tab). quiet: a source on one of
-   Nova's cards, whose host Rust does not log (open_link's quiet) */
+   Nova AI's cards, whose host Rust does not log (open_link's quiet) */
 function openLink(uri,quiet=false){
   if(!/^https?:\/\//i.test(uri||''))return;
   if(SET.webIn&&brSite(uri)){brTo(uri);return;}
-  if(IN_TAURI)desktop.helm.openLink(uri,quiet).catch(e=>toast('Could not open: '+e.message));
+  if(IN_TAURI)desktop.nova.openLink(uri,quiet).catch(e=>toast('Could not open: '+e.message));
   else window.open(uri,'_blank','noopener,noreferrer');
 }
-/* a link clicked in a chat or terminal: a popup asks inline (Helm's browser) or the user's browser. "Remember" keeps the
+/* a link clicked in a chat or terminal: a popup asks inline (Nova's browser) or the user's browser. "Remember" keeps the
    choice for that window only (memory). Never logs the address. */
 function chatLink(uri,t,ev){
   if(!/^https?:\/\//i.test(uri||''))return;
@@ -514,12 +514,12 @@ function chatLink(uri,t,ev){
 function chatGo(how,uri){
   log.debug('links','chat link',{how});
   if(how==='inline'){brTo(uri);return;}
-  if(IN_TAURI)desktop.helm.openLink(uri,false).catch(e=>toast('Could not open: '+e.message));
+  if(IN_TAURI)desktop.nova.openLink(uri,false).catch(e=>toast('Could not open: '+e.message));
   else window.open(uri,'_blank','noopener,noreferrer');}
 function linkPop(uri,x,y,t){
   document.querySelector('.lk-pop')?.remove();
   const p=document.createElement('div');p.className='lk-pop';p.setAttribute('role','dialog');p.setAttribute('aria-label','Open link');
-  p.innerHTML='<h4>Open this link</h4><p></p><div class="lk-b"><button class="p" data-w="inline">Inline in Helm</button><button data-w="ext">In my browser</button></div><label><input type="checkbox"> Remember my choice for this window</label>';
+  p.innerHTML='<h4>Open this link</h4><p></p><div class="lk-b"><button class="p" data-w="inline">Inline in Nova</button><button data-w="ext">In my browser</button></div><label><input type="checkbox"> Remember my choice for this window</label>';
   p.querySelector('p').textContent=uri;surface.appendChild(p);
   const r=p.getBoundingClientRect();
   p.style.left=Math.max(8,Math.min(x+12,innerWidth-r.width-8))+'px';p.style.top=Math.max(8,Math.min(y+14,innerHeight-r.height-8))+'px';
@@ -535,7 +535,7 @@ async function linkOpen(p){
   if(TL_EXEC.test(p)){
     const r=await askChoice('Open '+baseName(p)+'?','This is a program or script. Opening it runs it with Windows, as double-clicking it in Explorer would.',[['cancel','Cancel'],['run','Open it',true]]);
     if(r!=='run')return;
-    if(REAL)desktop.shell.openPath(p).catch(e=>toast('Could not open: '+e.message));else toast('Files open in their own apps in the installed Helm.');return;}
+    if(REAL)desktop.shell.openPath(p).catch(e=>toast('Could not open: '+e.message));else toast('Files open in their own apps in the installed Nova.');return;}
   openPeek(p);
 }
 function sideShow(p){if(!rootPath||!within(p,rootPath))return false;
@@ -543,7 +543,7 @@ function sideShow(p){if(!rootPath||!within(p,rootPath))return false;
   if(sideGone()){setHidden(false);if(SIDE.collapsed)setCollapsed(false);}
   sideReveal(p).then(ok=>{if(!ok)toast('Not found in the sidebar (a filter may hide it)');},()=>{});return true;}
 function explorerShow(p,dir){
-  if(!REAL){toast('Explorer opens in the installed Helm.');return;}
+  if(!REAL){toast('Explorer opens in the installed Nova.');return;}
   if(dir)desktop.shell.openPath(p).catch(e=>toast('Could not open: '+e.message));
   else desktop.childProcess.exec('explorer.exe /select,"'+p+'"',{timeout:8000}).catch(()=>{});
 }
@@ -582,7 +582,7 @@ async function tfList(root){
     const kids=lists.flat().filter(e=>e.dir).slice(0,TF_MAX-out.length).map(e=>({path:e.path,name:e.name.toLowerCase()}));out.push(...kids);
     /* only folders that group others are looked into: no projects, build folders or dot folders */
     const next=kids.filter(k=>!k.name.startsWith('.')&&!SP_SKIP.has(k.name)&&!REPOS.has(FS.norm(k.path))).map(k=>k.path);
-    const tops=new Set(REAL&&next.length?(await desktop.helm.findRepos(next).catch(()=>[])).map(p=>FS.norm(p)):[]);
+    const tops=new Set(REAL&&next.length?(await desktop.nova.findRepos(next).catch(()=>[])).map(p=>FS.norm(p)):[]);
     level=next.filter(p=>!tops.has(FS.norm(p)));}
   return out;
 }
@@ -633,13 +633,13 @@ function closeMenu(instant){closeSub(instant);if(!menu)return;const m=menu;menu=
 function renderMenu(m,ctx){
   const def=defaultShell();
   m.innerHTML='<div class="hd"></div>';m.firstChild.textContent=ctx.title;
-  /* mid: the item's id (data-mid), which use_helm's approval tables name */
+  /* mid: the item's id (data-mid), which use_app's approval tables name */
   const item=(g,label,color,fn,sub,mid)=>{const b=document.createElement('button');b.className='mi';b.setAttribute('role','menuitem');b.style.setProperty('--c',color);if(mid)b.dataset.mid=mid;
     b.innerHTML='<span class="g"></span><span class="nm"></span>'+(sub?'<span class="sub"></span>':'');if(String(g).startsWith('<svg'))b.querySelector('.g').innerHTML=g;else b.querySelector('.g').textContent=g;b.querySelector('.nm').textContent=label;
     if(sub){b.querySelector('.sub').textContent=sub;b.dataset.tip=sub;}
     /* fn.keep: the item opens a sub-menu beside it and the menu stays (the window's git menu) */
     if(fn.keep)b.dataset.keep='1';
-    /* fn.path: the file the item acts on, for use_helm's approval key (never shown, never logged) */
+    /* fn.path: the file the item acts on, for use_app's approval key (never shown, never logged) */
     if(fn.path)b._path=fn.path;
     /* the click goes to fn (a card opened by keyboard, detail 0, takes the keys) */
     b.onclick=e=>{if(fn.keep){fn(b);return;}closeMenu();fn(e);};m.appendChild(b);};
@@ -711,7 +711,7 @@ async function fileRunners(p){
   const ps1=k==='ps'?'& '+q:(win&&!SHELLS.some(s=>s.id==='pwsh')?'powershell -File ':'pwsh -File ')+q;
   const cmd={ps1,py:'python '+q,js:'node '+q,mjs:'node '+q,ts:'npx tsx '+q,sh:'bash '+q,bat:k==='ps'?'& '+q:q,cmd:k==='ps'?'& '+q:q,go:'go run '+q}[e];
   if(!cmd)return null;
-  /* file.run: Nova's press asks first (NOVA_PRESS_ASK), keyed on the file (fn.path) */
+  /* file.run: Nova AI's press asks first (NOVA_PRESS_ASK), keyed on the file (fn.path) */
   const go=()=>runIn(dir,cmd,baseName(p));go.path=p;
   return{title:'Run',items:[['▶','Run '+baseName(p),'#30D158',go,cmd,'file.run']]};
 }
@@ -732,12 +732,12 @@ async function sideCtxMenu(e){if(e.target.closest('input'))return;let row=e.targ
     armPaste(m);return;}
   e.preventDefault();
   const p=row.dataset.path,dir=row.classList.contains('dir'),cwd=dir?p:FS.parent(p);
-  /* a row of a selection of many: the menu for all of them (the Helm app: Copy, Cut, Delete); an unselected row
+  /* a row of a selection of many: the menu for all of them (the Nova app: Copy, Cut, Delete); an unselected row
      is selected alone first, as in Explorer (so is any row in the demo, which has nothing to do with many) */
   if(SIDE_FILES()&&isSel(p)&&SEL.size>1){const its=selItems(row).map(x=>x.path);
     if(its.length>1){selPath=p;openMenu(x,y,{title:itemsText(its.length),noShells:true,groups:[{items:clipMenuItems(null,false,its)},{items:[deleteMenuItem(its)]}]});return;}}
   if(!isSel(p)||SEL.size>1)selectRow(p);
-  /* the Helm app: Copy, Cut, Paste (folders), New folder (folders), Rename and Delete, as in Explorer */
+  /* the Nova app: Copy, Cut, Paste (folders), New folder (folders), Rename and Delete, as in Explorer */
   const clipItems=SIDE_FILES()?clipMenuItems(p,dir):[],manage=SIDE_FILES()?manageItems(p,dir):dir?[cloneMenuItem(p)]:[];
   /* keys: search.folder */
   const proj=repoFor(p),search=[[PF_IC.search,proj&&FS.norm(proj.top)===FS.norm(p)?'Search in '+baseName(p):'Search in this folder','#66D4CF',()=>spOpen('content',{scope:proj&&FS.norm(proj.top)===FS.norm(p)?{type:'project',path:p}:{type:'folder',path:p}}),'Ctrl+Shift+F'],
@@ -749,7 +749,7 @@ async function sideCtxMenu(e){if(e.target.closest('input'))return;let row=e.targ
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
     after:[...search,['↗','Show in File Explorer','#64D2FF',()=>explorerShow(p,false)],...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]};
     const m=openMenu(x,y,ctx);if(SIDE_FILES())armPaste(m);
-    /* m._late: Nova's right-click (seeMenuOpen) waits on it for these items */
+    /* m._late: Nova AI's right-click (seeMenuOpen) waits on it for these items */
     m._late=svMenuItems(p).then(dev=>{if(!dev.length||menu!==m)return;
       /* the new items join the open menu above "Search in"; the rest stays as it is (Paste keeps its state) */
       const tmp=document.createElement('div');renderMenu(tmp,{title:'',noShells:true,groups:[{items:dev}]});

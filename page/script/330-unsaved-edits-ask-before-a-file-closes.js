@@ -29,9 +29,9 @@ function askChoice(title,body,buttons,host=surface,check=null,code=null){return 
   document.addEventListener('keydown',key,true);scrim.onclick=()=>done('cancel');
 });}
 const askSave=name=>askChoice('Save changes to '+name+'?',"Your changes will be lost if you don't save them.",[['cancel','Cancel'],['discard',"Don't save"],['save','Save',true]]);
-/* before Helm restarts (or closes): each unsaved file gets the save prompt in turn; false when the user cancels or a save fails */
+/* before Nova restarts (or closes): each unsaved file gets the save prompt in turn; false when the user cancels or a save fails */
 async function confirmUnsavedAll(){
-  /* Settings > Nova's changes not applied: the same question as closing Settings (Keep editing keeps Helm open) */
+  /* Settings > Nova AI's changes not applied: the same question as closing Settings (Keep editing keeps Nova open) */
   if(!await novaUnappliedOk())return false;
   if(!await cloneCloseOk())return false;
   const views=[];if(peek?.v?.dirty)views.push([peek.path,peek.v]);
@@ -39,10 +39,10 @@ async function confirmUnsavedAll(){
   for(const [path,v] of views){if(!v.dirty)continue;const r=await askSave(baseName(path));if(r==='cancel')return false;if(r==='save'&&!(await v.save()))return false;}
   return true;
 }
-/* Restart now (Helm app): the new Helm follows Start as administrator */
+/* Restart now (Nova app): the new Nova follows Start as administrator */
 async function restartApp(){
   await ADMIN.saving;
   if(!(await confirmUnsavedAll()))return;
   log.info('admin','restart',{start_admin:ADMIN.start});
-  try{await desktop.helm.restartApp();}catch(e){log.error('admin','restart failed',{reason:e.message||String(e)});toast('Could not restart: '+(e.message||e));}
+  try{await desktop.nova.restartApp();}catch(e){log.error('admin','restart failed',{reason:e.message||String(e)});toast('Could not restart: '+(e.message||e));}
 }

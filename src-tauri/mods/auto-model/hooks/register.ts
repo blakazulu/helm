@@ -50,7 +50,7 @@ async function statePath($: $): Promise<string> {
   return `${await folder($)}/${await $.session.id()}.json`
 }
 
-/** The choice of models for every session; Helm's Settings writes the same file. */
+/** The choice of models for every session; Nova's Settings writes the same file. */
 async function savedChoice($: $, lines: readonly Tier[]): Promise<Choice | null> {
   try {
     return choiceOf(await $.fs.read(`${await folder($)}/settings.json`), lines)
@@ -102,22 +102,22 @@ const shownOf = ({ models, efforts, own, list }: Allowed) => ({
   list: list.models.map(m => ({ line: m.line, version: m.version })),
 })
 
-/** True in a Helm window whose own row shows the pick and its switch (the watch mod passes them on, its helm.ts). */
-async function helmShows($: $): Promise<boolean> {
+/** True in a Nova window whose own row shows the pick and its switch (the watch mod passes them on, its nova.ts). */
+async function novaShows($: $): Promise<boolean> {
   try {
-    return (await $.env.get('HELM_WORK')) === '1'
+    return (await $.env.get('NOVA_WORK')) === '1'
   } catch {
     return false
   }
 }
 
-/** Shows the pick in the status line (not where Helm's row does) and leaves it where the watch mod reads it. */
+/** Shows the pick in the status line (not where Nova's row does) and leaves it where the watch mod reads it. */
 async function publish($: $, applied = false): Promise<void> {
   const s = await read($, autoAtom)
   const allowed = shownOf(await allowedNow($))
   // Only once the pick follows them: a change first seen here is still to be applied (noticeModels).
   if (applied) shown = JSON.stringify(allowed)
-  $.ui.status((await helmShows($)) ? undefined : !s.enabled ? 'auto off' : s.pick ? `auto ${labelOf(s.pick)}` : 'auto')
+  $.ui.status((await novaShows($)) ? undefined : !s.enabled ? 'auto off' : s.pick ? `auto ${labelOf(s.pick)}` : 'auto')
   try {
     await $.fs.write(await statePath($), JSON.stringify({ enabled: s.enabled, label: s.pick ? labelOf(s.pick) : '', reason: s.pick?.reason ?? '', ...allowed }))
   } catch {
@@ -145,7 +145,7 @@ async function applyModels($: $): Promise<void> {
   await publish($, true)
 }
 
-/** Notices a choice saved by Helm's Settings or another session. */
+/** Notices a choice saved by Nova's Settings or another session. */
 async function noticeModels($: $): Promise<void> {
   if (JSON.stringify(shownOf(await allowedNow($))) !== shown) await applyModels($)
 }

@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * The Markdown preview: tables, nested and task lists, local pictures, and links that open the browser, a file in Helm
+ * The Markdown preview: tables, nested and task lists, local pictures, and links that open the browser, a file in Nova
  * or a place in the text. A script is shown, never run, and nothing on a network share is read. The renderer itself is
  * tested in tools/markdown.test.mjs.
  */

@@ -1,16 +1,16 @@
-//! Remembers where Helm's window was, and opens it there again.
+//! Remembers where Nova's window was, and opens it there again.
 //!
 //! `<app data dir>\window.json` holds the window's normal place and size,
 //! whether it was maximized, and the screen it was on. It is written half a
 //! second after the last move or resize (so a crash or Restart now keeps it)
 //! and on a close request; a minimized or full screen window changes nothing
-//! (Helm closed in full screen opens as it was before F11). With no file
-//! Helm opens maximized. A place that cannot be reached any more (a screen
+//! (Nova closed in full screen opens as it was before F11). With no file
+//! Nova opens maximized. A place that cannot be reached any more (a screen
 //! that is gone or smaller) is moved onto a screen that is there.
 //!
 //! The window is created hidden (tauri.conf.json) and shown once it is in
 //! place. Sandbox mode places its own window (`e2e::place_window`) and skips
-//! all of this unless `HELM_E2E_WINDOW` is set.
+//! all of this unless `NOVA_E2E_WINDOW` is set.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -140,13 +140,13 @@ static READY: AtomicBool = AtomicBool::new(false);
 /// Counts moves and resizes, so only the last one's timer saves.
 static MOVES: AtomicU64 = AtomicU64::new(0);
 
-/// On in a normal Helm, and in sandbox mode only when a test asks.
+/// On in a normal Nova, and in sandbox mode only when a test asks.
 fn enabled() -> bool {
-    !e2e::active() || std::env::var_os("HELM_E2E_WINDOW").is_some()
+    !e2e::active() || std::env::var_os("NOVA_E2E_WINDOW").is_some()
 }
 
 /// Puts the window where it was (maximized when nothing is saved). Called in
-/// setup, before a normal Helm shows its window.
+/// setup, before a normal Nova shows its window.
 pub fn restore<R: tauri::Runtime>(win: &tauri::WebviewWindow<R>) {
     use tauri::{PhysicalPosition, PhysicalSize};
     if !enabled() {
@@ -231,7 +231,7 @@ fn read<R: tauri::Runtime>(win: &tauri::Window<R>, last: Option<&Saved>) -> Opti
     let normal = match (maximized, last) {
         (false, _) => now,
         (true, Some(l)) => l.normal,
-        // Maximized since the first start: the size Helm's window has by
+        // Maximized since the first start: the size Nova's window has by
         // default, on this screen (`place_for` keeps it inside).
         (true, None) => {
             let k = win.scale_factor().unwrap_or(1.0);

@@ -5,7 +5,7 @@ import { expect, test, typeText } from '../fixtures';
 import { cardBranch, cardChg, sideCards, sideOpen, sideRow } from '../fixtures/deck';
 
 /**
- * Helm's real mode inside the Tauri app (the tauriDesktop() shim over the Rust
+ * Nova's real mode inside the Tauri app (the tauriDesktop() shim over the Rust
  * commands), on the sandbox folder: sidebar, terminals, files, git, scripts.
  * The tests share one app and run in order.
  */
@@ -230,7 +230,7 @@ test.describe('real mode', { tag: ['@app', '@boot', '@terminal', '@files', '@git
     // a second problem counts up and shows the latest; a real resize failure reads as one
     await page.evaluate(() => (window as any).__handlers[0]({ event: 'error', data: { message: 'could not resize the terminal: e2e handle' } }));
     await expect(badge).toHaveText('2 problems');
-    await expect(pop.locator('h4')).toHaveText('Helm could not resize this terminal');
+    await expect(pop.locator('h4')).toHaveText('Nova could not resize this terminal');
     await expect(pop.locator('.tp-more')).toHaveText('1 earlier in this window.');
     await pop.getByRole('button', { name: 'Dismiss' }).click();
     await expect(tile.locator('.tprob')).toHaveCount(0);
@@ -250,11 +250,11 @@ test.describe('real mode', { tag: ['@app', '@boot', '@terminal', '@files', '@git
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('if real mode cannot start, Helm says why, and Try again starts it', async ({ app, sandbox }) => {
+  test('if real mode cannot start, Nova says why, and Try again starts it', async ({ app, sandbox }) => {
     const { page } = app;
     await page.evaluate(() => (window as any).eval('realFailed')(new Error('e2e startup problem')));
     const gate = page.locator('.gate');
-    await expect(gate).toContainText('Helm could not start');
+    await expect(gate).toContainText('Nova could not start');
     await expect(gate).toContainText('e2e startup problem');
     await gate.getByRole('button', { name: 'Try again' }).click();
     await expect(page.locator('.gate')).toHaveCount(0);

@@ -1,7 +1,7 @@
 /**
  * Claude Code screens for the cockpit's screen reader (AGP in page/script).
  *
- * The `real*` samples were captured from Claude Code 2.1.332 running in a Helm
+ * The `real*` samples were captured from Claude Code 2.1.332 running in a Nova
  * terminal in the e2e sandbox, using local slash commands only (no prompt was
  * ever sent): the idle input box with the user's status line, the /model select
  * menu, and the menu after the arrow keys moved its highlight. The others follow
@@ -11,7 +11,7 @@
 export const realIdle = String.raw`
  ▐▛███▛█   Claude Code v2.1.332
 ▝▜██████▀  Fable 5.2 with high effort · Claude Max
- ▝▝   ▝▝   ~\AppData\Local\Temp\helm-e2e-LfoCVb\notes
+ ▝▝   ▝▝   ~\AppData\Local\Temp\nova-e2e-LfoCVb\notes
 
 
 
@@ -25,7 +25,7 @@ export const realIdle = String.raw`
     ⬡ Fable 5.2   ▕░░░░░░░░░░░░░░░░▏ 0%   0 / 1.0M tokens`;
 
 export const realModelMenu = String.raw`▝▜██████▀  Fable 5.2 with high effort · Claude Max
- ▝▝   ▝▝   ~\AppData\Local\Temp\helm-e2e-sZ7fR2\notes
+ ▝▝   ▝▝   ~\AppData\Local\Temp\nova-e2e-sZ7fR2\notes
 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Select model
@@ -56,7 +56,7 @@ export const realModelMenuMoved = String.raw`▔▔▔▔▔▔▔▔▔▔▔�
 export const realAfterEsc = String.raw`
  ▐▛███▛█   Claude Code v2.1.332
 ▝▜██████▀  Fable 5.2 with high effort · Claude Max
- ▝▝   ▝▝   ~\AppData\Local\Temp\helm-e2e-sZ7fR2\notes
+ ▝▝   ▝▝   ~\AppData\Local\Temp\nova-e2e-sZ7fR2\notes
 
 
 ❯ /model
@@ -101,10 +101,10 @@ export const editPermission = String.raw`─────────────
 
 export const working = String.raw`❯ build the Needs you inbox from the round 7 pick, with e2e tests
 
-● Read(helm.html)
+● Read(nova.html)
   ⎿  Read 7,912 lines
 
-● Update(helm.html)
+● Update(nova.html)
   ⎿  +214 -18
 
 ● Explore(Find every caller of createCoupon)

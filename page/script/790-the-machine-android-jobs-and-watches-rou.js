@@ -8,7 +8,7 @@
    - dock windows (variant 2): each section pops out into a small window on the board, pinnable to a corner;
      closing it puts it back in the Control center. Each watch can also be a tiny tile on the board.
    Data: MC (machine), AD (Android), JB (jobs), WT (watches), each with one backend per world (the app's Rust,
-   the demo). Sampling follows mcLevel(): nothing while Helm is in the background or
+   the demo). Sampling follows mcLevel(): nothing while Nova is in the background or
    minimized; one light sample a second while the strip shows; processes too while the dropdown, the Machine
    section or its window is open. Watches and the Windows tasks' own timers run regardless. Logs carry actions,
    counts, watts and times only: never watch output, task commands, pairing codes or device addresses. */
@@ -51,7 +51,7 @@ function mxIn(ms){const s=Math.max(0,Math.ceil(ms/1000));if(s<600)return Math.fl
 function mxAgo(t){const s=Math.max(0,Math.round((Date.now()-t)/1000));if(s<5)return 'just now';if(s<60)return s+' s ago';const m=Math.floor(s/60);if(m<60)return m+' min ago';
   const h=Math.floor(m/60);if(h<24)return h+' h ago';const d=Math.floor(h/24);return d===1?'yesterday':d+' days ago';}
 const mxSize=b=>b>=GB?(b/GB).toFixed(1)+' GB':b>=1048576?Math.round(b/1048576)+' MB':Math.max(1,Math.round(b/1024))+' KB';
-/* Helm in the background or minimized: nothing samples */
+/* Nova in the background or minimized: nothing samples */
 const mxAway=()=>document.hidden||!document.hasFocus();
 const mxErr=e=>e?.message||String(e);
 
@@ -95,7 +95,7 @@ function mcMax(k){const i=MC.info,g=i?.gpu;
 function mcPush(s){
   const c=MC.cur;c.cpu=s.cpu;c.ram=s.ramUsed/GB;
   if(s.gpu){c.gpu=s.gpu.load;c.vram=s.gpu.vramUsed/GB;c.gpuT=s.gpu.temp??null;c.pw=s.gpu.powerW??null;if(s.gpu.limitW)MC.limit=s.gpu.limitW;}
-  /* a CPU temperature only where machine.rs reads one (MC.info.cpuTemp; none today), for Nova's machine entry */
+  /* a CPU temperature only where machine.rs reads one (MC.info.cpuTemp; none today), for Nova AI's machine entry */
   c.cpuT=typeof s.cpuTemp==='number'?s.cpuTemp:null;
   for(const k in MC.hist){const v=c[k];if(v==null)continue;const a=MC.hist[k];a.push(v);if(a.length>96)a.shift();}
   MC.at=performance.now();
@@ -129,8 +129,8 @@ addEventListener('focus',()=>mxSync());addEventListener('blur',()=>mxSync());doc
 
 /* ---- backends: the app's Rust, the demo ---- */
 function mcBackend(){
-  if(IN_TAURI)return{kind:'tauri',rate:1000,procMs:1500,info:()=>desktop.helm.machineInfo(),sample:()=>desktop.helm.machineSample(),
-    procs:()=>desktop.helm.machineProcs(12),kill:p=>desktop.helm.machineKill(p.pid,p.name,p.started),power:w=>desktop.helm.machinePower(w)};
+  if(IN_TAURI)return{kind:'tauri',rate:1000,procMs:1500,info:()=>desktop.nova.machineInfo(),sample:()=>desktop.nova.machineSample(),
+    procs:()=>desktop.nova.machineProcs(12),kill:p=>desktop.nova.machineKill(p.pid,p.name,p.started),power:w=>desktop.nova.machinePower(w)};
   return mcDemoBackend();
 }
 /* the demo: the machine the mockups show (Ryzen 9 9900X3D, 48 GB, RTX 5070 Ti 16 GB, 300 W), simulated */
@@ -138,7 +138,7 @@ function mcDemoBackend(){
   const S={t:0,cap:300,cur:{cpu:12,gpu:5,gpuT:45,pw:40},procs:[
     {pid:18244,name:'python.exe',path:'ComfyUI, main.py --listen',vram:8.9,ram:6.2},{pid:9120,name:'ollama.exe',path:'llama3.2:3b loaded',vram:2.6,ram:.8},
     {pid:6604,name:'chrome.exe',path:'Chrome, 31 tabs',vram:.7,ram:4.8},{pid:1388,name:'dwm.exe',path:'Desktop Window Manager',vram:.5,ram:.2,sys:'Windows needs this process'},
-    {pid:14520,name:'Code.exe',path:'VS Code, nebula-app',vram:.3,ram:2.1},{pid:11780,name:'helm.exe',path:'Helm (this app)',vram:.2,ram:.6,sys:'This is Helm'},
+    {pid:14520,name:'Code.exe',path:'VS Code, nebula-app',vram:.3,ram:2.1},{pid:11780,name:'nova.exe',path:'Nova (this app)',vram:.2,ram:.6,sys:'This is Nova'},
     {pid:4412,name:'vmmemWSL',path:'WSL 2: Ubuntu, Docker',vram:0,ram:3.9},{pid:22108,name:'java.exe',path:'Gradle daemon 8.10',vram:0,ram:1.4},
     {pid:20032,name:'node.exe',path:'vite dev server :5173',vram:0,ram:.9},{pid:21456,name:'claude.exe',path:'Claude Code, nebula-app',vram:0,ram:.7}]};
   const sum=k=>S.procs.reduce((a,p)=>a+(p[k]||0),0);
@@ -276,13 +276,13 @@ function mcPowerHTML(style){
   let h=style==='seg'?`<div class="pw-seg"><div class="seg" role="group" aria-label="GPU power limit">${ps.map((w,i)=>`<button data-mx="power" data-w="${w}" aria-pressed="${on(w)}" ${can&&!MC.setting?'':'disabled'} data-tip="${nm(i)}: ${w} W">${MC.setting===w?'<span class="spin"></span> ':''}${i===ps.length-1?'Default':pct[i]}<span class="n">${w} W</span></button>`).join('')}</div></div>`
     :`<div class="pw-list">${ps.map((w,i)=>`<button class="pw-card" data-mx="power" data-w="${w}" aria-pressed="${on(w)}" ${can&&!MC.setting?'':'disabled'}><b>${pct[i]}</b><span>${nm(i)}, ${w} W</span>${MC.setting===w?'<i class="spin"></i>':on(w)?mxIc('check','ok'):'<i></i>'}</button>`).join('')}</div>`;
   if(MC.powerErr)h+=`<div class="note err pw-note" data-power-err>${mxIc('warn')}<span>${esc(MC.powerErr)}</span></div>`;
-  else if(!can)h+=`<div class="note warn pw-note" data-power-err>${mxIc('shield')}<span>Helm is not running as administrator, and changing the GPU power limit needs it. Turn on Settings &gt; General &gt; Start as administrator, then restart Helm.</span></div>`;
+  else if(!can)h+=`<div class="note warn pw-note" data-power-err>${mxIc('shield')}<span>Nova is not running as administrator, and changing the GPU power limit needs it. Turn on Settings &gt; General &gt; Start as administrator, then restart Nova.</span></div>`;
   else if(style!=='seg')h+=`<div class="note pw-note">${mxIc('shield')}<span>Sets the card's limit through the NVIDIA driver, as administrator. It goes back to ${Math.round(g.powerDefaultW||ps[2])} W when the PC restarts.</span></div>`;
   return h;
 }
 function mcPowerPaint(){for(const box of document.querySelectorAll('.mx [data-power]')){const h=mcPowerHTML(box.dataset.power);if(box.innerHTML!==h)box.innerHTML=h;}}
 function mcMachineHTML(where){
-  if(!MC.b)return `<div class="cc-card pad"><div class="note">${mxIc('warn')}<span>The machine view needs the Helm app.</span></div></div>`;
+  if(!MC.b)return `<div class="cc-card pad"><div class="note">${mxIc('warn')}<span>The machine view needs the Nova app.</span></div></div>`;
   if(!MC.info)return `<div class="empty">Reading the machine…</div>`;
   if(where==='dock')return `<div class="mgrid g2">${mcCards('dock')}</div>
     <div class="row-t">GPU power limit<span class="sp"></span><span class="sub" data-mv="cap"></span></div><div data-power="seg"></div>
@@ -350,9 +350,9 @@ const AD_PAIRS='canvas-terminal-adb-pairs';
 const AD={b:null,state:null,timer:0,loading:false,projects:null,proj:store.get('canvas-terminal-adb-proj'),target:null,pairs:store.get(AD_PAIRS)||null,conn:{},
   files:null,fsel:new Set(),pulling:false,installing:false,tab:'devices',bat:{},batAt:0,pairBusy:false};
 function adBackend(){
-  if(IN_TAURI)return{kind:'tauri',state:()=>desktop.helm.adbState(),battery:s=>desktop.helm.adbBattery(s),pair:(h,c)=>desktop.helm.adbPair(h,c),connect:h=>desktop.helm.adbConnect(h),
-    disconnect:h=>desktop.helm.adbDisconnect(h),install:(s,a,id)=>desktop.helm.adbInstall(s,a,id),files:s=>desktop.helm.adbFiles(s),pull:(s,r,d)=>desktop.helm.adbPull(s,r,d),
-    projects:t=>desktop.helm.androidProjects(t)};
+  if(IN_TAURI)return{kind:'tauri',state:()=>desktop.nova.adbState(),battery:s=>desktop.nova.adbBattery(s),pair:(h,c)=>desktop.nova.adbPair(h,c),connect:h=>desktop.nova.adbConnect(h),
+    disconnect:h=>desktop.nova.adbDisconnect(h),install:(s,a,id)=>desktop.nova.adbInstall(s,a,id),files:s=>desktop.nova.adbFiles(s),pull:(s,r,d)=>desktop.nova.adbPull(s,r,d),
+    projects:t=>desktop.nova.androidProjects(t)};
   /* the demo: a Pixel on USB, three saved pairings (one fails once), a React Native project */
   const D={devices:[{serial:'3A281FDJH00B3K',state:'device',model:'Pixel 8 Pro',product:'husky',via:'usb'}],failOnce:true,
     files:[{path:'/sdcard/DCIM/Camera/PXL_20261127_101532.jpg',size:3.4e6,date:'2026-11-27 10:15'},{path:'/sdcard/Movies/Screen recordings/Screen_Recording_20261127_134410.mp4',size:41.2e6,date:'2026-11-27 13:44'},
@@ -405,7 +405,7 @@ function adPairsHTML(){
       <span class="cact">${act}<button class="ib" data-mx="pair-rm" data-id="${esc(p.id)}" data-tip="Forget this pairing" aria-label="Forget ${esc(p.name)}">${mxIc('x')}</button></span></div>`;}).join('');
 }
 const adPairForm=()=>`<div class="fold${AD.pairOpen?' open':''}" data-fold="pair"><div><form class="pform" data-form="pair" novalidate>
-  <p class="hint">On the phone: Developer options, Wireless debugging, Pair device with pairing code. Type what it shows. Helm keeps the name, address and port, never the code.</p>
+  <p class="hint">On the phone: Developer options, Wireless debugging, Pair device with pairing code. Type what it shows. Nova keeps the name, address and port, never the code.</p>
   <label>Name<input class="inp" name="name" placeholder="Pixel 9" autocomplete="off" spellcheck="false"></label>
   <label>IP address<input class="inp" name="ip" placeholder="192.168.1.71" autocomplete="off" spellcheck="false"></label>
   <label>Pairing port<input class="inp" name="pport" placeholder="42817" inputmode="numeric" autocomplete="off"></label>
@@ -437,7 +437,7 @@ function adFilesHTML(){
 }
 const adDest=()=>{const p=adProj();return (p?p.top:rootPath).replace(/[\\/]+$/,'')+FS.sep+'device-pulls';};
 function adHTML(where){
-  if(!AD.b)return `<div class="cc-card pad"><div class="note">${mxIc('phone')}<span>Android devices need the Helm desktop app.</span></div></div>`;
+  if(!AD.b)return `<div class="cc-card pad"><div class="note">${mxIc('phone')}<span>Android devices need the Nova desktop app.</span></div></div>`;
   if(where==='dock'){const t=AD.tab;
     return `<div class="jt-h"><div class="seg" role="group" aria-label="Android">${[['devices','Devices'],['build','Build'],['files','Files']].map(([k,n])=>`<button data-mx="adb-tab" data-t="${k}" aria-pressed="${t===k}">${n}${k==='devices'?`<span class="n">${adDevs().length}</span>`:''}</button>`).join('')}</div></div>`+
       (t==='devices'?`<div class="cq" data-ad="devices">${adDevicesHTML()}</div><div class="row-t">Saved pairings<span class="sp"></span><button class="mini" data-mx="pair-toggle" aria-expanded="${!!AD.pairOpen}">${mxIc('plus')}Pair</button></div><div class="cq" data-ad="pairs">${adPairsHTML()}</div>${adPairForm()}`
@@ -491,7 +491,7 @@ function adTerm(cwd,ps,cmdline,sh){
 const adSerialOk=s=>typeof s==='string'&&/^[A-Za-z0-9._:-]{1,200}$/.test(s)&&!s.startsWith('-');
 function adLogcat(serial){
   const d=adDevs().find(x=>x.serial===serial)||adDevs().find(x=>x.serial===AD.target)||adDevs()[0];if(!d)return toast('Connect a device first');
-  if(!REAL)return toast('Logcat opens in a terminal window in the Helm app: adb -s '+d.serial+' logcat',4000);
+  if(!REAL)return toast('Logcat opens in a terminal window in the Nova app: adb -s '+d.serial+' logcat',4000);
   if(!adSerialOk(d.serial))return toast('That device name cannot be typed into a shell safely',4000);
   const adb=AD.state.path,k=shellKind(defaultShell().id),qa=quoteFor(k,adb);if(qa==null)return toast('adb\'s path cannot be typed into the shell safely',4000);
   log.info('android','logcat opened');
@@ -524,7 +524,7 @@ async function adPull(paths){
 const JB={b:null,data:null,loading:false,f:'all',open:new Set(),logs:{},timer:0,busy:{}};
 const JB_SRC={cron:{n:'Claude cron',c:'#D97757'},loop:{n:'Claude /loop',c:'#D97757'},win:{n:'Windows task',c:'#0A84FF'},bot:{n:'Project bot',c:'#30D158'}};
 function jbBackend(){
-  if(IN_TAURI)return{kind:'tauri',list:t=>desktop.helm.jobsList(t),run:id=>desktop.helm.jobsRun(id),enable:(id,on)=>desktop.helm.jobsEnable(id,on),log:id=>desktop.helm.jobsLog(id)};
+  if(IN_TAURI)return{kind:'tauri',list:t=>desktop.nova.jobsList(t),run:id=>desktop.nova.jobsRun(id),enable:(id,on)=>desktop.nova.jobsEnable(id,on),log:id=>desktop.nova.jobsLog(id)};
   const now=Date.now(),at=(h,m,d=0)=>{const x=new Date();x.setHours(h,m,0,0);if(x.getTime()<=Date.now()+(d?0:0))x.setDate(x.getDate()+1);x.setDate(x.getDate()+d);return x;},iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,19);
   const L={'\\claude-config capture':['capture.ps1: copying settings, hooks, mods, skills','robocopy: 3 files changed','git push origin main: a1b9e04','Done in 4 s, exit 0.'],
     '\\Clean Downloads':['clean-downloads.ps1 -OlderThan 30','Scanning %USERPROFILE%\\Downloads','43 files older than 30 days (2.4 GB)','Remove-Item: setup.tmp is in use by another process','Exit 1 after 6 s.'],
@@ -534,7 +534,7 @@ function jbBackend(){
     {id:'\\Clean Downloads',src:'win',name:'Clean Downloads',sched:'Sundays 03:00',nextAt:iso(new Date(now+(1*864e5+15*36e5))),lastAt:iso(new Date(now-5*864e5)),lastResult:1,enabled:true,running:false,hasLog:true,command:'pwsh -File C:\\Scripts\\clean-downloads.ps1 -OlderThan 30'},
     {id:'\\job-hunter\\LinkedIn scan',src:'bot',name:'job-hunter: LinkedIn scan',project:'job-hunter',sched:'Every 2 h',nextAt:iso(new Date(now+72*6e4)),lastAt:iso(new Date(now-48*6e4)),lastResult:0,enabled:true,running:false,hasLog:true,command:'node C:\\Code\\Personal\\job-hunter\\scan.mjs --source linkedin'},
     {id:'\\job-hunter\\morning digest',src:'bot',name:'job-hunter: morning digest',project:'job-hunter',sched:'Daily 08:00',nextAt:null,lastAt:iso(new Date(now-30*36e5)),lastResult:0,enabled:false,running:false,hasLog:false,command:'node C:\\Code\\Personal\\job-hunter\\digest.mjs --email'}];
-  return{kind:'demo',list:async()=>({list:J.map(j=>({...j})),notes:['Claude /loop tasks live inside their Claude session, so Helm cannot list them. Durable Claude cron tasks show here (from .claude/scheduled_tasks.json).']}),
+  return{kind:'demo',list:async()=>({list:J.map(j=>({...j})),notes:['Claude /loop tasks live inside their Claude session, so Nova cannot list them. Durable Claude cron tasks show here (from .claude/scheduled_tasks.json).']}),
     run:async id=>{const j=J.find(x=>x.id===id);j.running=true;setTimeout(()=>{j.running=false;j.lastAt=iso(new Date());j.lastResult=0;jbRefresh();},2600);},
     enable:async(id,on)=>{const j=J.find(x=>x.id===id);j.enabled=on;j.nextAt=on?iso(new Date(Date.now()+2*36e5)):null;},
     log:async id=>L[id]||['No log']};
@@ -551,7 +551,7 @@ async function jbRefresh(){
   catch(e){JB.data={list:[],notes:['Could not read the scheduled tasks: '+mxErr(e)]};}
   finally{JB.loading=false;jbPaint();}
 }
-/* the next run in ms (a Claude cron from its expression); a schtasks date Helm cannot read stays text */
+/* the next run in ms (a Claude cron from its expression); a schtasks date Nova cannot read stays text */
 function jbNext(j){if(!j.enabled)return null;if(j.cron)return cronNext(j.cron);if(!j.nextAt)return null;const t=Date.parse(j.nextAt);return Number.isFinite(t)?t:j.nextAt;}
 const jbLast=j=>{if(!j.lastAt)return null;const t=Date.parse(j.lastAt);return Number.isFinite(t)?t:null;};
 const jbCode=c=>c<0||c>255?'0x'+(c>>>0).toString(16).toUpperCase():String(c);
@@ -560,7 +560,7 @@ function jbList(){const L=JB.data?.list||[],f=JB.f;return L.filter(j=>f==='all'|
 function jbFilterHTML(){const L=JB.data?.list||[],c=k=>L.filter(j=>k==='all'||(k==='claude'?j.src==='cron'||j.src==='loop':j.src===k)).length;
   return `<div class="seg" role="group" aria-label="Show">${[['all','All'],['claude','Claude'],['win','Windows'],['bot','Bots']].map(([k,n])=>`<button data-mx="jb-f" data-f="${k}" aria-pressed="${JB.f===k}">${n}<span class="n">${c(k)}</span></button>`).join('')}</div>`;}
 function jbRowsHTML(){
-  if(!JB.b)return `<div class="note" style="padding:10px 0">${mxIc('clock')}<span>Scheduled jobs need the Helm desktop app.</span></div>`;
+  if(!JB.b)return `<div class="note" style="padding:10px 0">${mxIc('clock')}<span>Scheduled jobs need the Nova desktop app.</span></div>`;
   if(!JB.data)return `<div class="empty"><span class="spin"></span></div>`;
   const list=jbList();
   const rows=list.length?list.map(j=>{
@@ -581,7 +581,7 @@ function jbRowsHTML(){
 }
 function jbHTML(where){
   if(where==='dock')return `<div class="jt-h" data-jb="filter">${JB.b?jbFilterHTML():''}<span class="sp"></span><button class="ib" data-mx="jb-refresh" data-tip="Read again" aria-label="Read the scheduled tasks again">${mxIc('refresh')}</button></div><div class="cq" data-jb="rows">${jbRowsHTML()}</div>`;
-  return `<div class="cc-card cq" data-jb="rows">${jbRowsHTML()}</div><p class="note" style="margin:12px 2px 0">${mxIc('clock')}<span>Your Windows scheduled tasks (not Windows' or other vendors' own), project bots among them, and Claude Code's durable cron tasks, in one list. Windows runs its tasks on its own, with Helm closed too.</span></p>`;
+  return `<div class="cc-card cq" data-jb="rows">${jbRowsHTML()}</div><p class="note" style="margin:12px 2px 0">${mxIc('clock')}<span>Your Windows scheduled tasks (not Windows' or other vendors' own), project bots among them, and Claude Code's durable cron tasks, in one list. Windows runs its tasks on its own, with Nova closed too.</span></p>`;
 }
 function jbPaint(){
   for(const el of document.querySelectorAll('.mx [data-jb]')){const h=el.dataset.jb==='rows'?jbRowsHTML():JB.b?jbFilterHTML():'';if(el.innerHTML!==h)el.innerHTML=h;}
@@ -650,7 +650,7 @@ async function wtCheck(w,manual){
   else if(manual)toast(w.name+': no change');
   wtPaint(w.id);s.roll=false;wtSchedule();ccBadges();
 }
-/* a change: the watch's card and tile ping, the Control center button pings and shows a badge, and when Helm is
+/* a change: the watch's card and tile ping, the Control center button pings and shows a badge, and when Nova is
    in the background a notification says so (the output only with Settings > General > Show the message) */
 function wtChanged(w){
   log.info('watches','output changed',{every:w.every});
@@ -660,7 +660,7 @@ function wtChanged(w){
   if(!mxAway()||SET.notify===false)return;
   const title=w.name+' changed',body=SET.notifyText?String(WT.st[w.id].out||'').split('\n')[0].slice(0,180):'';
   const rec={kind:'watch',title,at:Date.now()};WT.sent.push(rec);if(WT.sent.length>50)WT.sent.shift();
-  if(IN_TAURI)desktop.helm.notify('watch',title,body).then(v=>{rec.shown=v;}).catch(e=>log.warn('watches','notification failed',{reason:mxErr(e)}));
+  if(IN_TAURI)desktop.nova.notify('watch',title,body).then(v=>{rec.shown=v;}).catch(e=>log.warn('watches','notification failed',{reason:mxErr(e)}));
   else wtNote(title,body);
 }
 function wtNote(title,body){
@@ -692,13 +692,13 @@ const wtForm=()=>`<form class="wform" data-form="watch" novalidate>
   <label>Every<select class="sel inp" name="every" style="font-family:var(--ui)">${[1,2,5,10,15,30,60].map(n=>`<option value="${n}"${n===5?' selected':''}>${n} min</option>`).join('')}</select></label>
   <label class="wide">Command<input class="inp" name="cmd" placeholder="npm view vite version" autocomplete="off" spellcheck="false"></label>
   <label class="wide">In folder<input class="inp" name="cwd" value="${esc(front?.cwd||rootPath||'')}" autocomplete="off" spellcheck="false"></label>
-  <p class="hint">Helm keeps the command in plain text in its settings: do not put passwords or tokens in it.</p>
+  <p class="hint">Nova keeps the command in plain text in its settings: do not put passwords or tokens in it.</p>
   <div class="pacts"><span class="pstat"></span><button type="button" class="mini" data-mx="wt-form">Cancel</button><button class="mini pri" type="submit">${mxIc('eye')}Add watch</button></div></form>`;
 function wtGridHTML(){return WT.list?.length?`<div class="wgrid">${WT.list.map(w=>`<div class="wc${WT.st[w.id].fresh?' fresh':''}${w.paused?' paused':''}" data-watch="${esc(w.id)}">${wtInner(w)}</div>`).join('')}</div>`:`<div class="empty">No watches yet. A watch runs a command every few minutes (a PR's review state, a store review, a deploy) and pings when its output changes.</div>`;}
 function wtHTML(where){
   const form=`<div class="fold${WT.formOpen?' open':''}" data-fold="watch"><div><div class="${where==='dock'?'':'cc-card pad'}" style="margin-top:${where==='dock'?0:12}px">${wtForm()}</div></div></div>`;
   if(where==='dock')return `<div class="jt-h"><button class="mini" data-mx="wt-form" aria-expanded="${!!WT.formOpen}">${mxIc('plus')}New watch</button></div>${form}<div data-wt="grid">${wtGridHTML()}</div>`;
-  return `${form}<div style="margin-top:12px" data-wt="grid">${wtGridHTML()}</div><p class="note" style="margin:12px 2px 0">${mxIc('eye')}<span>A watch runs its command on a timer while Helm is open, even in the background, and pings when the output changes. Its output stays in Helm (never in the log).</span></p>`;
+  return `${form}<div style="margin-top:12px" data-wt="grid">${wtGridHTML()}</div><p class="note" style="margin:12px 2px 0">${mxIc('eye')}<span>A watch runs its command on a timer while Nova is open, even in the background, and pings when the output changes. Its output stays in Nova (never in the log).</span></p>`;
 }
 function wtPaint(id){
   if(id){for(const el of document.querySelectorAll(`[data-watch="${CSS.escape(id)}"]`)){const w=WT.list.find(x=>x.id===id);if(!w)continue;const tiny=el.classList.contains('wbody');
@@ -717,7 +717,7 @@ function wtAdd(form){
 }
 async function wtRemove(id){
   const w=WT.list.find(x=>x.id===id);if(!w)return;
-  const r=await askChoice('Stop watching '+w.name+'?','Helm forgets this watch and stops running its command.',[['cancel','Cancel'],['rm','Remove',true]],document.body);if(r!=='rm')return;
+  const r=await askChoice('Stop watching '+w.name+'?','Nova forgets this watch and stops running its command.',[['cancel','Cancel'],['rm','Remove',true]],document.body);if(r!=='rm')return;
   WT.list=WT.list.filter(x=>x!==w);delete WT.st[id];wtSave();wtSchedule();
   const t=DK.w[id];if(t)closeTile(t);wtPaint();toast('Stopped watching '+w.name);
 }
@@ -726,7 +726,7 @@ function wtTile(w,pos){
   if(DK.w[w.id]){jump(DK.w[w.id]);return DK.w[w.id];}
   const W=board.clientWidth,H=board.clientHeight,n=Object.keys(DK.w).length,tw=Math.round(220*SET.size/16),th=Math.round(100*SET.size/16);
   const t=makeWindow({kind:'watch',title:w.name,sub:w.cmd,color:'#BF5AF2',x:pos?.x??clamp(0,16+n*(tw+10),W-tw),y:pos?.y??Math.max(0,H-th-90),w:tw,h:th});
-  /* t.wid stays the window's own id (Nova's list_windows and helm_action name windows by it); DK.w maps the watch */
+  /* t.wid stays the window's own id (Nova AI's list_windows and nova_action name windows by it); DK.w maps the watch */
   t.label=w.name;t.el.dataset.tip=w.cmd;t.el.style.height='auto';
   t.body.innerHTML=`<div class="mx wbody" data-watch="${esc(w.id)}">${wtInner(w,true)}</div>`;
   t.el.addEventListener('pointerdown',()=>{const s=WT.st[w.id];if(s?.fresh){s.fresh=false;wtPaint(w.id);}});
@@ -753,7 +753,7 @@ function ccOpen(sec,now){
   el.innerHTML=`<nav class="pf-nav" aria-label="Control center sections"><div class="pf-lights"><button class="x" data-mx="cc-close" data-tip="Close (Esc)" aria-label="Close the Control center"></button><span></span><span></span></div>`+
     `<div class="pf-card-t" style="margin:0 8px 8px;text-transform:uppercase;letter-spacing:.04em;font-size:calc(11px*var(--k));color:var(--faint);font-weight:700">Control center</div>`+
     CC_SECTIONS.map(s=>`<button class="pf-it" data-mx="cc-sec" data-sec="${s.id}" aria-current="false" style="--c:${s.c}"><span class="sq">${mxIc(s.ic)}</span>${s.name}<span class="nb" data-nb="${s.id}"></span></button>`).join('')+
-    `<div class="cc-foot">${i?`<b>${esc(mxCpu(i.cpuName))}</b><br>${g?esc(g.name.replace(/^NVIDIA (GeForce )?/,''))+', '+Math.round(g.vramTotal/GB)+' GB<br>':''}${Math.round(i.ramTotal/GB)} GB memory`:'Watches run while Helm is open.'}</div></nav>`+
+    `<div class="cc-foot">${i?`<b>${esc(mxCpu(i.cpuName))}</b><br>${g?esc(g.name.replace(/^NVIDIA (GeForce )?/,''))+', '+Math.round(g.vramTotal/GB)+' GB<br>':''}${Math.round(i.ramTotal/GB)} GB memory`:'Watches run while Nova is open.'}</div></nav>`+
     `<div class="pf-main"><div class="pf-head"><h2></h2><div class="hx"></div></div><div class="pf-body"></div><div class="toast" role="status"></div></div>`;
   CC.el=el;CC.scrim=scrim;
   scrim.addEventListener('click',()=>ccClose());

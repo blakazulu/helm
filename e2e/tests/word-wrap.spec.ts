@@ -30,7 +30,7 @@ async function clean(page: Page) {
 }
 const LONG = 'const message = "' + 'lorem ipsum dolor sit amet '.repeat(30) + '";';
 const TEXT = ['// one', LONG, '\treturn 1; // a tab', '', LONG.replace(/lorem/g, 'x'.repeat(40)), 'end', ''].join('\n');
-/** Writes a file through Helm's own file system (the sandbox in the app, the sample files in the demo). */
+/** Writes a file through Nova's own file system (the sandbox in the app, the sample files in the demo). */
 const write = (page: Page, p: string, text: string) => js(page, `FS.write(${q(p)},${q(text)}).then(()=>1)`);
 /** Opens p as a file window of the given size and waits for its editor; the window's expression. */
 async function open(page: Page, p: string, w = 760, h = 520) {
@@ -207,7 +207,7 @@ bodies.push(['Alt+Z toggles wrap in a file window and a peek, never from a termi
   await js(page, "peek.v.show('Edit')");
   await expect(page.locator('.peek .fv-wrap')).toHaveCount(1);
   await js(page, 'closePeek(true)');
-  // listed, reserved, named for Nova and run by helm_action
+  // listed, reserved, named for Nova AI and run by nova_action
   expect(await js<string>(page, "keyText(hkItem('file.wrap').k)")).toBe('Alt+Z');
   expect(await js<string>(page, "hkCheck('win.new','Alt+KeyZ').err||''")).toContain('is taken');
   expect(await js<boolean>(page, "typeof HK_RUN['file.wrap']==='function'&&!!NOVA_LABEL['file.wrap']&&!!NOVA_NOW['file.wrap']")).toBe(true);

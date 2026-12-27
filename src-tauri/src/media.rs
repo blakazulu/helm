@@ -1,9 +1,9 @@
-//! Video and audio previews stream from disk through Helm's own scheme.
+//! Video and audio previews stream from disk through Nova's own scheme.
 //!
-//! A video of several GB cannot go through `helm_read_bytes` (it reads whole
+//! A video of several GB cannot go through `nova_read_bytes` (it reads whole
 //! files into memory) or a data URL. Instead the page asks `media_open` for
 //! one file and gets a token: 128 random bits from the operating system. The
-//! media element then loads `http://helmmedia.localhost/<token>` and Chromium
+//! media element then loads `http://novamedia.localhost/<token>` and Chromium
 //! asks for the parts it needs with HTTP range requests; each answer is read
 //! from the file at that offset, at most `CHUNK` bytes, on a worker thread.
 //!
@@ -27,7 +27,7 @@ use serde::Serialize;
 use tauri::http::{Method, Request, Response, StatusCode, header};
 
 /// The URI scheme the media elements load from.
-pub const SCHEME: &str = "helmmedia";
+pub const SCHEME: &str = "novamedia";
 /// Tokens kept at most: far more than the views a board holds; past it the
 /// least recently used goes.
 const KEEP: usize = 32;
@@ -184,7 +184,7 @@ impl Media {
             .retain(|f| f.id != id);
     }
 
-    /// The answer for `helmmedia://<token>`: one range of that file, or an error.
+    /// The answer for `novamedia://<token>`: one range of that file, or an error.
     pub fn respond(&self, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         let head = req.method() == Method::HEAD;
         if req.method() != Method::GET && !head {
@@ -302,7 +302,7 @@ mod tests {
         assert_eq!(o.size, 1000);
         assert_eq!(o.mime, "video/webm");
         assert!(o.id.len() == 32 && o.id.chars().all(|c| c.is_ascii_hexdigit()));
-        let uri = format!("http://helmmedia.localhost/{}", o.id);
+        let uri = format!("http://novamedia.localhost/{}", o.id);
         let r = get(&m, &uri, Some("bytes=100-199"), Method::GET);
         assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
         assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 100-199/1000");
@@ -329,33 +329,33 @@ mod tests {
         let m = Media::default();
         let o = m.open(&p).unwrap();
         let nf = |u: &str| get(&m, u, None, Method::GET).status();
-        assert_eq!(nf("http://helmmedia.localhost/"), StatusCode::NOT_FOUND);
+        assert_eq!(nf("http://novamedia.localhost/"), StatusCode::NOT_FOUND);
         assert_eq!(
-            nf(&format!("http://helmmedia.localhost/{}", "0".repeat(32))),
+            nf(&format!("http://novamedia.localhost/{}", "0".repeat(32))),
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            nf(&format!("http://helmmedia.localhost/{}/x", o.id)),
+            nf(&format!("http://novamedia.localhost/{}/x", o.id)),
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            nf(&format!("http://helmmedia.localhost/../{}", o.id)),
+            nf(&format!("http://novamedia.localhost/../{}", o.id)),
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            nf("http://helmmedia.localhost/C:/Windows/win.ini"),
+            nf("http://novamedia.localhost/C:/Windows/win.ini"),
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            nf(&format!("http://helmmedia.localhost/{}", o.id)),
+            nf(&format!("http://novamedia.localhost/{}", o.id)),
             StatusCode::PARTIAL_CONTENT
         );
         // every answer carries a CSP that allows nothing
-        let r = get(&m, "http://helmmedia.localhost/x", None, Method::GET);
+        let r = get(&m, "http://novamedia.localhost/x", None, Method::GET);
         assert_eq!(r.headers()[header::CONTENT_SECURITY_POLICY], CSP_NONE);
         m.close(&o.id);
         assert_eq!(
-            nf(&format!("http://helmmedia.localhost/{}", o.id)),
+            nf(&format!("http://novamedia.localhost/{}", o.id)),
             StatusCode::NOT_FOUND
         );
     }
@@ -383,7 +383,7 @@ mod tests {
         }
         // the first is used again, so one more token pushes out the second (least recently used)
         std::thread::sleep(std::time::Duration::from_millis(5));
-        let url = |id: &str| format!("http://helmmedia.localhost/{id}");
+        let url = |id: &str| format!("http://novamedia.localhost/{id}");
         assert_eq!(
             get(&m, &url(&first.id), None, Method::GET).status(),
             StatusCode::PARTIAL_CONTENT

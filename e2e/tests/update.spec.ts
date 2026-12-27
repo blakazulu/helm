@@ -2,15 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, logFiles, sandboxLogs, test } from '../fixtures';
-import { launchApp, type HelmApp } from '../fixtures/app';
+import { launchApp, type NovaApp } from '../fixtures/app';
 import { startFakeGithub, type FakeGithub, type FakeGithubOptions } from '../fixtures/fake-github';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
 /**
  * The update popup (docs/superpowers/specs/2026-12-02-update-check-design.md; look: mockups/round21/3-release.html).
  *
- * A newer Helm shows a popup at the bottom left with Update now, On next close and Dismiss. Update now asks first when
- * agents are working or terminals are open (and says how many); then it downloads (with a bar), and Helm closes and
+ * A newer Nova shows a popup at the bottom left with Update now, On next close and Dismiss. Update now asks first when
+ * agents are working or terminals are open (and says how many); then it downloads (with a bar), and Nova closes and
  * installs. On next close downloads quietly and waits. Failures say that nothing was installed. These tests drive the
  * page with fake bridge calls; the Rust side and the installer have their own tests (update.rs, and the end-to-end
  * part of this file).
@@ -22,7 +22,7 @@ const OFFER = {
   version: '0.11.3',
   notes: ['Answer buttons that only said "a" and "b" now show the words', 'Branch names line up in the sidebar', 'Installers now come from GitHub'],
   size: 4_489_980,
-  url: 'https://github.com/blakazulu/helm/releases/download/v0.11.3/Helm_0.11.3_x64-setup.exe',
+  url: 'https://github.com/blakazulu/nova/releases/download/v0.11.3/Nova_0.11.3_x64-setup.exe',
   sha256: '0'.repeat(64),
 };
 
@@ -32,10 +32,10 @@ async function fake(page: Page, counts = { working: 0, terms: 0 }) {
   await js(
     page,
     `window.__up={calls:[],dl:null};
-     desktop.helm.updateDownload=cb=>new Promise((res,rej)=>{__up.calls.push('download');__up.dl={res,rej,cb};});
-     desktop.helm.updateInstall=async now=>{__up.calls.push('install:'+now);};
-     desktop.helm.updateCancel=async()=>{__up.calls.push('cancel');__up.dl&&__up.dl.rej(new Error('cancelled'));};
-     desktop.helm.updateUnschedule=async()=>{__up.calls.push('unschedule');};
+     desktop.nova.updateDownload=cb=>new Promise((res,rej)=>{__up.calls.push('download');__up.dl={res,rej,cb};});
+     desktop.nova.updateInstall=async now=>{__up.calls.push('install:'+now);};
+     desktop.nova.updateCancel=async()=>{__up.calls.push('cancel');__up.dl&&__up.dl.rej(new Error('cancelled'));};
+     desktop.nova.updateUnschedule=async()=>{__up.calls.push('unschedule');};
      upCounts=()=>(${JSON.stringify(counts)});
      UP.ready='';UP.busy=false;upHideNow&&upHideNow();true`,
   );
@@ -57,7 +57,7 @@ test.describe('the update popup', { tag: ['@app', '@update'] }, () => {
     await fake(page);
     await offer(page);
     const p = pop(page);
-    await expect(p).toContainText('A new Helm is ready');
+    await expect(p).toContainText('A new Nova is ready');
     await expect(p.locator('.upd-ver')).toContainText('0.11.3');
     await expect(p.locator('.upd-ver')).toContainText('4.3 MB');
     expect(await p.locator('.upd-new li').allTextContents()).toEqual(OFFER.notes);
@@ -128,7 +128,7 @@ test.describe('the update popup', { tag: ['@app', '@update'] }, () => {
     await expect(pop(page)).toContainText('2.1 of 4.3 MB');
     await js(page, '__up.dl.res()');
     await expect.poll(() => state(page)).toBe('install');
-    await expect(pop(page)).toContainText('Closing Helm to install 0.11.3');
+    await expect(pop(page)).toContainText('Closing Nova to install 0.11.3');
     expect(await calls(page)).toEqual(['download', 'install:true']);
     // no buttons while it hands over
     await expect(pop(page).getByRole('button', { name: /Update|Dismiss|Cancel|Back/ })).toHaveCount(0);
@@ -170,7 +170,7 @@ test.describe('the update popup', { tag: ['@app', '@update'] }, () => {
     await js(page, '__up.dl.res()');
     await expect.poll(() => state(page)).toBe('sched');
     expect(await calls(page)).toEqual(['download', 'install:false']);
-    await expect(pop(page)).toContainText('Ready for when you close Helm');
+    await expect(pop(page)).toContainText('Ready for when you close Nova');
     for (const n of ['Update now instead', 'Cancel']) await expect(btn(page, n)).toBeVisible();
     await btn(page, 'Cancel').click();
     await expect.poll(() => state(page)).toBe('offer');
@@ -229,7 +229,7 @@ test.describe('the update popup', { tag: ['@app', '@update'] }, () => {
   test('Cancel returns to the offer at once, even if the download never answers', async ({ app }) => {
     const { page } = app;
     await fake(page);
-    await js(page, 'desktop.helm.updateCancel=async()=>{__up.calls.push("cancel");};true'); // the stalled download does not react
+    await js(page, 'desktop.nova.updateCancel=async()=>{__up.calls.push("cancel");};true'); // the stalled download does not react
     await offer(page);
     await btn(page, 'Update now').click();
     await expect.poll(() => state(page)).toBe('down');
@@ -247,8 +247,8 @@ test.describe('the update popup', { tag: ['@app', '@update'] }, () => {
       ['checksum', 'The download did not match its checksum'],
       ['size', 'The download was not the size GitHub lists'],
       ['network', 'The download did not arrive'],
-      ['disk', 'Helm could not save the download'],
-      ['refused', 'Helm could not use this download'],
+      ['disk', 'Nova could not save the download'],
+      ['refused', 'Nova could not use this download'],
     ];
     for (const [code, text] of words) {
       await fake(page);
@@ -351,8 +351,8 @@ test.describe('the update check and Settings > About and logs', { tag: ['@app', 
     await js(
       page,
       `window.__ck={manual:[],sets:[]};UP.started=false;
-       desktop.helm.updateCheck=async m=>{__ck.manual.push(!!m);return ${JSON.stringify(answer)};};
-       desktop.helm.updateSettings=async v=>{if(v!=null){__ck.sets.push(v);window.__on=v;}return window.__on;};
+       desktop.nova.updateCheck=async m=>{__ck.manual.push(!!m);return ${JSON.stringify(answer)};};
+       desktop.nova.updateSettings=async v=>{if(v!=null){__ck.sets.push(v);window.__on=v;}return window.__on;};
        window.__on=${on};upHideNow();true`,
     );
   }
@@ -396,7 +396,7 @@ test.describe('the update check and Settings > About and logs', { tag: ['@app', 
     await expect(sw).toHaveAttribute('aria-checked', 'false');
     await sw.click();
     await expect(sw).toHaveAttribute('aria-checked', 'true');
-    await expect(page.locator('.prefs')).toContainText('Helm asks GitHub once at start. It downloads only after you click.');
+    await expect(page.locator('.prefs')).toContainText('Nova asks GitHub once at start. It downloads only after you click.');
     await js(page, 'closePrefs(true);true');
   });
 
@@ -404,7 +404,7 @@ test.describe('the update check and Settings > About and logs', { tag: ['@app', 
     const { page } = app;
     const line = () => page.locator('.prefs [data-out=updMsg]');
     for (const [answer, text] of [
-      [{ state: 'same' }, 'Helm is up to date.'],
+      [{ state: 'same' }, 'Nova is up to date.'],
       [{ state: 'error' }, 'Could not reach GitHub. Try again later.'],
     ] as const) {
       await bridge(page, answer);
@@ -432,7 +432,7 @@ test.describe('the update check and Settings > About and logs', { tag: ['@app', 
   });
 });
 
-/* ---- the Rust side end to end: Helm runs against a fake GitHub and a fake installer ---- */
+/* ---- the Rust side end to end: Nova runs against a fake GitHub and a fake installer ---- */
 
 const alive = (pid: number) => {
   try {
@@ -443,20 +443,20 @@ const alive = (pid: number) => {
   }
 };
 const argsFile = (root: string) => path.join(root, 'installer-args.json');
-const updatesDir = (root: string) => path.join(root, '.helm-e2e', 'updates');
+const updatesDir = (root: string) => path.join(root, '.nova-e2e', 'updates');
 const readArgs = (root: string) => JSON.parse(fs.readFileSync(argsFile(root), 'utf8')) as { file: string; args: string[]; pid: number };
 const logText = (root: string) => logFiles(sandboxLogs(root)).map((f) => fs.readFileSync(f, 'utf8')).join('');
 
-type Live = { app: HelmApp; root: string; gh: FakeGithub; stop: () => Promise<void> };
+type Live = { app: NovaApp; root: string; gh: FakeGithub; stop: () => Promise<void> };
 
-/** A sandbox, a fake GitHub and a fake installer; Helm started against them (the check runs 300 ms after the board is ready). */
+/** A sandbox, a fake GitHub and a fake installer; Nova started against them (the check runs 300 ms after the board is ready). */
 async function start(opts: FakeGithubOptions = {}, o: { root?: string; hold?: number; gh?: FakeGithub; before?: (root: string) => void } = {}): Promise<Live> {
   const root = o.root ?? makeSandbox();
   const gh = o.gh ?? (await startFakeGithub(opts));
   const wrapper = path.join(root, 'fake-installer.cmd');
   fs.writeFileSync(wrapper, `@echo off\r\n"${process.execPath}" "${path.resolve(__dirname, '..', 'fixtures', 'fake-installer.mjs')}" %*\r\n`);
   o.before?.(root);
-  const { app, stop } = await launchApp(root, { HELM_UPDATE_URL: gh.url, HELM_UPDATE_RUN: wrapper, FAKE_INSTALLER_HOLD_MS: String(o.hold ?? 0) });
+  const { app, stop } = await launchApp(root, { NOVA_UPDATE_URL: gh.url, NOVA_UPDATE_RUN: wrapper, FAKE_INSTALLER_HOLD_MS: String(o.hold ?? 0) });
   return {
     app,
     root,
@@ -469,7 +469,7 @@ async function start(opts: FakeGithubOptions = {}, o: { root?: string; hold?: nu
   };
 }
 /** A normal close of the window, as the close button does it. */
-const quit = (app: HelmApp) => app.page.evaluate(() => (window as any).__TAURI__.window.getCurrentWindow().close()).catch(() => {});
+const quit = (app: NovaApp) => app.page.evaluate(() => (window as any).__TAURI__.window.getCurrentWindow().close()).catch(() => {});
 const popupUp = (page: Page) => expect(page.locator('#upd.in')).toBeVisible({ timeout: 30_000 });
 const ready = (page: Page) => expect.poll(() => js<boolean>(page, "tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 }).toBe(true);
 
@@ -485,14 +485,14 @@ test.describe('the update check against a fake GitHub', { tag: ['@app', '@update
       expect(l.gh.requests).toEqual(['GET /release']);
       const log = logText(l.root);
       expect(log).toContain('update');
-      for (const secret of ['Zebra', 'Quokka', '0.99.0', '127.0.0.1', 'Helm_0.99.0']) expect(log, secret).not.toContain(secret);
+      for (const secret of ['Zebra', 'Quokka', '0.99.0', '127.0.0.1', 'Nova_0.99.0']) expect(log, secret).not.toContain(secret);
       expect(l.app.consoleErrors).toEqual([]);
     } finally {
       await l.stop();
     }
   });
 
-  test('Update now downloads, runs the installer with /S /UPDATE /R, closes Helm, and the installer outlives it', async () => {
+  test('Update now downloads, runs the installer with /S /UPDATE /R, closes Nova, and the installer outlives it', async () => {
     const l = await start({}, { hold: 4000 });
     try {
       const { page } = l.app;
@@ -505,9 +505,9 @@ test.describe('the update check against a fake GitHub', { tag: ['@app', '@update
       const got = readArgs(l.root);
       expect(got.args).toEqual(['/S', '/UPDATE', '/R']);
       expect(path.dirname(got.file).toLowerCase()).toBe(updatesDir(l.root).toLowerCase());
-      expect(path.basename(got.file)).toBe('Helm_0.99.0_x64-setup.exe');
+      expect(path.basename(got.file)).toBe('Nova_0.99.0_x64-setup.exe');
       expect(fs.readFileSync(got.file).equals(l.gh.asset)).toBe(true);
-      // Helm is gone (and its kill-on-close job with it), the installer still runs
+      // Nova is gone (and its kill-on-close job with it), the installer still runs
       expect(alive(got.pid)).toBe(true);
       await expect.poll(() => alive(got.pid), { timeout: 15_000 }).toBe(false);
     } finally {
@@ -515,7 +515,7 @@ test.describe('the update check against a fake GitHub', { tag: ['@app', '@update
     }
   });
 
-  test('On next close runs nothing while Helm runs, then /S /UPDATE without /R when it quits', async () => {
+  test('On next close runs nothing while Nova runs, then /S /UPDATE without /R when it quits', async () => {
     const l = await start();
     try {
       const { page } = l.app;
@@ -609,8 +609,8 @@ test.describe('the update check against a fake GitHub', { tag: ['@app', '@update
         gh,
         before: (r) => {
           fs.mkdirSync(updatesDir(r), { recursive: true });
-          fs.writeFileSync(path.join(updatesDir(r), 'Helm_0.0.1_x64-setup.exe'), 'old');
-          fs.writeFileSync(path.join(updatesDir(r), 'Helm_0.0.2_x64-setup.exe.part'), 'half');
+          fs.writeFileSync(path.join(updatesDir(r), 'Nova_0.0.1_x64-setup.exe'), 'old');
+          fs.writeFileSync(path.join(updatesDir(r), 'Nova_0.0.2_x64-setup.exe.part'), 'half');
         },
       });
       await popupUp(l.app.page);
@@ -635,7 +635,7 @@ test.describe('the update check against a fake GitHub', { tag: ['@app', '@update
     const root = makeSandbox();
     const wrapper = path.join(root, 'fake-installer.cmd');
     fs.writeFileSync(wrapper, '@echo off\r\n');
-    const { app, stop } = await launchApp(root, { HELM_UPDATE_URL: url, HELM_UPDATE_RUN: wrapper });
+    const { app, stop } = await launchApp(root, { NOVA_UPDATE_URL: url, NOVA_UPDATE_RUN: wrapper });
     try {
       await ready(app.page);
       await expect.poll(() => logText(root), { timeout: 30_000 }).toMatch(/update\s+check/);

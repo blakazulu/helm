@@ -133,7 +133,7 @@ function cargoChange(a, b, rust, users) {
 }
 
 function lockChange(a, b) {
-  const set = (t) => new Set([...t.replace(/\r\n/g, '\n').matchAll(/\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"/g)].filter((m) => m[1] !== 'helm').map((m) => `${m[1]} ${m[2]}`));
+  const set = (t) => new Set([...t.replace(/\r\n/g, '\n').matchAll(/\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"/g)].filter((m) => m[1] !== 'nova').map((m) => `${m[1]} ${m[2]}`));
   const x = set(a), y = set(b), gone = [...x].filter((p) => !y.has(p));
   return gone.length ? { full: `${gone[0]} was updated or removed` } : { tags: [], modules: [] };
 }

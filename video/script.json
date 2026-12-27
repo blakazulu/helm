@@ -1,5 +1,5 @@
 {
-  "_about": "The Helm video, scene by scene. slot = seconds on screen. caption = on-screen text (a lower third). narration = what the voice says (VoiceStudio; [pause] markers and [[respellings]] are read by VoiceStudio). Edit here, then re-run video/record.mjs and video/narrate.mjs.",
+  "_about": "The Nova video, scene by scene. slot = seconds on screen. caption = on-screen text (a lower third). narration = what the voice says (VoiceStudio; [pause] markers and [[respellings]] are read by VoiceStudio). Edit here, then re-run video/record.mjs and video/narrate.mjs.",
   "scenes": [
     {
       "id": "intro",
@@ -8,10 +8,10 @@
       "narration": "IDEs are dead. [pause 300ms] Now it's time for something new."
     },
     {
-      "id": "meet-helm",
+      "id": "meet-nova",
       "slot": 10,
       "caption": "One board. Every agent. Every project.",
-      "narration": "This is Helm. Every agent, every project, one board. Watch the lines: each window links to the one it came from."
+      "narration": "This is Nova. Every agent, every project, one board. Watch the lines: each window links to the one it came from."
     },
     {
       "id": "right-click",
@@ -29,7 +29,7 @@
       "id": "cockpit",
       "slot": 20,
       "caption": "Needs you? One click, or Ctrl+J.",
-      "narration": "When an agent needs you, Helm tells you. Ctrl J takes you there, and one click answers it."
+      "narration": "When an agent needs you, Nova tells you. Ctrl J takes you there, and one click answers it."
     },
     {
       "id": "mockups",
@@ -47,7 +47,7 @@
       "id": "dev-servers",
       "slot": 20,
       "caption": "Dev servers. Phone size. Scan to open on your phone.",
-      "narration": "Helm finds your dev servers. See the site at phone size, reload on save, and scan one code to open it on your phone."
+      "narration": "Nova finds your dev servers. See the site at phone size, reload on save, and scan one code to open it on your phone."
     },
     {
       "id": "control-center",
@@ -64,8 +64,8 @@
     {
       "id": "close",
       "slot": 9,
-      "card": ["[[VS Code|vee ess code]] is where you write code.", "Helm is where you run the people who write it for you.", "Mission control for your agents."],
-      "narration": "[[VS Code|vee ess code]] is where you write code. Helm is where you run the people who write it for you. Helm."
+      "card": ["[[VS Code|vee ess code]] is where you write code.", "Nova is where you run the people who write it for you.", "Mission control for your agents."],
+      "narration": "[[VS Code|vee ess code]] is where you write code. Nova is where you run the people who write it for you. Nova."
     }
   ]
 }

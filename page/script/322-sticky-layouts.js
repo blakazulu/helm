@@ -1,7 +1,7 @@
 /* ==================== sticky layouts ====================
    Grid, side by side, stacked and focus stay on once picked (LAY, part 240): the windows are fitted again when the
-   sidebar, Helm's window, or the set of windows changes, until the user moves or resizes one (layEnd). Cascade is laid
-   out once. A refit is Helm's doing, so it never changes a window's own place (t.home). */
+   sidebar, Nova's window, or the set of windows changes, until the user moves or resizes one (layEnd). Cascade is laid
+   out once. A refit is Nova's doing, so it never changes a window's own place (t.home). */
 const LAY_KEY='canvas-terminal-sticky',LAY_MODES=['grid','cols','rows','focus'];
 /* the windows a layout holds: not a watch card, not one pinned to a corner (nor, for now, a minimized one) */
 const layHolds=t=>tiles.includes(t)&&!t.el.classList.contains('closing')&&t.kind!=='watch'&&!t.corner&&!t.tm;

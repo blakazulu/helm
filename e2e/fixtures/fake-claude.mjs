@@ -7,9 +7,9 @@
  * text plus Enter is a prompt). It never talks to any service.
  *
  * Every input chunk it receives is appended to FAKE_CLAUDE_LOG as a JSON line, so a
- * test can assert exactly what Helm typed. With FAKE_CLAUDE_HOOKS (a settings.json
+ * test can assert exactly what Nova typed. With FAKE_CLAUDE_HOOKS (a settings.json
  * path) it runs the hook commands found there, like Claude Code does, with the
- * same stdin JSON (prompt text included, which Helm must never keep).
+ * same stdin JSON (prompt text included, which Nova must never keep).
  *
  * FAKE_CLAUDE_SCENARIO: "full" (default), "stubborn" (works forever, ignores Ctrl+C) or "loop"
  * (the stress runs: rounds of work, a permission menu it answers itself after a few seconds,
@@ -18,7 +18,7 @@
  * (another question, other options), or "swapcmd" for the same question about another command.
  * FAKE_CLAUDE_FIRST_CMD: the command its first permission dialog asks about.
  * FAKE_CLAUDE_HOLD=1: a "push" turn works until the test writes "finish" into FAKE_CLAUDE_CTRL (a turn that ends
- * by the clock can be over before Helm has read the screen once, and then Helm never saw it working).
+ * by the clock can be over before Nova has read the screen once, and then Nova never saw it working).
  * FAKE_CLAUDE_TRUST=1: it starts on Claude Code's "Do you trust the files in this folder?" menu (1 goes on, 2 exits).
  * Usage: node fake-claude.mjs [prompt]
  */

@@ -5,7 +5,7 @@ import { expect, test, typeText } from '../fixtures';
 import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
- * Nova's answer, part one (slice 2 of Nova's surface, plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md,
+ * Nova AI's answer, part one (slice 2 of Nova AI's surface, plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md,
  * Task 3): the talk's web sources and typed turns on the page (part 767). Rust's 'grounding' event (one per frame's
  * groundingMetadata, stamped with the reply's turn) is kept per turn in NG: sources merged across frames and capped,
  * supports pointing into the merged list, the Google queries as text; the newest NG_TURNS turns; all gone at a talk's
@@ -22,8 +22,8 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
  * up to ANS_KEEP, memory only) with the sources of its turn (the app: nsSources(ctx.turn) and later ones through
  * ansGround; the demo: Task 6's DEMO_ANSWER) and draws the mockup's answer: the question, the short answer, the longer
  * text with citation buttons ([k] of a source that exists), "N sources agree" or "N sources", the Google Search line
- * (queries as text), the sources with what they back up and Open source; Ask more (Nova's follow-ups and the field
- * nova.ask, into the talk) and Copy. A read answers counts only. Review Focus 1 (late sources), 2 (too much from Nova,
+ * (queries as text), the sources with what they back up and Open source; Ask more (Nova AI's follow-ups and the field
+ * nova.ask, into the talk) and Copy. A read answers counts only. Review Focus 1 (late sources), 2 (too much from Nova AI,
  * citations without a source, reads never carry text) and 3 (Hebrew).
  *
  * Since the web card (plan docs/superpowers/plans/2026-12-15-nova-web-card.md, Task 4): the answer has no chip or card
@@ -168,14 +168,14 @@ appOnly.push(['the tool event carries its turn into the call', async (page, erro
 const SECRET = 'what about the k2 summit';
 appOnly.push(['typed words: each outcome says why, the field keeps them until they went, and never approves', async (page, errors, _w, sandbox) => {
   await ready(page);
-  await js(page, `window.__tt=desktop.helm.novaTextTurn;window.__ans=[];window.__calls=0;
-    desktop.helm.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();if(a==='throw')throw new Error('x');return a};
+  await js(page, `window.__tt=desktop.nova.novaTextTurn;window.__ans=[];window.__calls=0;
+    desktop.nova.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();if(a==='throw')throw new Error('x');return a};
     window.__cap=[];window.__nc=novaCaption;novaCaption=(t,w)=>{__cap.push([t,w]);return __nc(t,w)};true`);
   const say = (o: string) => js<string>(page, `nsTypeSay(${JSON.stringify(o)})`);
   const lastHeard = () => js<string>(page, "(()=>{const T=ND.talks[0];if(!T||T.key!==ndKey())return'';const u=ndLastTurn(T);return u?u.hd:''})()");
   try {
     await js(page, 'NOVA.live=true;true');
-    // sent: the caption and a finished user line in What Nova did
+    // sent: the caption and a finished user line in What Nova AI did
     await js(page, "__ans.push('sent');true");
     expect(await js<string>(page, `nsTypeToNova(${JSON.stringify('  ' + SECRET + '  ')})`)).toBe('sent');
     expect(await js<unknown[]>(page, '__cap.at(-1)')).toEqual([SECRET, 'You']);
@@ -184,12 +184,12 @@ appOnly.push(['typed words: each outcome says why, the field keeps them until th
     await js(page, "__ans.push('busy');true");
     expect(await js<string>(page, "nsTypeToNova('x')")).toBe('busy');
     expect(await toastText(page)).toBe(await say('busy'));
-    expect(await say('busy')).toBe("Nova can't take typed words right now. Try again in a moment.");
+    expect(await say('busy')).toBe("Nova AI can't take typed words right now. Try again in a moment.");
     await js(page, "__ans.push('throw');true");
     expect(await js<string>(page, "nsTypeToNova('x')")).toBe('busy');
     await js(page, "__ans.push('none');true");
     expect(await js<string>(page, "nsTypeToNova('x')")).toBe('none');
-    expect(await toastText(page)).toBe('Nova is not in a talk. Click Nova, then ask again.');
+    expect(await toastText(page)).toBe('Nova AI is not in a talk. Click Nova AI, then ask again.');
     expect(await js<string>(page, "nsTypeToNova('   ')")).toBe('empty');
 
     // the field: sent clears it; busy and none keep it
@@ -213,10 +213,10 @@ appOnly.push(['typed words: each outcome says why, the field keeps them until th
     expect(await js<unknown[]>(page, "[__f.value,__f.classList.contains('sending'),__f.readOnly]")).toEqual(['q2', false, false]);
     expect(await toastText(page)).toBe(await say('dropped'));
     // the 'typed' event before the queued answer still settles the field
-    await js(page, "__f.value='q3';desktop.helm.novaTextTurn=async()=>{novaEvent(NOVA.sess,{t:'typed',outcome:'sent'});return'queued'};true");
+    await js(page, "__f.value='q3';desktop.nova.novaTextTurn=async()=>{novaEvent(NOVA.sess,{t:'typed',outcome:'sent'});return'queued'};true");
     expect(await js<string>(page, 'nsTypeField(__f)')).toBe('queued');
     expect(await js<unknown[]>(page, "[__f.value,__f.classList.contains('sending'),NT.early.length]")).toEqual(['', false, 0]);
-    await js(page, "desktop.helm.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();if(a==='throw')throw new Error('x');return a};true");
+    await js(page, "desktop.nova.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();if(a==='throw')throw new Error('x');return a};true");
     // a stale early outcome (typed events carry no id) settles no later line: older than NT_EARLY_MS it is dropped
     await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'sent'});true");
     expect(await js<number>(page, 'NT.early.length')).toBe(1);
@@ -227,15 +227,15 @@ appOnly.push(['typed words: each outcome says why, the field keeps them until th
     await js(page, "NS.skew=0;novaEvent(NOVA.sess,{t:'typed',outcome:'dropped'});true");
     expect(await js<unknown[]>(page, "[__f.value,__f.classList.contains('sending')]")).toEqual(['q5', false]);
     // the user's edit while Rust answered is never overwritten when the queued line is dropped (nor cleared when sent)
-    await js(page, "__f.value='q6';desktop.helm.novaTextTurn=async()=>{__f.value='my edit';return'queued'};true");
+    await js(page, "__f.value='q6';desktop.nova.novaTextTurn=async()=>{__f.value='my edit';return'queued'};true");
     expect(await js<string>(page, 'nsTypeField(__f)')).toBe('queued');
     await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'dropped'});true");
     expect(await js<unknown[]>(page, "[__f.value,__f.readOnly]")).toEqual(['my edit', false]);
-    await js(page, "__f.value='q7';desktop.helm.novaTextTurn=async()=>{__f.value='other edit';return'queued'};true");
+    await js(page, "__f.value='q7';desktop.nova.novaTextTurn=async()=>{__f.value='other edit';return'queued'};true");
     expect(await js<string>(page, 'nsTypeField(__f)')).toBe('queued');
     await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'sent'});true");
     expect(await js<string>(page, '__f.value')).toBe('other edit');
-    await js(page, "desktop.helm.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();if(a==='throw')throw new Error('x');return a};true");
+    await js(page, "desktop.nova.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();if(a==='throw')throw new Error('x');return a};true");
     // onDone: once, with the final word, never with text
     await js(page, "window.__od=[];window.__odf=w=>__od.push(w);__f.value='q8';__ans.push('queued');true");
     expect(await js<string>(page, 'nsTypeField(__f,{onDone:__odf})')).toBe('queued');
@@ -257,10 +257,10 @@ appOnly.push(['typed words: each outcome says why, the field keeps them until th
     expect(await js<unknown[]>(page, "[__f.value,__f.classList.contains('sending'),NT.wait.length,NT.early.length]")).toEqual(['q4', false, 0, 0]);
     expect(await js<string[]>(page, '__od')).toEqual(['dropped']);
     // a queued answer that comes after the talk ended is none, and nothing waits
-    await js(page, "NOVA.live=true;desktop.helm.novaTextTurn=async()=>{novaEnded('stopped');return'queued'};true");
+    await js(page, "NOVA.live=true;desktop.nova.novaTextTurn=async()=>{novaEnded('stopped');return'queued'};true");
     expect(await js<string>(page, "nsTypeToNova('late')")).toBe('none');
     expect(await js<number>(page, 'NT.wait.length')).toBe(0);
-    await js(page, "desktop.helm.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();if(a==='throw')throw new Error('x');return a};true");
+    await js(page, "desktop.nova.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();if(a==='throw')throw new Error('x');return a};true");
 
     // no talk: none, without asking Rust
     const n0 = await js<number>(page, '__calls');
@@ -268,7 +268,7 @@ appOnly.push(['typed words: each outcome says why, the field keeps them until th
     expect(await js<string>(page, "nsTypeToNova('x')")).toBe('none');
     expect(await js<number>(page, '__calls')).toBe(n0);
 
-    // an approval waiting, with the gate open (Nova spoke after the request and has been quiet NOVA_QUIET_MS, as
+    // an approval waiting, with the gate open (Nova AI spoke after the request and has been quiet NOVA_QUIET_MS, as
     // novaHeard needs): typing its phrase approves nothing; the same phrase heard does
     const box = path.join(sandbox!, 'nova-typed');
     const stem = 'typed-' + Date.now(), name = stem + '.txt';
@@ -300,7 +300,7 @@ appOnly.push(['typed words: each outcome says why, the field keeps them until th
     expect(logs).not.toContain(SECRET);
     expect(logs).not.toContain(ask.phrase!);
   } finally {
-    await js(page, "desktop.helm.novaTextTurn=window.__tt;novaCaption=window.__nc;NOVA.live=false;NAP.apr=null;NS.skew=0;window.__f?.remove();true");
+    await js(page, "desktop.nova.novaTextTurn=window.__tt;novaCaption=window.__nc;NOVA.live=false;NAP.apr=null;NS.skew=0;window.__f?.remove();true");
   }
   expect(errors).toEqual([]);
 }]);
@@ -315,7 +315,7 @@ const BLOCK = CARD + ' .ns-wb .ns-an';
 type Ans = { ok?: boolean; said?: string; error?: string };
 type Ctx = { cancelled: boolean; turn?: number; demo?: boolean };
 const ctxOf = (w: World, turn = 7): Ctx => (w === 'demo' ? { cancelled: false, demo: true } : { cancelled: false, turn });
-/** show answer through the tool, as Nova calls it (open: she was asked to show it). */
+/** show answer through the tool, as Nova AI calls it (open: she was asked to show it). */
 const answer = (page: Page, args: object | null, ctx: Ctx, open = true) =>
   js<Ans>(page, `novaRunTool('show',${JSON.stringify({ kind: 'answer', ...(args ? { args: JSON.stringify(args) } : {}), ...(open ? { open: true } : {}) })},${JSON.stringify(ctx)})`);
 /** No answers or stories, no selection, the web card closed at once (its chip is always there), no sources. */
@@ -456,7 +456,7 @@ cardApp.push(['late sources reach the open card and the list', async (page, erro
     await expect(card.locator('.ns-an-s')).toBeHidden();
     await ground(page, { turn: 8, chunks: [ch('a'), ch('b')], supports: [], queries: [] });
     await expect(card.locator('.ns-an-s li')).toHaveCount(2);
-    // a later turn's answer without sources of its own shows turn 8's (Nova often shows turns after she searched),
+    // a later turn's answer without sources of its own shows turn 8's (Nova AI often shows turns after she searched),
     // and turn 8's third source reaches both it and turn 8's answer in the history
     await answer(page, { q: 'nine', a: 'Turn 9.' }, { cancelled: false, turn: 9 });
     await expect(card.locator('.ns-an-a')).toHaveText('Turn 9.');
@@ -522,7 +522,7 @@ cardApp.push(['the list keeps up to seven answers, newest first; each row shows 
   expect(errors).toEqual([]);
 }]);
 
-cardApp.push(['what Nova sends that is too much', async (page, errors) => {
+cardApp.push(['what Nova AI sends that is too much', async (page, errors) => {
   await ready(page);
   await cardReset(page);
   try {
@@ -577,8 +577,8 @@ cardBodies.push(['Hebrew reads right to left with its citations', async (page, e
 cardBodies.push(['Open source opens only its own link, quietly', async (page, errors, w) => {
   await ready(page);
   await cardReset(page);
-  const spy = w === 'app' ? "window.__ol=[];window.__olReal=desktop.helm.openLink;desktop.helm.openLink=async(u,q)=>{__ol.push([u,q])};true" : "window.__ol=[];window.__olReal=window.open;window.open=(u,t,f)=>{__ol.push([u,t]);return null};true";
-  const unspy = w === 'app' ? 'desktop.helm.openLink=window.__olReal;true' : 'window.open=window.__olReal;true';
+  const spy = w === 'app' ? "window.__ol=[];window.__olReal=desktop.nova.openLink;desktop.nova.openLink=async(u,q)=>{__ol.push([u,q])};true" : "window.__ol=[];window.__olReal=window.open;window.open=(u,t,f)=>{__ol.push([u,t]);return null};true";
+  const unspy = w === 'app' ? 'desktop.nova.openLink=window.__olReal;true' : 'window.open=window.__olReal;true';
   await js(page, spy);
   try {
     if (w === 'app') await ground(page, { turn: 7, chunks: [ch('one', 'https://one.example/a'), { title: 'two.example', uri: '' }], supports: [], queries: [] });
@@ -639,7 +639,7 @@ cardBodies.push(['a follow-up from the card', async (page, errors, w) => {
     await page.keyboard.press('Enter');
     await expect.poll(() => js<number>(page, '__typed.length')).toBe(3);
     await expect(field).toHaveValue('keep me');
-    expect(await toastText(page)).toBe('Nova is not in a talk. Click Nova, then ask again.');
+    expect(await toastText(page)).toBe('Nova AI is not in a talk. Click Nova AI, then ask again.');
     // the field's Esc folds the card
     await page.keyboard.press('Escape');
     await expect(page.locator(CARD)).toHaveCount(0);
@@ -756,13 +756,13 @@ cardBodies.push(['typed words and a pill survive a fold, and a pill sends once',
   expect(errors).toEqual([]);
 }]);
 
-cardBodies.push(["Nova never sends the user's typed words: use_helm is refused, a made-up key or click sends nothing", async (page, errors, w) => {
+cardBodies.push(["Nova AI never sends the user's typed words: use_app is refused, a made-up key or click sends nothing", async (page, errors, w) => {
   await ready(page);
   await cardReset(page);
-  const WHY = "Those are the user's typed words to Nova; only the user types or picks them.";
+  const WHY = "Those are the user's typed words to Nova AI; only the user types or picks them.";
   // every outcome of nsTypeToNova (the field and the pills call it by name), and what reached Rust (the app)
   await js(page, "window.__ttn=nsTypeToNova;window.__outs=[];nsTypeToNova=async(...a)=>{const r=await __ttn(...a);__outs.push(r);return r};true");
-  if (w === 'app') await js(page, "window.__tt=desktop.helm.novaTextTurn;window.__calls=[];desktop.helm.novaTextTurn=async t=>{__calls.push(String(t));return'sent'};NOVA.live=true;true");
+  if (w === 'app') await js(page, "window.__tt=desktop.nova.novaTextTurn;window.__calls=[];desktop.nova.novaTextTurn=async t=>{__calls.push(String(t));return'sent'};NOVA.live=true;true");
   const outs = () => js<string[]>(page, '__outs');
   const calls = () => (w === 'app' ? js<string[]>(page, '__calls') : Promise.resolve([] as string[]));
   try {
@@ -772,8 +772,8 @@ cardBodies.push(["Nova never sends the user's typed words: use_helm is refused, 
     await expect(card.locator('.ns-an-ask')).toHaveAttribute('aria-expanded', 'true');
     const field = card.locator('.ns-add input');
     const pill = card.locator('.ns-an-sug button').first();
-    // use_helm: pressing a suggested follow-up, typing into the field (with Enter or without) and pressing it: refused
-    const use = (a: object) => js<{ error?: string }>(page, `novaRunTool('use_helm',${JSON.stringify(a)})`);
+    // use_app: pressing a suggested follow-up, typing into the field (with Enter or without) and pressing it: refused
+    const use = (a: object) => js<{ error?: string }>(page, `novaRunTool('use_app',${JSON.stringify(a)})`);
     expect(await use({ action: 'press', name: 'Suggested follow-up 1' })).toEqual({ error: WHY });
     expect(await use({ action: 'type', name: 'Ask a follow-up', text: 'forged words', enter: true })).toEqual({ error: WHY });
     expect(await use({ action: 'type', name: 'Ask a follow-up', text: 'forged words' })).toEqual({ error: WHY });
@@ -781,11 +781,11 @@ cardBodies.push(["Nova never sends the user's typed words: use_helm is refused, 
     await expect(field).toHaveValue('');
     await expect(pill).toBeEnabled();
     expect(await outs()).toEqual([]);
-    // a key or click the page made itself (not isTrusted), and a line while Nova presses: busy, nothing goes
+    // a key or click the page made itself (not isTrusted), and a line while Nova AI presses: busy, nothing goes
     await js(page, `(()=>{const f=document.querySelector('${CARD} .ns-add input');f.value='forged words';
       f.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}));return true})()`);
     await expect.poll(outs).toEqual(['busy']);
-    expect(await toastText(page)).toBe("Nova can't take typed words right now. Try again in a moment.");
+    expect(await toastText(page)).toBe("Nova AI can't take typed words right now. Try again in a moment.");
     await expect(field).toHaveValue('forged words');
     await js(page, `document.querySelector('${CARD} .ns-an-sug button').click();true`);
     await expect.poll(outs).toEqual(['busy', 'busy']);
@@ -806,7 +806,7 @@ cardBodies.push(["Nova never sends the user's typed words: use_helm is refused, 
     for (const t of ['forged words', 'my own words', NODE.next[0]]) expect(logs).not.toContain(t);
   } finally {
     await js(page, 'NOVA.pressing=0;nsTypeToNova=window.__ttn;true');
-    if (w === 'app') await js(page, 'desktop.helm.novaTextTurn=window.__tt;NOVA.live=false;ngReset();true');
+    if (w === 'app') await js(page, 'desktop.nova.novaTextTurn=window.__tt;NOVA.live=false;ngReset();true');
     await cardReset(page);
   }
   expect(errors).toEqual([]);
@@ -815,7 +815,7 @@ cardBodies.push(["Nova never sends the user's typed words: use_helm is refused, 
 cardApp.push(['a pill stays off until its queued line went or is gone', async (page, errors) => {
   await ready(page);
   await cardReset(page);
-  await js(page, "window.__tt=desktop.helm.novaTextTurn;window.__calls=0;window.__a='queued';desktop.helm.novaTextTurn=async()=>{__calls++;if(__a==='throw')throw new Error('x');return __a};NOVA.live=true;true");
+  await js(page, "window.__tt=desktop.nova.novaTextTurn;window.__calls=0;window.__a='queued';desktop.nova.novaTextTurn=async()=>{__calls++;if(__a==='throw')throw new Error('x');return __a};NOVA.live=true;true");
   const frame = () => js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
   try {
     await answer(page, NODE, { cancelled: false, turn: 7 });
@@ -840,7 +840,7 @@ cardApp.push(['a pill stays off until its queued line went or is gone', async (p
     await expect(pill).toBeDisabled();
     await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'dropped'});true");
     await expect(pill).toBeEnabled();
-    expect(await toastText(page)).toBe('Nova did not get your typed words. Send them again.');
+    expect(await toastText(page)).toBe('Nova AI did not get your typed words. Send them again.');
     // queued at the talk's end (ngReset settles every waiting line): on again
     await pill.click();
     await expect.poll(() => js<number>(page, '__calls')).toBe(3);
@@ -857,7 +857,7 @@ cardApp.push(['a pill stays off until its queued line went or is gone', async (p
     expect(await js<number>(page, '__calls')).toBe(5);
     expect(await js<number>(page, 'ANS.asking.size')).toBe(0);
   } finally {
-    await js(page, 'desktop.helm.novaTextTurn=window.__tt;NOVA.live=false;ngReset();true');
+    await js(page, 'desktop.nova.novaTextTurn=window.__tt;NOVA.live=false;ngReset();true');
     await cardReset(page);
   }
   expect(errors).toEqual([]);
@@ -866,7 +866,7 @@ cardApp.push(['a pill stays off until its queued line went or is gone', async (p
 cardApp.push(['a line still with Rust survives a fold, and dropped puts it back in view', async (page, errors) => {
   await ready(page);
   await cardReset(page);
-  await js(page, "window.__tt=desktop.helm.novaTextTurn;desktop.helm.novaTextTurn=async()=>'queued';NOVA.live=true;true");
+  await js(page, "window.__tt=desktop.nova.novaTextTurn;desktop.nova.novaTextTurn=async()=>'queued';NOVA.live=true;true");
   try {
     await answer(page, NODE, { cancelled: false, turn: 7 });
     const card = page.locator(CARD);
@@ -890,9 +890,9 @@ cardApp.push(['a line still with Rust survives a fold, and dropped puts it back 
     await expect(f2).toHaveValue('what about node 24?');
     await expect.poll(() => js<boolean>(page, `document.querySelector('${CARD} .ns-an-mi').inert`)).toBe(false);
     await expect(f2).not.toHaveClass(/\bsending\b/);
-    expect(await toastText(page)).toBe('Nova did not get your typed words. Send them again.');
+    expect(await toastText(page)).toBe('Nova AI did not get your typed words. Send them again.');
   } finally {
-    await js(page, "desktop.helm.novaTextTurn=window.__tt;NOVA.live=false;ngReset();ANS.field&&(ANS.field.querySelector('input').value='');true");
+    await js(page, "desktop.nova.novaTextTurn=window.__tt;NOVA.live=false;ngReset();ANS.field&&(ANS.field.querySelector('input').value='');true");
     await cardReset(page);
   }
   expect(errors).toEqual([]);
@@ -907,7 +907,7 @@ cardBodies.push(['every control of an open answer card with follow-ups has a nam
     const card = page.locator(CARD);
     await card.locator('.ns-an-ask').click();
     await expect(card.locator('.ns-an-ask')).toHaveAttribute('aria-expanded', 'true');
-    // the pills are named by fixed words and their number, never by Nova's text
+    // the pills are named by fixed words and their number, never by Nova AI's text
     expect(await js<string[]>(page, `[...document.querySelectorAll('${CARD} .ns-an-sug button')].map(b=>b.getAttribute('aria-label'))`)).toEqual([
       'Suggested follow-up 1',
       'Suggested follow-up 2',
@@ -921,13 +921,13 @@ cardBodies.push(['every control of an open answer card with follow-ups has a nam
   expect(errors).toEqual([]);
 }]);
 
-cardBodies.push(["Nova's show answer replaces the auto item Helm made for its turn", async (page, errors, w) => {
+cardBodies.push(["Nova AI's show answer replaces the auto item Nova made for its turn", async (page, errors, w) => {
   await ready(page);
   await cardReset(page);
   try {
     // a story first (newsAct drops this talk's newest auto item, so it goes in before the auto one)
     await js(page, `newsAct({topic:'Tech',stories:[{h:'A story'}]},${JSON.stringify(ctxOf(w))});nsPaintSoon('web');true`);
-    // Helm's own item for a search Nova did not show (part 7671's wsAutoFire): selected, so it shows
+    // Nova's own item for a search Nova AI did not show (part 7671's wsAutoFire): selected, so it shows
     await ground(page, { turn: 7, ...THREE });
     expect(await js<number>(page, "ansAuto('node lts',7)")).toBe(3);
     await js(page, "nsLand('answer',true);true");
@@ -936,7 +936,7 @@ cardBodies.push(["Nova's show answer replaces the auto item Helm made for its tu
     await expect(rowsOf(page)).toHaveCount(2);
     const autoId = await js<string>(page, 'ANS.list.at(-1).id');
     expect(await js<boolean>(page, `ANS.list.at(-1).auto===true&&WEB.sel?.id===${JSON.stringify(autoId)}`)).toBe(true);
-    // then Nova shows her own answer for the turn: the auto item gives way to it, and the selection moves to hers
+    // then Nova AI shows her own answer for the turn: the auto item gives way to it, and the selection moves to hers
     // (never left on the item that went)
     await js(page, 'NS.skew+=1000;true');
     // (its turn's: the demo's call names the turn too)
@@ -960,16 +960,16 @@ cardBodies.push(['an auto item of an earlier search stays when a later turn show
   await cardReset(page);
   try {
     const at = (turn: number) => ({ ...ctxOf(w), turn });
-    // Helm's own item for the search of turn 7
+    // Nova's own item for the search of turn 7
     await ground(page, { turn: 7, ...THREE });
     expect(await js<number>(page, "ansAuto('node lts',7)")).toBe(3);
     const autoId = await js<string>(page, 'ANS.list.at(-1).id');
-    // a later search (turn 9, sources of its own) and Nova's news for it: the turn 7 item stays
+    // a later search (turn 9, sources of its own) and Nova AI's news for it: the turn 7 item stays
     await ground(page, { turn: 9, chunks: [{ title: 'nine', uri: 'https://nine.example/' }], supports: [], queries: ['later'] });
     await js(page, 'NS.skew+=1000;true');
     await js(page, `newsAct({topic:'Tech',stories:[{h:'Later story'}]},${JSON.stringify(at(9))});true`);
     expect(await js<boolean>(page, `ANS.list.some(x=>x.id===${JSON.stringify(autoId)})`)).toBe(true);
-    // Nova's answer for turn 9 leaves it too
+    // Nova AI's answer for turn 9 leaves it too
     await js(page, 'NS.skew+=1000;true');
     await js(page, `ansAct({q:'Later?',a:'Later.'},${JSON.stringify(at(9))});true`);
     expect(await js<boolean>(page, `ANS.list.some(x=>x.id===${JSON.stringify(autoId)})`)).toBe(true);
@@ -990,7 +990,7 @@ cardBodies.push(['an auto item of an earlier search stays when a later turn show
   expect(errors).toEqual([]);
 }]);
 
-cardBodies.push(['answer and what Nova did', async (page, errors) => {
+cardBodies.push(['answer and what Nova AI did', async (page, errors) => {
   await ready(page);
   expect((await js<{ label: string }>(page, `ndWords('show',{kind:'answer',args:${JSON.stringify(JSON.stringify(NODE))}})`)).label).toBe('Web answer');
   expect((await js<{ label: string }>(page, "ndWords('show',{kind:'answer'})")).label).toBe('Showed the answer');
@@ -1007,19 +1007,19 @@ cardBodies.push(['no answer yet shows nothing', async (page, errors, w) => {
   expect(errors).toEqual([]);
 }]);
 
-test.describe("Nova's answer: sources and typed turns (app)", { tag: ['@app', '@novasurface'] }, () => {
+test.describe("Nova AI's answer: sources and typed turns (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox));
   for (const [name, body] of appOnly) test(name, async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox));
 });
 
-test.describe("Nova's answer: sources and typed turns (demo)", { tag: ['@demo', '@novasurface'] }, () => {
+test.describe("Nova AI's answer: sources and typed turns (demo)", { tag: ['@demo', '@novasurface'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
   test('typed words in the demo: the outcome is demo and its toast, nothing logged of the text', async ({ preview }) => {
     const page = preview.page;
     await ready(page);
     expect(await js<string>(page, `nsTypeToNova(${JSON.stringify(SECRET)})`)).toBe('demo');
-    expect(await toastText(page)).toBe('In the demo Nova only plays her script. In the Helm app this goes to Nova.');
+    expect(await toastText(page)).toBe('In the demo Nova AI only plays her script. In the Nova app this goes to Nova AI.');
     await js(page, "window.__f=document.createElement('input');window.__f.value='keep me';document.body.append(__f);true");
     expect(await js<string>(page, 'nsTypeField(__f)')).toBe('demo');
     expect(await js<string>(page, '__f.value')).toBe('keep me');
@@ -1029,13 +1029,13 @@ test.describe("Nova's answer: sources and typed turns (demo)", { tag: ['@demo', 
   });
 });
 
-test.describe("Nova's answer card (app)", { tag: ['@app', '@novasurface'] }, () => {
+test.describe("Nova AI's answer card (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of cardBodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
   for (const [name, body] of cardApp) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
 
-test.describe("Nova's answer card (demo)", { tag: ['@demo', '@novasurface'] }, () => {
+test.describe("Nova AI's answer card (demo)", { tag: ['@demo', '@novasurface'] }, () => {
   for (const [name, body] of cardBodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
   test("show answer in the demo is the app's", async ({ preview }) => {
     const page = preview.page;

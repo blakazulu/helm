@@ -27,8 +27,8 @@ async function watchCsp(page: Page) {
   });
 }
 /* WebView2 runs Tauri's start-up scripts in every frame; in the HTML preview without allow-scripts it refuses
-   them and says so in the console: the sandbox at work, not an error of Helm's (app only) */
-const SANDBOX_NOTE = /^Blocked script execution in 'http:\/\/helmpreview\.localhost\/\w+(?:\/[^']+)?' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
+   them and says so in the console: the sandbox at work, not an error of Nova's (app only) */
+const SANDBOX_NOTE = /^Blocked script execution in 'http:\/\/novapreview\.localhost\/\w+(?:\/[^']+)?' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
 async function clean(w: World) {
   expect(w.errors.filter((e) => !(w.app && SANDBOX_NOTE.test(e)))).toEqual([]);
   expect(await w.page.evaluate(() => (globalThis as any).__csp)).toEqual([]);
@@ -158,7 +158,7 @@ async function checkDocx(w: World) {
   const outline = peek.locator('.insp-in .is-item');
   await expect(outline).toHaveText(['1. Definitions', '2. Payment', '2.1 Late payment', '3. Signatures']);
   await expect(peek.locator('.insp-in .is-item.l2')).toHaveText(['2.1 Late payment']);
-  await expect(peek.locator('.insp-in .kv')).toContainText('Helm E2E');
+  await expect(peek.locator('.insp-in .kv')).toContainText('Nova E2E');
   await outline.filter({ hasText: '3. Signatures' }).click();
   await expect(outline.filter({ hasText: '3. Signatures' })).toHaveAttribute('aria-current', 'true');
   await expect(peek.locator('.dpage h1', { hasText: '3. Signatures' })).toBeInViewport();
@@ -176,7 +176,7 @@ async function checkHtml(w: World) {
   await expect(frame).toHaveAttribute('sandbox', '');
   // the app loads the page from its own origin (a srcdoc frame would inherit the app's script hashes)
   // at /<id>/<file name>, so its relative links resolve to files of its own folder
-  if (w.app) await expect(frame).toHaveAttribute('src', /^http:\/\/helmpreview\.localhost\/[0-9a-f]{32}\/probe\.html$/);
+  if (w.app) await expect(frame).toHaveAttribute('src', /^http:\/\/novapreview\.localhost\/[0-9a-f]{32}\/probe\.html$/);
   const inner = peek.frameLocator('iframe');
   const out = inner.locator('#out');
   await expect(out).toHaveText('scripts did not run');
@@ -186,7 +186,7 @@ async function checkHtml(w: World) {
   await expect(inner.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute('content', /default-src 'none'/);
   await peek.frameLocator('iframe').locator('#b').click();
   await expect(out).toHaveText('scripts did not run');
-  // Run scripts: they run, sandboxed, with nothing of Helm in reach
+  // Run scripts: they run, sandboxed, with nothing of Nova in reach
   await peek.locator('.insp-in [data-sw]').click();
   await expect(peek.locator('.insp-in [data-sw]')).toHaveAttribute('aria-checked', 'true');
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
@@ -216,9 +216,9 @@ async function checkHtml(w: World) {
     // remote one (the Rust frame guard would cancel it too)
     const fh = await frame.elementHandle();
     const url = async () => (await fh!.contentFrame())!.url();
-    expect(await url()).toMatch(/^http:\/\/helmpreview\.localhost\/[0-9a-f]{32}\/probe\.html$/);
+    expect(await url()).toMatch(/^http:\/\/novapreview\.localhost\/[0-9a-f]{32}\/probe\.html$/);
     await w.page.waitForTimeout(7000);
-    expect(await url()).toMatch(/^(http:\/\/helmpreview\.localhost\/[0-9a-f]{32}\/probe\.html|chrome-error:\/\/chromewebdata\/)$/);
+    expect(await url()).toMatch(/^(http:\/\/novapreview\.localhost\/[0-9a-f]{32}\/probe\.html|chrome-error:\/\/chromewebdata\/)$/);
     w.errors.splice(0, w.errors.length, ...w.errors.filter((e) => !/example\.invalid/.test(e)));
     const csp: string[] = await w.page.evaluate(() => (globalThis as any).__csp.splice(0));
     expect(csp.length > 0 && csp.every((c) => c === 'frame-src https://example.invalid')).toBe(true);
@@ -362,7 +362,7 @@ async function checkLimits(w: World) {
     await expect(page.locator('.peek')).toHaveCount(0);
     await page.evaluate((p) => (globalThis as any).eval('openPeek')(p), f);
     const peek = page.locator('.peek');
-    await expect(peek.locator('.big b')).toHaveText('This file unpacks to 210 MB, more than Helm previews.');
+    await expect(peek.locator('.big b')).toHaveText('This file unpacks to 210 MB, more than Nova previews.');
     await expect(peek.locator('.big button')).toHaveText('Open in its app');
     expect(Date.now() - t0).toBeLessThan(5000);
   }
@@ -438,7 +438,7 @@ test.describe('file previews', { tag: ['@app', '@previews'] }, () => {
     await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
     await page.evaluate((p) => (globalThis as any).eval('openPeek')(p), path.join(site, 'page.html'));
     const peek = page.locator('.peek');
-    await expect(peek.locator('iframe')).toHaveAttribute('src', /^http:\/\/helmpreview\.localhost\/[0-9a-f]{32}\/page\.html$/);
+    await expect(peek.locator('iframe')).toHaveAttribute('src', /^http:\/\/novapreview\.localhost\/[0-9a-f]{32}\/page\.html$/);
     const inner = peek.frameLocator('iframe');
     await expect(inner.locator('#t')).toHaveCSS('color', 'rgb(255, 0, 0)');
     await expect.poll(() => inner.locator('#i').evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBe(1);
@@ -448,7 +448,7 @@ test.describe('file previews', { tag: ['@app', '@previews'] }, () => {
     await expect(peek.locator('.insp-in')).toContainText('Files in its folder (CSS, images, fonts, media) load.');
     // the two refused files are the only errors (404s; the stylesheet's reads as a MIME refusal), besides the
     // sandbox's note about Tauri's scripts
-    const refused = (e: string) => /404|Not Found/i.test(e) || /^Refused to apply style from 'http:\/\/helmpreview\.localhost\/outside\.css'/.test(e);
+    const refused = (e: string) => /404|Not Found/i.test(e) || /^Refused to apply style from 'http:\/\/novapreview\.localhost\/outside\.css'/.test(e);
     const left = app.consoleErrors.filter((e) => !SANDBOX_NOTE.test(e) && !refused(e));
     expect(left).toEqual([]);
     app.consoleErrors.length = 0;
@@ -461,7 +461,7 @@ test.describe('file previews', { tag: ['@app', '@previews'] }, () => {
       page.evaluate(
         async ({ p, max }) => {
           try {
-            const b = await (globalThis as any).eval('desktop').helm.readBytes(p, max);
+            const b = await (globalThis as any).eval('desktop').nova.readBytes(p, max);
             return { len: b.byteLength, first: new Uint8Array(b).slice(0, 5).join(',') };
           } catch (e: any) {
             return { err: String(e.message) };

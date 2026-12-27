@@ -7,7 +7,7 @@ import { REPO } from '../fixtures/paths';
 import { pageSource } from '../fixtures/page';
 
 /**
- * Helm starts and opens terminals without the internet: the terminal library (xterm) is part of Helm (`lib/xterm`),
+ * Nova starts and opens terminals without the internet: the terminal library (xterm) is part of Nova (`lib/xterm`),
  * never downloaded. Every test here blocks all outside addresses.
  */
 
@@ -70,7 +70,7 @@ test.describe('offline (demo)', { tag: ['@demo', '@boot', '@terminal'] }, () => 
 });
 
 test.describe('offline (find add-on)', { tag: ['@demo', '@boot', '@terminal'] }, () => {
-  test('the search add-on loads from Helm\'s own files on first use, without the network', async ({ page, previewServer }) => {
+  test('the search add-on loads from Nova\'s own files on first use, without the network', async ({ page, previewServer }) => {
     const asked = await offline(page);
     await page.goto(previewServer + '/_preview.html', { waitUntil: 'load' });
     expect(await js(page, `typeof window.SearchAddon`)).toBe('undefined');

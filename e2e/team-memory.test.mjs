@@ -15,7 +15,7 @@ function world() {
     TMR, tiles: w.tiles, IN_TAURI: true, REAL: true, ttFits: null, setInterval: () => 0, Date: { now: () => w.t },
     store: { get: (k) => w.kept[k] ?? null, set: (k, v) => { w.kept[k] = structuredClone(v); } }, log: { info: (...a) => w.logs.push(a), warn() {} },
     ttHeld: (a) => a.waits === 'place' || a.waits === 'memory', tmLive: (t) => t.state !== 'dead', tmAi: (t) => (t.kind === 'agent' ? 'claude' : t.ai),
-    desktop: { helm: { teamMem: async (pids) => { w.asked.push(pids); if (w.broken) throw new Error('no'); return { free: w.free * GB, used: pids.map((p) => (w.used[p] ?? 0) * GB) }; } } },
+    desktop: { nova: { teamMem: async (pids) => { w.asked.push(pids); if (w.broken) throw new Error('no'); return { free: w.free * GB, used: pids.map((p) => (w.used[p] ?? 0) * GB) }; } } },
   };
   const E = new Function(...Object.keys(P), part('3243-what-an-agent-takes.js') + ';return{memTick,memTakes,fits:ttFits};')(...Object.values(P));
   const win = (pid, ai) => { const t = { kind: ai === 'claude' ? 'agent' : 'term', ai: ai === 'claude' ? undefined : ai, sess: { pid } }; w.tiles.push(t); return t; };

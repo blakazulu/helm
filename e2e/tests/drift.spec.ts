@@ -5,7 +5,7 @@ import { expect, test, typeText } from '../fixtures';
  * Drift (round 19): a boat game on a canvas behind the windows.
  *
  * Off costs nothing (no canvas, no loop). On: the canvas is the board's first child and covers its visible
- * area (also when the board scrolls); its loop stops while Helm is away (blur) and the round's time stands
+ * area (also when the board scrolls); its loop stops while Nova is away (blur) and the round's time stands
  * still; the islands are the windows that are not folded or minimized. The bar button and Ctrl+Shift+G (also
  * from a terminal) toggle it; it hides the sidebar and shows it again only if it hid it and nobody changed it.
  * Pressing the water steers without taking the focus, also over a window; double-click on the water opens

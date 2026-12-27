@@ -1,6 +1,6 @@
 //! "Hey Nova": the wake word listener.
 //!
-//! While the switch in Settings > Nova is on, one thread keeps the microphone open (shared mode,
+//! While the switch in Settings > Nova AI is on, one thread keeps the microphone open (shared mode,
 //! through cpal), resamples it to 16 kHz and runs openWakeWord's three small ONNX models on every
 //! 80 ms of it, in pure Rust (tract): `melspectrogram.onnx` (audio to 32 mel bins, 8 frames per
 //! 80 ms), `embedding_model.onnx` (the last 76 mel frames to 96 numbers) and the word's
@@ -9,20 +9,20 @@
 //! starts the same talk a click does. The listener never talks to the network, and no audio is
 //! kept, logged or written: the log gets counts, rounded scores, timings and states only.
 //!
-//! The models are not part of Helm (the word's model is trained on non-commercial data, so it
-//! is neither in the repo nor in the installer): Helm reads the three files from
+//! The models are not part of Nova (the word's model is trained on non-commercial data, so it
+//! is neither in the repo nor in the installer): Nova reads the three files from
 //! `<app data>\wake\` and downloads the missing ones on first use (`fetch`): the two shared
-//! models from openWakeWord's own release, `hey_nova.onnx` from a release of Helm's repo, each
+//! models from openWakeWord's own release, `hey_nova.onnx` from a release of Nova's repo, each
 //! pinned by size and SHA-256 (`PINNED`), over HTTPS to GitHub only (update.rs's policy). A file
-//! already there is never fetched again. With the switch on, Helm starts the download by itself
-//! a moment after its start (`fetch_at_start`, once per run); the switch, Try again and Nova's
+//! already there is never fetched again. With the switch on, Nova starts the download by itself
+//! a moment after its start (`fetch_at_start`, once per run); the switch, Try again and Nova AI's
 //! `nova_settings` start it too. One at a time; turning the switch off stops it. The log gets
 //! file names, sizes, timings and reason words, never an address. Sandbox mode copies from the
-//! tests' folder instead (`CopySource`, `HELM_E2E_WAKE_SRC`).
+//! tests' folder instead (`CopySource`, `NOVA_E2E_WAKE_SRC`).
 //!
 //! Off costs nothing: no thread, no stream, no models in memory. The listener closes the
 //! microphone while a talk or a sample runs (`Nova::busy`: the talk owns it), while the page
-//! holds it (Claude's dictation records, Nova is switched off, the tour) and for
+//! holds it (Claude's dictation records, Nova AI is switched off, the tour) and for
 //! `refractory_ms` after a wake, and starts clean when it opens it again. The audio callback
 //! only mixes to mono into a fixed ring (no lock, no allocation); the thread does the rest, at
 //! normal priority (it takes about 2 ms of every 80: below normal, a busy PC could starve it
@@ -34,7 +34,7 @@
 //! time is it" loses nothing while that microphone opens. Unclaimed, it is dropped after
 //! `TAIL_UNCLAIMED`.
 //!
-//! Helm is not single-instance: the listener holds a named mutex (`LEASE_NAME`), so one Helm
+//! Nova is not single-instance: the listener holds a named mutex (`LEASE_NAME`), so one Nova
 //! on the PC listens; another waits (`other`), tries again every `LEASE_RETRY` and takes over
 //! when the owner stops or exits.
 //!
@@ -42,7 +42,7 @@
 //! `tests/fixtures/wake/models`, a folder git ignores; without them those tests skip and say
 //! so), `Detector`, `Core` (threshold, patience, the quiet time after a wake, pauses), `Ring`
 //! and the model folder check. Sandbox mode never opens a microphone: its ears hear only what
-//! `nova_wake_feed` feeds them, and with `HELM_E2E_WAKE=1` a loud feed stands in for the phrase
+//! `nova_wake_feed` feeds them, and with `NOVA_E2E_WAKE=1` a loud feed stands in for the phrase
 //! (`LevelScorer`), so the tests reach the wake without the models.
 
 use std::collections::VecDeque;
@@ -64,7 +64,7 @@ use crate::e2e;
 use crate::nova_audio::{self, MIC_RATE};
 use crate::settings::{self, NovaWake};
 
-/// The folder of the models inside Helm's data folder.
+/// The folder of the models inside Nova's data folder.
 pub const DIR: &str = "wake";
 /// Audio to mel bins (openWakeWord's, Apache-2.0).
 pub const MEL_FILE: &str = "melspectrogram.onnx";
@@ -115,9 +115,9 @@ const CLAIM_WAIT: Duration = Duration::from_secs(5);
 /// How long the talk waits for the listener's last samples (the listener answers within its
 /// next step, `TAIL_POLL`; this is the limit when it does not).
 const TAKE_WAIT: Duration = Duration::from_millis(100);
-/// The mutex of the one listening Helm on this PC (per Windows session).
-const LEASE_NAME: &str = "Local\\Helm.NovaWake";
-/// A Helm that is not the listening one tries again this often.
+/// The mutex of the one listening Nova on this PC (per Windows session).
+const LEASE_NAME: &str = "Local\\Nova.NovaWake";
+/// A Nova that is not the listening one tries again this often.
 const LEASE_RETRY: Duration = Duration::from_secs(3);
 
 /// A score for the log, to two places.
@@ -243,7 +243,7 @@ fn keep_heard(folder: &Path, name: &str, samples: &[f32]) -> Result<usize, Strin
     Ok(names.len() - extra)
 }
 
-/// `<app data>\wake`: where Helm looks for the three model files.
+/// `<app data>\wake`: where Nova looks for the three model files.
 pub fn dir() -> PathBuf {
     e2e::app_data_dir().join(DIR)
 }
@@ -258,7 +258,7 @@ pub fn missing_in(dir: &Path) -> Vec<&'static str> {
 
 // ---- the download (first use) ---------------------------------------------------------------
 
-/// One model file as Helm downloads it: where it comes from, and the size and SHA-256 it must
+/// One model file as Nova downloads it: where it comes from, and the size and SHA-256 it must
 /// have. A file that does not match is deleted and the download fails.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pin {
@@ -268,24 +268,24 @@ pub struct Pin {
     pub sha256: String,
 }
 
-/// openWakeWord's own release of the two shared models (Helm never redistributes them).
+/// openWakeWord's own release of the two shared models (Nova never redistributes them).
 const OWW_RELEASE: &str = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/";
-/// The release of Helm's repo made once for the word's model (CC BY-NC-SA 4.0, see the README).
-const HELM_RELEASE: &str = "https://github.com/blakazulu/helm/releases/download/wake-model-v1/";
+/// The release of Nova's repo made once for the word's model (CC BY-NC-SA 4.0, see the README).
+const NOVA_RELEASE: &str = "https://github.com/blakazulu/nova/releases/download/wake-model-v1/";
 const PINNED: [(&str, &str, u64, &str); 3] = [
     (MEL_FILE, OWW_RELEASE, 1_087_958, "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f"),
     (EMB_FILE, OWW_RELEASE, 1_326_578, "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f"),
-    (WORD_FILE, HELM_RELEASE, 859_403, "26b5f3233775aafbae741de94ca13c29cf638888f6c85b5d4df6cbeaa327f870"),
+    (WORD_FILE, NOVA_RELEASE, 859_403, "26b5f3233775aafbae741de94ca13c29cf638888f6c85b5d4df6cbeaa327f870"),
 ];
 /// The page hears of a download's progress at most this often (and once at its end).
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
-/// Helm's start never waits on the network: the download of a new PC starts this long after the
+/// Nova's start never waits on the network: the download of a new PC starts this long after the
 /// page is up.
 const START_DELAY: Duration = Duration::from_secs(3);
 /// The piece a download reads at a time.
 const PIECE: usize = 64 * 1024;
 
-/// The three files as Helm downloads them.
+/// The three files as Nova downloads them.
 pub fn pins() -> Vec<Pin> {
     PINNED
         .iter()
@@ -322,7 +322,7 @@ pub enum Reason {
     Mismatch,
     /// The wake folder could not be written.
     Disk,
-    /// The switch was turned off, or Helm is closing.
+    /// The switch was turned off, or Nova is closing.
     Cancelled,
 }
 
@@ -362,11 +362,11 @@ impl Source for HttpSource {
     }
 }
 
-/// Sandbox mode's download: a copy from the tests' folder (`HELM_E2E_WAKE_SRC`), never the
+/// Sandbox mode's download: a copy from the tests' folder (`NOVA_E2E_WAKE_SRC`), never the
 /// network. No folder, or no such file in it, is `offline`.
 pub struct CopySource {
     pub from: Option<PathBuf>,
-    /// A pause after every piece (`HELM_E2E_WAKE_SLOW`).
+    /// A pause after every piece (`NOVA_E2E_WAKE_SLOW`).
     pub slow: Duration,
 }
 
@@ -467,7 +467,7 @@ fn model_err(name: &str, e: impl std::fmt::Display) -> String {
     format!("EWAKE: {name}: {line}")
 }
 
-/// The model in `dir\name` as tract reads it. Helm opens the file itself and hands tract the
+/// The model in `dir\name` as tract reads it. Nova opens the file itself and hands tract the
 /// bytes, so no path ever reaches an error text (and through it the log).
 fn read_model(dir: &Path, name: &str) -> Result<InferenceModel, String> {
     let bytes = std::fs::read(dir.join(name)).map_err(|e| model_err(name, format!("could not be read ({:?})", e.kind())))?;
@@ -626,7 +626,7 @@ impl Scorer for Pipeline {
     }
 }
 
-/// Sandbox mode's stand-in for the models (`HELM_E2E_WAKE=1`): the score is the chunk's peak,
+/// Sandbox mode's stand-in for the models (`NOVA_E2E_WAKE=1`): the score is the chunk's peak,
 /// so a loud feed is the phrase and a quiet one is not.
 pub struct LevelScorer;
 
@@ -906,7 +906,7 @@ fn build_stream(
     r.map_err(|e| format!("EMIC: the microphone did not open ({:?})", e.kind()))
 }
 
-/// The real microphone: the one Nova listens with (Settings > Nova), in shared mode.
+/// The real microphone: the one Nova AI listens with (Settings > Nova AI), in shared mode.
 struct MicEars {
     device: Option<String>,
     open: Option<MicOpen>,
@@ -1023,7 +1023,7 @@ pub enum WakeEvent {
     /// The phrase was heard: the page starts a talk as a click does.
     Wake,
     /// The listener's state changed (the words of `WakeInfo::state` but `nomodel`), so
-    /// Settings > Nova shows it at once.
+    /// Settings > Nova AI shows it at once.
     State { s: &'static str },
     /// The model files' download goes on: the file it is on, the bytes so far of all of them and
     /// their total (at most every `PROGRESS_EVERY`, and at the end).
@@ -1048,7 +1048,7 @@ const ST_LISTENING: u8 = 2;
 const ST_PAUSED: u8 = 3;
 const ST_NOMIC: u8 = 4;
 const ST_ERROR: u8 = 5;
-/// Another Helm on this PC is the listening one.
+/// Another Nova on this PC is the listening one.
 const ST_OTHER: u8 = 6;
 /// On, the files there, but no Google AI key saved: nothing listens until one is.
 const ST_NOKEY: u8 = 7;
@@ -1066,7 +1066,7 @@ fn state_word(s: u8) -> &'static str {
     }
 }
 
-/// What Settings > Nova shows of the wake word.
+/// What Settings > Nova AI shows of the wake word.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WakeInfo {
     /// The switch as it counts (`NovaWake::is_on`: on until the user chose).
@@ -1077,17 +1077,17 @@ pub struct WakeInfo {
     pub missing: Vec<&'static str>,
     /// `off`, `nomodel` (on, files missing), `nokey` (on, files there, no Google AI key saved), `starting`, `listening`, `paused` (a talk, the
     /// page's hold, the quiet time after a wake), `nomic`, `error` (the models did not load),
-    /// `other` (another Helm on this PC is the listening one).
+    /// `other` (another Nova on this PC is the listening one).
     pub state: &'static str,
-    /// Wakes since Helm started.
+    /// Wakes since Nova started.
     pub wakes: u32,
-    /// The 80 ms pieces scored since Helm started (a count; the tests wait on it).
+    /// The 80 ms pieces scored since Nova started (a count; the tests wait on it).
     pub chunks: u64,
     /// The model files' download.
     pub fetch: FetchInfo,
 }
 
-/// The model files' download, as Settings > Nova shows it.
+/// The model files' download, as Settings > Nova AI shows it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct FetchInfo {
     /// A download runs.
@@ -1110,7 +1110,7 @@ struct FetchState {
     failed: Option<Reason>,
 }
 
-/// A wake brings Helm's window to the front before the page hears of it.
+/// A wake brings Nova's window to the front before the page hears of it.
 pub type Front = Box<dyn Fn() + Send + Sync>;
 
 /// The microphone after a wake, for the talk the wake starts.
@@ -1134,7 +1134,7 @@ struct Tail {
 
 /// What the listener thread and the commands share.
 struct Shared {
-    /// The page says not now (Claude's dictation records, Nova is off, the tour).
+    /// The page says not now (Claude's dictation records, Nova AI is off, the tour).
     hold: AtomicBool,
     state: AtomicU8,
     wakes: AtomicU32,
@@ -1152,9 +1152,9 @@ struct Shared {
     feed: Arc<Mutex<VecDeque<f32>>>,
     /// The model files' download (at most one).
     fetch: Mutex<FetchState>,
-    /// The download of Helm's start was looked at (once per run).
+    /// The download of Nova's start was looked at (once per run).
     start_tried: AtomicBool,
-    /// Helm is closing: no download starts.
+    /// Nova is closing: no download starts.
     closed: AtomicBool,
 }
 
@@ -1341,18 +1341,18 @@ impl Default for Wake {
     }
 }
 
-/// The files Helm would load: sandbox mode with `HELM_E2E_WAKE=1` needs none, unless the tests
-/// gave a folder for the fake download (`HELM_E2E_WAKE_SRC`): then they are fetched first.
+/// The files Nova would load: sandbox mode with `NOVA_E2E_WAKE=1` needs none, unless the tests
+/// gave a folder for the fake download (`NOVA_E2E_WAKE_SRC`): then they are fetched first.
 fn missing_now() -> Vec<&'static str> {
     if e2e::fake_wake() && !e2e::wake_src_set() { Vec::new() } else { missing_in(&dir()) }
 }
 
-/// The one listening Helm on this PC: a named mutex, held by the listener's thread for as long
+/// The one listening Nova on this PC: a named mutex, held by the listener's thread for as long
 /// as it runs. Windows hands it on when the thread lets go, and when its process dies.
 struct Lease(windows::Win32::Foundation::HANDLE);
 
 impl Lease {
-    /// `Ok(Some)`: this thread holds it now. `Ok(None)`: another Helm (or thread) does. An
+    /// `Ok(Some)`: this thread holds it now. `Ok(None)`: another Nova (or thread) does. An
     /// error: Windows gave no mutex at all.
     fn take(name: &str) -> Result<Option<Lease>, String> {
         use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED, WAIT_ABANDONED, WAIT_OBJECT_0};
@@ -1361,7 +1361,7 @@ impl Lease {
         // SAFETY: `wide` is a NUL-terminated UTF-16 string that outlives the call.
         let h = match unsafe { CreateMutexW(None, false, windows::core::PCWSTR(wide.as_ptr())) } {
             Ok(h) => h,
-            // made by a Helm with other rights (one of the two runs as administrator): it listens
+            // made by a Nova with other rights (one of the two runs as administrator): it listens
             Err(e) if e.code() == E_ACCESSDENIED => return Ok(None),
             Err(e) => return Err(format!("EWAKE: no mutex ({:#x})", e.code().0)),
         };
@@ -1389,7 +1389,7 @@ impl Drop for Lease {
     }
 }
 
-/// Waits until this Helm is the listening one. `None` when `stop` came first; `Some(None)`
+/// Waits until this Nova is the listening one. `None` when `stop` came first; `Some(None)`
 /// when Windows gave no mutex (the listener then runs without one).
 fn lease(shared: &Shared, stop: &AtomicBool, name: &str) -> Option<Option<Lease>> {
     let mut waited = false;
@@ -1400,13 +1400,13 @@ fn lease(shared: &Shared, stop: &AtomicBool, name: &str) -> Option<Option<Lease>
         match Lease::take(name) {
             Ok(Some(l)) => {
                 if waited {
-                    tracing::info!(area = "nova", "nova wake takes over: the other Helm stopped listening");
+                    tracing::info!(area = "nova", "nova wake takes over: the other Nova stopped listening");
                 }
                 return Some(Some(l));
             }
             Ok(None) => {
                 if shared.set_state(ST_OTHER) {
-                    tracing::info!(area = "nova", "nova wake waits: another Helm listens");
+                    tracing::info!(area = "nova", "nova wake waits: another Nova listens");
                 }
                 waited = true;
                 std::thread::park_timeout(LEASE_RETRY);
@@ -1420,7 +1420,7 @@ fn lease(shared: &Shared, stop: &AtomicBool, name: &str) -> Option<Option<Lease>
 }
 
 /// Runs the listener thread's body. A panic in it (the models, the device) ends the listener
-/// with `error`, never Helm; either way nothing is kept and the thread counts as gone.
+/// with `error`, never Nova; either way nothing is kept and the thread counts as gone.
 fn guarded(shared: &Shared, body: impl FnOnce()) {
     if std::panic::catch_unwind(AssertUnwindSafe(body)).is_err() {
         shared.set_state(ST_ERROR);
@@ -1433,7 +1433,7 @@ fn guarded(shared: &Shared, body: impl FnOnce()) {
 /// The listener thread's whole life: the mutex, the models, the loop.
 fn thread_body(shared: &Shared, stop: &AtomicBool, busy: &(dyn Fn() -> bool + Send + Sync), cfg: Cfg) {
     let sandbox = e2e::active();
-    // sandbox mode runs many Helms side by side: each hears only its own feed
+    // sandbox mode runs many Novas side by side: each hears only its own feed
     let _lease = if sandbox {
         None
     } else {
@@ -1478,13 +1478,13 @@ impl Wake {
         *lock(&self.shared.sink) = Some(sink);
     }
 
-    /// What brings Helm's window to the front on a wake (before the page hears of it).
+    /// What brings Nova's window to the front on a wake (before the page hears of it).
     pub fn on_wake(&self, front: Front) {
         *lock(&self.shared.front) = Some(front);
     }
 
     /// The page says not now (true) or go on (false). Answers whether that changed anything.
-    /// Never waits for the listener (the page's hold comes on Helm's main thread).
+    /// Never waits for the listener (the page's hold comes on Nova's main thread).
     pub fn hold(&self, on: bool) -> bool {
         let changed = self.shared.hold.swap(on, Ordering::AcqRel) != on;
         if changed {
@@ -1558,10 +1558,10 @@ impl Wake {
         Ok(i)
     }
 
-    /// Downloads the missing model files (the switch on, Try again, Nova's `nova_settings`),
+    /// Downloads the missing model files (the switch on, Try again, Nova AI's `nova_settings`),
     /// then starts the listener as the switch says. One download at a time: a second request
     /// joins the running one. Nothing happens while the switch is off, when nothing is missing
-    /// or when Helm is closing. Sandbox mode never touches the network (`CopySource`).
+    /// or when Nova is closing. Sandbox mode never touches the network (`CopySource`).
     pub fn fetch(self: &Arc<Self>, busy: Busy) -> WakeInfo {
         if self.shared.closed.load(Ordering::Acquire) || !settings::load().nova_wake.is_on() || missing_now().is_empty() {
             return self.info();
@@ -1580,7 +1580,7 @@ impl Wake {
         self.info()
     }
 
-    /// Helm's start: with the switch on and a file missing, the download starts by itself a
+    /// Nova's start: with the switch on and a file missing, the download starts by itself a
     /// moment later (`START_DELAY`, so the start never waits on it), once per run; a failure
     /// waits for Try again or the next start.
     pub fn fetch_at_start(self: &Arc<Self>, busy: Busy) {
@@ -1728,7 +1728,7 @@ impl Wake {
         self.info()
     }
 
-    /// Helm is closing: the listener ends, and so does a download.
+    /// Nova is closing: the listener ends, and so does a download.
     pub fn stop(&self) {
         self.shared.closed.store(true, Ordering::Release);
         self.fetch_cancel();
@@ -2043,7 +2043,7 @@ mod tests {
             assert!(pin.sha256.len() == 64 && pin.sha256.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
         }
         assert!(p[0].url.starts_with("https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/"));
-        assert!(p[2].url.starts_with("https://github.com/blakazulu/helm/releases/download/wake-model-v1/"));
+        assert!(p[2].url.starts_with("https://github.com/blakazulu/nova/releases/download/wake-model-v1/"));
         // about 3.3 MB in all, as the row says
         assert_eq!(p.iter().map(|p| p.size).sum::<u64>(), 3_273_939);
     }
@@ -2549,7 +2549,7 @@ mod tests {
         assert!(shared.tail_feed(&vec![9.0; TAIL_MAX], t0, false));
         assert_eq!(lock(&shared.tail).samples.len(), TAIL_MAX);
         assert_eq!(lock(&shared.tail).samples.front(), Some(&9));
-        // Claude's dictation starts, Nova is switched off: nothing is kept
+        // Claude's dictation starts, Nova AI is switched off: nothing is kept
         assert!(!shared.tail_feed(&[4.0], t0, true));
         assert!(lock(&shared.tail).samples.is_empty());
         assert!(!shared.tail_feed(&[5.0], t0, false), "over stays over");
@@ -2561,10 +2561,10 @@ mod tests {
     }
 
     #[test]
-    fn one_helm_listens_and_another_takes_over_when_it_stops() {
-        let name = format!("Local\\Helm.NovaWake.test.{}", std::process::id());
+    fn one_nova_listens_and_another_takes_over_when_it_stops() {
+        let name = format!("Local\\Nova.NovaWake.test.{}", std::process::id());
         let mine = Lease::take(&name).unwrap().expect("nobody holds it");
-        // another thread stands for another Helm (Windows lets a thread take its own mutex twice)
+        // another thread stands for another Nova (Windows lets a thread take its own mutex twice)
         let n = name.clone();
         assert!(std::thread::spawn(move || Lease::take(&n).unwrap().is_none()).join().unwrap(), "held: the other does not listen");
         // the other waits, says so, and takes over as soon as this one lets go
@@ -2576,7 +2576,7 @@ mod tests {
         drop(mine);
         other.thread().unpark();
         assert_eq!(other.join().unwrap(), Some(true), "took over");
-        // a waiting Helm whose switch goes off stops waiting
+        // a waiting Nova whose switch goes off stops waiting
         let mine = Lease::take(&name).unwrap().expect("free again: the other's thread ended");
         let (sh, st, n) = (shared.clone(), stop.clone(), name.clone());
         shared.set_state(ST_STARTING);
@@ -2586,7 +2586,7 @@ mod tests {
         other.thread().unpark();
         assert_eq!(other.join().unwrap(), None);
         drop(mine);
-        // a Helm that died holding it (its thread never let go): the next one takes it
+        // a Nova that died holding it (its thread never let go): the next one takes it
         let n = name.clone();
         std::thread::spawn(move || std::mem::forget(Lease::take(&n).unwrap().expect("free")))
             .join()
@@ -2595,7 +2595,7 @@ mod tests {
     }
 
     #[test]
-    fn a_panic_in_the_listener_ends_it_and_never_helm() {
+    fn a_panic_in_the_listener_ends_it_and_never_nova() {
         let shared = Wake::default().shared;
         shared.alive.store(true, Ordering::Release);
         shared.set_state(ST_LISTENING);
@@ -2652,9 +2652,9 @@ mod tests {
     }
 
     /// The folder of the real models, or `None` (the test then skips and says so): the three
-    /// files are not in the repo. `HELM_WAKE_MODELS` names another folder.
+    /// files are not in the repo. `NOVA_WAKE_MODELS` names another folder.
     fn models(word: &str) -> Option<PathBuf> {
-        let dir = std::env::var_os("HELM_WAKE_MODELS").map(PathBuf::from).unwrap_or_else(|| fixtures().join("models"));
+        let dir = std::env::var_os("NOVA_WAKE_MODELS").map(PathBuf::from).unwrap_or_else(|| fixtures().join("models"));
         let have = [MEL_FILE, EMB_FILE, word].iter().all(|f| dir.join(f).is_file());
         if !have {
             eprintln!("SKIPPED: no {word} with the feature models in {} (they are not in the repo)", dir.display());

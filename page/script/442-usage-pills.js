@@ -13,10 +13,10 @@ function ugMount(bar){
   h.addEventListener('click',e=>{const b=e.target.closest('.u');if(b)ugOpen(b.dataset.who);});
   new ResizeObserver(ugFit).observe(bar);
 }
-/* Codex's newest reading: at the start, when Helm gets the focus, and once a minute while it has it */
+/* Codex's newest reading: at the start, when Nova gets the focus, and once a minute while it has it */
 async function cxRead(){
   if(!IN_TAURI)return;
-  try{const l=await desktop.helm.codexLimits(),ts=l?Date.parse(l.ts):0;if(ts&&ts>=(CXL.lim?.ts||0))CXL.lim={ts,five:l.five,seven:l.seven};}
+  try{const l=await desktop.nova.codexLimits(),ts=l?Date.parse(l.ts):0;if(ts&&ts>=(CXL.lim?.ts||0))CXL.lim={ts,five:l.five,seven:l.seven};}
   catch(e){log.warn('agents','codex limits could not be read',{reason:e?.message??String(e)});}
   ugPaint();
 }

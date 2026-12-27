@@ -1,6 +1,6 @@
 /* ---- the machine, Android, jobs and watches (round 10: the strip, the Control center and dock windows combined) ----
    Everything here lives inside .mx (the dropdown, the Control center's panes, dock windows, watch tiles), so the
-   short class names never touch the rest of Helm. Motion: the dropdown opens from the strip (opacity + a small
+   short class names never touch the rest of Nova. Motion: the dropdown opens from the strip (opacity + a small
    scale, 200 ms strong ease-out), the Control center opens like Settings (a click springs it in, the key shows it at
    once), a watch's new output rolls in. Charts are canvases redrawn once per sample; the dashboard's big charts
    slide the newest sample in over that second, the strip and dock windows step. */
@@ -111,7 +111,7 @@
 .ms-c:nth-child(2n){box-shadow:inset .5px 0 0 var(--hair)}
 .ms-c:nth-child(n+3){border-top:.5px solid var(--hair)}
 .ms canvas{width:calc(34px*var(--k));flex:none}
-/* five buttons in the sidebar header outside the app (Control center joined Settings): a little narrower, so "Helm" still fits at 220 px */
+/* five buttons in the sidebar header outside the app (Control center joined Settings): a little narrower, so "Nova" still fits at 220 px */
 html:not(.tauri) .side-head{gap:2px}
 html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 /* a question asked over the Control center or the Machine dropdown (askChoice on document.body) */

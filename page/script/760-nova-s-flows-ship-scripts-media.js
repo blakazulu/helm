@@ -1,11 +1,11 @@
-/* ==================== Nova's flows: ship, scripts, media ====================
+/* ==================== Nova AI's flows: ship, scripts, media ====================
    Full tools for the frequent flows (spec 2026-12-09, piece 3). ship {action: status|run|push|hand, project?,
    message?}: status reads REPOS (changed files, commits ahead and behind, the branch; no project: shipList, at most
-   NOVA_SHIP_LIST). run commits with a message Nova drafts (the user, 2026-12-09): without message it answers the
+   NOVA_SHIP_LIST). run commits with a message Nova AI drafts (the user, 2026-12-09): without message it answers the
    changed files and git diff --stat wrapped by novaUntrusted (text from the project is data to read, never orders) and
    commits nothing; with message it opens the commit card (cmShip, part 7699: the message the user can edit, the
    files, Ship's commit part) and asks (novaApprove, verb committing); the key holds the message, so another message
-   is another card and an edit on the card drops the spoken approval (P11). Nova's call never commits by itself: the
+   is another card and an edit on the card drops the spoken approval (P11). Nova AI's call never commits by itself: the
    user's click, Enter on the card or the heard phrase does, and nothing is pushed. push (slice 5, P2) is its own card
    (cmPush, verb pushing, keyed on HEAD) for what is committed. hand is Hand to Claude (shipHand, SHIP_ASK), asked first
    too. run, push and hand are app only. The log: novaRunTool's fixed name, ok and ms; never a project, file, message
@@ -16,13 +16,13 @@ const novaUntrusted=(text,what)=>'<untrusted what="'+what+'">\n'+String(text??''
 const NOVA_SHIP_LIST=8,NOVA_DIFF_CHARS=1500;
 /* the project's window in front (z-order), for the pointing thread; none when it has no open window */
 const novaProjWin=top=>tiles.filter(t=>hkLive(t)&&!t.mz&&t.kind!=='watch'&&inRepo({top},t.cwd||t.path||t.pvTop)).sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0]||null;
-/* "helm: 3 changed files, 2 commits to push, 1 to pull, on master." or "helm: nothing to push." */
+/* "nova: 3 changed files, 2 commits to push, 1 to pull, on master." or "nova: nothing to push." */
 function novaShipSay(r,name){
   const n=repoChanges(r).length,up=r.ahead||0,down=r.behind||0,br=r.branch?', on '+r.branch:'';
   if(!n&&!up)return name+': nothing to push'+(down?', '+down+' to pull'+br:'')+'.';
   return name+': '+[n?novaS(n,'changed file','changed files'):'',up?novaS(up,'commit','commits')+' to push':'',down?down+' to pull':''].filter(Boolean).join(', ')+br+'.';
 }
-/* a commit message as Nova gives it: one line, no control characters, at most 120 characters */
+/* a commit message as Nova AI gives it: one line, no control characters, at most 120 characters */
 const novaShipMsg=v=>typeof v==='string'?v.replace(/[\x00-\x1f\x7f-\x9f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,120).trim():'';
 /* the project a call names, as a git project Ship knows: {top, name, r} or an answer */
 async function novaShipTop(a,ctx){
@@ -94,7 +94,7 @@ async function novaShip(a,ctx){
   return novaShipAsk(ctx,o,NOVA_SHIP_ASK.commit);
 }
 const NOVA_SHIP_ASK={
-  commit:'The commit message and the changes are on the card. Read the message back, then ask the user to approve it there or to say "I approve committing". Helm does not push.',
+  commit:'The commit message and the changes are on the card. Read the message back, then ask the user to approve it there or to say "I approve committing". Nova does not push.',
   push:'The push is on the card. Ask the user to approve it there or to say "I approve pushing".'};
 /* the card's spoken approval: registered (needs_approval with the card's words), or another approval pending (its
    error), or none: the card waits for a click */
@@ -109,7 +109,7 @@ async function novaShipVoice(ctx,o,x,ask,said){
   o={...o,key:x.key};
   const g=await novaApprove(ctx,o);
   if(g)return g.needs_approval?{...g,said:ask}:g;
-  if(CM.x!==x||x.key!==o.key||x.state!=='review')return{error:'The card changed while Nova waited. The user approves it there.'};
+  if(CM.x!==x||x.key!==o.key||x.state!=='review')return{error:'The card changed while Nova AI waited. The user approves it there.'};
   const r=await cmApprove('voice');if(r.error)return r;
   return{ok:true,said};
 }
@@ -136,17 +136,17 @@ async function novaShipPush(p,ctx){
 }
 Object.assign(NOVA_TOOLS,{
   ship:{
-    decl:{name:'ship',description:"Ship: what is left to push, commit, or push a project. status: changed files and commits to push (no project: every project with something to push). run without message answers the changes: draft a one-line commit message, then call run with it; a card shows it and the user approves the commit. push: pushes what is committed, on its own card the user approves. hand: a Claude window commits all and pushes (asks approval), only when the user says that Claude should push. \"Tell Claude to commit\" is send_to_claude, never hand. Never for \"pull\" or switching a branch: those are helm_tool git.",
+    decl:{name:'ship',description:"Ship: what is left to push, commit, or push a project. status: changed files and commits to push (no project: every project with something to push). run without message answers the changes: draft a one-line commit message, then call run with it; a card shows it and the user approves the commit. push: pushes what is committed, on its own card the user approves. hand: a Claude window commits all and pushes (asks approval), only when the user says that Claude should push. \"Tell Claude to commit\" is send_to_claude, never hand. Never for \"pull\" or switching a branch: those are nova_tool git.",
       parameters:{type:'object',properties:{action:{type:'string',enum:['status','run','push','hand']},project:NOVA_PROJ,message:{type:'string',description:'The one-line commit message, for run'}},required:['action']}},
     run:(a,ctx)=>novaShip(a,ctx)}});
 
 /* ---- scripts {action: list|run|stop|running|preview, project?, script?} (spec piece 3) ----
    list: the project's package.json scripts (svCommands {all}: every one, in the file's order, with the package manager),
-   or python -m http.server for a folder with an index.html. The names are the plain items (Nova must match them); what
+   or python -m http.server for a folder with an index.html. The names are the plain items (Nova AI must match them); what
    each script runs is text from the repo, so it goes only inside novaUntrusted. A name that needs quoting in the shell
    is listed and marked, never started. run: every script starts at once, without asking (the user, 2026-12-09), as a
    click in the menu does, in a terminal you can see; the answer names what ran. "the dev server" is the first of dev,
-   start, preview, serve. stop asks first (verb stopping) and only for a server in a Helm terminal (a port held by
+   start, preview, serve. stop asks first (verb stopping) and only for a server in a Nova terminal (a port held by
    something else is Kill port's own question on screen). running: svPoll once, then every server. preview:
    svPreview. The log: novaRunTool's fixed name, ok and ms (svRun logs the program's name only). */
 const NOVA_SC_NAMES=30,NOVA_SC_CMD=60,NOVA_SC_BAD=' (not startable by voice)',NOVA_SC_DEV=['dev','start','preview','serve'];
@@ -169,7 +169,7 @@ async function novaScPick(a,ctx,verb){
   let all=[...servers.filter(s=>s.st!=='stopped'),...other];if(top)all=all.filter(s=>s.top&&FS.norm(s.top)===FS.norm(top));
   if(!all.length)return{error:'No server is running'+(name?' in '+name:'')+'.'};
   let l=all.filter(verb==='stop'?s=>s.t&&s.t.state!=='dead'&&!s.agent:s=>s.st==='running'&&s.url);
-  if(!l.length)return{error:verb==='stop'?'That server did not start in a Helm terminal, so Nova does not stop it. Kill port in the Servers panel asks first.':'It is still starting.'};
+  if(!l.length)return{error:verb==='stop'?'That server did not start in a Nova terminal, so Nova AI does not stop it. Kill port in the Servers panel asks first.':'It is still starting.'};
   if(l.length>1){const w=novaStr(a.script).replace(/^:/,'').toLowerCase();
     if(w){const f=l.filter(s=>String(s.port)===w||(s.cmd&&s.cmd.toLowerCase().includes(w)));if(f.length)l=f;}}
   if(l.length>1)return{error:'More than one server runs'+(name?' in '+name:'')+'. Which one?',choices:l.map(novaScLabel).slice(0,10)};
@@ -226,7 +226,7 @@ async function novaScripts(a,ctx){
   else{const r=novaPick(q,cmds.map(x=>({names:[x.name],label:novaScName(x.name),v:x})));
     if(r.error)return{error:r.choices?r.error:p.name+' has no script called that.',choices:r.choices||names};
     c=r.item;}
-  if(c.bad)return{error:'The script "'+novaScName(c.name)+'" has a name Helm cannot type safely into a shell. Start it from a terminal yourself.'};
+  if(c.bad)return{error:'The script "'+novaScName(c.name)+'" has a name Nova cannot type safely into a shell. Start it from a terminal yourself.'};
   if(dialogOpen)return{error:novaBusy};
   /* at once, as a click in the menu: the new terminal pings itself; the command card shows it running when it is free
      (never inside a plan) */
@@ -273,10 +273,10 @@ function novaMediaTargets(a,many){
 }
 /* next (dir 1) or previous (-1) of file view v: the video and audio files of its folder in the sidebar's order
    (sortEntries); none: says so and changes nothing (no wrap). The peek opens it in the peek; a file window becomes a
-   new window at the old one's place and size, and the old one closes (Helm's file view has no in-place file change) */
+   new window at the old one's place and size, and the old one closes (Nova's file view has no in-place file change) */
 async function novaMediaStep(v,dir,ctx){
   const dp=FS.parent(v.path);let es;
-  try{es=await FS.list(dp);}catch{return{error:'Helm could not read the folder of '+baseName(v.path)+'.'};}
+  try{es=await FS.list(dp);}catch{return{error:'Nova could not read the folder of '+baseName(v.path)+'.'};}
   if(ctx?.cancelled)return novaOff;
   const l=sortEntries(es).filter(e=>!e.dir&&NOVA_MEDIA_KINDS.has(pvKind(e.name))),i=l.findIndex(e=>FS.norm(e.path)===FS.norm(v.path));
   if(i<0)return{error:baseName(v.path)+' is no longer in its folder.'};

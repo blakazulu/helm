@@ -1,32 +1,32 @@
 /* ---- the failure scatter (round 57 B, mockups/round57/b-scatter.html + fx.js; the user, 2026-12-09) ----
-   When something Nova tried fails, her dots drift outward a little, each by its own amount (NOVA.spread, novaRender),
+   When something Nova AI tried fails, her dots drift outward a little, each by its own amount (NOVA.spread, novaRender),
    and regather into her shape while they turn warm orange (NOVA.tint, NOVA_WARM (255,128,24), never red) and fade back
    to gold; her glow dips a little (NOVA.dip): NOVA_FF_DUR 0.7 s, the same with or without a target. Nothing waits
    for it and nothing is blocked: her answer or the caption says what failed and why, the effect only marks it.
    What counts (the user's list, 2026-12-09):
-   - a tool's error answer that Nova reports to the user (novaFailed, from novaRunTool): a refusal (busy, app only,
+   - a tool's error answer that Nova AI reports to the user (novaFailed, from novaRunTool): a refusal (busy, app only,
      not allowed), a thing not found, a failed action. Not: an approval request (needs_approval) or the approval's
      own talk (gate: "I did not hear the approval", one approval at a time), an error whose choices ask which one
-     (Nova asks, nothing failed), a call Rust called off;
+     (Nova AI asks, nothing failed), a call Rust called off;
    - the session's notices (NOVA_FAIL_NOTICES, novaEvent): offline (Google not answering), failed (something went wrong
      talking to Google), out (today's free limit), refused (Google refused a key) and reconnected (the stall watchdog
      resumed a link that stopped answering; what was said is lost). Not: stepdown and text (the talk goes on with
      another model), device (another microphone or speaker), paused and resumed;
    - a talk that could not start and says why (no microphone or speaker, the microphone not allowed, any other
      error); not a busy start and not the missing key (its Settings open instead).
-   It is outside the queue (NOVA.fx, NOVA.fxW): it changes only how Nova herself is drawn, so it plays at once, over
+   It is outside the queue (NOVA.fx, NOVA.fxW): it changes only how Nova AI herself is drawn, so it plays at once, over
    any effect that runs or waits, and holds none up. A failure while one plays joins it in its first NOVA_FF_JOIN s
    (the dots are still out), and starts it again later. Reduced motion: no scatter; the tint fades in and out
-   (NOVA_FF_RM 0.9 s) with a small dip of the glow. Nova hidden (or in a hide or show flight): the NOVA AI button
+   (NOVA_FF_RM 0.9 s) with a small dip of the glow. Nova AI hidden (or in a hide or show flight): the NOVA AI button
    gets a short warm orange ring instead (#nova-ai.fail, a CSS animation; reduced motion: it fades in and out without
-   growing). A hide or show, Nova off or Helm out of sight ends it at once. It steps in Nova's own frame loop
+   growing). A hide or show, Nova AI off or Nova out of sight ends it at once. It steps in Nova AI's own frame loop
    (novaFailStep before novaRender); no layout read, no allocation. NOVA.ff {t, rm, why, n}; NOVA.ffN, NOVA.ffLast
    {kind:'fail', from:'nova'|'button', rm, why, cut} (NOVA.fxLast stays the queued effects'). */
 const NOVA_FF_DUR=.7,NOVA_FF_RM=.9,NOVA_FF_JOIN=.45,NOVA_WARM=[255,128,24];
 const NOVA_FAIL_NOTICES=new Set(['offline','failed','out','refused','reconnected']);
-/* a tool's answer (raw: the tool's own, r: what Nova gets) is a failure Nova reports to the user */
+/* a tool's answer (raw: the tool's own, r: what Nova AI gets) is a failure Nova AI reports to the user */
 const novaFailed=(raw,r,ctx)=>r.error!=null&&!r.needs_approval&&!ctx.cancelled&&raw!==novaOff&&!raw?.gate&&!(Array.isArray(r.choices)&&r.choices.length);
-/* something Nova tried failed (why: 'tool', 'link' or 'start'): the scatter, or NOVA AI's ring while she is hidden */
+/* something Nova AI tried failed (why: 'tool', 'link' or 'start'): the scatter, or NOVA AI's ring while she is hidden */
 function novaFail(why){
   if(SET.nova===false||!NOVA.ready||document.hidden)return null;
   const rm=RM.matches;
@@ -48,7 +48,7 @@ function novaFailStep(dt){
   NOVA.dip=.25*novaBump(e,0,.1,.5);
   if(e>=NOVA_FF_DUR)novaFailEnd(false);
 }
-/* it is over (cut: at once, from a flight, Nova hidden or off, or Helm out of sight) */
+/* it is over (cut: at once, from a flight, Nova AI hidden or off, or Nova out of sight) */
 function novaFailEnd(cut){
   const F=NOVA.ff;if(!F)return;
   NOVA.ff=null;NOVA.tint=NOVA.spread=NOVA.dip=0;
@@ -58,7 +58,7 @@ function novaFailDone(o,ms,n){
   NOVA.ffN=(NOVA.ffN||0)+1;NOVA.ffLast=o;
   log.info('nova','effect',{...o,fails:n,ms:Math.round(ms)});
 }
-/* Nova hidden: NOVA AI's short warm ring (restarted when one still shows) */
+/* Nova AI hidden: NOVA AI's short warm ring (restarted when one still shows) */
 function novaBtnFail(){
   /* docked, the hub takes the ring (605) */
   const b=novaRingEl();if(!b||b.hidden)return false;
@@ -66,13 +66,13 @@ function novaBtnFail(){
   NOVA.ffT=setTimeout(()=>b.classList.remove('fail'),(RM.matches?900:650)+80);
   return true;
 }
-/* ---- Nova on the board, continued: the captions' place, states, talks ---- */
-/* the captions' place: under Nova while it shows, under the NOVA AI button while it is hidden (a talk goes on) */
+/* ---- Nova AI on the board, continued: the captions' place, states, talks ---- */
+/* the captions' place: under Nova AI while it shows, under the NOVA AI button while it is hidden (a talk goes on) */
 function novaCapHome(){
   const c=NOVA.cap;if(!c)return;
   const home=novaVisible()?NOVA.el:NOVA.capDock;
   if(c.parentNode!==home){home.appendChild(c);
-    /* under NOVA AI the dock's own CSS places them; back in Nova they are fitted to the board again */
+    /* under NOVA AI the dock's own CSS places them; back in Nova AI they are fitted to the board again */
     c.style.left=c.style.top='';NOVA.capPos='';if(home===NOVA.el)novaCapFit(true);}
   /* the thinking pill goes with them (652) */
   ntkHome();
@@ -81,13 +81,13 @@ function novaSetState(s){if(!NOVA_STATES.includes(s))return;if(s==='error'){nova
 function novaLevel(v){NOVA.lvIn=clamp(0,+v||0,1);}
 /* a usable key: its secret is there and readable */
 const novaUsable=keys=>Array.isArray(keys)&&keys.some(k=>k&&k.missing===false&&!k.unreadable);
-/* a session may run: Nova switched on and not held by the tour (shown or hidden: a hidden Nova talks, round 43 A) */
+/* a session may run: Nova AI switched on and not held by the tour (shown or hidden: a hidden Nova AI talks, round 43 A) */
 const novaCanTalk=()=>SET.nova!==false&&!NOVA.held;
 /* a Rust error's code ("EBUSY", "ENOMIC", the word before a colon) */
 const novaCode=e=>String(e?.message??e).split(':')[0].trim();
-/* a click on Nova. The demo plays its scripted conversation (a click while it plays stops it). The app: a click while
-   a session is live ends it (Esc while she speaks only stops her voice, novaHush); else without a usable key Settings > Nova keys and usage opens at its keys; else while a Claude window's
-   dictation uses the microphone it says so; else a session starts (nova_start) and its events drive Nova.
+/* a click on Nova AI. The demo plays its scripted conversation (a click while it plays stops it). The app: a click while
+   a session is live ends it (Esc while she speaks only stops her voice, novaHush); else without a usable key Settings > Nova AI keys and usage opens at its keys; else while a Claude window's
+   dictation uses the microphone it says so; else a session starts (nova_start) and its events drive Nova AI.
    wake (true only from novaWakeHeard, the phrase "Hey Nova"): the same talk, but without a usable key it only says
    so (Settings never opens by itself) */
 /* A second toggle within NOVA_TAP_MS of the one that started a talk is ignored (the user, 2026-12-07: a click on NOVA
@@ -95,7 +95,7 @@ const novaCode=e=>String(e?.message??e).split(':')[0].trim();
    the button was not red yet). via ('button', 'key', 'nova', 'wake') goes to the log, so the next such case shows
    where each toggle came from */
 const NOVA_TAP_MS=600;
-/* Claude's dictation has the microphone in a Claude window (Helm's Talk button in wait, rec or busy): a click on Nova
+/* Claude's dictation has the microphone in a Claude window (Nova's Talk button in wait, rec or busy): a click on Nova AI
    refuses (novaOnTalk) and the speak-up queue says nothing aloud outside a talk (dgReady, 7693) */
 const novaDictating=()=>tiles.some(t=>t.mic&&t.mic.st!=='idle');
 async function novaOnTalk(wake,via){
@@ -107,55 +107,55 @@ async function novaOnTalk(wake,via){
   if(NOVA.live){log.info('nova','talk toggle',{via,to:'end'});novaStop();return;}
   if(NOVA.starting)return;
   log.info('nova','talk toggle',{via,to:'start'});
-  /* a stop asked for from here until nova_start answers (a second click, hiding Nova, the tour) is kept in stopWanted */
+  /* a stop asked for from here until nova_start answers (a second click, hiding Nova AI, the tour) is kept in stopWanted */
   /* the tap counts from here, not from when the keys were read: a double click's second click lands while it starts */
   NOVA.starting=true;NOVA.stopWanted=false;NOVA.tapAt=now;
   try{
     let keys=[];
-    try{keys=await desktop.helm.novaKeys();}catch(e){log.warn('nova','keys could not be read',{reason:e?.message??String(e)});}
+    try{keys=await desktop.nova.novaKeys();}catch(e){log.warn('nova','keys could not be read',{reason:e?.message??String(e)});}
     /* turned off, held by the tour or stopped while the keys were read: no session */
     if(NOVA.stopWanted||!novaCanTalk())return;
     /* no key at all: NOVA AI (its button, the hub, its key) opens the setup wizard at its Google AI key step (round 71 A:
-       "click NOVA AI at the top: it opens the key step again"); a click on Nova herself on the board, and keys that are
-       missing or unreadable, open Settings > Nova keys and usage's keys */
-    if(!novaUsable(keys)){if(wake)toast('Hey Nova heard, but Nova has no Google AI key yet. Add one in Settings > Nova keys and usage.',5000);else if(keys.length||via==='nova'||!nwzOpen({at:1,via:'nova'}))novaKeysOpen();return;}
+       "click NOVA AI at the top: it opens the key step again"); a click on Nova AI herself on the board, and keys that are
+       missing or unreadable, open Settings > Nova AI keys and usage's keys */
+    if(!novaUsable(keys)){if(wake)toast('Hey Nova heard, but Nova AI has no Google AI key yet. Add one in Settings > Nova AI keys and usage.',5000);else if(keys.length||via==='nova'||!nwzOpen({at:1,via:'nova'}))novaKeysOpen();return;}
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
-    if(novaDictating()){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
+    if(novaDictating()){toast("Claude's dictation is recording. Stop it first, then click Nova AI.");return;}
     const id=++NOVA.sess;
     NOVA.live=true;NOVA.tapAt=now;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};fullTalk();
     /* round 82 B: the star flares as the talk starts (also on Hey Nova) */
     novaWake();
     /* she rises out of the hub (605) */
     novaTalkEdge();
-    /* the speak-up queue (7693, dgReady) holds Helm's cues while a wake's first turn waits for the user's words */
+    /* the speak-up queue (7693, dgReady) holds Nova's cues while a wake's first turn waits for the user's words */
     NOVA.wakeWait=wake;
-    /* the web sources of an earlier talk go (Nova's surface, ngReset) */
+    /* the web sources of an earlier talk go (Nova AI's surface, ngReset) */
     ngReset();
-    /* Settings > Nova open: its strip and bar say a talk runs; a warm-up gives way (Rust stops it) */
+    /* Settings > Nova AI open: its strip and bar say a talk runs; a warm-up gives way (Rust stops it) */
     if(PF.el&&PF.cur==='nova')novaPaint();
     novaCapHide();
     log.info('nova','session start',{wake});
-    /* the tool catalog goes with the start: Nova acts through it (Rust checks it and declares it in the setup) */
-    /* wake: the phrase started it, never a click (Rust then plays the chime and ends the talk soon when nobody speaks to Nova) */
-    /* Nova's memory: the switch as it is now (a change applies from the next talk); off declares no memory tools */
+    /* the tool catalog goes with the start: Nova AI acts through it (Rust checks it and declares it in the setup) */
+    /* wake: the phrase started it, never a click (Rust then plays the chime and ends the talk soon when nobody speaks to Nova AI) */
+    /* Nova AI's memory: the switch as it is now (a change applies from the next talk); off declares no memory tools */
     await memFresh();
-    try{await desktop.helm.novaStart(m=>novaEvent(id,m),novaTools(),wake);}
+    try{await desktop.nova.novaStart(m=>novaEvent(id,m),novaTools(),wake);}
     catch(e){
       const code=novaCode(e);
       if(NOVA.sess===id){NOVA.live=false;novaMic(false);}
       log.info('nova','session not started',{reason:code});
       novaStartFail(code,wake);
       return;}
-    /* stopped while it was starting (or Nova went away meanwhile): end it now that Rust has it */
+    /* stopped while it was starting (or Nova AI went away meanwhile): end it now that Rust has it */
     if((NOVA.stopWanted||!novaCanTalk())&&NOVA.sess===id&&NOVA.live)novaStop();
   /* a stop wanted for a start that made no talk is spent: it never counts against a later talk's microphone */
   }finally{NOVA.starting=false;if(!NOVA.live)NOVA.stopWanted=false;}
 }
 /* a start that failed (nova_start's error code; wake: the phrase started it): a missing key opens the keys (not for a
    wake), a busy start does nothing, anything else (no microphone, the microphone not allowed, no speaker, any other
-   error) opens the Nova check card (round 81 B) in place of the one-line caption, and a card already open checks again
+   error) opens the Nova AI check card (round 81 B) in place of the one-line caption, and a card already open checks again
    (nkOpen). Round 57 B: a start that failed and
-   says so (not a busy one, not the missing key) scatters Nova */
+   says so (not a busy one, not the missing key) scatters Nova AI */
 function novaStartFail(code,wake){
   if(code==='ENOKEY'){if(!wake)novaKeysOpen();}
   else if(code!=='EBUSY')nkOpen();
@@ -167,7 +167,7 @@ function novaStartFail(code,wake){
    captions come at most 10 times a second (Rust's limit). The log gets kinds, reasons and counts, never the text */
 function novaEvent(id,m){
   /* every tool call gets an answer, also one that comes after the page let its session go */
-  if(m?.t==='tool'&&(id!==NOVA.sess||!NOVA.live)){novaToolAnswer(m.id,{error:'Nova stopped.'});return;}
+  if(m?.t==='tool'&&(id!==NOVA.sess||!NOVA.live)){novaToolAnswer(m.id,{error:'Nova AI stopped.'});return;}
   if(id!==NOVA.sess||!m||!NOVA.live)return;
   switch(m.t){
     case 'tool':novaToolCall(m);break;
@@ -179,20 +179,20 @@ function novaEvent(id,m){
     case 'heard':
       /* the user spoke: the speak-up queue waits DG_QUIET_USER from here (dgReady), and a wake's first turn is answered */
       NOVA.heardAt=nsClock();NOVA.wakeWait=false;
-      /* What Nova did (memory only): the same turn rule, read before it changes */
+      /* What Nova AI did (memory only): the same turn rule, read before it changes */
       ndHeard(m.text,!!m.done,!!(NOVA.saidDone&&NOVA.talks.said));
-      /* your words after Nova's finished answer start a new turn */
+      /* your words after Nova AI's finished answer start a new turn */
       if(NOVA.saidDone&&NOVA.talks.said){novaTurn();NOVA.saidDone=false;}
       if(m.done)NOVA.talks.heard++;
-      /* a spoken approval Nova waits for (never shown or logged as such) */
+      /* a spoken approval Nova AI waits for (never shown or logged as such) */
       novaHeard(m.text,!!m.done);
       novaCaption(m.text,'You');break;
     /* her first finished reply also ends a wake's wait for words (the speak-up queue's hold) */
-    case 'said':if(m.done){NOVA.wakeWait=false;NOVA.endErr=false;}NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;ndSaid(m.text,!!m.done);novaCaption(m.text,'Nova');break;
+    case 'said':if(m.done){NOVA.wakeWait=false;NOVA.endErr=false;}NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;ndSaid(m.text,!!m.done);novaCaption(m.text,'Nova AI');break;
     case 'notice':NOVA.talks.notices++;log.info('nova','notice',{kind:m.kind});
       /* the focus pause shows beside the NOVA AI button, never as a caption */
       if(m.kind==='paused'||m.kind==='resumed')novaMicNote(m.kind==='paused');
-      /* the stall watchdog resumed a link that stopped answering: the note in the same place, and a line in What Nova did */
+      /* the stall watchdog resumed a link that stopped answering: the note in the same place, and a line in What Nova AI did */
       else if(m.kind==='reconnected'){novaMicNote(false,m.text);ndLink();}
       else novaCaption(m.text);
       /* round 57 B: Google not answering, refusing the key or out for today, or a link the watchdog had to resume */
@@ -201,13 +201,13 @@ function novaEvent(id,m){
       if(m.kind!=='reconnected'&&NOVA_FAIL_NOTICES.has(m.kind))NOVA.endErr=true;
       /* a link that came back, or a refused key replaced by the next one (a finished reply clears it too): no red end */
       if(m.kind==='reconnected')NOVA.endErr=false;
-      /* Helm out of focus paused the talk's microphone, and it listens again: a line in What Nova did */
+      /* Nova out of focus paused the talk's microphone, and it listens again: a line in What Nova AI did */
       if(m.kind==='paused'||m.kind==='resumed')ndPause(m.kind==='paused');break;
-    /* Rust's missed-action guard nudged her once to call the tool for this turn (What Nova did marks it) */
+    /* Rust's missed-action guard nudged her once to call the tool for this turn (What Nova AI did marks it) */
     case 'nudged':ndNudged();break;
-    /* a voice or style saved mid-talk is in use now (Nova says one line in it) */
+    /* a voice or style saved mid-talk is in use now (Nova AI says one line in it) */
     case 'restyled':log.info('nova','restyled',{changed:m.changed!==false});break;
-    /* what Google Search found for a reply (kept per turn for Nova's cards, nsSources) */
+    /* what Google Search found for a reply (kept per turn for Nova AI's cards, nsSources) */
     case 'grounding':novaGrounding(m);break;
     /* a typed line that waited for the talk's setup went or is gone (its field, nsTypeField) */
     case 'typed':nsTypedDone(m.outcome);break;
@@ -218,23 +218,23 @@ function novaEvent(id,m){
 function novaEnded(reason){
   /* calls still running are off: Rust answers none of them any more */
   for(const c of NOVA_CALLS.values())c.cancelled=true;NOVA_CALLS.clear();
-  /* an approval Nova waited for goes with the talk (also after a goodbye, reason bye) */
+  /* an approval Nova AI waited for goes with the talk (also after a goodbye, reason bye) */
   NAP.apr=null;NAP.cap=null;
-  /* so does Nova's memory question and the talk's last heard turn (part 7695) */
+  /* so does Nova AI's memory question and the talk's last heard turn (part 7695) */
   memEnded();
   NOVA.live=false;NOVA.stopWanted=false;NOVA.wakeWait=false;novaMic(false);novaLevel(0);if(NOVA.endErr)novaSetError();else novaSetState('resting');novaCapFade();
-  /* What Nova did: the talk's last line (its calls still running are called off) */
+  /* What Nova AI did: the talk's last line (its calls still running are called off) */
   ndEnd(reason);
-  /* Nova's surface: the chips of kinds that are neither live nor pinned go with the talk */
+  /* Nova AI's surface: the chips of kinds that are neither live nor pinned go with the talk */
   nsTalkEnded();
   /* the talk's web sources go; a typed line still waiting gets its text back */
   ngReset();
-  /* Settings > Nova open: its strip and bar no longer say a talk runs */
+  /* Settings > Nova AI open: its strip and bar no longer say a talk runs */
   if(PF.el&&PF.cur==='nova')novaPaint();
   log.info('nova','session ended',{reason,...NOVA.talks});
-  /* Settings > Nova keys and usage open: today's use shows this talk (Rust counted it before it sent ended); Settings > Nova: the strip's minutes */
+  /* Settings > Nova AI keys and usage open: today's use shows this talk (Rust counted it before it sent ended); Settings > Nova AI: the strip's minutes */
   if(PF.el&&(PF.cur==='novaapi'||PF.cur==='nova'))novaUsageRead();
-  /* an approval belongs to its talk; the tour asked for in it starts now that Nova is quiet */
+  /* an approval belongs to its talk; the tour asked for in it starts now that Nova AI is quiet */
   const tour=NAP.tourAfter;Object.assign(NAP,{apr:null,cap:null,talking:false,talkEnd:-1e9,tourAfter:false});
   if(tour)setTimeout(()=>{if(!dialogOpen&&!ONB)HK_RUN['app.tour']();},400);
 }
@@ -245,19 +245,19 @@ function novaStop(){
   if(!IN_TAURI||!desktop)return;
   if(NOVA.starting)NOVA.stopWanted=true;
   const id=NOVA.sess;
-  desktop.helm.novaStop().then(ran=>{
+  desktop.nova.novaStop().then(ran=>{
     if(ran===false&&NOVA.live&&!NOVA.starting&&NOVA.sess===id){log.warn('nova','stop found no session',{});novaEnded('gone');}
   }).catch(()=>{});
 }
-/* the app's voice talk is live and Nova speaks (Rust's speaking state) */
+/* the app's voice talk is live and Nova AI speaks (Rust's speaking state) */
 const novaSpeaking=()=>IN_TAURI&&!!NOVA.live&&NOVA.state==='speaking';
 /* Esc while she speaks: Rust stops her voice and drops the rest of that reply (nova_hush); the talk goes on and Rust's
    listening state follows. Answers whether there was a voice to cut */
 function novaHush(){
   if(!IN_TAURI||!desktop)return Promise.resolve(false);
-  return desktop.helm.novaHush().then(c=>{c=!!c;log.info('nova','hush',{cut:c});return c;},()=>false);
+  return desktop.nova.novaHush().then(c=>{c=!!c;log.info('nova','hush',{cut:c});return c;},()=>false);
 }
-/* an Esc taken for Nova when there was nothing left to cut goes on: a terminal gets it through xterm (as typed), anything
+/* an Esc taken for Nova AI when there was nothing left to cut goes on: a terminal gets it through xterm (as typed), anything
    else a copy of the key on the element it was for (or what has the keys now) */
 function novaEscOn(tg){
   const el=tg?.isConnected&&tg!==document.body?tg:(document.activeElement||document.body);
@@ -276,7 +276,7 @@ function novaMount(){
   el.innerHTML='<canvas aria-hidden="true"></canvas><canvas aria-hidden="true"></canvas><div class="nova-hit" aria-hidden="true"></div>'+
     '<div class="nova-cap" aria-live="polite"><div class="nova-you off" dir="auto"></div><div class="nova-say off" dir="auto"></div><div class="nova-ntc off" dir="auto"></div></div>';
   el.querySelector('.nova-cap').classList.toggle('nocap',SET.novaCaps===false);
-  /* the captions' place while Nova is hidden and a talk goes on: under the NOVA AI button (novaCapHome) */
+  /* the captions' place while Nova AI is hidden and a talk goes on: under the NOVA AI button (novaCapHome) */
   const dock=document.createElement('div');dock.className='nova-capdock';document.body.appendChild(dock);
   const [tv,cv]=el.querySelectorAll('canvas');
   Object.assign(NOVA,{el,tv,cv,hit:el.querySelector('.nova-hit'),cap:el.querySelector('.nova-cap'),capDock:dock,
@@ -285,8 +285,8 @@ function novaMount(){
   /* no canvas filter: no bloom (the dots stay as they are) */
   NOVA.blur='filter' in NOVA.tctx;
   const hit=NOVA.hit;
-  /* Nova says what a click and the wheel do, and the key that minimizes her (Minimize / Break NOVA out, the user, 2026-12-14) */
-  hit.dataset.key='nova.talk';hit.dataset.tl='Nova: click or {k} to talk, drag to move, scroll to resize. {k:app.nova} minimizes it';hkHint(hit);
+  /* Nova AI says what a click and the wheel do, and the key that minimizes her (Minimize / Break NOVA out, the user, 2026-12-14) */
+  hit.dataset.key='nova.talk';hit.dataset.tl='Nova AI: click or {k} to talk, drag to move, scroll to resize. {k:app.nova} minimizes it';hkHint(hit);
   /* the press never moves the focus: typing stays with the terminal */
   hit.addEventListener('mousedown',e=>e.preventDefault());
   hit.addEventListener('pointerdown',e=>{
@@ -296,7 +296,7 @@ function novaMount(){
     const d=NOVA.drag;if(!d)return;
     const dx=e.clientX-d.x,dy=e.clientY-d.y;
     if(!d.moved&&Math.hypot(dx,dy)>4){
-      /* risen out of the hub (605): the drag makes her the board Nova (the user, 2026-12-14) */
+      /* risen out of the hub (605): the drag makes her the board Nova AI (the user, 2026-12-14) */
       if(NOVA.risen){if(NOVA.settling)return;d.keep=novaRiseTake();}
       d.moved=true;el.classList.add('drag');}
     if(!d.moved)return;
@@ -305,11 +305,11 @@ function novaMount(){
   const end=(talk,e)=>{const d=NOVA.drag;if(!d)return;NOVA.drag=null;el.classList.remove('drag');
     if(d.moved){if(!(talk&&e&&novaDockDrop(e.clientX,e.clientY,d.keep||{x:d.cx,y:d.cy})))novaPlaceSave();}
     else if(talk)novaOnTalk(false,'nova');novaSync();};
-  /* a right-click opens Nova's menu (before 2026-12-07 it did nothing) */
+  /* a right-click opens Nova AI's menu (before 2026-12-07 it did nothing) */
   hit.addEventListener('contextmenu',e=>novaMenuAt(e,hit,'nova'));
   hit.addEventListener('pointerup',e=>end(true,e));
   hit.addEventListener('pointercancel',()=>end(false));hit.addEventListener('lostpointercapture',()=>end(false));
-  /* the wheel over Nova sizes it, and never scrolls the board or a terminal under it */
+  /* the wheel over Nova AI sizes it, and never scrolls the board or a terminal under it */
   hit.addEventListener('wheel',e=>{
     e.preventDefault();e.stopPropagation();
     /* from the size picked (unrounded, so small touchpad steps add up), or from the size the board allowed */
@@ -318,19 +318,19 @@ function novaMount(){
     novaPlaceSave();novaSync();},{passive:false});
   board.after(el);novaCapHome();
 }
-/* shows or hides Nova by SET.nova and SET.novaShow (from applySettings, novaShow, novaInit) */
+/* shows or hides Nova AI by SET.nova and SET.novaShow (from applySettings, novaShow, novaInit) */
 function novaApply(){
   if(!NOVA.ready)return;
   const sig=(SET.nova!==false)+'|'+(SET.novaShow!==false);
   if(sig!==NOVA.sig){NOVA.sig=sig;NOVA.auto=false;}
-  /* own: what the user's switches and the automation gate say; NOVA.held (the tour's Nova step) shows it too */
+  /* own: what the user's switches and the automation gate say; NOVA.held (the tour's Nova AI step) shows it too */
   /* risen out of the hub for a talk (605) counts as shown while docked */
   const own=SET.nova!==false&&SET.novaShow!==false&&!NOVA.auto,on=own||(SET.nova!==false&&(!!NOVA.held||(!!NOVA.risen&&!NOVA.settling&&hubOn())));
   /* shown on the board while risen: she stays where she is, now her place on the board */
   if(own&&NOVA.risen&&!NOVA.settling){clearTimeout(NOVA.settleT);NOVA.settleT=0;NOVA.risen=false;NOVA.riseKeep=null;}
   /* shown again before a drop on the dock landed in the hub: the place she shows at is hers */
   if(own)NOVA.dockKeep=null;
-  /* Nova turned off: the voice session (and the demo's talk) ends, and a flight lands at once (the button goes).
+  /* Nova AI turned off: the voice session (and the demo's talk) ends, and a flight lands at once (the button goes).
      Hidden, it talks on (round 43 A) */
   if(SET.nova===false){if(NOVA.fx||NOVA.fxW)novaFxEnd(true);if(NOVA.ff)novaFailEnd(true);if(NOVA.live||NOVA.starting)novaStop();if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');ndEnd('stopped');}novaFlyEnd();}
   novaBtnPaint();
@@ -338,8 +338,8 @@ function novaApply(){
   /* out of the hub first (605): shown, she flies from the hub; off, she just goes */
   if(NOVA.inHub&&(on||SET.nova===false))novaHubRest(false);
   if(NOVA.el&&NOVA.el.hidden===on){
-    /* a change the user asked for (the key, the Settings switch, Nova's own tool) flies into the button or out of
-       it; the start, the automation gate, the tour's hold and turning Nova off change at once */
+    /* a change the user asked for (the key, the Settings switch, Nova AI's own tool) flies into the button or out of
+       it; the start, the automation gate, the tour's hold and turning Nova AI off change at once */
     const fly=NOVA.inited&&SET.nova!==false&&!NOVA.auto&&own===on&&!NOVA.byHold&&!NOVA.held&&!NOVA.byHand;
     /* a black hole delete or a thread playing ends at once (its rows just go); a failure's scatter too */
     if(NOVA.fx)novaFxEnd(true);
@@ -354,19 +354,19 @@ function novaApply(){
     if(!NOVA.byHold&&own===on)novaPlaceSave();
   }
   if(NOVA.el){NOVA.byHold=!NOVA.el.hidden&&!own;
-    /* Settings > Nova "Show what you and Nova say": applies at once, also mid-talk */
+    /* Settings > Nova AI "Show what you and Nova AI say": applies at once, also mid-talk */
     NOVA.cap.classList.toggle('nocap',SET.novaCaps===false);
     /* the captions switched or the text size changed: their size is read again */
     if(!NOVA.el.hidden)novaCapFit(true);}
   /* docked and not on the board: she rests in the hub (605; after a flight, once it lands) */
   novaHubSync();
   novaSync();
-  /* Nova switched off or held by the tour: the wake word listener holds too */
+  /* Nova AI switched off or held by the tour: the wake word listener holds too */
   novaWakeHold();
-  /* Nova's dock, its tab and cards follow SET.nova */
+  /* Nova AI's dock, its tab and cards follow SET.nova */
   nsApply();
 }
-/* shows or hides Nova and keeps Settings' switch in step; the dots fly into the NOVA AI button or out of it */
+/* shows or hides Nova AI and keeps Settings' switch in step; the dots fly into the NOVA AI button or out of it */
 function novaShow(on){
   on=!!on;NOVA.auto=false;
   /* hidden while risen (605): she settles into the hub now, the talk goes on */
@@ -374,11 +374,11 @@ function novaShow(on){
   if((SET.novaShow!==false)!==on){SET.novaShow=on;store.set('canvas-terminal-settings',SET);pfSync();}
   novaApply();
 }
-/* Nova's menu (the user, 2026-12-07): a right-click on Nova (from 'nova') or on NOVA AI (from 'btn'), or the menu key
-   or Shift+F10 on NOVA AI, opens Helm's usual menu at that spot: start or end a talk, Minimize or Break NOVA out (by her state, from every place the menu opens; the user, 2026-12-14), the captions
+/* Nova AI's menu (the user, 2026-12-07): a right-click on Nova AI (from 'nova') or on NOVA AI (from 'btn'), or the menu key
+   or Shift+F10 on NOVA AI, opens Nova's usual menu at that spot: start or end a talk, Minimize or Break NOVA out (by her state, from every place the menu opens; the user, 2026-12-14), the captions
    and the wake word as checked items (the wake word only once its model is installed), her cards by
-   hand (To-dos, Timers and reminders: nsHandItems), Check Nova (the Nova check card, round 81 B), her dock (show or hide it, reset its layout) and Settings > Nova (its voice and
-   listening; the keys and today's use are in Settings > Nova keys and usage). The key hints are nova.talk's, app.nova's and nova.dock's; the menu adds no
+   hand (To-dos, Timers and reminders: nsHandItems), Check Nova AI (the Nova AI check card, round 81 B), her dock (show or hide it, reset its layout) and Settings > Nova AI (its voice and
+   listening; the keys and today's use are in Settings > Nova AI keys and usage). The key hints are nova.talk's, app.nova's and nova.dock's; the menu adds no
    key of its own. The keys move through it as in every menu */
 function novaMenu(x,y,from){
   if(ONB||SET.nova===false)return;
@@ -388,17 +388,17 @@ function novaMenu(x,y,from){
   const talk=()=>{if((NOVA.live||NOVA.starting||!!NOVA.demo)===live)novaBtnClick('menu');else log.info('nova','menu talk item out of date');};
   const items=[[live?'■':'●',live?'End the talk':'Start a talk',live?'#FF5F57':C,talk,hkSub('nova.talk'),'nova.talk'],
     ['◐',shown?'Minimize':'Break NOVA out',G,()=>novaKey(),hkSub('app.nova')]];
-  const checks=[['❝','Show what you and Nova say',SET.novaCaps!==false,()=>{SET.novaCaps=SET.novaCaps===false;store.set('canvas-terminal-settings',SET);pfSync();novaApply();
+  const checks=[['❝','Show what you and Nova AI say',SET.novaCaps!==false,()=>{SET.novaCaps=SET.novaCaps===false;store.set('canvas-terminal-settings',SET);pfSync();novaApply();
     log.info('nova','captions',{on:SET.novaCaps!==false,from:'menu'});}]];
-  /* the chime is in Settings > Nova (Tell me when it is done) and on its key, nova.chime (slice 3, ruling 8) */
+  /* the chime is in Settings > Nova AI (Tell me when it is done) and on its key, nova.chime (slice 3, ruling 8) */
   if(IN_TAURI&&NWK.known&&NWK.installed)checks.push(['◉',NWK_LABEL,NWK.on,()=>novaWakeSet(!NWK.on)]);
-  /* What Nova did (round 47 A): the activity list beside her, its hint this talk's turns */
-  /* Nova's dock (the visual surface): show or hide it, and put its layout back */
+  /* What Nova AI did (round 47 A): the activity list beside her, its hint this talk's turns */
+  /* Nova AI's dock (the visual surface): show or hide it, and put its layout back */
   const dock=[[NS_IC.dock,'Dock: show or hide',G,()=>nsSetHidden(!NS.S.hidden,'nova'),hkSub('nova.dock')],[NS_IC.reset,'Reset the dock layout',G,()=>nsReset()]];
   /* her cards by hand (To-dos, Timers and reminders): no talk needed to reach them */
   const hand=nsHandItems();
-  const m=openMenu(x,y,{title:'Nova',noShells:true,groups:[{items},{items:checks.map(([g,l,on,fn])=>[g,l,G,fn,on?'✓':''])},...(hand.length?[{items:hand}]:[]),{items:dock},
-    {items:[['◷','What Nova did',G,()=>ndOpen(),ndSub()],[NK_IC.pulse,'Check Nova',G,e=>nkOpen({focus:e?.detail===0&&!NOVA.pressing}),'','nova.check'],['☰','Nova settings',G,()=>{PF.last='nova';openPrefs();}]]},...(from==='hub'?[{items:hubBarItems()}]:[])]});
+  const m=openMenu(x,y,{title:'Nova AI',noShells:true,groups:[{items},{items:checks.map(([g,l,on,fn])=>[g,l,G,fn,on?'✓':''])},...(hand.length?[{items:hand}]:[]),{items:dock},
+    {items:[['◷','What Nova AI did',G,()=>ndOpen(),ndSub()],[NK_IC.pulse,'Check Nova AI',G,e=>nkOpen({focus:e?.detail===0&&!NOVA.pressing}),'','nova.check'],['☰','Nova AI settings',G,()=>{PF.last='nova';openPrefs();}]]},...(from==='hub'?[{items:hubBarItems()}]:[])]});
   m.dataset.from='nova-'+from;hubMenuWire(m);
   /* the checked items say so to a screen reader too */
   const on=new Map(checks.map(([,l,v])=>[l,v]));
@@ -412,12 +412,12 @@ function novaMenuAt(e,el,from){
   novaMenu(x,y,from);
 }
 function novaKey(){
-  /* the tour and the one-time card hold Nova on screen and put it back after: the switch waits until they end */
+  /* the tour and the one-time card hold Nova AI on screen and put it back after: the switch waits until they end */
   if(ONB)return;
-  if(SET.nova===false){toast('Nova is off. Turn it on in Settings > Nova');return;}
+  if(SET.nova===false){toast('Nova AI is off. Turn it on in Settings > Nova AI');return;}
   novaShow(!novaVisible());
 }
-/* Talk to Nova from the keyboard: a click on NOVA AI (the demo's scripted talk too); a hidden Nova stays hidden and
+/* Talk to Nova AI from the keyboard: a click on NOVA AI (the demo's scripted talk too); a hidden Nova AI stays hidden and
    talks (round 43 A). The same turns as a click: a live session ends, Claude's dictation keeps the microphone */
 function novaTalkKey(){novaBtnClick('key');}
 /* from boot, once the world is up: the kept place and size, then shown or not */
@@ -435,27 +435,27 @@ function novaInit(){
   }catch(e){log.error('nova','could not start',{reason:e?.message??String(e)});}
   /* from now on a change of shown flies */
   NOVA.inited=true;
-  /* Nova's dock and cards: the kept layout (nothing is drawn until a chip comes) */
+  /* Nova AI's dock and cards: the kept layout (nothing is drawn until a chip comes) */
   nsInit();
 }
 addEventListener('focus',novaSync);addEventListener('blur',novaSync);document.addEventListener('visibilitychange',novaSync);
-/* back in Helm with Settings > Nova open: the wake word's model files may have been put in their folder meanwhile */
+/* back in Nova with Settings > Nova AI open: the wake word's model files may have been put in their folder meanwhile */
 addEventListener('focus',()=>{if(PF.el&&PF.cur==='nova')novaWakeRead();});
 /* reduced motion turned on: one frame at once, which puts the swarm back on the globe even at rest (no loop then) */
 RM.addEventListener('change',()=>{if(RM.matches&&novaVisible()&&NOVA.geo&&!document.hidden)novaTick(performance.now()/1000,0);novaSync();});
 addEventListener('pagehide',()=>{if(NOVA.placeT)novaWrite();});
 
-/* ==================== What Nova did: the activity list (round 47 A) ====================
-   The user, 2026-12-08: picked round 47 A (mockups/round47/a-beside.html). "What Nova did" in Nova's right-click menu
-   (on Nova and on NOVA AI) opens a glass panel on the right side of the board, in the cockpit's place and size (the
-   user, 2026-12-13: it must not open where Nova is; CSS only, no JS placement; beside the cockpit when both are open).
+/* ==================== What Nova AI did: the activity list (round 47 A) ====================
+   The user, 2026-12-08: picked round 47 A (mockups/round47/a-beside.html). "What Nova AI did" in Nova AI's right-click menu
+   (on Nova AI and on NOVA AI) opens a glass panel on the right side of the board, in the cockpit's place and size (the
+   user, 2026-12-13: it must not open where Nova AI is; CSS only, no JS placement; beside the cockpit when both are open).
    It slides in from the right with the round's own motion. Per user turn:
    what she heard, her reply (short), each tool call in plain words (ndWords) with its result (done, needs your
    approval with the phrase, failed with the answer's error) and the marks "Nudged to act" (Rust's missed-action
-   guard, the 'nudged' event) and "Mic paused" (the 'paused' and 'resumed' notices of Helm out of focus). This talk
+   guard, the 'nudged' event) and "Mic paused" (the 'paused' and 'resumed' notices of Nova out of focus). This talk
    and the last one; Copy puts the shown talk on the clipboard as plain text for a bug report; Clear asks first; Undo
    shows on a move, copy, rename or delete that worked, dashed and "later" (it comes with "Undo that").
-   MEMORY ONLY (ND): never written to disk, localStorage, settings or the log, gone when Helm closes; at most two
+   MEMORY ONLY (ND): never written to disk, localStorage, settings or the log, gone when Nova closes; at most two
    talks of ND_TURNS turns each. Events only change ND and mark the row they touched; the open panel patches the
    marked rows once a frame (ndPaint), never per audio chunk. The demo fills it from its scripted talk (ndDemo).
    Logs: opened, copied, cleared, with counts only; never what was heard or said, labels, arguments or errors. */
@@ -481,7 +481,7 @@ const ND_RS={ok:'Done',sent:'Sent, not confirmed',fail:'Failed',ask:'Needs your 
 const ND_UNDO=new Set(['files']);
 /* why a talk ended, in plain words (Rust's end reasons; 'demo' is the demo's script running out) */
 const ND_END={bye:'You said goodbye',goodbye:'You said goodbye',stopped:'You ended it',quiet:'Nobody spoke for a while',lost:'The connection dropped',
-  limit:"Today's free use ran out",refused:'Google refused the key',mic:'The microphone stopped',speaker:'The speaker stopped',failed:'Nova could not go on',demo:'The demo talk ended'};
+  limit:"Today's free use ran out",refused:'Google refused the key',mic:'The microphone stopped',speaker:'The speaker stopped',failed:'Nova AI could not go on',demo:'The demo talk ended'};
 const ndKey=()=>IN_TAURI?'a'+NOVA.sess:'d'+ND.demoN;
 const ndClock=(ms,sec)=>{const d=new Date(ms),p=n=>String(n).padStart(2,'0');return p(d.getHours())+':'+p(d.getMinutes())+(sec?':'+p(d.getSeconds()):'');};
 const ndCut=(s,n)=>{s=String(s??'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1).trimEnd()+'…':s;};
@@ -506,7 +506,7 @@ function ndNewTurn(T){
   return u;
 }
 /* what the user said: pieces of one sentence replace each other, a finished sentence stays and the next adds to it.
-   turnEnd: the page's own turn rule (words after Nova's finished answer, novaEvent); a turn also ends when its words
+   turnEnd: the page's own turn rule (words after Nova AI's finished answer, novaEvent); a turn also ends when its words
    were finished and something came since (a reply or a call), or a line (a mic pause) came after it */
 function ndHeard(text,done,turnEnd){
   text=String(text??'');if(!text.trim()&&!done)return;
@@ -516,7 +516,7 @@ function ndHeard(text,done,turnEnd){
   if(done){u.hd=ndCut(ndJoin(u.hd,u.hp),ND_HEARD);u.hp='';}
   u.hdone=!!done;ndMark(T,u);
 }
-/* what Nova said: one reply's pieces replace each other; a second reply in the turn (after a nudge) adds to it. An
+/* what Nova AI said: one reply's pieces replace each other; a second reply in the turn (after a nudge) adds to it. An
    empty piece (a cut reply) only ends the one going */
 function ndSaid(text,done){
   text=String(text??'');
@@ -541,8 +541,8 @@ function ndToolDone(call,r){
     else if(r.needs_yes){x.st='ask';x.why='Waiting for your yes';}
     else if(r.needs_approval){x.st='ask';x.why=r.phrase?`Waiting for you to say "${ndCut(r.phrase,ND_WHY)}"`:'Waiting for your approval';}
     else if(r.error!=null){x.st='fail';x.why=ndCut(r.error,ND_WHY)||'It did not work';}
-    /* done, but Helm could not see it take effect (novaResult's unverified) */
-    else if(r.unverified){x.st='sent';x.why='Helm could not see it take effect';}
+    /* done, but Nova could not see it take effect (novaResult's unverified) */
+    else if(r.unverified){x.st='sent';x.why='Nova could not see it take effect';}
     else{x.st='ok';const a=ndAsked(T,x);if(a){a.used=true;x.why='Approved by you';x.undo=ND_UNDO.has(x.id);}}
     ndMark(T,u);return;
   }
@@ -553,12 +553,12 @@ function ndAsked(T,x){
     for(let j=u.tools.length-1;j>=0;j--){const y=u.tools[j];if(y!==x&&y.id===x.id&&y.label===x.label&&y.st==='ask'&&!y.used)return y;}}
   return null;
 }
-/* Rust's missed-action guard reminded Nova once to act on this turn */
+/* Rust's missed-action guard reminded Nova AI once to act on this turn */
 function ndNudged(){const T=ndTalk(ndKey()),u=ndLastTurn(T);if(u){u.nudge=true;ndMark(T,u);}}
-/* the talk's microphone paused while Helm was not in front, and listening again (the line gets the paused time) */
+/* the talk's microphone paused while Nova was not in front, and listening again (the line gets the paused time) */
 function ndPause(on){
   const T=ndTalk(ndKey());
-  if(on){const it={id:++ND.seq,ev:'pause',t:Date.now(),text:'Mic paused',why:'Helm was not in front',open:true};T.items.push(it);ndMark(T,it);return;}
+  if(on){const it={id:++ND.seq,ev:'pause',t:Date.now(),text:'Mic paused',why:'Nova was not in front',open:true};T.items.push(it);ndMark(T,it);return;}
   for(let i=T.items.length-1;i>=0;i--){const it=T.items[i];if(it.ev==='pause'&&it.open){it.open=false;it.text='Mic paused for '+ndDur(Date.now()-it.t);ndMark(T,it);return;}}
 }
 /* the link stopped answering and was resumed (the stall watchdog): the words before it were lost */
@@ -572,11 +572,11 @@ function ndEndOf(T,reason){
   if(reason)T.items.push({id:++ND.seq,ev:'end',t:T.end,text:'Talk ended',why:ND_END[reason]||'It stopped'});
   ndFull();
 }
-/* the demo's scripted talk (NOVA_DEMO, novaTick): your lines start a turn, Nova's are her reply, a step's tool is a
+/* the demo's scripted talk (NOVA_DEMO, novaTick): your lines start a turn, Nova AI's are her reply, a step's tool is a
    call with its answer */
 function ndDemo(s){
   if(s.w==='You')ndHeard(s.c,true,true);
-  else if(s.w==='Nova')ndSaid(s.c,true);
+  else if(s.w==='Nova AI')ndSaid(s.c,true);
   if(s.tool){const id='demo-'+(++ND.seq);ndTool({id,name:s.tool.name,args:s.tool.args});ndToolDone(id,s.tool.r||{ok:true});}
 }
 /* a tool call in plain words: a label and what it acted on */
@@ -584,8 +584,8 @@ const ndItems=v=>{const l=(Array.isArray(v)?v:v!=null?[v]:[]).map(x=>baseName(St
 function ndWords(name,a){
   a=a&&typeof a==='object'&&!Array.isArray(a)?a:{};const s=v=>v==null?'':ndCut(v,80);
   switch(name){
-    case 'helm_action':{const it=KEYS.flatMap(g=>g.items).find(x=>x.id===a.id);const w=Array.isArray(a.window)?a.window.join(', '):'';
-      return{label:it?it.d:'Helm action',arg:s(w||(a.n!=null?a.n:a.direction||a.option||''))};}
+    case 'nova_action':{const it=KEYS.flatMap(g=>g.items).find(x=>x.id===a.id);const w=Array.isArray(a.window)?a.window.join(', '):'';
+      return{label:it?it.d:'Nova action',arg:s(w||(a.n!=null?a.n:a.direction||a.option||''))};}
     case 'list_windows':return{label:'List the windows',arg:''};
     case 'list_projects':return{label:'List the projects',arg:''};
     case 'recent_sessions':return{label:'Recent Claude sessions',arg:s(a.project)};
@@ -608,37 +608,37 @@ function ndWords(name,a){
         case 'delete':return{label:'Delete to Recycle Bin',arg:ndItems(its)};}
       return{label:'Files',arg:ndItems(its)};}
     case 'close_panel':return{label:'Close',arg:s(NOVA_PANELS[a.what]?.name||a.what)};
-    case 'nova_settings':{const k=Object.keys(a);return{label:k.length?'Change Nova':"Read Nova's settings",arg:k.join(', ')};}
+    case 'nova_settings':{const k=Object.keys(a);return{label:k.length?'Change Nova AI':"Read Nova AI's settings",arg:k.join(', ')};}
     case 'nova_usage':return{label:"Today's Gemini use",arg:''};
     case 'ship':return{label:{run:'Ship: commit',push:'Ship: push',hand:'Ship: hand to Claude'}[String(a.action??'').toLowerCase()]||'Ship: status',arg:s(a.project)};
     case 'scripts':return{label:{run:'Scripts: run',stop:'Scripts: stop',running:'Scripts: running',preview:'Scripts: preview'}[String(a.action??'').toLowerCase()]||'Scripts: list',arg:s([a.project,a.script].filter(Boolean).join(', '))};
     case 'media':{const w=Array.isArray(a.window)?a.window.join(', '):a.window;
       return{label:'Media: '+(novaStr(a.action).toLowerCase()||'play'),arg:s(w||a.to||(a.rate!=null?a.rate+'x':''))};}
-    /* Nova's cards: the kind's own words for what its args did ("Pad: added 2"), else "Showed the pad" */
+    /* Nova AI's cards: the kind's own words for what its args did ("Pad: added 2"), else "Showed the pad" */
     case 'show':{const k=novaStr(a.kind),def=k&&Object.hasOwn(NS_KINDS,k)?NS_KINDS[k]:null;if(!def)return{label:'Show a card',arg:s(k)};
       let x={};try{x=typeof a.args==='string'&&a.args.trim()?JSON.parse(a.args):a.args&&typeof a.args==='object'?a.args:{};}catch{x={};}
       const has=x&&typeof x==='object'&&!Array.isArray(x)&&Object.values(x).some(v=>v!=null);let w='';
       if(has)try{w=String(def.nd?.(x)??'');}catch{w='';}
       return{label:w?ndCut(w,80):'Showed the '+nsTitle(def).toLowerCase(),arg:''};}
-    case 'see_helm':return{label:'Look at Helm',arg:s(a.where)};
-    /* Nova's memory (part 7695): What Nova did is memory only */
+    case 'see_app':return{label:'Look at Nova',arg:s(a.where)};
+    /* Nova AI's memory (part 7695): What Nova AI did is memory only */
     case 'recall':return{label:'Check my notes',arg:s(a.query)};
     case 'remember':return{label:a.section?'Change the profile':'Save a note',arg:s(a.section||a.title||a.text)};
     case 'forget':return{label:'Forget a note',arg:s(a.id||a.query)};
-    case 'use_helm':return{label:{press:'Press',type:'Type into',pick:'Pick in',toggle:'Switch',scroll:'Scroll',menu:'Right-click'}[String(a.action??'').toLowerCase()]||'Use Helm',
+    case 'use_app':return{label:{press:'Press',type:'Type into',pick:'Pick in',toggle:'Switch',scroll:'Scroll',menu:'Right-click'}[String(a.action??'').toLowerCase()]||'Use Nova',
       arg:s([a.name||a.ref,a.where?'in '+a.where:''].filter(Boolean).join(' ')+(a.text!=null&&a.text!==''?': '+a.text:a.option?': '+a.option:a.on!=null?(a.on===true||a.on==='true'?': on':': off'):
         a.item!=null&&a.item!==''?': '+[a.item].flat().join(' > '):''))};
     /* the map's calls under the entry's own label; its main argument (main, else the first required one) or details */
-    case 'helm_tool':{const k=typeof a.tool==='string'?a.tool.trim():'',e=Object.hasOwn(NOVA_MAP,k)?NOVA_MAP[k]:null;
-      if(novaBool(a.details)===true)return{label:e?.nd||'Helm tool',arg:'details'};
+    case 'nova_tool':{const k=typeof a.tool==='string'?a.tool.trim():'',e=Object.hasOwn(NOVA_MAP,k)?NOVA_MAP[k]:null;
+      if(novaBool(a.details)===true)return{label:e?.nd||'Nova tool',arg:'details'};
       let x={};try{x=typeof a.args==='string'?JSON.parse(a.args):a.args;}catch{}
       const m=e?.main||e?.decl?.parameters?.required?.[0],v=m&&x&&typeof x==='object'?x[m]:null;
-      return{label:e?.nd||'Helm tool',arg:s(v!=null&&v!==''?[v].flat().join(', '):e?'':k)};}
+      return{label:e?.nd||'Nova tool',arg:s(v!=null&&v!==''?[v].flat().join(', '):e?'':k)};}
   }
   return{label:ndCut(String(name||'tool').replace(/_/g,' '),60),arg:''};
 }
 /* ---- the panel ---- */
-const ND_NUDGE=`<span class="rs nudge" data-tip="She answered without acting; Helm reminded her once to call the tool">${ND_IC.nudge}Nudged to act</span>`;
+const ND_NUDGE=`<span class="rs nudge" data-tip="She answered without acting; Nova reminded her once to call the tool">${ND_IC.nudge}Nudged to act</span>`;
 const ND_UNDO_BTN=`<button class="undo" aria-disabled="true" tabindex="-1" data-tip="Undo comes with &quot;Undo that&quot; (on the roadmap). Shown here so you can see where it goes">${ND_IC.undo}Undo <em>later</em></button>`;
 const ndChip=(st,txt)=>`<span class="rs ${st}">${ND_IC[st]||''}${esc(txt??ND_RS[st])}</span>`;
 function ndRow(i,anim){
@@ -657,11 +657,11 @@ function ndSub(){const n=ndTurns(ND.talks[0]).length;return n?n+(n===1?' turn':'
 function ndOpen(){
   if(ND.el){ND.el.focus({preventScroll:true});return;}
   const host=document.getElementById('surface');if(!host)return;
-  const p=document.createElement('aside');p.className='nd pre';p.tabIndex=-1;p.setAttribute('role','dialog');p.setAttribute('aria-label','What Nova did');
-  p.innerHTML=`<div class="nd-h"><h2>What Nova did</h2><button class="x" aria-label="Close" data-tip="Close (Esc)" data-nd-a="x">${ND_IC.x}</button></div>`+
+  const p=document.createElement('aside');p.className='nd pre';p.tabIndex=-1;p.setAttribute('role','dialog');p.setAttribute('aria-label','What Nova AI did');
+  p.innerHTML=`<div class="nd-h"><h2>What Nova AI did</h2><button class="x" aria-label="Close" data-tip="Close (Esc)" data-nd-a="x">${ND_IC.x}</button></div>`+
     '<div class="nd-sw"><div class="nd-seg" role="tablist" aria-label="Talk"></div><span class="nd-sum"></span></div>'+
     '<div class="nd-b" tabindex="0" aria-label="Turns"></div>'+
-    `<div class="nd-f"><span class="mem">${ND_IC.mem}Kept in memory only: never written to disk or the log, and gone when Helm closes.</span>`+
+    `<div class="nd-f"><span class="mem">${ND_IC.mem}Kept in memory only: never written to disk or the log, and gone when Nova closes.</span>`+
     '<span class="confirm">Clear both talks? <button class="mini warn" data-nd-a="yes">Clear</button><button class="mini" data-nd-a="no">Keep</button></span>'+
     `<span class="acts"><button class="mini" data-nd-a="copy">${ND_IC.copy}<span class="lbl">Copy this talk</span></button><button class="mini nd-line" data-nd-a="clear">${ND_IC.clear}<span class="lbl">Clear</span></button></span></div>`;
   p.addEventListener('click',ndClick);
@@ -669,7 +669,7 @@ function ndOpen(){
   p.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();e.stopPropagation();ndClose();}});
   host.appendChild(p);ND.el=p;ND.cur=0;ND.head='';
   ndDraw(true);
-  /* slides out of Nova (or drops from NOVA AI): the mockup's 220 ms fade and 320 ms move, strong ease-out */
+  /* slides out of Nova AI (or drops from NOVA AI): the mockup's 220 ms fade and 320 ms move, strong ease-out */
   requestAnimationFrame(()=>requestAnimationFrame(()=>{if(ND.el===p)p.classList.remove('pre');}));
   /* the keys come with it (Esc closes it), without a focus ring on the panel itself */
   p.focus({preventScroll:true});
@@ -706,7 +706,7 @@ function ndDraw(anim){
   ND.dirty.clear();ND.full=false;if(ND.cur>=ND.talks.length)ND.cur=0;
   const T=ND.talks[ND.cur],list=p.querySelector('.nd-b');
   ndHead();
-  if(!T||!T.items.length){list.innerHTML='<div class="nd-empty"><div><b>Nothing here yet</b>What Nova hears and does in a talk shows here.</div></div>';return;}
+  if(!T||!T.items.length){list.innerHTML='<div class="nd-empty"><div><b>Nothing here yet</b>What Nova AI hears and does in a talk shows here.</div></div>';return;}
   list.innerHTML=T.items.map(i=>ndRow(i,anim)).join('');
   if(anim){const rows=list.children;for(let x=0;x<rows.length;x++)rows[x].style.animationDelay=Math.min(x,6)*35+'ms';}
   list.scrollTop=ND.cur===0?list.scrollHeight:0;
@@ -747,7 +747,7 @@ function ndClear(){
 }
 /* plain text for a bug report: heard, each tool with its result (and the tool's id, for the developer), said */
 function ndText(T,i){
-  const L=[`Nova, ${i?'last talk':'this talk'} (started ${ndClock(T.start)}${T.live?', still on':', ended '+ndClock(T.end||Date.now())})`],pad='          ';
+  const L=[`Nova AI, ${i?'last talk':'this talk'} (started ${ndClock(T.start)}${T.live?', still on':', ended '+ndClock(T.end||Date.now())})`],pad='          ';
   for(const x of T.items){
     if(x.ev){L.push(`${ndClock(x.t,true)}  [${x.text}: ${x.why}]`);continue;}
     const heard=ndJoin(x.hd,x.hp),said=ndJoin(x.sd,x.sp);

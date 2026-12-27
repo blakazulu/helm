@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * One tooltip for the whole page (the user, 2026-12-14): every control shows Helm's dark tip (the look the top bar's
+ * One tooltip for the whole page (the user, 2026-12-14): every control shows Nova's dark tip (the look the top bar's
  * tips had), never the browser's white `title` tip, with the key caps wherever the control has a KEYS id.
  *
  * Checked here: a sidebar button and a window's traffic light show the dark tip with their words; a control with a
@@ -52,7 +52,7 @@ bodies.push(['a sidebar button and a traffic light show the dark tip with their 
   await page.locator('#new-btn').hover();
   const tip = page.locator(TIP);
   await expect(tip).toContainText('New terminal: pick a shell');
-  // Helm's dark tip, the top bar's look: dark glass, 7 px corners, below the button
+  // Nova's dark tip, the top bar's look: dark glass, 7 px corners, below the button
   const b = await tipBox(page);
   expect(b.bg).toBe('rgba(44, 44, 54, 0.94)');
   expect(b.radius).toBe('7px');

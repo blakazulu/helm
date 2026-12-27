@@ -6,22 +6,22 @@ import { APP_EXE } from '../fixtures/paths';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 import { test } from '../fixtures';
 
-/** HELM_E2E_EXE (this run only): a ready build to measure, otherwise the debug test build. */
-const EXE = process.env.HELM_E2E_EXE || APP_EXE;
+/** NOVA_E2E_EXE (this run only): a ready build to measure, otherwise the debug test build. */
+const EXE = process.env.NOVA_E2E_EXE || APP_EXE;
 
 /**
- * Helm's startup in sandbox mode, measured, not checked. Run it alone on a release build
+ * Nova's startup in sandbox mode, measured, not checked. Run it alone on a release build
  * with the test config (the same build as perf.spec.ts):
  *
  *   $env:CARGO_TARGET_DIR = 'src-tauri\target\perf'
  *   cargo tauri build --no-bundle --config e2e/tauri.e2e.json
- *   $env:HELM_E2E_EXE = "$PWD\src-tauri\target\perf\release\helm.exe"; cd e2e
+ *   $env:NOVA_E2E_EXE = "$PWD\src-tauri\target\perf\release\nova.exe"; cd e2e
  *   npx playwright test --project=perf perf/startup.spec.ts --workers=1
  *
- * HELM_STARTUP_RUNS runs (3 by default), each a fresh sandbox and a fresh app:
+ * NOVA_STARTUP_RUNS runs (3 by default), each a fresh sandbox and a fresh app:
  *
  * 1. Cold start (the first page load, no reload): `firstTerminalMs` is from the moment the
- *    test starts helm.exe to the page's own `first terminal ready` mark (the log ring's
+ *    test starts nova.exe to the page's own `first terminal ready` mark (the log ring's
  *    Date.now() at the shell's first output, so no polling delay is in it). Also the page's
  *    navigation timing, its `boot` mark, and its long tasks and long animation frames
  *    (buffered, so they cover the start).
@@ -161,7 +161,7 @@ function cdpMs(before: Record<string, number>, after: Record<string, number>, na
 
 test.describe('startup', { tag: '@perf' }, () => {
   test('cold start to the first terminal, and the page script at start', async ({}, info) => {
-    const runs = Number(process.env.HELM_STARTUP_RUNS || 3);
+    const runs = Number(process.env.NOVA_STARTUP_RUNS || 3);
     const result: Record<string, any> = {
       date: new Date().toISOString(),
       exe: EXE,
@@ -208,7 +208,7 @@ test.describe('startup', { tag: '@perf' }, () => {
           run.navigationMs = run.cold.navigation?.domContentLoadedMs ?? null;
 
           // 2. page start: CDP Performance on, then a reload, read at the first terminal's first output
-          await page.waitForTimeout(5_000); // the cold start's follow-up work (Nova, hooks, sampling) settles
+          await page.waitForTimeout(5_000); // the cold start's follow-up work (Nova AI, hooks, sampling) settles
           const cdp = await page.context().newCDPSession(page);
           await cdp.send('Performance.enable');
           const before = await metrics(cdp);

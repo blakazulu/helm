@@ -21,7 +21,7 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: 'NUL', GIT_CONFIG_NOSYSTEM: '1' };
 export const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, env: GIT_ENV, stdio: 'pipe', maxBuffer: 256 * 2 ** 20 });
-const gitId = ['-c', 'user.name=Helm Stress', '-c', 'user.email=stress@helm.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false'];
+const gitId = ['-c', 'user.name=Nova Stress', '-c', 'user.email=stress@nova.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false'];
 
 /** Writes `n` files under `dir` in folders of 100 (and 10 per level), with searchable lines. */
 export function writeTree(dir: string, n: number, prefix = 'f') {
@@ -49,7 +49,7 @@ export function manyCommits(dir: string, n: number) {
   for (let i = 1; i <= n; i++) {
     const body = `line ${i}\n`;
     const msg = `commit ${i}: change file ${i % 50}`;
-    s += `commit refs/heads/main\nmark :${i}\ncommitter Helm Stress <stress@helm.invalid> ${t + i * 60} +0000\ndata ${Buffer.byteLength(msg)}\n${msg}\n`;
+    s += `commit refs/heads/main\nmark :${i}\ncommitter Nova Stress <stress@nova.invalid> ${t + i * 60} +0000\ndata ${Buffer.byteLength(msg)}\n${msg}\n`;
     if (i > 1) s += `from :${i - 1}\n`;
     s += `M 644 inline src/file${i % 50}.txt\ndata ${Buffer.byteLength(body)}\n${body}\n`;
   }
@@ -162,7 +162,7 @@ export const PAGE_SAMPLE = `(() => {
 
 export type PageRow = Record<string, number | string>;
 
-/** Samples the page every `seconds` into a CSV: CDP metrics, the probe's counters, Helm's log. */
+/** Samples the page every `seconds` into a CSV: CDP metrics, the probe's counters, Nova's log. */
 export class PageSampler {
   rows: PageRow[] = [];
   private timer?: NodeJS.Timeout;
@@ -184,7 +184,7 @@ export class PageSampler {
     this.timer = setInterval(() => void this.sample(), seconds * 1000);
   }
 
-  /** Errors and warnings in Helm's log so far, by area and message. */
+  /** Errors and warnings in Nova's log so far, by area and message. */
   scanLog() {
     let errors = 0, warns = 0;
     const counts = new Map<string, number>();
@@ -303,11 +303,11 @@ export function trend(rows: Record<string, any>[], col: string, warmS: number) {
   };
 }
 
-/** Process numbers per group (helm, renderer, webview2, shells, total), trends after warm-up. */
+/** Process numbers per group (nova, renderer, webview2, shells, total), trends after warm-up. */
 export function procSummary(csv: string, warmS: number) {
   const rows = readProcCsv(csv);
   const out: Record<string, any> = {};
-  for (const g of ['helm', 'renderer', 'webview2', 'shells', 'total']) {
+  for (const g of ['nova', 'renderer', 'webview2', 'shells', 'total']) {
     const r = rows.filter((x) => x.group === g);
     const cpu = r.map((x) => +x.cpu_pct).filter(Number.isFinite);
     out[g] = {

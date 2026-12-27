@@ -58,7 +58,7 @@ html[data-look=glass]:not(.lite) .br-on>.brw{background:light-dark(rgba(255,255,
 .br-steps i{flex:none;display:grid;place-items:center;width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:99px;font-style:normal;font-size:calc(11px*var(--k));background:var(--i100)}
 .br-steps .now{color:var(--text);font-weight:600}.br-steps .now i{background:var(--ag);color:#201410}
 .br-steps .done i{background:color-mix(in srgb,var(--green) 24%,transparent);color:var(--green-t)}.br-steps .bad i{background:color-mix(in srgb,var(--red) 24%,transparent);color:var(--red-t)}
-/* what sits at Helm's right edge keeps clear of the page */
+/* what sits at Nova's right edge keeps clear of the page */
 .br-on>.ck-panel{right:calc(24px + var(--brw,0px))}.br-on>.ck-notes{right:calc(26px + var(--brw,0px))}
 @keyframes br-pulse{50%{opacity:.35}}@keyframes br-in{from{opacity:0;translate:0 6px}}
 @media (prefers-reduced-motion:reduce){.br-t.busy i,.br-note,:is(#tb-web,#web-btn,#rail-web).busy::after{animation:none}}

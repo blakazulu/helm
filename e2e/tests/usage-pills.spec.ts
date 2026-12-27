@@ -21,7 +21,7 @@ const codexFile = (sandbox: string, name: string, ts: string, five: [number, num
 };
 
 test.describe('usage pills in the top bar (app)', { tag: ['@app', '@cockpit'] }, () => {
-  test('a pill for each AI with a reading; its card; nearly out; a limit that started over; Nova', async ({ app, sandbox }) => {
+  test('a pill for each AI with a reading; its card; nearly out; a limit that started over; Nova AI', async ({ app, sandbox }) => {
     const { page } = app;
     await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
     const pills = page.locator('#tb-use .u');
@@ -66,7 +66,7 @@ test.describe('usage pills in the top bar (app)', { tag: ['@app', '@cockpit'] },
     await js(page, 'cxRead()');
     await expect(pills.nth(1).locator('.ul')).toHaveText(['5h-', '7d12%']);
 
-    const r = await js<{ ok: boolean; said: string }>(page, "novaRunTool('helm_tool',{tool:'codex_usage'})");
+    const r = await js<{ ok: boolean; said: string }>(page, "novaRunTool('nova_tool',{tool:'codex_usage'})");
     expect(r.said).toContain('Your Codex 5-hour limit started over at ');
     expect(r.said).toContain('Your Codex 7-day limit: 12% used, 88% left');
 

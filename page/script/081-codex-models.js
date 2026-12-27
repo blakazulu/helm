@@ -6,7 +6,7 @@ const CXM_KEY='canvas-terminal-codex-efforts',CXM={look:null,old:false,busy:fals
 const CXM_KINDS=[['luna','Fast, for easier tasks','#4ADE80'],['terra','Efficient, good with images and computer use','#60A5FA'],['sol','Fast, for coding and everyday work','#D97757'],['astra','Most capable and intuitive','#A78BFA']];
 const CXM_WORD={low:'Low',medium:'Medium',high:'High',xhigh:'Extra high',max:'Max',ultra:'Ultra',persistent:'Persistent'};
 const cxmWord=e=>CXM_WORD[e]||String(e||'').replace(/^./,c=>c.toUpperCase());
-/* auto-model for Codex (codexauto.rs), off until the user turns it on (SET.codexAuto): Helm picks a model for each message in a
+/* auto-model for Codex (codexauto.rs), off until the user turns it on (SET.codexAuto): Nova picks a model for each message in a
    Codex window it opens. Several models are on then and a slider is the highest effort. Kept by kind for the newest of a
    kind, so a new version takes its place, and by id for an older one. The demo only shows it */
 const CXA_KEY='canvas-terminal-codex-auto',CXA_E=['low','medium','high','xhigh','max'];
@@ -23,7 +23,7 @@ function cxaCfg(){
   const all=cxmRows(),on=cxaOn(all),at=m=>m.k<0?99:m.k,sorted=[...on].sort((a,b)=>at(a)-at(b)||parseFloat(a.ver)-parseFloat(b.ver));
   return {on:!!SET.codexAuto&&on.length>0,picker:(all.find(m=>m.kind==='luna'&&!m.old)||sorted[0])?.id||'',
     models:sorted.map(m=>({id:m.id,kind:m.kind,window:m.window||0,efforts:cxaEfforts(m).filter(e=>CXA_E.indexOf(e)<=CXA_E.indexOf(cxaLimit(m)))}))};}
-const cxaSend=()=>IN_TAURI?desktop.helm.codexAutoSet(cxaCfg()).catch(e=>log.warn('agents','codex auto-model not set',{reason:e?.message??String(e)})):Promise.resolve();
+const cxaSend=()=>IN_TAURI?desktop.nova.codexAutoSet(cxaCfg()).catch(e=>log.warn('agents','codex auto-model not set',{reason:e?.message??String(e)})):Promise.resolve();
 function cxaSave(on){
   /* with a slider that moved just before */
   clearTimeout(CXM.t);const s=store.get(CXA_KEY)||{},v=CXM.mv,m=v&&cxmRows().find(x=>x.id===v.id);CXM.mv=null;
@@ -33,18 +33,18 @@ function cxaSave(on){
 function cxaSwitch(on){
   if(CXM.mv){if(SET.codexAuto)cxaSave(cxaOn());else cxmSet(CXM.mv.id,CXM.mv.e).catch(()=>{});}
   SET.codexAuto=on;applySettings(true);log.info('agents','codex auto-model',{on});cxaSend();cxmPaint();}
-/* the line that starts Codex through Helm, or the plain one when it cannot. env: the window's own variables, already on its
-   shell, with HELM_CODEX_KEY */
+/* the line that starts Codex through Nova, or the plain one when it cannot. env: the window's own variables, already on its
+   shell, with NOVA_CODEX_KEY */
 async function cxaRun(env,cwd,line,plain){
   try{
     await cxmRead();await cxaSend();if(!cxaCfg().on)return plain;
-    const port=await desktop.helm.codexAutoPort();
+    const port=await desktop.nova.codexAutoPort();
     /* the key opens the port: what Codex runs never sees it */
-    const {HELM_CODEX_KEY:key,...own}=env;await desktop.helm.codexAutoWindow(key,{cwd,env:own,tool:tmCodexTool()});
-    return line(` --remote ws://127.0.0.1:${port} --remote-auth-token-env HELM_CODEX_KEY`);
+    const {NOVA_CODEX_KEY:key,...own}=env;await desktop.nova.codexAutoWindow(key,{cwd,env:own,tool:tmCodexTool()});
+    return line(` --remote ws://127.0.0.1:${port} --remote-auth-token-env NOVA_CODEX_KEY`);
   }catch(e){log.warn('agents','codex opens without auto-model',{reason:e?.message??String(e)});toast('Auto-model could not start for this Codex window. It opens with the model you set.',5000);return plain;}}
 /* its window closed: the port no longer takes its key */
-function cxaGone(t){if(!t.cxKey)return;desktop.helm.codexAutoGone(t.cxKey).catch(()=>{});t.cxKey='';}
+function cxaGone(t){if(!t.cxKey)return;desktop.nova.codexAutoGone(t.cxKey).catch(()=>{});t.cxKey='';}
 const cxmDemo=()=>{const L=['low','medium','high','xhigh','max','ultra'],m=(id,name,efforts)=>({id,name,about:'Previous version',efforts,base:'medium'});
   return {list:[m('gpt-6.3-astra','GPT-6.3-Astra',[...L,'persistent']),m('gpt-6.2-astra','GPT-6.2-Astra',L),m('gpt-6.2-sol','GPT-6.2-Sol',L),m('gpt-6.1-terra','GPT-6.1 Terra',L),m('gpt-6-luna','GPT-6-Luna',L.slice(0,5))],model:'gpt-6.3-astra',effort:'medium'};};
 /* the rows: {id, name, ver, about, color, efforts, base, old}, the newest of each kind first, then the older ones */
@@ -76,7 +76,7 @@ function cxmHTML(){
 function cxmPaint(wait){
   const box=PF.el?.querySelector('[data-cxm-box]');pfFoldSums();if(!box)return;
   const all=cxmRows(),auto=!!SET.codexAuto,on1=auto?cxaOn(all):[],k=all.map(m=>m.id).join()+CXM.old+cxmPin(all.filter(m=>m.old))+!!CXM.look+CXM.bad+auto;
-  const note=PF.el.querySelector('[data-cxm-n]');if(note&&note._a!==auto){note.textContent=auto?'Helm picks one of these for each message. A slider is the highest effort it may pick. ':'One model is on at a time: Codex starts with it. Each keeps its own effort. ';note._a=auto;}
+  const note=PF.el.querySelector('[data-cxm-n]');if(note&&note._a!==auto){note.textContent=auto?'Nova picks one of these for each message. A slider is the highest effort it may pick. ':'One model is on at a time: Codex starts with it. Each keeps its own effort. ';note._a=auto;}
   if(box._k!==k){box._k=k;box.innerHTML=cxmHTML();}
   if(!box._s){box._s=true;box.addEventListener('input',e=>{const id=e.target.dataset.cxmE,m=id&&cxmRows().find(x=>x.id===id);if(!m)return;e.stopPropagation();
     CXM.mv={id,e:cxmLevels(m)[+e.target.value]};clearTimeout(CXM.t);CXM.t=setTimeout(()=>{const v=CXM.mv;if(!v)return;if(SET.codexAuto)cxaSave(cxaOn());else cxmSet(v.id,v.e).catch(()=>{});},400);cxmPaint();});
@@ -91,7 +91,7 @@ function cxmPaint(wait){
 async function cxmRead(){
   if(CXM.busy)return;
   if(!IN_TAURI)CXM.look??=cxmDemo();
-  else try{const l=await desktop.helm.codexModels();if(!CXM.busy){CXM.look=l;CXM.bad='';}}
+  else try{const l=await desktop.nova.codexModels();if(!CXM.busy){CXM.look=l;CXM.bad='';}}
     catch(e){CXM.look=null;CXM.bad='Cannot read the models of Codex: '+(e?.message||e);log.warn('agents','codex models could not be read');}
   cxmPaint();
 }
@@ -101,7 +101,7 @@ async function cxmSet(id,e){
   if(!m||CXM.busy){if(CXM.busy)CXM.t=setTimeout(()=>{const v=CXM.mv;if(v)cxmSet(v.id,v.e).catch(()=>{});},400);return;}
   CXM.mv=null;const was=CXM.look,kept={...(store.get(CXM_KEY)||{})};if(was.model&&was.effort)kept[was.model]=was.effort;kept[id]=e;
   CXM.busy=true;CXM.look={...was,model:id,effort:e};cxmPaint(id);
-  try{if(IN_TAURI)CXM.look=await desktop.helm.setCodexModel(id,e);store.set(CXM_KEY,kept);log.info('agents','codex model saved',{});}
+  try{if(IN_TAURI)CXM.look=await desktop.nova.setCodexModel(id,e);store.set(CXM_KEY,kept);log.info('agents','codex model saved',{});}
   catch(x){CXM.look=was;log.warn('agents','codex model not saved');toast('Could not change the model of Codex: '+(x?.message||x),5000);throw x;}
   finally{CXM.busy=false;cxmPaint();}
 }

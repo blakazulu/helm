@@ -7,7 +7,7 @@ import { cardBranch, cardChg, sideCards, sideOpen, sideRow } from '../fixtures/d
 
 /**
  * The file watcher and the one-call project status in the Tauri app: changes
- * made outside Helm (an editor, the git CLI) show in the sidebar within about
+ * made outside Nova (an editor, the git CLI) show in the sidebar within about
  * a second, without waiting for the timer, which is a 60 s safety net here.
  * The tests share one app and one sandbox and run in order.
  */
@@ -45,11 +45,11 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('an edit from outside Helm shows within about a second', async ({ app, sandbox }) => {
+  test('an edit from outside Nova shows within about a second', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
     const hits = await read<number>(page, 'watchHits');
-    fs.writeFileSync(path.join(alpha, 'src', 'app.js'), "console.log('changed outside Helm');\n");
+    fs.writeFileSync(path.join(alpha, 'src', 'app.js'), "console.log('changed outside Nova');\n");
     // README.md, notes.txt and now src/app.js. 2 s is far below the 60 s timer.
     await expect(chg(page, alpha)).toHaveText('3 chg', { timeout: 2_000 });
     // It was the watcher, not a timer or a focus refresh.
@@ -57,7 +57,7 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('a commit from outside Helm clears the badges', async ({ app, sandbox }) => {
+  test('a commit from outside Nova clears the badges', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
     git(alpha, 'add', '-A');
@@ -67,7 +67,7 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('a checkout from outside Helm updates the branch pill', async ({ app, sandbox }) => {
+  test('a checkout from outside Nova updates the branch pill', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
     await expect(branch(page, alpha)).toHaveText('⎇ main');
@@ -90,7 +90,7 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
     const alpha = path.join(sandbox, 'alpha');
     const missing = path.join(sandbox, 'no-such-project');
     const res = await page.evaluate(
-      ([a, m]) => (globalThis as any).eval('desktop').helm.watchSet([a, m], () => {}),
+      ([a, m]) => (globalThis as any).eval('desktop').nova.watchSet([a, m], () => {}),
       [alpha, missing],
     );
     expect(res).toMatchObject({ watching: 1, failed: [missing] });
@@ -125,7 +125,7 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  // Nova's ship status, run and push call refreshFor for "the state as of now": while a check of the project is
+  // Nova AI's ship status, run and push call refreshFor for "the state as of now": while a check of the project is
   // already running (at start, or one the watcher asked for), it must wait for the check after it, not answer at once
   // with the status from before (it said "nothing to push" right after start)
   test('refreshFor during a running check waits for a fresh one', async ({ app, sandbox }) => {
@@ -133,7 +133,7 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
     const alpha = path.join(sandbox, 'alpha');
     await expect.poll(() => read<boolean>(page, `!repoFor(${JSON.stringify(alpha)}).busy`)).toBe(true);
     // a check starts and reads git now, but its answer is held back until __gs.open()
-    await read(page, `(()=>{const h=desktop.helm,o=h.gitStatus;let open;const gate=new Promise(r=>open=r);globalThis.__gs={open};
+    await read(page, `(()=>{const h=desktop.nova,o=h.gitStatus;let open;const gate=new Promise(r=>open=r);globalThis.__gs={open};
       h.gitStatus=async top=>{h.gitStatus=o;const s=await o(top);await gate;return s;};
       refreshFor(${JSON.stringify(alpha)});return repoFor(${JSON.stringify(alpha)}).busy})()`);
     fs.writeFileSync(path.join(alpha, 'late.txt'), 'x\n');

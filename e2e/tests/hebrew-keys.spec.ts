@@ -29,9 +29,9 @@ async function body(page: Page, errors: string[], w: 'app' | 'demo') {
   // the terminal records what it would send instead of sending it (without xterm's own replies to the shell's
   // queries: the cursor position, device attributes, focus in and out)
   await js(page, `(t=>{hkShow(t);t.term.clearSelection();t.term.focus();window.__w=[];if(!t.__write)t.__write=t.sess.write;t.sess.write=d=>window.__w.push(d);})(${T})`);
-  if (w === 'app') await js(page, "desktop.helm.__clipRead=desktop.helm.clipRead;desktop.helm.clipRead=()=>Promise.resolve({paths:[],cut:false})");
+  if (w === 'app') await js(page, "desktop.nova.__clipRead=desktop.nova.clipRead;desktop.nova.clipRead=()=>Promise.resolve({paths:[],cut:false})");
   try {
-    // In the app Ctrl+V is the browser's own paste (text) plus Helm's files and pictures: no control character
+    // In the app Ctrl+V is the browser's own paste (text) plus Nova's files and pictures: no control character
     for (const [code, key, byte] of KEYS.filter(([c]) => !(w === 'app' && c === 'KeyV'))) {
       for (const k of [key, code.slice(3).toLowerCase()]) {
         await js(page, 'window.__w=[]');
@@ -50,7 +50,7 @@ async function body(page: Page, errors: string[], w: 'app' | 'demo') {
       }
     }
   } finally {
-    if (w === 'app') await js(page, 'desktop.helm.clipRead=desktop.helm.__clipRead');
+    if (w === 'app') await js(page, 'desktop.nova.clipRead=desktop.nova.__clipRead');
     await js(page, 'tiles.forEach(t=>{if(t.__write){t.sess.write=t.__write;delete t.__write;}})');
   }
   expect(errors).toEqual([]);

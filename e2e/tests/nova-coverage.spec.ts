@@ -7,18 +7,18 @@ import { csvFixture, minimalPdf, PDF_PAGES } from '../fixtures/files';
 import { mediaFiles } from '../fixtures/media';
 
 /**
- * The coverage check (docs/superpowers/specs/2026-12-09-nova-uses-all-of-helm-design.md, piece 7): Nova reads Helm
- * through seeScan and moves in it through use_helm, so a control she cannot name, a control in no region ("other"),
+ * The coverage check (docs/superpowers/specs/2026-12-09-nova-uses-all-of-nova-design.md, piece 7): Nova AI reads Nova
+ * through seeScan and moves in it through use_app, so a control she cannot name, a control in no region ("other"),
  * a scroll area with no name, or a right-click target whose menu she cannot read is a hole in what she can do. This
- * walks Helm's controls in a set of states and fails on each of them, naming the element (tag, class, region) in the
- * message, so a new feature cannot leave Nova behind. The fix is always the same: give the control an aria-label (or a
+ * walks Nova's controls in a set of states and fails on each of them, naming the element (tag, class, region) in the
+ * message, so a new feature cannot leave Nova AI behind. The fix is always the same: give the control an aria-label (or a
  * visible text), the layer a row in SEE_REGIONS (page/), the scroll area a row in SEE_SCROLLS. Only SEE_OUT (a
  * terminal's screen, the key tips, what is hidden from screen readers) stays out of the scan; never pass a state by
  * leaving a control out of it.
  *
  * seeScan({rows:true}) gives `bare` (the controls with no name, with their region) and the groups (`R.id` is the
  * region; "other" is the region of nothing); seeScrollAreas() lists every shown element that scrolls up or down,
- * with its SEE_SCROLLS name or ''; seeMenuOpen right-clicks as use_helm's menu does and answers the menu that opened,
+ * with its SEE_SCROLLS name or ''; seeMenuOpen right-clicks as use_app's menu does and answers the menu that opened,
  * which seeMenuGroup reads. The states each test walks: the board with every window kind, the sidebar and its menus,
  * Settings on every section of this world, the Control center, Ship, the cockpit, the peek, the search bar (and its
  * replace review), the
@@ -37,7 +37,7 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 const call = <T = unknown>(page: Page, fn: string, arg?: unknown) =>
   page.evaluate(([f, a]) => (globalThis as any).eval('(' + f + ')')(a), [fn, arg] as [string, unknown]) as Promise<T>;
 
-/** The audit, in the page: what Nova could not use right now. One line per element, "what: tag#id.class (text) in region". */
+/** The audit, in the page: what Nova AI could not use right now. One line per element, "what: tag#id.class (text) in region". */
 const AUDIT = String.raw`(()=>{
   const desc=el=>el.tagName.toLowerCase()+(el.id?'#'+el.id:'')+(typeof el.className==='string'&&el.className.trim()?'.'+el.className.trim().split(/\s+/).join('.'):'');
   const txt=el=>(el.textContent||'').trim().slice(0,24);
@@ -48,7 +48,7 @@ const AUDIT = String.raw`(()=>{
   return [...new Set(p)];
 })()`;
 const audit = (page: Page) => js<string[]>(page, AUDIT);
-/** The state is clean (Nova can name and reach everything in it), once it has finished drawing. */
+/** The state is clean (Nova AI can name and reach everything in it), once it has finished drawing. */
 const clean = (page: Page, state: string) => expect.poll(() => audit(page), { message: state, timeout: 12_000, intervals: [250, 500, 1000] }).toEqual([]);
 const settle = (page: Page, ms = 400) => page.waitForTimeout(ms);
 
@@ -132,7 +132,7 @@ bodies.push(['the sidebar with a folder open, and the menu of a folder, of a fil
   await clean(page, 'the sidebar with a folder open');
   const targets = await js<{ dir: boolean; file: boolean }>(page, "({dir:!!document.querySelector('#tree .row.dir'),file:!!document.querySelector('#tree .row:not(.dir)')})");
   expect(targets).toEqual({ dir: true, file: true });
-  // each right-click as use_helm's menu does: the menu that opened lists at least one item, and is itself clean
+  // each right-click as use_app's menu does: the menu that opened lists at least one item, and is itself clean
   for (const [name, sel] of [['a folder', '#tree .row.dir'], ['a file', '#tree .row:not(.dir)'], ['the empty space', '#tree']] as const) {
     const items = await call<{ error?: string; n: number; text: string }>(
       page,
@@ -141,7 +141,7 @@ bodies.push(['the sidebar with a folder open, and the menu of a folder, of a fil
         const t=seeText(null,[seeMenuGroup(m)],true).text;return{n:seeMenuGroup(m).ctrls.length,text:t}}`,
       sel,
     );
-    expect(items.error, name + ' has a menu Nova can open').toBeUndefined();
+    expect(items.error, name + ' has a menu Nova AI can open').toBeUndefined();
     expect(items.n, name + ': its menu lists no item: ' + items.text).toBeGreaterThan(0);
     await clean(page, 'the menu of ' + name);
     await js(page, 'closeMenu(true);true');
@@ -241,7 +241,7 @@ bodies.push(["the window bar's right-click menu and the board's", async (page, w
         return{n:seeMenuGroup(m).ctrls.length,text:seeText(null,[seeMenuGroup(m)],true).text}}`,
       sel,
     );
-    expect(items.error, name + ' menu can be opened by Nova').toBeUndefined();
+    expect(items.error, name + ' menu can be opened by Nova AI').toBeUndefined();
     expect(items.n, name + ' menu lists no item: ' + items.text).toBeGreaterThan(0);
     await clean(page, name + ' menu');
     await js(page, 'closeMenu(true);true');
@@ -249,7 +249,7 @@ bodies.push(["the window bar's right-click menu and the board's", async (page, w
   }
 }]);
 
-bodies.push(["Nova's dock, its chip menu and an open card", async (page, w) => {
+bodies.push(["Nova AI's dock, its chip menu and an open card", async (page, w) => {
   await ready(page, w);
   // a kind of the test's own (names starting __ are never declared), its card long enough to scroll
   await js(
@@ -260,14 +260,14 @@ bodies.push(["Nova's dock, its chip menu and an open card", async (page, w) => {
   );
   try {
     await expect(page.locator('.ns-chip[data-kind=__cov]')).toBeVisible();
-    await clean(page, "Nova's dock with a chip");
+    await clean(page, "Nova AI's dock with a chip");
     const items = await call<{ error?: string; n: number; text: string }>(
       page,
       `async()=>{const el=document.querySelector('.ns-chip[data-kind=__cov]');const m=await seeMenuOpen(el,{cancelled:false},'');
         if(m.error)return{error:m.error,n:0,text:''};
         return{n:seeMenuGroup(m).ctrls.length,text:seeText(null,[seeMenuGroup(m)],true).text}}`,
     );
-    expect(items.error, 'the chip menu can be opened by Nova').toBeUndefined();
+    expect(items.error, 'the chip menu can be opened by Nova AI').toBeUndefined();
     expect(items.n, 'the chip menu lists no item: ' + items.text).toBeGreaterThan(0);
     await clean(page, 'the chip menu');
     await js(page, "closeMenu(true);nsOpen('__cov');true");
@@ -275,7 +275,7 @@ bodies.push(["Nova's dock, its chip menu and an open card", async (page, w) => {
     // the card's body scrolls, so its scroll area is in the audit too
     await expect.poll(() => js<boolean>(page, "(()=>{const b=document.querySelector('.ns-card[data-kind=__cov] .ns-bi');return b.scrollHeight>b.clientHeight+4})()")).toBe(true);
     await clean(page, 'an open card');
-    expect(await js<string>(page, "seeScrollAreas().find(a=>a.el.matches('.ns-bi'))?.name||''")).toBe('Nova card');
+    expect(await js<string>(page, "seeScrollAreas().find(a=>a.el.matches('.ns-bi'))?.name||''")).toBe('Nova AI card');
   } finally {
     await js(page, "closeMenu(true);(()=>{const c=NS.chips.get('__cov');c?.card?.remove();c?.btn.remove();NS.chips.delete('__cov');delete NS_KINDS.__cov;NS.S.order=NS.S.order.filter(k=>k!=='__cov');nsRender();return true})()");
   }
@@ -381,7 +381,7 @@ bodies.push(['an open plan card (round 68 D) in review and an open command card 
       steps: [
         { t: 'List the projects', tool: 'list_projects', args: '{}' },
         { t: 'List the windows', tool: 'list_windows', args: '{}' },
-        { t: 'Stop the command', tool: 'helm_action', args: JSON.stringify({ id: 'term.ctrlc', window: ['terminal'] }) },
+        { t: 'Stop the command', tool: 'nova_action', args: JSON.stringify({ id: 'term.ctrlc', window: ['terminal'] }) },
       ],
     };
     await js(page, `(()=>{NV.typedAt=-1e9;const c=plCheck(${JSON.stringify(raw)});plShow(c.plan,'cover');nsOpen('plan');return true})()`);
@@ -442,11 +442,11 @@ bodies.push(['the tables: every NOVA_MAP entry has a line, a schema and a run', 
   }
 }]);
 
-test.describe('Nova coverage (app)', { tag: ['@app', '@nova', '@windows', '@sidebar', '@settings', '@machine', '@ship', '@cockpit', '@media', '@previews', '@devservers', '@search', '@novasurface'] }, () => {
+test.describe('Nova AI coverage (app)', { tag: ['@app', '@nova', '@windows', '@sidebar', '@settings', '@machine', '@ship', '@cockpit', '@media', '@previews', '@devservers', '@search', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app, sandbox }) => body(app.page, 'app', sandbox));
 });
 
-test.describe('Nova coverage (demo)', { tag: ['@demo', '@nova', '@windows', '@sidebar', '@settings', '@machine', '@ship', '@cockpit', '@media', '@previews', '@devservers', '@search', '@novasurface'] }, () => {
+test.describe('Nova AI coverage (demo)', { tag: ['@demo', '@nova', '@windows', '@sidebar', '@settings', '@machine', '@ship', '@cockpit', '@media', '@previews', '@devservers', '@search', '@novasurface'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, 'demo', ''));
 });

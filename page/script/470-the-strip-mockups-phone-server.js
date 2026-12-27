@@ -21,7 +21,7 @@ function svPvEmpty(t){
     (top?svCommands(top):Promise.resolve([])).catch(()=>[]).then(l=>{c.list=l;if(tiles.includes(t)&&pv.cmds===c)svPvStripPaint(t);});}
   const cmds=pv.cmds.list,on=svState().servers.some(s=>s.st==='running');let h='';
   if(pv.mock)h+=`<div class="sv-qroff"><b>${phone?'Open this mockup on a phone':'This mockup is a file'}</b><span>${phone
-    ?`Helm serves <code>${esc(baseName(FS.parent(pv.mock)))}</code> on your network, so anyone on your network can open that folder until you stop the server. Windows may ask to let Python through the firewall.`
+    ?`Nova serves <code>${esc(baseName(FS.parent(pv.mock)))}</code> on your network, so anyone on your network can open that folder until you stop the server. Windows may ask to let Python through the firewall.`
     :`Serve <code>${esc(baseName(FS.parent(pv.mock)))}</code> to open it at an address, on this PC only.`} Needs Python.</span><button class="mini pri" data-wvs="serve">${svIc('play')}${phone?'Open on a phone':'Serve this mockup'}</button></div>`;
   h+=`<div class="sv-qroff"><b>${esc(!cmds?'Looking for what '+(name||'it')+' can run':cmds.length?'Start '+name:'Nothing to start in '+(name||'this folder'))}</b>${
     cmds&&!cmds.length?'<span>It has no dev, start, preview or serve script, and no index.html.</span>':''}${
@@ -183,7 +183,7 @@ function svPvMocksPaint(t,files){
   const groups=()=>many?rds.map(r=>`<div class="sv-rg" data-rk="${esc(r.k)}">${line(r)}${files.filter(f=>f.rk===r.k).map(mk).join('')}</div>`).join(''):files.map(mk).join('');
   const key=JSON.stringify([pv.mockDir,files.map(f=>[f.path,f.round])]);
   if(sb._key!==key){sb._key=key;pv.io?.disconnect();pv.rdAc?.abort();pv.rdAc=null;
-    if(IN_TAURI)for(const id of pv.thumbs.values())if(id)desktop.helm.previewDrop(id).catch(()=>{});pv.thumbs.clear();
+    if(IN_TAURI)for(const id of pv.thumbs.values())if(id)desktop.nova.previewDrop(id).catch(()=>{});pv.thumbs.clear();
     sb.innerHTML=`<div class="wv-mh">${svIc('folder')}<code data-tip="${esc(pv.mockDir||'')}">${esc(rel||'No folder')}</code><span class="sp"></span><button class="ib" data-wv="folder" data-tip="Choose the folder of mockups" aria-label="Choose the folder of mockups">${svIc('folder')}</button>${many?'<div class="wv-rds"><button class="wv-rc" data-wv="rounds" aria-haspopup="menu" aria-expanded="false" data-tip="Pick a round"></button><div class="wv-rm" role="menu" aria-label="Rounds"></div></div>':''}</div>
       ${many?'<div class="wv-rnote" role="status" aria-live="polite"><i></i><span></span></div>':''}<div class="wv-list"><div class="wv-mk">${files.length?groups():MOCK_DIR.test(baseName(pv.mockDir||''))?`<div class="sv-qroff"><b>No mockups yet</b><span>HTML mockups that Claude saves in <code>${esc(rel)}</code> show up here. Or pick another folder.</span></div>`:`<div class="sv-qroff"><b>No mockups here</b><span>Pick a folder with HTML files.</span></div>`}</div>
       ${files.length?'<p class="wv-hint">Click to view it full size. Click it again to pick it.</p>':''}</div><div class="wv-send"></div>`;
@@ -210,13 +210,13 @@ async function svPvThumb(t,btn){
   if(!tiles.includes(t)||!btn.isConnected)return;
   const fr=document.createElement('iframe');fr.setAttribute('sandbox','');fr.setAttribute('referrerpolicy','no-referrer');fr.setAttribute('allow','');fr.tabIndex=-1;fr.title='';
   const doc=pvSrcdoc(text,false);
-  if(IN_TAURI&&desktop?.helm?.previewPut){try{const id=await desktop.helm.previewPut(doc,false);pv.thumbs.set(p,id);fr.src=window.__TAURI__.core.convertFileSrc(id,'helmpreview');}catch{return;}}
+  if(IN_TAURI&&desktop?.nova?.previewPut){try{const id=await desktop.nova.previewPut(doc,false);pv.thumbs.set(p,id);fr.src=window.__TAURI__.core.convertFileSrc(id,'novapreview');}catch{return;}}
   else fr.srcdoc=doc;
   const fit=()=>{const w=box.clientWidth;if(w)fr.style.transform=`scale(${w/1000})`;};box.appendChild(fr);fit();requestAnimationFrame(fit);
 }
 function svPvMockClick(t,p,quiet){
   const pv=t.pv;
-  /* Helm shows it (an agent's new mockup, the first one): the strip shows its round */
+  /* Nova shows it (an agent's new mockup, the first one): the strip shows its round */
   if(quiet){const f=pv.mockRounds?.find(x=>x.path===p);if(f)pv.rd=f.rk;}
   if((pv.mock===p||pv.sm===p)&&!quiet){pv.pick=pv.pick===p?null:p;}
   else{

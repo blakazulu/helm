@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Helm architecture map</title>
+<title>Nova architecture map</title>
 <style>
 :root{
   color-scheme:dark;
@@ -97,7 +97,7 @@ footer{max-width:1440px;margin:0 auto;padding:0 28px 34px;color:var(--faint);fon
 </head>
 <body>
 <header>
-  <h1>Helm architecture map<small>The installable app, and the same page as a browser demo. Click any box, or pick a flow and step through it.</small></h1>
+  <h1>Nova architecture map<small>The installable app, and the same page as a browser demo. Click any box, or pick a flow and step through it.</small></h1>
   <div class="controls">
     <span class="label">Mode</span>
     <div class="seg" id="worlds" role="group" aria-label="Mode"></div>
@@ -108,12 +108,12 @@ footer{max-width:1440px;margin:0 auto;padding:0 28px 34px;color:var(--faint);fon
   <div class="diagram" id="diagram"><svg class="wires" id="wires" aria-hidden="true"></svg></div>
   <aside id="panel" aria-live="polite"></aside>
 </main>
-<footer>Helm is MIT licensed. Source: <a href="https://github.com/blakazulu/helm">github.com/blakazulu/helm</a>. Plain-words overview: <a href="https://github.com/blakazulu/helm/blob/master/ARCHITECTURE.md">ARCHITECTURE.md</a>. Every detail: <a href="https://github.com/blakazulu/helm/blob/master/docs/ARCHITECTURE.md">docs/ARCHITECTURE.md</a>.</footer>
+<footer>Nova is MIT licensed. Source: <a href="https://github.com/blakazulu/nova">github.com/blakazulu/nova</a>. Plain-words overview: <a href="https://github.com/blakazulu/nova/blob/master/ARCHITECTURE.md">ARCHITECTURE.md</a>. Every detail: <a href="https://github.com/blakazulu/nova/blob/master/docs/ARCHITECTURE.md">docs/ARCHITECTURE.md</a>.</footer>
 <script>
-const GH='https://github.com/blakazulu/helm/blob/master/';
+const GH='https://github.com/blakazulu/nova/blob/master/';
 const ALL=['app','demo'];
 const WORLDS={
-  app:{name:'Helm app',intro:'The main way to run Helm: a Windows app built with Tauri 2. The page runs in WebView2 and every real action is a call to a Rust command. This world has everything, including the extras under desktop.helm.'},
+  app:{name:'Nova app',intro:'The main way to run Nova: a Windows app built with Tauri 2. The page runs in WebView2 and every real action is a call to a Rust command. This world has everything, including the extras under desktop.nova.'},
   demo:{name:'Demo',intro:'Anywhere else (a browser, a preview) the page keeps its demo implementations: a sample ~/Code, pretend shells and a scripted Claude. Nothing on the PC is touched, so it is safe to click around.'}
 };
 const LAYERS=[
@@ -131,27 +131,27 @@ const N={
   fileview:{l:'page',t:'File view',s:'fileView',d:'One view behind the quick peek and pinned file windows: an editor with syntax colors, a side-by-side diff against the last commit, and previews for Markdown, PDF, Word, Excel, CSV, HTML, images, video and audio. Preview libraries load on first use only, pinned with integrity hashes.',k:['fileView','openPeek','makePreview','pvLib','diffLines'],f:['page']},
   cockpit:{l:'page',t:'Agent cockpit',s:'t.ag, AGP',d:'One state model per Claude window (t.ag), read from the screen by a pure parser and from optional hooks. Status strips, Needs you, the answer tray, notifications and Ship all read that one model. An answer is typed only after the screen is read again and the question still matches.',k:['t.ag','AGP','ckPaint','ckTryAnswer','shipRun'],f:['page','e2e/tests/cockpit-parser.spec.ts']},
   search:{l:'page',t:'Search',s:'SP, spBackend',d:'A Spotlight-style bar for file names (Shift twice) and search in files (Ctrl+Shift+F). Two backends with one shape: the app\'s Rust index, or the demo\'s files. Queries are never logged.',k:['SP','spBackend','spVList','openPeek'],f:['page']},
-  control:{l:'page',t:'Control center',s:'MC, AD, JB, WT',d:'Live CPU and GPU graphs, top processes with a guarded End, GPU power presets, Android devices, scheduled tasks and watches. Nothing is sampled while Helm is in the background; heavier data only while a view is open.',k:['MC','AD','JB','WT','mcLevel','dockOut'],f:['page']},
-  devservers:{l:'page',t:'Dev servers',s:'svState',d:'Finds running servers from what Helm terminals print and from the PC\'s listening ports. The preview window shows a page at phone, tablet or desktop size inside a sealed wrapper, with reload on save and a QR code for your phone.',k:['svState','openPreview','svPoll','QR'],f:['page']},
-  remote:{l:'page',t:'Remote status',s:'REM, rmPoll',d:'GitHub CI, the live Netlify site, pull requests and changelog state as small marks on project rows. Polled every 3 minutes for active projects, only while Helm has the focus.',k:['REM','rmPoll','rmMarks','rmHTML'],f:['page']},
+  control:{l:'page',t:'Control center',s:'MC, AD, JB, WT',d:'Live CPU and GPU graphs, top processes with a guarded End, GPU power presets, Android devices, scheduled tasks and watches. Nothing is sampled while Nova is in the background; heavier data only while a view is open.',k:['MC','AD','JB','WT','mcLevel','dockOut'],f:['page']},
+  devservers:{l:'page',t:'Dev servers',s:'svState',d:'Finds running servers from what Nova terminals print and from the PC\'s listening ports. The preview window shows a page at phone, tablet or desktop size inside a sealed wrapper, with reload on save and a QR code for your phone.',k:['svState','openPreview','svPoll','QR'],f:['page']},
+  remote:{l:'page',t:'Remote status',s:'REM, rmPoll',d:'GitHub CI, the live Netlify site, pull requests and changelog state as small marks on project rows. Polled every 3 minutes for active projects, only while Nova has the focus.',k:['REM','rmPoll','rmMarks','rmHTML'],f:['page']},
   settings:{l:'page',t:'Settings and keys',s:'openPrefs, KEYS',d:'One sheet, built when it opens. One shortcut table (KEYS) drives the list in Settings and the handlers, and a test checks the two match. Text size scales the whole interface through one CSS variable.',k:['openPrefs','KEYS','applySettings','--k'],f:['page','e2e/tests/settings-sheet.spec.ts']},
   /* interfaces */
   fs:{l:'iface',t:'FS',s:'files',d:'List a folder, load a file, load its last committed version, write, read bytes, stream media. It starts as the demo\'s in-memory version and startReal() swaps in the real one. UI code never reaches past it for files.',k:['FS.list','FS.load','FS.orig','FS.write','FS.bytes','FS.media'],f:['page']},
   sessions:{l:'iface',t:'Sessions',s:'shells and agents',d:'makeSession and makeAgent return objects with onData, onState, onExit, write, resize and kill. Their busy and idle edges drive the dots, the cockpit\'s screen reads and git refreshes.',k:['makeSession','makeAgent','onData','onState','write'],f:['page']},
-  helmapi:{l:'iface',t:'desktop.helm',s:'app-only extras',off:['demo'],d:'Rust-only actions: git status in one call, the file watcher, the search index, machine data, adb, scheduled tasks, ports, the Explorer clipboard and file transfers. In the demo these features are simulated.',k:['git_status','watch_set','index_query','grep_start','ports_list','transfer_run'],f:['src-tauri/src/commands.rs']},
+  novaapi:{l:'iface',t:'desktop.nova',s:'app-only extras',off:['demo'],d:'Rust-only actions: git status in one call, the file watcher, the search index, machine data, adb, scheduled tasks, ports, the Explorer clipboard and file transfers. In the demo these features are simulated.',k:['git_status','watch_set','index_query','grep_start','ports_list','transfer_run'],f:['src-tauri/src/commands.rs']},
   /* bridge, one per world */
   bridge:{l:'bridge',v:{
     app:{t:'tauriDesktop()',s:'the shim',d:'Gives the page a desktop object (files, shells, commands), so UI code never talks to Rust directly. Each call is a Tauri invoke of a Rust command. Streams (terminal output, watcher events, search results) arrive over Channels.',k:['tauriDesktop','invoke','Channel','IN_TAURI'],f:['page','src-tauri/src/commands.rs','src-tauri/src/lib.rs']},
     demo:{t:'Demo implementations',s:'demoFS, demoSession',d:'The demo versions stay in place: a sample ~/Code, a pretend shell that knows ls, cd, cat, git status and npm run, and a scripted Claude that edits a file and asks for permission.',k:['demoFS','demoSession','demoAgent','FILES','ORIG'],f:['page']}}},
   /* backend: the app */
-  r_core:{l:'back',w:['app'],t:'Core',s:'lib, job, closing',d:'Startup order; one Windows job with kill-on-close, so every child process ends with Helm; a close guard that asks about unsaved files but always lets Helm close; daily logs with failures and timings only; Start as administrator.',k:['job','closing','logging','admin','settings'],f:['src-tauri/src/lib.rs','src-tauri/src/job.rs','src-tauri/src/closing.rs','src-tauri/src/logging.rs','src-tauri/src/admin.rs']},
+  r_core:{l:'back',w:['app'],t:'Core',s:'lib, job, closing',d:'Startup order; one Windows job with kill-on-close, so every child process ends with Nova; a close guard that asks about unsaved files but always lets Nova close; daily logs with failures and timings only; Start as administrator.',k:['job','closing','logging','admin','settings'],f:['src-tauri/src/lib.rs','src-tauri/src/job.rs','src-tauri/src/closing.rs','src-tauri/src/logging.rs','src-tauri/src/admin.rs']},
   r_pty:{l:'back',w:['app'],t:'Terminals',s:'pty, exec',d:'ConPTY shells. Each terminal has a reader, a pump that batches output (one message per 8 ms or 256 KiB), a waiter and an input thread. Flow control: with over 512K characters unacknowledged the pump waits, so the shell blocks instead of flooding the page.',k:['pty_spawn','pty_write','pty_ack','run_program'],f:['src-tauri/src/pty.rs','src-tauri/src/exec.rs']},
-  r_files:{l:'back',w:['app'],t:'Files',s:'fsops, fileops, transfer',d:'Reading and writing (saves are swapped in atomically), the Recycle Bin and permanent delete, rename, copy and move with progress, the Windows file clipboard, and the Restart Manager to name the program holding a file.',k:['helm_read_file','fs_recycle','transfer_run','clip_read','fs_lockers'],f:['src-tauri/src/fsops.rs','src-tauri/src/fileops.rs','src-tauri/src/transfer.rs','src-tauri/src/clip.rs','src-tauri/src/locks.rs']},
+  r_files:{l:'back',w:['app'],t:'Files',s:'fsops, fileops, transfer',d:'Reading and writing (saves are swapped in atomically), the Recycle Bin and permanent delete, rename, copy and move with progress, the Windows file clipboard, and the Restart Manager to name the program holding a file.',k:['nova_read_file','fs_recycle','transfer_run','clip_read','fs_lockers'],f:['src-tauri/src/fsops.rs','src-tauri/src/fileops.rs','src-tauri/src/transfer.rs','src-tauri/src/clip.rs','src-tauri/src/locks.rs']},
   r_git:{l:'back',w:['app'],t:'Git and watcher',s:'git, watch',d:'Git status with branch, ahead and behind in one call that never rewrites .git/index. A notify watcher with a 300 ms debounce that skips build folders. Ship\'s git runs with no shell and never force-pushes.',k:['git_status','find_repos','watch_set','git_run','ship_refusal'],f:['src-tauri/src/git.rs','src-tauri/src/watch.rs']},
   r_search:{l:'back',w:['app'],t:'Search',s:'search, grep',d:'An index of every file name in one string arena, built off the main thread, kept current by its own watcher and fuzzy-matched with nucleo on all cores. Search in files uses ripgrep\'s crates, streams results in batches and runs one search at a time.',k:['index_start','index_query','grep_start','grep_cancel'],f:['src-tauri/src/search.rs','src-tauri/src/grep.rs']},
-  r_agents:{l:'back',w:['app'],t:'Agents',s:'agents, claude',d:'Claude Code hooks (Helm puts them in once on its first start, with a backup; Uninstall in Settings is respected) write small state files that Helm watches. Also Windows notifications, and recent Claude sessions for one-click resume.',k:['--agent-hook','hooks_install','agent_notify','claude_recent'],f:['src-tauri/src/agents.rs','src-tauri/src/claude.rs']},
-  r_preview:{l:'back',w:['app'],t:'Sealed previews',s:'preview, media',d:'Private origins for HTML previews (helmpreview), the dev-server wrapper (helmdev) and streamed video (helmmedia, random one-file tokens, 4 MB ranges). No network and no way into Helm\'s backend. Tauri is vendored with one patch so framed pages cannot read channel data.',k:['preview_put','dev_respond','media_open','HELM_PATCHED'],f:['src-tauri/src/preview.rs','src-tauri/src/media.rs','src-tauri/vendor/HELM-PATCH.md']},
-  r_machine:{l:'back',w:['app'],t:'Machine',s:'machine, android, jobs, servers',d:'CPU and memory from Win32, GPU from NVML, processes with a guarded End. adb without a shell. Scheduled tasks through the Task Scheduler COM API. Listening ports with their process, folder and the Helm terminal they run under.',k:['machine_sample','adb_devices','jobs_list','ports_list','port_kill'],f:['src-tauri/src/machine.rs','src-tauri/src/android.rs','src-tauri/src/jobs.rs','src-tauri/src/servers.rs']},
+  r_agents:{l:'back',w:['app'],t:'Agents',s:'agents, claude',d:'Claude Code hooks (Nova puts them in once on its first start, with a backup; Uninstall in Settings is respected) write small state files that Nova watches. Also Windows notifications, and recent Claude sessions for one-click resume.',k:['--agent-hook','hooks_install','agent_notify','claude_recent'],f:['src-tauri/src/agents.rs','src-tauri/src/claude.rs']},
+  r_preview:{l:'back',w:['app'],t:'Sealed previews',s:'preview, media',d:'Private origins for HTML previews (novapreview), the dev-server wrapper (novadev) and streamed video (novamedia, random one-file tokens, 4 MB ranges). No network and no way into Nova\'s backend. Tauri is vendored with one patch so framed pages cannot read channel data.',k:['preview_put','dev_respond','media_open','NOVA_PATCHED'],f:['src-tauri/src/preview.rs','src-tauri/src/media.rs','src-tauri/vendor/NOVA-PATCH.md']},
+  r_machine:{l:'back',w:['app'],t:'Machine',s:'machine, android, jobs, servers',d:'CPU and memory from Win32, GPU from NVML, processes with a guarded End. adb without a shell. Scheduled tasks through the Task Scheduler COM API. Listening ports with their process, folder and the Nova terminal they run under.',k:['machine_sample','adb_devices','jobs_list','ports_list','port_kill'],f:['src-tauri/src/machine.rs','src-tauri/src/android.rs','src-tauri/src/jobs.rs','src-tauri/src/servers.rs']},
   r_remote:{l:'back',w:['app'],t:'Remote',s:'remote',d:'Runs gh and netlify-cli directly (no shell) for CI runs, the live site, pull requests and changelog state. URLs, titles and CI text are never logged.',k:['remote_status','open_web'],f:['src-tauri/src/remote.rs']},
   /* backend: the demo */
   d_fs:{l:'back',w:['demo'],t:'Sample ~/Code',s:'FILES, ORIG',d:'Four sample projects in memory (nebula-app, orbit-api, pixel-notes, scripts). Git changes come from comparing FILES with ORIG.',k:['FILES','ORIG','demoChanges'],f:['page']},
@@ -161,17 +161,17 @@ const N={
   /* your PC */
   shells:{l:'os',t:'Shells',s:'pwsh, cmd, bash, WSL',off:['demo'],d:'PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL, found at startup. The app runs them in Windows pseudo consoles (ConPTY).',k:['detectShells','ConPTY']},
   disk:{l:'os',t:'Files and folders',s:'your code folder',off:['demo'],d:'Your projects on disk. The sidebar starts on C:\\Code, or your home folder.',k:['C:\\Code']},
-  gitcli:{l:'os',t:'git',s:'your git, your credentials',off:['demo'],d:'Helm uses the git you already have, with your own credentials, exactly as on the command line.',k:['git']},
-  claudecli:{l:'os',t:'Claude Code CLI',s:'claude',off:['demo'],d:'Helm runs the claude command you already use, unchanged, in an ordinary terminal. As many as you like, in any project.',k:['claude','claude --resume']},
-  winapi:{l:'os',t:'Windows',s:'clipboard, Recycle Bin, tasks',off:['demo'],d:'Windows services Helm talks to: the file clipboard, the Recycle Bin, the Restart Manager, Task Scheduler, notifications, the TCP table and UAC.',k:['IFileOperation','Restart Manager','Task Scheduler']},
+  gitcli:{l:'os',t:'git',s:'your git, your credentials',off:['demo'],d:'Nova uses the git you already have, with your own credentials, exactly as on the command line.',k:['git']},
+  claudecli:{l:'os',t:'Claude Code CLI',s:'claude',off:['demo'],d:'Nova runs the claude command you already use, unchanged, in an ordinary terminal. As many as you like, in any project.',k:['claude','claude --resume']},
+  winapi:{l:'os',t:'Windows',s:'clipboard, Recycle Bin, tasks',off:['demo'],d:'Windows services Nova talks to: the file clipboard, the Recycle Bin, the Restart Manager, Task Scheduler, notifications, the TCP table and UAC.',k:['IFileOperation','Restart Manager','Task Scheduler']},
   gpu:{l:'os',t:'GPU',s:'NVML, nvidia-smi',off:['demo'],d:'NVIDIA GPUs report load, VRAM, temperature and power through NVML (or nvidia-smi). On other PCs the strip shows CPU and memory.',k:['NVML','nvidia-smi']},
   adb:{l:'os',t:'Android phone',s:'adb',off:['demo'],d:'Devices over USB or Wi-Fi: pair, connect, build and install, logcat. Pairing codes are never kept or logged.',k:['adb pair','adb install']},
   ghcli:{l:'os',t:'gh and netlify',s:'CI and deploys',off:['demo'],d:'GitHub\'s and Netlify\'s own command-line tools, signed in as you, feed the remote status marks.',k:['gh','netlify']}
 };
 const E=[
-  ['board','sessions'],['bar','sessions'],['sidebar','fs'],['sidebar','helmapi','app'],['fileview','fs'],['cockpit','sessions'],['cockpit','helmapi','app'],
-  ['search','fs'],['search','helmapi','app'],['control','helmapi','app'],['devservers','sessions'],['devservers','helmapi','app'],['remote','helmapi','app'],['settings','helmapi','app'],
-  ['fs','bridge'],['sessions','bridge'],['helmapi','bridge','app'],
+  ['board','sessions'],['bar','sessions'],['sidebar','fs'],['sidebar','novaapi','app'],['fileview','fs'],['cockpit','sessions'],['cockpit','novaapi','app'],
+  ['search','fs'],['search','novaapi','app'],['control','novaapi','app'],['devservers','sessions'],['devservers','novaapi','app'],['remote','novaapi','app'],['settings','novaapi','app'],
+  ['fs','bridge'],['sessions','bridge'],['novaapi','bridge','app'],
   ['r_pty','shells'],['r_pty','claudecli'],['r_files','disk'],['r_files','winapi'],['r_git','disk'],['r_git','gitcli'],['r_search','disk'],['r_agents','claudecli'],['r_agents','winapi'],
   ['r_preview','disk'],['r_machine','gpu'],['r_machine','winapi'],['r_machine','adb'],['r_remote','ghcli'],['r_core','winapi']
 ];
@@ -179,36 +179,36 @@ const FLOWS=[
   {id:'term',t:'Terminal output',d:'How a shell\'s output reaches the screen without ever drowning the page.',path:['shells','r_pty','bridge','sessions','board'],steps:[
     ['shells','A shell runs in a Windows pseudo console (ConPTY) and prints.'],
     ['r_pty','pty.rs reads it on its own thread and batches it: at most one message per 8 ms or 256 KiB, never splitting a character.'],
-    ['bridge','Each batch crosses to the page over a Tauri Channel. The patched Tauri lets only Helm\'s own origin fetch channel data.'],
+    ['bridge','Each batch crosses to the page over a Tauri Channel. The patched Tauri lets only Nova\'s own origin fetch channel data.'],
     ['sessions','The session hands it to onData. Its busy and idle edges feed the dots, the cockpit and git refreshes.'],
     ['board','xterm.js draws it on the GPU and acknowledges what it parsed. Over 512K unacknowledged, Rust stops reading, so the shell waits instead of the page.']]},
-  {id:'git',t:'Git changes',d:'How a saved file lights up in the sidebar within a second, without polling.',path:['disk','r_git','bridge','helmapi','sidebar'],steps:[
+  {id:'git',t:'Git changes',d:'How a saved file lights up in the sidebar within a second, without polling.',path:['disk','r_git','bridge','novaapi','sidebar'],steps:[
     ['disk','You, or an agent, save a file in a project.'],
     ['r_git','The watcher (300 ms debounce, build folders ignored) reports the project. git status runs once, with --no-optional-locks, so it never rewrites .git/index.'],
     ['bridge','The event arrives over a Channel; the status comes back from an invoke.'],
-    ['helmapi','refreshFor() checks that project at most once a second. Only active projects are watched; a 60 s timer is only a safety net.'],
+    ['novaapi','refreshFor() checks that project at most once a second. Only active projects are watched; a 60 s timer is only a safety net.'],
     ['sidebar','CHG holds every change in every project, and updateBadges() paints the rows, rail chips, glows and the diff list.']]},
-  {id:'agent',t:'Agent state',d:'How Helm knows a Claude is working, waiting or done, without asking a model.',path:['claudecli','r_pty','bridge','sessions','cockpit'],extra:[['claudecli','r_agents'],['r_agents','bridge']],steps:[
+  {id:'agent',t:'Agent state',d:'How Nova knows a Claude is working, waiting or done, without asking a model.',path:['claudecli','r_pty','bridge','sessions','cockpit'],extra:[['claudecli','r_agents'],['r_agents','bridge']],steps:[
     ['claudecli','Claude Code runs in an ordinary terminal window, exactly as you would run it yourself.'],
     ['r_pty','Its screen arrives like any other terminal output.'],
     ['sessions','On the busy and idle edges (never per chunk), the cockpit is asked to read the screen.'],
-    ['r_agents','Optional hooks: Claude Code runs `helm.exe --agent-hook` on Notification, Stop and prompt submit, writing a small state file that Helm watches.'],
+    ['r_agents','Optional hooks: Claude Code runs `nova.exe --agent-hook` on Notification, Stop and prompt submit, writing a small state file that Nova watches.'],
     ['cockpit','AGP, a pure parser, reads the bottom of the screen: spinner, todo list, menus, questions. The newer of screen and hook wins, and every view reads one model, t.ag.']]},
-  {id:'search',t:'Search',d:'How Shift Shift finds a file among hundreds of thousands in milliseconds.',path:['search','helmapi','bridge','r_search','disk'],steps:[
+  {id:'search',t:'Search',d:'How Shift Shift finds a file among hundreds of thousands in milliseconds.',path:['search','novaapi','bridge','r_search','disk'],steps:[
     ['search','Shift twice opens the bar. Typing asks for names; Tab switches to search in files.'],
-    ['helmapi','index_query for names, grep_start for contents.'],
+    ['novaapi','index_query for names, grep_start for contents.'],
     ['bridge','Name results come back from an invoke; content results stream over a Channel in batches.'],
     ['r_search','Names are fuzzy-matched on all cores against the in-memory index. Contents use ripgrep\'s crates on all cores; a new search cancels the old one.'],
     ['disk','The index was built off the main thread when the sidebar folder was set, and its own watcher keeps it current.']]},
-  {id:'preview',t:'Dev preview',d:'How a localhost page is shown inside Helm without ever weakening Helm\'s own security.',path:['devservers','helmapi','bridge','r_machine','winapi'],extra:[['bridge','r_preview']],steps:[
+  {id:'preview',t:'Dev preview',d:'How a localhost page is shown inside Nova without ever weakening Nova\'s own security.',path:['devservers','novaapi','bridge','r_machine','winapi'],extra:[['bridge','r_preview']],steps:[
     ['devservers','The page spots a server in a terminal\'s output (a localhost address with no prompt after it) and asks for the PC\'s listening ports.'],
-    ['helmapi','ports_list, only while the Servers tab, a server card or a preview window is open and Helm has the focus.'],
-    ['r_machine','servers.rs reads the TCP table and, for each listener, its process, command line, folder and the Helm terminal it runs under.'],
-    ['winapi','Only dev runtimes, Helm terminals and your projects are shown, never system services.'],
-    ['r_preview','The preview frame loads a wrapper on helmdev with no script, whose own policy frames only localhost. Helm\'s page never frames localhost directly.']]},
-  {id:'ship',t:'Ship',d:'How a push follows your project\'s routine, step by step, safely.',path:['cockpit','helmapi','bridge','r_git','gitcli'],steps:[
+    ['novaapi','ports_list, only while the Servers tab, a server card or a preview window is open and Nova has the focus.'],
+    ['r_machine','servers.rs reads the TCP table and, for each listener, its process, command line, folder and the Nova terminal it runs under.'],
+    ['winapi','Only dev runtimes, Nova terminals and your projects are shown, never system services.'],
+    ['r_preview','The preview frame loads a wrapper on novadev with no script, whose own policy frames only localhost. Nova\'s page never frames localhost directly.']]},
+  {id:'ship',t:'Ship',d:'How a push follows your project\'s routine, step by step, safely.',path:['cockpit','novaapi','bridge','r_git','gitcli'],steps:[
     ['cockpit','Ship builds a checklist from the project\'s push convention: branches, merge, changelog check, version bump.'],
-    ['helmapi','Each step calls git_run.'],
+    ['novaapi','Each step calls git_run.'],
     ['bridge','One invoke per step; the checklist shows each result.'],
     ['r_git','git runs directly with an argument list: no shell, no console window, no password prompt. ship_refusal() allows only Ship\'s own subcommands and never a force-push.'],
     ['gitcli','Your git and your credentials, as on the command line.']]}
@@ -308,9 +308,9 @@ function showNode(id){
 }
 function showIntro(){
   panel.style.removeProperty('--c');
-  panel.innerHTML=`<div class="kind">${WORLDS[world].name}</div><h2>How Helm fits together</h2>
+  panel.innerHTML=`<div class="kind">${WORLDS[world].name}</div><h2>How Nova fits together</h2>
     <p>${esc(WORLDS[world].intro)}</p>
-    <p>The page only talks to two interfaces, <b>FS</b> and <b>Sessions</b> (plus the app-only <b>desktop.helm</b>). The bridge under them is the only thing that changes between the app and the demo.</p>
+    <p>The page only talks to two interfaces, <b>FS</b> and <b>Sessions</b> (plus the app-only <b>desktop.nova</b>). The bridge under them is the only thing that changes between the app and the demo.</p>
     <div class="hint">Click a box for details. Pick a flow and use <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to step through it, <kbd>Esc</kbd> to clear.</div>`;
 }
 function showFlow(){

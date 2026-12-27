@@ -1,7 +1,7 @@
-/* ---- Nova's Memory card and the About you form (round 80 D, mockups/round80/d-tabs-stickers.html, the user's pick;
+/* ---- Nova AI's Memory card and the About you form (round 80 D, mockups/round80/d-tabs-stickers.html, the user's pick;
    part 76951). The tabs Notes and About you in the card's header, the gold band of the memory question (Keep, Skip),
    the notes table with search and tag pills, the profile as colored stickers, the footer with the count, the profile's
-   fill and Open folder; the form is the round's two-column sheet. Boxes take var(--s) (1 at Helm's 16 px), text
+   fill and Open folder; the form is the round's two-column sheet. Boxes take var(--s) (1 at Nova's 16 px), text
    var(--k) at the size that renders the mockup's pixels at 16 px (x .8125). Text from the vault reads in its own
    direction (dir="auto", unicode-bidi:plaintext). No motion of its own beyond the mockup's hovers: the card opens and
    folds with nsOpen and nsFold. ---- */
@@ -30,7 +30,7 @@
 .nmc-btn.nmc-ghost:hover{background:var(--i070);color:var(--text)}
 .nmc-btn:focus-visible,.nmc-lk:focus-visible,.nmc-ib:focus-visible{outline:0;box-shadow:0 0 0 2px rgba(100,210,255,.6)}
 .nmc-quiet{margin:0;color:var(--dim);font:400 calc(9.75px*var(--k))/1.45 var(--ui)}
-/* the gold band (Nova asks), and the gray one (memory is off) */
+/* the gold band (Nova AI asks), and the gray one (memory is off) */
 .nmc-band{display:flex;align-items:center;gap:calc(10px*var(--s));padding:calc(9px*var(--s)) calc(12px*var(--s));flex:none;border-top:.5px solid var(--hair)}
 .nmc-band.q{background:linear-gradient(90deg,rgba(255,200,60,.16),rgba(255,200,60,.05) 70%,rgba(255,200,60,.02));box-shadow:inset 3px 0 0 var(--gold)}
 .nmc-band.off{background:var(--i040);box-shadow:inset 3px 0 0 var(--gray)}

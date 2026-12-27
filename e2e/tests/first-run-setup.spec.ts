@@ -29,11 +29,11 @@ for (const w of ['app', 'demo'] as const)
       await next(page);
       await expect(el(page, '[data-su=hooks]')).toBeVisible();
       await expect(el(page, '[data-su=codex]')).toHaveCount(0);
-      // Nova off: her voice step is passed over
+      // Nova AI off: her voice step is passed over
       await el(page, '[data-step="3"]').click();
       await el(page, '[data-su=nova]').click();
       await next(page);
-      await expect(title(page)).toHaveText('Make Helm yours');
+      await expect(title(page)).toHaveText('Make Nova yours');
       await el(page, '[data-su=size][data-v="19"]').click();
       expect(await js(page, 'SET.size')).toBe(19);
       // the last page says what is really in: the extras step was left without Continue
@@ -84,7 +84,7 @@ test.describe('First-run setup: agent extras (app)', { tag: ['@app', '@onboardin
     await js(page, "aiOpen('codex',rootPath).then(t=>{window.__t=t;return 1})");
     const [aid, dir] = await js<string[]>(page, '[__t.aid,CK.dir]');
     const hook = (event: string, ai: string) =>
-      execFileSync(APP_EXE, ['--codex-hook'], { input: JSON.stringify({ hook_event_name: event, session_id: '0199aaaa-bbbb-7ccc-8ddd-eeeeffff0000' }), env: { ...process.env, HELM_AGENT_ID: aid, HELM_AGENT_DIR: dir, HELM_AI: ai } });
+      execFileSync(APP_EXE, ['--codex-hook'], { input: JSON.stringify({ hook_event_name: event, session_id: '0199aaaa-bbbb-7ccc-8ddd-eeeeffff0000' }), env: { ...process.env, NOVA_AGENT_ID: aid, NOVA_AGENT_DIR: dir, NOVA_AI: ai } });
     const state = () => js(page, "__t.aiSt||''");
     hook('UserPromptSubmit', '');
     await page.waitForTimeout(500);
@@ -105,7 +105,7 @@ test.describe('First-run setup: agent extras (app)', { tag: ['@app', '@onboardin
     await page.locator('.prefs [data-act=mods-remove]').click();
     await page.locator('.dlg').getByRole('button', { name: 'Remove' }).click();
     // the question closed Settings: open again, it says so
-    await expect.poll(() => js(page, "desktop.helm.modsLook().then(l=>l.some(m=>m.state==='on'))")).toBe(false);
+    await expect.poll(() => js(page, "desktop.nova.modsLook().then(l=>l.some(m=>m.state==='on'))")).toBe(false);
     await js(page, "PF.last='agents';openPrefs();1");
     await expect(page.locator('.prefs [data-out=mods]')).toHaveText('Not installed');
     expect(JSON.parse(fs.readFileSync(codex, 'utf8'))).toEqual({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo mine' }] }] } });

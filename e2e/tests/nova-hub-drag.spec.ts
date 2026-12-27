@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /*
- * Moving Nova while docked (the user, 2026-12-14): a drag out of the hub (past a small threshold, so a click still
- * talks) or a drag on the risen Nova during a talk puts her on the board where she is dropped, exactly as "Show Nova on
+ * Moving Nova AI while docked (the user, 2026-12-14): a drag out of the hub (past a small threshold, so a click still
+ * talks) or a drag on the risen Nova AI during a talk puts her on the board where she is dropped, exactly as "Show Nova AI on
  * the board" with that place saved (canvas-terminal-nova). Hiding her (Ctrl+Shift+Y, the switch, her menu) or dropping
  * her onto the dock rests her in the hub again with the gather flight, and showing her flies her to the saved place
  * every time. Both worlds.
@@ -15,7 +15,7 @@ type Pt = { x: number; y: number };
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const state = (page: Page) => js<string>(page, 'NOVA.fly?"fly":novaHubState()');
 
-/** Docked, Nova on and resting in the hub, nothing open over the board. */
+/** Docked, Nova AI on and resting in the hub, nothing open over the board. */
 async function inHub(page: Page) {
   await expect.poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&NOVA.ready&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 }).toBe(true);
   await js(page, "(()=>{closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();NOVA.saying=false;novaTalkEdge();novaMic(false);if(SET.nova===false){SET.nova=true;applySettings();}novaShow(false);novaSetState('resting');return 1})()");
@@ -24,7 +24,7 @@ async function inHub(page: Page) {
 /** A point on the page at a share of the board's width and height. */
 const onBoard = (page: Page, fx: number, fy: number) =>
   js<Pt>(page, `(r=>({x:r.left+r.width*${fx},y:r.top+r.height*${fy}}))(board.getBoundingClientRect())`);
-/** Where Nova's center should be for a drop at page point p: the point in board px, kept inside the board. */
+/** Where Nova AI's center should be for a drop at page point p: the point in board px, kept inside the board. */
 const keptAt = (page: Page, p: Pt) =>
   js<Pt>(page, `(r=>novaKeep(${p.x}-r.left,${p.y}-r.top,NOVA.size,board.clientWidth,board.clientHeight))(board.getBoundingClientRect())`);
 const at = (page: Page) => js<Pt>(page, '({x:NOVA.x,y:NOVA.y})');
@@ -47,7 +47,7 @@ async function dragFromHub(page: Page, to: Pt) {
   await page.mouse.move(to.x, to.y, { steps: 8 });
   await page.mouse.up();
 }
-/** Drags Nova on the board (by her middle) to page point `to` and releases there. */
+/** Drags Nova AI on the board (by her middle) to page point `to` and releases there. */
 async function dragNova(page: Page, to: Pt) {
   const h = await hitPt(page);
   await page.mouse.move(h.x, h.y);
@@ -58,7 +58,7 @@ async function dragNova(page: Page, to: Pt) {
 
 const drag: [string, Body][] = [
   [
-    'her menu says Break NOVA out while she rests in the hub and Minimize while she is on the board, from the hub and from Nova (the user, 2026-12-14)',
+    'her menu says Break NOVA out while she rests in the hub and Minimize while she is on the board, from the hub and from Nova AI (the user, 2026-12-14)',
     async (page, errors) => {
       await inHub(page);
       const h = await js<Pt>(page, 'hubPt()');
@@ -67,7 +67,7 @@ const drag: [string, Body][] = [
       expect((await menuNames(page))[1]).toBe('Break NOVA out');
       await page.locator('.menu.on .mi', { hasText: 'Break NOVA out' }).click();
       await expect.poll(() => state(page), { timeout: 8_000 }).toBe('board');
-      // on the board: Nova's own menu and the hub's both say Minimize
+      // on the board: Nova AI's own menu and the hub's both say Minimize
       const n = await hitPt(page);
       await page.mouse.click(n.x, n.y, { button: 'right' });
       await expect(page.locator('.menu.on')).toBeVisible();
@@ -84,7 +84,7 @@ const drag: [string, Body][] = [
     },
   ],
   [
-    'a drag out of the hub puts Nova on the board where she is dropped, as Show Nova on the board, with that place saved; no talk starts',
+    'a drag out of the hub puts Nova AI on the board where she is dropped, as Show Nova AI on the board, with that place saved; no talk starts',
     async (page, errors) => {
       await inHub(page);
       await spyTalk(page);
@@ -167,7 +167,7 @@ const drag: [string, Body][] = [
       expect(await state(page)).toBe('board');
       const p = await at(page);
       await expect.poll(() => js<number[]>(page, '(s=>[s.x,s.y])(store.get(NOVA_KEY))')).toEqual([Math.round(p.x), Math.round(p.y)]);
-      // the board Nova dragged onto the hub button
+      // the board Nova AI dragged onto the hub button
       await dragNova(page, await js<Pt>(page, 'hubPt()'));
       expect(await js<boolean>(page, "!!document.querySelector('canvas.nova-fly')")).toBe(true);
       await expect.poll(() => state(page), { timeout: 5_000 }).toBe('hub');
@@ -194,7 +194,7 @@ const drag: [string, Body][] = [
     },
   ],
   [
-    'a risen Nova that is dragged stops settling back and stays on the board where she is dropped; the release does not talk',
+    'a risen Nova AI that is dragged stops settling back and stays on the board where she is dropped; the release does not talk',
     async (page, errors, w) => {
       await inHub(page);
       await talk(page, w);
@@ -245,9 +245,9 @@ const drag: [string, Body][] = [
 ];
 
 test.describe.configure({ mode: 'serial' });
-test.describe('Nova hub: moving Nova while docked (app)', { tag: ['@app', '@hub', '@nova'] }, () => {
+test.describe('Nova AI hub: moving Nova AI while docked (app)', { tag: ['@app', '@hub', '@nova'] }, () => {
   for (const [name, body] of drag) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('Nova hub: moving Nova while docked (demo)', { tag: ['@demo', '@hub', '@nova'] }, () => {
+test.describe('Nova AI hub: moving Nova AI while docked (demo)', { tag: ['@demo', '@hub', '@nova'] }, () => {
   for (const [name, body] of drag) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

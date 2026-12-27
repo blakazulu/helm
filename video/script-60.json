@@ -1,5 +1,5 @@
 {
-  "_about": "The 1-minute Helm explainer (node video/record.mjs --short, node video/narrate.mjs <profile> <folder> [seed] --short). Same format as script.json; slots add up to 60 s.",
+  "_about": "The 1-minute Nova explainer (node video/record.mjs --short, node video/narrate.mjs <profile> <folder> [seed] --short). Same format as script.json; slots add up to 60 s.",
   "scenes": [
     {
       "id": "hook",
@@ -11,13 +11,13 @@
       "id": "what",
       "slot": 8,
       "caption": "One board. Every agent. Every project.",
-      "narration": "Helm is a desktop terminal. Every project, every Claude session, a window on one board. Linked, so you see who started what."
+      "narration": "Nova is a desktop terminal. Every project, every Claude session, a window on one board. Linked, so you see who started what."
     },
     {
       "id": "cockpit",
       "slot": 9,
       "caption": "Stuck? It tells you. One click answers.",
-      "narration": "Your agents do the work. Helm watches them. When one gets stuck, it tells you, and one click answers it."
+      "narration": "Your agents do the work. Nova watches them. When one gets stuck, it tells you, and one click answers it."
     },
     {
       "id": "review",
@@ -40,8 +40,8 @@
     {
       "id": "close",
       "slot": 8,
-      "card": ["[[VS Code|vee ess code]] is where you write code.", "Helm is where you run the people who write it for you.", "Mission control for your agents."],
-      "narration": "[[VS Code|vee ess code]] is where you write code. Helm is where you run the people who write it for you."
+      "card": ["[[VS Code|vee ess code]] is where you write code.", "Nova is where you run the people who write it for you.", "Mission control for your agents."],
+      "narration": "[[VS Code|vee ess code]] is where you write code. Nova is where you run the people who write it for you."
     }
   ]
 }

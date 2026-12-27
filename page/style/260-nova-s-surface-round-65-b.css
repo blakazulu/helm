@@ -1,5 +1,5 @@
-/* ---- Nova's surface: the dock (round 65 B, mockups/round65/b-dock.html, the user's pick; spec
-   docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md). The dock lives in the Nova hub's right wing (the
+/* ---- Nova AI's surface: the dock (round 65 B, mockups/round65/b-dock.html, the user's pick; spec
+   docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md). The dock lives in the Nova AI hub's right wing (the
    rules at the end, .ns-dock.in-hub; the bar never floats, the user, 2026-12-14); the cards' layer is in #surface at 30.
    Box sizes scale with the text size at 1 for the 16 px default (var(--s), as the script's nsK()), text with var(--k)
    as everywhere. The chips, the tray of hidden chips. Not .dk*: those are the Control center's dock windows. ---- */
@@ -56,7 +56,7 @@ body.dragging{cursor:grabbing}
   transition:box-shadow 200ms var(--out),scale 320ms var(--spring)}
 .ns-card.placed{transition:translate 460ms var(--spring),box-shadow 200ms var(--out),scale 320ms var(--spring)}
 .ns-card.lift{scale:1.012;box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px var(--sh600),0 30px 70px var(--sh600)}
-/* the fresh ring: a card Nova just filled */
+/* the fresh ring: a card Nova AI just filled */
 .ns-card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
   box-shadow:inset 0 0 0 1.5px rgba(255,200,60,.85),0 0 0 3px rgba(255,200,60,.14),0 0 26px rgba(255,200,60,.38);transition:opacity 1.6s var(--out)}
 .ns-card.fresh::before{opacity:1;transition-duration:.25s}
@@ -103,7 +103,7 @@ html.lite .ns-card{backdrop-filter:none;-webkit-backdrop-filter:none;background:
   .ns-dock,.ns-drop,.ns-card,.ns-card.placed,.ns-tools svg{transition:none}
   .ns-chip.ping::after,.ns-tray.ping::after,.ns-chip .dot.due{animation:none}
 }
-/* in the Nova hub (763): one slim row in the hub's right wing, on the dock's own glass (no glass of its own); the chips
+/* in the Nova AI hub (763): one slim row in the hub's right wing, on the dock's own glass (no glass of its own); the chips
    in their slim form (the round 73 C mockup); the wing collapses while the chips are hidden */
 .ns-dock.in-hub{position:relative;left:auto;top:auto;z-index:auto;width:max-content;flex-direction:row;align-items:center;gap:calc(3px*var(--k));padding:0;
   background:none;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}

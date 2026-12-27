@@ -3,7 +3,7 @@ import { expect, test } from '../fixtures';
 
 /**
  * The look (round 90, 012-look.css): mode, style and terminals, each on its own, in Settings > Appearance, in the first
- * run's setup and through Nova. Today's look (dark, glass, terminals the same) stays the default.
+ * run's setup and through Nova AI. Today's look (dark, glass, terminals the same) stays the default.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const look = (page: Page) => js<string>(page, "(({mode,look,term})=>[mode,look,term].join())(document.documentElement.dataset)");
@@ -37,13 +37,13 @@ for (const w of ['app', 'demo'] as const)
       expect(await js(page, "(({mode,look,term})=>[mode,look,term].join())(store.get('canvas-terminal-settings'))")).toBe('light,flat,dark');
       await js(page, '(closePrefs(true),1)');
 
-      // Nova: only what she was asked to change
+      // Nova AI: only what she was asked to change
       expect(await js(page, "NOVA_MAP.appearance.run({mode:'dark'})")).toEqual({ ok: true, mode: 'dark', style: 'flat', terminals: 'dark' });
       expect(await look(page)).toBe('dark,flat,dark');
 
       // the setup's look step
       expect(await js(page, 'suOpen()')).toBe(true);
-      await js(page, "(nwzGo(SU_STEPS.findIndex(s=>s.id==='helm'),0),1)");
+      await js(page, "(nwzGo(SU_STEPS.findIndex(s=>s.id==='nova'),0),1)");
       const su = (k: string, v: string) => page.locator(`.nwz.su [data-su=${k}][data-v=${v}]`);
       await su('look', 'glass').click();
       await su('term', 'light').click();
@@ -53,9 +53,9 @@ for (const w of ['app', 'demo'] as const)
       expect(await look(page)).toBe('dark,glass,dark');
       expect(errors).toEqual([]);
     };
-    if (w === 'app') test('mode, style and terminals from Settings, Nova and the setup', async ({ app }) => flow(app.page, app.consoleErrors));
+    if (w === 'app') test('mode, style and terminals from Settings, Nova AI and the setup', async ({ app }) => flow(app.page, app.consoleErrors));
     else {
-      test('mode, style and terminals from Settings, Nova and the setup', async ({ preview }) => flow(preview.page, preview.consoleErrors));
+      test('mode, style and terminals from Settings, Nova AI and the setup', async ({ preview }) => flow(preview.page, preview.consoleErrors));
       test('Match Windows follows a change at once', async ({ preview }) => {
         const { page } = preview;
         await page.emulateMedia({ colorScheme: 'dark' });
@@ -70,7 +70,7 @@ for (const w of ['app', 'demo'] as const)
 test.describe('The look: a Claude window (demo)', { tag: ['@demo', '@cockpit'] }, () => {
   test('starts with the light settings in a light terminal only', async ({ preview }) => {
     const { page } = preview;
-    await js(page, "(SL.path='C:/Helm/settings/window.json',1)");
+    await js(page, "(SL.path='C:/Nova/settings/window.json',1)");
     const cmd = () => js<string>(page, "slCmd('claude',{id:'pwsh'})");
     expect(await cmd()).toContain('/window.json"');
     await js(page, "(SET.term='light',1)");

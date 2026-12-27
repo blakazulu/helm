@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
-import { launchApp, type HelmApp } from '../fixtures/app';
+import { launchApp, type NovaApp } from '../fixtures/app';
 import { REPO, logFiles, sandboxData, sandboxLogs } from '../fixtures/paths';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
@@ -11,11 +11,11 @@ import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
  * The machine strip, the Control center and dock windows (round 10, all three variants combined).
  *
  * App: sandbox mode never touches the real GPU, adb or Task Scheduler: the GPU is a fake one (Rust,
- * machine.rs), adb is e2e/fixtures/fake-adb.cmd (HELM_E2E_ADB), scheduled tasks are a fake list whose run
- * and pause calls land in <sandbox>\.helm-e2e\fake-tasks.log, and only Helm's own child processes are listed
- * or may be ended. The strip samples once a second while Helm has the focus and not at all while it is
+ * machine.rs), adb is e2e/fixtures/fake-adb.cmd (NOVA_E2E_ADB), scheduled tasks are a fake list whose run
+ * and pause calls land in <sandbox>\.nova-e2e\fake-tasks.log, and only Nova's own child processes are listed
+ * or may be ended. The strip samples once a second while Nova has the focus and not at all while it is
  * minimized; the dropdown lists processes and applies a power preset after asking; End asks first and ends a
- * real child process of the sandbox Helm; the Control center opens with Ctrl+Shift+M; a section pops out into
+ * real child process of the sandbox Nova; the Control center opens with Ctrl+Shift+M; a section pops out into
  * a window and comes back when it closes; a watch runs a real command (exec) and its tile pings on a change.
  * Demo: the same with the simulated machine, and the cron calculator.
  */
@@ -34,7 +34,7 @@ const pings = (page: Page) => js<number>(page, 'window.__pings.length');
 test.describe('machine strip, Control center and dock windows (app)', { tag: ['@app', '@machine'] }, () => {
   test.describe.configure({ mode: 'serial' });
   let root = '';
-  let app: HelmApp;
+  let app: NovaApp;
   let stop: () => Promise<void>;
   const children: number[] = [];
 
@@ -44,10 +44,10 @@ test.describe('machine strip, Control center and dock windows (app)', { tag: ['@
     const a = path.join(root, 'alpha', 'android');
     fs.mkdirSync(path.join(a, 'app', 'build', 'outputs', 'apk', 'debug'), { recursive: true });
     fs.writeFileSync(path.join(a, 'gradlew.bat'), '@echo off\r\necho fake gradle\r\n');
-    fs.writeFileSync(path.join(a, 'app', 'build.gradle'), 'android { defaultConfig { applicationId "com.helm.e2e" } }\n');
+    fs.writeFileSync(path.join(a, 'app', 'build.gradle'), 'android { defaultConfig { applicationId "com.nova.e2e" } }\n');
     fs.writeFileSync(path.join(a, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'), 'PK fake apk');
     fs.writeFileSync(path.join(root, 'notes', 'state.txt'), 'one\n');
-    ({ app, stop } = await launchApp(root, { HELM_E2E_ADB: FAKE_ADB, FAKE_ADB_DIR: path.join(root, '.adb') }));
+    ({ app, stop } = await launchApp(root, { NOVA_E2E_ADB: FAKE_ADB, FAKE_ADB_DIR: path.join(root, '.adb') }));
     await expect.poll(() => js<number>(app.page, 'tiles.filter(t=>t.term).length'), { timeout: 30_000 }).toBeGreaterThan(0);
     await expect.poll(() => js<boolean>(app.page, '!!MC.info'), { timeout: 20_000 }).toBe(true);
   });
@@ -96,7 +96,7 @@ test.describe('machine strip, Control center and dock windows (app)', { tag: ['@
     await expect.poll(() => drop.locator('.pr').count(), { timeout: 10_000 }).toBeGreaterThan(0);
     await expect(drop.locator('.mc-h')).toHaveText([/CPU/, /Memory/, /GPU/, /VRAM/, /Power/, /Temps/]);
     await expect(drop).toContainText('CPU temperature not available');
-    // Helm's own window processes can never be ended
+    // Nova's own window processes can never be ended
     await drop.locator('[data-mx=procby][data-by=ram]').click();
     await expect.poll(() => drop.locator('.pr .kill:disabled').count()).toBeGreaterThan(0);
     // presets from the card's default limit: 60%, 90%, default
@@ -128,9 +128,9 @@ test.describe('machine strip, Control center and dock windows (app)', { tag: ['@
     await expect.poll(() => logFiles(sandboxLogs(root)).map((f) => fs.readFileSync(f, 'utf8')).join('')).toMatch(/power limit.*watts=180/);
   });
 
-  test('End asks first, then ends a child process of Helm; Cancel leaves it running', async () => {
+  test('End asks first, then ends a child process of Nova; Cancel leaves it running', async () => {
     const { page } = app;
-    // a process with a lot of memory, started from Helm's terminal so it is Helm's child
+    // a process with a lot of memory, started from Nova's terminal so it is Nova's child
     const t = page.locator('.tile.k-term .xterm').first();
     await t.click();
     await typeText(page, `node -e "globalThis.b=Buffer.alloc(600e6,1);setInterval(()=>{},1000)"`);
@@ -206,7 +206,7 @@ test.describe('machine strip, Control center and dock windows (app)', { tag: ['@
     await expect(page.locator('.dlg.top')).toContainText('Pause Clean Downloads?');
     await page.locator('.dlg.top').getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(row).toHaveClass(/paused/);
-    expect(fs.readFileSync(path.join(sandboxData(root), 'fake-tasks.log'), 'utf8')).toContain('disable \\Helm test\\Clean Downloads');
+    expect(fs.readFileSync(path.join(sandboxData(root), 'fake-tasks.log'), 'utf8')).toContain('disable \\Nova test\\Clean Downloads');
     await cc.locator('.job', { hasText: 'job-hunter scan' }).locator('[data-mx=jb-log]').click();
     await expect(cc.locator('.jlogw.open .jlog')).toContainText('Fetched 12 posts');
     // Escape closes it at once
@@ -283,10 +283,10 @@ test.describe('machine strip, Control center and dock windows (app)', { tag: ['@
     await page.keyboard.press('Escape');
   });
 
-  test('nothing is sampled while Helm is minimized; sampling comes back with the focus', async () => {
+  test('nothing is sampled while Nova is minimized; sampling comes back with the focus', async () => {
     const { page } = app;
     await expect.poll(() => js<number>(page, 'MC.calls')).toBeGreaterThan(0);
-    // Playwright tells a page it has the focus; Helm has to see the real window's
+    // Playwright tells a page it has the focus; Nova has to see the real window's
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
     await page.evaluate(() => (window as any).__TAURI__.window.getCurrentWindow().minimize());
@@ -402,7 +402,7 @@ test.describe('machine strip, Control center and dock windows (demo)', { tag: ['
     expect(await js<number>(page, 'MC.procCalls')).toBe(p);
   });
 
-  test('sampling stops while Helm does not have the focus', async ({ preview }) => {
+  test('sampling stops while Nova does not have the focus', async ({ preview }) => {
     const { page } = preview;
     await ready(page);
     // headless Chromium never loses the focus (Playwright tells every page it has it): the page is told so

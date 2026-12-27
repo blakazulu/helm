@@ -350,7 +350,7 @@ fn read_session(path: &Path, deadline: Instant) -> Option<Scan> {
     Some(scan)
 }
 
-/// A session file name Helm types after `claude --resume`: a lowercase UUID
+/// A session file name Nova types after `claude --resume`: a lowercase UUID
 /// only, so no name can ever read as an option (`-x`) or anything else.
 pub fn valid_id(id: &str) -> bool {
     let b = id.as_bytes();
@@ -498,7 +498,7 @@ pub fn recent_in(home: &Path, limit: usize) -> Recent {
 
 /// Claude Code's folder: `CLAUDE_CONFIG_DIR` when set, else
 /// `%USERPROFILE%\.claude` (or `$HOME`). In sandbox mode never the user's:
-/// `HELM_E2E_CLAUDE_HOME`, else `<sandbox>\.claude`.
+/// `NOVA_E2E_CLAUDE_HOME`, else `<sandbox>\.claude`.
 pub fn home() -> Option<PathBuf> {
     if let Some(sb) = e2e::sandbox() {
         return Some(
@@ -931,7 +931,7 @@ mod tests {
             )],
             1,
         );
-        // names Helm would never type after `--resume`: an option, a subagent file, anything else
+        // names Nova would never type after `--resume`: an option, a subagent file, anything else
         for bad in ["-rf", "--help", "agent-1234abcd", "bad id;rm"] {
             write_session(&a, bad, &[line(r"C:\\Code\\a", "user", "x")], 0);
         }

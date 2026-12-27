@@ -31,7 +31,7 @@
 {"binary":{}}
 {"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 2560 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
 {"binary":{}}
-{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"},"outputTranscription":{"text":" code root: helm,"}}}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"},"outputTranscription":{"text":" code root: nova,"}}}}
 {"binary":{}}
 {"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 7680 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
 {"binary":{}}

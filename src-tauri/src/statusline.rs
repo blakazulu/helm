@@ -1,9 +1,9 @@
-//! Claude Code's status line in Helm's own row (Tauri only).
+//! Claude Code's status line in Nova's own row (Tauri only).
 //!
 //! Claude Code gives the model, the context and the account's limits only to
-//! its status line command. A Claude window that Helm opens starts with
+//! its status line command. A Claude window that Nova opens starts with
 //! `claude --settings <agents dir>\settings\window.json`; that file holds one
-//! setting, a status line command that is this Helm (`--status-line`). The
+//! setting, a status line command that is this Nova (`--status-line`). The
 //! user's own Claude Code settings are never changed, and Claude Code outside
 //! these windows keeps its own status line.
 //!
@@ -40,7 +40,7 @@ const USER_TIMEOUT: Duration = Duration::from_secs(10);
 /// Status files older than this are removed when the folder is read.
 const STALE_MS: u64 = 2 * 24 * 3600 * 1000;
 
-/// The effort levels Helm keeps (exact, lower case); any other word is dropped.
+/// The effort levels Nova keeps (exact, lower case); any other word is dropped.
 pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 /// One of the account's limits: how much is used (0 to 100), and when it
@@ -51,7 +51,7 @@ pub struct Limit {
     pub at: u64,
 }
 
-/// What Helm keeps from one status line call.
+/// What Nova keeps from one status line call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Status {
     pub id: String,
@@ -195,7 +195,7 @@ pub fn forget(dir: &Path, id: &str) {
     }
 }
 
-/// `settings`' own status line command, if it has one. Never Helm's, so Helm
+/// `settings`' own status line command, if it has one. Never Nova's, so Nova
 /// cannot end up running itself.
 fn user_command(settings: &Value) -> Option<String> {
     let s = settings.get("statusLine")?;
@@ -212,7 +212,7 @@ fn user_settings() -> Option<Value> {
     serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(&text)).ok()
 }
 
-/// What a Claude window of Helm starts with, for this Helm's `exe`. The user's
+/// What a Claude window of Nova starts with, for this Nova's `exe`. The user's
 /// `refreshInterval` stays, so their own command runs as often as before.
 fn window_settings(exe: &Path, user: Option<&Value>) -> Value {
     let cmd = format!("\"{}\" {ARG}", exe.to_string_lossy().replace('\\', "/"));
@@ -224,7 +224,7 @@ fn window_settings(exe: &Path, user: Option<&Value>) -> Value {
     {
         line["refreshInterval"] = n.clone();
     }
-    /* voice dictation on, in tap mode, for Helm's mic button: Space on an empty prompt starts and stops it.
+    /* voice dictation on, in tap mode, for Nova's mic button: Space on an empty prompt starts and stops it.
        Only this window's settings; the user's own voice choices (auto submit) stay. */
     let mut voice = user
         .and_then(|u| u.get("voice"))
@@ -243,7 +243,7 @@ fn guard_hooks(exe: &Path) -> Value {
     json!({ "PreToolUse": [ { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command", "command": guard } ] } ] })
 }
 
-/// Writes `<dir>\settings\window.json` for this Helm and returns its path, and
+/// Writes `<dir>\settings\window.json` for this Nova and returns its path, and
 /// beside it `window-light.json`: the same with Claude Code's light theme, for a
 /// light terminal (the page picks, `slCmd`). The user's own theme stays theirs.
 /// `window-team.json` has only the team's guard, for a team's window when the
@@ -321,7 +321,7 @@ fn run_quietly(cmd: &str, input: &str, timeout: Duration) -> Result<(), String> 
     }
 }
 
-/// Status line mode: `Some(exit code)` when Claude Code started Helm for its
+/// Status line mode: `Some(exit code)` when Claude Code started Nova for its
 /// status line (the caller exits with it), `None` for a normal launch. It
 /// prints nothing and always exits 0.
 pub fn main() -> Option<i32> {
@@ -461,14 +461,14 @@ mod tests {
     }
 
     #[test]
-    fn the_users_command_is_found_but_never_helms_own() {
+    fn the_users_command_is_found_but_never_novas_own() {
         let with = |cmd: &str| json!({ "statusLine": { "type": "command", "command": cmd } });
         assert_eq!(
             user_command(&with(" node x.js ")).as_deref(),
             Some("node x.js")
         );
         assert_eq!(
-            user_command(&with("\"C:/Helm/helm.exe\" --status-line")),
+            user_command(&with("\"C:/Nova/nova.exe\" --status-line")),
             None
         );
         assert_eq!(user_command(&with("  ")), None);
@@ -476,17 +476,17 @@ mod tests {
     }
 
     #[test]
-    fn a_window_gets_helms_status_line_and_the_users_refresh() {
-        let exe = Path::new(r"C:\Users\me\AppData\Local\Helm\helm.exe");
+    fn a_window_gets_novas_status_line_and_the_users_refresh() {
+        let exe = Path::new(r"C:\Users\me\AppData\Local\Helm\nova.exe");
         let v = window_settings(exe, None);
-        let want = "\"C:/Users/me/AppData/Local/Helm/helm.exe\" --status-line";
+        let want = "\"C:/Users/me/AppData/Local/Nova/nova.exe\" --status-line";
         assert_eq!(
             v,
             json!({
                 "statusLine": { "type": "command", "command": want },
                 "voice": { "enabled": true, "mode": "tap" },
                 "hooks": { "PreToolUse": [ { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command",
-                    "command": "\"C:/Users/me/AppData/Local/Helm/helm.exe\" --team-guard" } ] } ] }
+                    "command": "\"C:/Users/me/AppData/Local/Nova/nova.exe\" --team-guard" } ] } ] }
             })
         );
         let mine = json!({ "voice": { "enabled": false, "mode": "hold", "autoSubmit": true } });
@@ -504,7 +504,7 @@ mod tests {
     #[test]
     fn a_light_terminal_gets_its_own_settings_file() {
         let dir = tempfile::tempdir().unwrap();
-        let file = write_window_settings(dir.path(), Path::new(r"C:\Helm\helm.exe")).unwrap();
+        let file = write_window_settings(dir.path(), Path::new(r"C:\Nova\nova.exe")).unwrap();
         let read = |p: &Path| -> Value {
             serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
         };
@@ -518,11 +518,11 @@ mod tests {
     #[test]
     fn a_teams_window_without_the_status_row_gets_the_guard_and_nothing_else() {
         let dir = tempfile::tempdir().unwrap();
-        let file = write_window_settings(dir.path(), Path::new(r"C:\Helm\helm.exe")).unwrap();
+        let file = write_window_settings(dir.path(), Path::new(r"C:\Nova\nova.exe")).unwrap();
         let read = |p: &Path| -> Value { serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap() };
         let team = read(&file.with_file_name("window-team.json"));
         assert_eq!(team, json!({ "hooks": read(&file)["hooks"] }));
-        assert_eq!(team["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "\"C:/Helm/helm.exe\" --team-guard");
+        assert_eq!(team["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "\"C:/Nova/nova.exe\" --team-guard");
     }
 
     #[test]

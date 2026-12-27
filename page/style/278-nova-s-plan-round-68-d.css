@@ -1,4 +1,4 @@
-/* ---- Nova's plans family: the shared parts of the plan and command cards (round 68 D, mockups/round68/d-plan-checklist.html
+/* ---- Nova AI's plans family: the shared parts of the plan and command cards (round 68 D, mockups/round68/d-plan-checklist.html
    CSS 486 to 520, the user's pick; spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md). The mockup's
    .pl* as .ns-pl-*, .kb as .ns-kb, .rk as .ns-rk, .spin as .ns-spin. Mockup values as they are: its plain pixels take
    var(--s), text sizes and the sizes the mockup scaled with text var(--k). The approve row stays in view when the card
@@ -29,10 +29,10 @@
 /* the approve row stays in view when the card scrolls (.ns-b's side and bottom padding: 12px) */
 .ns-pl>.ns-pl-ft{position:sticky;bottom:0;z-index:2;margin:0 calc(-12px*var(--s)) calc(-12px*var(--s));padding:calc(8px*var(--s)) calc(12px*var(--s)) calc(12px*var(--s));background:linear-gradient(light-dark(rgba(250,250,251,.98),rgba(30,30,38,.9)),light-dark(#fafafb,rgba(30,30,38,.98)) 40%);box-shadow:0 -.5px 0 var(--hair)}
 html.lite .ns-pl>.ns-pl-ft{background:light-dark(#fafafb,rgb(32,32,40))}
-/* ---- Nova's plan checklist (round 68 D, mockups/round68/d-plan-checklist.html CSS 522 to 551 and its progress row
+/* ---- Nova AI's plan checklist (round 68 D, mockups/round68/d-plan-checklist.html CSS 522 to 551 and its progress row
    515 to 517, the user's pick; part 7698). The mockup's .plk-* as .ns-plk-*, .ps* as .ns-ps*, .pl-pg / .pl-st as
-   .ns-pl-pg / .ns-pl-st. Mockup values as they are: plain pixels take var(--s), text sizes var(--k). While Helm plans,
-   Nova's box sweeps gold (.wait, the error card's sweep). Reduced motion: no sweep, no step pop (part 7698), the
+   .ns-pl-pg / .ns-pl-st. Mockup values as they are: plain pixels take var(--s), text sizes var(--k). While Nova plans,
+   Nova AI's box sweeps gold (.wait, the error card's sweep). Reduced motion: no sweep, no step pop (part 7698), the
    progress width jumps. ---- */
 .ns-pl-pg{flex:1;min-width:calc(50px*var(--s));height:calc(5px*var(--s));border-radius:3px;background:var(--i080);overflow:hidden}
 .ns-pl-pg i{display:block;height:100%;border-radius:3px;background:var(--gold);transition:width 400ms var(--out)}

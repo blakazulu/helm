@@ -5,7 +5,7 @@
 /* @tmr-start: the pure team rules (no DOM, no globals, no storage); e2e/team-rules.test.mjs runs them in Node */
 const TMR=(()=>{
   const TASKS=30,/* reviews of one task */ROUNDS=3,/* GB that stay free for the rest of the PC */KEEP=2;
-  /* the one table of roles. env: its word in HELM_TEAM_ROLE (team.rs, team_guard.rs, part 136); the team of today (part 324)
+  /* the one table of roles. env: its word in NOVA_TEAM_ROLE (team.rs, team_guard.rs, part 136); the team of today (part 324)
      has other words there, so the two never mix */
   const ROLES={orchestrator:{env:'lead',name:'Orchestrator'},builder:{env:'maker',name:'Builder'},reviewer:{env:'checker',name:'Reviewer'},git:{env:'joiner',name:'Git reviewer'}};
   const roleOf=env=>Object.keys(ROLES).find(r=>ROLES[r].env===env)||'';
@@ -34,7 +34,7 @@ const TMR=(()=>{
     if(bad.length)return`The files of ${of} must be paths inside the project, from its folder on. These are not: ${quote(bad)}.`;
     return wild.length?`The files of ${of} cannot be patterns: ${quote(wild)}. Name the folder instead, for example src and not src/**.`:'';}
   /* takes the orchestrator's tasks as they came; why: one sentence or two back to it, about the first thing that is wrong.
-     A task may have st (see ready): it stays, and what is done shares its files with anyone. Helm sets st, so take it
+     A task may have st (see ready): it stays, and what is done shares its files with anyone. Nova sets st, so take it
      out of what the orchestrator sent first */
   function plan(tasks){
     if(!Array.isArray(tasks)||!tasks.length)return no('The plan has no tasks. Give at least one.');
@@ -60,7 +60,7 @@ const TMR=(()=>{
       if(both.length)return no(`Two tasks that can run at the same time own the same files, ${name(a)} and ${name(b)}: ${quote(both)}. Give them to one of the two, or let one need the other.`);}
     return{ok:true,tasks:L};}
   /* a task as the name of one folder: its title, with letters and digits of any language, - _ and dots inside. Windows keeps
-     some names for devices, and Helm never looks into node_modules */
+     some names for devices, and Nova never looks into node_modules */
   function folder(t){
     const clean=s=>[...str(s).replace(/[^\p{L}\p{M}\p{N}_.-]+/gu,'-').replace(/^[-.]+/,'')].slice(0,40).join('').replace(/[-.]+$/,'');
     const s=clean(t.title);if(!s)return('task-'+clean(t.id)).replace(/-$/,'');
@@ -122,11 +122,11 @@ const TMR=(()=>{
 
   /* ---- the agents' messages. S: {agents, asks}, all plain data. On an agent: box (what it has not got yet), out (what its
      last calls got, by the call's number n) and waits. A message: {kind, from, who, id, text, st}, st being waiting,
-     delivered or read; from is an agent's id, 'user', or '' for Helm; an answer also has asked, the question's text. An ask: {id, from, to, n, text, st}, st being open or done, n
+     delivered or read; from is an agent's id, 'user', or '' for Nova; an answer also has asked, the question's text. An ask: {id, from, to, n, text, st}, st being open or done, n
      the call that waits for its answer, or null when it was given up; to is an agent's id or 'user' (askUser says what it has then) ---- */
   const who=a=>{const n=a.role==='git'?'':/\d+$/.exec(a.id)?.[0];return ROLES[a.role].name+(n?' '+n:'')+` (${a.id})`;};
   const live=a=>!!a&&a.step!=='stopped'&&!a.gone,here=(S,id)=>S.agents.find(a=>a.id===id&&live(a));
-  const message=(S,m)=>{const f=S.agents.find(a=>a.id===m.from);return{...m,from:m.from||'',who:f?who(f):m.from==='user'?'The user':'Helm',st:'waiting'};};
+  const message=(S,m)=>{const f=S.agents.find(a=>a.id===m.from);return{...m,from:m.from||'',who:f?who(f):m.from==='user'?'The user':'Nova',st:'waiting'};};
   function send(S,to,m){(to.box??=[]).push(message(S,m));}
   const HEAD={question:m=>`Question ${m.id} from ${m.who}. Answer it with the tool answer and the id ${m.id}:\n\n`,answer:m=>`${m.who} answers your question ${m.id}.\n\n`,note:m=>`A note from ${m.who}:\n\n`};
   const words=l=>(l.length>1?`You have ${l.length} messages.\n\n`:'')+l.map(m=>(HEAD[m.kind]?.(m)??(m.from?`From ${m.who}:\n\n`:''))+m.text).join('\n\n---\n\n');
@@ -210,7 +210,7 @@ const TMR=(()=>{
      {file, at}: the path in the agent's folder, and in the project ('' when it could not be copied); at, when (ms); tool, the
      call that waits; told, the ids of those who know of it; own, whether the user may answer in words of their own; old, {n, id}:
      the same words were answered in the call before (n) as question id, see off. kind is ask (the agent called ask_user), mockups (it did not, so
-     Helm asks; the last choice is ELSE) or program (its own program asks, such as for a permission; key names that question
+     Nova asks; the last choice is ELSE) or program (its own program asks, such as for a permission; key names that question
      and keys are its choices, for the cockpit). The first two hold every call of the agent until the user answered ---- */
   const ELSE='Something else';
   const mine=(S,a)=>S.asks.filter(q=>q.st==='open'&&q.to==='user'&&q.from===a.id),holds=(S,a)=>mine(S,a).find(q=>q.kind!=='program');
@@ -239,7 +239,7 @@ const TMR=(()=>{
     const one=Number.isInteger(pick)?q.choices[pick]??'':'',more=str(text),other=q.kind==='mockups'&&pick===q.choices.length-1;
     if(!one&&!more)return no('Pick an answer or write one.');
     const said=other?more||'It should be something else, none of them.':one&&more?`${one}\nThe user adds: ${more}`:one||more;
-    const to=(q.kind==='mockups'?`You saved mockups and did not ask the user about them, so Helm asked: ${q.files.map(f=>f.file).join(', ')}.`:`You asked:\n${q.text}`)+`\n\nThe answer:\n${said}`
+    const to=(q.kind==='mockups'?`You saved mockups and did not ask the user about them, so Nova asked: ${q.files.map(f=>f.file).join(', ')}.`:`You asked:\n${q.text}`)+`\n\nThe answer:\n${said}`
       +(other?'\n\nIf that does not tell you what to make, ask with ask_user. After you saved new mockups, ask again.':'')
       +(['','get_work','ask_user'].includes(q.tool)?'':`\n\nYour call of ${q.tool} was not carried out, because it waited for this answer. Follow the answer first, then make the call again.`);
     const r=close(S,q,{kind:'answer',from:'user',asked:q.kind==='ask'?q.text:'',text:to});
@@ -280,7 +280,7 @@ const TMR=(()=>{
   function limits(l){
     const n=(v,d,lo,hi)=>Math.min(hi,Math.max(lo,Math.round(Number(v))||d)),builders=n(l?.builders,3,1,5);
     return{builders,reviewers:n(l?.reviewers,1,1,3),all:n(l?.all,8,builders+2,12)};}
-  /* the orchestrator's new plan over the one there is. Helm's own st counts, never a sent one, and what is merged stays as it
+  /* the orchestrator's new plan over the one there is. Nova's own st counts, never a sent one, and what is merged stays as it
      was, also when it was left out. gone, changed, files: the ids of open tasks that are out, have another text, or other files;
      stays: merged ones that were sent with another text */
   function replan(old,sent){
@@ -354,7 +354,7 @@ const TMR=(()=>{
     const all=SIZES.all.map(n=>({n,ok:limits({...lim,all:n}).all===n}));if(!SIZES.all.includes(lim.all))lim.all=all.find(x=>x.ok).n;
     const {builders:b,reviewers:r}=lim,need=1+b+b*r;
     return{lim,all,text:`Up to ${b} builders, ${r} reviewer${r>1?'s':''} for each, ${lim.all} agents in all.`+(need>lim.all?` All at once is ${need}, so some wait.`:'')};}
-  /* the team size that somebody asked for in words (Nova, part 757), as this window can show it: never more agents than asked,
+  /* the team size that somebody asked for in words (Nova AI, part 757), as this window can show it: never more agents than asked,
      where that works. custom: a number was said */
   function wish({builders,reviewers,agents}){
     const n=limits({builders,reviewers,all:agents});
@@ -363,7 +363,7 @@ const TMR=(()=>{
   function memLine(m,several){
     const all=`The whole team can use about ${gbs(m.use)}`,low=!!m.free&&!m.fits;
     return{low,part:m.free?Math.min(1,m.use/m.free):0,text:!m.free?all+'.':!low?`${all}. ${gbs(m.free)} is free, so it fits.`
-      :`${all}, and ${gbs(m.free)} is free. `+(several?`Helm keeps ${KEEP} GB for your PC, so some wait.`:'Your PC may get slow.')};}
+      :`${all}, and ${gbs(m.free)} is free. `+(several?`Nova keeps ${KEEP} GB for your PC, so some wait.`:'Your PC may get slow.')};}
   /* who solves clashes: the reviewer's program, but it changes files, which Codex can only with its own sandbox on */
   const joiner=(who,codex)=>who.reviewer==='codex'&&codex!=='on'?who.builder:who.reviewer;
   /* what holds, from what the user picked. pick: the program of each role (manager, builder, reviewer); on: the programs that
@@ -375,21 +375,21 @@ const TMR=(()=>{
     if(!several||why)return{several:false,why,who:{...pick},no:[],warn:''};
     const builder=may.includes(pick.builder)?pick.builder:may[0],no=on.filter(i=>!may.includes(i)),who={...pick,builder};
     return{several:true,why,who:{...who,git:joiner(who,codex)},no,warn:no.length?`Codex cannot be a builder yet: its own sandbox is off, so it could not change files. ${fix}.`
-      :builder==='codex'&&codex==='unknown'?'Helm could not see whether Codex may change files on this PC. If its builders cannot, pick another agent.':''};}
-  /* unasked: a Claude builder whose own settings let it work without asking (own_mode, agents.rs); Nova reads it out too (readBack).
-     Whether any other builder asks, Helm does not know: there she says only what Helm does. freeLine: under "Builders do not ask for
+      :builder==='codex'&&codex==='unknown'?'Nova could not see whether Codex may change files on this PC. If its builders cannot, pick another agent.':''};}
+  /* unasked: a Claude builder whose own settings let it work without asking (own_mode, agents.rs); Nova AI reads it out too (readBack).
+     Whether any other builder asks, Nova does not know: there she says only what Nova does. freeLine: under "Builders do not ask for
      permission" (on). mode: Claude Code's own, from its settings. In auto Claude checks by itself what it does, and the switch takes
      that away too, so with it on that mode has the plain line. A Claude builder keeps the user's own MCP servers (tmArgs, part 136),
      and the guard sees only shell commands */
-  const TOOLS='Claude can also use the tools you connected to it (MCP servers) without asking, and Helm does not hold those back.';
+  const TOOLS='Claude can also use the tools you connected to it (MCP servers) without asking, and Nova does not hold those back.';
   const unasked=(builder,mode)=>builder==='claude'&&(mode==='bypassPermissions'||mode==='auto')?'Claude already works without asking: its own settings say so. A command could reach outside their copy.':'';
   const freeLine=(on,builder,mode)=>((!on||mode!=='auto')&&unasked(builder,mode)
     ||'They work without asking. A command could reach outside their copy.')+(on&&builder==='claude'?' '+TOOLS:'')+(on&&builder==='claude'&&mode!=='bypassPermissions'?' The first time, Claude shows a warning in its window, and you have to accept it there.':'');
   /* beside the button that gives a team its next goal: whether its builders ask is as it was started, or as Claude's own settings say
-     now; '' when Helm knows of nothing that keeps them from asking */
+     now; '' when Nova knows of nothing that keeps them from asking */
   const unasking=(free,builder,mode)=>free?'"Builders do not ask for permission" is on for this team. '+freeLine(true,builder,mode):unasked(builder,mode);
   const noteLine=(files,inner)=>(files?`The builders also see your ${files} uncommitted file${files>1?'s':''}. `:'')
-    +(inner?`${inner} git project${inner>1?'s':''} inside this one ${inner>1?'are':'is'} left out of their copies. `:'')+'Helm asks before it commits or pushes.';
+    +(inner?`${inner} git project${inner>1?'s':''} inside this one ${inner>1?'are':'is'} left out of their copies. `:'')+'Nova asks before it commits or pushes.';
   /* the tip of a program that takes gb. It holds for the team of three too, which does not wait */
   const tip=(gb,free)=>`One takes about ${gbs(gb)}`+(!free?'.':room(free,gb,[])?`. ${gbs(free)} is free.`:`, and ${gbs(free)} is free. That leaves less than the ${KEEP} GB that should stay free for your PC.`);
   /* several: the switch. The project must have been looked at then (can), or the start could be refused */
@@ -402,13 +402,13 @@ const TMR=(()=>{
   function lastTime(s,on){
     const who={};['manager','builder','reviewer'].forEach((k,i)=>who[k]=on.includes(s?.[k])?s[k]:on[i%on.length]);
     return{who,rounds:[3,5,10].includes(s?.rounds)?s.rounds:0,several:s?.several===true,free:false,custom:s?.custom===true,lim:sizes(true,s?.lim).lim};}
-  /* what Nova reads out before she starts such a team (part 757). who: the program of each role, as start gives it; names: from a
+  /* what Nova AI reads out before she starts such a team (part 757). who: the program of each role, as start gives it; names: from a
      program's id to its name; mode: Claude Code's own (unasked); low: the line about too little free memory, or '' */
   function readBack({project,goal,who,names,lim,setup,check,mode,low}){
     const n=k=>names[who[k]]||who[k],cmds=runs(setup,check);
     return[`The goal: ${goal}`,`The project: "${project}"`,`The orchestrator is ${n('manager')}, the builders are ${n('builder')}, the reviewers are ${n('reviewer')}, and the git reviewer is ${n('git')}.`,
-      sizes(true,lim).text,cmds?`Helm runs ${cmds}.`:'Helm runs no command.',unasked(who.builder,mode)||"Helm does not turn off the builders' questions for permission. Whether they ask is up to their own settings.",low].filter(Boolean).join('\n');}
-  /* what Nova is told to do with it. changed: she read out another one before */
+      sizes(true,lim).text,cmds?`Nova runs ${cmds}.`:'Nova runs no command.',unasked(who.builder,mode)||"Nova does not turn off the builders' questions for permission. Whether they ask is up to their own settings.",low].filter(Boolean).join('\n');}
+  /* what Nova AI is told to do with it. changed: she read out another one before */
   const readAll=changed=>(changed?'Something changed since you read it out: say so, and read all of it again. ':'')+"First read out every line of read, in the user's language, even if it is long. Only then ask.";
   /* what the user's approval of that holds for: another value of any of these is another start. Not the free memory, which changes
      all the time */
@@ -434,28 +434,28 @@ const TMR=(()=>{
   function offer(r,project,why='',{old,fresh,gone}={}){
     const done=r.tasks.filter(t=>t.st==='done').length,q=asks(r).filter(q=>q.kind!=='program').length;
     const cmds=runs(r.setup,r.check);
-    return(why?`The team could not go on. ${why}\n\n`:'')+`A team with several builders was at work in ${project} when Helm closed${old?'. Some of its work is merged':r.tasks.length?`, with ${done} of ${many(r.tasks.length,'task')} merged`:''}.`
+    return(why?`The team could not go on. ${why}\n\n`:'')+`A team with several builders was at work in ${project} when Nova closed${old?'. Some of its work is merged':r.tasks.length?`, with ${done} of ${many(r.tasks.length,'task')} merged`:''}.`
       +(q?` ${q===1?'1 question waits':q+' questions wait'} for you.`:'')+(r.free===true?' "Builders do not ask for permission" is on for this team, so its builders work without asking.':'')+(r.paused===true&&!gone?' It was paused, and "Go on" ends the pause too.':'')
-      +(gone?' The project\'s folder is not there now. If you let the team go, its work stays in its own folders, and Helm names them.':cmds?` When it goes on, Helm runs ${cmds}.`:'')
-      +(fresh?' Helm can keep only one team, so decide about this one before you start another.':'');}
+      +(gone?' The project\'s folder is not there now. If you let the team go, its work stays in its own folders, and Nova names them.':cmds?` When it goes on, Nova runs ${cmds}.`:'')
+      +(fresh?' Nova can keep only one team, so decide about this one before you start another.':'');}
   /* the question at Stop (stop) or Close: merged work that the project does not have. It says what throwing it away deletes.
      The last item of a button: only the user's own click counts. T.old: the tasks are not all that is merged, so only the
-     files count, which are git's; T.cut: Helm was closed while it wrote into the project */
+     files count, which are git's; T.cut: Nova was closed while it wrote into the project */
   function endAsk(T,stop){
     const n=T.tasks.filter(t=>t.st==='done').length,left=T.work.filter(f=>!T.put.some(p=>path(p)===path(f))).length,f=left||T.work.length,over=T.st!=='run',tasks=n===1?'this task':`these ${n} tasks`;
     return{title:stop?'Stop the team?':'Close the team?',
       text:`${T.old?'The team\'s work':`The work of ${many(n,'task')}`} is merged, but not ${T.cut?'all of it is ':''}in your project yet: ${many(f,'changed file')}.`
-        +(T.cut?' Helm was closed while it wrote them, so a part of them may be in your project already, and stays there.':T.put.length?` ${T.put.length===1?'1 file is':T.put.length+' files are'} in your project already and stay there.`:'')
-        +` Helm can put it into your project as changes that are not committed, or keep it in the team's own folder. Throwing it away deletes ${T.old?'this work':'the work of '+tasks} in ${many(f,'file')} for good.`+(over?'':' Work that is not merged stays in its folders.'),
+        +(T.cut?' Nova was closed while it wrote them, so a part of them may be in your project already, and stays there.':T.put.length?` ${T.put.length===1?'1 file is':T.put.length+' files are'} in your project already and stay there.`:'')
+        +` Nova can put it into your project as changes that are not committed, or keep it in the team's own folder. Throwing it away deletes ${T.old?'this work':'the work of '+tasks} in ${many(f,'file')} for good.`+(over?'':' Work that is not merged stays in its folders.'),
       buttons:[['cancel',over?'Not now':'Keep working',false,true],['drop','Throw it away',false,false,true],['keep','Keep it',false,false,true],['put','Put it in the project',true,false,true]]};}
   /* what became of merged work that was put in after the team was stopped. dir: the merge folder; sent: its push, when that went through */
   const putLine=(n,why,dir,sent='')=>!why?`The team's work is in your project: ${many(n,'file')}${sent?'. '+sent:', not committed.'}`:`${n?'Only a part of the team\'s work':'The team\'s work'} ${n?`is in your project: ${many(n,'file')}`:'is not in your project'}. ${why} ${n?'The rest':'It'} is still in ${dir}.`;
   /* the merge folder (dir) does not have all of the merged work any more */
-  const shortLine=dir=>`Something outside Helm changed the team's merge folder, so it may not have all of the merged work any more. Helm puts nothing more from it into your project. The folder is ${dir}.`;
-  /* the same when Helm wrote it before it was closed, and nobody was told: what the user did with it since is not known */
+  const shortLine=dir=>`Something outside Nova changed the team's merge folder, so it may not have all of the merged work any more. Nova puts nothing more from it into your project. The folder is ${dir}.`;
+  /* the same when Nova wrote it before it was closed, and nobody was told: what the user did with it since is not known */
   const wasPut=n=>`The team's work was put into your project: ${many(n,'file')}.`;
   /* ---- a next goal for a team whose goal is met (ttNextGoal, part 3242) ---- */
-  const nextGoal=(goal,builders)=>`The user has a next goal for this team:\n\n${goal}\n\nYour last goal is met, and its work is in the user's project. The user may have changed or committed it since. Builders start from the project as it is now. Plan only the new goal with set_plan: the old tasks are done, and Helm does not know them any more.\n\nAt most ${builders} builders work at the same time. Tasks beyond that wait.`;
+  const nextGoal=(goal,builders)=>`The user has a next goal for this team:\n\n${goal}\n\nYour last goal is met, and its work is in the user's project. The user may have changed or committed it since. Builders start from the project as it is now. Plan only the new goal with set_plan: the old tasks are done, and Nova does not know them any more.\n\nAt most ${builders} builders work at the same time. Tasks beyond that wait.`;
   /* the goals up to this one, which is met, with their summaries: for an orchestrator that lost its session. The newest is the last,
      and always there; the oldest go when it gets too long */
   const PAST=4000,PAST_GOAL=1200,PAST_SUM=2500,PART='\n\n---\n\n';
@@ -465,7 +465,7 @@ const TMR=(()=>{
   /* the last words about a team: the folders that stay, the other versions of files, the way back, the copied mockups; or '' */
   function ended({said=[],stay=[],kept=[],before=[],shown=[]}){
     return[...said,...(stay.length?['Work of a team that is not in your project is still in: '+stay.join(', ')+'.']:[]),
-      ...(kept.length?['Helm kept other versions of your files beside them: '+kept.map(x=>x.at).join(', ')+'.']:[]),
+      ...(kept.length?['Nova kept other versions of your files beside them: '+kept.map(x=>x.at).join(', ')+'.']:[]),
       ...(before.length?[`Your project as it was before the team is commit ${before.map(c=>c.slice(0,12)).join(', ')}. Git keeps it for about two weeks.`]:[]),
       ...(shown.length?['The mockups it showed you stay in your project: '+shown.join(', ')+'.']:[])].join(' ');}
   /* ---- the tree on the board (part 3244): what it says, which agent's window it shows, and the list of what waits for the
@@ -501,7 +501,7 @@ const TMR=(()=>{
   /* its word then. A team that was stopped, with its work put in after that, takes no more */
   const rest=S=>won(S)?'Waiting for your next goal':STEPS.git.done;
   const won=S=>S.st==='met'&&!S.halted;
-  /* for Nova, while it waits for that goal */
+  /* for Nova AI, while it waits for that goal */
   const NEXT='Only the user sends the next goal, with "What is next?" in the team\'s window. You may open that popup for them.';
   const flat=l=>l.flatMap(r=>[r,...flat(r.kids)]);
   /* what a row shows: it is drawn again only when this changes */
@@ -534,7 +534,7 @@ const TMR=(()=>{
       out.push({id:q.id,kind:q.kind,agent:q.agent,title:The(a)+' waits for you.',text:q.text,small:S.paused?'The team is paused.'+(q.kind==='program'?'':' It gets your answer when you click Resume.'):others(a),choices:q.choices.map(of),tips:q.choices,own:q.own,open:q.files.find(f=>f.at)?.at||'',go:q.kind==='program',
         miss:!bad.length?'':(q.files.length===1?'The mockup':bad.length+' of '+q.files.length+' mockups')+' could not be copied into your project, so the preview does not have '+(bad.length===1?'it':'them')+': '+bad.map(f=>f.file).join(', ')+'.'});}
     if(S.st==='run'&&!S.paused)for(const a of S.agents)if((a.looked||a.stalled)&&live(a)&&a.t&&!qs.some(q=>q.agent===a.id))
-      out.push({id:'look:'+a.id,kind:'look',agent:a.id,title:The(a)+' needs you.',text:'It does nothing, and Helm cannot see why. Its window may show a sign-in or a limit.',small:'',choices:[],tips:[],own:false,open:'',miss:'',go:true});
+      out.push({id:'look:'+a.id,kind:'look',agent:a.id,title:The(a)+' needs you.',text:'It does nothing, and Nova cannot see why. Its window may show a sign-in or a limit.',small:'',choices:[],tips:[],own:false,open:'',miss:'',go:true});
     return out;}
   /* since when each question is what and where it is. l: [id, key] in their order, key being all that a click there would mean.
      One that just came, moved or changed takes no answer yet, and nor do those after it: they may have moved with it */
@@ -566,9 +566,9 @@ const TMR=(()=>{
     return rests(S,a)?rest(S):a.role==='orchestrator'?step(a):a.role==='builder'?'owns '+(S.tasks.find(t=>t.id===a.task)?.files.join(', ')||'no files'):a.role==='git'?'works in the merge folder':'opened by '+(o?lower(o):'a builder')+', cannot change files';}
   /* how long: 45 s, 7 min 20 s, 1 h 5 min */
   function lasted(ms){const s=Math.max(1,Math.round(ms/1000)),m=Math.floor(s/60),two=(a,x,b,y)=>a+' '+x+(b?' '+b+' '+y:'');return m>=60?two(Math.floor(m/60),'h',m%60,'min'):m?two(m,'min',s%60,'s'):s+' s';}
-  /* the goal is met, for the popup that asks what is next (part 3245): {text, put, rest}, only what Helm knows. put, the files in the
+  /* the goal is met, for the popup that asks what is next (part 3245): {text, put, rest}, only what Nova knows. put, the files in the
      project: {l, more, small}; rest: {head, l}, its lines. S.took: 0 when the time is not known; S.pushed: {ok, to}, how the last push
-     went. After one that failed Helm does not know whether there is a commit */
+     went. After one that failed Nova does not know whether there is a commit */
   const PUT=8,sent=S=>S.pushed?.ok?`Committed and pushed (${S.pushed.to}).`:'';
   function goalMet(S){
     const n=S.put.length,rest=[],some=(head,l)=>{l=l.filter(Boolean);if(l.length)rest.push({head,l});},run=S.ship?.st==='run',p=S.pushed,ok=!run&&p?.ok,left=S.tasks.filter(t=>t.left).length;
@@ -581,14 +581,14 @@ const TMR=(()=>{
   function finished(S){
     const over=won(S),parts=[],put=S.put.length,some=(head,l)=>{l=l.filter(Boolean);if(l.length)parts.push({head,l});},t1=l=>l.map(o=>o.file+': '+o.reason),open=S.tasks.some(t=>t.st!=='done');
     some('',[S.st==='met'?(put?putLine(put,'','',sent(S)):S.work.length?'Your project has all of the work already.':'Nothing in your project had to change.')
-      :S.how==='put'?'Helm puts the merged work into your project.':S.how==='drop'?'The merged work is thrown away.'
-      :S.how==='keep'&&S.work.length?`You kept the merged work in the team's own folder: ${S.m}. It stays there when you close the team. Helm can put it into your project until you close it.`:S.work.length?'The merged work is in the team\'s own folder. When you close the team, Helm asks what to do with it.':'',
+      :S.how==='put'?'Nova puts the merged work into your project.':S.how==='drop'?'The merged work is thrown away.'
+      :S.how==='keep'&&S.work.length?`You kept the merged work in the team's own folder: ${S.m}. It stays there when you close the team. Nova can put it into your project until you close it.`:S.work.length?'The merged work is in the team\'s own folder. When you close the team, Nova asks what to do with it.':'',
       S.st!=='met'&&put?many(put,'file')+(put===1?' is':' are')+' in your project already.':'',!over&&open?'Work that is not merged stays in its folders.':'']);
     some('Accepted with problems',S.tasks.filter(t=>t.left).map(t=>'Task '+t.id+', '+t.title+'. '+t.left.why+(t.left.text?'\n'+t.left.text:'')));
     some('Left out by the git reviewer',t1([...S.tasks.flatMap(t=>t.out||[]),...(S.out||[])]));
     some('Good to know',[S.kept.length?ended({kept:S.kept}):'',S.modes.length?'Windows cannot mark a file as a program. Git can, with git update-index --chmod=+x: '+S.modes.join(', ')+'.':'',S.shown?.length?ended({shown:S.shown}):'',put&&S.before?ended({before:[S.before]}):'']);
     return{title:over?'Goal reached':'Stopped',text:S.sum||'',parts};}
-  /* the team in words for Nova (part 757), from what the tree shows: line, how far it is (at the end also where the work is, without
+  /* the team in words for Nova AI (part 757), from what the tree shows: line, how far it is (at the end also where the work is, without
      the folder's path); steps, each agent and each task that nobody has; waits, who needs the user; asks, what they ask, with the
      choices, or the summary at the end; work, what each one is on. asks and work are in the agents' own words, the rest never is */
   function spoken(S){
@@ -608,7 +608,7 @@ const TMR=(()=>{
     else if(a?.report)some('What it found',[a.report.text]);
     return{title:t?'Task '+t.id+': '+t.title:r.name,step:r.step,text:t?t.task:r.small,parts};}
   /* under the start window's switches. While the project is looked at, Start is off, and this says why */
-  const startNote=(several,can,files)=>several&&!can?'Helm looks at the project first. Start works in a moment.':noteLine(files,can?.inner||0);
+  const startNote=(several,can,files)=>several&&!can?'Nova looks at the project first. Start works in a moment.':noteLine(files,can?.inner||0);
   /* the demo's made-up run: steps for the plain team S. f changes S and gives the agents that open; leave, those that are done;
      say, what shows in their windows; hold: not before the user answered; of: the builder it is about */
   function demo(){
@@ -623,7 +623,7 @@ const TMR=(()=>{
       {of:'b1',say:[['b1','Edited src/auth/limit.ts\r\n  Running the check: npm test']],f:set('b1',{step:'checking'})},
       {of:'b1',say:[['b1','Check passed, 18 tests. Opened reviewer 1.'],['r1','Reading src/auth/limit.ts']],f:review('b1','r1','1','can the limit be got around')},
       {of:'b1',say:[['r1','Nothing to fix.']],f:set('r1',{step:'reported',report:{n:0,still:0,text:'Nothing to fix.'}})},
-      {of:'b1',say:[['b1','Approved. Helm merges it.']],leave:['r1'],f:set('b1',{step:'merging'})},
+      {of:'b1',say:[['b1','Approved. Nova merges it.']],leave:['r1'],f:set('b1',{step:'merging'})},
       {of:'b1',say:[['o','Task 1 is merged, and the check passed.']],leave:['b1'],f:merged('b1',['src/auth/limit.ts','src/auth/login.ts'])},
       {of:'b2',hold:true,say:[['b2','The user answered. Building it.'],['o','The user answered builder 2.']],f:set('b2',{step:'building'})},
       {of:'b2',say:[['b2','Wrote src/pages/history/page.ts\r\n  Running the check: npm test']],f:set('b2',{step:'checking'})},

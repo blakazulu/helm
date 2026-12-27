@@ -202,7 +202,7 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
   test('Delete of many asks once: Cancel keeps them all, Delete recycles them all; Shift+Delete deletes them for good', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
-    const stem = 'helm-e2e-many-' + Date.now();
+    const stem = 'nova-e2e-many-' + Date.now();
     const bin = [1, 2, 3].map((i) => path.join(notes, `${stem}-${i}.txt`));
     for (const p of bin) write(p, 'bin\n');
     await sideOpen(page, notes);
@@ -233,7 +233,7 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     expect(takeFromRecycleBin(notes, stem)).toBe(3);
 
     // from the right-click menu of the selection
-    const menuStem = 'helm-e2e-menu-' + Date.now();
+    const menuStem = 'nova-e2e-menu-' + Date.now();
     const viaMenu = [1, 2].map((i) => path.join(notes, `${menuStem}-${i}.txt`));
     for (const p of viaMenu) write(p, 'menu\n');
     await reload(page, notes);
@@ -249,7 +249,7 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     expect(takeFromRecycleBin(notes, menuStem)).toBe(2);
 
     // Shift+Delete: its own question, worded for many; gone for good
-    const goneStem = 'helm-e2e-gone-many-' + Date.now();
+    const goneStem = 'nova-e2e-gone-many-' + Date.now();
     const gone = [1, 2].map((i) => path.join(notes, `${goneStem}-${i}.txt`));
     for (const p of gone) write(p, 'gone\n');
     await reload(page, notes);

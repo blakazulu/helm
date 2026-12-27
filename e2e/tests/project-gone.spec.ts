@@ -7,13 +7,13 @@ import { expect, logFiles, sandboxLogs, test } from '../fixtures';
 import { cardChg, sideCards, sideOpen, sideRow } from '../fixtures/deck';
 
 /*
- * A project whose folder went outside Helm (deleted, or moved away as the Recycle Bin does) leaves the rail. Only active
+ * A project whose folder went outside Nova (deleted, or moved away as the Recycle Bin does) leaves the rail. Only active
  * projects (a visible row, a window, the root's own) get a git status, so one without a row or a window was never looked
  * at again and kept its chip, with its last changes, until a restart. Now a listing that lost the folder's row, a watcher
  * event at or above its top, and the rail or the changes popover showing a project nothing has looked at for a minute each
  * ask once whether the folder is still there. "Gone" is only what Rust is sure of: a drive or share that does not answer
  * (a network drive that dropped) keeps the project, a drive that is not a fixed disk has to say "gone" twice, a minute
- * apart, and a folder Helm itself is moving is left to the move.
+ * apart, and a folder Nova itself is moving is left to the move.
  *
  * The tests share one app and one sandbox and run in order.
  */
@@ -49,8 +49,8 @@ function project(dir: string) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n');
   git(dir, 'init', '--quiet', '--initial-branch=main');
-  git(dir, 'config', 'user.name', 'Helm E2E');
-  git(dir, 'config', 'user.email', 'e2e@helm.invalid');
+  git(dir, 'config', 'user.name', 'Nova E2E');
+  git(dir, 'config', 'user.email', 'e2e@nova.invalid');
   git(dir, 'config', 'commit.gpgsign', 'false');
   git(dir, 'add', '-A');
   git(dir, 'commit', '--quiet', '--no-verify', '-m', 'first commit');
@@ -59,14 +59,14 @@ function project(dir: string) {
 
 /** Moves a folder out of the sandbox in one step, as a delete to the Recycle Bin does (no change inside it). */
 function moveAway(dir: string) {
-  const to = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-e2e-gone-'));
+  const to = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-e2e-gone-'));
   fs.renameSync(dir, path.join(to, path.basename(dir)));
   return to;
 }
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('a project deleted outside Helm leaves the rail', { tag: ['@app', '@rail', '@git'] }, () => {
+test.describe('a project deleted outside Nova leaves the rail', { tag: ['@app', '@rail', '@git'] }, () => {
   const away: string[] = [];
   test.afterAll(async () => {
     for (const d of away) await fs.promises.rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -163,7 +163,7 @@ test.describe('a project deleted outside Helm leaves the rail', { tag: ['@app', 
     expect((await state(path.join(sandbox, 'no-such-folder', 'x'))).state).toBe('gone');
     // a drive letter nothing is mounted on: nobody can tell
     const free = 'ZYXWVUTSRQPONMLKJIHGFED'.split('').find((l) => !fs.existsSync(`${l}:\\`));
-    if (free) expect(await state(`${free}:\\helm-nope\\x`)).toEqual({ state: 'unknown', fixed: false });
+    if (free) expect(await state(`${free}:\\nova-nope\\x`)).toEqual({ state: 'unknown', fixed: false });
     expect((await state('nope\\relative')).state).toBe('unknown');
   });
 
@@ -200,7 +200,7 @@ test.describe('a project deleted outside Helm leaves the rail', { tag: ['@app', 
       await play("{state:'there',fixed:false}");
       await ask();
       expect(await read<number>(page, `${repo(beta)}.miss.top`)).toBe(0);
-      // Helm itself is moving the folder above it: left to the move, whatever Rust says
+      // Nova itself is moving the folder above it: left to the move, whatever Rust says
       await play("{state:'gone',fixed:true}");
       expect(await read<boolean>(page, `(async()=>{const op=deepOp(${JSON.stringify(sandbox)});busyOps.push(op);try{return await repoGone(${repo(beta)})}finally{busyOps.splice(busyOps.indexOf(op),1)}})()`)).toBe(false);
       expect(await known(page, beta)).toBe(true);

@@ -41,11 +41,11 @@ export function wrap(html, before, scene) {
     + `<script>${before}</script>${html}<script>${scene}</script></body></html>`;
 }
 
-/** build() empties its folder first. Only site/demo, or `demo` in a test's own temp folder (helm-site-...), may be. */
+/** build() empties its folder first. Only site/demo, or `demo` in a test's own temp folder (nova-site-...), may be. */
 export function checkOut(out) {
   const target = resolve(out);
   const parts = relative(tmpdir(), target).split(sep);
-  const test = parts.length === 2 && parts[0].startsWith('helm-site-') && parts[1] === 'demo';
+  const test = parts.length === 2 && parts[0].startsWith('nova-site-') && parts[1] === 'demo';
   if (target !== join(ROOT, 'site', 'demo') && !test) {
     throw new Error('refusing to write to ' + target + ': it is not site/demo');
   }

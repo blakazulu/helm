@@ -1,5 +1,5 @@
 // Run from the repo root: node --test tools/markdown.test.mjs
-// The Markdown preview's renderer (page/script/032-markdown-preview.js) with the library Helm ships.
+// The Markdown preview's renderer (page/script/032-markdown-preview.js) with the library Nova ships.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

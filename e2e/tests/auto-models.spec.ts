@@ -194,7 +194,7 @@ test.describe('the models auto-model may use (app)', { tag: ['@app', '@cockpit',
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
     expect(saved.models).toEqual(['haiku', 'sonnet', 'opus', 'fable']);
     expect(Math.abs(Date.now() - saved.at)).toBeLessThan(60_000);
-    // a level is saved with the models; the mod's list gives the versions, and a model Helm does not know, off
+    // a level is saved with the models; the mod's list gives the versions, and a model Nova does not know, off
     // locked while the click before is being saved
     await expect(all.locator('[data-am-e=opus]')).toBeEnabled();
     await expect.poll(() => js(page, 'AM.busy')).toBe(false);
@@ -210,8 +210,8 @@ test.describe('the models auto-model may use (app)', { tag: ['@app', '@cockpit',
     await js(page, `closePrefs(true)`);
     const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
     // Rust takes models and levels only, and at least one model
-    expect(await js(page, `desktop.helm.setAutoModels(['opus'],{opus:'huge'}).then(()=>'saved',()=>'refused')`)).toBe('refused');
-    for (const bad of [[], ['opus', 'gpt']]) expect(await js(page, `desktop.helm.setAutoModels(${JSON.stringify(bad)},{}).then(()=>'saved',()=>'refused')`)).toBe('refused');
+    expect(await js(page, `desktop.nova.setAutoModels(['opus'],{opus:'huge'}).then(()=>'saved',()=>'refused')`)).toBe('refused');
+    for (const bad of [[], ['opus', 'gpt']]) expect(await js(page, `desktop.nova.setAutoModels(${JSON.stringify(bad)},{}).then(()=>'saved',()=>'refused')`)).toBe('refused');
 
     // a window with a mod: its gear writes a click for that session, and nothing for the others
     await js(page, `(t=>{t.el.classList.add('e2e-a');t.wkOn=true;})(openAgent(${JSON.stringify(path.join(sandbox, 'alpha'))},{cmd:'echo hi',w:800,h:560}))`);

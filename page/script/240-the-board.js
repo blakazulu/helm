@@ -23,7 +23,7 @@ const termLook=()=>lookTerm()==='light'?{theme:TERM_LIGHT,minimumContrastRatio:4
 /* the look changed: what draws by itself takes it up (the page's own colors follow by CSS) */
 function lookPaint(){
   const l=termLook();for(const t of tiles)if(t.term)Object.assign(t.term.options,l);
-  dispatchEvent(new Event('helm-look'));
+  dispatchEvent(new Event('nova-look'));
   log.info('settings','look',{mode:SET.mode,look:SET.look,term:SET.term});
 }
 const TERM_THEME={background:'rgba(0,0,0,0)',foreground:'#EBEBF5',cursor:'#0A84FF',cursorAccent:'#0b0b14',selectionBackground:'rgba(10,132,255,.35)',

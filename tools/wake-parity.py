@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scores of openWakeWord itself (Python, onnxruntime) for Helm's wake word test streams, so the
+"""Scores of openWakeWord itself (Python, onnxruntime) for Nova's wake word test streams, so the
 Rust pipeline (src-tauri/src/nova_wake.rs) can be checked against it on the same audio.
 
 Writes parity.json next to the models: {"<a.wav+b.wav+...>": [one score per 80 ms], ...}. A stream

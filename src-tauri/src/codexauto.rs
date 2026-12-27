@@ -1,6 +1,6 @@
-//! Auto-model for Codex (the user, 2026-12-24): a model and effort picked for each message in a Codex window Helm opens.
+//! Auto-model for Codex (the user, 2026-12-24): a model and effort picked for each message in a Codex window Nova opens.
 //! Codex's hooks cannot change the model, but its app server can (`turn/start` takes one). So the window runs
-//! `codex --remote` against one port of Helm's own on 127.0.0.1; each connection gets its own `codex app-server` over
+//! `codex --remote` against one port of Nova's own on 127.0.0.1; each connection gets its own `codex app-server` over
 //! stdio, started with that window's folder and variables, and what passes is forwarded as it is, except a `turn/start`:
 //! a quick question to the cheapest model picks for it first. No pick (off, an error, 7 s) means the message goes on
 //! unchanged. The port takes only a connection with its window's own key and no `Origin` (a web page always sends one).
@@ -61,7 +61,7 @@ pub struct Cfg {
 pub struct Window {
     pub cwd: String,
     pub env: HashMap<String, String>,
-    /// Helm's own tool for agents, as Codex's `-c` takes it; empty for none.
+    /// Nova's own tool for agents, as Codex's `-c` takes it; empty for none.
     #[serde(default)]
     pub tool: String,
 }
@@ -158,9 +158,9 @@ impl Drop for Server {
 fn start(exe: &str, args: &[&str], cwd: &Path, env: &HashMap<String, String>) -> Result<(Server, mpsc::UnboundedReceiver<String>), String> {
     let mut cmd = Command::new(exe);
     cmd.arg("app-server").args(args).current_dir(cwd);
-    // Helm may itself run in a Helm window
+    // Nova may itself run in a Nova window
     for (k, _) in std::env::vars_os() {
-        if k.to_string_lossy().starts_with("HELM_") {
+        if k.to_string_lossy().starts_with("NOVA_") {
             cmd.env_remove(k);
         }
     }
@@ -242,7 +242,7 @@ impl Picker {
             w.lock().unwrap_or_else(|e| e.into_inner()).clear();
         });
         let p = Picker { server, waits, n: AtomicU64::new(0) };
-        let hello = json!({ "clientInfo": { "name": "helm", "version": env!("CARGO_PKG_VERSION") }, "capabilities": { "experimentalApi": true } });
+        let hello = json!({ "clientInfo": { "name": "nova", "version": env!("CARGO_PKG_VERSION") }, "capabilities": { "experimentalApi": true } });
         timeout(START_WAIT, p.call("initialize", hello)).await.map_err(|_| "Codex's server did not answer")??;
         p.send(json!({ "method": "initialized" }))?;
         Ok(p)
@@ -450,12 +450,12 @@ struct Thread {
 struct Track {
     starts: HashMap<String, bool>,
     threads: HashMap<String, Thread>,
-    /// Messages Helm changed, by request, as they were: sent again if Codex refuses the changed one.
+    /// Messages Nova changed, by request, as they were: sent again if Codex refuses the changed one.
     was: HashMap<String, String>,
 }
 
 impl Track {
-    /// A message from the window. The text to pick for, when it starts a turn that is Helm's to pick.
+    /// A message from the window. The text to pick for, when it starts a turn that is Nova's to pick.
     fn up(&mut self, v: &Value, on: bool, turned: u64) -> Option<(String, String)> {
         let p = &v["params"];
         let th = p["threadId"].as_str().unwrap_or_default();
@@ -480,7 +480,7 @@ impl Track {
         None
     }
 
-    /// A message from Codex. The line to send to Codex again in its place, when it refused what Helm changed.
+    /// A message from Codex. The line to send to Codex again in its place, when it refused what Nova changed.
     fn down(&mut self, line: &str) -> Option<String> {
         // most lines are pieces of an answer: only these are read
         let about = ["thread/settings/updated", "thread/tokenUsage/updated"].iter().any(|m| line.contains(m));
@@ -603,10 +603,10 @@ fn allowed(origin: bool, auth: Option<&str>) -> Option<Window> {
     state().windows.get(auth?.strip_prefix("Bearer ")?).cloned()
 }
 
-/// The Helm that Codex runs as its hook. The check by hand names a built one: there the running program is the test.
+/// The Nova that Codex runs as its hook. The check by hand names a built one: there the running program is the test.
 fn helper_exe() -> Option<std::path::PathBuf> {
     #[cfg(test)]
-    return std::env::var_os("CODEX_AUTO_HELM").map(Into::into);
+    return std::env::var_os("CODEX_AUTO_NOVA").map(Into::into);
     #[cfg(not(test))]
     std::env::current_exe().ok()
 }
@@ -639,7 +639,7 @@ async fn serve(c: TcpStream) {
         let s = state();
         (s.exe.clone(), if s.cfg.on { s.cfg.models.clone() } else { Vec::new() })
     };
-    let mut set = if win.tool.is_empty() { Vec::new() } else { vec![format!("mcp_servers.helm={}", win.tool)] };
+    let mut set = if win.tool.is_empty() { Vec::new() } else { vec![format!("mcp_servers.nova={}", win.tool)] };
     // the hooks for Codex's own helper agents, with the models of this moment
     if let (false, Some(hooks), Ok(list)) = (models.is_empty(), helper_exe().and_then(|e| codexhelper::config(&e)), serde_json::to_string(&models)) {
         set.extend(hooks);
@@ -735,7 +735,7 @@ mod tests {
     }
 
     #[test]
-    fn a_connection_knows_which_messages_are_helms_to_pick() {
+    fn a_connection_knows_which_messages_are_novas_to_pick() {
         let mut k = Track::default();
         let turn = |th: &str, text: &str| json!({ "id": 9, "method": "turn/start", "params": { "threadId": th, "input": [{ "type": "text", "text": text }] } });
         let open = |k: &mut Track, id: u64, th: &str, side: bool| {
@@ -811,7 +811,7 @@ mod tests {
     async fn live_port() {
         let var = |k: &str| std::env::var(k).unwrap();
         set(cfg());
-        let env = HashMap::from([("HELM_AGENT_ID".to_string(), "w5".to_string())]);
+        let env = HashMap::from([("NOVA_AGENT_ID".to_string(), "w5".to_string())]);
         window(var("CODEX_AUTO_KEY"), Window { cwd: var("CODEX_AUTO_CWD"), env, tool: "".into() }).unwrap();
         println!("PORT {}", port(var("CODEX_AUTO_EXE")).await.unwrap());
         tokio::time::sleep(Duration::from_secs(var("CODEX_AUTO_SECS").parse().unwrap())).await;

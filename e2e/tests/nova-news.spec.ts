@@ -2,20 +2,20 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Nova's news (slice 2 of Nova's surface, plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md, Task 5; the
+ * Nova AI's news (slice 2 of Nova AI's surface, plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md, Task 5; the
  * look mockups/round67/c-page-reader.html, round 67 C; part 7692), since round 77 A the story pane of the web card
  * (plan docs/superpowers/plans/2026-12-15-nova-web-card.md, Task 3; part 7690 owns the list, filters and Back):
  * show {kind:'news', args:{topic, stories:[{h, src, dek, body, n}]}} puts the stories first (NEWS, memory only, newest
  * call first, 30 at most), selects the first and lands the web card: the list on the left (Latest, N unread, filters,
- * rows), the story pane on the right (motif, kicker, headline, byline, Nova's short version, paragraphs, end line), its
+ * rows), the story pane on the right (motif, kicker, headline, byline, Nova AI's short version, paragraphs, end line), its
  * footer (Previous, Next, text size, n of m, Open in browser). Keys in the card while a story is selected: J or Down,
  * K or Up, Enter opens the story's source (source n of its turn's grounding, part 767; http and https only, quietly).
- * novaSchemaCheck's lists of objects refuse what Nova sends wrong (nova-map.spec.ts checks the rule on its own).
+ * novaSchemaCheck's lists of objects refuse what Nova AI sends wrong (nova-map.spec.ts checks the rule on its own).
  *
- * Review Focus 2 (what Nova sends that is too much: 13 stories, a 300 KB body, an empty headline; a read never returns
+ * Review Focus 2 (what Nova AI sends that is too much: 13 stories, a 300 KB body, an empty headline; a read never returns
  * story text), 3 (Hebrew stories read right to left) and 5 (the reader at the end of a talk: held while the user is in
- * it, closed once the user leaves it (its focusout, judged a moment later: Helm still has the focus and it is outside
- * the card; Helm's window losing the focus, Open in browser or a repaint is not leaving); no stories, no empty reader).
+ * it, closed once the user leaves it (its focusout, judged a moment later: Nova still has the focus and it is outside
+ * the card; Nova's window losing the focus, Open in browser or a repaint is not leaving); no stories, no empty reader).
  *
  * Both worlds unless marked: the demo's calls pass ctx.demo (the demo reads args.stories as the app does; its stories
  * have no links), the app's calls a turn whose grounding the test sends.
@@ -44,7 +44,7 @@ async function ready(page: Page) {
 const ground = (page: Page, m: object) =>
   js(page, `(()=>{const was=NOVA.live;NOVA.live=true;try{novaEvent(NOVA.sess,${JSON.stringify({ t: 'grounding', ...m })})}finally{NOVA.live=was}return true})()`);
 const ch = (title: string, uri = 'https://' + title + '.example/') => ({ title, uri });
-/** show news through the tool, as Nova calls it (open: she was asked to show it). */
+/** show news through the tool, as Nova AI calls it (open: she was asked to show it). */
 const news = (page: Page, args: object | null, ctx: Ctx, open = true) =>
   js<Ans>(page, `novaRunTool('show',${JSON.stringify({ kind: 'news', ...(args ? { args: JSON.stringify(args) } : {}), ...(open ? { open: true } : {}) })},${JSON.stringify(ctx)})`);
 /** No stories or answers, the web card closed at once (its chip is always there), the card's state as at start. */
@@ -182,7 +182,7 @@ bodies.push(['next and previous by key', async (page, errors, w) => {
 appOnly.push(['open by key', async (page, errors) => {
   await ready(page);
   await reset(page);
-  await js(page, 'window.__ol=[];window.__olReal=desktop.helm.openLink;desktop.helm.openLink=async(u,q)=>{__ol.push([u,q])};true');
+  await js(page, 'window.__ol=[];window.__olReal=desktop.nova.openLink;desktop.nova.openLink=async(u,q)=>{__ol.push([u,q])};true');
   try {
     await ground(page, { turn: 7, ...THREE });
     await news(page, { topic: 'Tech', stories: SIX }, { cancelled: false, turn: 7 });
@@ -201,7 +201,7 @@ appOnly.push(['open by key', async (page, errors) => {
     ]);
     expect(await js<string>(page, 'log.text()')).not.toContain('two.example');
   } finally {
-    await js(page, 'desktop.helm.openLink=window.__olReal;true');
+    await js(page, 'desktop.nova.openLink=window.__olReal;true');
     await reset(page);
   }
   expect(errors).toEqual([]);
@@ -240,7 +240,7 @@ bodies.push(['narrow: one column with a back button', async (page, errors, w) =>
     await js(page, "nsKeepGeo('web',{w:500});nsLayout();true");
     await expect.poll(() => js<number>(page, `document.querySelector('${CARD}').offsetWidth`)).toBe(500);
     expect(await js<number>(page, `getComputedStyle(document.querySelector('${CARD} ${ROOT}')).gridTemplateColumns.split(' ').length`)).toBe(1);
-    // what Nova showed is on screen: the first story, not the list
+    // what Nova AI showed is on screen: the first story, not the list
     await expect(card.locator(PANE)).toBeVisible();
     await expect(card.locator('.ns-wb-l')).toBeHidden();
     await expect(card.locator('.ns-nw-in h2')).toHaveText('Headline 1');
@@ -274,7 +274,7 @@ bodies.push(['narrow: one column with a back button', async (page, errors, w) =>
   expect(errors).toEqual([]);
 }]);
 
-appOnly.push(['what Nova sends that is too much', async (page, errors) => {
+appOnly.push(['what Nova AI sends that is too much', async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
@@ -359,7 +359,7 @@ bodies.push(['no stories, no empty reader', async (page, errors, w) => {
   expect(errors).toEqual([]);
 }]);
 
-/** Helm's window has the focus (true) or not (false): document.hasFocus as the held card's focusout reads it (the app's
+/** Nova's window has the focus (true) or not (false): document.hasFocus as the held card's focusout reads it (the app's
  * test window never takes the focus, so the tests set it); null puts the real one back. */
 const winFocus = (page: Page, on: boolean | null) =>
   js(page, on == null ? 'delete document.hasFocus;true' : `document.hasFocus=()=>${on};true`);
@@ -427,7 +427,7 @@ bodies.push(['the reader the user is reading stays when the talk ends', async (p
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['a held reader is not left when Helm loses the focus or repaints', async (page, errors, w) => {
+bodies.push(['a held reader is not left when Nova loses the focus or repaints', async (page, errors, w) => {
   await ready(page);
   await reset(page);
   const live0 = await js<boolean>(page, 'NOVA.live');
@@ -440,7 +440,7 @@ bodies.push(['a held reader is not left when Helm loses the focus or repaints', 
     await frame(page);
     await expect(card).toHaveCount(1);
     expect(await js<string | null>(page, 'NS.held')).toBe('web');
-    // Helm's window loses the focus (Alt+Tab, the browser opening): the element loses it too; it stays
+    // Nova's window loses the focus (Alt+Tab, the browser opening): the element loses it too; it stays
     await winFocus(page, false);
     await js(page, 'document.activeElement.blur();true');
     await frame(page);
@@ -529,7 +529,7 @@ bodies.push(['narrow: Enter on the list shows the story', async (page, errors, w
     const card = page.locator(CARD);
     await js(page, "NEWS.list.forEach(s=>{s.link={uri:'https://one.example/',domain:'one.example'}});nsKeepGeo('web',{w:500});nsLayout();true");
     await expect.poll(() => js<number>(page, `document.querySelector('${CARD}').offsetWidth`)).toBe(500);
-    // the narrow card shows the story Nova showed; Back shows the list
+    // the narrow card shows the story Nova AI showed; Back shows the list
     await expect(card.locator(PANE)).toBeVisible();
     await card.locator('.ns-wb-back').click();
     await expect(card.locator(PANE)).toBeHidden();
@@ -666,7 +666,7 @@ bodies.push(['text size steps', async (page, errors, w) => {
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['news and what Nova did', async (page, errors) => {
+bodies.push(['news and what Nova AI did', async (page, errors) => {
   await ready(page);
   expect((await js<{ label: string }>(page, `ndWords('show',{kind:'news',args:${JSON.stringify(JSON.stringify({ stories: SIX }))}})`)).label).toBe('News: 6 stories');
   expect((await js<{ label: string }>(page, "ndWords('show',{kind:'news'})")).label).toBe('Showed the news');
@@ -703,13 +703,13 @@ bodies.push(['news she shows opens by itself, without being asked to open it', a
   }
 }]);
 
-test.describe("Nova's news in the web card (app)", { tag: ['@app', '@novasurface'] }, () => {
+test.describe("Nova AI's news in the web card (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
   for (const [name, body] of appOnly) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
 
-test.describe("Nova's news in the web card (demo)", { tag: ['@demo', '@novasurface'] }, () => {
+test.describe("Nova AI's news in the web card (demo)", { tag: ['@demo', '@novasurface'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
   for (const [name, body] of demoOnly) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

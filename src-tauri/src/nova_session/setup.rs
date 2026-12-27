@@ -53,10 +53,10 @@ pub struct Env {
     pub tools: Vec<serde_json::Value>,
     /// The wake word started this talk (taken by `prepare`).
     pub wake: Option<EarlySrc>,
-    /// The languages Nova expects (`nova::keyboard_languages`, read at a talk's start; empty: no
+    /// The languages Nova AI expects (`nova::keyboard_languages`, read at a talk's start; empty: no
     /// language rule, as in a sample).
     pub langs: Vec<String>,
-    /// What Nova knows of the user (`nova_memory::Vault::for_talk`; empty: nothing, or memory
+    /// What Nova AI knows of the user (`nova_memory::Vault::for_talk`; empty: nothing, or memory
     /// off). Read at each connect of a talk, fresh or restyle; never logged, only its size.
     pub memory: MemoryFn,
 }
@@ -75,7 +75,7 @@ pub(super) fn remember(recent: &mut VecDeque<(&'static str, String)>, who: Who, 
     let line: String = line.chars().take(CONTEXT_CHARS).collect();
     let label = match who {
         Who::Heard => "User",
-        Who::Said => "Nova",
+        Who::Said => "Nova AI",
         // a typed line (TYPED_PREFIX in the live talk) stays the user's, and typed
         Who::Typed => "User typed",
     };

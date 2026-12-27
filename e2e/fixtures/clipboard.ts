@@ -22,7 +22,7 @@ function ps(script: string, data: unknown = null): string {
         encoding: 'utf8',
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, HELM_CLIP: JSON.stringify(data) },
+        env: { ...process.env, NOVA_CLIP: JSON.stringify(data) },
       }).trim();
     } catch (e: any) {
       if (!/Requested Clipboard operation did not succeed/.test(String(e?.stderr))) throw e;
@@ -41,8 +41,8 @@ function clipboardHolder(): string {
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        `Add-Type -Namespace HelmE2E -Name Clip -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetOpenClipboardWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);';` +
-          `$h=[HelmE2E.Clip]::GetOpenClipboardWindow();if($h -eq [IntPtr]::Zero){'nobody it can name'}else{$p=0;[void][HelmE2E.Clip]::GetWindowThreadProcessId($h,[ref]$p);(Get-Process -Id $p).ProcessName+' ('+$p+')'}`,
+        `Add-Type -Namespace NovaE2E -Name Clip -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetOpenClipboardWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);';` +
+          `$h=[NovaE2E.Clip]::GetOpenClipboardWindow();if($h -eq [IntPtr]::Zero){'nobody it can name'}else{$p=0;[void][NovaE2E.Clip]::GetWindowThreadProcessId($h,[ref]$p);(Get-Process -Id $p).ProcessName+' ('+$p+')'}`,
       ],
       { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
     ).trim();
@@ -52,7 +52,7 @@ function clipboardHolder(): string {
 }
 
 const PRE =
-  `$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$in=$env:HELM_CLIP|ConvertFrom-Json;` +
+  `$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$in=$env:NOVA_CLIP|ConvertFrom-Json;` +
   `$d=New-Object System.Windows.Forms.DataObject;` +
   `function Put{$d.SetData('ExcludeClipboardContentFromMonitorProcessing',(New-Object System.IO.MemoryStream(,[byte[]](0,0,0,0))));[System.Windows.Forms.Clipboard]::SetDataObject($d,$true)};`;
 
@@ -121,7 +121,7 @@ export function getClipImageAndHtml(marker: string): { image: string; html: bool
  * Keeps the user's whole clipboard (every memory-based format: text, images,
  * HTML, RTF, files...) in a small helper process while the tests run, and puts
  * it back at the end. The helper is the app in its test-only keeper mode
- * (`helm.exe --e2e-clip-keeper` with HELM_E2E=1); nothing is written to disk.
+ * (`nova.exe --e2e-clip-keeper` with NOVA_E2E=1); nothing is written to disk.
  * If the clipboard could not be saved, nothing is put back (better than wiping it).
  */
 export class ClipKeeper {
@@ -137,7 +137,7 @@ export class ClipKeeper {
 
   private async begin() {
     const child = spawn(APP_EXE, ['--e2e-clip-keeper'], {
-      env: { ...process.env, HELM_E2E: '1' },
+      env: { ...process.env, NOVA_E2E: '1' },
       stdio: ['pipe', 'pipe', 'ignore'],
       windowsHide: true,
     });

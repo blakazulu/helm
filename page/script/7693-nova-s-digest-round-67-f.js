@@ -1,4 +1,4 @@
-/* ==================== Nova's digest: the event ring and away detection (round 67 F) ====================
+/* ==================== Nova AI's digest: the event ring and away detection (round 67 F) ====================
    Plan docs/superpowers/plans/2026-12-10-nova-surface-slice-3.md, Task 3 (the kind 'digest' comes in Task 4); spec
    docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Digest glance" and "How cards get their data".
    The ring DG.ev holds what happened, newest first, DG_MAX at most, in memory only (no store key: a restart starts
@@ -14,8 +14,8 @@
    opens its rows under the tiles (DG.open), a row jumps to its window (ckFocus and its ping), opens a CI run or deploy
    (openLink, quietly) or the scheduled jobs. An ask row whose question is still the one on screen (dgHash of the live
    t.ag.askKey is the row's askH) shows that question and its options read live from t.ag.ask into the open card only;
-   its buttons (data-ck="answer", so see_helm only counts them and use_helm refuses them: SEE_ANSWER, NOVA_PRESS_NEVER)
-   answer through the cockpit's own ckTryAnswer, only from the user's trusted click and never while Nova presses. Labels
+   its buttons (data-ck="answer", so see_app only counts them and use_app refuses them: SEE_ANSWER, NOVA_PRESS_NEVER)
+   answer through the cockpit's own ckTryAnswer, only from the user's trusted click and never while Nova AI presses. Labels
    are fixed words and indexes only: no window or job name, no Claude text in a tip or an aria-label. show digest
    answers counts with fixed words (dgShow).
    The quiet done form (plan Task 5, the mockup's quietLine, glow and optSay2): the events that are not quiet (a muted
@@ -23,12 +23,12 @@
    has its own choice (round 70 A, dgTellMode: Claude finished, failed, needs you, CI and deploys, timers and reminders;
    Nothing, Chime or Speak); an event set to Chime or Speak gets the form (jobs stay in the ring): one nsChime (not under
    do not disturb, in quiet hours or with the chime off), the digest chip (landed by dgLand unless its card is open) and NOVA AI glow green for 2.6 s
-   (.qglow, on nsAnchorEl: the tab while the dock hides (the Nova hub's button while its chips hide), the tray while the chip hides; NOVA AI's on a ::after layer), one line beside the anchor (DG.qt, .ns-qt,
+   (.qglow, on nsAnchorEl: the tab while the dock hides (the Nova AI hub's button while its chips hide), the tray while the chip hides; NOVA AI's on a ::after layer), one line beside the anchor (DG.qt, .ns-qt,
    outside the dock and the cards, in SEE_QUIET; role=status) or along the top of the open card (.inc) that fades after
    3.6 s. Its words are fixed with window names only (dgLine), never Claude's text. While the page is hidden only the
    chime sounds. Logs told {how, kind, n}.
    The window the user is looking at (the user, 2026-12-13): a Claude window's event is never announced (no chime, glow,
-   line, cue or said line) when Helm has the focus and that window is in front with the keys in it (dgLooking), when it
+   line, cue or said line) when Nova has the focus and that window is in front with the keys in it (dgLooking), when it
    came (e.looked) or when it is told (dgSeen); a held queue item loses such windows before it goes (dgQSeen, told aloud
    {how: seen}), so leaving the window later brings no late announcement. The ring and the digest keep the event.
    The speak-up queue (plan Task 6, DG.q): what is said aloud. dgTell hands the gathered Claude events (DG_CUE: done,
@@ -36,15 +36,15 @@
    the due reminders and timers to dgQueue, which routes them by their event's choice (dgRoute, dgKindMode): in a live
    talk a cue (nova_cue: the kind, at most 2 names and how many; Rust builds the sentence from its fixed table,
    CUE_PREFIX) unless it is Nothing; outside one a said line (nova_say, one Gemini request) only for Speak; never with
-   Nova off or under do not disturb or quiet hours (dgSilent). Items carry the talk's NOVA.sess; one of the
+   Nova AI off or under do not disturb or quiet hours (dgSilent). Items carry the talk's NOVA.sess; one of the
    same kind and route that waits takes the new one in (a window counted once, at most 2 names kept); at most
    DG_Q_MAX, an item older than DG_Q_TTL is dropped. One item is in flight at a time, and a talk's cue waits until
-   dgReady: Nova listening (not speaking, no tool call, no approval and no wake's first turn open) and the user quiet
+   dgReady: Nova AI listening (not speaking, no tool call, no approval and no wake's first turn open) and the user quiet
    for DG_QUIET_USER. A cue answered after the talk changed (or none, or an item of an older talk) is not trusted and
    goes by the outside rules; busy (and a say's EBUSY) keeps it for the next pump (every DG_RETRY while not empty);
    a say waiting while a talk starts goes in as a cue. Any other error drops it, its code never logged. Only window
    names and fixed words ever go; logs told aloud {how: cue, say or dropped, kind, n}. The demo has no Rust: the line
-   (dgCueText, the page's English copy of Rust's cue_line) shows as Nova's caption. */
+   (dgCueText, the page's English copy of Rust's cue_line) shows as Nova AI's caption. */
 const DG={ev:[],seq:0,awayAt:0,from:0,subs:[],q:[],qT:0,gT:0,batch:[],open:null,qt:null,qtT:0};
 const DG_MAX=200,DG_SAME=10000,DG_AWAY=300000;
 /* the ring's agent kinds to the cue and say kinds (CI and deploys: dgCueKind; jobs have none and are never said) */
@@ -68,7 +68,7 @@ function dgPush(e,quiet){
 const dgOnNew=fn=>{DG.subs.push(fn);return()=>{const i=DG.subs.indexOf(fn);if(i>=0)DG.subs.splice(i,1);};};
 /* the events newer than at, newest first */
 const dgSince=at=>DG.ev.filter(e=>e.at>at);
-/* the user is looking at window t (the user, 2026-12-13: Nova never tells you about the window you are in): Helm's
+/* the user is looking at window t (the user, 2026-12-13: Nova AI never tells you about the window you are in): Nova's
    window has the focus (shown, document.hasFocus(), as mxAway reads it) and t is the front window with the keyboard
    focus inside it (where hkFocus puts the keys) */
 function dgLooking(t){
@@ -88,7 +88,7 @@ function dgAgent(t,kind){
     return dgPush(e,!!a.muted);
   }catch(err){log.warn('nova','digest failed',{reason:err?.message??String(err)});return null;}
 }
-/* the question with this key was answered: its newest ask row of the window is marked (ckAnswer, Helm's own answer);
+/* the question with this key was answered: its newest ask row of the window is marked (ckAnswer, Nova's own answer);
    only a mark that changed repaints the digest (its tiles, and the row's buttons go) */
 function dgAnswered(t,key){
   try{
@@ -169,7 +169,7 @@ function dgLand(){
   log.info('nova','digest',{op:'landed',n});
 }
 function dgAwayCheck(){if(document.hidden||!document.hasFocus())dgAway(nsClock());else dgBack(nsClock());}
-/* blur: read one tick later, so the focus moving into a frame of Helm's own (an HTML or dev preview, where
+/* blur: read one tick later, so the focus moving into a frame of Nova's own (an HTML or dev preview, where
    document.hasFocus() is true again) is not an absence */
 addEventListener('blur',()=>setTimeout(dgAwayCheck,0));
 addEventListener('focus',dgAwayCheck);
@@ -198,9 +198,9 @@ const DG_KD={done:{l:'Finished',c:'var(--green)',ic:DG_IC.ok},fail:{l:'Failed',c
   ask:{l:'Waiting for you',c:'var(--orange)',ic:DG_IC.wait},ci:{l:'CI changed',c:'var(--blue)',ic:DG_IC.ci},
   deploy:{l:'Deploys',c:'var(--teal)',ic:DG_IC.deploy},all:{l:'All',c:'rgba(235,235,245,.7)',ic:DG_IC.wait}};
 const DG_ORD=['done','fail','ask','ci','deploy','all'];
-/* what Nova tells, one choice per event (round 70 A, mockups/round70/a-one-choice-per-event.html; the user, 2026-12-13):
-   off (Nothing), chime (the chime and the glow; in a talk Nova still says it) or speak (the chime and the glow, and Nova says
-   it, also outside a talk). Each event's SET key (Settings > Nova applies them); an event never chosen gets the defaults
+/* what Nova AI tells, one choice per event (round 70 A, mockups/round70/a-one-choice-per-event.html; the user, 2026-12-13):
+   off (Nothing), chime (the chime and the glow; in a talk Nova AI still says it) or speak (the chime and the glow, and Nova AI says
+   it, also outside a talk). Each event's SET key (Settings > Nova AI applies them); an event never chosen gets the defaults
    (DG_TELL_DEF), except that an old explicit single choice (SET.novaDone speak or off) still holds for finished, failed
    and needs you */
 const DG_TELL={done:'novaTellDone',fail:'novaTellFail',ask:'novaTellAsk',ci:'novaTellCi',time:'novaTellTime'};
@@ -219,10 +219,10 @@ function dgDone(){return dgTellMode('done');}
 /* the ring's event to its choice: a Claude window's done, fail or ask; a project's CI or deploy; jobs have none */
 const dgEvOf=e=>e?.src==='agent'?(['done','fail','ask'].includes(e.k)?e.k:null):e?.src==='remote'?'ci':null;
 /* the footer's line: one line while the three Claude choices agree (dgTellMode) */
-const DG_DONE={chime:'chime and glow, Nova says it in a talk',speak:'chime and glow, and Nova says it',off:'nothing, the digest only'};
+const DG_DONE={chime:'chime and glow, Nova AI says it in a talk',speak:'chime and glow, and Nova AI says it',off:'nothing, the digest only'};
 function dgFootText(){
   const d=dgTellMode('done');
-  return dgTellMode('fail')===d&&dgTellMode('ask')===d?'When Claude is done or needs you: '+DG_DONE[d]:'Claude done or waiting: one choice each in Settings > Nova';
+  return dgTellMode('fail')===d&&dgTellMode('ask')===d?'When Claude is done or needs you: '+DG_DONE[d]:'Claude done or waiting: one choice each in Settings > Nova AI';
 }
 /* a kept "HH:MM" as minutes of the day (def when it is not one) */
 function dgHm(s,def){const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(s??''));return m?+m[1]*60+ +m[2]:def;}
@@ -233,7 +233,7 @@ function dgQuietAt(min,from,to){
   if(from===to)return false;
   return from<to?min>=from&&min<to:min>=from||min<to;
 }
-/* do not disturb or quiet hours at `at` (Settings > Nova): no chime and no voice; the glow, the line, the digest, the
+/* do not disturb or quiet hours at `at` (Settings > Nova AI): no chime and no voice; the glow, the line, the digest, the
    time card and Windows notifications stay. Quiet hours read the local wall clock of nsClock() (a DST night only moves
    the wall clock, which is what the user set) */
 function dgSilent(at=nsClock()){
@@ -251,7 +251,7 @@ function dgChimeSet(on,from){
   const b=NS.chips.get('digest')?.card?.querySelector('.ns-body');if(b?._dg)dgFoot(b);
   if(NS.chips.get('task')?.card)nsPaintSoon('task');
 }
-/* the key (nova.chime) and Nova's helm_action: the chime on or off at once, with a toast */
+/* the key (nova.chime) and Nova AI's nova_action: the chime on or off at once, with a toast */
 function nsChimeKey(){
   /* keys: nova.chime */
   const on=SET.novaChime===false;dgChimeSet(on,'key');toast(on?'Chime on':'Chime off');
@@ -293,7 +293,7 @@ function dgAskBox(t){
   const btn=(text,set,pri)=>{const b=padEl('button','ns-dg-ob'+(pri?' pri':''),text);b.type='button';b.dataset.ck='answer';Object.assign(b.dataset,set);b.setAttribute('dir','auto');return b;};
   if(k.opts?.length)k.opts.forEach((o,i)=>bs.append(btn(String(o.label||o.k),k.menu?{opt:String(o.k)}:{opt:String(o.k),text:String(o.k)},i===0)));
   else if(!k.menu&&!['hook','work','multi'].includes(k.kind))['yes','continue','do it'].forEach((x,i)=>bs.append(btn(x,{text:x},i===0)));
-  if(bs.childElementCount)box.append(bs,padEl('small','ns-dg-qn','Only you answer. Nova never clicks these.'));
+  if(bs.childElementCount)box.append(bs,padEl('small','ns-dg-qn','Only you answer. Nova AI never clicks these.'));
   return box;
 }
 function dgRowEl(e,i){
@@ -406,7 +406,7 @@ function dgRowGo(li){
   log.info('nova','digest',{op:'jumped',n:1});
 }
 /* the checks every card's answer button shares (the digest's rows, the task card, part 76991): the user's own trusted
-   click, never while Nova presses, window t still there and still waiting on the question whose key hashes to askH
+   click, never while Nova AI presses, window t still there and still waiting on the question whose key hashes to askH
    (else the toast and false: the card repaints), then the box's buttons are disabled and ckTryAnswer answers with the
    live key (it reads the screen again). true when it answered */
 function nsAnswer(ev,btn,t,askH){
@@ -416,7 +416,7 @@ function nsAnswer(ev,btn,t,askH){
   const box=btn.closest('.ns-dg-q');if(box)for(const x of box.querySelectorAll('[data-ck="answer"]'))x.disabled=true;
   return ckTryAnswer(t,a.askKey,btn.dataset.text!=null?{text:btn.dataset.text}:{opt:btn.dataset.opt});
 }
-/* an answer button: only the user's own click (a trusted event, never while Nova presses: use_helm is refused anyway by
+/* an answer button: only the user's own click (a trusted event, never while Nova AI presses: use_app is refused anyway by
    NOVA_PRESS_NEVER), only for the question the row was drawn for, through the cockpit's ckTryAnswer with the live key
    (it reads the screen again and refuses a changed question with its own note) */
 function dgAnswer(ev,btn){
@@ -501,7 +501,7 @@ nsReg('digest',{
 /* the demo world (plan Task 9): invented events of last night, two finished, one failed and one waiting, in the demo's
    project names (no window: those sessions are closed, so a row says so and the ask row has no buttons), the digest
    from 23:00 (or 6 hours before the last event when the night is too short), the chip landed quietly (no gold dot at
-   start). Not under automation (as the tour and Nova's start), so the demo's tests start with an empty ring; a test
+   start). Not under automation (as the tour and Nova AI's start), so the demo's tests start with an empty ring; a test
    calls it. Pushed quiet: no chime, no line, no cue */
 function dgDemoSeed(){
   const now=nsClock(),mid=new Date(now);mid.setHours(0,0,0,0);
@@ -736,7 +736,7 @@ function dgQueue(item){
     return q;
   }catch(err){log.warn('nova','told failed',{reason:err?.message??String(err)});return null;}
 }
-/* Nova may take a line now. A talk: listening, not starting, not speaking, no tool call in flight (NOVA_CALLS), no
+/* Nova AI may take a line now. A talk: listening, not starting, not speaking, no tool call in flight (NOVA_CALLS), no
    approval waiting (novaAprOpen: of this talk, not refused, not lapsed), no memory question up (memOpen, part 7695), no wake's first turn still open
    (NOVA.wakeWait) and the user quiet for DG_QUIET_USER.
    The demo's talk: not speaking. Outside a talk: no sample playing (and in the app no talk starting) and no Claude
@@ -754,8 +754,8 @@ function dgPumpArm(){
   if(!DG.qT)DG.qT=setTimeout(()=>{DG.qT=0;dgPump();},DG_RETRY);
 }
 /* old items go; the front one is fixed to the talk and the choices of now (a cue of an older or ended talk by the
-   outside rules; then the route asked again right before it goes, so Nova switched off, do not disturb, quiet hours or
-   a mode changed while it waited drop it or send it the new way, a say while a talk runs as a cue); it goes when Nova
+   outside rules; then the route asked again right before it goes, so Nova AI switched off, do not disturb, quiet hours or
+   a mode changed while it waited drop it or send it the new way, a say while a talk runs as a cue); it goes when Nova AI
    may take it, one at a time */
 /* a held item of Claude's windows: the windows the user looks at now go (seen, never told late); true when none is left
    and the item went (told aloud {how: seen}) */
@@ -790,15 +790,15 @@ async function dgSend(it){
   it.fly=true;
   const cue=it.route==='cue',id=NOVA.sess;let out;
   try{
-    if(!IN_TAURI){novaCaption(dgCueText(it.kind,it.names,it.n),'Nova');out=cue?'sent':'said';}
+    if(!IN_TAURI){novaCaption(dgCueText(it.kind,it.names,it.n),'Nova AI');out=cue?'sent':'said';}
     else if(cue){
-      try{out=await desktop.helm.novaCue(it.kind,it.names,it.n);}catch{out='error';}
+      try{out=await desktop.nova.novaCue(it.kind,it.names,it.n);}catch{out='error';}
       /* the talk changed or ended while Rust answered: not trusted (the nova_text_turn pattern) */
       if(NOVA.sess!==id||!NOVA.live)out='none';
     }else{
-      /* a line said outside a talk rises Nova out of the hub while she says it (605) */
+      /* a line said outside a talk rises Nova AI out of the hub while she says it (605) */
       NOVA.saying=true;novaTalkEdge();
-      try{out=await desktop.helm.novaSay(it.kind,it.names,it.n,NOVA.lang==='he'?'he':'en');}
+      try{out=await desktop.nova.novaSay(it.kind,it.names,it.n,NOVA.lang==='he'?'he':'en');}
       catch(e){out=novaCode(e)==='EBUSY'?'busy':'error';}
       finally{NOVA.saying=false;novaTalkEdge();}
     }

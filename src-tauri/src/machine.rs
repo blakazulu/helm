@@ -3,7 +3,7 @@
 //! process, and GPU power limit presets.
 //!
 //! The page drives every sample; nothing here runs on a timer of its own. It
-//! asks for a light `sample` once a second while the strip is in view and Helm
+//! asks for a light `sample` once a second while the strip is in view and Nova
 //! has the focus, and for `procs` only while the dashboard, the Control
 //! center's Machine section or its window is open.
 //!
@@ -13,15 +13,15 @@
 //!   `nvidia-smi` at most every 3 s; without that, no GPU.
 //! - CPU temperature: Windows has no reliable source without a driver (the
 //!   ACPI thermal zone in WMI is absent or wrong on most desktop boards), so
-//!   Helm says so instead of showing a made-up number.
+//!   Nova says so instead of showing a made-up number.
 //! - Per-process VRAM: NVML cannot tell under WDDM (Windows manages the
 //!   memory), so it comes from the `GPU Process Memory` performance counters,
 //!   the same ones Task Manager reads.
 //!
 //! Sandbox mode (the end-to-end tests) never loads NVML and never changes a
-//! power limit: the GPU is a fake one (`HELM_E2E_GPU=none`: no GPU;
-//! `HELM_E2E_GPU_ADMIN=0`: power changes refused as when not elevated), and
-//! only Helm's own child processes are listed or may be ended.
+//! power limit: the GPU is a fake one (`NOVA_E2E_GPU=none`: no GPU;
+//! `NOVA_E2E_GPU_ADMIN=0`: power changes refused as when not elevated), and
+//! only Nova's own child processes are listed or may be ended.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -46,8 +46,8 @@ use windows::core::PWSTR;
 
 use crate::{admin, e2e, exec};
 
-/// What the page shows when Helm cannot change the power limit for lack of rights.
-pub const NOT_ADMIN: &str = "Helm is not running as administrator, and changing the GPU power limit needs it. Turn on Settings > General > Start as administrator, then restart Helm.";
+/// What the page shows when Nova cannot change the power limit for lack of rights.
+pub const NOT_ADMIN: &str = "Nova is not running as administrator, and changing the GPU power limit needs it. Turn on Settings > General > Start as administrator, then restart Nova.";
 
 // ---- what the page gets ------------------------------------------------------
 
@@ -79,7 +79,7 @@ pub struct Info {
     /// Always false: see the module comment.
     pub cpu_temp: bool,
     pub elevated: bool,
-    /// Helm's own process id (its row cannot be ended).
+    /// Nova's own process id (its row cannot be ended).
     pub pid: u32,
     pub sandbox: bool,
 }
@@ -117,7 +117,7 @@ pub struct Proc {
     /// Share of all logical processors since the previous list, 0 to 100.
     pub cpu: f64,
     pub path: Option<String>,
-    /// Why it cannot be ended from Helm (None: it can).
+    /// Why it cannot be ended from Nova (None: it can).
     pub sys: Option<String>,
     /// When it started (FILETIME, 100 ns ticks): the page sends it back with End, so a
     /// process id Windows has given to a newer process is never ended by mistake.
@@ -187,11 +187,11 @@ const CRITICAL: &[&str] = &[
     "explorer.exe",
 ];
 
-/// Why a process may not be ended from Helm, or None when it may.
-/// `session` is its Windows session (0: a service; another than Helm's: another
-/// user's), `helm_part` whether it is part of Helm (its window's WebView2
-/// processes, a terminal's shell, any process Helm started itself), `sandbox_ok`
-/// whether sandbox mode allows it (only Helm's own child processes; always true
+/// Why a process may not be ended from Nova, or None when it may.
+/// `session` is its Windows session (0: a service; another than Nova's: another
+/// user's), `nova_part` whether it is part of Nova (its window's WebView2
+/// processes, a terminal's shell, any process Nova started itself), `sandbox_ok`
+/// whether sandbox mode allows it (only Nova's own child processes; always true
 /// outside).
 pub fn refusal(
     name: &str,
@@ -199,15 +199,15 @@ pub fn refusal(
     own: u32,
     session: Option<u32>,
     own_session: Option<u32>,
-    helm_part: bool,
+    nova_part: bool,
     sandbox_ok: bool,
 ) -> Option<&'static str> {
     let n = name.to_ascii_lowercase();
     if pid == own {
-        return Some("This is Helm");
+        return Some("This is Nova");
     }
-    if helm_part {
-        return Some("Part of Helm");
+    if nova_part {
+        return Some("Part of Nova");
     }
     if pid == 0 || pid == 4 || CRITICAL.contains(&n.as_str()) {
         return Some("Windows needs this process");
@@ -221,7 +221,7 @@ pub fn refusal(
         return Some("Another user's process");
     }
     if !sandbox_ok {
-        return Some("Sandbox mode: only Helm's own child processes");
+        return Some("Sandbox mode: only Nova's own child processes");
     }
     None
 }
@@ -247,17 +247,17 @@ pub fn ancestors(pairs: &[(u32, u32)], own: u32, started: &HashMap<u32, u64>) ->
     out
 }
 
-/// What decides which processes Helm may end, read once per list or End.
+/// What decides which processes Nova may end, read once per list or End.
 pub struct Guard {
     pub own: u32,
     pub own_session: Option<u32>,
     pub sandbox: bool,
-    /// Every process Helm started, directly or not.
+    /// Every process Nova started, directly or not.
     pub mine: HashSet<u32>,
-    /// Helm itself, the processes it started directly (its window's WebView2,
+    /// Nova itself, the processes it started directly (its window's WebView2,
     /// terminal shells, commands it runs) and everything under its window.
     pub core: HashSet<u32>,
-    /// The processes Helm runs inside.
+    /// The processes Nova runs inside.
     pub above: HashSet<u32>,
 }
 
@@ -295,7 +295,7 @@ impl Guard {
 
     pub fn why_not(&self, pid: u32, name: &str, session: Option<u32>) -> Option<&'static str> {
         if self.above.contains(&pid) {
-            return Some("Helm runs inside it");
+            return Some("Nova runs inside it");
         }
         refusal(
             name,
@@ -321,10 +321,10 @@ impl Guard {
         let tname = names.get(&target).map_or("that process", |n| n.as_str());
         let tree = descendants(pairs, target, started);
         if tree.contains(&self.own) || self.above.contains(&target) {
-            return Err(format!("Helm does not end {tname}: Helm runs inside it"));
+            return Err(format!("Nova does not end {tname}: Nova runs inside it"));
         }
         if let Some(why) = self.why_not(target, tname, session(target)) {
-            return Err(format!("Helm does not end {tname}: {}", why.to_lowercase()));
+            return Err(format!("Nova does not end {tname}: {}", why.to_lowercase()));
         }
         // depth of each member below the target
         let parent: HashMap<u32, u32> = pairs.iter().map(|&(p, pp)| (p, pp)).collect();
@@ -344,7 +344,7 @@ impl Guard {
             let n = names.get(m).map_or("a process", |n| n.as_str());
             if let Some(why) = self.why_not(*m, n, session(*m)) {
                 return Err(format!(
-                    "Helm does not end {tname}: it started {n}, which Helm does not end ({})",
+                    "Nova does not end {tname}: it started {n}, which Nova does not end ({})",
                     why.to_lowercase()
                 ));
             }
@@ -453,13 +453,13 @@ fn system32() -> PathBuf {
 
 fn open_gpu() -> Gpu {
     if e2e::active() {
-        return if std::env::var("HELM_E2E_GPU").as_deref() == Ok("none") {
+        return if std::env::var("NOVA_E2E_GPU").as_deref() == Ok("none") {
             Gpu::None("No NVIDIA GPU found (test)".into())
         } else {
             Gpu::Fake(Mutex::new(FAKE_DEFAULT_W))
         };
     }
-    // By full path: a nvml.dll next to Helm or in the current folder is never loaded.
+    // By full path: a nvml.dll next to Nova or in the current folder is never loaded.
     let mut tried = Vec::new();
     for p in [
         system32().join("nvml.dll"),
@@ -652,10 +652,10 @@ fn end_verified(pid: u32, started: u64, name: &str) -> Result<(), Ended> {
 
 /// Ends `pid` (named `name`, started at `started_at` when given) and every process
 /// under it, through the same checks as End in the Machine dropdown. `sandbox_free`
-/// lifts sandbox mode's "only Helm's own child processes" rule for a process the
+/// lifts sandbox mode's "only Nova's own child processes" rule for a process the
 /// caller has verified belongs to the sandbox (dev servers: a listener whose command
 /// line or folder is in the sandbox); Windows' own processes, services, other
-/// users' processes, Helm and Helm's parts stay refused.
+/// users' processes, Nova and Nova's parts stay refused.
 pub(crate) fn end_tree(
     pid: u32,
     name: &str,
@@ -710,12 +710,12 @@ pub(crate) fn end_tree(
             }
             Err(Ended::Denied) if p == pid => {
                 return Err(format!(
-                    "Windows did not let Helm end {}{}",
+                    "Windows did not let Nova end {}{}",
                     e.name,
                     if admin::is_elevated() {
                         ""
                     } else {
-                        ". It may belong to an administrator: run Helm as administrator"
+                        ". It may belong to an administrator: run Nova as administrator"
                     }
                 ));
             }
@@ -912,9 +912,9 @@ fn system_times() -> Option<(u64, u64)> {
 }
 
 const MIB: f64 = 1024.0 * 1024.0;
-/// How long "no GPU" stands before Helm looks again (a driver being installed or updated).
+/// How long "no GPU" stands before Nova looks again (a driver being installed or updated).
 const GPU_RETRY: Duration = Duration::from_secs(60);
-/// A gap longer than this between two samples (Helm was in the background) starts a new baseline.
+/// A gap longer than this between two samples (Nova was in the background) starts a new baseline.
 const CPU_GAP: Duration = Duration::from_secs(3);
 
 impl Machine {
@@ -1070,7 +1070,7 @@ impl Machine {
         let mut now = system_times();
         let cpu = {
             let mut prev = self.cpu_prev.lock().unwrap_or_else(|e| e.into_inner());
-            // the first sample, or the first after a gap (Helm was in the background): a
+            // the first sample, or the first after a gap (Nova was in the background): a
             // short fresh baseline, so the value is now's and not the gap's average
             let base = match *prev {
                 Some((p, at)) if at.elapsed() <= CPU_GAP => Some(p),
@@ -1107,7 +1107,7 @@ impl Machine {
         let pairs: Vec<(u32, u32)> = all.iter().map(|e| (e.pid, e.ppid)).collect();
         let mut details: HashMap<u32, Detail> = HashMap::new();
         let sandbox = e2e::active();
-        // Helm's own descendants: its window's WebView2 processes are Helm; in
+        // Nova's own descendants: its window's WebView2 processes are Nova; in
         // sandbox mode they are the only processes listed.
         let mut started: HashMap<u32, u64> = HashMap::new();
         for e in &all {
@@ -1191,7 +1191,7 @@ impl Machine {
     /// Ends `pid` and the processes it started (those first), after checking
     /// it is still the process the page showed (`name`, and `started`, which the
     /// command always passes; tests may leave it out) and that
-    /// Helm may end it and every process under it. Each one is ended through a
+    /// Nova may end it and every process under it. Each one is ended through a
     /// handle on which its start time and image name were checked, so an id
     /// Windows has reused is never ended.
     pub fn kill(&self, pid: u32, name: &str, started_at: Option<u64>) -> Result<Killed, String> {
@@ -1205,7 +1205,7 @@ impl Machine {
         match &*g {
             Gpu::None(why) => Err(why.clone()),
             Gpu::Fake(lim) => {
-                if std::env::var("HELM_E2E_GPU_ADMIN").as_deref() == Ok("0") {
+                if std::env::var("NOVA_E2E_GPU_ADMIN").as_deref() == Ok("0") {
                     return Err(NOT_ADMIN.into());
                 }
                 if !(150.0..=350.0).contains(&w) {
@@ -1274,7 +1274,7 @@ impl Machine {
 /// Keeps the `top` processes by RAM, by VRAM (those using some) and by CPU (those using
 /// some), each process once; the list ends ordered by VRAM, as the panels have it. By CPU
 /// too, so a busy program with little memory (a script, a compiler worker) is in the list
-/// Nova reads for "why is my PC slow?"; the panels show the top few by RAM or VRAM, which
+/// Nova AI reads for "why is my PC slow?"; the panels show the top few by RAM or VRAM, which
 /// are always kept, so they look the same.
 fn keep_top(list: &mut Vec<Proc>, top: usize) {
     let mut keep: HashSet<u32> = HashSet::new();
@@ -1345,12 +1345,12 @@ mod tests {
     }
 
     #[test]
-    fn system_processes_and_helm_are_never_ended() {
+    fn system_processes_and_nova_are_never_ended() {
         let own = 11780;
         let r = |name, pid, session, part, ok| refusal(name, pid, own, session, Some(1), part, ok);
         assert_eq!(
-            r("helm.exe", own, Some(1), false, true),
-            Some("This is Helm")
+            r("nova.exe", own, Some(1), false, true),
+            Some("This is Nova")
         );
         assert_eq!(
             r("dwm.exe", 1388, Some(1), false, true),
@@ -1382,18 +1382,18 @@ mod tests {
         );
         assert_eq!(
             r("msedgewebview2.exe", 9000, Some(1), true, true),
-            Some("Part of Helm")
+            Some("Part of Nova")
         );
         assert_eq!(
             r("python.exe", 18244, Some(1), false, false),
-            Some("Sandbox mode: only Helm's own child processes")
+            Some("Sandbox mode: only Nova's own child processes")
         );
         // an ordinary program of the user's may be ended
         assert_eq!(r("python.exe", 18244, Some(1), false, true), None);
         assert_eq!(r("chrome.exe", 6604, None, false, true), None);
     }
 
-    /// A made-up machine: explorer (50) > launcher (60) > helm (100) > WebView2 (101 > 102),
+    /// A made-up machine: explorer (50) > launcher (60) > nova (100) > WebView2 (101 > 102),
     /// pwsh (103) > python (104) > its worker (105); python 106 started svchost-named 107;
     /// chrome (200 > 201); notepad of another user (500, session 2).
     type Machine3 = (Vec<(u32, u32)>, HashMap<u32, u64>, HashMap<u32, String>);
@@ -1403,7 +1403,7 @@ mod tests {
             (10, 4, "winlogon.exe"),
             (50, 10, "explorer.exe"),
             (60, 50, "launcher.exe"),
-            (100, 60, "helm.exe"),
+            (100, 60, "nova.exe"),
             (101, 100, "msedgewebview2.exe"),
             (102, 101, "msedgewebview2.exe"),
             (103, 100, "pwsh.exe"),
@@ -1422,22 +1422,22 @@ mod tests {
     }
 
     #[test]
-    fn end_never_reaches_helm_its_parents_or_its_parts() {
+    fn end_never_reaches_nova_its_parents_or_its_parts() {
         let (pairs, started, names) = fake_machine();
         let session = |p: u32| Some(if p == 500 { 2 } else { 1 });
         let g = Guard::new(100, Some(1), false, &pairs, &started, &names);
         let plan = |t| g.plan(t, &pairs, &started, &names, session);
-        // an ancestor of Helm: Helm runs inside it (and its tree holds Helm)
-        assert!(plan(60).unwrap_err().contains("Helm runs inside it"));
-        assert!(plan(50).unwrap_err().contains("Helm runs inside it"));
-        // Helm, its window's processes, a terminal's shell
-        assert!(plan(100).unwrap_err().contains("this is helm"));
-        assert!(plan(101).unwrap_err().contains("part of helm"));
-        assert!(plan(102).unwrap_err().contains("part of helm"));
-        assert!(plan(103).unwrap_err().contains("part of helm"));
+        // an ancestor of Nova: Nova runs inside it (and its tree holds Nova)
+        assert!(plan(60).unwrap_err().contains("Nova runs inside it"));
+        assert!(plan(50).unwrap_err().contains("Nova runs inside it"));
+        // Nova, its window's processes, a terminal's shell
+        assert!(plan(100).unwrap_err().contains("this is nova"));
+        assert!(plan(101).unwrap_err().contains("part of nova"));
+        assert!(plan(102).unwrap_err().contains("part of nova"));
+        assert!(plan(103).unwrap_err().contains("part of nova"));
         // a program run in a terminal: its worker first, then it
         assert_eq!(plan(104).unwrap(), vec![105, 104]);
-        // a tree with a process Helm may not end is refused whole
+        // a tree with a process Nova may not end is refused whole
         let e = plan(106).unwrap_err();
         assert!(e.contains("it started svchost.exe"), "{e}");
         // the user's own programs; another user's
@@ -1446,10 +1446,10 @@ mod tests {
         // the list says the same
         assert_eq!(
             g.why_not(60, "launcher.exe", Some(1)),
-            Some("Helm runs inside it")
+            Some("Nova runs inside it")
         );
         assert_eq!(g.why_not(104, "python.exe", Some(1)), None);
-        // sandbox mode: only Helm's own children
+        // sandbox mode: only Nova's own children
         let sb = Guard::new(100, Some(1), true, &pairs, &started, &names);
         assert!(
             sb.plan(200, &pairs, &started, &names, session)
@@ -1549,7 +1549,7 @@ mod tests {
             .iter()
             .find(|x| x.pid == std::process::id())
             .expect("own process listed");
-        assert_eq!(me.sys.as_deref(), Some("This is Helm"));
+        assert_eq!(me.sys.as_deref(), Some("This is Nova"));
         assert!(me.ram > 0 && me.started.parse::<u64>().unwrap() > 1 << 53);
         assert!(m.kill(std::process::id(), &me.name, None).is_err());
     }
@@ -1557,7 +1557,7 @@ mod tests {
     #[test]
     fn kill_ends_a_grandchild_and_refuses_a_child_or_a_stale_name_or_start() {
         use std::os::windows::process::CommandExt;
-        // cmd is this process's own child (part of "Helm" here); the ping it starts is not
+        // cmd is this process's own child (part of "Nova" here); the ping it starts is not
         let mut cmd = std::process::Command::new("cmd.exe")
             .args(["/d", "/c", "ping -n 30 127.0.0.1 >NUL"])
             .creation_flags(0x0800_0000)
@@ -1575,7 +1575,7 @@ mod tests {
         assert!(
             m.kill(cmd.id(), "cmd.exe", None)
                 .unwrap_err()
-                .contains("part of helm")
+                .contains("part of nova")
         );
         // a name or a start time that does not match: the id may belong to another process by now
         assert!(m.kill(ping.pid, "notping.exe", None).is_err());

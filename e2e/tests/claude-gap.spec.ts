@@ -1,7 +1,7 @@
 import { expect, test } from '../fixtures';
 
 /**
- * Claude Code leaves blank rows under its input box after a `/` or `@` list closes in a long conversation; Helm asks it
+ * Claude Code leaves blank rows under its input box after a `/` or `@` list closes in a long conversation; Nova asks it
  * to redraw (Ctrl+L). `claudeGap` decides from the screen alone; these are its cases, on screens as Claude draws them.
  */
 

@@ -10,8 +10,8 @@ import type {
   RunningItem,
   Waiting,
 } from '../types'
-import type { Ended, HelmHome } from './helm'
-import { BEAT_MS, helmFile, helmHome, isEffort, isModel, modelsArgs, newClicks, workFor } from './helm'
+import type { Ended, NovaHome } from './nova'
+import { BEAT_MS, novaFile, novaHome, isEffort, isModel, modelsArgs, newClicks, workFor } from './nova'
 import type { SegKind, Tone } from './look'
 import {
   BAD,
@@ -99,10 +99,10 @@ let slow = false
 let pinging = false
 let frames = 0
 const forced = new Set<string>()
-// Helm (helm.ts): found once, then what was last written and which clicks were already acted on.
-let helm: Promise<HelmHome | null> | undefined
+// Nova (nova.ts): found once, then what was last written and which clicks were already acted on.
+let nova: Promise<NovaHome | null> | undefined
 let beating = false
-let helmAgents = false
+let novaAgents = false
 let lastWork = ''
 let lastBeat = 0
 let lastClick = 0
@@ -187,7 +187,7 @@ async function readGit($: $, path: string, before: RepoStatus | undefined, now: 
 
 /**
  * The repo this session works in, for the header (name and branch). CI, the live site, PRs and the changelog moved to
- * Helm's project rows and changes popover, so nothing here asks GitHub or Netlify.
+ * Nova's project rows and changes popover, so nothing here asks GitHub or Netlify.
  */
 async function tick($: $, force: boolean): Promise<void> {
   if (busy) return
@@ -432,17 +432,17 @@ async function refreshNow($: $): Promise<string> {
   return r?.error && r.error !== 'not a git repo' ? r.error : ''
 }
 
-// ---------- Helm ----------
+// ---------- Nova ----------
 
-/** Where Helm wants this session's work, or null where the pane shows it. The environment never changes. */
-function helmOf($: $): Promise<HelmHome | null> {
-  return (helm ??= Promise.all([$.env.get('HELM_WORK'), $.env.get('HELM_AGENT_ID'), $.env.get('HELM_AGENT_DIR')])
-    .then(([work, id, dir]) => helmHome(work, id, dir))
+/** Where Nova wants this session's work, or null where the pane shows it. The environment never changes. */
+function novaOf($: $): Promise<NovaHome | null> {
+  return (nova ??= Promise.all([$.env.get('NOVA_WORK'), $.env.get('NOVA_AGENT_ID'), $.env.get('NOVA_AGENT_DIR')])
+    .then(([work, id, dir]) => novaHome(work, id, dir))
     .catch(() => null))
 }
 
-/** A click in Helm does what the pane's own button does. */
-async function helmClicks($: $, text: string, now: number): Promise<void> {
+/** A click in Nova does what the pane's own button does. */
+async function novaClicks($: $, text: string, now: number): Promise<void> {
   for (const c of newClicks(text, lastClick, now)) {
     lastClick = c.n
     if (c.act === 'stop') {
@@ -464,27 +464,27 @@ async function helmClicks($: $, text: string, now: number): Promise<void> {
   }
 }
 
-/** Acts on what was clicked in Helm, then writes what Helm draws if it changed. Nothing outside Helm. */
-async function helmBeat($: $): Promise<void> {
+/** Acts on what was clicked in Nova, then writes what Nova draws if it changed. Nothing outside Nova. */
+async function novaBeat($: $): Promise<void> {
   if (beating) return
   beating = true
   try {
-    const home = await helmOf($)
+    const home = await novaOf($)
     if (!home) return
     const now = await $.clock.now()
     const session = await $.session.id()
-    const out = helmFile(home, session, 'work')
+    const out = novaFile(home, session, 'work')
     if (!out) return
     // A click from before this module loaded is nobody's any more.
     if (!lastClick) lastClick = now
-    await helmClicks($, await readText($, helmFile(home, session, 'do')), now)
+    await novaClicks($, await readText($, novaFile(home, session, 'do')), now)
     // A typed /auto-model changes only that mod's file: no turn, no click.
     if (now - lastAuto >= 2000) {
       lastAuto = now
       await readAuto($)
     }
     const agents = await read($, agentsAtom)
-    helmAgents = agents.length > 0
+    novaAgents = agents.length > 0
     const work = workFor(
       home,
       session,
@@ -508,7 +508,7 @@ async function helmBeat($: $): Promise<void> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'watch', description: 'Open the Watch pane: the session repo, the prompt cache, auto-model and running work' })
-    if (!(await helmOf($))) void $.ui.open({ id: PANE, title: 'Watch' })
+    if (!(await novaOf($))) void $.ui.open({ id: PANE, title: 'Watch' })
     try {
       if ((await $.store.get(COLLAPSED_KEY)) === true) await update($, collapsedAtom, () => true)
     } catch {
@@ -526,8 +526,8 @@ export const register: Register = on => {
     $.clock.every(FRAME_MS, () => {
       frames += 1
       if (animating || (slow && frames % 5 === 0)) void update($, frameAtom, n => n + 1)
-      if (frames % (animating || helmAgents ? 10 : 50) === 0) void syncAgents($)
-      if (frames % 3 === 0) void helmBeat($)
+      if (frames % (animating || novaAgents ? 10 : 50) === 0) void syncAgents($)
+      if (frames % 3 === 0) void novaBeat($)
     })
     return next(e)
   })
@@ -780,7 +780,7 @@ export const register: Register = on => {
 
     const strip = () => {
       const cells: JSX.Element[] = []
-      // Git, CI, the live site, PRs and the changelog live in Helm (project rows and the changes popover).
+      // Git, CI, the live site, PRs and the changelog live in Nova (project rows and the changes popover).
       cells.push(cacheSeg())
       const autoCell = autoSeg()
       if (autoCell) cells.push(autoCell)
@@ -1026,8 +1026,8 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    // Helm's own answer buttons show these.
-    if (await helmOf($)) return next(e)
+    // Nova's own answer buttons show these.
+    if (await novaOf($)) return next(e)
     const w = await read($, waitingAtom)
     if (!w || !w.items.length || e.props.hasSurvey || e.props.isWorking) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)

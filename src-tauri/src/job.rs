@@ -1,7 +1,7 @@
-//! The Windows job object that ties every child process to Helm's lifetime.
+//! The Windows job object that ties every child process to Nova's lifetime.
 //!
-//! `global()` is the one job with "kill on job close": when Helm exits (or
-//! crashes) Windows closes the handle and ends every process Helm started.
+//! `global()` is the one job with "kill on job close": when Nova exits (or
+//! crashes) Windows closes the handle and ends every process Nova started.
 
 use std::os::windows::io::RawHandle;
 use std::sync::OnceLock;
@@ -77,10 +77,10 @@ impl Drop for Job {
     }
 }
 
-/// Helm's one kill-on-close job. Lives until the process exits.
+/// Nova's one kill-on-close job. Lives until the process exits.
 pub fn global() -> &'static Job {
     static JOB: OnceLock<Job> = OnceLock::new();
-    JOB.get_or_init(|| Job::new().expect("could not create Helm's job object"))
+    JOB.get_or_init(|| Job::new().expect("could not create Nova's job object"))
 }
 
 #[cfg(test)]

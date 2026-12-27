@@ -29,7 +29,7 @@ async function wgCompanion(r){
   const k=FS.norm(r.top),c=WG_COMP.get(k);if(c&&Date.now()-c.at<60000)return;
   const next={at:Date.now(),list:c?.list||[]};WG_COMP.set(k,next);
   const list=[];for(const b of br.slice(1)){
-    try{const g=await desktop.helm.gitRun(r.top,['rev-list','--count','origin/'+b+'..origin/'+br[0]],5000);
+    try{const g=await desktop.nova.gitRun(r.top,['rev-list','--count','origin/'+b+'..origin/'+br[0]],5000);
       const n=g.code===0?+String(g.stdout).trim():0;if(n>0)list.push([b,n]);}catch{}}
   next.list=list;wgPaintAll();
 }
@@ -112,7 +112,7 @@ async function wgSub(t,r,b,kind){
   const loc=list.local.slice(0,WG_LOCAL),more=list.local.length-loc.length;let groups,title;
   if(kind==='switch'){const n=wgCount(r);
     title=n?'Switch branch ('+n+' changed file'+(n>1?'s':'')+' come along)':'Switch branch';
-    /* wg.switch: Nova's pick of a branch asks first (NOVA_PRESS_ASK); the current one does nothing */
+    /* wg.switch: Nova AI's pick of a branch asks first (NOVA_PRESS_ASK); the current one does nothing */
     groups=[{title:'',items:loc.map(x=>[x.cur?WG_IC.check:'',x.name,x.cur?'#30D158':'#98989D',()=>{if(!x.cur)wgSwitch(r,x.name);},x.cur?'current':ab(x),x.cur?'':'wg.switch'])}];
     if(list.remote.length)groups.push({title:'Remote',items:list.remote.slice(0,WG_REMOTE).map(n=>['',n,'#98989D',()=>wgSwitch(r,n.slice(n.indexOf('/')+1)),'','wg.switch'])});}
   else{title='Merge '+r.branch+' into';
@@ -128,7 +128,7 @@ async function wgSafe(r){
   const busy=shipAgents(r.top);if(!busy.length)return true;
   return await askChoice('Claude is working in '+baseName(r.top),'Changing the branch changes the files under it. Go on anyway?',[['cancel','Cancel',false,true],['go','Go on',true]])==='go';
 }
-/* the outcome, for Nova (the menu ignores it): {ok:true, msg}, or {ok:false} with busy, cancelled (fn answered '':
+/* the outcome, for Nova AI (the menu ignores it): {ok:true, msg}, or {ok:false} with busy, cancelled (fn answered '':
    a question said no) or failed (r.wgFailing while its dialog is up) */
 async function wgDo(r,label,fn){
   if(r.wgBusy){toast('Git is still busy in '+baseName(r.top));return{ok:false,busy:true};}
@@ -170,7 +170,7 @@ async function wgMerge(r,into){
   const from=r.branch;
   if(wgCount(r)){await askChoice('Commit your changes first','Merging into '+into+' switches branches, so '+baseName(r.top)+' needs a clean working tree. Commit or stash your changes, then try again.',[['ok','OK',true]]);return;}
   if(!(await wgSafe(r)))return;
-  const c=await askChoice('Merge '+from+' into '+into+'?','Helm switches to '+into+', merges '+from+' into it, and switches back to '+from+'.',[['cancel','Cancel'],['push','Merge and push '+into],['merge','Merge',true]]);
+  const c=await askChoice('Merge '+from+' into '+into+'?','Nova switches to '+into+', merges '+from+' into it, and switches back to '+from+'.',[['cancel','Cancel'],['push','Merge and push '+into],['merge','Merge',true]]);
   if(c!=='merge'&&c!=='push')return;
   await wgDo(r,'Merging '+from+' into '+into,async g=>{
     let x=await g(['checkout',into]);if(x.code!==0)throw x;
@@ -179,7 +179,7 @@ async function wgMerge(r,into){
       if(/CONFLICT/.test(x.out))throw{...x,hint:'git stopped on conflicts. You are on '+into+' with the merge half done: finish it in a terminal (git status lists the files) or run git merge --abort, then switch back to '+from+'.'};
       await g(['checkout',from]);throw x;}
     if(c==='push'){x=await g(['push',wgRemote(r),into],PUSH_MS);if(x.code!==0){await g(['checkout',from]);throw{...x,hint:'The merge is done but the push did not go through. You are back on '+from+'.'};}}
-    x=await g(['checkout',from]);if(x.code!==0)throw{...x,hint:'The merge is done, but Helm could not switch back to '+from+'.'};
+    x=await g(['checkout',from]);if(x.code!==0)throw{...x,hint:'The merge is done, but Nova could not switch back to '+from+'.'};
     return 'Merged '+from+' into '+into+(c==='push'?' and pushed it':'');});
 }
 

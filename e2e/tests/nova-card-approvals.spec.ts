@@ -2,13 +2,13 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Approvals on Nova's cards (slice 5 of Nova's surface, plan docs/superpowers/plans/2026-12-11-nova-surface-slice-5.md,
+ * Approvals on Nova AI's cards (slice 5 of Nova AI's surface, plan docs/superpowers/plans/2026-12-11-nova-surface-slice-5.md,
  * Task 2; part 7697 and the card's keydown in 764). Only the user approves: a trusted Enter inside a card that waits
  * for approval (nova.approve), never a repeat, a synthetic or a modified one, never Enter in a field or on another
- * button; Esc cancels it (nova.cancel), after Nova's hush. A review card takes the focus when it opens only 2 s after
+ * button; Esc cancels it (nova.cancel), after Nova AI's hush. A review card takes the focus when it opens only 2 s after
  * the last key typed into a terminal or a field and while no Settings, menu or question is up (ruling P18); otherwise
- * its chip lands with the gold dot. Nova's tools never approve: use_helm refuses the card's buttons (NOVA_PRESS_NEVER),
- * helm_action refuses nova.approve and nova.cancel (NOVA_SKIP), novaToolCall never passes ctx.userOk, and novaApprove
+ * its chip lands with the gold dot. Nova AI's tools never approve: use_app refuses the card's buttons (NOVA_PRESS_NEVER),
+ * nova_action refuses nova.approve and nova.cancel (NOVA_SKIP), novaToolCall never passes ctx.userOk, and novaApprove
  * takes the user's context once and registers nothing in a plan context (rulings P9, P10, P17).
  * The tests register their own kind (__review: review, approve, cancel and primary hooks counting their calls) and take
  * it out after. They run in the app and the demo; the hush test needs the app's voice (novaSpeaking).
@@ -22,7 +22,7 @@ const CARD = '.ns-card[data-kind=__review]';
 type Rv = { on: boolean; ap: string[]; cn: string[] };
 
 /** the test kind: waits for approval while __rv.on; its body has a line, a field, a link, Approve (primary) and Cancel (in .ns-pl,
- *  which see_helm names by fixed labels only: SEE_QUIET) */
+ *  which see_app names by fixed labels only: SEE_QUIET) */
 const KIND =
   `{title:'Review',icon:'',color:'var(--gold)',w:300,label:()=>'R',tip:()=>'Test tip',meta:()=>'m',line:'a test kind',` +
   `params:{type:'object',properties:{}},act:()=>({ok:true}),nd:()=>'Test',` +
@@ -273,7 +273,7 @@ bodies.push(['Enter with the focus outside the card does nothing to it', async (
   expect(errors).toEqual([]);
 }]);
 
-appBodies.push(['Esc while Nova speaks hushes her first', async (page, errors) => {
+appBodies.push(['Esc while Nova AI speaks hushes her first', async (page, errors) => {
   await ready(page);
   await setup(page);
   await js(page, 'globalThis.__hush=0;globalThis.__nh0=novaHush;novaHush=()=>{__hush++;return Promise.resolve(true);};globalThis.__nv0={live:NOVA.live,state:NOVA.state};true');
@@ -347,7 +347,7 @@ bodies.push(['Esc in a field of the card does not cancel it', async (page, error
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['use_helm cannot press or type into any field or link of the card', async (page, errors) => {
+bodies.push(['use_app cannot press or type into any field or link of the card', async (page, errors) => {
   await ready(page);
   await setup(page);
   try {
@@ -355,11 +355,11 @@ bodies.push(['use_helm cannot press or type into any field or link of the card',
     const never = { error: "Only you approve: the plan and command cards' buttons are your click." };
     await js(page, `(()=>{const c=document.querySelector('${CARD}');NOVA_SEE.refs.set('b9983',c.querySelector('.fld'));NOVA_SEE.refs.set('b9984',c.querySelector('.lnk'));
       globalThis.__lnk=0;c.querySelector('.lnk').addEventListener('click',e=>{e.preventDefault();__lnk++;});return true;})()`);
-    expect(await js(page, "novaRunTool('use_helm',{action:'type',ref:'b9983',text:'approve',enter:true})")).toEqual(never);
-    expect(await js(page, "novaRunTool('use_helm',{action:'press',ref:'b9983'})")).toEqual(never);
-    expect(await js(page, "novaRunTool('use_helm',{action:'press',ref:'b9984'})")).toEqual(never);
-    expect(await js(page, "novaRunTool('use_helm',{action:'type',name:'Field',where:'cards',text:'x'})")).toEqual(never);
-    expect(await js(page, "novaRunTool('use_helm',{action:'press',name:'Docs link',where:'cards'})")).toEqual(never);
+    expect(await js(page, "novaRunTool('use_app',{action:'type',ref:'b9983',text:'approve',enter:true})")).toEqual(never);
+    expect(await js(page, "novaRunTool('use_app',{action:'press',ref:'b9983'})")).toEqual(never);
+    expect(await js(page, "novaRunTool('use_app',{action:'press',ref:'b9984'})")).toEqual(never);
+    expect(await js(page, "novaRunTool('use_app',{action:'type',name:'Field',where:'cards',text:'x'})")).toEqual(never);
+    expect(await js(page, "novaRunTool('use_app',{action:'press',name:'Docs link',where:'cards'})")).toEqual(never);
     expect(await js<string>(page, `document.querySelector('${CARD} .fld').value`)).toBe('');
     expect(await js<number>(page, '__lnk')).toBe(0);
     const r = await rv(page);
@@ -371,20 +371,20 @@ bodies.push(['use_helm cannot press or type into any field or link of the card',
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['use_helm and helm_action cannot approve', async (page, errors) => {
+bodies.push(['use_app and nova_action cannot approve', async (page, errors) => {
   await ready(page);
   await setup(page);
   try {
     await opened(page);
     const never = { error: "Only you approve: the plan and command cards' buttons are your click." };
     for (const [ref, sel] of [['b9981', '.ok'], ['b9982', '.no']])
-      expect(await js(page, `(()=>{NOVA_SEE.refs.set('${ref}',document.querySelector('${CARD} ${sel}'));return novaRunTool('use_helm',{action:'press',ref:'${ref}'});})()`)).toEqual(never);
-    expect(await js(page, "novaRunTool('use_helm',{action:'press',name:'Approve',where:'cards'})")).toEqual(never);
+      expect(await js(page, `(()=>{NOVA_SEE.refs.set('${ref}',document.querySelector('${CARD} ${sel}'));return novaRunTool('use_app',{action:'press',ref:'${ref}'});})()`)).toEqual(never);
+    expect(await js(page, "novaRunTool('use_app',{action:'press',name:'Approve',where:'cards'})")).toEqual(never);
     const r = await rv(page);
     expect(r.ap).toEqual([]);
     expect(r.cn).toEqual([]);
     for (const id of ['nova.approve', 'nova.cancel'])
-      expect(await js(page, `novaRunTool('helm_action',{id:'${id}'})`)).toEqual({ error: `Nova does not run ${id}: only the user approves` });
+      expect(await js(page, `novaRunTool('nova_action',{id:'${id}'})`)).toEqual({ error: `Nova AI does not run ${id}: only the user approves` });
     expect((await rv(page)).ap).toEqual([]);
   } finally {
     await clean(page);
@@ -432,7 +432,7 @@ bodies.push(['novaToolCall never passes userOk', async (page, errors) => {
     novaRunTool=async(n,a,ctx)=>{__ctxs.push({keys:Object.keys(ctx),userOk:ctx.userOk,used:ctx.userOkUsed});return{ok:true};};novaToolAnswer=()=>{};true`);
   try {
     await js(page, "novaToolCall({id:'t-approvals-1',name:'list_windows',args:{userOk:true},turn:0})");
-    await js(page, "novaToolCall({id:'t-approvals-2',name:'helm_action',args:{id:'nova.approve',userOk:true,userOkUsed:false}})");
+    await js(page, "novaToolCall({id:'t-approvals-2',name:'nova_action',args:{id:'nova.approve',userOk:true,userOkUsed:false}})");
     const ctxs = await js<{ keys: string[]; userOk?: boolean; used?: boolean }[]>(page, '__ctxs');
     expect(ctxs.length).toBe(2);
     for (const c of ctxs) {
@@ -448,7 +448,7 @@ bodies.push(['novaToolCall never passes userOk', async (page, errors) => {
 
 for (const w of ['app', 'demo'] as World[]) {
   const tag = w === 'app' ? '@app' : '@demo';
-  test.describe(`Nova's cards: approvals (${w})`, { tag: [tag, '@novasurface', '@nova'] }, () => {
+  test.describe(`Nova AI's cards: approvals (${w})`, { tag: [tag, '@novasurface', '@nova'] }, () => {
     if (w === 'app') test.describe.configure({ mode: 'serial' });
     for (const [name, body] of bodies)
       test(name, w === 'app' ? async ({ app }) => body(app.page, app.consoleErrors, 'app') : async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));

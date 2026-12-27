@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
-/* The easter egg (round 26): three clicks on Helm's name or icon spin the icon, sail a ship along the bottom while a
+/* The easter egg (round 26): three clicks on Nova's name or icon spin the icon, sail a ship along the bottom while a
    terminal types a hello, and the terminal grows into the Captain's log. Esc, the close button or a click outside
    close it. The app counts for real (canvas-terminal-captain); the demo shows sample numbers. */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -15,7 +15,7 @@ test.describe("captain's log, demo", { tag: ['@demo', '@egg'] }, () => {
     await name.click();
     expect(await page.locator('.cap-win').count()).toBe(0);
     await name.click();
-    await expect(page.locator('.cap-win .cap-term')).toContainText('helm --captain', { timeout: 5_000 });
+    await expect(page.locator('.cap-win .cap-term')).toContainText('nova --captain', { timeout: 5_000 });
     await expect(page.locator('.cap-win.log')).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('.cap-st .n').first()).toHaveText('1,284', { timeout: 5_000 });
     await expect(page.locator('.cap-lg')).toContainText('Ports of call');

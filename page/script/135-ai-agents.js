@@ -1,8 +1,8 @@
-/* ==================== the AI agents Helm opens (round 87 A and D) ====================
+/* ==================== the AI agents Nova opens (round 87 A and D) ====================
    Claude Code, Codex and OpenCode: which are on and which opens first (AIC, canvas-terminal-ai; the user's choice in
    the first run's setup or in Settings > Agents), what is on this PC (ai_agents, aicli.rs), and the windows. Claude's window is
    kind 'agent' as ever. A Codex or OpenCode window is kind 'term' with t.ai: everything that reads, answers or types into
-   Claude goes by the kind, so it never takes one of these for Claude. Marks are Helm's own shapes, not the makers' logos. */
+   Claude goes by the kind, so it never takes one of these for Claude. Marks are Nova's own shapes, not the makers' logos. */
 const AI_KEY='canvas-terminal-ai',AI_ASKED='canvas-terminal-ai-asked';
 const AIS=[
  {id:'claude',n:'Claude Code',s:'Claude',c:CLAUDE,bin:'claude',acc:'your Claude account',m:'<path d="M12 4v16M5 8l14 8M19 8 5 16"/>',ps:'https://claude.ai/install.ps1'},
@@ -24,7 +24,7 @@ function aiSaved(){store.set(AI_KEY,{on:AIC.on,first:AIC.first});log.info('agent
 /* check: also whether Claude Code and Codex are signed in (starts both, so only while the list shows) */
 async function aiLook(check){
   if(!IN_TAURI){AIC.info??={claude:{path:'demo',onPath:true,signed:true},codex:{path:'demo',onPath:true,signed:true},open:{path:'',onPath:false,signed:null}};aiPaint();return;}
-  try{const r=await desktop.helm.aiAgents(!!check),was=AIC.info;AIC.npm=r.npm;
+  try{const r=await desktop.nova.aiAgents(!!check),was=AIC.info;AIC.npm=r.npm;
     AIC.info=Object.fromEntries(r.agents.map(a=>[a.id,{path:a.path||'',onPath:a.onPath,signed:check?a.signed:was?.[a.id]?.signed??null}]));}
   catch(e){log.warn('agents','could not look for the agents',{reason:e.message||String(e)});}
   aiPaint();
@@ -40,7 +40,7 @@ function aiCmd(id,sh,sid,more=''){
   /* a team's first line goes after the session it is for */
   return id==='codex'&&sid?s+' resume '+sid+more:s+more;}
 /* the line for a Claude window: 'claude' as given, unless a terminal would not find or run it by that name (an install made
-   while Helm runs, npm's .ps1). A Linux shell has a Claude of its own */
+   while Nova runs, npm's .ps1). A Linux shell has a Claude of its own */
 const aiClaudeCmd=(cmd,sh)=>shellBase(sh.id)==='wsl'?cmd:cmd.replace(/^claude(?=\s|$)/,()=>aiCmd('claude',sh));
 /* opens an agent's window; null when it is not on this PC (a toast says so) */
 /* role: a helper or a team's member (parts 136 and 324) */
@@ -72,7 +72,7 @@ async function aiSession(t){
   if(!IN_TAURI||t.ai!=='codex'||t.sid||t.aiAsk>Date.now()-4000)return;
   if(tiles.some(o=>o!==t&&o.ai==='codex'&&!o.sid&&o.state!=='dead'&&FS.norm(o.cwd)===FS.norm(t.cwd)))return;
   t.aiAsk=Date.now();
-  const id=await desktop.helm.codexSession(t.cwd,t.aiAt,tiles.filter(o=>o.ai==='codex'&&o.sid).map(o=>o.sid)).catch(()=>null);
+  const id=await desktop.nova.codexSession(t.cwd,t.aiAt,tiles.filter(o=>o.ai==='codex'&&o.sid).map(o=>o.sid)).catch(()=>null);
   if(SESSION_ID.test(id||'')&&!t.sid&&tiles.includes(t)){t.sid=id;saveLayout();}}
 
 /* ---- installing: only on the user's own click, in a terminal on the board ---- */
@@ -93,7 +93,7 @@ async function aiWait(){
     for(const id of ids){const t=AIC.inst[id],gone=!tiles.includes(t)||t.state==='dead';
       if(!IN_TAURI&&t.state==='idle')AIC.info[id]={path:'demo',onPath:true,signed:null};
       if(aiHere(id)&&(gone||t.state==='idle')){delete AIC.inst[id];AIC.info[id].fresh=true;log.info('agents','install done',{agent:id});aiSet(id,true);suBack();
-        if(id==='claude'&&IN_TAURI&&!NWZ.su)desktop.helm.hooksAuto().catch(()=>{});}
+        if(id==='claude'&&IN_TAURI&&!NWZ.su)desktop.nova.hooksAuto().catch(()=>{});}
       else if(gone){delete AIC.inst[id];log.info('agents','install stopped',{agent:id});aiPaint();suBack();}}
   }finally{AIC.looking=false;}}
 
@@ -124,7 +124,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest?.('[data-ai-list] [data-ai]');if(!b)return;const id=b.closest('.ai-ln').dataset.id,k=b.dataset.ai;
   if(k==='on')aiSet(id,!AIC.on.includes(id));
   else if(k==='first'){AIC.first=id;aiSaved();}
-  /* it runs the maker's installer: only the user's own click (Nova's press is refused too, NOVA_PRESS_NEVER) */
+  /* it runs the maker's installer: only the user's own click (Nova AI's press is refused too, NOVA_PRESS_NEVER) */
   else if(k==='install'){if(e.isTrusted)aiInstall(id);}
   else if(k==='show'){const t=AIC.inst[id];if(!t)return;if(NWZ.su&&NWZ.el)suAway();else closePrefs(true);jump(t,true);}});
 
@@ -141,5 +141,5 @@ function aiState(t,st){
 function aiEdge(t,s){if(s==='busy'&&t.aiSt==='waiting'&&Date.now()-t.aiTs>1500)aiState(t,'working');}
 function aiNote(t,st){
   ckPing(t,st);if(SET.notify===false||!(document.hidden||!document.hasFocus()||!ckSeen(t)))return;
-  desktop.helm.notify(st,baseName(t.cwd)+(st==='waiting'?': Codex needs you':': Codex finished'),'',()=>{if(tiles.includes(t)){restore(t);bringToFront(t);t.term?.focus();}})
+  desktop.nova.notify(st,baseName(t.cwd)+(st==='waiting'?': Codex needs you':': Codex finished'),'',()=>{if(tiles.includes(t)){restore(t);bringToFront(t);t.term?.focus();}})
     .catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));}

@@ -67,7 +67,7 @@ pub fn keep_both_name(dest: &Path, name: &str) -> PathBuf {
         .expect("some number is free")
 }
 
-/// `\\?\` for long paths, as everywhere else in Helm.
+/// `\\?\` for long paths, as everywhere else in Nova.
 fn lp(p: &Path) -> PathBuf {
     long_path(&p.to_string_lossy())
 }
@@ -197,7 +197,7 @@ fn part_name(target: &Path) -> PathBuf {
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    target.with_file_name(format!(".{name}.helm-{}-{n}.part", std::process::id()))
+    target.with_file_name(format!(".{name}.nova-{}-{n}.part", std::process::id()))
 }
 
 fn io_msg(e: &io::Error) -> String {
@@ -512,12 +512,12 @@ mod tests {
         fs::read_to_string(p).unwrap()
     }
 
-    /// No temporary `.helm-` parts left behind anywhere under `dir`.
+    /// No temporary `.nova-` parts left behind anywhere under `dir`.
     fn no_parts(dir: &Path) {
         for e in fs::read_dir(dir).unwrap() {
             let e = e.unwrap();
             let n = e.file_name().to_string_lossy().into_owned();
-            assert!(!n.contains(".helm-"), "temporary file left: {n}");
+            assert!(!n.contains(".nova-"), "temporary file left: {n}");
             if e.file_type().unwrap().is_dir() {
                 no_parts(&e.path());
             }
@@ -652,7 +652,7 @@ mod tests {
         write(&src.join("f").join("b.txt"), "B");
         let sum = {
             let _deny = Denied::new(&dest);
-            // An elevated administrator is not stopped by the deny rule on every machine (Helm itself may run
+            // An elevated administrator is not stopped by the deny rule on every machine (Nova itself may run
             // elevated): then there is no failing copy to test, and saying so beats a false failure.
             write(&d.path().join("probe.txt"), "x");
             if fs::rename(d.path().join("probe.txt"), dest.join("probe.txt")).is_ok() {

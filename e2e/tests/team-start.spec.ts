@@ -14,13 +14,13 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 /** all three programs are on, nothing is kept from before, the PC has 21 GB free, and a start is only written down */
 async function setUp(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
-  await js(page, `(globalThis.__k=[aiLook,AIC.info,teamStart,desktop?.helm?.teamMem,...['codex','open'].map(id=>aiOn().some(a=>a.id===id))],aiLook=async()=>{},
+  await js(page, `(globalThis.__k=[aiLook,AIC.info,teamStart,desktop?.nova?.teamMem,...['codex','open'].map(id=>aiOn().some(a=>a.id===id))],aiLook=async()=>{},
     AIC.info=Object.fromEntries(['claude','codex','open'].map(k=>[k,{path:k,onPath:true}])),aiSet('codex',true),aiSet('open',true),
-    globalThis.__st=[],globalThis.__no=false,teamStart=async(...a)=>{__st.push(a);return __no?null:{}},globalThis.__free=21,desktop?.helm&&(desktop.helm.teamMem=async()=>({free:__free*2**30,used:[]})),
+    globalThis.__st=[],globalThis.__no=false,teamStart=async(...a)=>{__st.push(a);return __no?null:{}},globalThis.__free=21,desktop?.nova&&(desktop.nova.teamMem=async()=>({free:__free*2**30,used:[]})),
     ['canvas-terminal-team','canvas-terminal-team-setups','canvas-terminal-team-mem'].forEach(k=>localStorage.removeItem(k)),document.querySelector('.banner')?.remove(),1)`);
 }
 const putBack = (page: Page) =>
-  js(page, `(document.querySelector('.tm-sheet [data-a=no]')?.click(),aiSet('codex',__k[4]),aiSet('open',__k[5]),desktop?.helm&&(desktop.helm.teamMem=__k[3]),[aiLook,AIC.info,teamStart]=__k,
+  js(page, `(document.querySelector('.tm-sheet [data-a=no]')?.click(),aiSet('codex',__k[4]),aiSet('open',__k[5]),desktop?.nova&&(desktop.nova.teamMem=__k[3]),[aiLook,AIC.info,teamStart]=__k,
     ['canvas-terminal-team','canvas-terminal-team-setups','canvas-terminal-team-mem'].forEach(k=>localStorage.removeItem(k)),1)`);
 const open = async (page: Page, dir?: string) => {
   await js(page, `(teamSheet(${dir ? JSON.stringify(dir) : 'rootPath'},'All tests pass'),1)`);
@@ -41,7 +41,7 @@ const project = (sandbox: string, name: string) => {
   fs.mkdirSync(dir, { recursive: true });
   const git = (...a: string[]) => execFileSync('git', a, { cwd: dir });
   git('init', '--quiet', '--initial-branch=main');
-  for (const [k, v] of [['user.name', 'Helm E2E'], ['user.email', 'e2e@helm.invalid'], ['commit.gpgsign', 'false']]) git('config', k, v);
+  for (const [k, v] of [['user.name', 'Nova E2E'], ['user.email', 'e2e@nova.invalid'], ['commit.gpgsign', 'false']]) git('config', k, v);
   fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n');
   git('add', '-A');
   git('commit', '--quiet', '--no-verify', '-m', 'first');
@@ -120,7 +120,7 @@ for (const w of ['app', 'demo'] as const)
         for (const [k, v] of [['custom', '1'], ['builders', '5'], ['reviewer', 'open']]) await expect(t.pick(k, v)).toHaveAttribute('aria-pressed', 'true');
         await expect(t.s.locator('.tm-set')).toHaveValue('npm run get');
         await expect(t.mem).toHaveClass(/\blow\b/);
-        await expect(t.mem).toContainText('21 GB is free. Helm keeps 2 GB for your PC, so some wait.');
+        await expect(t.mem).toContainText('21 GB is free. Nova keeps 2 GB for your PC, so some wait.');
         await expect(t.pick('builder', 'claude').locator('i')).toHaveClass('low');
         await expect(t.pick('builder', 'open').locator('i')).not.toHaveClass('low');
         await expect(t.pick('builder', 'claude')).toHaveAttribute('data-tip', /less than the 2 GB/);

@@ -10,14 +10,14 @@ test.describe('demo page', { tag: ['@demo', '@boot'] }, () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('a page with window.claude still boots the demo, pointing at the Helm app', async ({ page, previewServer }) => {
-    // An old Claude artifact host: its desktop capability never answers. Helm must not wait on it.
+  test('a page with window.claude still boots the demo, pointing at the Nova app', async ({ page, previewServer }) => {
+    // An old Claude artifact host: its desktop capability never answers. Nova must not wait on it.
     await page.addInitScript(() => { (window as any).claude = { use: () => new Promise(() => {}) }; });
     await page.goto(previewServer + '/_preview.html');
     const banner = page.locator('.banner');
     await expect(banner).toContainText('Demo with sample files', { timeout: 5000 });
-    await expect(banner).toContainText('Get the Helm app');
-    await expect(banner.locator('a')).toHaveAttribute('href', 'https://github.com/blakazulu/helm');
+    await expect(banner).toContainText('Get the Nova app');
+    await expect(banner.locator('a')).toHaveAttribute('href', 'https://github.com/blakazulu/nova');
     await expect(page.locator('.gate')).toHaveCount(0);
   });
 

@@ -1,11 +1,11 @@
-//! The word lists Nova listens by (stop, goodbye, request, "can't") and the pure rules over them, `MissGuard` included.
+//! The word lists Nova AI listens by (stop, goodbye, request, "can't") and the pure rules over them, `MissGuard` included.
 
-/// Words that only tell Nova to stop talking (`stop_only`), English and Hebrew.
+/// Words that only tell Nova AI to stop talking (`stop_only`), English and Hebrew.
 const STOP_WORDS: &[&str] = &[
     "stop", "enough", "quiet", "wait", "hush", "shush", "shh", "silence", "shut", "עצור", "עצרי", "עצרו", "די", "מספיק",
     "שקט", "רגע", "חכה", "חכי", "תפסיק", "תפסיקי", "הפסק", "הפסיקי", "שתקי", "תשתקי",
 ];
-/// Words that may come with them: Nova's name, please, "be quiet", "stop talking", "shut up",
+/// Words that may come with them: Nova AI's name, please, "be quiet", "stop talking", "shut up",
 /// "די כבר". Never "is", "that", "it": "is that enough", "wait, is that it" are questions.
 const STOP_FILL: &[&str] = &[
     "nova", "please", "ok", "okay", "hey", "now", "just", "be", "talking", "up", "נובה", "בבקשה", "היי", "אוקיי",
@@ -13,7 +13,7 @@ const STOP_FILL: &[&str] = &[
 ];
 
 /// The user's words say only "stop" (or "enough", "quiet", "wait", "עצור", "די", "שקט", ...), maybe
-/// with Nova's name or "please": Nova stays quiet. Case and punctuation do not count, but a
+/// with Nova AI's name or "please": Nova AI stays quiet. Case and punctuation do not count, but a
 /// question ("enough?") is never only a stop word.
 pub fn stop_only(text: &str) -> bool {
     if text.contains('?') {
@@ -30,7 +30,7 @@ pub fn stop_only(text: &str) -> bool {
         && words.iter().all(|w| STOP_WORDS.contains(w) || STOP_FILL.contains(w))
 }
 
-/// Nova's name as the transcriber writes it (`bye_said`).
+/// Nova AI's name as the transcriber writes it (`bye_said`).
 const BYE_NAME: &[&str] = &["nova", "novah", "nowa", "נובה", "נובא"];
 /// The goodbyes before her name (`bye_said`): "bye", "bye bye", "goodbye", "good bye", the
 /// transcriber's "by" and "buy", "ביי", "להתראות"; "שלום" only after an exchange (at a talk's
@@ -49,8 +49,8 @@ const BYE_WORDS: &[&[&str]] = &[
     &["להתראות"],
     &["ולהתראות"],
 ];
-/// Words that may come before the goodbye in its clause ("ok, thanks, bye Nova", "טוב תודה ביי
-/// נובה"); anything else there ("made by Nova", "say bye Nova to ...") is not a goodbye.
+/// Words that may come before the goodbye in its clause ("ok, thanks, bye Nova AI", "טוב תודה ביי
+/// נובה"); anything else there ("made by Nova AI", "say bye Nova AI to ...") is not a goodbye.
 const BYE_LEAD: &[&str] = &[
     "ok", "okay", "thanks", "thank", "you", "alright", "all", "right", "great", "cool", "so", "well", "then", "and", "now",
     "good", "night", "for", "today", "that's", "thats", "it", "oh", "yeah", "yes", "אוקיי", "אוקי", "טוב", "תודה", "רבה",
@@ -75,21 +75,21 @@ fn bye_before(ws: &[String], end: usize) -> Option<usize> {
     BYE_WORDS.iter().find_map(|f| (f.len() <= end && ws[end - f.len()..end].iter().zip(f.iter()).all(|(a, b)| a == b)).then_some(f.len()))
 }
 
-/// Closing words, a goodbye and her name, and nothing else ("ok thanks, bye Nova").
+/// Closing words, a goodbye and her name, and nothing else ("ok thanks, bye Nova AI").
 fn bye_clause(ws: &[String]) -> bool {
     let n = ws.len();
     n >= 2 && BYE_NAME.contains(&ws[n - 1].as_str()) && bye_before(ws, n - 1).is_some_and(|k| ws[..n - 1 - k].iter().all(|w| BYE_LEAD.contains(&w.as_str())))
 }
 
-/// "Nova, bye" / "נובה ביי": her name, then only the goodbye.
+/// "Nova AI, bye" / "נובה ביי": her name, then only the goodbye.
 fn bye_named_first(ws: &[String]) -> bool {
     ws.len() >= 2 && BYE_NAME.contains(&ws[0].as_str()) && bye_before(ws, ws.len()) == Some(ws.len() - 1)
 }
 
-/// The user's words end the talk: "bye Nova", "goodbye Nova", "bye bye Nova", "ביי נובה" or
+/// The user's words end the talk: "bye Nova AI", "goodbye Nova AI", "bye bye Nova AI", "ביי נובה" or
 /// "להתראות נובה", as the whole utterance or its last clause after closing words ("ok thanks, bye
-/// Nova"); also "Nova, bye". Never in the middle of a sentence ("say bye Nova to them", "made by
-/// Nova") or as a question (a "?" ending the goodbye's own sentence; one earlier in the utterance
+/// Nova AI"); also "Nova AI, bye". Never in the middle of a sentence ("say bye Nova AI to them", "made by
+/// Nova AI") or as a question (a "?" ending the goodbye's own sentence; one earlier in the utterance
 /// does not count). "שלום נובה" is never one: it also greets, and `end_conversation` covers a real
 /// goodbye by context. Case, punctuation and Hebrew points do not count.
 pub fn bye_said(text: &str) -> bool {
@@ -98,7 +98,7 @@ pub fn bye_said(text: &str) -> bool {
         return true;
     }
     // the last sentence (with what ends it), or its end after a comma ("tell them later, bye
-    // Nova"): closing words, the goodbye, her name
+    // Nova AI"): closing words, the goodbye, her name
     let Some(sentence) = text.split_inclusive(['.', '!', ';', ':', '?', '\n', '\u{2026}']).rfind(|s| !bye_words(s).is_empty()) else {
         return false;
     };
@@ -117,7 +117,7 @@ pub fn bye_alone(text: &str) -> bool {
 }
 
 /* The missed-action guard (2026-12-08, docs/ROADMAP.md "Now" 1): a user turn that ends
-   (`turnComplete`) with no tool call, whose words sound like a request to act in Helm or whose
+   (`turnComplete`) with no tool call, whose words sound like a request to act in Nova or whose
    reply says Nova cannot, gets ONE quiet text turn (`NUDGE_TEXT`) telling the model to call the
    tool now, or to say nothing when no action was asked for. Judged in memory only: the words are
    never logged, only that a nudge went (`nova nudge`, its fixed reason word) and the counts
@@ -134,7 +134,7 @@ const ACT_EN: &[&str] = &[
     "play", "pause", "mute", "unmute", "enable", "disable", "display", "give", "have", "let", "use", "fix", "split",
     "stack", "cascade", "tile", "fill", "restore", "end", "quit", "exit", "lay", "sort",
 ];
-/// Words before the verb that keep it a request ("Nova, could you please open ...", "I want you to
+/// Words before the verb that keep it a request ("Nova AI, could you please open ...", "I want you to
 /// open ...", "now go ahead and open ...").
 const ACT_FILL: &[&str] = &[
     "nova", "hey", "hi", "ok", "okay", "please", "pls", "now", "then", "and", "so", "just", "also", "quickly", "can",
@@ -160,13 +160,13 @@ const ACT_HE: &[&str] = &[
 const ACT_HE_LEAD: &[&[&str]] = &[
     &["אני", "רוצה"], &["אני", "צריך"], &["אני", "צריכה"], &["תוכלי"], &["תוכל"], &["את", "יכולה"], &["אתה", "יכול"], &["אפשר"],
 ];
-/// A verb whose "me" makes it a question to Nova, not an act ("tell me a joke", "תגידי לי מה זה").
+/// A verb whose "me" makes it a question to Nova AI, not an act ("tell me a joke", "תגידי לי מה זה").
 const ASK_ME: &[&str] = &["tell", "תגיד", "תגידי", "תספר", "תספרי", "תסביר", "תסבירי"];
 
-/// The user's words sound like a request to act in Helm: a clause that starts (after fillers such
-/// as "Nova", "please", "can you", "I want you to") with an action verb, or opens with "I need" /
+/// The user's words sound like a request to act in Nova: a clause that starts (after fillers such
+/// as "Nova AI", "please", "can you", "I want you to") with an action verb, or opens with "I need" /
 /// "I want"; in Hebrew a second person future or imperative action verb anywhere in a clause, or
-/// "אני רוצה", "אני צריך", "תוכלי", "אפשר" at its start. "tell me" / "תגידי לי" ask Nova something.
+/// "אני רוצה", "אני צריך", "תוכלי", "אפשר" at its start. "tell me" / "תגידי לי" ask Nova AI something.
 /// Questions without such a verb ("how do I open a terminal", "what can you do") are not
 /// requests. Case, punctuation and Hebrew points do not count. In memory only, never logged.
 pub fn sounds_like_command(text: &str) -> bool {
@@ -212,7 +212,7 @@ pub fn sounds_like_command(text: &str) -> bool {
     false
 }
 
-/// Nova's reply says she cannot do it ("I can't", "I'm unable to", "לא יכולה", "אין לי אפשרות").
+/// Nova AI's reply says she cannot do it ("I can't", "I'm unable to", "לא יכולה", "אין לי אפשרות").
 /// In memory only, never logged.
 pub fn says_cant(said: &str) -> bool {
     const CANT: &[&str] = &[
@@ -239,7 +239,7 @@ const NOT_CANT: &[&str] = &[
 
 /// The guard's memory of the user turn going on (see `NUDGE_TEXT`). The engine and `nova_eval`
 /// feed it: `words` when the user's words of a new turn come, `call` for any tool call, `audio`
-/// when a reply begins to play, `said` with Nova's transcript, and `turn_end` at `turnComplete`.
+/// when a reply begins to play, `said` with Nova AI's transcript, and `turn_end` at `turnComplete`.
 #[derive(Debug, Default)]
 pub(crate) struct MissGuard {
     /// The user's words came since the last turn end.
@@ -253,9 +253,9 @@ pub(crate) struct MissGuard {
     nudged: bool,
     /// A call came after the nudge (counted once).
     rescued: bool,
-    /// Nova's reply sounded in this turn.
+    /// Nova AI's reply sounded in this turn.
     spoke: bool,
-    /// Nova's transcript of this turn (capped).
+    /// Nova AI's transcript of this turn (capped).
     said: String,
     /// User turns ended so far in the talk.
     turns: u32,
@@ -298,7 +298,7 @@ impl MissGuard {
         self.spoke = true;
     }
 
-    /// A piece of Nova's transcript.
+    /// A piece of Nova AI's transcript.
     pub fn said(&mut self, t: &str) {
         if self.said.len() < 4_000 {
             self.said.push_str(t);
@@ -308,7 +308,7 @@ impl MissGuard {
     /// A `turnComplete`: the reason word for a nudge to send now (`command`, `cant`), or `None`.
     /// Never for a turn without the user's words (the nudge's own answer, a restyle's line), with
     /// a call, nudged already, of only a stop word, `blocked` (an approval wait, a goodbye, a hold),
-    /// or the first turn of a wake's talk that Nova did not answer (she was not spoken to).
+    /// or the first turn of a wake's talk that Nova AI did not answer (she was not spoken to).
     pub fn turn_end(&mut self, heard: &str, wake: bool, blocked: bool) -> Option<&'static str> {
         let said = std::mem::take(&mut self.said);
         let spoke = std::mem::take(&mut self.spoke);

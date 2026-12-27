@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * A fake adb for the end-to-end tests (Helm runs it through HELM_E2E_ADB in sandbox mode, never the real adb).
+ * A fake adb for the end-to-end tests (Nova runs it through NOVA_E2E_ADB in sandbox mode, never the real adb).
  * One USB phone is always attached; `pair` and `connect` add a Wi-Fi one. State lives in FAKE_ADB_DIR
  * (the sandbox), and every call is appended to calls.log there without the pairing code.
  */
@@ -53,7 +53,7 @@ switch (args[0]) {
     out('Performing Streamed Install\nSuccess\n');
     break;
   case 'pull': {
-    // Helm names the file it pulls into (never a folder)
+    // Nova names the file it pulls into (never a folder)
     const dest = args[2];
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, 'pulled from the fake phone\n');

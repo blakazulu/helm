@@ -20,7 +20,7 @@ use crate::fsops;
 /// `core.quotepath=false`: non-ASCII names (Hebrew, accents) come through as
 /// UTF-8 instead of quoted octal escapes.
 /// `-b`: the first line is `## <branch>...`, so the branch pill follows
-/// checkouts made outside Helm.
+/// checkouts made outside Nova.
 /// git runs directly, not through cmd.exe: one process less on a call made
 /// about once a second per project while files change.
 pub const STATUS_ARGS: &[&str] = &[
@@ -180,7 +180,7 @@ pub fn last_commit(top: &str) -> Result<Option<LastCommit>, String> {
     Ok(last_commit_parse(&String::from_utf8_lossy(&bytes)))
 }
 
-/// Why Helm refuses to run a git command for Ship, or `None` when it may run.
+/// Why Nova refuses to run a git command for Ship, or `None` when it may run.
 /// Ship never force-pushes, never deletes or prunes remote branches, never
 /// discards changes and never changes branches or remotes: only the
 /// subcommands it needs, `branch` and `remote` only in their read-only forms,
@@ -703,8 +703,8 @@ mod tests {
     fn temp_repo() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         git(dir.path(), &["init", "--quiet", "--initial-branch=main"]);
-        git(dir.path(), &["config", "user.name", "Helm Test"]);
-        git(dir.path(), &["config", "user.email", "test@helm.invalid"]);
+        git(dir.path(), &["config", "user.name", "Nova Test"]);
+        git(dir.path(), &["config", "user.email", "test@nova.invalid"]);
         git(dir.path(), &["config", "commit.gpgsign", "false"]);
         dir
     }
@@ -739,7 +739,7 @@ mod tests {
         assert!(got.iter().all(|e| e.mtime_ms.is_some_and(|m| m > 0.0)));
     }
 
-    // A checkout made outside Helm shows in the next status.
+    // A checkout made outside Nova shows in the next status.
     #[test]
     fn status_follows_a_checkout() {
         let dir = temp_repo();

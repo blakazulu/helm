@@ -1,8 +1,8 @@
-/* ---- Nova's news: the story pane of the web card (round 67 C, mockups/round67/c-page-reader.html, the user's pick; spec
+/* ---- Nova AI's news: the story pane of the web card (round 67 C, mockups/round67/c-page-reader.html, the user's pick; spec
    docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "News reader"; in the web card since round 77 A,
    whose list and narrow Back are part 267's). The mockup's .rd* rules as .ns-nw*, its .art as .ns-nw-art, its .ib as
    .ns-nw-ib, its narrow @container rules as they are. Box sizes the mockup scaled with the text keep var(--k), its plain
-   pixels take var(--s); text sizes var(--k); the story's text also var(--fs) (Smaller and Larger text). Text from Nova
+   pixels take var(--s); text sizes var(--k); the story's text also var(--fs) (Smaller and Larger text). Text from Nova AI
    reads in its own direction (dir="auto", unicode-bidi:plaintext). ---- */
 /* the art: two lights over a deep tint, a motif in white lines */
 .ns-nw-art{display:block;position:relative;overflow:hidden;isolation:isolate;

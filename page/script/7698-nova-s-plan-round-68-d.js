@@ -1,50 +1,50 @@
-/* ==================== Nova's plan checklist (round 68 D): think before acting ====================
-   The kind 'plan' of Nova's surface (plan docs/superpowers/plans/2026-12-11-nova-surface-slice-5.md, Task 5, rulings
+/* ==================== Nova AI's plan checklist (round 68 D): think before acting ====================
+   The kind 'plan' of Nova AI's surface (plan docs/superpowers/plans/2026-12-11-nova-surface-slice-5.md, Task 5, rulings
    P5 to P12, P17, P20 to P24; mockups/round68/d-plan-checklist.html's plBody, the user's pick; style part 278).
-   show {kind:'plan', args:{ask}} hands the user's request to the planner (desktop.helm.novaPlan: Rust nova_plan, one
-   text model call; in sandbox mode SandboxPlan) with the catalog of tools a plan may use (plCatalog: Helm's own
+   show {kind:'plan', args:{ask}} hands the user's request to the planner (desktop.nova.novaPlan: Rust nova_plan, one
+   text model call; in sandbox mode SandboxPlan) with the catalog of tools a plan may use (plCatalog: Nova's own
    declarations without PL_OUT). The planner's answer is untrusted model output: plCheck checks every step against
    NOVA_TOOLS (never PL_OUT or a PL_MAP_OUT entry, never a tool this world cannot run), parses its args as a JSON object and runs
-   novaSchemaCheck on them (helm_tool also its inner entry against NOVA_MAP, helm_action its id against Helm's actions,
-   ship only status); one bad step refuses the whole plan in Helm's own words. Risk is never the model's: nvAsks reads
-   Helm's tables (NOVA_ACTS' approve, files delete, scripts stop, helm_tool git pull or switch, terminal stop and
+   novaSchemaCheck on them (nova_tool also its inner entry against NOVA_MAP, nova_action its id against Nova's actions,
+   ship only status); one bad step refuses the whole plan in Nova's own words. Risk is never the model's: nvAsks reads
+   Nova's tables (NOVA_ACTS' approve, files delete, scripts stop, nova_tool git pull or switch, terminal stop and
    replace_in_files). The planner's text (title, say, not, step titles) is cut (P8), cleaned of control, bidi and
-   zero-width characters and shown as text only; under each step Helm's own words for the exact call (ndWords).
-   Nothing runs from Nova's call. The plan runs only after the user's trusted click on Approve, a trusted Enter on the
+   zero-width characters and shown as text only; under each step Nova's own words for the exact call (ndWords).
+   Nothing runs from Nova AI's call. The plan runs only after the user's trusted click on Approve, a trusted Enter on the
    card (part 764 calls the approve hook) or the phrase "I approve running the plan" heard by novaHeard (novaApprove,
-   keyed on the plan id and its kept steps; Nova calls again with run:true). That approval never approves a step that
+   keyed on the plan id and its kept steps; Nova AI calls again with run:true). That approval never approves a step that
    asks first: such a step pauses on the card for its own trusted click or Enter (plYes, nvUserCtx(e) with plan:true:
    novaApprove takes userOk once, the same object, never a copy); every other step runs with ctx.plan, so a novaApprove
    inside it never registers a spoken approval and the step pauses as "Asks first" (found at run time). Unticking a
-   step changes the key and drops a spoken approval (P11). Steps run one at a time on Nova's own call queue (NOVA_TQ, so never
+   step changes the key and drops a spoken approval (P11). Steps run one at a time on Nova AI's own call queue (NOVA_TQ, so never
    beside one of her calls) through novaRunTool, so a step has every check a direct call has; each gets 60 s (PL.stepMs).
    A step that asks shows what it asked for (ctx.planAsk) and the user's click approves only that (ctx.userKey); a
    replace only opens its review from the card (the user's own Apply there replaces it, plRpApplied); any other
    step that asks first (a delete, a Ctrl+C, a git pull or switch) shows its exact target on the first click and pauses;
    only the next click approves that target.
-   A question on screen pauses the step. A failed step stops the plan (P22). Nova never presses the card's buttons
+   A question on screen pauses the step. A failed step stops the plan (P22). Nova AI never presses the card's buttons
    (NOVA_PRESS_NEVER covers .ns-pl), every button handler acts only on e.isTrusted. One plan at a time (P21). Memory
    only (no store key). Logs: plan {op, steps, asks, ms} and approved {by}: counts and fixed words only, never the
    request, a title, a step or a result. */
 const PL={x:null,seq:0,q:Promise.resolve(),stepMs:60000};
 const PL_STEPS=8;
-/* Nova's memory (part 7695) is never a plan's step: a note is kept or forgotten only in the talk, by the user's words */
-const PL_OUT=new Set(['show','end_conversation','see_helm','use_helm','recall','remember','forget']);
-/* helm_tool entries a plan never uses: a plan acts in Helm, so a web search never leaves through one (W15) */
+/* Nova AI's memory (part 7695) is never a plan's step: a note is kept or forgotten only in the talk, by the user's words */
+const PL_OUT=new Set(['show','end_conversation','see_app','use_app','recall','remember','forget']);
+/* nova_tool entries a plan never uses: a plan acts in Nova, so a web search never leaves through one (W15) */
 const PL_MAP_OUT=new Set(['web_search']);
 const PL_IC={check:nsSv('<path d="M3.5 8.5l3 3 6-6.5" stroke-width="2.2"/>'),ok:nsSv('<path d="M3.5 8.5l3 3 6-6.5"/>'),
   wait:nsSv('<path d="M8 4.5V8l2 1.5"/><circle cx="8" cy="8" r="5.5"/>')};
 const PL_RUNNING='A plan is still running on the card.';
-const PL_PLAN_ERR={ENOKEY:'Nova needs a Google AI key to plan.',EOUT:'The planner is out for today.',ENET:'Helm could not reach Google to plan it.',
+const PL_PLAN_ERR={ENOKEY:'Nova AI needs a Google AI key to plan.',EOUT:'The planner is out for today.',ENET:'Nova could not reach Google to plan it.',
   EREFUSED:'Google refused the planning request.',EFAILED:'The planner failed. Try again.'};
-const PL_BAD_PLAN='The planner did not give a plan Helm can use.';
+const PL_BAD_PLAN='The planner did not give a plan Nova can use.';
 const plLog=(op,o={})=>log.info('nova','plan',{op,...o});
 /* the planner's text: one line, control, bidi and zero-width characters removed (CM_STRIP, part 7699), cut to n */
 function plText(s,n){
   s=String(s??'').replace(/[\r\n\t\v\f\u2028\u2029\x85]+/g,' ').replace(CM_STRIP,'').replace(/\s{2,}/g,' ').trim();
   return Array.from(s).slice(0,n).join('').trim();
 }
-/* the catalog a plan may use: Helm's own declarations, without the tools a plan never uses */
+/* the catalog a plan may use: Nova's own declarations, without the tools a plan never uses */
 const plCatalog=()=>JSON.stringify(novaTools(true).filter(d=>!PL_OUT.has(d.name)));
 /* a JSON object from a string (or an object), nulls dropped as nsShowTool does; null when it is no object */
 function plObj(v){
@@ -53,13 +53,13 @@ function plObj(v){
   if(!v||typeof v!=='object'||Array.isArray(v))return null;
   return Object.fromEntries(Object.entries(v).filter(([,x])=>x!=null));
 }
-/* Helm's own answer to "does this step ask first, and why" (P7): never the model's */
+/* Nova's own answer to "does this step ask first, and why" (P7): never the model's */
 const PL_WHY={del:'Moves files to the Recycle Bin.',paste:'Pastes into a terminal.',stop:'Stops what runs there.',
-  git:"Changes the project's branch or pulls into it.",replace:'Changes files.',run:'Helm asks first for this one.'};
+  git:"Changes the project's branch or pulls into it.",replace:'Changes files.',run:'Nova asks first for this one.'};
 const plWord=v=>typeof v==='string'?v.trim().toLowerCase().replace(/[\s-]+/g,'_'):'';
 function nvAsks(tool,args){
   const a=args&&typeof args==='object'?args:{},no={asks:false,why:''},yes=w=>({asks:true,why:PL_WHY[w]});
-  if(tool==='helm_action'){
+  if(tool==='nova_action'){
     let id=typeof a.id==='string'?a.id.trim():'';if(Object.hasOwn(NOVA_SAME,id))id=NOVA_SAME[id];
     if(!NOVA_ACTS[id]?.approve)return no;
     return yes(id==='term.paste'?'paste':id==='term.ctrlc'?'stop':'run');
@@ -67,7 +67,7 @@ function nvAsks(tool,args){
   if(tool==='files')return plWord(a.action)==='delete'?yes('del'):no;
   if(tool==='scripts')return plWord(a.action)==='stop'?yes('stop'):no;
   if(tool==='ship')return plWord(a.action)==='status'?no:yes('run');
-  if(tool==='helm_tool'){
+  if(tool==='nova_tool'){
     const k=typeof a.tool==='string'?a.tool.trim():'';if(a.details===true||!k)return no;
     const i=plObj(a.args)||{};
     if(k==='git')return['pull','switch'].includes(plWord(i.action))?yes('git'):no;
@@ -77,9 +77,9 @@ function nvAsks(tool,args){
   return no;
 }
 /* the planner's answer checked (P6 to P8): {plan:{title, say, not, steps:[{t, tool, args, asks, why}]}} or {error};
-   a refusal's reason is Helm's own words, never the model's */
+   a refusal's reason is Nova's own words, never the model's */
 function plCheck(raw){
-  const no=why=>({error:'The plan had a step Helm cannot run ('+why+'). Nothing ran.'});
+  const no=why=>({error:'The plan had a step Nova cannot run ('+why+'). Nothing ran.'});
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return no('the plan was no plan');
   const src=raw.steps;
   if(!Array.isArray(src)||!src.length)return no('there were no steps');
@@ -89,30 +89,30 @@ function plCheck(raw){
     const s=src[i],n='step '+(i+1);
     if(!s||typeof s!=='object'||Array.isArray(s))return no(n+' was no step');
     const tool=typeof s.tool==='string'?s.tool.trim():'';
-    if(!tool||!Object.hasOwn(NOVA_TOOLS,tool))return no(n+': Helm has no such tool');
+    if(!tool||!Object.hasOwn(NOVA_TOOLS,tool))return no(n+': Nova has no such tool');
     if(PL_OUT.has(tool))return no(n+': '+tool+' is never part of a plan');
     const T=NOVA_TOOLS[tool];
-    if(T.app&&!IN_TAURI)return no(n+': '+tool+' works only in the Helm app');
+    if(T.app&&!IN_TAURI)return no(n+': '+tool+' works only in the Nova app');
     const args=plObj(s.args);
     if(!args)return no(n+': its arguments are not a JSON object');
     const decl=typeof T.decl==='function'?T.decl(false):T.decl;
     if(novaSchemaCheck(tool,decl?.parameters||{type:'object',properties:{}},args))return no(n+': its arguments do not fit '+tool);
     if(tool==='ship'&&args.action!=='status')return no(n+': commits and pushes have their own cards');
-    if(tool==='helm_action'){
+    if(tool==='nova_action'){
       let id=args.id.trim();if(Object.hasOwn(NOVA_SAME,id))id=NOVA_SAME[id];
       const it=id?hkItem(id):null;
-      if(!it||NOVA_SKIP[id]||NOVA_BY_TOOL[id]||!novaActable(id))return no(n+': Helm has no such action');
-      if(it.app&&!IN_TAURI)return no(n+': that action works only in the Helm app');
+      if(!it||NOVA_SKIP[id]||NOVA_BY_TOOL[id]||!novaActable(id))return no(n+': Nova has no such action');
+      if(it.app&&!IN_TAURI)return no(n+': that action works only in the Nova app');
     }
-    if(tool==='helm_tool'&&args.tool!=null&&args.tool!==''){
+    if(tool==='nova_tool'&&args.tool!=null&&args.tool!==''){
       const k=String(args.tool).trim(),e=Object.hasOwn(NOVA_MAP,k)?NOVA_MAP[k]:null;
-      if(!e)return no(n+': Helm has no such tool');
+      if(!e)return no(n+': Nova has no such tool');
       if(PL_MAP_OUT.has(k))return no(n+': '+k+' is never part of a plan');
       if(args.details!==true){
         const inner=plObj(args.args??'');
         if(!inner)return no(n+': its arguments are not a JSON object');
         if(novaSchemaCheck(k,e.decl?.parameters||{type:'object',properties:{}},inner))return no(n+': its arguments do not fit '+k);
-        if(novaMapApp(e,inner)&&!IN_TAURI)return no(n+': '+k+' works only in the Helm app');
+        if(novaMapApp(e,inner)&&!IN_TAURI)return no(n+': '+k+' works only in the Nova app');
       }
     }
     const r=nvAsks(tool,args);
@@ -149,7 +149,7 @@ async function plPlan(x,ctx){
   if(ctx?.demo){raw=typeof DEMO_PLAN!=='undefined'?DEMO_PLAN:null;if(!raw)return{error:NOVA_APP_ONLY};}
   else{
     const ms=novaLeft(ctx,20000);let to=0;
-    try{raw=await Promise.race([desktop.helm.novaPlan(x.ask,plCatalog()),new Promise((_,j)=>{to=setTimeout(()=>j(new Error('ETIME')),ms);})]);}
+    try{raw=await Promise.race([desktop.nova.novaPlan(x.ask,plCatalog()),new Promise((_,j)=>{to=setTimeout(()=>j(new Error('ETIME')),ms);})]);}
     catch(e){const c=String(e?.message??e??'').split(':')[0].trim();plLog('failed',{ms:Math.round(performance.now()-x.t0)});return{error:PL_PLAN_ERR[c]||PL_BAD_PLAN};}
     finally{clearTimeout(to);}
   }
@@ -171,7 +171,7 @@ async function plMake(ask,ctx){
   plShow(c.plan,x.ask,x);
   return{x};
 }
-const PL_SAID={planning:'Helm is planning it on the card.',review:"Waiting for the user's approval.",run:'Running on the card.',ask:'A step waits for the user on the card.',
+const PL_SAID={planning:'Nova is planning it on the card.',review:"Waiting for the user's approval.",run:'Running on the card.',ask:'A step waits for the user on the card.',
   done:'Finished.',cancel:'Stopped.',fail:'It stopped.'};
 const plApr=x=>({tool:'show',key:x.key,act:'running the plan',words:['plan','תוכנית','תכנית']});
 async function plAct(a,ctx){
@@ -183,13 +183,13 @@ async function plAct(a,ctx){
       if(x?.state==='cancel')return{error:'The user cancelled the plan on the card.'};
       return{error:'No plan waits for approval.'};
     }
-    /* a step left out (or put back) since Nova asked: the user approves the changed plan on the card (P11) */
+    /* a step left out (or put back) since Nova AI asked: the user approves the changed plan on the card (P11) */
     if(x.apr&&x.apr!==x.key)return{error:'The user changed the plan on the card. They approve it there.'};
     const o=plApr(x);
     const g=await novaApprove(ctx,o);
     if(g?.needs_approval){x.apr=o.key;return{...g,said:'The plan is on the card. Ask the user to approve it there (a click or Enter) or to say "'+PHRASE_PL+'".'};}
     if(g)return g;
-    if(PL.x!==x||x.state!=='review'||x.key!==o.key)return{error:'The card changed while Nova waited. The user approves it there.'};
+    if(PL.x!==x||x.state!=='review'||x.key!==o.key)return{error:'The card changed while Nova AI waited. The user approves it there.'};
     plApprove('voice');
     return{ok:true,said:'Running the plan on the card.',shown:false};
   }
@@ -197,7 +197,7 @@ async function plAct(a,ctx){
     if(!IN_TAURI&&!ctx?.demo)return{error:NOVA_APP_ONLY};
     const o=PL.x;if(o&&(o.state==='run'||o.state==='ask'))return{error:PL_RUNNING};
     const m=await plMake(a.ask,ctx);if(m.error)return m;
-    /* Nova's call was called off while Helm planned: the card stays in review for a click, no spoken approval */
+    /* Nova AI's call was called off while Nova planned: the card stays in review for a click, no spoken approval */
     if(ctx?.cancelled)return{error:'Called off.'};
     const x=m.x,n=x.steps.length,k=x.steps.filter(s=>s.asks).length,ap=plApr(x);
     const g=await novaApprove(ctx,ap);
@@ -262,19 +262,19 @@ function plAsk(x,i){
 /* steps that show what they will do before the user's click approves it: replace in files opens its review first,
    git pull and switch name the project and the branch they resolved (the click is bound to that, ctx.userKey) */
 const PL_REVIEW='The review is open in the search bar: check the changes and click Apply there. Run this step opens it again.';
-const PL_QUESTION='Helm asked a question on screen. Answer it there, then go on with Skip it.';
+const PL_QUESTION='Nova asked a question on screen. Answer it there, then go on with Skip it.';
 const PL_FIRST='The first click shows exactly what it does; nothing changes yet.';
 function plFirst(s){
-  if(s.tool!=='helm_tool'||s.args?.details===true)return '';
+  if(s.tool!=='nova_tool'||s.args?.details===true)return '';
   const k=typeof s.args?.tool==='string'?s.args.tool.trim():'',i=plObj(s.args?.args)||{};
   if(k==='replace_in_files'&&i.undo!==true)return 'replace';
   if(k==='git'&&['pull','switch'].includes(plWord(i.action)))return 'git';
   return '';
 }
-/* the answer a tool gives when Helm asks a question on screen (novaAction's NOVA_ASKED, the map's novaAsks) */
+/* the answer a tool gives when Nova asks a question on screen (novaAction's NOVA_ASKED, the map's novaAsks) */
 const plQuestion=r=>!!r&&!r.error&&typeof r.said==='string'&&/answer the question on screen/.test(r.said);
-/* runs step i through novaRunTool with ctx (a plan ctx, or the user's from plYes), on Nova's own call queue (NOVA_TQ):
-   one step at a time and never beside one of Nova's calls. A step gets PL.stepMs (60 s): then it is called off
+/* runs step i through novaRunTool with ctx (a plan ctx, or the user's from plYes), on Nova AI's own call queue (NOVA_TQ):
+   one step at a time and never beside one of Nova AI's calls. A step gets PL.stepMs (60 s): then it is called off
    (ctx.cancelled), the plan stops and the queue goes on */
 function plRunStep(i,ctx){
   const x=PL.x;if(!x)return;
@@ -300,7 +300,7 @@ function plRunStep(i,ctx){
       /* a pull names its branch too (the key holds it: git|pull|<project>|<branch>) */
       if(s.akey.startsWith('git|pull|'))s.act=plText(s.act+' (branch '+s.akey.split('|').slice(3).join('|')+')',160);}
     if(r?.needs_approval&&r.error==null){
-      /* found asking at run time: it becomes a step that asks first (Helm's table can never make a step skip its ask) */
+      /* found asking at run time: it becomes a step that asks first (Nova's table can never make a step skip its ask) */
       s.asks=true;if(!s.why)s.why=PL_WHY.run;
       /* a replace: its review is open now; only the user's own Apply there replaces (plRpApplied) */
       if(plFirst(s)==='replace'){s.why=PL_REVIEW;s.rkey=RP.on&&!RP.done?RP.key:'';}
@@ -415,7 +415,7 @@ function plRow(x,s,i){
   const m=plEl('div','ns-ps-m'),w=ndWords(s.tool,s.args);
   const line=s.st==='done'?s.res:s.st==='skip'?'Skipped':s.st==='drop'?'Left out':s.st==='fail'?s.res:w.label+(w.arg?' · '+w.arg:'');
   m.append(plEl('b','',s.t||w.label,true),plEl('small','',line,true));
-  /* what a Claude step tells Claude, as text (Helm's words, cut) */
+  /* what a Claude step tells Claude, as text (Nova's words, cut) */
   const ins=(s.tool==='send_to_claude'||s.tool==='open_claude')&&typeof s.args?.instructions==='string'?plText(s.args.instructions,2000):'';
   if(ins&&['pend','drop','ask','run'].includes(s.st))m.append(plEl('small','ns-ps-say','Tells Claude: '+ins,true));
   if(s.st==='ask'){
@@ -425,13 +425,13 @@ function plRow(x,s,i){
     ak.append(wy);
     if(s.act)ak.append(plEl('small','ns-ps-act','This step: '+s.act,true));
     else if(!s.q)ak.append(plEl('small','ns-ps-act',PL_FIRST));
-    ak.append(ab,plEl('small','ns-ps-only','Only you can say yes here. Nova never clicks it.'));
+    ak.append(ab,plEl('small','ns-ps-only','Only you can say yes here. Nova AI never clicks it.'));
     m.append(ak);
   }
   li.append(n,m,plEl('span','ns-rk '+(s.asks?'ask':'safe'),s.asks?'Asks first':'Safe'));
   return li;
 }
-/* the body is .ns-q inside .ns-pl (see_helm names its controls by their aria-label only; Nova never presses them,
+/* the body is .ns-q inside .ns-pl (see_app names its controls by their aria-label only; Nova AI never presses them,
    NOVA_PRESS_NEVER): the planner's text as text only */
 function plBody(b){
   b.classList.add('ns-q');plWire(b);
@@ -443,11 +443,11 @@ function plBody(b){
   you.append(yh,plEl('span','ns-pl-yt',x.ask,true),plEl('span','ns-pl-tm',timeHm(x.at)));
   root.append(you);
   if(st==='planning'){
-    const nv=plEl('div','ns-pl-nv wait'),h=plEl('span','ns-pl-nvh');h.innerHTML=PAD_IC.mic;h.append('Nova');
-    nv.append(h,plEl('p','','Helm is planning this.'));root.append(nv);
+    const nv=plEl('div','ns-pl-nv wait'),h=plEl('span','ns-pl-nvh');h.innerHTML=PAD_IC.mic;h.append('Nova AI');
+    nv.append(h,plEl('p','','Nova is planning this.'));root.append(nv);
   }else if(x.steps.length){
     const n=x.steps.length,t=plEl('div','ns-plk-t');t.append(plEl('b','',x.title,true),plEl('span','',n+(n===1?' step':' steps')));root.append(t);
-    if(x.say){const nv=plEl('div','ns-pl-nv'),h=plEl('span','ns-pl-nvh');h.innerHTML=PAD_IC.mic;h.append('Nova');nv.append(h,plEl('p','',x.say,true));root.append(nv);}
+    if(x.say){const nv=plEl('div','ns-pl-nv'),h=plEl('span','ns-pl-nvh');h.innerHTML=PAD_IC.mic;h.append('Nova AI');nv.append(h,plEl('p','',x.say,true));root.append(nv);}
     const ol=plEl('ol','ns-ps-l');x.steps.forEach((s,i)=>ol.append(plRow(x,s,i)));root.append(ol);
     if(x.not)root.append(plEl('div','ns-plk-not','Not in this plan: '+x.not,true));
   }
@@ -489,7 +489,7 @@ nsReg('plan',{title:'Plan',icon:NS_IC.plan,color:'var(--gold)',w:410,
   has:()=>!!PL.x,live:()=>!!PL.x&&['planning','review','run','ask'].includes(PL.x.state),
   label:()=>{const x=PL.x;if(!x)return 'Plan';const k=x.steps.filter(s=>s.st!=='drop').length,d=x.steps.filter(s=>s.st==='done').length;
     return({planning:'Planning',review:'Approve?',ask:'Asks you',run:d+' of '+k,done:'Done',cancel:'Stopped',fail:'Stopped'})[x.state];},
-  /* fixed words and counts only: the planner's title never reaches the chip's label (see_helm reads it) */
+  /* fixed words and counts only: the planner's title never reaches the chip's label (see_app reads it) */
   tip:()=>PL.x?'Plan, '+PL.x.steps.length+(PL.x.steps.length===1?' step':' steps'):'Plan',
   meta:()=>({planning:'Planning',review:'Waits for your approval',run:'Running',ask:'Waiting for you',done:'Done',cancel:'Stopped',fail:'Stopped'})[PL.x?.state]||'',
   body:b=>plBody(b),
@@ -498,6 +498,6 @@ nsReg('plan',{title:'Plan',icon:NS_IC.plan,color:'var(--gold)',w:410,
   /* Enter in a step that asks first runs it, from the user's own key event (nvUserCtx(e), part 764 passes it) */
   review:()=>['review','ask'].includes(PL.x?.state),approve:(by,e)=>PL.x?.state==='ask'?plYes(e,by):plApprove(by),cancel:by=>plCancel(by),
   primary:()=>document.querySelector('.ns-card[data-kind="plan"] [data-pl="ok"],.ns-card[data-kind="plan"] [data-ps="yes"]'),
-  line:'a request of several steps: ask (the user\'s words). Helm plans it on a card the user approves there; after they say I approve running the plan, call again with run:true',
+  line:'a request of several steps: ask (the user\'s words). Nova plans it on a card the user approves there; after they say I approve running the plan, call again with run:true',
   params:{type:'object',properties:{ask:{type:'string'},run:{type:'boolean'}}},
   act:(a,ctx)=>plAct(a,ctx),nd:()=>'Plan'});

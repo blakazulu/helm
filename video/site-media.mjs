@@ -34,7 +34,7 @@ async function newPage({ width, height, dsf, url = '/site/demo/index.html', curs
   await page.goto(server.url + url);
   if (url.endsWith('/demo/index.html')) {
     await page.addStyleTag({ content: '.banner{display:none!important}#site-cur{position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;transform:translate(-100px,-100px)}.site-ring{position:fixed;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:2px solid #fff;z-index:2147483646;pointer-events:none;animation:siteRing .45s ease-out forwards}@keyframes siteRing{from{transform:scale(.3);opacity:1}to{transform:scale(1.25);opacity:0}}' });
-    await page.waitForFunction(() => document.documentElement.dataset.helmScene, null, { timeout: 20000 });
+    await page.waitForFunction(() => document.documentElement.dataset.novaScene, null, { timeout: 20000 });
   }
   if (cursor) {
     await page.evaluate(() => {
@@ -174,7 +174,7 @@ async function hero() {
   for (const [name, width, height] of [['hero-full', 1240, 740], ['hero-narrow', 976, 600]]) {
     const page = await newPage({ width, height, dsf: 2, url: '/site/demo/frame.html' });
     const frame = page.frames().find((f) => f.url().includes('/demo/index.html'));
-    await frame.waitForFunction(() => document.documentElement.dataset.helmScene, null, { timeout: 20000 });
+    await frame.waitForFunction(() => document.documentElement.dataset.novaScene, null, { timeout: 20000 });
     /* the "needs you" note has gone, and the question is still there */
     await sleep(6500);
     await page.screenshot({ path: path.join(TMP, name + '.png') });
@@ -185,7 +185,7 @@ async function hero() {
 
 /* The tops of the three mockups this site was picked from. */
 async function mockups() {
-  const names = ['1-helm-glass', '2-clean-product', '3-print-manual'];
+  const names = ['1-nova-glass', '2-clean-product', '3-print-manual'];
   for (const [i, n] of names.entries()) {
     const page = await newPage({ width: 1440, height: 900, dsf: 1, url: `/mockups/round20/${n}.html` });
     await sleep(1200);
@@ -201,7 +201,7 @@ const icon = () => fs.copyFileSync(path.join(REPO, 'mockups', 'round20', 'icon.p
 /* The picture shown when someone shares the link. */
 async function share() {
   fs.writeFileSync(path.join(TMP, 'share.html'), `<!doctype html><meta charset="utf-8"><body style="margin:0;height:630px;overflow:hidden;background:radial-gradient(60% 90% at 10% 20%,#173a5c,transparent),radial-gradient(60% 90% at 95% 30%,#5c1a2c,transparent),#0b0b14;color:#fff;font-family:'Segoe UI Variable Display','Segoe UI',sans-serif">
-    <div style="display:flex;gap:18px;align-items:center;padding:44px 60px 0;font-size:34px;font-weight:600"><img src="${server.url}/site/media/icon.png" width="60" height="60">Helm</div>
+    <div style="display:flex;gap:18px;align-items:center;padding:44px 60px 0;font-size:34px;font-weight:600"><img src="${server.url}/site/media/icon.png" width="60" height="60">Nova</div>
     <h1 style="margin:20px 60px 30px;font-size:60px;line-height:1.05;letter-spacing:-.03em">Run all your coding agents on one board</h1>
     <img src="${server.url}/site/media/hero-full.webp" style="display:block;width:1080px;margin:0 60px;border-radius:18px;box-shadow:0 0 0 1px rgba(255,255,255,.2)"></body>`);
   const page = await newPage({ width: 1200, height: 630, dsf: 1, url: '/video/out/site/share.html' });

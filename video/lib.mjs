@@ -1,4 +1,4 @@
-/* Shared helpers for recording the Helm video from the demo page (demo data only: the fake ~/Code folder,
+/* Shared helpers for recording the Nova video from the demo page (demo data only: the fake ~/Code folder,
    fake shells and the fake Claude; nothing on this PC is read). */
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ export const REPO = path.resolve(HERE, '..');
 const require = createRequire(path.join(REPO, 'e2e', 'package.json'));
 export const { chromium } = require('@playwright/test');
 
-/* The page is laid out at 1920 x 1080 (a maximized Helm on a 1080p screen), so the frames are 1920 x 1080. */
+/* The page is laid out at 1920 x 1080 (a maximized Nova on a 1080p screen), so the frames are 1920 x 1080. */
 export const VIEW = { width: 1920, height: 1080 }, DSF = 1;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -124,7 +124,7 @@ export async function startCapture(page, dir) {
   };
 }
 
-/** Runs an expression in the page (Helm's globals live in the inline script's scope, so through eval). */
+/** Runs an expression in the page (Nova's globals live in the inline script's scope, so through eval). */
 export const js = (page, expr) => page.evaluate((e) => globalThis.eval(e), expr);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

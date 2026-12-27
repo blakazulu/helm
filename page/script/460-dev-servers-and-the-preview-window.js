@@ -4,15 +4,15 @@
    projects with its log, local and LAN addresses, QR, actions, plus Other ports) and variant 3's preview window with
    its side strip (Mockups, Phone, Server), which a button on the window shows or hides (remembered).
    Servers come from two places:
-   - Helm terminals: the screen is read on the terminal's busy and idle edges (ckScan, AGP.term), never per output
+   - Nova terminals: the screen is read on the terminal's busy and idle edges (ckScan, AGP.term), never per output
      chunk: a local address ("Local: http://localhost:5173/", "Serving HTTP on ...") with no shell prompt after it is a
      running server of that terminal and its project; a prompt after it, a stopped one (Start runs it again).
    - Listening ports on the PC (SV.ports), asked only while the Servers tab, a server card or a preview window is open,
-     every 3 s while Helm has the focus, and once when Helm gets the focus back. The Helm
-     app's Rust (servers.rs) gives each port's process, its command line and folder, the Helm terminal it runs under
-     and its project; the demo has fake ones. A port under no Helm terminal is an Other
+     every 3 s while Nova has the focus, and once when Nova gets the focus back. The Nova
+     app's Rust (servers.rs) gives each port's process, its command line and folder, the Nova terminal it runs under
+     and its project; the demo has fake ones. A port under no Nova terminal is an Other
      port, with Kill (asks first, naming the process).
-   The preview frame shows a real page from localhost; in the Helm app the frame's origin is never Helm's own, Tauri
+   The preview frame shows a real page from localhost; in the Nova app the frame's origin is never Nova's own, Tauri
    gives that origin no command, and frames may only go to localhost and 127.0.0.1 (preview.rs). The log gets ports,
    counts and times, an address as host and port only: never page contents, command lines or full addresses. */
 const SV={b:null,ports:[],portsAt:0,polls:0,timer:0,busy:false,lan:null,lanAt:0,lanP:null,card:null,cardA:null,cardEl:null,showT:0,hideT:0,
@@ -36,7 +36,7 @@ const SV_IC={globe:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c
 const svIc=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SV_IC[k]}</svg>`;
 
 /* ---- QR codes: byte mode, error correction M, versions 1 to 10 (up to 213 bytes, plenty for a LAN address), drawn
-   as SVG. After Project Nayuki's reference encoder, cut down to what Helm needs. ---- */
+   as SVG. After Project Nayuki's reference encoder, cut down to what Nova needs. ---- */
 const QR=(()=>{
   const ECC=[0,10,16,26,18,24,16,18,22,22,26],NB=[0,1,1,1,2,2,4,4,4,5,5];
   const raw=v=>{let r=(16*v+128)*v+64;if(v>=2){const n=Math.floor(v/7)+2;r-=(25*n-10)*n-55;if(v>=7)r-=36;}return r;};
@@ -92,7 +92,7 @@ const QR=(()=>{
   return{matrix,svg};
 })();
 
-/* ---- the backends: the Helm app (Rust), the demo ---- */
+/* ---- the backends: the Nova app (Rust), the demo ---- */
 /* only addresses on this PC or its network open in a browser (and nothing a command line could misread) */
 const svUrlOk=u=>/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d{1,5})?(\/[\w\-.~\/?=&#+:@!$,;]*)?$/i.test(u||'');
 /* @svp-start: pure readers (no DOM), checked by e2e/tests/devservers.spec.ts */
@@ -110,11 +110,11 @@ function svSendText(pick,top){const rel=(top&&pick.toLowerCase().startsWith(top.
   return `Go with ${svClean(rel.split('/').pop())} (${svClean(rel)}).`;}
 /* @svp-end */
 function svBackend(){
-  if(IN_TAURI)return{kind:'tauri',every:3000,ports:()=>desktop.helm.portsList(rootPath,[...REPOS.values()].map(r=>r.top)),
-    kill:p=>desktop.helm.portKill(p.pid,p.name,String(p.started||'0')),lan:()=>desktop.helm.lanIp(),open:u=>desktop.helm.openUrl(u)};
+  if(IN_TAURI)return{kind:'tauri',every:3000,ports:()=>desktop.nova.portsList(rootPath,[...REPOS.values()].map(r=>r.top)),
+    kill:p=>desktop.nova.portKill(p.pid,p.name,String(p.started||'0')),lan:()=>desktop.nova.lanIp(),open:u=>desktop.nova.openUrl(u)};
   return svDemoBackend();
 }
-/* the demo: what the mockup shows, an Other port (orbit-api, started outside Helm) and servers its terminals start */
+/* the demo: what the mockup shows, an Other port (orbit-api, started outside Nova) and servers its terminals start */
 function svDemoBackend(){
   const S={ports:[{port:8080,pid:30412,name:'orbit-api.exe',cmd:'go run .',cwd:dfull('orbit-api'),started:String((Date.now()-26*3600000+11644473600000)*1e4),localOnly:false,term:null,top:dfull('orbit-api')}]};
   return{kind:'demo',every:3000,ports:async()=>S.ports.slice(),
@@ -133,7 +133,7 @@ const svName=s=>s.name||'server';
 function svState(){
   const now=Date.now(),servers=[],used=new Set(),byTerm=new Map();
   for(const p of SV.ports)if(p.term!=null){const a=byTerm.get(p.term)||[];a.push(p);byTerm.set(p.term,a);}
-  /* a fresh port list (the app's, which has every port under a Helm terminal) tells a server that stopped listening */
+  /* a fresh port list (the app's, which has every port under a Nova terminal) tells a server that stopped listening */
   const fresh=SV.b?.kind==='tauri'&&SV.portsAt&&now-SV.portsAt<10000;
   for(const t of tiles){
     /* an agent window's own servers (started by the agent in its shell): listed from the ports, never stopped with Ctrl+C */
@@ -174,7 +174,7 @@ function svDetected(t,was){
   svPaint();
 }
 
-/* ---- polling: only while something shows ports, and only while Helm has the focus ---- */
+/* ---- polling: only while something shows ports, and only while Nova has the focus ---- */
 const svPreviews=()=>tiles.filter(t=>t.kind==='preview'&&!t.el.classList.contains('closing'));
 function svNeed(){return !document.hidden&&document.hasFocus()&&((CK.panel&&CK.tab==='servers')||!!SV.card||svPreviews().length>0||(BR.open&&!!BR.cur&&!BR.cur.id&&!BR.cur.url));}
 function svSync(){
@@ -265,7 +265,7 @@ function svCardPaint(){
   const h=svCardHTML(s);if(c._h!==h){c._h=h;c.innerHTML=h;svFillTail(c.querySelector('[data-svtail]'),s);if(SV.cardA?.isConnected)svCardPlace(SV.cardA,false);}
 }
 function svHead(s){
-  const label=s.other?(s.top?'Not in Helm':'No project'):s.st==='running'?'Running':s.st==='starting'?'Starting':'Stopped';
+  const label=s.other?(s.top?'Not in Nova':'No project'):s.st==='running'?'Running':s.st==='starting'?'Starting':'Stopped';
   const chip=s.top?projChip(baseName(s.top),s.top):`<span class="sv-warn">${svIc('warn')}</span>`;
   return `<div class="sv-h">${chip}<b>${esc(s.other&&!s.top?'Port '+s.port:svName(s))}</b>${s.fw?`<span class="sv-fw">${esc(s.fw)}</span>`:s.other?`<span class="sv-fw">${esc(s.p.name)}</span>`:''}<span class="sp"></span><span class="sv-lbl ${s.other?'warn':s.st}">${label}</span></div>`;
 }
@@ -274,7 +274,7 @@ function svActs(s,where){
   const run=s.st==='running',term=!!s.t&&s.t.state!=='dead';
   let h=s.st==='stopped'?`<button class="mini pri" data-sv="start">${svIc('play')}Start</button>`:`<button class="mini pri" data-sv="preview"${run?'':' disabled'}>${svIc('globe')}${where==='pv'?'Show here':'Open preview'}</button>`;
   h+=ib('browser','ext','Open in your browser',!run);
-  if(s.t&&!s.agent){h+=ib('restart','reload',s.cmd?'Restart: Ctrl+C, then '+esc(s.cmd):'Restart (Helm did not see the command that started it)',!term||!s.cmd);h+=ib('stop','stop','Stop (Ctrl+C, then end what holds the port after a few seconds)',s.st==='stopped'||!term);}
+  if(s.t&&!s.agent){h+=ib('restart','reload',s.cmd?'Restart: Ctrl+C, then '+esc(s.cmd):'Restart (Nova did not see the command that started it)',!term||!s.cmd);h+=ib('stop','stop','Stop (Ctrl+C, then end what holds the port after a few seconds)',s.st==='stopped'||!term);}
   h+='<span class="sp"></span>';
   if(where!=='pv'&&run)h+=`<button class="ib sv-ib wl" data-sv="qr" aria-expanded="${(where==='card'?SV.qrCard:SV.qr).has(s.k)}" data-tip="Open it on your phone">${svIc('qr')}Phone</button>`;
   return `<div class="sv-acts">${h}</div>`;
@@ -284,8 +284,8 @@ function svFoot(s){
   return `<div class="sv-foot">${p?`<span>${esc(p.name)} ${p.pid}</span>`:''}${cmd?`<code data-tip="${esc(cmd)}">${esc(cmd)}</code>`:''}<span class="sp"></span>${s.port&&s.st!=='stopped'&&SV.b?.kill?`<button class="sv-kill" data-sv="kill" aria-label="Kill port ${s.port}">Kill port ${s.port}</button>`:''}</div>`;
 }
 function svOtherNote(s,short){const p=s.p,started=svTicksMs(p.started),when=started?'Started '+esc(ago(started))+'. ':'';
-  if(short)return `<p class="sv-p">${when}It runs outside Helm: no Helm window owns it.</p>`;
-  return `<p class="sv-p">${p.cmd?`<code>${esc(p.cmd.length>90?p.cmd.slice(0,90)+'…':p.cmd)}</code>`:esc(p.name)}${p.cwd?' in <code>'+esc(p.cwd)+'</code>':''}${started?', started '+esc(ago(started)):''}. No Helm window owns it.</p>`;}
+  if(short)return `<p class="sv-p">${when}It runs outside Nova: no Nova window owns it.</p>`;
+  return `<p class="sv-p">${p.cmd?`<code>${esc(p.cmd.length>90?p.cmd.slice(0,90)+'…':p.cmd)}</code>`:esc(p.name)}${p.cwd?' in <code>'+esc(p.cwd)+'</code>':''}${started?', started '+esc(ago(started)):''}. No Nova window owns it.</p>`;}
 function svCardHTML(s){
   const url=s.url?`<div class="sv-url"><span class="sv-dot ${s.st}" aria-hidden="true"></span><button class="sv-link" data-sv="preview" data-tip="Open the preview">${esc(svHostPort(s.url))}</button><span class="sp"></span>${s.since&&s.st==='running'&&!s.other?`<span class="sv-up" data-ck-t0="${s.since}">${ckFmt((Date.now()-s.since)/1000)}</span>`:''}</div>`:'';
   return `<div class="gin sv-in" data-svk="${esc(s.k)}">${svHead(s)}${url}${s.other?svOtherNote(s):`<div class="sv-tail" data-svtail="${esc(s.k)}"></div>`}${svActs(s,'card')}<div class="sv-fold${SV.qrCard.has(s.k)?' open':''}"><div>${SV.qrCard.has(s.k)?svQrHTML(s):''}</div></div>${svFoot(s)}</div>`;
@@ -322,7 +322,7 @@ document.addEventListener('pointerdown',e=>{if(SV.card&&!SV.cardEl?.contains(e.t
 function svTabCard(s,i){
   const open=SV.open.has(s.k)||(!SV.open.size&&i===0&&!s.other);
   if(s.other)return `<div class="ck-card sv-card other ck-li" data-svk="${esc(s.k)}"><div class="sv-row" data-sv="toggle"><span class="sv-warn">${svIc('warn')}</span><div class="m"><b>${esc(s.p.name)} <small>PID ${s.p.pid}</small></b><small>${esc(s.p.cmd||'')}${s.p.cwd?' in '+esc(s.p.cwd):''}</small></div><span class="sv-pt warn">:${s.port}</span></div>
-    ${svOtherNote(s,true)}<div class="sv-acts"><button class="mini" data-sv="preview" aria-label="Preview the server">${svIc('globe')}Preview</button><span class="sp"></span>${SV.b?.kill?`<button class="mini sv-danger" data-sv="kill" aria-label="Kill port ${s.port}">${svIc('kill')}Kill port ${s.port}</button>`:'<small class="sv-off">Kill port is in the Helm app</small>'}</div></div>`;
+    ${svOtherNote(s,true)}<div class="sv-acts"><button class="mini" data-sv="preview" aria-label="Preview the server">${svIc('globe')}Preview</button><span class="sp"></span>${SV.b?.kill?`<button class="mini sv-danger" data-sv="kill" aria-label="Kill port ${s.port}">${svIc('kill')}Kill port ${s.port}</button>`:'<small class="sv-off">Kill port is in the Nova app</small>'}</div></div>`;
   const sub=[s.fw,s.cmd].filter(Boolean).join(', ')||'dev server';
   const lan=SV.lan&&s.st==='running'&&!s.local?svLanUrl(s,SV.lan):'';
   return `<div class="ck-card sv-card ck-li${open?' open':''}" data-svk="${esc(s.k)}"><div class="sv-row" data-sv="toggle">${s.top?projChip(baseName(s.top),s.top):''}<div class="m"><b>${esc(svName(s))}</b><small>${esc(sub)}</small></div>${s.since&&s.st==='running'?`<span class="el"><span class="ck-tm" data-ck-t0="${s.since}">${ckFmt((Date.now()-s.since)/1000)}</span></span>`:''}<span class="sv-pt ${s.st}">${s.port?':'+s.port:s.st}</span></div>
@@ -367,13 +367,13 @@ async function svClick(e){
 }
 $('#ck-panel').addEventListener('click',e=>{if(e.target.closest('[data-sv]'))svClick(e);});
 function svBrowser(u){
-  if(!u)return;if(!svUrlOk(u)){toast('Helm only opens addresses on this PC or its network');return;}
+  if(!u)return;if(!svUrlOk(u)){toast('Nova only opens addresses on this PC or its network');return;}
   SV.b.open(u).then(()=>{if(SV.b.kind!=='demo')toast('Opened '+svHostPort(u)+' in your browser');},e=>toast('Could not open: '+String(e?.message||e),5000));
 }
 /* the commands that start a project's dev server: package.json's dev, start, preview and serve scripts (with the
-   folder's package manager), else Python's http.server for a folder with an index.html. {all} (Nova's scripts tool):
+   folder's package manager), else Python's http.server for a folder with an index.html. {all} (Nova AI's scripts tool):
    every package.json script in the file's order, each with its name; one whose name needs quoting in the default shell
-   is listed with bad:true and no command (it is never typed: the menu and Nova do not start it) */
+   is listed with bad:true and no command (it is never typed: the menu and Nova AI do not start it) */
 async function svCommands(dir,{all}={}){
   const out=[],k=shellKind(defaultShell().id);let pkg=null;
   try{const r=await FS.load(dir+FS.sep+'package.json');if(r.kind==='text')pkg=JSON.parse(r.text||'{}');}catch{}
@@ -409,7 +409,7 @@ async function svCtrlC(t,ms=5000){
 }
 async function svRestart(s,{host}={}){
   const t=s.t;if(!t||t.state==='dead'){toast('Its terminal is closed. Start it from the project');return;}
-  let cmd=s.cmd||t.svCmd;if(!cmd){toast('Helm did not see the command that started it. Run it again in its terminal');return;}
+  let cmd=s.cmd||t.svCmd;if(!cmd){toast('Nova did not see the command that started it. Run it again in its terminal');return;}
   if(host)cmd=svWithHost(cmd);
   log.info('servers','restart',{port:s.port,host:!!host});toast((host?'Restarting on the network: ':'Restarting ')+svName(s));
   if(s.st!=='stopped'&&!(await svCtrlC(t))){toast(svName(s)+' is still running after Ctrl+C');return;}
@@ -420,7 +420,7 @@ async function svStartAgain(s){
   if(t&&t.state!=='dead'&&AGP.term(ckLines(t,60)).prompt&&(s.cmd||t.svCmd)){const cmd=s.cmd||t.svCmd;t.svWant={at:Date.now(),cmd};t.sess.write(cmd+'\r');jump(t);svPaint();return;}
   const dir=t?.cwd||s.top;if(!dir)return;const c=s.cmd||(await svCommands(dir))[0]?.cmd;if(!c){toast('Nothing to start in '+baseName(dir));return;}svRun(dir,c);
 }
-/* Stop: Ctrl+C; still running a few seconds later, end what holds its port (Helm's own terminal's child: no question) */
+/* Stop: Ctrl+C; still running a few seconds later, end what holds its port (Nova's own terminal's child: no question) */
 async function svStop(s){
   const t=s.t;if(!t||t.state==='dead'||s.agent)return svKill(s);
   log.info('servers','stop',{port:s.port});
@@ -435,7 +435,7 @@ async function svStop(s){
 }
 /* Kill port: asks first, naming the process, then ends it (and what it started) with the Machine dropdown's checks */
 async function svKill(s){
-  if(!SV.b?.kill){toast('Kill port is in the Helm app');return;}
+  if(!SV.b?.kill){toast('Kill port is in the Nova app');return;}
   let p=s.p;if(!p&&s.port){await svPoll();p=SV.ports.find(x=>x.port===s.port)||null;}
   if(!p){toast('Nothing listens on port '+s.port+' now');return;}
   const started=svTicksMs(p.started);
@@ -486,8 +486,8 @@ function openPreview(o={}){
   input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(svPvGo(t,input.value,true))input.blur();}else if(e.key==='Escape'){input.value=svPvShown(t);input.blur();}});
   const ro=new ResizeObserver(()=>svPvLayout(t));ro.observe(t.body.querySelector('.wv-stage'));
   t.onFit=()=>svPvLayout(t);
-  t.onClose=()=>{ro.disconnect();pv.io?.disconnect();pv.rdAc?.abort();clearTimeout(pv.saveT);clearTimeout(pv.busyT);clearTimeout(pv.noteT);pv.gen++;if(pv.pid&&IN_TAURI)desktop.helm.previewDrop(pv.pid).catch(()=>{});
-    for(const id of pv.thumbs.values())if(id&&IN_TAURI)desktop.helm.previewDrop(id).catch(()=>{});requestAnimationFrame(()=>{svSync();watchSoon();});};
+  t.onClose=()=>{ro.disconnect();pv.io?.disconnect();pv.rdAc?.abort();clearTimeout(pv.saveT);clearTimeout(pv.busyT);clearTimeout(pv.noteT);pv.gen++;if(pv.pid&&IN_TAURI)desktop.nova.previewDrop(pv.pid).catch(()=>{});
+    for(const id of pv.thumbs.values())if(id&&IN_TAURI)desktop.nova.previewDrop(id).catch(()=>{});requestAnimationFrame(()=>{svSync();watchSoon();});};
   if(o.mock||o.fill){t.saved={x:t.x,y:t.y,w:t.w,h:t.h};board.scrollLeft=board.scrollTop=0;fillBoard(t);}
   /* o.file: the mockup the caller shows (svMockOpen), so the newest is not loaded first; pv.mocked: the list is in */
   if(o.mock){pv.mock=o.file||null;pv.mocked=svPvMocks(t,o.mock,true);}else if(o.url)svPvGo(t,o.url,true);else svPvChrome(t);
@@ -499,9 +499,9 @@ const svPvServer=t=>svFind(t.pv.k)||(t.pv.url?(()=>{const p=svPortOf(t.pv.url),{
 const svPvShown=t=>t.pv.mock?(t.pv.top&&within(t.pv.mock,t.pv.top)?t.pv.mock.slice(t.pv.top.length+1):t.pv.mock).replace(/\\/g,'/'):t.pv.url;
 function svPvFrame(t){
   const pv=t.pv;if(pv.fr)return pv.fr;const fr=document.createElement('iframe');
-  /* the name tags it before it joins the page: in the Helm app only a frame created with it may go to a dev server
+  /* the name tags it before it joins the page: in the Nova app only a frame created with it may go to a dev server
      (preview::DEV_FRAME); HTML previews and thumbnails stay on the preview origin */
-  fr.name='helm-dev-preview';
+  fr.name='nova-dev-preview';
   fr.setAttribute('referrerpolicy','no-referrer');fr.setAttribute('allow','');fr.title='Preview';
   fr.addEventListener('load',()=>{if(fr.getAttribute('src')==='about:blank')return;pv.loads++;pv.loadedAt=Date.now();svPvBusy(t,false);});
   t.body.querySelector('.wv-frame').appendChild(fr);pv.fr=fr;svPvLayout(t);return fr;
@@ -525,20 +525,20 @@ async function svPvLoad(t){
   if(pv.mock){
     let text='';try{const r=await FS.load(pv.mock);text=r.kind==='text'?r.text:'';}catch{}
     if(g!==pv.gen)return;
-    const viaApp=IN_TAURI&&!!desktop?.helm?.previewPut;
+    const viaApp=IN_TAURI&&!!desktop?.nova?.previewPut;
     const scripts=REAL,doc=pvSrcdoc(text||'<p>Cannot read this file.</p>',scripts,viaApp);
     fr.setAttribute('sandbox',scripts?'allow-scripts':'');
-    if(viaApp){try{const id=await desktop.helm.previewPut(doc,scripts,FS.parent(pv.mock),baseName(pv.mock));if(g!==pv.gen){desktop.helm.previewDrop(id).catch(()=>{});return;}
-        if(pv.pid)desktop.helm.previewDrop(pv.pid).catch(()=>{});pv.pid=id;fr.removeAttribute('srcdoc');fr.src=pvPageUrl(id,baseName(pv.mock));}
+    if(viaApp){try{const id=await desktop.nova.previewPut(doc,scripts,FS.parent(pv.mock),baseName(pv.mock));if(g!==pv.gen){desktop.nova.previewDrop(id).catch(()=>{});return;}
+        if(pv.pid)desktop.nova.previewDrop(pv.pid).catch(()=>{});pv.pid=id;fr.removeAttribute('srcdoc');fr.src=pvPageUrl(id,baseName(pv.mock));}
       catch(e){log.warn('servers','mockup not kept',{reason:e?.name||'Error'});}}
     else{fr.removeAttribute('src');fr.srcdoc=doc;}
   }else if(!REAL){fr.setAttribute('sandbox','');fr.removeAttribute('src');fr.srcdoc=svDemoPage(t);}
   else{fr.removeAttribute('srcdoc');
-    /* a dev app needs scripts and its own origin (localhost, never Helm's); it never gets the top window or modal
-       dialogs. In the Helm app the page sits inside the dev wrapper (http://helmdev.localhost, no script, Rust
-       preview::dev_respond), so Helm's own CSP never names localhost and no other Helm frame can reach a dev server */
+    /* a dev app needs scripts and its own origin (localhost, never Nova's); it never gets the top window or modal
+       dialogs. In the Nova app the page sits inside the dev wrapper (http://novadev.localhost, no script, Rust
+       preview::dev_respond), so Nova's own CSP never names localhost and no other Nova frame can reach a dev server */
     fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms');
-    fr.src=IN_TAURI?'http://helmdev.localhost/?u='+encodeURIComponent(pv.url):pv.url;}
+    fr.src=IN_TAURI?'http://novadev.localhost/?u='+encodeURIComponent(pv.url):pv.url;}
   svPvChrome(t);
 }
 /* the page a demo preview shows: a sample app for the project, at the address */
@@ -622,7 +622,7 @@ function svPvPick(t,b){
   if(!servers.length&&!other.length)groups[0]={title:'',items:[['·','No dev servers found','#98989D',()=>{},'start one from a project']]};
   openMenu(r.left,r.bottom+6,{title:'Dev servers on this PC',noShells:true,groups});
 }
-/* reload on save: a file in the project changed (the app's watcher, or a save in Helm) */
+/* reload on save: a file in the project changed (the app's watcher, or a save in Nova) */
 function svChanged(p){
   if(!p||SV_SKIP.test(p))return;
   for(const t of svPreviews()){const pv=t.pv,root=pv.mock?FS.parent(pv.mock):pv.top;if(!pv.live||!root||!within(p,root))continue;
@@ -632,7 +632,7 @@ function svChanged(p){
       svPvLoad(t);if(pv.mock&&within(p,pv.mockDir||''))svPvMocks(t,pv.mockDir,false,true);},350);}
 }
 
-/* mockups made by an agent open themselves: an HTML file written in a "mockups" or "mocks" folder (Helm's hook tells
+/* mockups made by an agent open themselves: an HTML file written in a "mockups" or "mocks" folder (Nova's hook tells
    Claude to save them there: MOCKUPS_NOTE in agents.rs) while a terminal or Claude window
    in that project is working shows in the preview window's Mockups strip (the mockup button's window, svMockOpen). Files that
    change while nothing in the project works (git pull, an editor) are left alone. Only the path is read, never logged. */
@@ -654,7 +654,7 @@ function svMockRoot(p){
   let d=FS.parent(p);for(let i=0;i<4&&d;i++){if(MOCK_DIR.test(baseName(d)))return d;const u=FS.parent(d);if(!u||u===d)break;d=u;}
   return FS.parent(p);
 }
-/* the one way Helm opens a project's mockups, for the title bar's mockup button (ckMockups) and for a mockup an agent
+/* the one way Nova opens a project's mockups, for the title bar's mockup button (ckMockups) and for a mockup an agent
    saved (mockWritten), so both give the same window: the whole folder of mockups with its rounds (the round chooser,
    round 59 A), on the board's full size. The window that shows that folder or the project's mockups already is reused
    (one on a dev server keeps its page). file: the mockup to show, else the newest. Answers the window, or null */

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 
-/** Process numbers for the perf tests: helm.exe, its WebView2 processes and the shells, by process tree. */
+/** Process numbers for the perf tests: nova.exe, its WebView2 processes and the shells, by process tree. */
 
 export type Proc = { pid: number; ppid: number; name: string; cpu100ns: number; privBytes: number; kind: string };
 
@@ -27,7 +27,7 @@ export function processes(): Proc[] {
     });
 }
 
-/** helm.exe and everything below it, by parent ids. */
+/** nova.exe and everything below it, by parent ids. */
 export function tree(appPid: number): Proc[] {
   const all = processes();
   const root = all.find((p) => p.pid === appPid);
@@ -39,7 +39,7 @@ export function tree(appPid: number): Proc[] {
 }
 
 export const group = (p: Proc) =>
-  /^helm\.exe$/i.test(p.name) ? 'helm' : /^msedgewebview2\.exe$/i.test(p.name) ? 'webview2' : 'shells';
+  /^nova\.exe$/i.test(p.name) ? 'nova' : /^msedgewebview2\.exe$/i.test(p.name) ? 'webview2' : 'shells';
 
 export function summarize(procs: Proc[]) {
   const g: Record<string, { count: number; privMB: number; cpu100ns: number }> = {};

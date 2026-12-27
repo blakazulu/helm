@@ -5,13 +5,13 @@ import { expect, test } from '../fixtures';
 import { logFiles, sandboxLogs } from '../fixtures/paths';
 
 /**
- * Nova's What Claude did card (slice 4 of Nova's surface, plan docs/superpowers/plans/2026-12-11-nova-surface-slice-4.md,
+ * Nova AI's What Claude did card (slice 4 of Nova AI's surface, plan docs/superpowers/plans/2026-12-11-nova-surface-slice-4.md,
  * Task 7; part 7696, style 276; round 68 C). show {kind:'claude'} with no summary reads the last turn of a Claude
  * window's session (Rust claude_last_turn: the prompt, Claude's words, tool counts, edited paths, test counts) and
  * answers it wrapped untrusted, never the paths or a diff; the card lists the files the turn named inside the project
  * with git's counts (one git diff --numstat), and a chip opens its diff (git diff HEAD -- <rel>, read on the page only).
- * A second call with summary fills Nova's words. In the demo a real call answers only in the app.
- * The app's Claude home is the sandbox's .claude folder (HELM_E2E_CLAUDE_HOME unset).
+ * A second call with summary fills Nova AI's words. In the demo a real call answers only in the app.
+ * The app's Claude home is the sandbox's .claude folder (NOVA_E2E_CLAUDE_HOME unset).
  */
 type World = 'app' | 'demo';
 type Body = (page: Page, errors: string[], sandbox: string) => Promise<void>;
@@ -43,7 +43,7 @@ async function newClaude(page: Page, dir: string, sid: string | null): Promise<n
 async function newTerm(page: Page, dir: string): Promise<number> {
   return js<number>(page, `(()=>{const t=(${OWN})(createTerm({cwd:rootPath+FS.sep+${JSON.stringify(dir)},x:60,y:70,w:700,h:400,link:front,type:null}));bringToFront(t);return (globalThis.__cdT||=[]).push(t)-1;})()`);
 }
-/** show claude through the tool, as Nova calls it */
+/** show claude through the tool, as Nova AI calls it */
 const show = (page: Page, args: object | null, open = true, ctx: object = { cancelled: false }) =>
   js<Ans>(page, `novaRunTool('show',${JSON.stringify({ kind: 'claude', ...(args ? { args: JSON.stringify(args) } : {}), ...(open ? { open: true } : {}) })},${JSON.stringify(ctx)})`);
 
@@ -108,11 +108,11 @@ appBodies.push(['a read sends the turn wrapped and opens the card with files and
     // never a path, a file name, a tool input or result, or a diff
     for (const no of ['app.js', 'gone.js', 'index.html', sandbox, 'SECRETNEW', 'SECRETOLD', 'SECRETRESULT', 'SECRETWRITE', 'console.log', 'an older prompt'])
       expect(plan).not.toContain(no);
-    // the card: the source row, Nova reading, the test bar, the files inside the project only
+    // the card: the source row, Nova AI reading, the test bar, the files inside the project only
     await expect(page.locator(`${CARD} .ns-lk-win`)).toHaveText('Claude in alpha');
     const hm = await js<string[]>(page, `[timeHm(Date.parse(${JSON.stringify(FROM)})),timeHm(Date.parse(${JSON.stringify(TO)}))]`);
     await expect(page.locator(`${CARD} .ns-lk-src code`)).toHaveText(`last turn, ${hm[0]} to ${hm[1]}`);
-    await expect(page.locator(`${CARD} .ns-lk-nv p`)).toHaveText('Nova is reading the turn.');
+    await expect(page.locator(`${CARD} .ns-lk-nv p`)).toHaveText('Nova AI is reading the turn.');
     await expect(page.locator(`${CARD} .ns-cd-t`)).toHaveText('12 passed · 1 failed');
     await expect(page.locator(`${CARD} .ns-cd-tb i`)).toHaveCount(2);
     await expect(page.locator(`${CARD} .ns-cd-h span`)).toHaveText('2 files, +2 -1');
@@ -134,7 +134,7 @@ appBodies.push(['a read sends the turn wrapped and opens the card with files and
   expect(errors).toEqual([]);
 }]);
 
-appBodies.push(["a fill shows Nova's summary; a fill before a read refuses", async (page, errors, sandbox) => {
+appBodies.push(["a fill shows Nova AI's summary; a fill before a read refuses", async (page, errors, sandbox) => {
   await ready(page);
   await reset(page);
   try {
@@ -160,7 +160,7 @@ appBodies.push(["a fill shows Nova's summary; a fill before a read refuses", asy
 appBodies.push(['a chip opens its diff from git and nothing of it reaches Gemini', async (page, errors, sandbox) => {
   await ready(page);
   await reset(page);
-  await js(page, 'globalThis.__gr=[];globalThis.__gr0=desktop.helm.gitRun;desktop.helm.gitRun=(top,args,ms)=>{__gr.push(args);return __gr0(top,args,ms)};true');
+  await js(page, 'globalThis.__gr=[];globalThis.__gr0=desktop.nova.gitRun;desktop.nova.gitRun=(top,args,ms)=>{__gr.push(args);return __gr0(top,args,ms)};true');
   try {
     writeTurn(sandbox);
     await newClaude(page, 'alpha', SID);
@@ -188,7 +188,7 @@ appBodies.push(['a chip opens its diff from git and nothing of it reaches Gemini
     expect(await show(page, { summary: 'Done.' })).toEqual({ ok: true, said: 'On the card.' });
     expect(JSON.stringify(r)).not.toContain('alpha changed');
   } finally {
-    await js(page, 'desktop.helm.gitRun=__gr0;true');
+    await js(page, 'desktop.nova.gitRun=__gr0;true');
     await reset(page);
     dropTurn(sandbox);
   }
@@ -214,10 +214,10 @@ appBodies.push(['a Claude window with no session says so; a terminal is not a Cl
   await reset(page);
   try {
     await newClaude(page, 'alpha', null);
-    expect((await show(page, null)).error).toBe('Claude in alpha has no turn Helm can read yet.');
+    expect((await show(page, null)).error).toBe('Claude in alpha has no turn Nova can read yet.');
     // a session with no file
     await js(page, `__cdT[0].sid='${SID.replace('c1a5', 'ffff')}';true`);
-    expect((await show(page, null)).error).toBe('Helm found no finished turn for Claude in alpha.');
+    expect((await show(page, null)).error).toBe('Nova found no finished turn for Claude in alpha.');
     expect(await js<boolean>(page, 'CD.x===null')).toBe(true);
     const i = await newTerm(page, 'alpha');
     const wid = await js<string>(page, `__cdT[${i}].wid`);
@@ -285,23 +285,23 @@ const SID2 = SID.replace('c1a5', 'c2b6');
 appBodies.push(['a read whose talk changed or that a newer read replaced is dropped', async (page, errors, sandbox) => {
   await ready(page);
   await reset(page);
-  await js(page, 'globalThis.__lt0=desktop.helm.claudeLastTurn;globalThis.__s0=NOVA.sess;true');
+  await js(page, 'globalThis.__lt0=desktop.nova.claudeLastTurn;globalThis.__s0=NOVA.sess;true');
   try {
     writeTurn(sandbox);
     await newClaude(page, 'alpha', SID);
     // the talk changes while Rust reads
-    await js(page, "desktop.helm.claudeLastTurn=async s=>{const r=await __lt0(s);NOVA.sess='a later talk';return r};true");
-    expect((await show(page, null)).error).toBe('That talk ended, so Helm dropped the read.');
+    await js(page, "desktop.nova.claudeLastTurn=async s=>{const r=await __lt0(s);NOVA.sess='a later talk';return r};true");
+    expect((await show(page, null)).error).toBe('That talk ended, so Nova dropped the read.');
     expect(await js<boolean>(page, 'CD.x===null')).toBe(true);
     await js(page, 'NOVA.sess=__s0;true');
     // two reads at once: the first waits longer, the newer one wins
-    await js(page, "globalThis.__n=0;desktop.helm.claudeLastTurn=async s=>{const k=++__n;const r=await __lt0(s);if(k===1)await new Promise(ok=>setTimeout(ok,400));return r};true");
+    await js(page, "globalThis.__n=0;desktop.nova.claudeLastTurn=async s=>{const k=++__n;const r=await __lt0(s);if(k===1)await new Promise(ok=>setTimeout(ok,400));return r};true");
     const both = await js<Ans[]>(page, 'Promise.all([cdAct({},{}),cdAct({},{})])');
     expect(both[0].error).toBe('A newer read of Claude took its place.');
     expect(both[1].ok).toBe(true);
     expect(await js<number>(page, 'CD.x.files.length')).toBe(2);
   } finally {
-    await js(page, 'desktop.helm.claudeLastTurn=__lt0;NOVA.sess=__s0;true');
+    await js(page, 'desktop.nova.claudeLastTurn=__lt0;NOVA.sess=__s0;true');
     await reset(page);
     dropTurn(sandbox);
   }
@@ -311,7 +311,7 @@ appBodies.push(['a read whose talk changed or that a newer read replaced is drop
 appBodies.push(['paths go to git literally: pathspec magic in a path shows no other file', async (page, errors, sandbox) => {
   await ready(page);
   await reset(page);
-  await js(page, 'globalThis.__gr=[];globalThis.__gr0=desktop.helm.gitRun;desktop.helm.gitRun=(top,args,ms)=>{__gr.push(args);return __gr0(top,args,ms)};true');
+  await js(page, 'globalThis.__gr=[];globalThis.__gr0=desktop.nova.gitRun;desktop.nova.gitRun=(top,args,ms)=>{__gr.push(args);return __gr0(top,args,ms)};true');
   try {
     writeTurn(sandbox); // src/app.js changed; README.md is changed in the sandbox already
     const alpha = path.join(sandbox, 'alpha');
@@ -326,7 +326,7 @@ appBodies.push(['paths go to git literally: pathspec magic in a path shows no ot
     await expect(page.locator(`${CARD} .ns-cd-x .ns-diff`)).toHaveCount(0);
     await expect(page.locator(`${CARD} .ns-cd-x`)).not.toContainText('alpha');
   } finally {
-    await js(page, 'desktop.helm.gitRun=__gr0;true');
+    await js(page, 'desktop.nova.gitRun=__gr0;true');
     await reset(page);
     dropTurn(sandbox);
   }
@@ -354,31 +354,31 @@ appBodies.push(['when git cannot count, the files show their names only', async 
 appBodies.push(['two quick clicks on a chip read its diff once', async (page, errors, sandbox) => {
   await ready(page);
   await reset(page);
-  await js(page, 'globalThis.__gr=[];globalThis.__gr0=desktop.helm.gitRun;desktop.helm.gitRun=(top,args,ms)=>{__gr.push(args);return __gr0(top,args,ms)};true');
+  await js(page, 'globalThis.__gr=[];globalThis.__gr0=desktop.nova.gitRun;desktop.nova.gitRun=(top,args,ms)=>{__gr.push(args);return __gr0(top,args,ms)};true');
   try {
     await readTurn(page, sandbox);
     await js(page, `(()=>{const c=document.querySelector('${CARD} .ns-cd-f');c.click();c.click();return true})()`);
     await expect(page.locator(`${CARD} .ns-cd-f`).nth(0)).toHaveAttribute('aria-expanded', 'true');
     expect(await js<number>(page, "__gr.filter(a=>a.includes('HEAD')&&!a.includes('--numstat')).length")).toBe(1);
   } finally {
-    await js(page, 'desktop.helm.gitRun=__gr0;true');
+    await js(page, 'desktop.nova.gitRun=__gr0;true');
     await reset(page);
     dropTurn(sandbox);
   }
   expect(errors).toEqual([]);
 }]);
 
-appBodies.push(["use_helm refuses the card's Copy; Jump stays Nova's", async (page, errors, sandbox) => {
+appBodies.push(["use_app refuses the card's Copy; Jump stays Nova AI's", async (page, errors, sandbox) => {
   await ready(page);
   await reset(page);
   await js(page, "window.__cb=[];window.__cbReal=navigator.clipboard;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{__cb.push(t)}}});true");
   try {
     await readTurn(page, sandbox);
     const never = { error: "Only you copy it: the card's Copy is your click." };
-    expect(await js<Ans>(page, `(()=>{NOVA_SEE.refs.set('b9981',document.querySelector('${CARD} [data-cd=copy]'));return novaRunTool('use_helm',{action:'press',ref:'b9981'});})()`)).toEqual(never);
-    expect(await js<Ans>(page, "novaRunTool('use_helm',{action:'press',name:'Copy',where:'cards'})")).toEqual(never);
+    expect(await js<Ans>(page, `(()=>{NOVA_SEE.refs.set('b9981',document.querySelector('${CARD} [data-cd=copy]'));return novaRunTool('use_app',{action:'press',ref:'b9981'});})()`)).toEqual(never);
+    expect(await js<Ans>(page, "novaRunTool('use_app',{action:'press',name:'Copy',where:'cards'})")).toEqual(never);
     expect(await js<string[]>(page, '__cb')).toEqual([]);
-    const j = await js<Ans>(page, `(()=>{NOVA_SEE.refs.set('b9982',document.querySelector('${CARD} [data-cd=jump]'));return novaRunTool('use_helm',{action:'press',ref:'b9982'});})()`);
+    const j = await js<Ans>(page, `(()=>{NOVA_SEE.refs.set('b9982',document.querySelector('${CARD} [data-cd=jump]'));return novaRunTool('use_app',{action:'press',ref:'b9982'});})()`);
     expect(j.error).toBeUndefined();
   } finally {
     await js(page, "Object.defineProperty(navigator,'clipboard',{configurable:true,value:window.__cbReal});true");
@@ -421,7 +421,7 @@ demoBodies.push(['a card from kept data shows its chips, and a chip opens the di
 }]);
 
 for (const [w, tag] of [['app', '@app'], ['demo', '@demo']] as const) {
-  test.describe(`Nova's What Claude did (${w})`, { tag: [tag, '@novasurface', '@cockpit'] }, () => {
+  test.describe(`Nova AI's What Claude did (${w})`, { tag: [tag, '@novasurface', '@cockpit'] }, () => {
     if (w === 'app') {
       test.describe.configure({ mode: 'serial' });
       // first in the app's run: the page log folds the same message within 2 s

@@ -1,5 +1,5 @@
 //! Auto-model for Codex's own helper agents. Codex encrypts the task it gives a helper, so nobody but Codex can judge
-//! it: `helm.exe --codex-helper`, a hook only in the windows auto-model runs (codexauto.rs passes it to that window's app
+//! it: `nova.exe --codex-helper`, a hook only in the windows auto-model runs (codexauto.rs passes it to that window's app
 //! server, never into the user's files), tells Codex at the start which models it may choose from and when. Before a
 //! helper starts it holds that choice to the user's models and limits. Codex asks the user once to trust it; until then,
 //! and on any error, helpers run as Codex would run them. Nothing of the task is read or logged.
@@ -13,7 +13,7 @@ use crate::codexauto::{EFFORTS, Model, hold};
 
 pub const ARG: &str = "--codex-helper";
 /// The user's models for this window, as JSON (the window's app server has it, so its hooks do too).
-pub const ENV_MODELS: &str = "HELM_CODEX_MODELS";
+pub const ENV_MODELS: &str = "NOVA_CODEX_MODELS";
 const KINDS: [&str; 4] = ["luna", "terra", "sol", "astra"];
 
 /// What Codex's `-c` takes, one value each. None when the path cannot go into it.
@@ -22,7 +22,7 @@ pub fn config(exe: &Path) -> Option<Vec<String>> {
     if exe.contains(['\'', '"', '$', '`', '\n']) {
         return None;
     }
-    let run = format!("hooks=[{{type=\"command\",command='& \"{exe}\" {ARG}',timeout=5,statusMessage=\"Helm auto-model\"}}]");
+    let run = format!("hooks=[{{type=\"command\",command='& \"{exe}\" {ARG}',timeout=5,statusMessage=\"Nova auto-model\"}}]");
     Some(vec![
         format!("hooks.SessionStart=[{{{run}}}]"),
         format!("hooks.SubagentStart=[{{{run}}}]"),
@@ -43,7 +43,7 @@ fn note(models: &[Model]) -> String {
     format!(
         "The user turned on auto-model for helper agents. This is their explicit request to choose a model for each helper: \
          in every spawn_agent call set `model`, `reasoning_effort` and `fork_turns: \"none\"`. Choose the cheapest that will do the task well, \
-         only from these, cheapest first: {}. If the user names another model or a higher effort, say that it is off in Helm \
+         only from these, cheapest first: {}. If the user names another model or a higher effort, say that it is off in Nova \
          (Settings > Agents > Codex) and use the closest of these. A helper without your history knows only its message: give it the goal, the files, \
          what you already know, the limits and what to report. This does not ask for more helpers than you would use anyway.",
         list.join("; ")
@@ -95,7 +95,7 @@ fn answer(input: &str, models: &[Model]) -> Option<String> {
     Some(json!({ "hookSpecificOutput": out }).to_string())
 }
 
-/// `helm.exe --codex-helper`: Some(exit code) when this is the hook's run, else None.
+/// `nova.exe --codex-helper`: Some(exit code) when this is the hook's run, else None.
 pub fn main() -> Option<i32> {
     if std::env::args().nth(1).as_deref() != Some(ARG) {
         return None;
@@ -157,7 +157,7 @@ mod tests {
     fn it_answers_only_its_own_events() {
         let a = |v: Value| answer(&v.to_string(), &models());
         let start = a(json!({ "hook_event_name": "SessionStart" })).unwrap();
-        assert!(start.contains("off in Helm (Settings > Agents > Codex) and use"));
+        assert!(start.contains("off in Nova (Settings > Agents > Codex) and use"));
         assert!(start.contains("gpt-6-luna (effort low, medium)") && start.contains("additionalContext"));
         assert!(a(json!({ "hook_event_name": "SubagentStart" })).is_some());
         let spawn = |tool: &str| json!({ "hook_event_name": "PreToolUse", "tool_name": tool, "model": "gpt-6.2-sol", "tool_input": { "model": "gpt-6-luna", "reasoning_effort": "max" } });
@@ -170,9 +170,9 @@ mod tests {
 
     #[test]
     fn the_hooks_are_toml_and_a_strange_path_gives_none() {
-        let c = config(Path::new(r"C:\Users\me\Helm\helm.exe")).unwrap();
+        let c = config(Path::new(r"C:\Users\me\Nova\nova.exe")).unwrap();
         assert_eq!(c.len(), 3);
-        assert!(c[2].contains(r#"matcher=".*spawn_agent",hooks=[{type="command",command='& "C:/Users/me/Helm/helm.exe" --codex-helper'"#));
-        assert!(config(Path::new(r"C:\it's\helm.exe")).is_none());
+        assert!(c[2].contains(r#"matcher=".*spawn_agent",hooks=[{type="command",command='& "C:/Users/me/Nova/nova.exe" --codex-helper'"#));
+        assert!(config(Path::new(r"C:\it's\nova.exe")).is_none());
     }
 }

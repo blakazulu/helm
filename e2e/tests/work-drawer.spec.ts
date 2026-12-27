@@ -119,7 +119,7 @@ test.describe('what runs under a Claude window (demo)', { tag: ['@demo', '@cockp
     const { page } = preview;
     await js(page, `(t=>{window.__sent=[];t.sess.write=d=>{window.__sent.push(d)};t.state='idle';t.ag.seen=true;t.wk.ts=Date.now();
       AGP.screen=()=>({st:'idle',box:true,ask:null,task:'',todo:null,last:'',ctx:null,error:'',subs:[],gone:false,n:1,below:1});
-      wkSet(t,{...t.wk,waiting:[{t:'Release it?',step:false,opts:[{k:'yes',label:''},{k:'no',label:''}]},{t:'Which one?',step:false,opts:[{k:'a',label:'Drawer'},{k:'b',label:'Panel'}]},{t:'Restart Helm',step:true,opts:[]}]});})(${A})`);
+      wkSet(t,{...t.wk,waiting:[{t:'Release it?',step:false,opts:[{k:'yes',label:''},{k:'no',label:''}]},{t:'Which one?',step:false,opts:[{k:'a',label:'Drawer'},{k:'b',label:'Panel'}]},{t:'Restart Nova',step:true,opts:[]}]});})(${A})`);
     const tray = page.locator('.e2e-wk .ck-tray.on');
     await expect(tray).toContainText('2 questions, 1 step for you');
     await expect(tray.locator('[data-ck=wk-send]')).toBeDisabled();
@@ -162,9 +162,9 @@ test.describe('what runs under a Claude window (demo)', { tag: ['@demo', '@cockp
     await expect(send).toBeDisabled();
     await note.press('Enter');
     expect(await js(page, `window.__sent`)).toEqual([]);
-    await note.fill('  Helm   Pro ');
+    await note.fill('  Nova   Pro ');
     await send.click();
-    await expect.poll(() => js(page, `window.__sent`)).toEqual(['Helm Pro', '\r']);
+    await expect.poll(() => js(page, `window.__sent`)).toEqual(['Nova Pro', '\r']);
     expect(preview.consoleErrors).toEqual([]);
   });
 
@@ -216,7 +216,7 @@ test.describe('what runs under a Claude window (demo)', { tag: ['@demo', '@cockp
 });
 
 test.describe('what runs under a Claude window (app)', { tag: ['@app', '@cockpit'] }, () => {
-  test("a mod's file and Helm's own hooks fill the drawer, a click goes back, and closing takes the files along", async ({ app, sandbox }) => {
+  test("a mod's file and Nova's own hooks fill the drawer, a click goes back, and closing takes the files along", async ({ app, sandbox }) => {
     const { page } = app;
     await expect.poll(() => js(page, `REAL&&!!SL.path&&tiles.some(t=>t.term)`), { timeout: 30_000 }).toBe(true);
     const dir = await js<string>(page, 'CK.dir');
@@ -228,7 +228,7 @@ test.describe('what runs under a Claude window (app)', { tag: ['@app', '@cockpit
 
     // without a mod: the hooks say which subagents run, and what is in the background after a reply
     const hook = (v: object) =>
-      execFileSync(APP_EXE, ['--agent-hook'], { input: JSON.stringify({ session_id: 'e2e-s1', ...v }), env: { ...process.env, HELM_AGENT_ID: aid, HELM_AGENT_DIR: dir }, encoding: 'utf8' });
+      execFileSync(APP_EXE, ['--agent-hook'], { input: JSON.stringify({ session_id: 'e2e-s1', ...v }), env: { ...process.env, NOVA_AGENT_ID: aid, NOVA_AGENT_DIR: dir }, encoding: 'utf8' });
     hook({ hook_event_name: 'SubagentStart', agent_id: 'a1', agent_type: 'Explore' });
     await expect(chip).toHaveText('1 agent', { timeout: 10_000 });
     expect(hook({ hook_event_name: 'SubagentStop', agent_id: 'a1' })).toBe('');

@@ -1,23 +1,23 @@
 //! Sandbox mode for the end-to-end tests (`e2e/`).
 //!
-//! With `HELM_E2E=1`, Helm works on a throwaway folder instead of the user's:
+//! With `NOVA_E2E=1`, Nova works on a throwaway folder instead of the user's:
 //!
-//! - the sidebar root is `HELM_E2E_ROOT` (the page asks with `helm_e2e`);
-//! - Helm's own data goes to `HELM_E2E_ROOT\.helm-e2e\`: logs in `logs\`, the
+//! - the sidebar root is `NOVA_E2E_ROOT` (the page asks with `nova_e2e`);
+//! - Nova's own data goes to `NOVA_E2E_ROOT\.nova-e2e\`: logs in `logs\`, the
 //!   WebView2 profile (localStorage, cache) in `webview\`, and the settings file
 //!   (when `settings.rs` arrives) directly in it, through [`app_data_dir`];
 //! - nothing is read from or written to `%LOCALAPPDATA%\Helm` or the normal
 //!   WebView2 profile, so tests never see or change the user's settings;
-//! - Helm never relaunches itself elevated: any relaunch code must check
+//! - Nova never relaunches itself elevated: any relaunch code must check
 //!   [`active`] first.
 //!
-//! Without `HELM_E2E=1` nothing here changes Helm's behavior.
+//! Without `NOVA_E2E=1` nothing here changes Nova's behavior.
 //!
 //! A debug build outside sandbox mode (`cargo tauri dev`) keeps its own data
 //! too: `%LOCALAPPDATA%\Helm-dev` (settings, logs, agents, wake files) with its
 //! WebView2 profile in `webview\`, so a dev window never shares a profile or a
-//! WebView2 browser process with the installed Helm. The first dev start copies
-//! the installed Helm's settings, window place, wake files and localStorage
+//! WebView2 browser process with the installed Nova. The first dev start copies
+//! the installed Nova's settings, window place, wake files and localStorage
 //! once ([`prepare`]), so it opens on the user's projects.
 
 use std::ffi::OsStr;
@@ -34,9 +34,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::logging;
 
 /// Turns sandbox mode on when set to `1`.
-pub const ENV_FLAG: &str = "HELM_E2E";
+pub const ENV_FLAG: &str = "NOVA_E2E";
 /// The sandbox folder.
-pub const ENV_ROOT: &str = "HELM_E2E_ROOT";
+pub const ENV_ROOT: &str = "NOVA_E2E_ROOT";
 /// WebView2 reads its profile folder from this variable before the app's own choice.
 pub const ENV_WEBVIEW_DATA: &str = "WEBVIEW2_USER_DATA_FOLDER";
 
@@ -51,9 +51,9 @@ impl Sandbox {
     pub fn root(&self) -> &Path {
         &self.root
     }
-    /// Helm's own data in sandbox mode: `<root>\.helm-e2e`.
+    /// Nova's own data in sandbox mode: `<root>\.nova-e2e`.
     pub fn data_dir(&self) -> PathBuf {
-        self.root.join(".helm-e2e")
+        self.root.join(".nova-e2e")
     }
     pub fn logs_dir(&self) -> PathBuf {
         self.data_dir().join("logs")
@@ -61,14 +61,14 @@ impl Sandbox {
     pub fn webview_dir(&self) -> PathBuf {
         self.data_dir().join("webview")
     }
-    /// Nova's memory vault in sandbox mode, never the user's Documents.
+    /// Nova AI's memory vault in sandbox mode, never the user's Documents.
     pub fn memory_dir(&self) -> PathBuf {
         self.data_dir().join("memory")
     }
 }
 
 /// Sandbox mode from the two variables. A missing root falls back to
-/// `<temp>\helm-e2e`, so a test can never land on the user's folders;
+/// `<temp>\nova-e2e`, so a test can never land on the user's folders;
 /// a relative root is taken from `cwd`.
 fn from_vars(
     flag: Option<&OsStr>,
@@ -81,7 +81,7 @@ fn from_vars(
     }
     let root = root
         .filter(|r| !r.is_empty())
-        .map_or_else(|| temp.join("helm-e2e"), PathBuf::from);
+        .map_or_else(|| temp.join("nova-e2e"), PathBuf::from);
     let root = if root.is_absolute() {
         root
     } else {
@@ -92,7 +92,7 @@ fn from_vars(
 
 static SANDBOX: OnceLock<Option<Sandbox>> = OnceLock::new();
 
-/// The sandbox, when Helm runs in sandbox mode.
+/// The sandbox, when Nova runs in sandbox mode.
 pub fn sandbox() -> Option<&'static Sandbox> {
     SANDBOX
         .get_or_init(|| {
@@ -109,12 +109,12 @@ pub fn sandbox() -> Option<&'static Sandbox> {
 
 /// Tests only: `1` plays a declined UAC prompt at launch, so the page shows
 /// "Running without admin". Honored in sandbox mode alone.
-pub const ENV_ADMIN_DECLINED: &str = "HELM_E2E_ADMIN_DECLINED";
+pub const ENV_ADMIN_DECLINED: &str = "NOVA_E2E_ADMIN_DECLINED";
 
 /// Tests only: the Claude Code folder the Claude popover reads (sessions in
 /// `<it>\projects`). Honored in sandbox mode alone; without it the sandbox uses
 /// `<sandbox>\.claude`, never the user's.
-pub const ENV_CLAUDE_HOME: &str = "HELM_E2E_CLAUDE_HOME";
+pub const ENV_CLAUDE_HOME: &str = "NOVA_E2E_CLAUDE_HOME";
 
 /// True in sandbox mode.
 pub fn active() -> bool {
@@ -124,7 +124,7 @@ pub fn active() -> bool {
 /// Tests only: `1` lets the wake word listener run without its model files, a loud
 /// `nova_wake_feed` standing in for the phrase (`nova_wake::LevelScorer`). Honored in sandbox
 /// mode alone.
-pub const ENV_WAKE: &str = "HELM_E2E_WAKE";
+pub const ENV_WAKE: &str = "NOVA_E2E_WAKE";
 
 /// True when the tests ask for the stand-in wake word (sandbox mode only).
 pub fn fake_wake() -> bool {
@@ -133,13 +133,13 @@ pub fn fake_wake() -> bool {
 
 /// Tests only: the folder the wake word's fake download copies the model files from (sandbox
 /// mode never touches the network). Set but empty, or naming no folder, the download fails as
-/// offline. Set at all, the files count as missing until fetched, also with `HELM_E2E_WAKE=1`.
+/// offline. Set at all, the files count as missing until fetched, also with `NOVA_E2E_WAKE=1`.
 /// Honored in sandbox mode alone.
-pub const ENV_WAKE_SRC: &str = "HELM_E2E_WAKE_SRC";
+pub const ENV_WAKE_SRC: &str = "NOVA_E2E_WAKE_SRC";
 
 /// Tests only: a pause in milliseconds after every 64 KB the fake download copies, so a test
 /// can catch it half way. Honored in sandbox mode alone.
-pub const ENV_WAKE_SLOW: &str = "HELM_E2E_WAKE_SLOW";
+pub const ENV_WAKE_SLOW: &str = "NOVA_E2E_WAKE_SLOW";
 
 /// True when the tests named a folder for the wake word's fake download (sandbox mode only),
 /// even an empty name.
@@ -172,11 +172,11 @@ fn data_dir_for(sandbox: Option<&Sandbox>, local_app_data: Option<&OsStr>, debug
         None => local_app_data
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
-            .join(if debug { DEV_FOLDER } else { "Helm" }),
+            .join(if debug { DEV_FOLDER } else { "Nova" }),
     }
 }
 
-/// Where Helm keeps its own files (settings file, logs folder). The one place
+/// Where Nova keeps its own files (settings file, logs folder). The one place
 /// that decides between the user's folder, the dev folder and the sandbox;
 /// `settings.rs` stores its file here.
 pub fn app_data_dir() -> PathBuf {
@@ -187,7 +187,7 @@ pub fn app_data_dir() -> PathBuf {
     )
 }
 
-/// Nova's memory vault in sandbox mode (`<sandbox>\.helm-e2e\memory`); `None` outside it.
+/// Nova AI's memory vault in sandbox mode (`<sandbox>\.nova-e2e\memory`); `None` outside it.
 pub fn memory_dir() -> Option<PathBuf> {
     sandbox().map(Sandbox::memory_dir)
 }
@@ -228,7 +228,7 @@ pub unsafe fn prepare() -> Option<&'static Sandbox> {
     Some(sb)
 }
 
-/// What the first dev start copied from the installed Helm, for the log
+/// What the first dev start copied from the installed Nova, for the log
 /// (written before the log starts, so it is logged later by [`log_dev_seed`]).
 static DEV_SEED: OnceLock<SeedCount> = OnceLock::new();
 
@@ -241,7 +241,7 @@ pub struct SeedCount {
 
 /// A debug build outside sandbox mode: its own WebView2 profile under
 /// `Helm-dev`, unless `WEBVIEW2_USER_DATA_FOLDER` already names one. The
-/// first start copies the installed Helm's state.
+/// first start copies the installed Nova's state.
 ///
 /// # Safety
 /// Sets a process environment variable: no other thread may run yet.
@@ -261,10 +261,10 @@ unsafe fn prepare_dev() {
     }
 }
 
-/// Copies the installed Helm's state into a new dev folder: the settings file,
+/// Copies the installed Nova's state into a new dev folder: the settings file,
 /// the window place, the wake model files and the WebView2 profile's
 /// localStorage (the page's settings and projects). Best effort: a file that
-/// cannot be copied (the installed Helm holds it) is counted and skipped.
+/// cannot be copied (the installed Nova holds it) is counted and skipped.
 fn seed_dev(installed: &Path, installed_webview: &Path, dev: &Path) -> SeedCount {
     let mut n = SeedCount::default();
     let mut copy = |from: &Path, to: &Path| {
@@ -284,7 +284,7 @@ fn seed_dev(installed: &Path, installed_webview: &Path, dev: &Path) -> SeedCount
         (
             installed_webview.join(r"EBWebView\Default\Local Storage\leveldb"),
             dev.join(r"webview\EBWebView\Default\Local Storage\leveldb"),
-            // leveldb's lock belongs to the running Helm
+            // leveldb's lock belongs to the running Nova
             &["LOCK"][..],
         ),
     ] {
@@ -307,16 +307,16 @@ pub fn log_dev_seed() {
             area = "app",
             copied = n.copied,
             failed = n.failed,
-            "dev data folder made from the installed Helm"
+            "dev data folder made from the installed Nova"
         );
     }
 }
 
-/// Helm's own folders, which the file watcher must never report: Helm's data
+/// Nova's own folders, which the file watcher must never report: Nova's data
 /// folder (settings and logs) and the WebView2 profile, which is
 /// `WEBVIEW2_USER_DATA_FOLDER` when set (always in sandbox mode), otherwise
 /// Tauri's default `%LOCALAPPDATA%\<identifier>`. Both sit under a
-/// git-tracked home folder for some users, and Helm writes to them all the time.
+/// git-tracked home folder for some users, and Nova writes to them all the time.
 fn own_dirs_for(
     sandbox: Option<&Sandbox>,
     local_app_data: Option<&OsStr>,
@@ -341,7 +341,7 @@ fn own_dirs_for(
     dirs
 }
 
-/// Helm's own folders for this process (see `own_dirs_for`), plus the folder
+/// Nova's own folders for this process (see `own_dirs_for`), plus the folder
 /// the log is actually written to.
 pub fn own_dirs(identifier: &str) -> Vec<PathBuf> {
     let mut dirs = own_dirs_for(
@@ -358,9 +358,9 @@ pub fn own_dirs(identifier: &str) -> Vec<PathBuf> {
 
 // ---- the screen the test window opens on ---------------------------------------
 
-/// Tests only: the screen Helm's window opens on in sandbox mode, as a display
+/// Tests only: the screen Nova's window opens on in sandbox mode, as a display
 /// device name (`\\.\DISPLAY1`) or a 0-based index counted from the left.
-pub const ENV_SCREEN: &str = "HELM_E2E_SCREEN";
+pub const ENV_SCREEN: &str = "NOVA_E2E_SCREEN";
 /// The smallest work area a test window may open on; smaller screens (such as
 /// a status display inside the case) are never used.
 const MIN_SCREEN: (u32, u32) = (1280, 800);
@@ -408,7 +408,7 @@ pub fn pick_screen(screens: &[Screen], choice: Option<&str>) -> Option<(usize, &
             .position(|s| s.name.eq_ignore_ascii_case(c))
             .or_else(|| c.parse::<usize>().ok().and_then(|n| order.get(n).copied()));
         match named {
-            Some(i) if screens[i].big_enough() => return Some((i, "HELM_E2E_SCREEN")),
+            Some(i) if screens[i].big_enough() => return Some((i, "NOVA_E2E_SCREEN")),
             Some(_) => tracing::warn!(
                 area = "window",
                 "{ENV_SCREEN} names a screen smaller than 1280x800; not used"
@@ -567,7 +567,7 @@ pub fn place_window<R: tauri::Runtime>(win: &tauri::WebviewWindow<R>, logical: (
     }
 }
 
-/// What `helm_e2e` tells the page.
+/// What `nova_e2e` tells the page.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct E2eInfo {
     pub root: String,
@@ -594,7 +594,7 @@ mod tests {
     }
 
     #[test]
-    fn own_dirs_cover_helm_data_and_the_webview_profile() {
+    fn own_dirs_cover_nova_data_and_the_webview_profile() {
         let lad = Some(OsStr::new(r"C:\Users\me\AppData\Local"));
         assert_eq!(
             own_dirs_for(None, lad, None, "com.helm.app", false),
@@ -616,10 +616,10 @@ mod tests {
         assert_eq!(
             own_dirs_for(Some(&sb), lad, Some(wv.as_os_str()), "com.helm.app", true),
             vec![
-                PathBuf::from(r"C:\sb\.helm-e2e"),
-                PathBuf::from(r"C:\sb\.helm-e2e\logs"),
-                PathBuf::from(r"C:\sb\.helm-e2e\webview"),
-                PathBuf::from(r"C:\sb\.helm-e2e\webview"),
+                PathBuf::from(r"C:\sb\.nova-e2e"),
+                PathBuf::from(r"C:\sb\.nova-e2e\logs"),
+                PathBuf::from(r"C:\sb\.nova-e2e\webview"),
+                PathBuf::from(r"C:\sb\.nova-e2e\webview"),
             ]
         );
     }
@@ -658,10 +658,10 @@ mod tests {
     fn uses_the_given_root() {
         let sb = vars(Some("1"), Some(r"C:\sb")).unwrap();
         assert_eq!(sb.root(), Path::new(r"C:\sb"));
-        assert_eq!(sb.data_dir(), Path::new(r"C:\sb\.helm-e2e"));
-        assert_eq!(sb.logs_dir(), Path::new(r"C:\sb\.helm-e2e\logs"));
-        assert_eq!(sb.webview_dir(), Path::new(r"C:\sb\.helm-e2e\webview"));
-        assert_eq!(sb.memory_dir(), Path::new(r"C:\sb\.helm-e2e\memory"));
+        assert_eq!(sb.data_dir(), Path::new(r"C:\sb\.nova-e2e"));
+        assert_eq!(sb.logs_dir(), Path::new(r"C:\sb\.nova-e2e\logs"));
+        assert_eq!(sb.webview_dir(), Path::new(r"C:\sb\.nova-e2e\webview"));
+        assert_eq!(sb.memory_dir(), Path::new(r"C:\sb\.nova-e2e\memory"));
     }
 
     #[test]
@@ -674,11 +674,11 @@ mod tests {
     fn missing_root_falls_back_to_temp_never_the_user_folders() {
         assert_eq!(
             vars(Some("1"), None).unwrap().root(),
-            Path::new(r"C:\tmp\helm-e2e")
+            Path::new(r"C:\tmp\nova-e2e")
         );
         assert_eq!(
             vars(Some("1"), Some("")).unwrap().root(),
-            Path::new(r"C:\tmp\helm-e2e")
+            Path::new(r"C:\tmp\nova-e2e")
         );
     }
 
@@ -686,7 +686,7 @@ mod tests {
     fn data_folder_is_the_sandbox_or_local_app_data() {
         let sb = vars(Some("1"), Some(r"C:\sb")).unwrap();
         let lad = Some(OsStr::new(r"C:\Users\u\AppData\Local"));
-        assert_eq!(data_dir_for(Some(&sb), lad, true), Path::new(r"C:\sb\.helm-e2e"));
+        assert_eq!(data_dir_for(Some(&sb), lad, true), Path::new(r"C:\sb\.nova-e2e"));
         assert_eq!(
             data_dir_for(None, lad, false),
             Path::new(r"C:\Users\u\AppData\Local\Helm")
@@ -746,10 +746,10 @@ mod tests {
         let s = three();
         assert_eq!(
             pick_screen(&s, Some(r"\\.\display2")),
-            Some((0, "HELM_E2E_SCREEN"))
+            Some((0, "NOVA_E2E_SCREEN"))
         );
-        assert_eq!(pick_screen(&s, Some("0")), Some((1, "HELM_E2E_SCREEN")));
-        assert_eq!(pick_screen(&s, Some("1")), Some((0, "HELM_E2E_SCREEN")));
+        assert_eq!(pick_screen(&s, Some("0")), Some((1, "NOVA_E2E_SCREEN")));
+        assert_eq!(pick_screen(&s, Some("1")), Some((0, "NOVA_E2E_SCREEN")));
         // the status display and unknown names are ignored: the normal rule applies
         assert_eq!(
             pick_screen(&s, Some("2")),

@@ -1,4 +1,4 @@
-/* ---- the file watcher (Helm app only) ----
+/* ---- the file watcher (Nova app only) ----
    watch_set gets the tops of activeRepos() whenever that set changes (checked 400 ms after the sidebar,
    the windows or the peek change). A change refreshes its project at once, at most once a second.
    watchKey starts as null so the first sync after a (re)load always sends, even an empty set; a failed
@@ -15,7 +15,7 @@ function syncWatch(){
   const key=tops.map(t=>FS.norm(t)).sort().join('|');
   if(key===watchKey)return;watchKey=key;const seq=++watchSeq;
   const settle=f=>{if(seq!==watchSeq)return;const before=pollMs();f();if(pollMs()!==before)startPoll();};
-  desktop.helm.watchSet(tops,m=>{watchHits++;watchHit(m.paths[0]||m.top);}).then(
+  desktop.nova.watchSet(tops,m=>{watchHits++;watchHit(m.paths[0]||m.top);}).then(
     res=>settle(()=>{watchOk=true;watchFailed=new Set((res.failed||[]).map(t=>FS.norm(t)));
       watched=new Set(tops.map(t=>FS.norm(t)).filter(k=>!watchFailed.has(k)));
       if(watchFailed.size)log.warn('git','some projects cannot be watched',{failed:watchFailed.size});}),
@@ -47,7 +47,7 @@ async function gitInit(root){
 async function findRepos(entries){
   if(!REAL){for(const e of entries){const n=e.dir&&drel(e.path),b=n&&DEMO_REPOS[n];if(b&&!REPOS.has(FS.norm(e.path)))Object.assign(addRepo(e.path,b),DEMO_SYNC[n]);}return;}
   const dirs=entries.filter(e=>e.dir&&!e.name.startsWith('.')&&e.name!=='node_modules').slice(0,80);
-  const found=new Set(dirs.length?(await desktop.helm.findRepos(dirs.map(e=>e.path)).catch(()=>[])).map(p=>FS.norm(p)):[]);
+  const found=new Set(dirs.length?(await desktop.nova.findRepos(dirs.map(e=>e.path)).catch(()=>[])).map(p=>FS.norm(p)):[]);
   const hits=dirs.map(e=>found.has(FS.norm(e.path)));
   /* projects that come back into view get a fresh check if their last one is old */
   dirs.forEach((e,i)=>{if(!hits[i])return;const known=REPOS.get(FS.norm(e.path));if(!known)addRepo(e.path);else if(Date.now()-(known.at||0)>15000)refreshRepo(known);});

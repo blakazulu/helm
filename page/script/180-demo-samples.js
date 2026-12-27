@@ -53,7 +53,7 @@ function demoDocx(){
 }
 /* seeded numbers, so the demo's samples are the same every time */
 function demoRng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
-const DEMO_REG=['North America','Europe','APAC','LATAM','Middle East'],DEMO_PROD=[['Helm Pro',29],['Helm Team',89],['Studio Seat',149],['Render Pack',49]];
+const DEMO_REG=['North America','Europe','APAC','LATAM','Middle East'],DEMO_PROD=[['Nova Pro',29],['Nova Team',89],['Studio Seat',149],['Render Pack',49]];
 function demoXlsx(){
   const r=demoRng(7),col=i=>String.fromCharCode(65+i);
   const str=(ref,s)=>`<c r="${ref}" t="inlineStr"><is><t>${xmlEsc(s)}</t></is></c>`,num=(ref,v,st)=>`<c r="${ref}"${st?` s="${st}"`:''}><v>${v}</v></c>`;
@@ -114,9 +114,9 @@ h1{font-size:48px;line-height:1.04;letter-spacing:-.035em;margin:0 0 16px}
 `;
 const DEMO_PDF_PAGES=[
   ['Q3 2026 Quarterly Report','Revenue, customers and product performance for July to September 2026.','Prepared by Finance and Strategy. Published October 14, 2026.'],
-  ['Executive summary','Q3 was our strongest quarter to date. Revenue reached $4.55M, up 18% on Q2.','Gross margin improved by 2.1 points as cloud costs per seat fell.','Helm Team seats grew 31%, now 38% of new revenue.','Churn held at 1.6% a month, mostly in Starter plans.'],
+  ['Executive summary','Q3 was our strongest quarter to date. Revenue reached $4.55M, up 18% on Q2.','Gross margin improved by 2.1 points as cloud costs per seat fell.','Nova Team seats grew 31%, now 38% of new revenue.','Churn held at 1.6% a month, mostly in Starter plans.'],
   ['Revenue by region','Every region grew month over month. North America remains the largest market.','APAC grew fastest at 24% quarter over quarter.','Discounts above 10% fell to 14% of orders, which added revenue.'],
-  ['Q4 outlook','We plan for revenue of $5.1M to $5.3M in Q4.','Grow Helm Team in Europe with the data residency option.','Keep gross margin above 60% while cloud usage grows.']];
+  ['Q4 outlook','We plan for revenue of $5.1M to $5.3M in Q4.','Grow Nova Team in Europe with the data residency option.','Keep gross margin above 60% while cloud usage grows.']];
 /* the demo's binary samples, built when first opened; the large movie only reports its size */
 const DEMO_BIN={'nebula-app/docs/Q3-report.pdf':()=>demoPdf(DEMO_PDF_PAGES),'nebula-app/docs/contract.docx':demoDocx,'nebula-app/docs/sales.xlsx':demoXlsx};
 const DEMO_BIG={'nebula-app/docs/launch-film.mov':1535115264},DEMO_BYTES={};

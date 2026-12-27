@@ -4,7 +4,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Helm",
+        "title": "Nova",
         "width": 1280,
         "height": 820,
         "minWidth": 720,
@@ -24,7 +24,7 @@
         "default",
         {
           "identifier": "e2e",
-          "description": "Test builds only (npm run e2e): lets the tests resize and move the Helm window from the page, and keep it on top during a real mouse drag",
+          "description": "Test builds only (npm run e2e): lets the tests resize and move the Nova window from the page, and keep it on top during a real mouse drag",
           "windows": ["main"],
           "permissions": ["core:window:allow-set-size", "core:window:allow-set-position", "core:window:allow-set-always-on-top"]
         }

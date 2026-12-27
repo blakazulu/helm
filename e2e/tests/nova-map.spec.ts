@@ -5,19 +5,19 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Nova's tool map (docs/superpowers/specs/2026-12-09-nova-uses-all-of-helm-design.md, piece 2): one declared tool,
- * helm_tool, whose description is a map of NOVA_MAP's entries, one 'name: line' each. {tool, details:true} answers the
+ * Nova AI's tool map (docs/superpowers/specs/2026-12-09-nova-uses-all-of-nova-design.md, piece 2): one declared tool,
+ * nova_tool, whose description is a map of NOVA_MAP's entries, one 'name: line' each. {tool, details:true} answers the
  * entry's description and its parameters as JSON schema text and runs nothing; {tool, args} (a JSON object as a
  * string) is checked against the schema (novaSchemaCheck) and runs, even without a details call first; bad args answer
  * an error naming the field plus the schema and run nothing (Review Focus 3). An unknown name goes through novaPick:
  * two close answer choices, none "No such tool. The map lists them." A KEYS id answers its label and "Run it with
- * helm_action". The tests add their own entries to NOVA_MAP (names starting __) and take them out after. They call
+ * nova_action". The tests add their own entries to NOVA_MAP (names starting __) and take them out after. They call
  * novaRunTool directly, as Rust's 'tool' event does, in the app and in the demo.
  *
  * The map's entries (piece 4): machine (summary, processes, slow; names only, never paths; never ends a program),
  * pin (the open peek or a named file), file_menu (the terminal link menu's items; Explorer and open in its app are app
  * only, so the demo refuses just those; the clipboard is a stub, never the Windows one), diff (the peek on Diff, or
- * the open window switched to it), recent (RECENT, newest first; open the newest still there) and zoom (Helm's text
+ * the open window switched to it), recent (RECENT, newest first; open the newest still there) and zoom (Nova's text
  * size, a picture or PDF). Each answers its schema on details. App files: the sandbox's alpha (README.md modified,
  * notes.txt new, src/app.js unchanged); demo: nebula-app (src/server.ts modified, scripts/seed.js new).
  *
@@ -40,7 +40,7 @@ type Answer = {
   ok?: boolean; said?: string; error?: string; choices?: string[]; items?: string[]; count?: number;
   tool?: string; description?: string; parameters?: string; needs_approval?: boolean; phrase?: string;
 };
-const map = (page: Page, args: Record<string, unknown>) => js<Answer>(page, `novaRunTool('helm_tool',${JSON.stringify(args)})`);
+const map = (page: Page, args: Record<string, unknown>) => js<Answer>(page, `novaRunTool('nova_tool',${JSON.stringify(args)})`);
 
 async function ready(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof novaRunTool==="function"'), { timeout: 30_000 }).toBe(true);
@@ -61,13 +61,13 @@ async function withEntries(page: Page, entries: Record<string, string>, body: ()
 }
 const runs = (page: Page) => js<number>(page, 'globalThis.__mapRuns');
 
-bodies.push(['the catalog declares helm_tool with the map in its description', async (page, errors) => {
+bodies.push(['the catalog declares nova_tool with the map in its description', async (page, errors) => {
   await ready(page);
   await withEntries(page, { __test: TEST_ENTRY }, async () => {
     const tools = await js<{ name: string; description: string; parameters?: any }[]>(page, 'novaTools(true)');
-    const t = tools.find((x) => x.name === 'helm_tool')!;
-    expect(t, 'helm_tool is declared').toBeTruthy();
-    expect(t.description.startsWith("More of Helm's tools")).toBe(true);
+    const t = tools.find((x) => x.name === 'nova_tool')!;
+    expect(t, 'nova_tool is declared').toBeTruthy();
+    expect(t.description.startsWith("More of Nova's tools")).toBe(true);
     // "Map:" then one line per entry in NOVA_MAP's order; the test entry was added last, so it is the last line
     const keys = await js<string[]>(page, 'Object.keys(NOVA_MAP)');
     expect(t.description).toContain(` Map:\n${keys[0]}: `);
@@ -76,11 +76,11 @@ bodies.push(['the catalog declares helm_tool with the map in its description', a
     for (const k of keys) expect(t.description).toContain(`\n${k}: `);
     // the map's lines (all but the head) are short
     for (const line of t.description.split('\n').slice(1)) expect(line.length, line).toBeLessThanOrEqual(80);
-    // measured 15,349 characters with helm_tool's head and no entries, 17,452 with media, 17,868 with the six map entries, 18,070 with reopen, terminal and git, 18,156 with replace_in_files, 18,273 with new_file (2026-12-09), 16,971 with the file tools merged and show (2026-12-10; the limit 25,000), 19,025 with task and when_free (2026-12-11), 19,224 with claude_usage and claude_model (measured in the demo, 2026-12-11)
+    // measured 15,349 characters with nova_tool's head and no entries, 17,452 with media, 17,868 with the six map entries, 18,070 with reopen, terminal and git, 18,156 with replace_in_files, 18,273 with new_file (2026-12-09), 16,971 with the file tools merged and show (2026-12-10; the limit 25,000), 19,025 with task and when_free (2026-12-11), 19,224 with claude_usage and claude_model (measured in the demo, 2026-12-11)
     expect(JSON.stringify(tools).length).toBeLessThan(25_000);
   });
   // without entries the head ends as a sentence, never in a bare "Map:"
-  const head = await js<string>(page, "(()=>{const k=Object.keys(NOVA_MAP),keep={};for(const x of k){keep[x]=NOVA_MAP[x];delete NOVA_MAP[x];}const d=novaTools(true).find(t=>t.name==='helm_tool').description;Object.assign(NOVA_MAP,keep);return d})()");
+  const head = await js<string>(page, "(()=>{const k=Object.keys(NOVA_MAP),keep={};for(const x of k){keep[x]=NOVA_MAP[x];delete NOVA_MAP[x];}const d=novaTools(true).find(t=>t.name==='nova_tool').description;Object.assign(NOVA_MAP,keep);return d})()");
   expect(head).not.toContain('Map:');
   expect(head.endsWith('then with tool and args.')).toBe(true);
   // a call without a tool lists the names
@@ -180,9 +180,9 @@ bodies.push(['valid args run without a details call first', async (page, errors)
     expect(await map(page, { tool: '__test', args: '{"what":"a"}' })).toEqual({ ok: true, said: 'Ran a.' });
     expect(await map(page, { tool: '__test', args: '{"what":"b","n":5,"name":"x"}' })).toEqual({ ok: true, said: 'Ran b.' });
     expect(await runs(page)).toBe(2);
-    // What Nova did shows the entry's own label and its main argument
-    expect(await js(page, `ndWords('helm_tool',{tool:'__test',args:'{"what":"a"}'})`)).toEqual({ label: 'Test entry', arg: 'a' });
-    expect(await js(page, `ndWords('helm_tool',{tool:'__test',details:true})`)).toEqual({ label: 'Test entry', arg: 'details' });
+    // What Nova AI did shows the entry's own label and its main argument
+    expect(await js(page, `ndWords('nova_tool',{tool:'__test',args:'{"what":"a"}'})`)).toEqual({ label: 'Test entry', arg: 'a' });
+    expect(await js(page, `ndWords('nova_tool',{tool:'__test',details:true})`)).toEqual({ label: 'Test entry', arg: 'details' });
   });
   expect(errors).toEqual([]);
 }]);
@@ -203,17 +203,17 @@ bodies.push(['an unknown name answers choices or no such tool', async (page, err
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['a shortcut id: details from its label, a run points to helm_action', async (page, errors) => {
+bodies.push(['a shortcut id: details from its label, a run points to nova_action', async (page, errors) => {
   await ready(page);
   const r = await map(page, { tool: 'file.loop', details: true });
   expect(r.ok, JSON.stringify(r)).toBe(true);
-  expect(r.said).toBe('Run it with helm_action.');
+  expect(r.said).toBe('Run it with nova_action.');
   expect(r.tool).toBe('file.loop');
   expect(r.description).toBe(await js<string>(page, "NOVA_LABEL['file.loop']"));
   expect(r.parameters).toBe('nothing');
   // what it takes comes from NOVA_ACTS
   expect((await map(page, { tool: 'win.fold', details: true })).parameters).toMatch(/direction: /);
-  expect(await map(page, { tool: 'file.loop', args: '{}' })).toEqual({ error: 'file.loop is a shortcut: run it with helm_action.' });
+  expect(await map(page, { tool: 'file.loop', args: '{}' })).toEqual({ error: 'file.loop is a shortcut: run it with nova_action.' });
   // the log names no shortcut id (the entry is other)
   expect(await js<boolean>(page, "log.text().includes('file.loop')")).toBe(false);
   expect(errors).toEqual([]);
@@ -221,7 +221,7 @@ bodies.push(['a shortcut id: details from its label, a run points to helm_action
 
 /* ---- the map's entries ---- */
 const entry = (page: Page, tool: string, args: Record<string, unknown>) => map(page, { tool, args: JSON.stringify(args) });
-/** A file of the world: its absolute path and how Nova names it (from the sidebar folder). */
+/** A file of the world: its absolute path and how Nova AI names it (from the sidebar folder). */
 const file = (w: World, sandbox: string, app: string, demo: string) =>
   w === 'app' ? { abs: path.join(sandbox, ...app.split('/')), say: app } : { abs: '~/Code/' + demo, say: demo };
 async function clean(page: Page) {
@@ -290,7 +290,7 @@ bodies.push(['machine: summary, processes and what stands out', async (page, err
   } finally {
     await js(page, 'MC.b.sample=__mcS;MC.b.kill=__mcK;MC.at=0;true');
   }
-  expect(await js(page, `ndWords('helm_tool',{tool:'machine',args:'{"what":"slow"}'})`)).toEqual({ label: 'Machine', arg: 'slow' });
+  expect(await js(page, `ndWords('nova_tool',{tool:'machine',args:'{"what":"slow"}'})`)).toEqual({ label: 'Machine', arg: 'slow' });
   // the log names the entry, never a process
   expect(await js<boolean>(page, "log.text().includes('python.exe')")).toBe(false);
   expect(errors).toEqual([]);
@@ -340,8 +340,8 @@ bodies.push(['file_menu: copy path, terminal and sidebar; Explorer and open in i
   expect(s.said).toContain('in the sidebar');
   expect((await entry(page, 'file_menu', { file: f.say, do: 'print' })).error).toMatch(/^file_menu: do must be one of copy_path, explorer/);
   if (w === 'demo') {
-    expect(await entry(page, 'file_menu', { file: f.say, do: 'explorer' })).toEqual({ error: 'Only in the Helm app.' });
-    expect(await entry(page, 'file_menu', { file: f.say, do: 'open_app' })).toEqual({ error: 'Only in the Helm app.' });
+    expect(await entry(page, 'file_menu', { file: f.say, do: 'explorer' })).toEqual({ error: 'Only in the Nova app.' });
+    expect(await entry(page, 'file_menu', { file: f.say, do: 'open_app' })).toEqual({ error: 'Only in the Nova app.' });
   }
   // a folder has no app of its own (the app; in the demo open_app refuses first)
   if (w === 'app') expect((await entry(page, 'file_menu', { file: 'alpha/src', do: 'open_app' })).error).toContain('is a folder');
@@ -482,8 +482,8 @@ bodies.push(['terminal clear empties the screen without typing', async (page, er
   // nothing typed (a terminal's own answers to the shell's queries, escape sequences, are not typing)
   expect(await js<string[]>(page, "__tt.__writes.filter(d=>!d.startsWith('\\x1b'))")).toEqual([]);
   // the window it acted on is the thread's
-  expect(await js<boolean>(page, `(async()=>{const c={cancelled:false};await novaRunTool('helm_tool',{tool:'terminal',args:'{"action":"clear"}'},c);return c.win===__tt})()`)).toBe(true);
-  expect(await js(page, `ndWords('helm_tool',{tool:'terminal',args:'{"action":"clear"}'})`)).toEqual({ label: 'Terminal', arg: 'clear' });
+  expect(await js<boolean>(page, `(async()=>{const c={cancelled:false};await novaRunTool('nova_tool',{tool:'terminal',args:'{"action":"clear"}'},c);return c.win===__tt})()`)).toBe(true);
+  expect(await js(page, `ndWords('nova_tool',{tool:'terminal',args:'{"action":"clear"}'})`)).toEqual({ label: 'Terminal', arg: 'clear' });
   await clean(page);
   expect(errors).toEqual([]);
 }]);
@@ -568,7 +568,7 @@ bodies.push(['new_file and new_folder create at once and show the row; taken and
 }]);
 
 const TAGS = ['@nova', '@hotkeys', '@machine', '@sidebar', '@previews', '@git', '@windows', '@terminal'];
-test.describe('Nova tool map (app)', { tag: ['@app', ...TAGS] }, () => {
+test.describe('Nova AI tool map (app)', { tag: ['@app', ...TAGS] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app', app.sandbox));
 
@@ -650,7 +650,7 @@ test.describe('Nova tool map (app)', { tag: ['@app', ...TAGS] }, () => {
     } finally {
       await js(page, `shipOf(${JSON.stringify(beta)}).st=__st;true`);
     }
-    /** A pull that is approved, then run, with Helm's questions answered by answer (askChoice stubbed: no dialog). */
+    /** A pull that is approved, then run, with Nova's questions answered by answer (askChoice stubbed: no dialog). */
     const pullWith = async (answer: string) => {
       await js(page, `window.__ac=askChoice;window.__asked=0;askChoice=async()=>{__asked++;return ${JSON.stringify(answer)}};true`);
       try {
@@ -682,26 +682,26 @@ test.describe('Nova tool map (app)', { tag: ['@app', ...TAGS] }, () => {
   });
 });
 
-test.describe('Nova tool map (demo)', { tag: ['@demo', ...TAGS] }, () => {
+test.describe('Nova AI tool map (demo)', { tag: ['@demo', ...TAGS] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo', ''));
 
   test('app-only entries refuse in the demo', async ({ preview }) => {
     const { page } = preview;
     await ready(page);
     await withEntries(page, { __apponly: TEST_ENTRY.replace("nd:'Test entry',", "nd:'Test entry',app:true,") }, async () => {
-      expect(await map(page, { tool: '__apponly', args: '{"what":"a"}' })).toEqual({ error: 'Only in the Helm app.' });
+      expect(await map(page, { tool: '__apponly', args: '{"what":"a"}' })).toEqual({ error: 'Only in the Nova app.' });
       // details still answer: they run nothing
       expect((await map(page, { tool: '__apponly', details: true })).ok).toBe(true);
       expect(await runs(page)).toBe(0);
       // the demo's catalog and list leave it out; the app's catalog as sent (all) has it
-      const desc = (all: boolean) => js<string>(page, `novaTools(${all}).find(t=>t.name==='helm_tool').description`);
+      const desc = (all: boolean) => js<string>(page, `novaTools(${all}).find(t=>t.name==='nova_tool').description`);
       expect(await desc(false)).not.toContain('\n__apponly: ');
       expect(await desc(true)).toContain('\n__apponly: ');
       expect((await map(page, {})).items).not.toContain('__apponly');
     });
     // git is app only: the demo's catalog leaves it out and a call answers so
-    expect(await entry(page, 'git', { action: 'branches' })).toEqual({ error: 'Only in the Helm app.' });
-    expect(await js<string>(page, "novaTools(false).find(t=>t.name==='helm_tool').description")).not.toContain('\ngit: ');
+    expect(await entry(page, 'git', { action: 'branches' })).toEqual({ error: 'Only in the Nova app.' });
+    expect(await js<string>(page, "novaTools(false).find(t=>t.name==='nova_tool').description")).not.toContain('\ngit: ');
     expect(preview.consoleErrors).toEqual([]);
   });
 });

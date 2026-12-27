@@ -1,7 +1,7 @@
-/* ==================== Nova's web search with a Tavily key (helm_tool's web_search) ====================
+/* ==================== Nova AI's web search with a Tavily key (nova_tool's web_search) ====================
    (plan docs/superpowers/plans/2026-12-11-nova-tavily-web-search.md, Task 4; rulings W1 to W6, W10 to W15, W17.) A free
-   Google AI key cannot ground with Google Search, so Nova gets a second web path: the map entry web_search (one call:
-   helm_tool {tool:'web_search', args:'{"query":...}'}). The app asks Rust (desktop.helm.novaWebSearch -> nova_web_search:
+   Google AI key cannot ground with Google Search, so Nova AI gets a second web path: the map entry web_search (one call:
+   nova_tool {tool:'web_search', args:'{"query":...}'}). The app asks Rust (desktop.nova.novaWebSearch -> nova_web_search:
    the Tavily key stays in Credential Manager, Rust checks the query (W4), keeps the caps (6 a minute, 60 a day), calls
    Tavily, cleans and cuts the results and answers fixed codes); the demo answers from DEMO_WEB (no network, no key: the
    key state is WS.demoKey, memory only). The page keeps at most WS_PER_TURN searches per reply turn (ETURN). Results
@@ -9,28 +9,28 @@
    NG_SRC), so the answer card and the news reader take them as they take Google's grounding, and they reach Gemini
    only inside one untrusted block (wsAnswer: NOVA_UNTRUSTED_NOTE in said, the whole cut to WS_ANSWER by shortening the
    snippets evenly, bidi and invisible characters gone). Nothing is ever fetched from a result's address: a source opens
-   only by the user's click (nsOpenSource). A plan never searches (PL_MAP_OUT, part 7698). Logs: helm_tool's line
+   only by the user's click (nsOpenSource). A plan never searches (PL_MAP_OUT, part 7698). Logs: nova_tool's line
    (entry, ok, ms) and the sources' counts; never the query, a title, an address, a host or a snippet. */
 const WS_PER_TURN=2,WS_ANSWER=3000,WS_TIMES=['day','week','month','year'],WS_WAIT=16000,WS_TITLE=200,WS_SNIPPET=300,WS_KEEP=32;
 /* turns: searches per NOVA.sess + turn; key: the last key state read ({has, state}); demoKey: the demo's key.
-   Settings > Nova keys and usage's Web answers (part 100, Task 6; in Nova API since Task 7, part 105): view (Rust's nova_search_key, or the demo's: {has, last4,
+   Settings > Nova AI keys and usage's Web answers (part 100, Task 6; in Nova AI API since Task 7, part 105): view (Rust's nova_search_key, or the demo's: {has, last4,
    missing, unreadable, state, google, google_key}), tstate (what the last key check said: ok, refused, limit; '' after a
    key change), check (the month's credits from the last ok check {used, limit, at}), checkAt (when the last check was
    answered: the group's open checks again only after WS_CHECK_EVERY), msg/cls (the group's message), busy (a key action
    on its way), confirm (Remove asks), demoGoogle (the demo's Google lane: on, refused, unknown). auto: the search
-   whose results Helm opens in the Web card by itself unless Nova shows them ({sess, turn, q, topic, ms, timer}, wsAutoArm); autoMs:
+   whose results Nova opens in the Web card by itself unless Nova AI shows them ({sess, turn, q, topic, ms, timer}, wsAutoArm); autoMs:
    how long after the results it opens (WS_AUTO_SOON; a test hook, see wsAutoMsFor). All memory only */
 const WS_AUTO_SOON=1000,WS_AUTO_NEWS=6000,WS_AUTO_AGAIN=1500;
 const WS={turns:new Map(),key:null,demoKey:{has:true,last4:'k3Qf',state:'ok'},
   view:null,tstate:'',check:null,checkAt:0,msg:'',cls:'',busy:false,confirm:false,demoGoogle:'refused',auto:null,autoMs:WS_AUTO_SOON};
 const WS_SAY={
-  ENOKEY:'No web search key. The user can add a free Tavily key in Settings > Nova keys and usage.',
+  ENOKEY:'No web search key. The user can add a free Tavily key in Settings > Nova AI keys and usage.',
   EGROUNDED:'Google Search is on in this talk. Answer with it, not web_search.',
   EQUERY:'That search has a path, a key or a long code in it. Search only plain words the user asked about.',
-  'ECAP:minute':"Helm's limit: at most 6 web searches a minute. Try again in a minute.",
-  'ECAP:day':"Helm's limit: at most 60 web searches a day. Try again tomorrow.",
+  'ECAP:minute':"Nova's limit: at most 6 web searches a minute. Try again in a minute.",
+  'ECAP:day':"Nova's limit: at most 60 web searches a day. Try again tomorrow.",
   ETURN:'Two web searches already for this question. Answer with what you found.',
-  EREFUSED:'Tavily refused the search key. The user can paste a new key in Settings > Nova keys and usage.',
+  EREFUSED:'Tavily refused the search key. The user can paste a new key in Settings > Nova AI keys and usage.',
   ELIMIT:"The Tavily key's free searches for this month are used up. Web search works again when Tavily's month starts over.",
   ERATE:'Tavily is busy right now. Try again in a minute.',
   ENET:'Cannot reach Tavily. Check the internet connection.',
@@ -212,7 +212,7 @@ async function wsRun(a,ctx){
     let timer;
     try{
       const late=new Promise((_,no)=>{timer=setTimeout(()=>no('ETIMEOUT'),novaLeft(ctx,WS_WAIT));});
-      const f=await Promise.race([desktop.helm.novaWebSearch(raw,topic,time),late]);
+      const f=await Promise.race([desktop.nova.novaWebSearch(raw,topic,time),late]);
       hits=Array.isArray(f?.hits)?f.hits:[];
       /* searched shows only the query as Rust checked and sent it (query_ok), never the raw words */
       q=typeof f?.query==='string'?f.query:'';
@@ -227,9 +227,9 @@ async function wsRun(a,ctx){
   return wsAnswer(hits);
 }
 
-/* ---- the Web card Helm opens by itself (the user, 2026-12-13: "when I search I want it to open it"; 2026-12-15: as soon
+/* ---- the Web card Nova opens by itself (the user, 2026-12-13: "when I search I want it to open it"; 2026-12-15: as soon
    as the results are in) ----
-   Nova often answers a search without calling show, or says nothing at all, and then nothing opens. A search with
+   Nova AI often answers a search without calling show, or says nothing at all, and then nothing opens. A search with
    results in a live talk (news searches too) arms one wait (WS.auto: the talk, the turn, the query as Rust checked it).
    It fires wsAutoMsFor(topic) after the results arrive: WS_AUTO_SOON (1 s) for a general search, WS_AUTO_NEWS (6 s) for
    a news search, since for the news her show call follows the results by a few seconds (in the app Rust is in thinking
@@ -238,16 +238,16 @@ async function wsRun(a,ctx){
    once she neither speaks nor runs a call (while she does, the wait re-arms WS_AUTO_AGAIN) and at once when her reply
    ends (Rust's state event back to listening, novaSpoke, part 660). A show of answer or news meanwhile disarms it (the show
    tool before it checks its arguments, so a call that fails and is sent again counts; ansAct and newsAct too), and so
-   does the talk's end (ngReset). Firing waits for Nova's queued calls (NOVA_TQ), then adds the search's results to the Web
+   does the talk's end (ngReset). Firing waits for Nova AI's queued calls (NOVA_TQ), then adds the search's results to the Web
    card as an answer item (ansAuto, part 7691), selected there, through nsLand: the card opens (the user asked, in a live
-   talk) unless a question or the tour is on screen, else only its chip. Nova's own show later takes the auto item's place.
-   The links are only Tavily's results (ngTake); nothing in Nova's words or the web text decides it. Logs: {op:'auto',
+   talk) unless a question or the tour is on screen, else only its chip. Nova AI's own show later takes the auto item's place.
+   The links are only Tavily's results (ngTake); nothing in Nova AI's words or the web text decides it. Logs: {op:'auto',
    why, sources}, counts and fixed words only */
 /* the wait for a search of this topic: the hook when a test set it, else the news wait for news, else the general one */
 const wsAutoMsFor=topic=>WS.autoMs!==WS_AUTO_SOON?WS.autoMs:topic==='news'?WS_AUTO_NEWS:WS_AUTO_SOON;
 function wsAutoArm(turn,q,topic){
   if(!NOVA.live||!Number.isInteger(turn)||!nsSources(turn).src.length)return;
-  /* the card Helm already opened for this turn takes the new results through its ground hook (ansGround) */
+  /* the card Nova already opened for this turn takes the new results through its ground hook (ansGround) */
   const last=ANS.list.at(-1);
   if(last?.auto&&last.sess===NOVA.sess&&last.turn===turn)return;
   wsAutoOff();
@@ -269,7 +269,7 @@ async function wsAutoFire(p,why){
   if(why==='wait'&&(NOVA.state==='speaking'||NOVA.state==='working'||NOVA_CALLS.size)){
     clearTimeout(p.timer);p.timer=setTimeout(()=>wsAutoFire(p,'wait'),WS_AUTO_AGAIN);return;
   }
-  /* a show call already queued runs first (Nova's calls run one at a time) */
+  /* a show call already queued runs first (Nova AI's calls run one at a time) */
   try{await NOVA_TQ;}catch{}
   if(WS.auto!==p||p.sess!==NOVA.sess||!NOVA.live)return;
   wsAutoOff();
@@ -283,7 +283,7 @@ async function wsAutoFire(p,why){
 async function wsKeyState(){
   if(!IN_TAURI)return{has:!!WS.demoKey.has,state:WS.demoKey.state};
   try{
-    const v=await desktop.helm.novaSearchKey();
+    const v=await desktop.nova.novaSearchKey();
     WS.key={has:!!v?.has,state:v?.unreadable?'unreadable':typeof v?.state==='string'?v.state:'unknown'};
   }catch{WS.key={has:false,state:'unknown'};}
   return{...WS.key};

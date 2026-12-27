@@ -14,7 +14,7 @@ import { sideRow } from '../fixtures/deck';
  * installed falls back to the first shell found, with a note in Settings. The demo keeps its sample list.
  *
  * The app tests share one app and one sandbox and run in order. "Found" is checked against what this computer has, and
- * a shell that comes and goes is played by answering Helm's own "where nu" question (the page's desktop.childProcess).
+ * a shell that comes and goes is played by answering Nova's own "where nu" question (the page's desktop.childProcess).
  */
 
 const read = <T>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e) as T, expr);
@@ -48,7 +48,7 @@ async function detectAgain(page: Page) {
   await expect(b).toBeEnabled();
 }
 /**
- * Helm's "where nu" answers with a path (Nushell is installed), with nothing (it is not), runs out of time, cannot
+ * Nova's "where nu" answers with a path (Nushell is installed), with nothing (it is not), runs out of time, cannot
  * start, or answers as this computer does.
  */
 const nushell = (page: Page, how: 'there' | 'gone' | 'timeout' | 'fails' | 'real') =>
@@ -84,7 +84,7 @@ const HOSTILE = [
   '%ComSpec% ^e ;f $(mkdir pwned) `mkdir pwned`',
   'plain folder',
 ];
-/** Every kind of shell Helm knows, with sample data, and what its start line and variables are for a folder. */
+/** Every kind of shell Nova knows, with sample data, and what its start line and variables are for a folder. */
 const startLines = (page: Page, cwd: string) =>
   page.evaluate((cwd) => {
     const g = globalThis as any;
@@ -140,7 +140,7 @@ const termText = (page: Page, i: number) =>
     return out.join('\n');
   }, i);
 
-/** What this computer has, asked from Node the way Helm asks. */
+/** What this computer has, asked from Node the way Nova asks. */
 function onThisComputer() {
   const run = (file: string, args: string[], enc: BufferEncoding = 'utf8') => {
     try {
@@ -207,7 +207,7 @@ test.describe('the shells found on this computer (app)', { tag: ['@app', '@termi
     await openShells(page);
     await expect(page.locator('.prefs .pf-shell .nm')).toHaveText(all);
     await expect(page.locator('.prefs [data-act="shells-detect"]')).toHaveText('Detect again');
-    await expect(page.locator('.prefs [data-out="shellNote"]')).toHaveText('Helm looks for shells when it starts and when this page opens.');
+    await expect(page.locator('.prefs [data-out="shellNote"]')).toHaveText('Nova looks for shells when it starts and when this page opens.');
     await expect(page.locator('.prefs [data-out="shellNote"]')).not.toHaveClass(/\bwarn\b/);
     await closeSheet(page);
 
@@ -264,7 +264,7 @@ test.describe('the shells found on this computer (app)', { tag: ['@app', '@termi
       // picking a shell again clears the note
       await openShells(page);
       await page.locator(`.prefs [data-shell="cmd"]`).click();
-      await expect(note).toHaveText('Helm looks for shells when it starts and when this page opens.');
+      await expect(note).toHaveText('Nova looks for shells when it starts and when this page opens.');
       await expect(note).not.toHaveClass(/\bwarn\b/);
       await page.locator(`.prefs [data-shell="${first}"]`).click();
       await closeSheet(page);
@@ -279,7 +279,7 @@ test.describe('the shells found on this computer (app)', { tag: ['@app', '@termi
     await ready(page);
     const real = await ids(page);
     test.skip(real.includes('nu'), 'Nushell is installed here, so a kept Nushell entry would be right');
-    // the list kept from "last time" names a shell that is no longer there, an entry Helm does not know and a broken one
+    // the list kept from "last time" names a shell that is no longer there, an entry Nova does not know and a broken one
     await read(
       page,
       "store.set(SHELLS_KEY,[...store.get(SHELLS_KEY),{id:'nu',file:'C:\\\\e2e-not-here\\\\nu.exe'},{id:'zzz',file:'C:\\\\x.exe'},{id:'wsl:a b',file:'wsl.exe',distro:'a b'}])",
@@ -332,7 +332,7 @@ test.describe('the shells found on this computer (app)', { tag: ['@app', '@termi
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('a terminal opened before Helm finished starting gets the real shell in the real folder, never a demo shell', async ({ app, sandbox }) => {
+  test('a terminal opened before Nova finished starting gets the real shell in the real folder, never a demo shell', async ({ app, sandbox }) => {
     test.setTimeout(90_000);
     const { page } = app;
     await ready(page);
@@ -382,7 +382,7 @@ test.describe('a folder name never runs a command (app)', { tag: ['@app', '@term
     const kinds = ['cmd', 'powershell', 'pwsh', 'gitbash'].filter((k) => found.includes(k));
     expect(kinds).toContain('cmd');
     for (const [n, name] of HOSTILE.entries()) {
-      const dir = path.join(sandbox, `HELMDIR${n} ${name}`);
+      const dir = path.join(sandbox, `NOVADIR${n} ${name}`);
       fs.mkdirSync(dir);
       for (const id of kinds) {
         const i: number = await page.evaluate(
@@ -394,7 +394,7 @@ test.describe('a folder name never runs a command (app)', { tag: ['@app', '@term
           [id, dir] as const,
         );
         // the prompt names the folder: the shell stands in it
-        await expect.poll(() => termText(page, i), { timeout: 60_000, message: `${id} in ${name}` }).toContain(`HELMDIR${n}`);
+        await expect.poll(() => termText(page, i), { timeout: 60_000, message: `${id} in ${name}` }).toContain(`NOVADIR${n}`);
         expect(await read<string>(page, `tiles.filter(t=>t.term)[${i}].state`), `${id} in ${name}`).not.toBe('dead');
         // closed and gone before the next one opens, so the index of the next is its own
         await read(page, `void closeTile(tiles.filter(t=>t.term)[${i}])`);

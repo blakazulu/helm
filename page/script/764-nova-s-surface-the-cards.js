@@ -1,11 +1,11 @@
-/* ==================== Nova's surface: the cards (round 65 B) ====================
+/* ==================== Nova AI's surface: the cards (round 65 B) ====================
    A chip opens its card (article.ns-card in the dock's layer, NS.layer): a header (the kind's icon, title and meta,
    then Pin, Fold "Back to the dock" and Close), a scrolling body the kind fills (def.body), eight resize handles. It
    grows out of its chip and folds back into it (nsOpen, nsFold); Close also takes the chip away (nsClose), except for
    a live kind with something in it and a kind whose chip is always there (def.always: pad, time, web, digest), whose Close only folds. A card moved or resized stays exactly there (S.geo, in
    board pixels; nsKeepGeo); the others sit beside the dock in lanes (nsLayout), flowing around the cards the user
-   placed and Nova's ball and captions. Every card stays inside the board: a saved one bigger than the board is shrunk
-   to fit (Review Focus 1). A press outside the cards, the dock and menus, Esc at the end of Helm's chain
+   placed and Nova AI's ball and captions. Every card stays inside the board: a saved one bigger than the board is shrunk
+   to fit (Review Focus 1). A press outside the cards, the dock and menus, Esc at the end of Nova's chain
    (nsEscEnd) and the end of a talk (nsTalkEnded) fold or close what is not pinned (a card the user is in stays,
    NS.held, until the user leaves it). A drag writes one translate per
    frame (nsTrack). Logs fixed words and kind keys only. */
@@ -31,13 +31,13 @@ function nsCardEl(c){
     '<div class="ns-bw"><div class="ns-bi"><div class="ns-b ns-body"></div></div></div>'+
     NS_RZ.map(d=>`<i class="ns-rz" data-rz="${d}" aria-hidden="true"></i>`).join('');
   /* keys: app.escape nova.approve nova.cancel
-     Esc in a card folds it; a pinned card only gives the focus back. Not when Helm's chain took the Esc already.
+     Esc in a card folds it; a pinned card only gives the focus back. Not when Nova's chain took the Esc already.
      A card that waits for the user (def.review(): a plan or command to approve, a step that asks first, part 7697)
      takes Enter and Esc first, only from a real key (isTrusted) with no modifier: Enter, not held (repeat), not in a
      field, on the card, a part of it that is no button, or its primary button, approves (or runs the step); Enter on
      another button is that button's own. Such an Enter that is held or modified does nothing at all (no button click
      either). Esc cancels, but not from a field of the card; when cancel did nothing (false) the fold runs as before.
-     approve and cancel get the key event too, so a kind can make the user's ctx of it (nvUserCtx). Nova's hush took an Esc while she
+     approve and cancel get the key event too, so a kind can make the user's ctx of it (nvUserCtx). Nova AI's hush took an Esc while she
      speaks before it got here (nova.hush, part 070) */
   el.addEventListener('keydown',e=>{
     const def=NS_KINDS[c.kind];
@@ -61,8 +61,8 @@ function nsCardEl(c){
     nsFold(c.kind,{refocus:true});
   });
   /* a card held open at the end of a talk (the user was in it, nsTalkEnded) goes once the user leaves it: nsTalkEnded
-     runs once more. A focusout alone is not leaving: Helm's window losing the focus (Open in browser, Alt+Tab) fires
-     one with relatedTarget null, and so does a focused control the card repaints. So it is judged a moment later: Helm
+     runs once more. A focusout alone is not leaving: Nova's window losing the focus (Open in browser, Alt+Tab) fires
+     one with relatedTarget null, and so does a focused control the card repaints. So it is judged a moment later: Nova
      has the focus, it is outside the card, and no other talk is live (that talk's own end decides) */
   el.addEventListener('focusout',()=>{
     if(NS.held!==c.kind)return;
@@ -219,7 +219,7 @@ function nsFoldLoose(){for(const c of nsOpenCards())if(!nsPinned(c.kind))nsFold(
 
 /* ---- where the cards go ---- */
 const nsHit=(a,b,m=0)=>a.l<b.r+m&&a.r+m>b.l&&a.t<b.b+m&&a.b+m>b.t;
-/* Nova's ball and her captions, as boxes in board pixels */
+/* Nova AI's ball and her captions, as boxes in board pixels */
 function nsNovaBoxes(){
   const out=[],nv=nsNova();if(!nv)return out;
   out.push({l:nv.x-nv.r,t:nv.y-nv.r,r:nv.x+nv.r,b:nv.y+nv.r});
@@ -292,7 +292,7 @@ function nsLayoutCards(){
       for(const p of [...lane,...rest])put(p,dir>0?edge:edge-p.ca,clamp(lo,p.a??p.want,Math.max(lo,hi-p.s)));
       break;
     }
-    /* then past the user's cards and Nova: a slot that meets one moves past it; what no longer fits waits for the next lane */
+    /* then past the user's cards and Nova AI: a slot that meets one moves past it; what no longer fits waits for the next lane */
     const later=[];let cur=lo,wide=0;
     for(const p of lane){
       if(later.length){later.push(p);continue;}
@@ -329,7 +329,7 @@ function nsKeepGeo(kind,patch){
 function nsMove(c,e){
   const el=c.card;let x0,y0;
   nsTrack(e,{start(){el.classList.remove('placed');el.classList.add('lift');x0=c.px;y0=c.py;},
-    /* a card folded or closed during the drag (the talk ended, Nova, an Esc) ends it quietly */
+    /* a card folded or closed during the drag (the talk ended, Nova AI, an Esc) ends it quietly */
     move(dx,dy){if(c.card!==el)return;const {w,h}=nsDims();nsSetPos(c,clamp(0,x0+dx,Math.max(0,w-el.offsetWidth)),clamp(0,y0+dy,Math.max(0,h-el.offsetHeight)));},
     end(){el.classList.remove('lift');if(c.card!==el)return;el.classList.add('placed');nsKeepGeo(c.kind,{x:c.px,y:c.py,w:el.offsetWidth});nsLayout();
       log.info('nova','surface',{what:'moved',kind:nsKindLog(c.kind)});}});
@@ -382,13 +382,13 @@ function nsWire(){
   });
 }
 /* a press (the main button) anywhere else folds the open cards that are not pinned; a right-click (a menu) does not, nor
-   a press on Helm's question (a card's Forget asks with askChoice, and its card stays open for the answer) */
+   a press on Nova's question (a card's Forget asks with askChoice, and its card stays open for the answer) */
 document.addEventListener('pointerdown',e=>{
   if(e.button!==0||!NS.layer||!nsOpenCards().some(c=>!nsPinned(c.kind)))return;
   if(e.target.closest?.('.ns-card,.ns-dock,.menu,#nova .nova-hit,.dlg,.dlg-scrim'))return;
   nsFoldLoose();
 },true);
-/* the end of Helm's Esc chain: nothing before took the Esc and neither a terminal, the editor nor a text field (nor a
+/* the end of Nova's Esc chain: nothing before took the Esc and neither a terminal, the editor nor a text field (nor a
    card, which has its own) has the keys. The folding waits for the Esc to reach the window, so a handler further on
    that takes it (stops it or prevents its default) keeps the cards open */
 function nsEscEnd(e){

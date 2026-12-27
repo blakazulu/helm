@@ -13,7 +13,7 @@
 //! a temporary file beside it and a rename, so a file is never half written. A
 //! file is locked (listed, never written) when it is read-only, binary (a NUL
 //! byte), not UTF-8 text, too big, gone, outside the root or inside `.git`; the
-//! page adds files with unsaved edits in Helm. What Undo needs (each changed
+//! page adds files with unsaved edits in Nova. What Undo needs (each changed
 //! file's exact old bytes and the hash of what was written) stays in memory for
 //! this run until the next replace; Undo puts back only files still as written.
 //!
@@ -98,7 +98,7 @@ pub struct Pick {
 pub struct Done {
     pub path: String,
     /// done, changed (on disk since the plan), readonly, gone, failed, none
-    /// (nothing ticked matched); for undo also unsaved (skipped: edits in Helm).
+    /// (nothing ticked matched); for undo also unsaved (skipped: edits in Nova).
     pub st: &'static str,
     /// Matches written.
     pub n: usize,
@@ -445,7 +445,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let tmp = dir.join(format!(
-        ".{name}.helm-replace-{}-{}.tmp",
+        ".{name}.nova-replace-{}-{}.tmp",
         std::process::id(),
         TMP.fetch_add(1, Ordering::Relaxed)
     ));
@@ -491,7 +491,7 @@ impl Replaces {
             if o.regex {
                 "That is not a valid regular expression.".to_string()
             } else {
-                "Helm could not search for that text.".to_string()
+                "Nova could not search for that text.".to_string()
             }
         })?;
         let root = PathBuf::from(if o.root.is_empty() { &o.dir } else { &o.root });
@@ -591,7 +591,7 @@ impl Replaces {
 
     /// Puts back every file the last replace wrote that is still as written; one
     /// changed since (or gone) is named and left alone, and dropped. A file in
-    /// `skip` (unsaved edits in Helm) is named "unsaved" and not touched, and one
+    /// `skip` (unsaved edits in Nova) is named "unsaved" and not touched, and one
     /// that could not be read or written is "failed": both keep their old bytes, so
     /// a later Undo can still put them back (unless a newer replace wrote meanwhile).
     pub fn undo(&self, skip: &[String]) -> Applied {
@@ -944,7 +944,7 @@ mod tests {
             lines: vec![1],
         });
         assert_eq!(r.apply(plan.id, &picks).unwrap().written, 2);
-        // a.txt is open with unsaved edits in Helm (named as the page may name it)
+        // a.txt is open with unsaved edits in Nova (named as the page may name it)
         let u = r.undo(&[a.to_uppercase().replace('\\', "/")]);
         assert_eq!(u.written, 1);
         assert_eq!(u.files.iter().find(|f| f.path == a).unwrap().st, "unsaved");

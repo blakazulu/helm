@@ -1,20 +1,20 @@
-/* Records the Helm video's screen footage from the demo page (demo data only) and puts it together with the narration.
+/* Records the Nova video's screen footage from the demo page (demo data only) and puts it together with the narration.
 
-   node video/record.mjs            record all scenes, then build video/out/helm-video.mp4
+   node video/record.mjs            record all scenes, then build video/out/nova-video.mp4
    node video/record.mjs --shots    also save a still at the end of each scene (video/out/shots)
 
    The scenes, their on-screen captions and timings are in video/script.json (slot = seconds).
    Needs _preview.html (tools/preview.ps1), e2e's node_modules (Playwright) and ffmpeg on PATH.
-   Narration: video/narrate.mjs writes one WAV per scene (01-*.wav ... 11-*.wav) into HELM_NARRATION. */
+   Narration: video/narrate.mjs writes one WAV per scene (01-*.wav ... 11-*.wav) into NOVA_NARRATION. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { HERE, serve, open, startCapture, js, sleep, pointer, keycap } from './lib.mjs';
 
 const OUT = path.join(HERE, 'out');
-const SHORT = process.argv.includes('--short');   /* the 1-minute explainer: video/script-60.json, helm-video-60.mp4 */
-const TAG = SHORT ? 'helm-video-60' : 'helm-video';
-const NARRATION = process.env.HELM_NARRATION ?? `C:/Code/Tools/Voice Studio/output/${TAG}`;
+const SHORT = process.argv.includes('--short');   /* the 1-minute explainer: video/script-60.json, nova-video-60.mp4 */
+const TAG = SHORT ? 'nova-video-60' : 'nova-video';
+const NARRATION = process.env.NOVA_NARRATION ?? `C:/Code/Tools/Voice Studio/output/${TAG}`;
 const SHOTS = process.argv.includes('--shots');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -95,10 +95,10 @@ const chapters = [
     await sleep(1500); await reveal('[data-b]');
     await sleep(2600);
   },
-  /* 2. meet Helm: the logo, then the board fills; each window opens linked to the one before it, so the lines draw in */
+  /* 2. meet Nova: the logo, then the board fills; each window opens linked to the one before it, so the lines draw in */
   async () => {
     const icon = await js(page, 'drawIcon()');
-    await card(`<img class="vlogo" src="${icon}"><div class="vl vbig" data-a>Helm</div>`);
+    await card(`<img class="vlogo" src="${icon}"><div class="vl vbig" data-a>Nova</div>`);
     await sleep(120); await reveal('.vlogo'); await sleep(300); await reveal('[data-a]');
     await js(page, `tiles.slice().forEach(t=>closeTile(t))`);
     await sleep(900);
@@ -300,9 +300,9 @@ const chapters = [
     await sleep(500);
     const icon = await js(page, 'drawIcon()');
     await js(page, `window.__hideCur(true)`);
-    await card(`<div class="vl" data-a>VS Code is where you write code.</div><div class="vl" data-b>Helm is where you run the people who write it for you.</div>`);
+    await card(`<div class="vl" data-a>VS Code is where you write code.</div><div class="vl" data-b>Nova is where you run the people who write it for you.</div>`);
     await sleep(150); await reveal('[data-a]'); await sleep(1700); await reveal('[data-b]'); await sleep(2000);
-    await card(`<img class="vlogo" src="${icon}"><div class="vl vbig" data-a>Helm</div><div class="vs" data-b>Mission control for your agents.</div>`);
+    await card(`<img class="vlogo" src="${icon}"><div class="vl vbig" data-a>Nova</div><div class="vs" data-b>Mission control for your agents.</div>`);
     await sleep(120); await reveal('.vlogo'); await sleep(300); await reveal('[data-a]'); await sleep(700); await reveal('[data-b]'); await sleep(1600);
   },
 ];
@@ -420,9 +420,9 @@ const shortChapters = [
     await sleep(300);
     const icon = await js(page, 'drawIcon()');
     await js(page, `window.__hideCur(true)`);
-    await card(`<div class="vl" data-a>VS Code is where you write code.</div><div class="vl" data-b>Helm is where you run the people who write it for you.</div>`);
+    await card(`<div class="vl" data-a>VS Code is where you write code.</div><div class="vl" data-b>Nova is where you run the people who write it for you.</div>`);
     await sleep(100); await reveal('[data-a]'); await sleep(1300); await reveal('[data-b]'); await sleep(1500);
-    await card(`<img class="vlogo" src="${icon}"><div class="vl vbig" data-a>Helm</div><div class="vs" data-b>Mission control for your agents.</div>`);
+    await card(`<img class="vlogo" src="${icon}"><div class="vl vbig" data-a>Nova</div><div class="vs" data-b>Mission control for your agents.</div>`);
     await sleep(100); await reveal('.vlogo'); await sleep(250); await reveal('[data-a]'); await sleep(500); await reveal('[data-b]'); await sleep(900);
   },
 ];

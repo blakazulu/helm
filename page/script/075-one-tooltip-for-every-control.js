@@ -1,5 +1,5 @@
 /* ---- one tooltip for every control (the user, 2026-12-14) ----
-   Every control's tip is Helm's dark .tip (the look the top bar's tips had), never the browser's white one: the page
+   Every control's tip is Nova's dark .tip (the look the top bar's tips had), never the browser's white one: the page
    writes data-tip where it used to write title. One element, built on first use; one set of delegated listeners on
    the window, no listener per control, nothing per frame, no polling.
    - Text: data-tl (a control with a KEYS id; "{k}" marks where its keys go) or data-tip. Caps: the control's KEYS id

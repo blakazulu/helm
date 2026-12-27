@@ -7,14 +7,14 @@ import { codexTrust, lines } from '../fixtures/tui-samples';
 
 /**
  * A team with several builders (parts 323, 3241 and 3242, team_git.rs) on a real git project: the tests are the agents. They write
- * the request files helm.exe --team-tool writes, change files in the builders' worktrees, and read the replies.
+ * the request files nova.exe --team-tool writes, change files in the builders' worktrees, and read the replies.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const task = (id: string, files: string[], needs: string[] = []) => ({ id, title: 'Task ' + id, task: 'Do part ' + id, files, needs });
 
 /* WebView2 runs Tauri's start-up scripts in every frame; the mockup preview's frames (without allow-scripts) refuse them and say
-   so in the console: the sandbox at work, not an error of Helm's (as in previews.spec.ts) */
-const SANDBOX_NOTE = /^Blocked script execution in 'http:\/\/helmpreview\.localhost\/\w+(?:\/[^']+)?' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
+   so in the console: the sandbox at work, not an error of Nova's (as in previews.spec.ts) */
+const SANDBOX_NOTE = /^Blocked script execution in 'http:\/\/novapreview\.localhost\/\w+(?:\/[^']+)?' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
 
 async function team(page: Page, sandbox: string, name: string, lim: object, manager = 'codex') {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
@@ -23,15 +23,15 @@ async function team(page: Page, sandbox: string, name: string, lim: object, mana
   const git = (...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' });
   for (const f of ['a', 'b', 'c', 'd', 'e']) fs.writeFileSync(path.join(dir, f + '.txt'), `${f} one\n`);
   git('init', '--quiet', '--initial-branch=main');
-  for (const [k, v] of [['user.name', 'Helm E2E'], ['user.email', 'e2e@helm.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git('config', k, v);
+  for (const [k, v] of [['user.name', 'Nova E2E'], ['user.email', 'e2e@nova.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git('config', k, v);
   git('add', '-A');
   git('commit', '--quiet', '--no-verify', '-m', 'first');
-  // Codex is a builder only with its own Windows sandbox on, and Helm reads that from its settings
+  // Codex is a builder only with its own Windows sandbox on, and Nova reads that from its settings
   const own = path.join(sandbox, '.codex', 'config.toml'), had = fs.existsSync(own) ? fs.readFileSync(own) : null;
   fs.mkdirSync(path.dirname(own), { recursive: true });
   fs.writeFileSync(own, '[windows]\nsandbox = "unelevated"\n');
   // the windows start no real program, and what the PC has free decides nothing
-  await js(page, "(globalThis.__k=[aiLook,AIC.info,aiCmd,desktop.helm.teamMem],desktop.helm.teamMem=async l=>({free:21*2**30,used:l.map(()=>0)}),aiLook=async()=>{},AIC.info={claude:{path:'claude',onPath:true},codex:{path:'codex',onPath:true},open:{path:''}},aiCmd=()=>'echo x',aiSet('codex',true),1)");
+  await js(page, "(globalThis.__k=[aiLook,AIC.info,aiCmd,desktop.nova.teamMem],desktop.nova.teamMem=async l=>({free:21*2**30,used:l.map(()=>0)}),aiLook=async()=>{},AIC.info={claude:{path:'claude',onPath:true},codex:{path:'codex',onPath:true},open:{path:''}},aiCmd=()=>'echo x',aiSet('codex',true),1)");
   const calls = await js<string>(page, 'CK.dir');
   await js(page, `(addRepo(${JSON.stringify(dir)}),teamStart(${JSON.stringify(dir)},'All parts are done',{manager:'${manager}',builder:'codex',reviewer:'codex'},0,'type a.txt',null,{lim:${JSON.stringify(lim)}}).then(()=>1))`);
   const agent = <T = unknown>(id: string, what: string) => js<T>(page, `(a=>a&&(${what}))(TT.agents.find(a=>a.id==='${id}'))`);
@@ -57,7 +57,7 @@ async function team(page: Page, sandbox: string, name: string, lim: object, mana
   const step = (id: string) => agent<string>(id, 'TMR.step(a)');
   const at = (id: string, s: string | RegExp) => expect.poll(() => step(id), { timeout: 60_000 }).toMatch(s);
   const st = (id: string) => js<string>(page, `TT.tasks.find(t=>t.id==='${id}').st`);
-  /** the task is done, and so is all that Helm does after the merge */
+  /** the task is done, and so is all that Nova does after the merge */
   const merged = (id: string) => expect.poll(() => js<string>(page, `TT.tasks.find(t=>t.id==='${id}').st+!!TT.job`), { timeout: 60_000 }).toBe('donefalse');
   /** the message is there: a get_work before that gives only the notes */
   const told = (id: string, text: string) => expect.poll(() => agent(id, `a.box.some(m=>m.text.includes(${JSON.stringify(text)}))`), { timeout: 60_000 }).toBe(true);
@@ -91,7 +91,7 @@ async function team(page: Page, sandbox: string, name: string, lim: object, mana
     fs.rmSync(out);
     return a.text;
   };
-  /** Helm closes and starts again: the windows and all that was at work are gone, the settings and the folders stay */
+  /** Nova closes and starts again: the windows and all that was at work are gone, the settings and the folders stay */
   const restart = async () => {
     await js(page, "(ttSave(true),clearInterval(TT.timer),ttUndraw(TT),TT=null,[...tiles].filter(t=>t.ai).forEach(t=>closeTile(t)),1)");
     await expect.poll(() => js(page, 'tiles.filter(t=>t.ai).length')).toBe(0);
@@ -105,7 +105,7 @@ async function team(page: Page, sandbox: string, name: string, lim: object, mana
     if (had) fs.writeFileSync(own, had);
     else fs.rmSync(own, { force: true });
     await js(page, 'Promise.resolve(TT&&ttClose()).then(()=>1)');
-    await js(page, '([aiLook,AIC.info,aiCmd,desktop.helm.teamMem]=__k,1)');
+    await js(page, '([aiLook,AIC.info,aiCmd,desktop.nova.teamMem]=__k,1)');
   };
   return { dir, git, agent, ask, call, step, at, st, merged, told, write, approve, card, reply, restart, end };
 }
@@ -279,7 +279,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
     });
   });
 
-  test('mockups without a question: Helm asks, shows them in the project and holds what is handed in', async ({ app, sandbox }) => {
+  test('mockups without a question: Nova asks, shows them in the project and holds what is handed in', async ({ app, sandbox }) => {
     const { page } = app;
     await withTeam(page, sandbox, 'tree-mockups', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
       fs.mkdirSync(path.join(t.dir, 'mockups', 'Task-1'), { recursive: true });
@@ -294,7 +294,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       // beside the user's own file, never over it
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', 'one.html'), 'utf8')).toBe('<p>mine</p>\n');
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', '2', 'two.html'), 'utf8')).toBe('<p>two</p>\n');
-      // Send in the preview that Helm opened would answer it: not by Nova, and not by a script's click
+      // Send in the preview that Nova opened would answer it: not by Nova AI, and not by a script's click
       const two = "[...svPreviews()[0]?.el.querySelectorAll('.sv-mk')??[]].find(b=>b.dataset.mk.endsWith('two.html'))", send = "svPreviews()[0].el.querySelector('[data-wv=send]')";
       await expect.poll(() => js(page, `!!${two}`)).toBe(true);
       // the first click shows a mockup, the second one picks it
@@ -306,7 +306,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       };
       await pick();
       await expect.poll(() => js(page, `${send}.disabled`)).toBe(false);
-      expect((await js<{ error?: string }>(page, `novaRunTool('use_helm',{action:'press',ref:seeRef(${send})})`)).error).toContain('only you choose');
+      expect((await js<{ error?: string }>(page, `novaRunTool('use_app',{action:'press',ref:seeRef(${send})})`)).error).toContain('only you choose');
       await js(page, `(${send}.click(),1)`);
       await t.at('b1', 'Waits for you');
       const card = await t.card('b1');
@@ -333,7 +333,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect(await t.call('b1', 'finish_work', { result: 'Done' })).not.toMatch(/^ERR/);
       await t.at('b1', 'In review');
     });
-    // the tests after this one share the app: the preview goes too (its Tablet button is what Nova finds for "A table")
+    // the tests after this one share the app: the preview goes too (its Tablet button is what Nova AI finds for "A table")
     await js(page, '(svPreviews().forEach((t)=>closeTile(t)),1)');
     await expect.poll(() => js(page, "tiles.filter(t=>t.kind==='preview').length")).toBe(0);
   });
@@ -395,18 +395,18 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
 
       await acts.first().click();
       await expect(acts).toHaveText(['Pause', 'Stop', 'Fold']);
-      expect(await t.reply(work)).toContain('Helm looks at it now');
+      expect(await t.reply(work)).toContain('Nova looks at it now');
       expect(await t.reply(out)).toMatch(/Which color\?[^]*Blue/);
       await t.at('b1', 'In review');
       await t.at('b2', 'Building');
     });
   });
 
-  test('Nova: she reads the team and its question, and neither answers nor stops it by herself, and starts one only after the approval', { tag: '@nova' }, async ({ app, sandbox }) => {
+  test('Nova AI: she reads the team and its question, and neither answers nor stops it by herself, and starts one only after the approval', { tag: '@nova' }, async ({ app, sandbox }) => {
     const { page } = app;
     type Said = { ok?: boolean; said?: string; error?: string; items?: string[]; plan?: string; needs_approval?: boolean; phrase?: string; read?: string };
     const nova = (tool: string, args: object) => js<Said>(page, `novaRunTool('${tool}',${JSON.stringify(args)})`);
-    const say = (args: object) => nova('helm_tool', { tool: 'team', args: JSON.stringify(args) });
+    const say = (args: object) => nova('nova_tool', { tool: 'team', args: JSON.stringify(args) });
     let dir = '';
     await withTeam(page, sandbox, 'tree-nova', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
       dir = t.dir;
@@ -417,23 +417,23 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await t.at('b1', 'Waits for you');
       const r = await say({});
       expect(r.said).toContain('Builder 1 waits for you.');
-      // Helm's words in the list; what the agents wrote is marked as data
+      // Nova's words in the list; what the agents wrote is marked as data
       expect(r.items).toContain('Builder 2: Building');
       expect(r.plan).toContain('Builder 2: Task 2');
       expect(r.plan).toContain('A table or a list?');
       expect(r.plan).toContain('1. A table; 2. A list');
       // her press is refused, and one that a script makes counts for nothing
       await expect(page.locator('.tt-ask [data-g=tta]')).toHaveCount(2);
-      expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tt-ask [data-g=tta]'))") })).error).toContain('only you do');
-      expect((await nova('use_helm', { action: 'press', name: 'A table' })).ok).toBeFalsy();
+      expect((await nova('use_app', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tt-ask [data-g=tta]'))") })).error).toContain('only you do');
+      expect((await nova('use_app', { action: 'press', name: 'A table' })).ok).toBeFalsy();
       await js(page, "(document.querySelector('.tt-ask [data-g=tta]').click(),1)");
       await t.at('b1', 'Waits for you');
       // nor does she type into an agent at work, also while it rests. The orchestrator is a Claude window here: any other is refused as one
       expect((await nova('send_to_claude', { target: await js(page, 'ttLead().t.wid'), instructions: '/exit' })).error).toContain('is an agent at work in a team');
       // the Stop of the bar, by her and by her tool: the user is asked, and only their own click ends it
       const dlg = page.locator('.dlg.on');
-      expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-acts [data-g=stop]'))") })).said).toContain('Stop the team?');
-      expect((await nova('use_helm', { action: 'press', name: 'Stop the team' })).error).toContain('Only you');
+      expect((await nova('use_app', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-acts [data-g=stop]'))") })).said).toContain('Stop the team?');
+      expect((await nova('use_app', { action: 'press', name: 'Stop the team' })).error).toContain('Only you');
       await dlg.getByRole('button', { name: 'Keep working' }).click();
       await expect(page.locator('.dlg')).toHaveCount(0);
       // the close light of a builder that only waits asks too
@@ -445,7 +445,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect((await say({ action: 'pause' })).said).toContain('Paused the team.');
       expect((await say({ action: 'continue' })).error).toContain('Only the user goes on');
       await expect(page.locator('.tm-acts [data-g=go]')).toHaveText('Resume');
-      expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-acts [data-g=go]'))") })).error).toContain('Only you');
+      expect((await nova('use_app', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-acts [data-g=go]'))") })).error).toContain('Only you');
       expect(await js(page, 'TT.paused')).toBe(true);
       await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
       await page.locator('.tm-acts [data-g=go]').click();
@@ -455,8 +455,8 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await dlg.getByRole('button', { name: 'Stop the team' }).click();
       await expect.poll(() => js(page, 'TT.st')).toBe('stopped');
       // its close asks too when she presses it, and its answer is the user's
-      expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.ttg [data-g=close]'))") })).said).toContain('Close the team?');
-      expect((await nova('use_helm', { action: 'press', name: 'Close team' })).error).toContain('Only you');
+      expect((await nova('use_app', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.ttg [data-g=close]'))") })).said).toContain('Close the team?');
+      expect((await nova('use_app', { action: 'press', name: 'Close team' })).error).toContain('Only you');
       await dlg.getByRole('button', { name: 'Keep it' }).click();
       await expect(page.locator('.dlg')).toHaveCount(0);
       expect(await js(page, 'TT.st')).toBe('stopped');
@@ -472,10 +472,10 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await expect(s.locator('textarea')).toHaveValue('All good');
       await expect(s.locator('textarea')).toBeFocused();
       await expect(s.locator('[data-a=go]')).toBeEnabled();
-      expect((await nova('use_helm', { action: 'press', name: 'Start in ' + path.basename(dir) })).error).toContain('Only you');
+      expect((await nova('use_app', { action: 'press', name: 'Start in ' + path.basename(dir) })).error).toContain('Only you');
       // nothing in it changes by her once the user reads it, and no other team starts behind it
-      expect((await nova('use_helm', { action: 'type', name: 'Goal', text: 'Something else' })).error).toContain('Only you');
-      expect((await nova('use_helm', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-sheet [data-k=builders][data-v=\"2\"]'))") })).error).toContain('Only you');
+      expect((await nova('use_app', { action: 'type', name: 'Goal', text: 'Something else' })).error).toContain('Only you');
+      expect((await nova('use_app', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-sheet [data-k=builders][data-v=\"2\"]'))") })).error).toContain('Only you');
       await expect(s.locator('textarea')).toHaveValue('All good');
       await expect(s.locator('[data-k=builders][data-v="4"]')).toHaveAttribute('aria-pressed', 'true');
       expect((await say({ action: 'start', project: path.basename(dir), goal: 'x' })).ok).toBeFalsy();
@@ -491,7 +491,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       const ask = { action: 'start', project: path.basename(dir), goal: 'All good', multiple_builders: true, builders: 2 };
       const first = await say(ask);
       expect(first).toMatchObject({ needs_approval: true, phrase: 'I approve starting a team in ' + path.basename(dir) });
-      for (const x of ['The goal: All good', `The project: "${path.basename(dir)}"`, 'Up to 2 builders', "Helm does not turn off the builders' questions for permission. Whether they ask is up to their own settings."]) expect(first.read).toContain(x);
+      for (const x of ['The goal: All good', `The project: "${path.basename(dir)}"`, 'Up to 2 builders', "Nova does not turn off the builders' questions for permission. Whether they ask is up to their own settings."]) expect(first.read).toContain(x);
       expect(first.said).toContain('First read out every line of read');
       // her own second call is no approval
       expect((await say(ask)).error).toContain('did not hear the approval');
@@ -525,8 +525,8 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       for (const id of ['b1', 'b2']) await t.call(id, 'get_work');
       await t.ask('b2', 'ask_user', { question: 'Which color?', choices: ['Red', 'Blue'] });
       await t.at('b2', 'Waits for you');
-      // git merges, and Helm never hears of it
-      await js(page, '(__m=desktop.helm.teamMerge,__cut=0,desktop.helm.teamMerge=async(...a)=>{await __m(...a);__cut=1;return new Promise(()=>{});},1)');
+      // git merges, and Nova never hears of it
+      await js(page, '(__m=desktop.nova.teamMerge,__cut=0,desktop.nova.teamMerge=async(...a)=>{await __m(...a);__cut=1;return new Promise(()=>{});},1)');
       try {
         await t.write('b1', 'a.txt', 'a two\n');
         await t.call('b1', 'finish_work', { result: 'Done' });
@@ -534,7 +534,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
         await t.approve('b1');
         await expect.poll(() => js(page, '__cut'), { timeout: 60_000 }).toBe(1);
       } finally {
-        await js(page, '(desktop.helm.teamMerge=__m,1)');
+        await js(page, '(desktop.nova.teamMerge=__m,1)');
       }
       const dlg = await t.restart();
       await expect(dlg).toContainText('Some of its work is merged');
@@ -567,7 +567,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
     });
   });
 
-  test("a program's own first prompt: Helm says who asks what and brings the window, and never answers it", async ({ app, sandbox }) => {
+  test("a program's own first prompt: Nova says who asks what and brings the window, and never answers it", async ({ app, sandbox }) => {
     const { page } = app;
     // the program shows the real screen, writes down every key it gets, and goes on after Enter
     const fake = path.join(sandbox, 'first-prompt.mjs'), keys = path.join(sandbox, 'first-prompt-keys');
@@ -741,7 +741,7 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
         expect(fs.readFileSync(path.join(t.dir, 'a.txt'), 'utf8')).toBe(how === 'put' || how === 'later' ? 'a two\n' : 'a one\n');
         expect(fs.existsSync(m)).toBe(how === 'keep');
         expect(fs.readFileSync(path.join(b2, 'b.txt'), 'utf8')).toBe('not merged\n');
-        // the next start of Helm takes nothing of that away
+        // the next start of Nova takes nothing of that away
         await js(page, 'ttSweep().then(()=>1)');
         expect([fs.existsSync(m), fs.existsSync(b2)]).toEqual([how === 'keep', true]);
       });

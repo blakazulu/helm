@@ -114,7 +114,7 @@ fn session_files(home: &Path) -> Vec<Found> {
 /// A session's first line carries its id and folder, after long instructions.
 const HEAD: u64 = 512 * 1024;
 
-/// A folder as Codex and Helm both may write it, to compare.
+/// A folder as Codex and Nova both may write it, to compare.
 fn folder(p: &str) -> String {
     p.trim_start_matches(r"\\?\").replace('/', "\\").trim_end_matches('\\').to_lowercase()
 }
@@ -127,7 +127,7 @@ fn session_in(path: &Path, cwd: &str, since: i64) -> Option<String> {
     let p = v.get("payload").filter(|_| v.get("type").and_then(Value::as_str) == Some("session_meta"))?;
     let s = |k: &str| p.get(k).and_then(Value::as_str);
     let id = s("id").filter(|i| i.len() == 36 && i.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))?;
-    // through Helm's port (codexauto.rs) the terminal's own sessions are named differently
+    // through Nova's port (codexauto.rs) the terminal's own sessions are named differently
     let terminal = s("source") == Some("cli") || s("originator") == Some("codex-tui");
     (terminal && folder(s("cwd")?) == folder(cwd) && parse_time(s("timestamp")?) >= since)
         .then(|| id.to_string())
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn the_newest_reading_of_all_sessions_wins() {
-        let home = std::env::temp_dir().join(format!("helm-codex-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("nova-codex-{}", std::process::id()));
         let day = home.join("sessions").join("2026").join("12").join("14");
         std::fs::create_dir_all(&day).unwrap();
         let old = line("2026-12-14T10:00:00Z", "\"codex\"", &w(1.0, 300, 7), "null");
@@ -242,7 +242,7 @@ mod tests {
         put(5, r"C:\Code\a", "2026-12-20T10:02:00.000Z", "cli");
         assert_eq!(at(r"C:\Code\a", &[]), None);
         assert_eq!(at(r"C:\Code\a", &[id(4)]), Some(id(5)));
-        // a terminal that runs through Helm's port
+        // a terminal that runs through Nova's port
         let v = serde_json::json!({"type": "session_meta", "payload": {"id": id(6), "cwd": r"C:\Code\c",
             "timestamp": "2026-12-20T10:01:00.000Z", "source": "vscode", "originator": "codex-tui"}});
         std::fs::write(dir.join("rollout-6.jsonl"), format!("{v}\n")).unwrap();

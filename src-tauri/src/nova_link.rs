@@ -1,4 +1,4 @@
-//! Nova's link to Gemini Live: one WebSocket per connection, behind channels, so the session
+//! Nova AI's link to Gemini Live: one WebSocket per connection, behind channels, so the session
 //! engine (`nova_session`) never touches a socket and its tests replace the link.
 //!
 //! `LiveConnect` opens the real socket (`tokio-tungstenite`, native TLS). The key goes only in
@@ -212,7 +212,7 @@ impl SandboxConnect {
 pub const SANDBOX_HEARD: &str = "Good morning";
 pub const SANDBOX_SAID: [&str; 2] = ["Good morning.", " Ready when you are."];
 /// A secret starting so plays the tool exchange instead: the user asks for a grid, Gemini calls
-/// `helm_action` with `win.grid` (`SANDBOX_TOOL_ID`), and once the answer comes back Nova says
+/// `nova_action` with `win.grid` (`SANDBOX_TOOL_ID`), and once the answer comes back Nova AI says
 /// `SANDBOX_TOOL_SAID` (ok) or `SANDBOX_TOOL_FAILED` (an error answer). No answer in 40 s: it
 /// says nothing more.
 pub const SANDBOX_TOOL_KEY: &str = "ok-tool-";
@@ -288,7 +288,7 @@ impl Connect for SandboxConnect {
                 if tool {
                     let call = nova_live::ToolCall {
                         id: SANDBOX_TOOL_ID.into(),
-                        name: "helm_action".into(),
+                        name: "nova_action".into(),
                         args: serde_json::json!({ "id": "win.grid" }),
                     };
                     let first = [

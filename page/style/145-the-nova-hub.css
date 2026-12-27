@@ -1,4 +1,4 @@
-/* ---- the Nova hub (round 73 C, mockups/round73/c-nova-hub.html): the bar, Nova and her chips as one dock on the
+/* ---- the Nova AI hub (round 73 C, mockups/round73/c-nova-hub.html): the bar, Nova AI and her chips as one dock on the
    board's bottom edge: at the window's middle (the default; --hubx from hubCenter, kept inside the board), or at its left or right with the 8 px margin of its max-width
    (HUB.pos: .pos-l, .pos-r; the user, 2026-12-14). Sizes are the mockup's, scaled by --k as the bar's own buttons are.
    The bar never floats: #strip is always #strip.in-hub, whose rules win over the base .strip rules. ---- */
@@ -13,7 +13,7 @@ html.lite .hubdock{backdrop-filter:none;-webkit-backdrop-filter:none;background:
 .hubdock .wing{display:flex;align-items:center;gap:2px;justify-content:flex-end;min-width:0}
 .hubdock .wing.r{justify-content:flex-start;gap:3px}
 .hubdock .gap{width:calc(104px*var(--k));flex:none}
-/* Nova off: no hub, the windows wing alone, centered */
+/* Nova AI off: no hub, the windows wing alone, centered */
 .hubdock.no-nova{grid-template-columns:auto;padding:0 8px 0 4px}
 .hubdock.no-nova .gap,.hubdock.no-nova .wing.r{display:none}
 /* the windows wing: today's bar, flat inside the dock (no glass of its own, no resize edges) */
@@ -24,7 +24,7 @@ html.lite #strip.in-hub{background:none}
 #strip.in-hub .items{flex:1 1 auto;flex-wrap:nowrap;overflow:hidden;align-self:center}
 /* hubWing measures the bar at its natural width: the classes only while it measures, never painted */
 #strip.in-hub.fit,#strip.in-hub.fit .items{flex:none}
-/* the hub: Nova's round glass button rising over the dock's top edge */
+/* the hub: Nova AI's round glass button rising over the dock's top edge */
 .hubdock .hub{position:absolute;left:50%;bottom:calc(7px*var(--k));width:calc(80px*var(--k));height:calc(80px*var(--k));margin-left:calc(-40px*var(--k));
   border-radius:50%;border:0;padding:0;cursor:pointer;
   background:radial-gradient(circle at 50% 45%,rgba(255,200,60,.09),light-dark(#f8f8fa,rgba(26,26,34,.94)) 62%);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);
@@ -64,7 +64,7 @@ html.lite .hubdock .hub{backdrop-filter:none;-webkit-backdrop-filter:none}
 #strip.in-hub .items button[hidden]{display:none}
 /* docked, room under the lowest window for the dock when the board scrolls (boardPad) */
 .board-pad{position:absolute;left:0;width:1px;height:1px;pointer-events:none;visibility:hidden}
-/* Nova at rest in the hub (605): the land ring of a flight into the hub and a failure's warm ring, as NOVA AI's */
+/* Nova AI at rest in the hub (605): the land ring of a flight into the hub and a failure's warm ring, as NOVA AI's */
 .hubdock .hub.land{animation:novaLand .6s cubic-bezier(.23,1,.32,1)}
 .hubdock .hub.fail{animation:novaFail .65s cubic-bezier(.23,1,.32,1)}
 @media (prefers-reduced-motion:reduce){.hubdock .hub.land{animation:none}.hubdock .hub.fail{animation:novaFailRm .9s cubic-bezier(.23,1,.32,1)}}

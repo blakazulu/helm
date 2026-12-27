@@ -104,11 +104,11 @@ impl Top {
 type Sink = Box<dyn Fn(WatchEvent) -> bool + Send + Sync>;
 
 /// What the debouncer thread reads: the current tops, where to send, and
-/// what keeps overflow rescans and Helm's own writes from flooding the page.
+/// what keeps overflow rescans and Nova's own writes from flooding the page.
 struct Shared {
     tops: Vec<Top>,
     sink: Option<Sink>,
-    /// Keys of Helm's own folders (log, settings, WebView2 profile).
+    /// Keys of Nova's own folders (log, settings, WebView2 profile).
     ignored: Vec<String>,
     /// At most one Rescan forwarded per this interval (plus one trailing).
     rescan_every: Duration,
@@ -155,7 +155,7 @@ impl Default for Watcher {
 }
 
 impl Watcher {
-    /// `ignored`: Helm's own folders (log, settings, WebView2 profile), whose
+    /// `ignored`: Nova's own folders (log, settings, WebView2 profile), whose
     /// changes never wake the page, even inside a watched project.
     pub fn new(ignored: &[PathBuf]) -> Watcher {
         Watcher {
@@ -187,7 +187,7 @@ fn locate<'a>(tops: &'a [Top], path: &Path) -> Option<(&'a Top, String)> {
     Some((top, rel.join("\\")))
 }
 
-/// True when `k` (a path key) is one of Helm's own folders or inside one.
+/// True when `k` (a path key) is one of Nova's own folders or inside one.
 fn own_folder(ignored: &[String], k: &str) -> bool {
     ignored
         .iter()
@@ -294,7 +294,7 @@ fn deliver(shared: &Arc<Mutex<Shared>>, res: DebounceEventResult) {
                     let wait = sh.rescan_every - d;
                     let shared = shared.clone();
                     let spawned = std::thread::Builder::new()
-                        .name("helm watch rescan".into())
+                        .name("nova watch rescan".into())
                         .spawn(move || {
                             std::thread::sleep(wait);
                             let mut guard = lock(&shared);
@@ -452,7 +452,7 @@ mod tests {
             r"node_modules\react\index.js",
             "node_modules/react/index.js",
             r"packages\web\node_modules\x.js",
-            r"target\debug\helm.exe",
+            r"target\debug\nova.exe",
             r"src-tauri\target\debug\build\x.o",
             r"dist\index.html",
             r"web\dist",
@@ -611,10 +611,10 @@ mod tests {
         assert_eq!(got[0].top, r"C:\Code\b");
     }
 
-    // A git-tracked home folder holds Helm's log and WebView2 folders: Helm's
+    // A git-tracked home folder holds Nova's log and WebView2 folders: Nova's
     // own writes there must not wake the watcher.
     #[test]
-    fn helms_own_folders_are_ignored() {
+    fn novas_own_folders_are_ignored() {
         let (sh, rx) = shared_with(
             &[r"C:\Users\me"],
             &[
@@ -626,9 +626,9 @@ mod tests {
         deliver(
             &sh,
             changed(&[
-                r"C:\Users\me\AppData\Local\Helm\logs\helm-2026-11-26.log",
+                r"C:\Users\me\AppData\Local\Helm\logs\nova-2026-11-26.log",
                 r"C:\Users\me\AppData\Local\com.helm.app\EBWebView\Default\Cache\x",
-                r"c:\users\me\appdata\local\helm",
+                r"c:\users\me\appdata\local\nova",
             ]),
         );
         assert!(drain(&rx, Duration::from_millis(100)).is_empty());

@@ -1,14 +1,14 @@
-//! Nova's memory: the folder of Markdown notes she keeps about the user (the vault).
+//! Nova AI's memory: the folder of Markdown notes she keeps about the user (the vault).
 //!
 //! - `About you.md`: the profile, short sections (`SECTIONS`), at most `PROFILE_MAX` characters.
 //! - `Notes/<YYYY-MM-DD> <title>.md`: one note each, with front matter (`created`, `edited` once
 //!   edited, `tags`, `source: asked|proposed`) and at most `NOTE_MAX` characters of text.
 //! - `README.md`: written when missing; says what the folder is.
 //!
-//! Rust owns the folder: every file Helm writes is under the vault, by a name Helm builds; ids
+//! Rust owns the folder: every file Nova writes is under the vault, by a name Nova builds; ids
 //! from the page or the model are plain file names checked by `id_ok`. Writes go to a temp file in
 //! the same folder, then a rename. Forget sends a note to the Recycle Bin (`fileops::recycle`),
-//! never deletes it for good. Files the user edits outside Helm count; one Helm cannot read (not
+//! never deletes it for good. Files the user edits outside Nova count; one Nova cannot read (not
 //! UTF-8, a NUL byte, over `READ_MAX`) is skipped, never an error for the talk. Sizes are counted
 //! in characters, not bytes, so Hebrew is not penalized.
 //!
@@ -32,9 +32,9 @@ pub const NOTE_MAX: usize = 1000;
 /// The profile (`About you.md`), in characters.
 pub const PROFILE_MAX: usize = 2000;
 /// Up to this many characters (the profile plus every note's title and text) the whole vault goes
-/// into a talk; above it only the profile, and Nova searches the notes with `recall`.
+/// into a talk; above it only the profile, and Nova AI searches the notes with `recall`.
 pub const TALK_MAX: usize = 4000;
-/// Notes in `Notes/`; a `remember` past it is refused (Helm never deletes old ones by itself).
+/// Notes in `Notes/`; a `remember` past it is refused (Nova never deletes old ones by itself).
 pub const NOTES_MAX: usize = 1000;
 /// Notes one `recall` answers.
 pub const RECALL_MAX: usize = 8;
@@ -44,7 +44,7 @@ pub const SECTIONS: [&str; 6] = ["Name", "Location", "Work", "Projects", "Prefer
 pub const PROFILE_FILE: &str = "About you.md";
 pub const NOTES_DIR: &str = "Notes";
 pub const README_FILE: &str = "README.md";
-pub const README_TEXT: &str = "Nova's memory for Helm. Plain Markdown: edit or delete any file. Helm reads this folder at the start of each talk.";
+pub const README_TEXT: &str = "Nova AI's memory for Nova. Plain Markdown: edit or delete any file. Nova reads this folder at the start of each talk.";
 
 /// A title in a file name, in characters.
 const TITLE_MAX: usize = 60;
@@ -74,7 +74,7 @@ pub struct Note {
     /// its file name's date, else empty).
     pub created: String,
     pub edited: Option<String>,
-    /// `asked` (the user asked) or `proposed` (Nova proposed it and the user said yes).
+    /// `asked` (the user asked) or `proposed` (Nova AI proposed it and the user said yes).
     pub source: String,
 }
 
@@ -90,8 +90,8 @@ impl Vault {
         Vault { root: root.into() }
     }
 
-    /// The vault Helm uses now: the folder the user chose, else `Documents\Helm\Memory` (sandbox
-    /// mode: `<sandbox>\.helm-e2e\memory`); `None` while memory is off.
+    /// The vault Nova uses now: the folder the user chose, else `Documents\Helm\Memory` (sandbox
+    /// mode: `<sandbox>\.nova-e2e\memory`); `None` while memory is off.
     pub fn current() -> Option<Vault> {
         Vault::from_settings(&settings::load().nova_memory)
     }
@@ -262,7 +262,7 @@ impl Vault {
 
     /// What goes into a talk's instructions: the profile, plus every note while the profile and
     /// the notes together are at most `TALK_MAX` characters, else a line with the notes' count
-    /// (`notes_kept`) so Nova knows to `recall` them; empty when there is nothing.
+    /// (`notes_kept`) so Nova AI knows to `recall` them; empty when there is nothing.
     pub fn for_talk(&self) -> String {
         // a profile edited by hand past the limit goes in cut to it
         let profile: String = self.profile().unwrap_or_default().trim().chars().take(PROFILE_MAX).collect();
@@ -332,7 +332,7 @@ fn notes_kept(n: usize) -> String {
     if n == 1 { "1 more note exists; recall searches it.".into() } else { format!("{n} more notes exist; recall searches them.") }
 }
 
-/// What `memory_dir_get` answers: the folder Helm uses (also while memory is off, so Settings
+/// What `memory_dir_get` answers: the folder Nova uses (also while memory is off, so Settings
 /// can show it; empty when Windows names no Documents folder), the switch, and whether the
 /// "About you" form was shown once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -349,7 +349,7 @@ pub fn dir_info(m: &settings::MemorySettings) -> DirInfo {
     DirInfo { dir, on: m.on, asked: m.asked }
 }
 
-/// Settings > Nova's memory changes, in the settings file `file`: a new folder (made when missing;
+/// Settings > Nova AI's memory changes, in the settings file `file`: a new folder (made when missing;
 /// it must be an absolute path and a folder then, else `Err("memory: not a folder")` and nothing
 /// is saved; blank = the default folder again; nothing in the old folder moves), the switch, and
 /// `asked`. `None` leaves a field as it is. Answers what is saved now. Sandbox mode refuses a
@@ -398,7 +398,7 @@ fn dir_set_with(
     })
 }
 
-/// `dir_set_at` on Helm's settings file.
+/// `dir_set_at` on Nova's settings file.
 pub fn dir_set(dir: Option<String>, on: Option<bool>, asked: Option<bool>) -> Result<DirInfo, String> {
     dir_set_at(&settings::path(), dir, on, asked)
 }
@@ -411,7 +411,7 @@ fn in_sandbox(p: &Path, sb: &Path) -> bool {
 
 /// The vault folder for these settings: `None` while off; the user's folder when it is an
 /// absolute path (in sandbox mode only one inside the sandbox's vault folder); else the
-/// sandbox's; else `<Documents>\Helm\Memory`.
+/// sandbox's; else `<Documents>\Nova\Memory`.
 fn root_for(m: &settings::MemorySettings, sandbox: Option<PathBuf>, docs: Option<PathBuf>) -> Option<PathBuf> {
     if !m.on {
         return None;
@@ -558,7 +558,7 @@ fn read_capped(p: &Path) -> Option<String> {
 
 /// A temp file name of this process in `dir`.
 fn tmp_in(dir: &Path) -> PathBuf {
-    dir.join(format!("~helm-{}-{}.tmp", std::process::id(), TMP_SEQ.fetch_add(1, Ordering::Relaxed)))
+    dir.join(format!("~nova-{}-{}.tmp", std::process::id(), TMP_SEQ.fetch_add(1, Ordering::Relaxed)))
 }
 
 /// Writes `text` to a temp file in the same folder, then renames it over `path` (an edit or the
@@ -573,7 +573,7 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 /// A new file: writes `text` to a temp file in `dir`, then moves it to the first of `names` that
-/// is free, never over a file that is there (`MoveFileExW` without replace; another Helm may take
+/// is free, never over a file that is there (`MoveFileExW` without replace; another Nova may take
 /// a name between any check and the write). Answers the index of the name used. The temp file never
 /// stays behind.
 fn write_new(dir: &Path, names: impl IntoIterator<Item = String>, text: &str) -> std::io::Result<usize> {
@@ -893,7 +893,7 @@ mod tests {
         let t = v.for_talk();
         assert!(t.contains("Liraz"), "{t}");
         assert!(!t.contains("drinks it black") && !t.contains("zzz"), "{t}");
-        // over the limit Nova is told the notes are there (a count, no note text)
+        // over the limit Nova AI is told the notes are there (a count, no note text)
         assert!(t.ends_with("\n\n7 more notes exist; recall searches them."), "{t}");
     }
 
@@ -905,7 +905,7 @@ mod tests {
         let t = v.for_talk();
         assert_eq!(t.chars().count(), "Profile:\n".chars().count() + PROFILE_MAX, "{}", t.chars().count());
         assert!(t.starts_with("Profile:\n## Name\naaa"));
-        // Hebrew counts in characters too (30,000 of them fit under the file size Helm reads)
+        // Hebrew counts in characters too (30,000 of them fit under the file size Nova reads)
         std::fs::write(v.root.join(PROFILE_FILE), "א".repeat(30_000)).unwrap();
         assert_eq!(v.for_talk().chars().count(), "Profile:\n".chars().count() + PROFILE_MAX);
     }
@@ -1002,7 +1002,7 @@ mod tests {
         let dir = d.path();
         let tmp_left = || std::fs::read_dir(dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().ends_with(".tmp"));
         std::fs::write(dir.join("a.md"), "theirs").unwrap();
-        // the only name is taken (another Helm wrote it after the check): refused, theirs kept
+        // the only name is taken (another Nova wrote it after the check): refused, theirs kept
         let e = write_new(dir, ["a.md".to_string()], "mine").unwrap_err();
         assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read_to_string(dir.join("a.md")).unwrap(), "theirs");
@@ -1012,16 +1012,16 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("a.md")).unwrap(), "theirs");
         assert_eq!(std::fs::read_to_string(dir.join("b.md")).unwrap(), "mine");
         assert!(!tmp_left());
-        // through remember: a note another Helm saved under the same name stays, this one is `Plan 2`
+        // through remember: a note another Nova saved under the same name stays, this one is `Plan 2`
         let (_d, v) = vault();
         let day = today();
         std::fs::create_dir_all(v.root.join("Notes")).unwrap();
         let theirs = v.root.join("Notes").join(format!("{day} Plan.md"));
-        std::fs::write(&theirs, "---\ncreated: x\n---\nfrom the other Helm\n").unwrap();
-        let n = rem(&v, "Plan", "from this Helm");
+        std::fs::write(&theirs, "---\ncreated: x\n---\nfrom the other Nova\n").unwrap();
+        let n = rem(&v, "Plan", "from this Nova");
         assert_eq!(n.id, format!("{day} Plan 2.md"));
         assert_eq!(n.title, "Plan 2");
-        assert!(std::fs::read_to_string(&theirs).unwrap().contains("from the other Helm"));
+        assert!(std::fs::read_to_string(&theirs).unwrap().contains("from the other Nova"));
         let texts: Vec<String> = v.list().unwrap().into_iter().map(|n| n.text).collect();
         assert_eq!(texts.len(), 2, "{texts:?}");
     }
@@ -1065,7 +1065,7 @@ mod tests {
 
     #[test]
     fn the_root_follows_the_switch_and_the_folder() {
-        let sb = Some(Path::new(r"C:\sb\.helm-e2e\memory").to_path_buf());
+        let sb = Some(Path::new(r"C:\sb\.nova-e2e\memory").to_path_buf());
         let docs = Some(Path::new(r"C:\Users\u\Documents").to_path_buf());
         let on = |dir: Option<&str>| crate::settings::MemorySettings { on: true, dir: dir.map(String::from), asked: false };
         assert_eq!(root_for(&on(None), None, docs.clone()), Some(Path::new(r"C:\Users\u\Documents\Helm\Memory").to_path_buf()));
@@ -1074,8 +1074,8 @@ mod tests {
         // sandbox mode: only a folder inside the sandbox's vault counts
         assert_eq!(root_for(&on(Some(r"D:\Mine")), sb.clone(), docs.clone()), sb);
         assert_eq!(
-            root_for(&on(Some(r"C:\sb\.helm-e2e\memory\other")), sb.clone(), docs.clone()),
-            Some(Path::new(r"C:\sb\.helm-e2e\memory\other").to_path_buf())
+            root_for(&on(Some(r"C:\sb\.nova-e2e\memory\other")), sb.clone(), docs.clone()),
+            Some(Path::new(r"C:\sb\.nova-e2e\memory\other").to_path_buf())
         );
         // a relative or blank folder is not used
         assert_eq!(root_for(&on(Some("rel")), None, docs.clone()), Some(Path::new(r"C:\Users\u\Documents\Helm\Memory").to_path_buf()));
@@ -1122,7 +1122,7 @@ mod tests {
     fn sandbox_refuses_a_folder_outside_it() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("settings.json");
-        let sb = d.path().join("sb").join(".helm-e2e").join("memory");
+        let sb = d.path().join("sb").join(".nova-e2e").join("memory");
         let outside = d.path().join("outside vault");
         assert_eq!(
             dir_set_with(&f, Some(sb.clone()), Some(outside.to_string_lossy().into_owned()), Some(false), None),

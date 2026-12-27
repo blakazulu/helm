@@ -1,10 +1,10 @@
 //! The HTML file preview's own origin, and where frames may go.
 //!
 //! An HTML file shows in a sandboxed iframe. A `srcdoc` frame would inherit
-//! Helm's page CSP, whose script hashes block every inline script, so "Run
-//! scripts" could not work; and loosening that CSP would weaken Helm itself.
+//! Nova's page CSP, whose script hashes block every inline script, so "Run
+//! scripts" could not work; and loosening that CSP would weaken Nova itself.
 //! Instead the page hands the HTML to `preview_put` and the frame loads it from
-//! the `helmpreview` scheme (`http://helmpreview.localhost/<id>` on Windows),
+//! the `novapreview` scheme (`http://novapreview.localhost/<id>` on Windows),
 //! served with a CSP of its own: no network at all, scripts only when asked
 //! for, and the CSP `sandbox` directive on top of the iframe's `sandbox`
 //! attribute (never `allow-same-origin`, so the frame has an opaque origin).
@@ -32,7 +32,7 @@ use std::sync::Mutex;
 use tauri::http::{Request, Response, StatusCode, header};
 
 /// The URI scheme the preview frame loads from.
-pub const SCHEME: &str = "helmpreview";
+pub const SCHEME: &str = "novapreview";
 /// Pages kept for reloads of the frame (a device switch does not reload it,
 /// Run scripts does and puts the page again). The preview window's Mockups
 /// strip keeps up to 12 thumbnails and the mockup it shows.
@@ -42,7 +42,7 @@ const KEEP_BYTES: usize = 48 * 1024 * 1024;
 /// The largest page kept (the page sends text files up to 2 MB).
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 
-/// Runs in subframes only (the HTML preview is Helm's only frame): no Tauri
+/// Runs in subframes only (the HTML preview is Nova's only frame): no Tauri
 /// global API there.
 pub const FRAME_GUARD: &str = r#"(function(){try{if(window.top===window)return;}catch(e){}
 try{delete window.__TAURI__;}catch(e){}
@@ -61,7 +61,7 @@ struct Page {
 }
 
 /// The origins the preview is served from (Windows, then the other systems).
-const ORIGINS: &str = "http://helmpreview.localhost helmpreview:";
+const ORIGINS: &str = "http://novapreview.localhost novapreview:";
 /// The largest file next to a page that is served (no ranges here: a long
 /// video plays in the video preview instead).
 pub const FILE_MAX: u64 = 16 * 1024 * 1024;
@@ -233,8 +233,8 @@ impl Previews {
             .retain(|p| p.id != id);
     }
 
-    /// The answer for `helmpreview://<id>[/<name>]` (the page with its CSP) or
-    /// `helmpreview://<id>/<path>` (a file of the page's folder that `file_in`
+    /// The answer for `novapreview://<id>[/<name>]` (the page with its CSP) or
+    /// `novapreview://<id>/<path>` (a file of the page's folder that `file_in`
     /// and `file_type` allow, read later), else 404.
     pub fn route(&self, req: &Request<Vec<u8>>) -> Route {
         let path = req.uri().path().trim_start_matches('/');
@@ -312,35 +312,35 @@ pub fn file_response(path: &Path, mime: &'static str) -> Response<Vec<u8>> {
 
 /// The name of the one kind of frame that may show a dev server: the preview
 /// window's (set before the frame is added to the page).
-pub const DEV_FRAME: &str = "helm-dev-preview";
+pub const DEV_FRAME: &str = "nova-dev-preview";
 
-/// The dev preview's wrapper origin (`http://helmdev.localhost/?u=<address>`):
-/// a page with no script that only frames one dev server address. Helm's own
-/// CSP never names localhost, so no Helm frame (an HTML preview with Run
+/// The dev preview's wrapper origin (`http://novadev.localhost/?u=<address>`):
+/// a page with no script that only frames one dev server address. Nova's own
+/// CSP never names localhost, so no Nova frame (an HTML preview with Run
 /// scripts) can even ask for a dev server; only this wrapper's own CSP may
 /// frame one.
-pub const DEV_SCHEME: &str = "helmdev";
+pub const DEV_SCHEME: &str = "novadev";
 
 /// Where any frame may go (the webview-wide guard, which also sees frames
 /// inside frames): a page of the preview origin, the dev wrapper, the empty
 /// first document of a new frame, or a dev server on this PC (`dev_server`,
-/// only ever inside the wrapper). Helm's own frames get the stricter
+/// only ever inside the wrapper). Nova's own frames get the stricter
 /// `frame_allows` on top.
 pub fn frame_may_load(uri: &str) -> bool {
     preview_page(uri) || dev_wrapper(uri) || dev_server(uri)
 }
 
 fn dev_wrapper(uri: &str) -> bool {
-    uri.starts_with("http://helmdev.localhost/")
+    uri.starts_with("http://novadev.localhost/")
 }
 
 fn preview_page(uri: &str) -> bool {
-    uri.starts_with("http://helmpreview.localhost/")
-        || uri.starts_with("https://helmpreview.localhost/")
+    uri.starts_with("http://novapreview.localhost/")
+        || uri.starts_with("https://novapreview.localhost/")
         || uri == "about:blank"
 }
 
-/// Where one of Helm's own frames may go, by the role it got when it was
+/// Where one of Nova's own frames may go, by the role it got when it was
 /// created: the preview window's frame (`DEV_FRAME`) a dev server on this PC or
 /// a mockup page; every other frame (HTML previews, mockup thumbnails) only a
 /// preview page, never the network.
@@ -362,7 +362,7 @@ fn attr(s: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-/// The answer for `helmdev://?u=<address>`: the wrapper page around one dev
+/// The answer for `novadev://?u=<address>`: the wrapper page around one dev
 /// server address (only `dev_server` ones, in their parsed form), else 404.
 pub fn dev_respond(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let want = req
@@ -427,9 +427,9 @@ fn percent_decode(v: &str) -> String {
 
 /// A dev server on this PC, for the preview window: plain http on
 /// `localhost` or `127.0.0.1`, any port, no user name or password. Its origin
-/// is never Helm's own (`http://tauri.localhost`), and Tauri treats it as a
+/// is never Nova's own (`http://tauri.localhost`), and Tauri treats it as a
 /// remote origin: no capability names it (`capabilities/default.json` has no
-/// `remote`), so it reaches none of Helm's commands.
+/// `remote`), so it reaches none of Nova's commands.
 pub fn dev_server(uri: &str) -> bool {
     let Ok(u) = tauri::Url::parse(uri) else {
         return false;
@@ -446,7 +446,7 @@ mod tests {
 
     fn get(p: &Previews, id: &str) -> Response<Vec<u8>> {
         let req = Request::builder()
-            .uri(format!("http://helmpreview.localhost/{id}"))
+            .uri(format!("http://novapreview.localhost/{id}"))
             .body(Vec::new())
             .unwrap();
         p.respond(&req)
@@ -487,25 +487,25 @@ mod tests {
 
     #[test]
     fn frames_only_load_preview_pages() {
-        assert!(frame_may_load("http://helmpreview.localhost/0123abcd"));
+        assert!(frame_may_load("http://novapreview.localhost/0123abcd"));
         assert!(frame_may_load("about:blank"));
         assert!(!frame_may_load("https://example.invalid/"));
         assert!(!frame_may_load("http://tauri.localhost/"));
-        assert!(!frame_may_load("http://helmpreview.localhost.evil.test/"));
-        assert!(!frame_may_load("http://ipc.localhost/helm_exec"));
+        assert!(!frame_may_load("http://novapreview.localhost.evil.test/"));
+        assert!(!frame_may_load("http://ipc.localhost/nova_exec"));
     }
 
     #[test]
     fn only_the_dev_preview_frame_may_go_to_a_dev_server() {
         assert!(frame_allows(
             true,
-            "http://helmdev.localhost/?u=http%3A%2F%2Flocalhost%3A5173%2F"
+            "http://novadev.localhost/?u=http%3A%2F%2Flocalhost%3A5173%2F"
         ));
-        assert!(!frame_allows(false, "http://helmdev.localhost/?u=x"));
+        assert!(!frame_allows(false, "http://novadev.localhost/?u=x"));
         // the dev frame itself only ever holds the wrapper, never a dev server directly
         assert!(!frame_allows(true, "http://localhost:5173/"));
-        assert!(frame_allows(true, "http://helmpreview.localhost/abc"));
-        assert!(frame_allows(false, "http://helmpreview.localhost/abc"));
+        assert!(frame_allows(true, "http://novapreview.localhost/abc"));
+        assert!(frame_allows(false, "http://novapreview.localhost/abc"));
         assert!(frame_allows(false, "about:blank"));
         // an HTML preview (scripts on) setting location to a dev server
         assert!(!frame_allows(false, "http://localhost:5173/"));
@@ -515,7 +515,7 @@ mod tests {
 
     fn dev(q: &str) -> Response<Vec<u8>> {
         let req = Request::builder()
-            .uri(format!("http://helmdev.localhost/{q}"))
+            .uri(format!("http://novadev.localhost/{q}"))
             .body(Vec::new())
             .unwrap();
         dev_respond(&req)
@@ -562,9 +562,9 @@ mod tests {
         assert!(frame_may_load("http://localhost/"));
         assert!(!frame_may_load("https://localhost:5173/"));
         assert!(!frame_may_load("http://localhost.evil.test:5173/"));
-        assert!(!frame_may_load("http://ipc.localhost/helm_exec"));
+        assert!(!frame_may_load("http://ipc.localhost/nova_exec"));
         assert!(!frame_may_load("http://tauri.localhost/"));
-        assert!(!frame_may_load("http://helmmedia.localhost/x"));
+        assert!(!frame_may_load("http://novamedia.localhost/x"));
         assert!(!frame_may_load("http://192.168.1.24:5173/"));
         assert!(!frame_may_load("http://user:pw@localhost:5173/"));
         assert!(!frame_may_load("file:///C:/Windows/win.ini"));
@@ -573,7 +573,7 @@ mod tests {
 
     fn at(p: &Previews, path: &str) -> Response<Vec<u8>> {
         let req = Request::builder()
-            .uri(format!("http://helmpreview.localhost/{path}"))
+            .uri(format!("http://novapreview.localhost/{path}"))
             .body(Vec::new())
             .unwrap();
         p.respond(&req)
@@ -612,9 +612,9 @@ mod tests {
             assert_eq!(r.status(), StatusCode::OK, "{path}");
             assert_eq!(r.body(), b"<p>hi</p>");
             let c = r.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_string();
-            assert!(c.contains("style-src 'unsafe-inline' http://helmpreview.localhost helmpreview:;"), "{c}");
-            assert!(c.contains("font-src data: http://helmpreview.localhost"), "{c}");
-            assert!(c.contains("img-src data: blob: http://helmpreview.localhost helmpreview:;"), "{c}");
+            assert!(c.contains("style-src 'unsafe-inline' http://novapreview.localhost novapreview:;"), "{c}");
+            assert!(c.contains("font-src data: http://novapreview.localhost"), "{c}");
+            assert!(c.contains("img-src data: blob: http://novapreview.localhost novapreview:;"), "{c}");
             assert!(c.contains("script-src 'none'") && !c.contains("connect-src") && !c.contains('*'), "{c}");
         }
         let css = at(&p, &format!("{id}/style.css"));
@@ -630,7 +630,7 @@ mod tests {
         let on = p.put_in("<p>on</p>".into(), true, Some(&dir), Some("page.html")).unwrap();
         assert_eq!(at(&p, &format!("{on}/app.js")).status(), StatusCode::OK);
         let c = at(&p, &on).headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_string();
-        assert!(c.contains("script-src 'unsafe-inline' http://helmpreview.localhost helmpreview:;"), "{c}");
+        assert!(c.contains("script-src 'unsafe-inline' http://novapreview.localhost novapreview:;"), "{c}");
     }
 
     #[test]
@@ -665,7 +665,7 @@ mod tests {
         let bare = p.put("<p>x</p>".into(), false).unwrap();
         assert_eq!(at(&p, &format!("{bare}/style.css")).status(), StatusCode::NOT_FOUND);
         let c = at(&p, &bare).headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_string();
-        assert!(!c.contains("helmpreview"), "{c}");
+        assert!(!c.contains("novapreview"), "{c}");
         // a folder that does not exist is no folder
         let gone = p.put_in("<p>x</p>".into(), false, Some("Z:\\no\\such\\dir"), Some("p.html")).unwrap();
         assert_eq!(at(&p, &format!("{gone}/style.css")).status(), StatusCode::NOT_FOUND);

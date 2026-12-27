@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
  * The screen the tests' visible windows open on. Same rule as the app's
  * `pick_screen` in src-tauri/src/e2e.rs:
  *
- * 1. `HELM_E2E_SCREEN`, a display device name (`\\.\DISPLAY1`) or a 0-based
+ * 1. `NOVA_E2E_SCREEN`, a display device name (`\\.\DISPLAY1`) or a 0-based
  *    index counted from the left, if that screen is big enough;
  * 2. otherwise the largest non-primary screen whose work area is at least
  *    1280 x 800 (a small status display is never used);
@@ -20,7 +20,7 @@ export const MIN_SCREEN = { width: 1280, height: 800 };
 
 export const bigEnough = (s: Screen) => s.work.width >= MIN_SCREEN.width && s.work.height >= MIN_SCREEN.height;
 
-export function pickScreen(screens: Screen[], choice = process.env.HELM_E2E_SCREEN): Screen | undefined {
+export function pickScreen(screens: Screen[], choice = process.env.NOVA_E2E_SCREEN): Screen | undefined {
   const order = [...screens].sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
   const c = choice?.trim();
   if (c) {
@@ -42,11 +42,11 @@ export function pickScreen(screens: Screen[], choice = process.env.HELM_E2E_SCRE
 export function windowsScreens(): Screen[] {
   const script =
     `$ErrorActionPreference='Stop';` +
-    `Add-Type -Namespace HelmE2e -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr v);';` +
-    `[void][HelmE2e.Dpi]::SetProcessDpiAwarenessContext([IntPtr](-4));` +
+    `Add-Type -Namespace NovaE2e -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr v);';` +
+    `[void][NovaE2e.Dpi]::SetProcessDpiAwarenessContext([IntPtr](-4));` +
     `Add-Type -AssemblyName System.Windows.Forms;` +
-    `function Get-HelmRect($r){@{x=$r.X;y=$r.Y;width=$r.Width;height=$r.Height}};` +
-    `$s=@([System.Windows.Forms.Screen]::AllScreens|ForEach-Object{@{name=$_.DeviceName;primary=$_.Primary;bounds=(Get-HelmRect $_.Bounds);work=(Get-HelmRect $_.WorkingArea)}});` +
+    `function Get-NovaRect($r){@{x=$r.X;y=$r.Y;width=$r.Width;height=$r.Height}};` +
+    `$s=@([System.Windows.Forms.Screen]::AllScreens|ForEach-Object{@{name=$_.DeviceName;primary=$_.Primary;bounds=(Get-NovaRect $_.Bounds);work=(Get-NovaRect $_.WorkingArea)}});` +
     `ConvertTo-Json -Compress -Depth 4 -InputObject $s`;
   const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
     encoding: 'utf8',
@@ -61,7 +61,7 @@ export function windowsScreens(): Screen[] {
  * Playwright's workers do not each ask Windows again.
  */
 export function windowPosition(width = 1280, height = 800): [number, number] | undefined {
-  const KEY = 'HELM_E2E_WINDOW_POSITION';
+  const KEY = 'NOVA_E2E_WINDOW_POSITION';
   if (!process.env[KEY]) {
     let pos = '';
     try {

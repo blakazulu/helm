@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Start of the app: the terminals that were open when Helm closed come back only when the user says so, and the
+ * Start of the app: the terminals that were open when Nova closed come back only when the user says so, and the
  * board never opens a blank one. The sandbox's own start keeps one terminal (the tests start from it), so these
  * tests call offerRestore with a saved layout the way startReal does.
  */
@@ -25,7 +25,7 @@ test.describe('last terminals on start (app)', { tag: ['@app', '@boot'] }, () =>
     await js(page, `(window.__r=offerRestore(${layout},${home}),1)`);
     const dlg = page.locator('.dlg');
     await expect(dlg).toContainText('Open your last windows?');
-    await expect(dlg).toContainText('2 terminals were open when Helm closed (alpha, beta)');
+    await expect(dlg).toContainText('2 terminals were open when Nova closed (alpha, beta)');
     expect(await js(page, `tiles.length`)).toBe(before);
     await dlg.getByRole('button', { name: 'Open them' }).click();
     await expect.poll(() => js(page, `tiles.length`)).toBe(before + 2);
@@ -44,7 +44,7 @@ test.describe('last terminals on start (app)', { tag: ['@app', '@boot'] }, () =>
     // a Claude window counts too (declined here: the sandbox has no Claude to resume)
     const mixed = JSON.stringify([{ cwd: alpha, x: 40, y: 60, w: 520, h: 300, link: -1 }, { cwd: beta, x: 600, y: 60, w: 520, h: 300, link: -1, agent: true, sid: '' }]);
     await js(page, `(window.__r=offerRestore(${mixed},${home}),1)`);
-    await expect(dlg).toContainText('1 terminal and 1 Claude window were open when Helm closed (alpha, beta)');
+    await expect(dlg).toContainText('1 terminal and 1 Claude window were open when Nova closed (alpha, beta)');
     await dlg.getByRole('button', { name: 'Start empty' }).click();
     await expect(dlg).toHaveCount(0);
 

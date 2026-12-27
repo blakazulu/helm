@@ -1,7 +1,7 @@
 // Which models the picker may use, and the highest effort of each. Pure: no `$`.
 //
-// Two choices: the saved one, for every session (~/.claude/auto-model/settings.json, also written by Helm's
-// Settings), and a session's own (Helm's gear panel, /auto-model models). The newer one counts, models and efforts
+// Two choices: the saved one, for every session (~/.claude/auto-model/settings.json, also written by Nova's
+// Settings), and a session's own (Nova's gear panel, /auto-model models). The newer one counts, models and efforts
 // together, so a change in Settings reaches every session, and a session can still be changed after it.
 import type { Choice, Effort, Efforts, Tier } from '../types'
 import { EFFORTS, KNOWN, isEffort, isLine } from './list'

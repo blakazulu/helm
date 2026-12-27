@@ -3,13 +3,13 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PALETTE=['#0A84FF','#BF5AF2','#FF375F','#30D158','#FF9F0A','#64D2FF','#5E5CE6','#66D4CF','#FFD60A'];
 const EXT_C={ts:'#64D2FF',tsx:'#66D4CF',js:'#FFD60A',jsx:'#FFD60A',mjs:'#FFD60A',cjs:'#FFD60A',json:'#FF9F0A',md:'#30D158',css:'#FF375F',scss:'#FF375F',html:'#FF9F0A',py:'#5E5CE6',ps1:'#0A84FF',sh:'#30D158',bat:'#30D158',cmd:'#30D158',exe:'#FF453A',png:'#BF5AF2',jpg:'#BF5AF2',jpeg:'#BF5AF2',gif:'#BF5AF2',svg:'#BF5AF2',webp:'#BF5AF2',ico:'#BF5AF2',pdf:'#FF453A',txt:'#98989D',log:'#98989D',zip:'#FF9F0A',yml:'#FF9F0A',yaml:'#FF9F0A',toml:'#FF9F0A',lock:'#98989D',env:'#98989D',cs:'#5E5CE6',go:'#64D2FF',rs:'#FF9F0A',java:'#FF9F0A',swift:'#FF9F0A',mp3:'#BF5AF2',mp4:'#BF5AF2'};
-/* a string's unsigned 32-bit hash (h*31+code); hashColor's colours and Nova's news motifs pick by it */
+/* a string's unsigned 32-bit hash (h*31+code); hashColor's colours and Nova AI's news motifs pick by it */
 const hashNum=s=>{let h=0;for(const ch of s)h=(h*31+ch.charCodeAt(0))>>>0;return h;};
 const hashColor=s=>PALETTE[hashNum(s)%PALETTE.length];
 const baseName=p=>p.replace(/[\\/]+$/,'').split(/[\\/]/).pop()||p;
 const extOf=p=>{const b=baseName(p);return b.includes('.')?b.split('.').pop().toLowerCase():'';};
 const fileColor=p=>EXT_C[extOf(p)]||'#98989D';
-/* file icons: "chips", tinted rounded tiles carrying a short code for the file type (drawn for Helm) */
+/* file icons: "chips", tinted rounded tiles carrying a short code for the file type (drawn for Nova) */
 Object.assign(EXT_C,{html:'#FF9F0A',xml:'#FF9F0A',vue:'#30D158',svelte:'#FF6A3D',sql:'#64D2FF',rb:'#FF453A',php:'#7D7AFF',kt:'#BF5AF2',c:'#64D2FF',cpp:'#0A84FF',h:'#98989D',wav:'#BF5AF2',mov:'#BF5AF2',docx:'#0A84FF',xlsx:'#30D158',csv:'#66D4CF',tsv:'#66D4CF'});
 const MONO={ts:'TS',tsx:'TX',js:'JS',jsx:'JX',mjs:'JS',cjs:'JS',json:'{}',md:'MD',css:'CS',scss:'SC',html:'<>',xml:'<>',py:'PY',ps1:'>_',sh:'>_',bat:'>_',cmd:'>_',go:'GO',rs:'RS',cs:'C#',java:'JV',swift:'SW',kt:'KT',rb:'RB',php:'PH',c:'C',cpp:'C+',h:'H',yml:'YM',yaml:'YM',toml:'TM',lock:'LK',env:'··',txt:'≡',log:'≡',pdf:'PD',zip:'ZP',exe:'EX',sql:'SQ',vue:'VU',svelte:'SV',docx:'W',xlsx:'XL',csv:'CV',tsv:'TV'};
 const hexA=(h,a)=>h+Math.round(a*255).toString(16).padStart(2,'0');
@@ -28,9 +28,9 @@ const IMG_MIME={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gi
 const CLAUDE='#D97757';
 const clamp=(a,v,b)=>Math.max(a,Math.min(b,v));
 const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
-/* while Nova runs a tool, every toast is also kept in its tap (novaAction), so a failure Helm toasts is Nova's answer */
+/* while Nova AI runs a tool, every toast is also kept in its tap (novaAction), so a failure Nova toasts is Nova AI's answer */
 const TOAST_TAPS=new Set();
-/* o.untapped: a toast no running Nova call caused (a background wait's note), so no tap takes it for its answer */
+/* o.untapped: a toast no running Nova AI call caused (a background wait's note), so no tap takes it for its answer */
 let toastTimer;function toast(msg,ms=2600,o){if(!o?.untapped)for(const a of TOAST_TAPS)a.push(String(msg));const t=$('.prefs.on .toast')||$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),ms);}
 /* a toast that stays until the next toast (progress of a long paste) */
 function toastHold(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);}

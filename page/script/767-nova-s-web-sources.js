@@ -1,6 +1,6 @@
-/* ==================== Nova's surface: the talk's web sources, typed turns and quiet links ====================
+/* ==================== Nova AI's surface: the talk's web sources, typed turns and quiet links ====================
    (plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md, Task 3.) On the grounded rungs Google Search backs
-   Nova's answers: Rust sends one 'grounding' event per frame's groundingMetadata, stamped with the reply's turn (the
+   Nova AI's answers: Rust sends one 'grounding' event per frame's groundingMetadata, stamped with the reply's turn (the
    same number its 'tool' events carry, ctx.turn), and novaGrounding keeps them per turn in memory only (NG, the newest
    NG_TURNS turns): sources {title, uri, domain} merged across frames (a turn's metadata can come in two frames, before
    or after its show call), supports {text, src} whose src are indexes into the turn's merged list (each once), and the Google
@@ -101,7 +101,7 @@ function nsSources(turn){
   return o;
 }
 /* the sources a card shown in turn takes: that turn's own, else those of the latest earlier turn of this talk that has
-   any (NG holds only the live talk's turns). Nova often searches in one turn and shows the answer or the news turns
+   any (NG holds only the live talk's turns). Nova AI often searches in one turn and shows the answer or the news turns
    later ("I don't see it. Show it to me."), and that card still lists what the search found */
 function nsSourcesNear(turn){return nsSources(nsNearTurn(turn));}
 /* the turn whose sources nsSourcesNear(turn) gives: turn itself, or the latest earlier one with sources (a kind's
@@ -123,17 +123,17 @@ function nsOpenSource(uri,kind){
 /* ---- typed turns into the live talk (nova_text_turn) ---- */
 /* the toast for a line that did not go (or went missing after queued: dropped) */
 function nsTypeSay(outcome){
-  return outcome==='none'?'Nova is not in a talk. Click Nova, then ask again.':
-    outcome==='busy'?"Nova can't take typed words right now. Try again in a moment.":
-    outcome==='demo'?'In the demo Nova only plays her script. In the Helm app this goes to Nova.':
-    outcome==='dropped'?'Nova did not get your typed words. Send them again.':'';
+  return outcome==='none'?'Nova AI is not in a talk. Click Nova AI, then ask again.':
+    outcome==='busy'?"Nova AI can't take typed words right now. Try again in a moment.":
+    outcome==='demo'?'In the demo Nova AI only plays her script. In the Nova app this goes to Nova AI.':
+    outcome==='dropped'?'Nova AI did not get your typed words. Send them again.':'';
 }
 /* sends a typed line: sent (in the talk now), queued (the talk is connecting: Rust sends it after the setup and says
    so with a 'typed' event), busy (a sample holds the talk, a goodbye is under way, the text rung, no answer), none (no
    talk, or it ended while Rust answered), demo, empty. Sent and queued show it as the user's words (caption and What
-   Nova did); busy, none and demo toast why. Never novaHeard: typed words are no spoken approval. el, onDone: the
+   Nova AI did); busy, none and demo toast why. Never novaHeard: typed words are no spoken approval. el, onDone: the
    field it came from and its callback (nsTypeField); a queued line marks el sending until Rust's 'typed' event.
-   ev: the key or click that sent it; a line that comes from Nova's own press or typing (NOVA.pressing, or an event
+   ev: the key or click that sent it; a line that comes from Nova AI's own press or typing (NOVA.pressing, or an event
    the page made itself: not isTrusted) is never sent as the user's typed words: busy, nothing goes to Rust */
 async function nsTypeToNova(text,el=null,onDone=null,ev=null){
   const t=[...String(text??'').trim()].slice(0,NS_TYPE_MAX).join(''),chars=[...t].length;
@@ -144,7 +144,7 @@ async function nsTypeToNova(text,el=null,onDone=null,ev=null){
   else if(!NOVA.live)out='none';
   else{
     const id=NOVA.sess;
-    try{out=await desktop.helm.novaTextTurn(t);}catch{out='busy';}
+    try{out=await desktop.nova.novaTextTurn(t);}catch{out='busy';}
     if(!['sent','queued','busy','none'].includes(out))out='busy';
     /* the talk ended while Rust answered: a queued line went with it */
     if(out==='queued'&&(NOVA.sess!==id||!NOVA.live))out='none';
@@ -152,7 +152,7 @@ async function nsTypeToNova(text,el=null,onDone=null,ev=null){
   if((out==='sent'||out==='queued')&&NOVA.live){
     /* a typed turn answers a wake's wait for words too (the speak-up queue's hold, 7693) */
     NOVA.wakeWait=false;
-    /* and never keeps an old spoken remember word (Nova's memory, part 7695) */
+    /* and never keeps an old spoken remember word (Nova AI's memory, part 7695) */
     memTyped();
     const turnEnd=!!(NOVA.saidDone&&NOVA.talks.said);
     ndHeard(t,true,turnEnd);
@@ -168,7 +168,7 @@ async function nsTypeToNova(text,el=null,onDone=null,ev=null){
   }
   return out;
 }
-/* A card's field (an input or textarea) sends its text to Nova; the text stays until the page knows it went out.
+/* A card's field (an input or textarea) sends its text to Nova AI; the text stays until the page knows it went out.
    Returns the outcome word of nsTypeToNova: sent, queued, busy, none, demo or empty; 'busy' at once, sending nothing,
    while this field's line is still with Rust (its answer, up to a second, or marked sending). The final state shows
    on the field itself: sent empties it (unless the user changed it meanwhile); busy, none, demo and empty leave it

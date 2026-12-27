@@ -1,10 +1,10 @@
-/* ---- Nova's moves: scroll and right-click menus ----
-   The scroll move (spec "Nova uses all of Helm", piece 1). seeScan lists every scroll area that can scroll as a control
+/* ---- Nova AI's moves: scroll and right-click menus ----
+   The scroll move (spec "Nova AI uses all of Nova", piece 1). seeScan lists every scroll area that can scroll as a control
    of kind scroll, named by what it holds (SEE_SCROLLS), its state the place it is at (seeScrollAt: "Page 4 of 12",
-   "Rows 40 to 62 of 180", "At the top", "At the bottom", "About 40% down"). use_helm scroll moves one with scrollBy or
+   "Rows 40 to 62 of 180", "At the top", "At the bottom", "About 40% down"). use_app scroll moves one with scrollBy or
    scrollTo (instant, so the answer is where it ended), by a page (a view's height less a tenth), a line or n pages;
    at the end already it says so and nothing moves. The scroll handlers stay as they are: QSB sees the scroll event
-   and draws its bar as for a wheel. A terminal is scrolled by helm_action term.scroll and a preview frame's page is
+   and draws its bar as for a wheel. A terminal is scrolled by nova_action term.scroll and a preview frame's page is
    another document: both are refused with the way that works. Never logged: the area's name. */
 const SEE_SCROLLS=[
   {sel:'#tree',name:()=>'sidebar files'},
@@ -15,7 +15,7 @@ const SEE_SCROLLS=[
   {sel:'.nv-list',minor:true,name:()=>'voices'},
   {sel:'[data-nv=personas]',minor:true,name:()=>'personas'},
   {sel:'.cp-list',name:()=>'recent Claude sessions'},
-  {sel:'.ns-bi',name:()=>'Nova card'},
+  {sel:'.ns-bi',name:()=>'Nova AI card'},
   {sel:'.ns-wb-ul',name:()=>'Web results'},
   {sel:'.ns-nw-sc',name:()=>'News story'},
   {sel:'.menu',name:()=>'menu items'},
@@ -42,7 +42,7 @@ const SEE_SCROLLS=[
   {sel:'.insp-in',minor:true,name:()=>'Inspector',ok:el=>el.parentElement.offsetWidth>8},
   {sel:'.md,.diff,.sbs,.docv,.grid',name:()=>'file'},
   {sel:'.dk-body',name:()=>'dock window'},
-  {sel:'.nd-b',name:()=>'What Nova did'}];
+  {sel:'.nd-b',name:()=>'What Nova AI did'}];
 const seeScrollable=el=>el.scrollHeight-el.clientHeight>1||el.scrollWidth-el.clientWidth>1;
 const seeScrollShown=(el,S)=>seeShown(el)&&!el.closest(SEE_OUT)&&seeScrollable(el)&&(!S.ok||S.ok(el));
 /* every shown element that scrolls (overflow auto or scroll, with more to see) and is not in SEE_OUT, with its SEE_SCROLLS
@@ -96,13 +96,13 @@ async function seeScroll(el,direction,amount){
 const SEE_DIRS=['up','down','top','bottom'];
 /* the regions that are not a layer over the board: a bare scroll with nothing on top goes by the front window */
 const SEE_NOT_TOP=['sidebar','window','cockpit','bars','other'];
-const SEE_SCROLL_TERM='Nova scrolls a terminal with helm_action term.scroll.',SEE_SCROLL_FRAME='Helm does not scroll the page inside a preview.';
-/* use_helm scroll: the area a ref or name picks, else the only one in where's region (or in front of Helm); {x} or {error} */
+const SEE_SCROLL_TERM='Nova AI scrolls a terminal with nova_action term.scroll.',SEE_SCROLL_FRAME='Nova does not scroll the page inside a preview.';
+/* use_app scroll: the area a ref or name picks, else the only one in where's region (or in front of Nova); {x} or {error} */
 function seeScrollFind(a){
   const where=novaStr(a.where);
   if(novaStr(a.ref)||novaStr(a.name)){
     const f=seeFind(a,'scroll');if(f.error)return f;
-    return f.x.kind==='scroll'?f:{error:seeQ(f.x.name)+' does not scroll. Call see_helm and use a scroll area.'};}
+    return f.x.kind==='scroll'?f:{error:seeQ(f.x.name)+' does not scroll. Call see_app and use a scroll area.'};}
   const s=seeScan({rows:true});
   let gs=seeWhere(s,where);if(gs?.error)return gs;
   if(s.modal)gs=(gs||[s.modal]).filter(g=>g===s.modal);
@@ -114,14 +114,14 @@ function seeScrollFind(a){
     if(top.length)cands=top;
     else if(hkLive(front)&&front.term)return{error:SEE_SCROLL_TERM};
     else if(hkLive(front)&&front.kind==='preview')return{error:SEE_SCROLL_FRAME};}
-  if(!cands.length)return{error:'Nothing '+(where?'there':'Helm shows')+' scrolls right now.'};
+  if(!cands.length)return{error:'Nothing '+(where?'there':'Nova shows')+' scrolls right now.'};
   /* a file with its Inspector open: the file's own area is the one meant, the Inspector's by its name */
   /* a region's main area (a sheet's body, a file) is the one meant; the lists and panels inside or beside it (SEE_SCROLLS minor) by their names */
   if(cands.length>1&&cands.filter(c=>!c.minor).length===1)cands=cands.filter(c=>!c.minor);
   if(cands.length>1)return{error:'More than one area scrolls. Which one?',choices:cands.slice(0,10).map(c=>seeRef(c.el)+': '+c.name+' in '+c.g.short)};
   return{x:cands[0],s};
 }
-/* use_helm {action:'scroll'}: {ok,said} or {error, choices?} */
+/* use_app {action:'scroll'}: {ok,said} or {error, choices?} */
 async function seeUseScroll(a,ctx){
   const dir=novaStr(a.direction).toLowerCase()||'down';
   if(!SEE_DIRS.includes(dir))return{error:'Say up, down, top or bottom.'};
@@ -141,7 +141,7 @@ async function seeUseScroll(a,ctx){
   if(ctx?.cancelled)return novaOff;
   return{ok:true,said};
 }
-/* the folder see_helm {folder} names: the path from the sidebar folder, else a project's name and the rest, else the
+/* the folder see_app {folder} names: the path from the sidebar folder, else a project's name and the rest, else the
    name of a folder the sidebar lists. Reveals it (a hidden sidebar comes back) and opens it. {row} or {error, choices?} */
 async function seeFolderOpen(folder,ctx){
   const sep=FS.sep,top=String(rootPath).replace(/[\\/]+$/,'');
@@ -183,12 +183,12 @@ async function seeFolderOpen(folder,ctx){
   if(pr.item){const r=await done(pr.item+(segs.length>1?sep+segs.slice(1).join(sep):''));if(r)return r;}
   return{error:'The sidebar has no folder '+seeQ(folder)+' (a filter may hide it). Say its name or its path from the sidebar folder.'};
 }
-/* The right-click move (spec "Nova uses all of Helm", piece 1). use_helm menu sends a control what a right-click sends
-   (seeMenuOpen) and answers the menu that opened as see_helm's menu line, its items with refs; with item it picks
+/* The right-click move (spec "Nova AI uses all of Nova", piece 1). use_app menu sends a control what a right-click sends
+   (seeMenuOpen) and answers the menu that opened as see_app's menu line, its items with refs; with item it picks
    there by name, and each next item in the sub-menu the pick opened (Switch branch, Merge into). Without a control
    it works on the menu that is open (one a press opened, as the window git chip's). A pick is a press: NOVA_PRESS_NEVER
    refuses, NOVA_PRESS_ASK waits for the user's spoken approval (the item's data-mid), a window it closes closes into
-   Nova (NOVA.pressing), and an item Helm asks about (Delete) still asks on screen. An item that is not there presses
+   Nova AI (NOVA.pressing), and an item Nova asks about (Delete) still asks on screen. An item that is not there presses
    nothing. Never logged: the control's or the items' names. */
 /* the wait for a sub-menu: its items may need git (the branches) */
 const NOVA_SUB_WAIT=5000;
@@ -210,7 +210,7 @@ async function seeMenuOpen(el,ctx,name){
   const row=el.matches('#tree .row')?el:null;
   if(row){const tr=$('#tree').getBoundingClientRect(),r=row.getBoundingClientRect();
     if(r.top<tr.top||r.bottom>tr.bottom)await sideReveal(row.dataset.path).catch(()=>false);}
-  if(!el.isConnected)return{error:'That control is not shown any more. Call see_helm again.'};
+  if(!el.isConnected)return{error:'That control is not shown any more. Call see_app again.'};
   /* a right-click elsewhere closes an open menu first (as the mouse's press does), so the menu after it is el's */
   if(!seeMenuOn(el))closeMenu(true);
   const m0=menu,s0=subMenu,r=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
@@ -226,12 +226,12 @@ async function seeMenuOpen(el,ctx,name){
   await seeMenuLate(m,ctx);
   return m;
 }
-/* use_helm {action:'menu'}: {ok, outline}, the pick's answer, or {error, choices?} */
+/* use_app {action:'menu'}: {ok, outline}, the pick's answer, or {error, choices?} */
 async function seeUseMenu(a,ctx){
   const items=(Array.isArray(a.item)?a.item:[a.item]).map(novaStr).filter(Boolean).slice(0,4);
   const named=!!(novaStr(a.ref)||novaStr(a.name)),w=novaStr(a.where).toLowerCase().replace(/^the\s+/,'');let m,gs;
   if(!named&&(!w||w==='menu')){
-    if(!menu?.isConnected)return{error:'No menu is open. Say what to right-click: a ref from see_helm, or its name.'};
+    if(!menu?.isConnected)return{error:'No menu is open. Say what to right-click: a ref from see_app, or its name.'};
     if(seeModal())return{error:novaBusy};
     m=menu;gs=[menu];if(subMenu?.isConnected)gs.unshift(subMenu);
     await seeMenuLate(m,ctx);}
@@ -242,7 +242,7 @@ async function seeUseMenu(a,ctx){
     else{const s=seeScan();let g=seeWhere(s,a.where);if(g?.error)return g;
       /* "window bar" among the bars: the one by that name */
       if(g.length>1)g=g.filter(x=>x.label.toLowerCase()===w);
-      if(g.length!==1)return{error:'Say which control to right-click: a ref from see_helm, or its name.'};
+      if(g.length!==1)return{error:'Say which control to right-click: a ref from see_app, or its name.'};
       el=g[0].el;name=g[0].short;}
     const q=seeModal();
     if(q&&!q.contains(el))return{error:novaBusy};
@@ -271,7 +271,7 @@ async function seeUseMenu(a,ctx){
       if(ctx.cancelled)return novaOff;
       const [r]=await seeAct('press',x,ctx,{approved,q0:seeModal()});
       return r;}
-    /* an item that opens a sub-menu: pressed, then the sub-menu it opens (or what Helm says) */
+    /* an item that opens a sub-menu: pressed, then the sub-menu it opens (or what Nova says) */
     const s0=subMenu,tap=[];TOAST_TAPS.add(tap);let sub=null;
     try{
       NOVA.pressing=(NOVA.pressing||0)+1;try{seePress(el);}finally{NOVA.pressing--;}
@@ -282,14 +282,14 @@ async function seeUseMenu(a,ctx){
         await seeFrame();}}
     finally{TOAST_TAPS.delete(tap);}
     if(ctx.cancelled)return novaOff;
-    if(!sub)return{error:tap.length?'Helm says: '+ndCut(tap[tap.length-1],200):q+' opened nothing.'};
+    if(!sub)return{error:tap.length?'Nova says: '+ndCut(tap[tap.length-1],200):q+' opened nothing.'};
     g=seeMenuGroup(sub);
     if(last)return{ok:true,outline:seeText(null,[g],true).text};}
 }
 Object.assign(NOVA_TOOLS,{
-  see_helm:{
-    decl:{name:'see_helm',description:"Lists what Helm shows now, top layer first: each region with its controls (buttons, switches, tabs, fields, selects), their state and a ref like b4 for use_helm. Never terminal text or file contents.",
-      parameters:{type:'object',properties:{where:{type:'string',description:'Leave out for the front of Helm; or all, a region (question, menu, settings, toast, cockpit, sidebar, search, bars, windows) or a window id or name'},
+  see_app:{
+    decl:{name:'see_app',description:"Lists what Nova shows now, top layer first: each region with its controls (buttons, switches, tabs, fields, selects), their state and a ref like b4 for use_app. Never terminal text or file contents.",
+      parameters:{type:'object',properties:{where:{type:'string',description:'Leave out for the front of Nova; or all, a region (question, menu, settings, toast, cockpit, sidebar, search, bars, windows) or a window id or name'},
         folder:{type:'string',description:"A sidebar folder's name or its path from the sidebar folder: opens it and lists its files"}}}},
     run:async(a,ctx)=>{
       const t0=performance.now(),folder=novaStr(a.folder);let where=novaStr(a.where),sub=null;
@@ -305,9 +305,9 @@ Object.assign(NOVA_TOOLS,{
       const more=sub&&/ and \d+ more/.test(o.text)?' Say scroll for more.':'';
       log.info('nova','see',{regions:(w||seeDefault(s)).length,controls:o.count,unnamed:s.unnamed,chars:o.text.length,folder:!!folder,ms:Math.round(performance.now()-t0)});
       return{ok:true,outline:o.text+more,count:o.count};}},
-  use_helm:{
-    decl:{name:'use_helm',description:"Presses, types into, picks in, switches, scrolls or right-clicks (menu) a control see_helm lists, by ref or name, for what no other tool does. Scroll takes just where for a region's one scroll area. Never types into a terminal: for a shell command call show with kind command.",
-      parameters:{type:'object',properties:{action:{type:'string',enum:NOVA_USE_ACTS},ref:{type:'string',description:'A ref from see_helm, like b4'},
+  use_app:{
+    decl:{name:'use_app',description:"Presses, types into, picks in, switches, scrolls or right-clicks (menu) a control see_app lists, by ref or name, for what no other tool does. Scroll takes just where for a region's one scroll area. Never types into a terminal: for a shell command call show with kind command.",
+      parameters:{type:'object',properties:{action:{type:'string',enum:NOVA_USE_ACTS},ref:{type:'string',description:'A ref from see_app, like b4'},
         name:{type:'string',description:"Or the control's name"},where:{type:'string',description:"The name's region or window"},
         direction:{type:'string',enum:SEE_DIRS,description:'scroll: which way (default down)'},amount:{type:'string',description:'scroll: page (default), line or a number of pages'},
         text:{type:'string',description:'type: the words'},enter:{type:'boolean',description:'type: press Enter after'},

@@ -26,7 +26,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertNoHelmHtml, partList } from '../tools/stitch.mjs';
+import { assertNoNovaHtml, partList } from '../tools/stitch.mjs';
 import { DIR, changed, keyOf, note, plan, recall, snapshot, snapshotAt, tidy } from './smart/memory.mjs';
 import { SHARED, sharedChange } from './smart/shared.mjs';
 
@@ -67,10 +67,10 @@ const git = (...args) => sh('git', args);
 const fail = (msg) => { console.error(`\n${msg}`); process.exit(1); };
 
 /* ---- page parts (page/order.txt) and what areas.json says about each ---- */
-/** The parts of the page in order, each with its tags (html.parts of areas.json); errors when the two disagree or helm.html exists. */
+/** The parts of the page in order, each with its tags (html.parts of areas.json); errors when the two disagree or nova.html exists. */
 export function pageParts(root = ROOT, map = MAP) {
   const errors = [];
-  try { assertNoHelmHtml(root); } catch (e) { errors.push(e.message); }
+  try { assertNoNovaHtml(root); } catch (e) { errors.push(e.message); }
   let listed = [];
   try { listed = partList(root); } catch (e) { errors.push(e.message); }
   const byFile = new Map();
@@ -231,7 +231,7 @@ function runList(name, lines, tests, extra) {
   mkdirSync(DIR, { recursive: true });
   const file = join(DIR, `${name}.txt`), run = `${Date.now()}`;
   writeFileSync(file, lines.join('\n') + '\n');
-  const code = spawnSync(process.execPath, [PW, 'test', '--project=app', '--project=demo', '--test-list', file, REPORT, ...extra], { cwd: E2E, stdio: 'inherit', env: { ...process.env, HELM_E2E_RUN: run } }).status ?? 1;
+  const code = spawnSync(process.execPath, [PW, 'test', '--project=app', '--project=demo', '--test-list', file, REPORT, ...extra], { cwd: E2E, stdio: 'inherit', env: { ...process.env, NOVA_E2E_RUN: run } }).status ?? 1;
   const got = new Map(recall().all.filter((r) => r.run === run).map((r) => [r.k, r]));
   return { code, got, failed: tests.filter((t) => got.get(keyOf(t))?.ok === false), missing: tests.filter((t) => !got.has(keyOf(t))) };
 }

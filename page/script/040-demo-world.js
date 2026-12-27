@@ -47,7 +47,7 @@ const INIT={...pre(INIT0,NP),...OTHER},ORIG={...pre(ORIG0,NP),...OTHER,'pixel-no
 const FILES={...INIT};
 const drel=p=>p===DEMO_TOP?'':p.slice(DEMO_TOP.length+1);
 const dfull=r=>r?DEMO_TOP+'/'+r:DEMO_TOP;
-/* empty folders made while the demo runs (Nova's files new_folder); a folder with files is known by its files */
+/* empty folders made while the demo runs (Nova AI's files new_folder); a folder with files is known by its files */
 const DEMO_DIRS=new Set();
 const demoIsDir=r=>r===''||DEMO_DIRS.has(r)||Object.keys(FILES).some(k=>k.startsWith(r+'/'));
 const DEMO_AT={}; /* when a file was made while the demo runs */
@@ -83,7 +83,7 @@ function demoSession(cwd,cols,rows,sh){
     const [cmd,...rest]=line.trim().split(/\s+/);const a=rest.join(' ');
     switch(cmd){
       case undefined:case '':return '';
-      case 'help':return 'Demo commands: ls, cd, cat, pwd, git status, clear.\r\nGet the Helm app for your real shell.';
+      case 'help':return 'Demo commands: ls, cd, cat, pwd, git status, clear.\r\nGet the Nova app for your real shell.';
       case 'pwd':return cwd;
       case 'clear':case 'cls':return '\x1b[2J\x1b[H';
       case 'ls':case 'dir':{const r=a?resolve(a):drel(cwd);if(!demoIsDir(r))return C('#FF453A','No such folder: '+a);
@@ -100,10 +100,10 @@ function demoSession(cwd,cols,rows,sh){
         if(rest[0]==='run'&&rest[1]){let sc='';try{sc=(JSON.parse(FILES[resolve('package.json')]||'{}').scripts||{})[rest[1]]||'';}catch{}
           const fw=/\bvite\b/.test(sc)?'vite':/\bnext\b/.test(sc)?'next':/\bastro\b/.test(sc)?'astro':/tsx watch|nodemon|\bnode\b/.test(sc)?'node':'';
           if(fw)return demoServe(baseName(cwd),rest[1]+' '+sc,{vite:5173,next:3000,astro:4321,node:3000}[fw],fw,/--host\b/.test(a));
-          return C('#98989D','> '+baseName(cwd)+' '+rest[1])+'\r\n'+C('#98989D','> '+sc)+'\r\n\r\n'+C('#FFD60A','Demo: scripts run for real in the Helm app.');}
-        return C('#FFD60A','Demo: '+cmd+' runs for real in the Helm app.');
-      case 'codex':case 'opencode':return C(aiOf(cmd==='codex'?'codex':'open').c,cmd==='codex'?'Codex':'OpenCode')+'\r\n'+C('#98989D','It runs for real in the Helm app.');
-      default:return C('#98989D',cmd+': not in the demo. Get the Helm app to run real commands.');
+          return C('#98989D','> '+baseName(cwd)+' '+rest[1])+'\r\n'+C('#98989D','> '+sc)+'\r\n\r\n'+C('#FFD60A','Demo: scripts run for real in the Nova app.');}
+        return C('#FFD60A','Demo: '+cmd+' runs for real in the Nova app.');
+      case 'codex':case 'opencode':return C(aiOf(cmd==='codex'?'codex':'open').c,cmd==='codex'?'Codex':'OpenCode')+'\r\n'+C('#98989D','It runs for real in the Nova app.');
+      default:return C('#98989D',cmd+': not in the demo. Get the Nova app to run real commands.');
     }
   }
   let serving=0;
@@ -138,7 +138,7 @@ function demoServe(name,script,port,fw,host){
   return{serve:port,text};
 }
 function typer(s){return cmd=>{let i=0;const step=()=>{if(i<cmd.length){s.write(cmd[i++]);setTimeout(step,26);}else s.write('\r');};setTimeout(step,500);};}
-/* Nova's demo talk (round 67 B and C, invented sample data, demo only): the web answer's sources and the six stories.
+/* Nova AI's demo talk (round 67 B and C, invented sample data, demo only): the web answer's sources and the six stories.
    newsAct and ansAct read them for the demo only; the stories have no link (no uri), and the answer's three sources are samples that open only when a user clicks one */
 const DEMO_ANSWER={
   src:[{title:'Node.js Releases',uri:'https://nodejs.org/en/about/previous-releases',domain:'nodejs.org'},
@@ -146,7 +146,7 @@ const DEMO_ANSWER={
     {title:'Node.js end of life dates',uri:'https://endoflife.date/nodejs',domain:'endoflife.date'}],
   sup:[{text:'Node.js 26 is the Active LTS.',src:[0]},{text:'It became the LTS line in October 2026.',src:[1]}],
   searched:['current Node LTS']};
-/* Nova's demo web search (helm_tool's web_search, part 7671; invented titles on example hosts, demo only): three results
+/* Nova AI's demo web search (nova_tool's web_search, part 7671; invented titles on example hosts, demo only): three results
    per topic in the shape Rust's nova_web_search answers ({title, uri, snippet, date}); nothing is fetched from them */
 const DEMO_WEB={
   general:[{title:'Release lines explained: which version to run',uri:'https://docs.example.org/releases',snippet:'The newest even-numbered line becomes the long-term support line in October and gets fixes for about two and a half years.',date:''},
@@ -155,8 +155,8 @@ const DEMO_WEB={
   news:[{title:'Runtime 26 becomes the long-term support line',uri:'https://news.example.org/runtime-26-lts',snippet:'The project moved version 26 to long-term support this week; version 24 keeps getting fixes until 2028.',date:'2026-12-10'},
     {title:'Faster startup lands in the next minor release',uri:'https://weekly.example.net/startup',snippet:'A snapshot of the standard library cuts cold start by about a third on small scripts.',date:'2026-12-08'},
     {title:'Package registry adds signed builds for every upload',uri:'https://registry.example.com/blog/signed',snippet:'Every new package version now carries a build record that tools can check before install.',date:'2026-12-05'}]};
-/* Nova's demo memory (invented sample data, demo only): the vault's profile and notes, kept in memory (no files). demoMemory is
-   desktop.helm.memory's twin (nova_memory.rs; same calls, answers, limits and error words), so page tests behave alike;
+/* Nova AI's demo memory (invented sample data, demo only): the vault's profile and notes, kept in memory (no files). demoMemory is
+   desktop.nova.memory's twin (nova_memory.rs; same calls, answers, limits and error words), so page tests behave alike;
    memoryApi() picks the one in use */
 const DEMO_MEM={on:true,asked:false,dir:'',
   profile:'## Name\nSam\n\n## Interests\nGPUs, Rust',
@@ -213,7 +213,7 @@ const demoMemory={
   async dirSet({dir,on,asked}={}){if(dir!=null){const d=String(dir).trim();if(d&&!/^([A-Za-z]:[\\/]|[\\/]{2}[^\\/])/.test(d))throw new Error('memory: not a folder');DEMO_MEM.dir=d;}
     if(on!=null)DEMO_MEM.on=!!on;if(asked!=null)DEMO_MEM.asked=!!asked;return this.dirGet();},
   async openDir(){toast('The demo has no folder.');}};
-const memoryApi=()=>IN_TAURI&&desktop?desktop.helm.memory:demoMemory;
+const memoryApi=()=>IN_TAURI&&desktop?desktop.nova.memory:demoMemory;
 const DEMO_NEWS=[
   {h:'Chip makers agree on one standard for on-device AI',src:'The Ledger',
    dek:'Five of the largest chip makers will ship a common interface for running models on laptops and phones from next year, so apps no longer need one build per vendor.',
@@ -233,7 +233,7 @@ const DEMO_NEWS=[
   {h:'Port brings back its night ferry after two years',src:'Harbor Times',
    dek:'The late crossing runs Thursday to Sunday from January, with bikes allowed on board.',
    body:'The night crossing stopped when the old boat was retired. The new one is quieter and carries forty bikes.\n\nTickets go on sale next week; the first month is half price.'}];
-/* Nova's demo talk, slice 4 (round 68 B and C, invented sample data, demo only): a linter's error in orbit-api (its cited
+/* Nova AI's demo talk, slice 4 (round 68 B and C, invented sample data, demo only): a linter's error in orbit-api (its cited
    file is the demo's orbit-api/main.go, read on the page as the app reads one) and Claude's last turn in nebula-app, in the
    shape claude_last_turn answers plus demoFiles (each file's counts and diff, which the app gets from git). erAct and
    cdAct read them only for a demo step (ctx.demo); a real call reads a demo terminal (error) or answers NOVA_APP_ONLY */
@@ -251,7 +251,7 @@ const DEMO_CLAUDE={name:'nebula-app',top:DEMO_ROOT,prompt:'Add rate limiting to 
     {rel:'src/routes/auth.ts',a:2,d:0,diff:[[' ','import { Router } from "express";'],['+','import { rateLimit } from "../limits";'],[' ',''],[' ','export const auth = Router();'],['+','auth.use("/login", rateLimit({ max: 5, window: "1m" }));']]},
     {rel:'src/limits.ts',a:18,d:0,diff:[['+','export function rateLimit({ max, window }: { max: number; window: string }) {'],['+','  const hits = new Map<string, number[]>();'],['+','  const span = parseWindow(window);'],['+','  return (req, res, next) => {'],['+','    const now = Date.now(), list = (hits.get(req.ip) ?? []).filter((t) => now - t < span);'],['+','    if (list.length >= max) return res.status(429).set("Retry-After", "60").end();'],['+','    hits.set(req.ip, [...list, now]);'],['+','    next();'],['+','  };'],['+','}']]},
     {rel:'test/auth.test.ts',a:24,d:0,diff:[['+','it("refuses the sixth login in a minute", async () => {'],['+','  for (let i = 0; i < 5; i++) await login();'],['+','  expect((await login()).status).toBe(429);'],['+','});']]}]};
-/* Nova's demo talk, slice 5 (round 68 D, invented, demo only): the planner's answer to "Get nebula-app ready for review",
+/* Nova AI's demo talk, slice 5 (round 68 D, invented, demo only): the planner's answer to "Get nebula-app ready for review",
    in the shape Rust's nova_plan gives (each step's args a JSON object written as a string). plPlan reads it only for a
    demo step (ctx.demo); plCheck checks it as it checks a real answer. The steps run in the demo world: the project's
    changes, Claude's sessions, then Ctrl+C in a terminal, which asks first (NOVA_ACTS' term.ctrlc approves) */
@@ -260,7 +260,7 @@ const DEMO_PLAN={title:'Get nebula-app ready for review',
   not:'Nothing is committed or pushed.',
   steps:[{t:'See what changed in nebula-app',tool:'project_status',args:'{"project":"nebula-app"}'},
     {t:'Check that Claude finished',tool:'claude_status',args:'{}'},
-    {t:'Stop the command in the terminal',tool:'helm_action',args:'{"id":"term.ctrlc","window":["terminal"]}'}]};
+    {t:'Stop the command in the terminal',tool:'nova_action',args:'{"id":"term.ctrlc","window":["terminal"]}'}]};
 const APPLIED=new Set();
 function demoTask(cwd){const r=drel(cwd).replace(/^nebula-app\/?/,'');
   if(r.startsWith('styles'))return{ask:'Add a focus ring token to the theme',file:'styles/theme.css',edit:s=>s.replace(/\n}$/,'\n  --focus: 0 0 0 3px #0A84FF66;\n}'),p:1,m:0};

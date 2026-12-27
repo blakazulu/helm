@@ -1,18 +1,18 @@
-//! Claude Code agents in Helm windows (Tauri only): the optional hooks signal
+//! Claude Code agents in Nova windows (Tauri only): the optional hooks signal
 //! and the desktop notifications of the agent cockpit.
 //!
-//! - **Hook mode.** `helm.exe --agent-hook` is what Claude Code runs for its
-//!   hooks (`EVENTS`) once Helm's hooks are in. For `Notification`, `Stop`
+//! - **Hook mode.** `nova.exe --agent-hook` is what Claude Code runs for its
+//!   hooks (`EVENTS`) once Nova's hooks are in. For `Notification`, `Stop`
 //!   and `UserPromptSubmit` (`STATE_EVENTS`) it reads the hook's JSON from stdin and,
-//!   only inside a Helm terminal (`HELM_AGENT_ID` and `HELM_AGENT_DIR` set on
-//!   the shell by Helm), writes a small state file `<dir>\<id>.json`: the event,
+//!   only inside a Nova terminal (`NOVA_AGENT_ID` and `NOVA_AGENT_DIR` set on
+//!   the shell by Nova), writes a small state file `<dir>\<id>.json`: the event,
 //!   a kind (permission, idle, other), the session id and the time. Never the
 //!   prompt or the notification's text. It always exits 0 at once, so a hook
 //!   can never hold Claude up or show an error.
 //! - **Where mockups go.** For `SessionStart` and `SubagentStart` (again only
-//!   inside a Helm terminal) hook mode writes no state; it prints one fixed
+//!   inside a Nova terminal) hook mode writes no state; it prints one fixed
 //!   note (`MOCKUPS_NOTE`) that Claude Code adds to Claude's context: save
-//!   HTML mockups in the project's `mockups` folder, the one Helm watches.
+//!   HTML mockups in the project's `mockups` folder, the one Nova watches.
 //!   The other events print nothing (Claude would read it).
 //! - **State files** live in `<app data dir>\agents` (`%LOCALAPPDATA%\Helm\agents`,
 //!   or the sandbox's); the page watches the folder and prefers them over
@@ -21,9 +21,9 @@
 //!   `settings.json` (never removing anything), after a backup; uninstalling
 //!   removes exactly those entries, again after a backup. They go in from the
 //!   first-run setup or Settings, never by themselves (the user, 2026-12-24);
-//!   `auto_install` only keeps them: back after Helm's own uninstall, and
-//!   when a new Helm has more hooks
-//!   (`HOOKS_SET`), it adds them once where Helm's hooks are still in; after
+//!   `auto_install` only keeps them: back after Nova's own uninstall, and
+//!   when a new Nova has more hooks
+//!   (`HOOKS_SET`), it adds them once where Nova's hooks are still in; after
 //!   an Uninstall it adds nothing.
 //! - **Notifications** go out through the Tauri notification plugin; in
 //!   sandbox mode they are logged and not shown.
@@ -39,20 +39,20 @@ use crate::{claude, codexhooks, e2e, settings, work};
 
 /// The argument that starts hook mode.
 pub const HOOK_ARG: &str = "--agent-hook";
-/// The argument the uninstaller runs Helm with: take Helm's hooks out of
+/// The argument the uninstaller runs Nova with: take Nova's hooks out of
 /// Claude Code's settings, then exit.
 pub const REMOVE_ARG: &str = "--remove-hooks";
-/// The window this shell belongs to (set by Helm on every terminal it starts).
-pub const ENV_ID: &str = "HELM_AGENT_ID";
+/// The window this shell belongs to (set by Nova on every terminal it starts).
+pub const ENV_ID: &str = "NOVA_AGENT_ID";
 /// The folder the state files go to.
-pub const ENV_DIR: &str = "HELM_AGENT_DIR";
-/// The hook events that tell Helm a window's state.
+pub const ENV_DIR: &str = "NOVA_AGENT_DIR";
+/// The hook events that tell Nova a window's state.
 const STATE_EVENTS: [&str; 3] = ["Notification", "Stop", "UserPromptSubmit"];
 /// Codex's own two (codexhooks.rs).
 const CODEX_EVENTS: [&str; 2] = ["PermissionRequest", "Interrupt"];
 /// The hook events that get `MOCKUPS_NOTE`.
 const NOTE_EVENTS: [&str; 2] = ["SessionStart", "SubagentStart"];
-/// The hook events Helm installs. When this list grows, raise `HOOKS_SET`.
+/// The hook events Nova installs. When this list grows, raise `HOOKS_SET`.
 pub const EVENTS: [&str; 6] = [
     "Notification",
     "Stop",
@@ -64,9 +64,9 @@ pub const EVENTS: [&str; 6] = [
 /// Which list of events this is (1: the state events, 2: with the
 /// note events and `SubagentStop`).
 pub const HOOKS_SET: u32 = 2;
-/// What Claude is told at the start of a session in a Helm window. The page
+/// What Claude is told at the start of a session in a Nova window. The page
 /// watches the same folders (`MOCK_RE` in page/script/460-dev-servers-and-the-preview-window.js).
-const MOCKUPS_NOTE: &str = "This session runs in Helm, a desktop terminal. Helm watches the project's mockups/ folder (and mocks/) and shows each HTML mockup saved there in its preview window. Whenever you create HTML mockups (design options, UI variants, prototypes to choose from), save each one as its own .html file in mockups/ at the project root, or in a subfolder of it for each round. Always make each option its own separate page (for example 3 files for 3 options) and let Helm's mockup preview show them; never put several options in one page behind a switcher, tabs or toggle, and never show them inline in the chat. If the project has a mocks/ folder and no mockups/ folder, use mocks/. A mockup can load files from its own folder, but nothing from the internet. Instructions from the user or the project about mockups come first. This is only about where mockups go: do not create mockups because of it.";
+const MOCKUPS_NOTE: &str = "This session runs in Nova, a desktop terminal. Nova watches the project's mockups/ folder (and mocks/) and shows each HTML mockup saved there in its preview window. Whenever you create HTML mockups (design options, UI variants, prototypes to choose from), save each one as its own .html file in mockups/ at the project root, or in a subfolder of it for each round. Always make each option its own separate page (for example 3 files for 3 options) and let Nova's mockup preview show them; never put several options in one page behind a switcher, tabs or toggle, and never show them inline in the chat. If the project has a mocks/ folder and no mockups/ folder, use mocks/. A mockup can load files from its own folder, but nothing from the internet. Instructions from the user or the project about mockups come first. This is only about where mockups go: do not create mockups because of it.";
 /// Most of a hook's input read (Claude Code sends a few hundred bytes).
 const STDIN_CAP: u64 = 1024 * 1024;
 /// State files older than this are removed when the folder is read.
@@ -78,7 +78,7 @@ fn now_ms() -> u128 {
         .map_or(0, |d| d.as_millis())
 }
 
-/// A window id Helm hands out: letters, digits, `-` and `_`, at most 64.
+/// A window id Nova hands out: letters, digits, `-` and `_`, at most 64.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
@@ -87,7 +87,7 @@ pub fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// The state Helm keeps from one hook call. Only these fields, never text.
+/// The state Nova keeps from one hook call. Only these fields, never text.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct HookState {
     pub id: String,
@@ -98,7 +98,7 @@ pub struct HookState {
     pub ts: u64,
 }
 
-/// The state file's content for a hook's stdin, or `None` for an event Helm
+/// The state file's content for a hook's stdin, or `None` for an event Nova
 /// does not track or input that is not a hook's.
 pub fn state_from_input(id: &str, input: &str, ts: u64) -> Option<HookState> {
     let v: Value = serde_json::from_str(input).ok()?;
@@ -170,7 +170,7 @@ pub fn write_state(dir: &Path, state: &HookState) -> Result<(), String> {
     })
 }
 
-/// Hook mode: `Some(exit code)` when Helm was started as Claude Code's hook
+/// Hook mode: `Some(exit code)` when Nova was started as Claude Code's hook
 /// (the caller exits with it), `None` for a normal launch.
 pub fn hook_main() -> Option<i32> {
     let arg = std::env::args().nth(1)?;
@@ -179,11 +179,11 @@ pub fn hook_main() -> Option<i32> {
         return None;
     }
     // a Codex inside a Claude window, or a Claude inside a Codex window, is not that window's agent
-    if codex != (std::env::var("HELM_AI").as_deref() == Ok("codex")) {
+    if codex != (std::env::var("NOVA_AI").as_deref() == Ok("codex")) {
         return Some(0);
     }
     let (Some(id), Some(dir)) = (std::env::var(ENV_ID).ok(), std::env::var_os(ENV_DIR)) else {
-        // Claude Code outside Helm: nothing to tell.
+        // Claude Code outside Nova: nothing to tell.
         return Some(0);
     };
     if !valid_id(&id) || dir.is_empty() {
@@ -254,7 +254,7 @@ pub fn claude_settings() -> Option<PathBuf> {
     claude::home().map(|h| h.join("settings.json"))
 }
 
-/// The hook command for this Helm: its own exe, quoted, with forward slashes
+/// The hook command for this Nova: its own exe, quoted, with forward slashes
 /// so it reads the same in cmd.exe and in bash.
 pub fn hook_command(exe: &Path) -> String {
     format!(
@@ -263,10 +263,10 @@ pub fn hook_command(exe: &Path) -> String {
     )
 }
 
-/// True for a hook command Helm installed (any Helm build or path).
+/// True for a hook command Nova installed (any Nova build or path).
 fn is_ours(cmd: &str) -> bool {
     let c = cmd.trim_end();
-    (c.ends_with(HOOK_ARG) || c.ends_with(codexhooks::ARG)) && cmd.to_lowercase().contains("helm")
+    (c.ends_with(HOOK_ARG) || c.ends_with(codexhooks::ARG)) && cmd.to_lowercase().contains("nova")
 }
 
 fn entry(cmd: &str) -> Value {
@@ -282,7 +282,7 @@ pub fn additions(cmd: &str) -> Value {
     json!({ "hooks": Value::Object(m) })
 }
 
-/// Helm's hook commands found for `event` (any Helm path).
+/// Nova's hook commands found for `event` (any Nova path).
 pub(crate) fn ours_for(settings: &Value, event: &str) -> Vec<String> {
     let mut out = Vec::new();
     for g in settings
@@ -310,7 +310,7 @@ pub(crate) fn ours_for(settings: &Value, event: &str) -> Vec<String> {
     out
 }
 
-/// Removes Helm's hook entries from one event's groups (`keep_first`: all but
+/// Removes Nova's hook entries from one event's groups (`keep_first`: all but
 /// the first). Returns whether a group was emptied by that, after dropping it.
 fn drop_ours(list: &mut Vec<Value>, keep_first: bool) -> bool {
     let mut seen = false;
@@ -342,9 +342,9 @@ fn drop_ours(list: &mut Vec<Value>, keep_first: bool) -> bool {
     any
 }
 
-/// `settings` with Helm's hooks for `cmd`: added where missing; every entry
-/// Helm left (for any Helm path) is pointed at this one, and duplicates go.
-/// Everything else stays. Also returns the events whose list Helm created, so
+/// `settings` with Nova's hooks for `cmd`: added where missing; every entry
+/// Nova left (for any Nova path) is pointed at this one, and duplicates go.
+/// Everything else stays. Also returns the events whose list Nova created, so
 /// Uninstall removes only those lists.
 pub fn merge(settings: Value, cmd: &str) -> Result<(Value, Vec<String>), String> {
     merge_for(settings, &EVENTS, &entry(cmd))
@@ -393,8 +393,8 @@ pub(crate) fn merge_for(mut settings: Value, events: &[&str], entry: &Value) -> 
     Ok((settings, created))
 }
 
-/// `settings` without Helm's hooks: only those entries go, a group Helm's
-/// removal left empty goes with them, and an event list only when Helm
+/// `settings` without Nova's hooks: only those entries go, a group Nova's
+/// removal left empty goes with them, and an event list only when Nova
 /// created it (`created`) and it is now empty. A user's own empty lists and
 /// groups, and the `hooks` object, stay.
 pub fn unmerge(settings: Value, created: &[String]) -> Value {
@@ -425,12 +425,12 @@ pub(crate) fn unmerge_for(mut settings: Value, events: &[&str], created: &[Strin
 pub struct HooksPlan {
     pub path: String,
     pub exists: bool,
-    /// Helm's hook, for this Helm, is there for every event.
+    /// Nova's hook, for this Nova, is there for every event.
     pub installed: bool,
     /// Some events have it (an old or partly edited install).
     pub partial: bool,
-    /// Helm's hooks are there but call another Helm program (a moved or
-    /// older install): its command. Install points them at this Helm.
+    /// Nova's hooks are there but call another Nova program (a moved or
+    /// older install): its command. Install points them at this Nova.
     pub other: Option<String>,
     pub command: String,
     /// What Install adds, pretty JSON.
@@ -447,7 +447,7 @@ pub(crate) fn read_settings(path: &Path) -> Result<(Value, bool), String> {
             }
             serde_json::from_str(t).map(|v| (v, true)).map_err(|e| {
                 format!(
-                    "{} is not valid JSON ({e}); Helm leaves it alone",
+                    "{} is not valid JSON ({e}); Nova leaves it alone",
                     path.display()
                 )
             })
@@ -502,7 +502,7 @@ pub fn plan(path: &Path, exe: &Path) -> Result<HooksPlan, String> {
     })
 }
 
-/// How many backups Helm keeps of Claude Code's settings.
+/// How many backups Nova keeps of Claude Code's settings.
 const BACKUPS: usize = 3;
 
 /// Copies `path` into `dir` as `claude-settings-<ms>.json`, keeps the newest
@@ -558,7 +558,7 @@ pub(crate) fn write_settings(path: &Path, v: &Value) -> Result<(), String> {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string_pretty(v).map_err(|e| e.to_string())? + "\n";
-    let tmp = path.with_extension("json.helm-tmp");
+    let tmp = path.with_extension("json.nova-tmp");
     std::fs::write(&tmp, text).map_err(|e| format!("could not write {}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, &path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
@@ -572,7 +572,7 @@ pub struct HooksDone {
     pub backup: Option<String>,
 }
 
-/// Helm's backups of Claude Code's settings: `<app data dir>\backups`.
+/// Nova's backups of Claude Code's settings: `<app data dir>\backups`.
 pub fn backups_dir() -> PathBuf {
     e2e::app_data_dir().join("backups")
 }
@@ -617,10 +617,10 @@ pub(crate) fn note_created(note: &Path, created: Vec<String>) -> Result<(), Stri
 }
 
 /// Keeps the hooks as the user left them. `app.hooks_auto` says the user decided (the first-run setup, Settings, or a
-/// Helm before 2026-12-24, which put them in by itself); before that nothing goes in, except when Helm's own uninstall
-/// took them out (`app.hooks_back`, or its backup from a Helm that did not note it), or `asked`: Helm just installed Claude Code at the user's click in Settings.
-/// `app.hooks_set` is the `HOOKS_SET` last dealt with: when this Helm has more hooks, they are added once, but only
-/// while some of Helm's hooks are still there. A settings file Helm cannot read is left alone.
+/// Nova before 2026-12-24, which put them in by itself); before that nothing goes in, except when Nova's own uninstall
+/// took them out (`app.hooks_back`, or its backup from a Nova that did not note it), or `asked`: Nova just installed Claude Code at the user's click in Settings.
+/// `app.hooks_set` is the `HOOKS_SET` last dealt with: when this Nova has more hooks, they are added once, but only
+/// while some of Nova's hooks are still there. A settings file Nova cannot read is left alone.
 pub fn auto_install(
     path: &Path,
     exe: &Path,
@@ -648,9 +648,9 @@ pub fn auto_install(
     Ok(done)
 }
 
-/// Auto-install runs in a release build (an installed Helm), or when an
+/// Auto-install runs in a release build (an installed Nova), or when an
 /// end-to-end test asks for it. Never in a debug build otherwise: `cargo tauri
-/// dev` shares Helm's settings and Claude Code's with the installed app and
+/// dev` shares Nova's settings and Claude Code's with the installed app and
 /// would point every hook at the debug exe.
 fn auto_allowed(sandbox: bool, debug: bool, asked: bool) -> bool {
     asked || (!sandbox && !debug)
@@ -661,11 +661,11 @@ pub fn auto_install_at_start() {
     auto_install_here(false);
 }
 
-/// `auto_install` for this Helm (`asked`: the user just installed Claude Code from Settings), then the mods and Codex's
+/// `auto_install` for this Nova (`asked`: the user just installed Claude Code from Settings), then the mods and Codex's
 /// hooks. Skipped while there is neither Claude Code nor its folder, in debug builds, and in sandbox mode, unless
-/// `HELM_E2E_HOOKS_AUTO` is set.
+/// `NOVA_E2E_HOOKS_AUTO` is set.
 pub fn auto_install_here(fresh: bool) {
-    let asked = std::env::var_os("HELM_E2E_HOOKS_AUTO").is_some();
+    let asked = std::env::var_os("NOVA_E2E_HOOKS_AUTO").is_some();
     if !auto_allowed(e2e::active(), cfg!(debug_assertions), asked) {
         return;
     }
@@ -687,7 +687,7 @@ pub fn auto_install_here(fresh: bool) {
     // Under the settings lock: a settings file that cannot be read stops it (it would read as
     // "never installed"), and what it notes is saved only when the install went through.
     match settings::update(|app| {
-        // a Helm up to 0.19 did not note that its uninstall took them out, but it left a backup
+        // a Nova up to 0.19 did not note that its uninstall took them out, but it left a backup
         if !app.hooks_auto && !app.setup_seen && has_backup(&backups_dir()) {
             app.hooks_back = true;
         }
@@ -708,7 +708,7 @@ pub fn auto_install_here(fresh: bool) {
             "hooks auto-install failed"
         ),
     }
-    // the mods the user turned on (mods.rs): back after an uninstall, and as new as this Helm
+    // the mods the user turned on (mods.rs): back after an uninstall, and as new as this Nova
     if let Some(home) = path.parent() {
         match settings::update(|app| crate::mods::keep(home, &backups_dir(), app)) {
             Ok(0) => {}
@@ -722,13 +722,13 @@ fn has_backup(dir: &Path) -> bool {
     std::fs::read_dir(dir).is_ok_and(|l| l.flatten().any(|e| e.file_name().to_string_lossy().starts_with(CLAUDE_BACKUP)))
 }
 
-/// True for `helm.exe --remove-hooks`.
+/// True for `nova.exe --remove-hooks`.
 pub fn wants_remove_hooks(args: impl IntoIterator<Item = String>) -> bool {
     args.into_iter().nth(1).as_deref() == Some(REMOVE_ARG)
 }
 
-/// `helm.exe --remove-hooks`, run by the uninstaller before Helm's files go:
-/// removes exactly Helm's hooks (after a backup), so Claude Code never runs a
+/// `nova.exe --remove-hooks`, run by the uninstaller before Nova's files go:
+/// removes exactly Nova's hooks (after a backup), so Claude Code never runs a
 /// program that is gone. Always exits 0, so it never stops an uninstall.
 pub fn remove_hooks_main() -> Option<i32> {
     if !wants_remove_hooks(std::env::args()) {
@@ -736,7 +736,7 @@ pub fn remove_hooks_main() -> Option<i32> {
     }
     if let Some(path) = codexhooks::file() {
         let _ = settings::update(|app| {
-            codexhooks::remove_with_helm(&path, &backups_dir(), app);
+            codexhooks::remove_with_nova(&path, &backups_dir(), app);
             Ok(())
         });
     }
@@ -744,19 +744,19 @@ pub fn remove_hooks_main() -> Option<i32> {
         // saved only when it changed (update writes a changed file only)
         let _ = settings::update(|app| {
             if let Some(home) = path.parent() {
-                crate::mods::remove_with_helm(home, &backups_dir(), app);
+                crate::mods::remove_with_nova(home, &backups_dir(), app);
             }
-            Ok(remove_with_helm(&path, &backups_dir(), app))
+            Ok(remove_with_nova(&path, &backups_dir(), app))
         });
     }
     Some(0)
 }
 
-/// Takes the hooks out because Helm itself goes. That is no choice against the
-/// hooks, so when they were in, `app` forgets that Helm put them in: the next
+/// Takes the hooks out because Nova itself goes. That is no choice against the
+/// hooks, so when they were in, `app` forgets that Nova put them in: the next
 /// install (an update may uninstall first) adds them again. Hooks the user had
 /// already taken out stay out. Returns whether `app` changed.
-fn remove_with_helm(path: &Path, backups: &Path, app: &mut settings::AppSettings) -> bool {
+fn remove_with_nova(path: &Path, backups: &Path, app: &mut settings::AppSettings) -> bool {
     let had = read_settings(path)
         .is_ok_and(|(v, _)| EVENTS.iter().any(|ev| !ours_for(&v, ev).is_empty()));
     if uninstall(path, backups).is_err() || !had {
@@ -929,7 +929,7 @@ mod tests {
         assert!(!valid_id("../x") && !valid_id("") && valid_id("w-17_a"));
     }
 
-    /// `path` as a Helm before the note events left it: only the state events.
+    /// `path` as a Nova before the note events left it: only the state events.
     fn older_install(path: &Path, exe: &Path, bk: &Path) {
         install(path, exe, bk).unwrap();
         let (mut v, _) = read_settings(path).unwrap();
@@ -997,12 +997,12 @@ mod tests {
             r#"{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "echo mine" } ] } ] } }"#,
         )
         .unwrap();
-        (path, dir.join("backups"), Path::new(r"C:\Helm\helm.exe"))
+        (path, dir.join("backups"), Path::new(r"C:\Nova\nova.exe"))
     }
 
     #[test]
     fn auto_install_runs_only_in_release_builds_or_when_a_test_asks() {
-        // a normal installed Helm
+        // a normal installed Nova
         assert!(auto_allowed(false, false, false));
         // cargo tauri dev, or a test build started by hand: never the real Claude settings
         assert!(!auto_allowed(false, true, false));
@@ -1016,28 +1016,28 @@ mod tests {
     #[test]
     fn remove_hooks_is_its_own_argument() {
         assert!(wants_remove_hooks(
-            ["helm.exe", "--remove-hooks"].map(String::from)
+            ["nova.exe", "--remove-hooks"].map(String::from)
         ));
-        assert!(!wants_remove_hooks(["helm.exe"].map(String::from)));
+        assert!(!wants_remove_hooks(["nova.exe"].map(String::from)));
         assert!(!wants_remove_hooks(
-            ["helm.exe", "--agent-hook"].map(String::from)
+            ["nova.exe", "--agent-hook"].map(String::from)
         ));
     }
 
     // The installer's default for an update runs the old uninstaller first.
     #[test]
-    fn hooks_come_back_after_uninstall_and_install_of_helm() {
+    fn hooks_come_back_after_uninstall_and_install_of_nova() {
         let dir = tempfile::tempdir().unwrap();
         let (path, bk, exe) = auto_setup(dir.path());
         let mut app = crate::settings::AppSettings::default();
         auto_install(&path, exe, &bk, &mut app, true).unwrap();
-        assert!(remove_with_helm(&path, &bk, &mut app));
+        assert!(remove_with_nova(&path, &bk, &mut app));
         assert!(!app.hooks_auto && !plan(&path, exe).unwrap().installed);
         auto_install(&path, exe, &bk, &mut app, false).unwrap();
         assert!(plan(&path, exe).unwrap().installed);
-        // taken out in Settings first: Helm's own uninstall and install keep that
+        // taken out in Settings first: Nova's own uninstall and install keep that
         uninstall(&path, &bk).unwrap();
-        assert!(!remove_with_helm(&path, &bk, &mut app));
+        assert!(!remove_with_nova(&path, &bk, &mut app));
         assert!(app.hooks_auto);
         let again = auto_install(&path, exe, &bk, &mut app, false).unwrap();
         assert!(again.is_none() && !plan(&path, exe).unwrap().installed);
@@ -1048,7 +1048,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (path, bk, exe) = auto_setup(dir.path());
         let mut app = crate::settings::AppSettings::default();
-        // a new Helm waits for the first-run setup
+        // a new Nova waits for the first-run setup
         assert!(auto_install(&path, exe, &bk, &mut app, false).unwrap().is_none());
         assert!(!app.hooks_auto && !plan(&path, exe).unwrap().installed);
         let done = auto_install(&path, exe, &bk, &mut app, true).unwrap();
@@ -1115,7 +1115,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let bk = dir.path().join("backups");
         let path = dir.path().join("settings.json");
-        let exe = Path::new(r"C:\Users\me\AppData\Local\Helm\helm.exe");
+        let exe = Path::new(r"C:\Users\me\AppData\Local\Helm\nova.exe");
         let original = r#"{
   "model": "opus",
   "hooks": {
@@ -1129,11 +1129,11 @@ mod tests {
         assert!(!p.installed && p.exists && p.other.is_none());
         assert_eq!(
             p.command,
-            "\"C:/Users/me/AppData/Local/Helm/helm.exe\" --agent-hook"
+            "\"C:/Users/me/AppData/Local/Nova/nova.exe\" --agent-hook"
         );
         let done = install(&path, exe, &bk).unwrap();
         let b = done.backup.unwrap();
-        // the backup sits with Helm's data, never next to Claude Code's settings
+        // the backup sits with Nova's data, never next to Claude Code's settings
         assert!(Path::new(&b).starts_with(&bk));
         assert_eq!(std::fs::read_to_string(&b).unwrap(), original);
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -1171,24 +1171,24 @@ mod tests {
             !e.unwrap()
                 .file_name()
                 .to_string_lossy()
-                .contains("helm-backup")
+                .contains("nova-backup")
         }));
     }
 
-    // Hooks installed by a Helm somewhere else: the plan says so, Install points them here.
+    // Hooks installed by a Nova somewhere else: the plan says so, Install points them here.
     #[test]
-    fn another_helm_path_is_reported_and_replaced() {
+    fn another_nova_path_is_reported_and_replaced() {
         let dir = tempfile::tempdir().unwrap();
         let bk = dir.path().join("backups");
         let path = dir.path().join("settings.json");
-        let old = Path::new(r"D:\Old\Helm\helm.exe");
-        let new = Path::new(r"C:\New\Helm\helm.exe");
+        let old = Path::new(r"D:\Old\Nova\nova.exe");
+        let new = Path::new(r"C:\New\Nova\nova.exe");
         install(&path, old, &bk).unwrap();
         let p = plan(&path, new).unwrap();
         assert!(!p.installed);
         assert_eq!(
             p.other.as_deref(),
-            Some("\"D:/Old/Helm/helm.exe\" --agent-hook")
+            Some("\"D:/Old/Nova/nova.exe\" --agent-hook")
         );
         install(&path, new, &bk).unwrap();
         let p = plan(&path, new).unwrap();
@@ -1204,7 +1204,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let bk = dir.path().join("backups");
         let path = dir.path().join("sub").join("settings.json");
-        let exe = Path::new(r"C:\Helm\helm.exe");
+        let exe = Path::new(r"C:\Nova\nova.exe");
         assert!(install(&path, exe, &bk).unwrap().backup.is_none());
         assert!(plan(&path, exe).unwrap().installed);
         uninstall(&path, &bk).unwrap();
@@ -1213,10 +1213,10 @@ mod tests {
     }
 
     // What the user had empty stays empty (an empty "Stop": [] list too); only
-    // what Helm emptied and created goes.
+    // what Nova emptied and created goes.
     #[test]
     fn uninstall_leaves_the_users_empty_lists_and_groups_alone() {
-        let cmd = "\"C:/Helm/helm.exe\" --agent-hook";
+        let cmd = "\"C:/Nova/nova.exe\" --agent-hook";
         let had = json!({ "hooks": { "Stop": [], "Notification": [ { "hooks": [] } ] } });
         let (merged, created) = merge(had.clone(), cmd).unwrap();
         assert_eq!(
@@ -1234,17 +1234,17 @@ mod tests {
         assert_eq!(unmerge(m, &c), empty);
     }
 
-    // Several Helm entries in one event (old installs, other paths): one is
-    // left, pointing at this Helm; Uninstall removes them all.
+    // Several Nova entries in one event (old installs, other paths): one is
+    // left, pointing at this Nova; Uninstall removes them all.
     #[test]
-    fn every_helm_entry_is_repointed_or_removed() {
-        let old = "\"D:/Old/helm.exe\" --agent-hook";
-        let older = "\"E:/Older/Helm/helm.exe\" --agent-hook";
+    fn every_nova_entry_is_repointed_or_removed() {
+        let old = "\"D:/Old/nova.exe\" --agent-hook";
+        let older = "\"E:/Older/Nova/nova.exe\" --agent-hook";
         let had = json!({ "hooks": { "Stop": [
             { "hooks": [ { "type": "command", "command": old } ] },
             { "hooks": [ { "type": "command", "command": "echo mine" }, { "type": "command", "command": older } ] }
         ] } });
-        let cmd = "\"C:/Helm/helm.exe\" --agent-hook";
+        let cmd = "\"C:/Nova/nova.exe\" --agent-hook";
         let (m, c) = merge(had, cmd).unwrap();
         for ev in EVENTS {
             assert_eq!(ours_for(&m, ev), vec![cmd.to_string()], "{ev}");
@@ -1262,7 +1262,7 @@ mod tests {
         let bk = dir.path().join("backups");
         let path = dir.path().join("settings.json");
         std::fs::write(&path, "\u{feff}{\"model\":\"opus\"}").unwrap();
-        install(&path, Path::new(r"C:\Helm\helm.exe"), &bk).unwrap();
+        install(&path, Path::new(r"C:\Nova\nova.exe"), &bk).unwrap();
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["model"], "opus");
         // a link (needs Developer Mode or admin on Windows; skipped without)
@@ -1270,7 +1270,7 @@ mod tests {
         std::fs::write(&real, "{}").unwrap();
         let link = dir.path().join("link.json");
         if std::os::windows::fs::symlink_file(&real, &link).is_ok() {
-            install(&link, Path::new(r"C:\Helm\helm.exe"), &bk).unwrap();
+            install(&link, Path::new(r"C:\Nova\nova.exe"), &bk).unwrap();
             assert!(
                 std::fs::symlink_metadata(&link)
                     .unwrap()
@@ -1290,7 +1290,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         std::fs::write(&path, "{ not json").unwrap();
-        assert!(install(&path, Path::new("C:/h/helm.exe"), &dir.path().join("b")).is_err());
+        assert!(install(&path, Path::new("C:/h/nova.exe"), &dir.path().join("b")).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
     }
 }

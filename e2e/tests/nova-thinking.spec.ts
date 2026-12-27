@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Nova's thinking pill (round 79 C, mockups/round79/c-step-line.html; the user, 2026-12-16). While Nova thinks or one
+ * Nova AI's thinking pill (round 79 C, mockups/round79/c-step-line.html; the user, 2026-12-16). While Nova AI thinks or one
  * of her tools runs (Rust's states 'thinking' and 'working') a glass pill above her ball (.nova-think, part 652) says the
  * step: "Thinking", the tool's fixed words (NTK_STEPS), the seconds from NTK_SEC on. Hidden, it sits with the captions
  * under NOVA AI (.nova-capdock) and her ring button (novaRingEl) gets .nova-thinking. It goes on her voice, listening,
@@ -70,7 +70,7 @@ bodies.push(['the words are fixed per tool, never from the call', async (page, e
   await novaReady(page, true);
   const words = await js<string[]>(
     page,
-    "[ntkWords('helm_tool',{tool:'web_search'}),ntkWords('show',{kind:'news'}),ntkWords('show',{kind:'answer'}),ntkWords('show',{kind:'pad'}),ntkWords('show',{}),ntkWords('helm_tool',{tool:'whatever'}),ntkWords('no_such_tool',{text:'secret words'}),ntkWords('send_to_claude',{text:'secret words'})]",
+    "[ntkWords('nova_tool',{tool:'web_search'}),ntkWords('show',{kind:'news'}),ntkWords('show',{kind:'answer'}),ntkWords('show',{kind:'pad'}),ntkWords('show',{}),ntkWords('nova_tool',{tool:'whatever'}),ntkWords('no_such_tool',{text:'secret words'}),ntkWords('send_to_claude',{text:'secret words'})]",
   );
   expect(words).toEqual(['Searching the web', 'Opening the Web card', 'Opening the Web card', 'Opening the To-dos card', 'Opening the card', 'Working on it', 'Working on it', 'Sending it to Claude']);
   expect(errors).toEqual([]);
@@ -99,12 +99,12 @@ bodies.push(['hidden, the pill sits under NOVA AI and her button spins; the end 
   expect(errors).toEqual([]);
 }]);
 
-test.describe('Nova thinking pill (app)', { tag: ['@app', '@nova'] }, () => {
+test.describe('Nova AI thinking pill (app)', { tag: ['@app', '@nova'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors));
 });
 
-test.describe('Nova thinking pill (demo)', { tag: ['@demo', '@nova'] }, () => {
+test.describe('Nova AI thinking pill (demo)', { tag: ['@demo', '@nova'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors));
   test("the demo's scripted talk shows Thinking, then its step; stopping it takes the pill away", async ({ preview }) => {
     const { page } = preview;

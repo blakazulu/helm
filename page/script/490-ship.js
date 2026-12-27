@@ -5,7 +5,7 @@
    branch and push it, then git rev-list 0 0 for every branch involved. Each step shows its output and stops on
    failure with Retry (a failed pull also offers Hand to Claude). Run here, or Hand to Claude (an agent window in the
    project gets SHIP_ASK: pull the latest changes, commit all changes, then push).
-   git runs directly (Helm app: git_run, no shell, never a force-push); the log gets commands and exit codes only. */
+   git runs directly (Nova app: git_run, no shell, never a force-push); the log gets commands and exit codes only. */
 const SHIP_KEY='canvas-terminal-ship';
 const SHIP_DEFAULT=[
   {p:'songhunt',br:'master, staging',before:'npm run bump-version',twice:false},
@@ -60,11 +60,11 @@ function shipStatus(top){
   const busy=shipAgents(top);if(busy.length)return{c:'w',t:'Waits for its Claude window'+(busy.length>1?'s':'')};
   return{c:'',t:n?n+' change'+(n>1?'s':'')+(r?.ahead?', '+r.ahead+' to push':''):r?.ahead?r.ahead+' to push':'clean'};
 }
-/* Ship's git: the Helm app's git_run (no shell), or the demo's fake */
+/* Ship's git: the Nova app's git_run (no shell), or the demo's fake */
 const shipGit={
   async run(top,args,timeout=120000){
     if(!REAL)return demoGit(top,args);
-    const r=await desktop.helm.gitRun(top,args,timeout);if(r.code===0&&args[0]==='push')capCount('push');return{code:r.code,out:(r.stdout||'')+(r.stderr||'')};
+    const r=await desktop.nova.gitRun(top,args,timeout);if(r.code===0&&args[0]==='push')capCount('push');return{code:r.code,out:(r.stdout||'')+(r.stderr||'')};
   },
   async commit(top,msg){return this.run(top,['commit','-m',msg]);},
   async exec(top,cmd,timeout=300000){
@@ -92,7 +92,7 @@ async function changelogRelease(top,v){
   /* compare links keep the project's own tag style (v1.2.3 or 1.2.3), taken from the link that is there */
   out=out.replace(/^\[Unreleased\]:[ \t]*(\S+)\/compare\/(\S+?)\.\.\.HEAD[ \t]*(?=\r?$)/mi,(m,base,from)=>{const pre=from.replace(/\d+\.\d+\.\d+.*$/,'');return `[Unreleased]: ${base}/compare/${pre}${v}...HEAD${nl}[${v}]: ${base}/compare/${from}...${pre}${v}`;});
   await FS.write(p,out);return{ok:true,msg:'CHANGELOG.md: [Unreleased] is now ['+v+'] - '+ymd()};
-}/* Ship's steps for a part (Nova's two cards, plan P3): 'commit' is the changelog check, fetch, the branch, the
+}/* Ship's steps for a part (Nova AI's two cards, plan P3): 'commit' is the changelog check, fetch, the branch, the
    convention's before step and the commit; 'push' is fetch, the branch, pull, push (and again), the merge, the second
    push and the 0 0 check; 'all' (the sheet, Push all) is the whole list, as it always was */
 const SHIP_PART={commit:new Set(['log','fetch','branch','before','commit']),push:new Set(['fetch','branch','pull','push','push-again','merge','push2','verify'])};
@@ -191,7 +191,7 @@ async function shipRun(top,from=0,part='all'){
   s.st='ready';s.done={at:Date.now(),br:s.br,ahead:Infinity};s.msg='';shipMemo=null;log.info('ship','done',{branches:s.br.length});await refreshFor(top);{const r=REPOS.get(FS.norm(top));if(r&&s.done&&(r.statusAt||0)>=s.done.at){s.done.ahead=r.ahead||0;s.done.fresh=true;}}shipMemo=null;ckPaint();toast(baseName(top)+' shipped');return true;
 }
 /* Hand to Claude: an agent window in the project gets the request as its first prompt (double quotes work in every
-   shell Helm starts; Claude writes the commit message and follows the project's own push rules) */
+   shell Nova starts; Claude writes the commit message and follows the project's own push rules) */
 const SHIP_ASK='pull the latest changes, commit all changes, then push';
 function shipHand(top){const t=openAgent(top,{cmd:CK.agentCmd()+' "'+SHIP_ASK+'"'});log.info('ship','handed to Claude');toast('Claude was asked to pull, commit all and push in '+baseName(top));return t;}
 /* Push all: every project with something to ship, one after another. A project whose Claude windows are busy

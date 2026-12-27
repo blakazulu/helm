@@ -271,7 +271,7 @@ bodies.push(['the preview window: F5 reloads its page only, Alt+Left and Alt+Rig
   if (w === 'app') await page.keyboard.press('F5');
   await page.keyboard.press('Alt+ArrowLeft');
   expect(await gen()).toBe(g0);
-  // the preview window has the keys: F5 loads its page again, Helm itself stays
+  // the preview window has the keys: F5 loads its page again, Nova itself stays
   await js(page, "__pvt.body.querySelector('[data-wv=reload]').focus()");
   await page.keyboard.press('F5');
   await expect.poll(gen).toBeGreaterThan(g0);

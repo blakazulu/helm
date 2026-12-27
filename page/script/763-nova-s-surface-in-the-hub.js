@@ -1,10 +1,10 @@
-/* ==================== Nova's surface in the hub (round 73 C) ====================
-   The dock of chips (NS.el) is a flex child of the hub's right wing (HUB.wingR) whenever Nova is on (the bar never
+/* ==================== Nova AI's surface in the hub (round 73 C) ====================
+   The dock of chips (NS.el) is a flex child of the hub's right wing (HUB.wingR) whenever Nova AI is on (the bar never
    floats, the user, 2026-12-14): one slim row in the user's order (NS.S.order) with the "N hidden" tray at its end. Its
    cards open above it (side 'above'): a card nobody pinned, moved or keeps live opens straight above its chip, its
    bottom NS_HUB_UP px over the dock's top, and closes the other such card (the user's answer to question 9), at every
    Dock place (left, center, right: it reads the chip where it is). Hiding the chips collapses the right wing with the
-   FLIP glide and leaves no tab; Ctrl+Shift+, (or Nova's menu) brings them back. With Nova off the dock waits in the
+   FLIP glide and leaves no tab; Ctrl+Shift+, (or Nova AI's menu) brings them back. With Nova AI off the dock waits in the
    surface out of view (ns-off). */
 const NS_HUB_UP=38;
 /* hubApply (315) runs before NS exists: it moves the chips only once this part has run */

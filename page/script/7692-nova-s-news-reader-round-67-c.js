@@ -1,16 +1,16 @@
-/* ==================== Nova's news: the stories and the story pane (round 67 C, in the web card since round 77 A) ====================
-   The kind 'news' of Nova's surface (plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md, Task 5; spec
+/* ==================== Nova AI's news: the stories and the story pane (round 67 C, in the web card since round 77 A) ====================
+   The kind 'news' of Nova AI's surface (plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md, Task 5; spec
    docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "News reader"; the look mockups/round67/c-page-reader.html;
    since docs/superpowers/plans/2026-12-15-nova-web-card.md, Task 3, a pane of the web card, mockups/round77/a-one-feed.html):
-   Nova shows the news she found with Google Search through show {kind:'news', args:{topic, stories:[{h, src, dek, body,
+   Nova AI shows the news she found with Google Search through show {kind:'news', args:{topic, stories:[{h, src, dek, body,
    n}]}}. The kind has no chip or card of its own (alias 'web'): its stories are rows of the web card's list (part 7690)
    and the selected story shows in this part's pane (WEB_PANES.n): the motif, the topic, the headline, the byline,
-   Nova's short version, her longer summary, the end line, and a footer (Previous and Next, text size, n of m, Open in
+   Nova AI's short version, her longer summary, the end line, and a footer (Previous and Next, text size, n of m, Open in
    browser). The keys (J or Down, K or Up, Enter opens the story's source: nova.next, nova.prev, nova.open) are the web
    card's, while a story is selected. A story's link is source n of the turn its call came in (part 767: nsSources, later
    ones through the kind's ground hook, newsGround), opened through nsOpenSource (http and https only, quietly); stories
    kept from an earlier talk keep the link they had (their turn numbers were that talk's: s.sess). Stories live in memory
-   only (NEWS, no store key), the newest call first, NEWS_MAX at most. Everything from Nova is set as text, never as HTML;
+   only (NEWS, no store key), the newest call first, NEWS_MAX at most. Everything from Nova AI is set as text, never as HTML;
    the motifs are drawn from constants and numbers only. A read without args answers counts only. Logs news {op,
    stories} only: never a topic, headline, story, source, URI or domain. */
 const NEWS_MAX=30,NEWS_SIZES=[.92,1,1.1,1.22],NEWS_TOPIC=40,NEWS_H=200,NEWS_SRC=80,NEWS_DEK=600,NEWS_BODY=6000,NEWS_PARAS=12;
@@ -38,11 +38,11 @@ function newsParas(b){
 /* "N min read": the words of the short version and the text, 200 a minute, at least 1 */
 function newsMin(s){const w=[s.dek,...s.body].join(' ').split(/\s+/).filter(Boolean).length;return Math.max(1,Math.ceil(w/200));}
 
-/* ---- what Nova does (show news) ---- */
+/* ---- what Nova AI does (show news) ---- */
 function newsAct(a,ctx){
   const keys=Object.keys(a||{});
   if(!keys.length){
-    /* a read: counts only, never a headline or a story (web text Nova would read back) */
+    /* a read: counts only, never a headline or a story (web text Nova AI would read back) */
     if(!NEWS.list.length)return{ok:true,said:'No news yet.',shown:false};
     return{ok:true,said:'Stories: '+NEWS.list.length+'. Unread: '+newsUnread()+'.'};
   }
@@ -64,7 +64,7 @@ function newsAct(a,ctx){
   if(!fresh.length)return{ok:true,said:'No stories to show.',shown:false};
   /* a replay of the demo's script replaces its stories */
   if(demo)NEWS.list=NEWS.list.filter(s=>!s.demo);
-  /* the item Helm made for this search by itself (part 7671) gives way to her stories, as it does to her answer (ansAct);
+  /* the item Nova made for this search by itself (part 7671) gives way to her stories, as it does to her answer (ansAct);
      one of an earlier search stays (webAutoGive) */
   webAutoGive(Number.isInteger(ctx?.turn)?ctx.turn:null);
   NEWS.list=[...fresh,...NEWS.list].slice(0,NEWS_MAX);
@@ -73,12 +73,12 @@ function newsAct(a,ctx){
      story, not the list (as for a new answer, part 7691), and a filter on answers turns back to All */
   WEB.sel={k:'n',id:fresh[0].id};WEB.reading=true;
   if(WEB.f!=='all'&&WEB.f!=='n')WEB.f='all';
-  /* Nova showed what her search found: Helm adds no item of its own for it (part 7671) */
+  /* Nova AI showed what her search found: Nova adds no item of its own for it (part 7671) */
   wsAutoOff();
   log.info('nova','news',{op:'shown',stories:fresh.length});
   return{ok:true,said:fresh.length===1?'1 story in the reader.':fresh.length+' stories in the reader.'};
 }
-/* source n of the story's turn, while its talk's sources are kept: {uri, domain} or null. Nova often searches, talks,
+/* source n of the story's turn, while its talk's sources are kept: {uri, domain} or null. Nova AI often searches, talks,
    and shows the news turns later: a turn without sources of its own takes the last search before it (nsSourcesNear) */
 function newsLinkNow(s){
   if(!s||s.n==null||s.turn==null||s.sess!==NOVA.sess)return null;
@@ -179,7 +179,7 @@ function newsPaneFrame(){
   });
   return p;
 }
-/* the story s in the pane p (WEB_PANES.n.fill): the motif, the topic, the headline, the byline, Nova's short version,
+/* the story s in the pane p (WEB_PANES.n.fill): the motif, the topic, the headline, the byline, Nova AI's short version,
    the paragraphs, the end line, then the footer. A repaint of the same story keeps where it was read; a story chosen
    (sel, from webSelect) starts at the top and fades in as the reader's did */
 function newsPaneFill(p,s,sel){
@@ -192,7 +192,7 @@ function newsPaneFill(p,s,sel){
   const kick=ansEl('span','ns-nw-k',s.topic);kick.setAttribute('dir','auto');
   inn.append(kick,h,ansEl('div','ns-nw-by'));
   if(s.dek){
-    const sum=ansEl('div','ns-nw-sum'),lab=ansEl('span');lab.innerHTML=PAD_IC.mic;lab.append("Nova's short version");
+    const sum=ansEl('div','ns-nw-sum'),lab=ansEl('span');lab.innerHTML=PAD_IC.mic;lab.append("Nova AI's short version");
     const q=ansEl('p',null,s.dek);q.setAttribute('dir','auto');sum.append(lab,q);inn.append(sum);
   }
   for(const t of s.body){const q=ansEl('p','ns-nw-para',t);q.setAttribute('dir','auto');inn.append(q);}

@@ -15,11 +15,11 @@ test.describe('paths in terminal output', { tag: ['@demo', '@terminal', '@sideba
   test('detection finds paths, drops flags and urls, strips :line suffixes', async ({ preview }) => {
     const { page } = preview;
     const BS = String.fromCharCode(92);
-    const text = `Installer: C:${BS}Code${BS}x${BS}Helm_0.7.0_x64-setup.exe (3.86 MiB) see src/app.ts:42:7 and "~/Code/a b/c.txt" -rf --out=a/b https://x.io/a/b ok.`;
+    const text = `Installer: C:${BS}Code${BS}x${BS}Nova_0.7.0_x64-setup.exe (3.86 MiB) see src/app.ts:42:7 and "~/Code/a b/c.txt" -rf --out=a/b https://x.io/a/b ok.`;
     const got = await page.evaluate((a) => (globalThis as any).pathsIn(a.text, a.cwd) as [number, number, string][], { text, cwd: '~/Code/proj' });
     const sep = await js<string>(page, 'FS.sep');
     const paths = got.map((g) => g[2]);
-    expect(paths).toContain(`C:${BS}Code${BS}x${BS}Helm_0.7.0_x64-setup.exe`.split(BS).join(sep));
+    expect(paths).toContain(`C:${BS}Code${BS}x${BS}Nova_0.7.0_x64-setup.exe`.split(BS).join(sep));
     expect(paths).toContain('~/Code/proj/src/app.ts'.split('/').join(sep));
     expect(paths).toContain('~/Code/a b/c.txt'.split('/').join(sep));
     expect(paths.some((p) => p.includes('io/a/b') || p.includes('--out'))).toBe(false);
@@ -357,7 +357,7 @@ test.describe('paths in terminal output (app)', { tag: ['@app', '@terminal'] }, 
     await expect.poll(() => js(page, `${t}.hoverLink?.path`), { timeout: 5000 }).toBe(file);
     const item = page.locator('.menu .mi', { hasText: 'Show in Explorer' });
     // a right-click pastes the clipboard: an empty one here, so the user's clipboard never reaches the test's shell
-    await js(page, "desktop.helm.clipText=()=>Promise.resolve(null);desktop.helm.clipRead=()=>Promise.resolve({paths:[],cut:false});desktop.helm.clipImage=()=>Promise.resolve(null)");
+    await js(page, "desktop.nova.clipText=()=>Promise.resolve(null);desktop.nova.clipRead=()=>Promise.resolve({paths:[],cut:false});desktop.nova.clipImage=()=>Promise.resolve(null)");
     await page.mouse.click(spot.x, spot.y, { button: 'right' });
     await page.waitForTimeout(600);
     await expect(item).toHaveCount(0);

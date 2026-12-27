@@ -6,11 +6,11 @@ import { sideCards, sideOpen } from '../fixtures/deck';
 import { minimalPdf, PDF_PAGES } from '../fixtures/files';
 
 /**
- * Nova's moves (docs/superpowers/specs/2026-12-09-nova-uses-all-of-helm-design.md, piece 1): use_helm learns to
- * scroll, and see_helm reads the files of a folder in the sidebar. seeScan lists every scroll area that can scroll as
+ * Nova AI's moves (docs/superpowers/specs/2026-12-09-nova-uses-all-of-nova-design.md, piece 1): use_app learns to
+ * scroll, and see_app reads the files of a folder in the sidebar. seeScan lists every scroll area that can scroll as
  * a control of kind scroll (named by what it holds, its state the place it is at: "Rows 40 to 62 of 180", "Page 4 of
- * 12"); use_helm {action:'scroll'} moves it and says where it is now, or "Already at the bottom." when nothing moves.
- * A terminal is scrolled by helm_action term.scroll, never by use_helm. use_helm {action:'menu'} right-clicks a
+ * 12"); use_app {action:'scroll'} moves it and says where it is now, or "Already at the bottom." when nothing moves.
+ * A terminal is scrolled by nova_action term.scroll, never by use_app. use_app {action:'menu'} right-clicks a
  * control and answers the menu that opened as an outline; with item it picks there (and in the sub-menu the pick
  * opened), each pick a press: NOVA_PRESS_ASK items (Stop the dev server, Pull, a branch to switch to) wait for the
  * user's spoken approval, an item that is not there presses nothing. The outline names a control's shortcut id
@@ -24,12 +24,12 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 type Answer = { ok?: boolean; said?: string; error?: string; choices?: string[]; outline?: string; count?: number; needs_approval?: boolean; phrase?: string };
 const run = (page: Page, name: string, args: unknown) => js<Answer>(page, `novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)})`);
 const see = async (page: Page, where?: string, extra: Record<string, unknown> = {}) => {
-  const r = await run(page, 'see_helm', { ...(where ? { where } : {}), ...extra });
+  const r = await run(page, 'see_app', { ...(where ? { where } : {}), ...extra });
   expect(r.ok, JSON.stringify(r)).toBe(true);
   return r.outline!;
 };
-const use = (page: Page, args: Record<string, unknown>) => run(page, 'use_helm', args);
-/** The user's words as Rust's 'heard' event brings them, once Nova asked for them (as in nova-see-use.spec.ts). */
+const use = (page: Page, args: Record<string, unknown>) => run(page, 'use_app', args);
+/** The user's words as Rust's 'heard' event brings them, once Nova AI asked for them (as in nova-see-use.spec.ts). */
 const heard = (page: Page, text: string) =>
   js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
     NAP.talking=false;NAP.talkEnd=a?a.at+500:now-1000;NAP.cap=null;novaHeard(${JSON.stringify(text)},true);return true})()`);
@@ -139,30 +139,30 @@ bodies.push(['the outline names scroll areas', async (page, errors, w, sandbox) 
   expect(o).toMatch(/\[b\d+ scroll sidebar files: Rows 1 to \d+ of \d+\]/);
   // a scroll area is never cut by the caps, even when the rows are
   if (w === 'app') expect(o).toMatch(/ and \d+ more \[b\d+ scroll sidebar files/);
-  // the front of Helm lists it too; a ref scrolls it
+  // the front of Nova lists it too; a ref scrolls it
   const ref = /\[(b\d+) scroll sidebar files/.exec(o)![1];
   expect((await use(page, { action: 'scroll', ref, direction: 'down' })).said).toMatch(/^Rows \d+ to \d+ of \d+$/);
   await unfill(page);
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['a terminal is never scrolled by use_helm', async (page, errors) => {
+bodies.push(['a terminal is never scrolled by use_app', async (page, errors) => {
   await ready(page);
   await terms(page, 1);
   const wid = await js<string>(page, 'hkOrder()[0].wid');
   const a = await use(page, { action: 'scroll', where: wid, direction: 'up' });
-  expect(a.error).toBe('Nova scrolls a terminal with helm_action term.scroll.');
-  expect((await use(page, { action: 'scroll', name: 'terminal', direction: 'up' })).error).toContain('helm_action term.scroll');
+  expect(a.error).toBe('Nova AI scrolls a terminal with nova_action term.scroll.');
+  expect((await use(page, { action: 'scroll', name: 'terminal', direction: 'up' })).error).toContain('nova_action term.scroll');
   // nothing named, a terminal in front: refused, never another area (the sidebar) scrolled instead
   const bare = await use(page, { action: 'scroll', direction: 'up' });
-  expect(bare.error, JSON.stringify(bare)).toBe('Nova scrolls a terminal with helm_action term.scroll.');
-  expect((await use(page, { action: 'scroll' })).error).toContain('helm_action term.scroll');
+  expect(bare.error, JSON.stringify(bare)).toBe('Nova AI scrolls a terminal with nova_action term.scroll.');
+  expect((await use(page, { action: 'scroll' })).error).toContain('nova_action term.scroll');
   expect(errors).toEqual([]);
 }]);
 
 bodies.push(['scroll: a region with a main area and lists in it scrolls the main area; a list by its name', async (page, errors) => {
   await ready(page);
-  // Settings > Nova has the section body and the voice list, both made to overflow whatever the window's size
+  // Settings > Nova AI has the section body and the voice list, both made to overflow whatever the window's size
   await js(
     page,
     `openPrefs('nova',true);pfShow('nova');
@@ -191,7 +191,7 @@ bodies.push(['scroll: a region with a main area and lists in it scrolls the main
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(["files in projects: see_helm with folder opens it and lists its rows", async (page, errors, w) => {
+bodies.push(["files in projects: see_app with folder opens it and lists its rows", async (page, errors, w) => {
   await ready(page);
   const name = w === 'app' ? 'alpha' : 'nebula-app/src';
   const leaf = name.split('/').pop()!;
@@ -214,12 +214,12 @@ bodies.push(["files in projects: see_helm with folder opens it and lists its row
   // by name alone
   expect(await see(page, undefined, { folder: leaf })).toMatch(/\[b\d+ file /);
   // a folder that is not there
-  expect((await run(page, 'see_helm', { folder: 'no-such/folder' })).error).toContain('The sidebar has no folder "no-such/folder"');
+  expect((await run(page, 'see_app', { folder: 'no-such/folder' })).error).toContain('The sidebar has no folder "no-such/folder"');
   await sideCards(page);
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['files in projects: after a scroll, see_helm with folder lists the next rows', async (page, errors, w, sandbox) => {
+bodies.push(['files in projects: after a scroll, see_app with folder lists the next rows', async (page, errors, w, sandbox) => {
   await ready(page);
   if (w === 'app') {
     const dir = path.join(sandbox, 'notes');
@@ -258,7 +258,7 @@ bodies.push(["menu: a folder's right-click menu is read as an outline", async (p
   expect(first).toMatch(/\[b1 Open with Claude\]/);
   expect(first).toMatch(/\[b\d+ Show in File Explorer\]/);
   expect(await js<boolean>(page, '!!menu')).toBe(true);
-  // the refs are see_helm's: a press by ref picks in the menu
+  // the refs are see_app's: a press by ref picks in the menu
   expect(await js<boolean>(page, "NOVA_SEE.refs.get('b1')?.closest('.menu')===menu")).toBe(true);
   expect(errors).toEqual([]);
 }]);
@@ -270,7 +270,7 @@ bodies.push(['menu: an item that is not there presses nothing', async (page, err
   const n = await js<number>(page, 'tiles.length');
   const r = await use(page, { action: 'menu', name, where: 'sidebar', item: ['No such item'] });
   expect(r.error, JSON.stringify(r)).toContain('No item "No such item" in that menu; nothing was pressed.');
-  // the menu's item names, so Nova can pick again
+  // the menu's item names, so Nova AI can pick again
   expect(r.error).toContain('Open with Claude');
   // nothing ran: no window opened, the menu is still up
   expect(await js<number>(page, 'tiles.length')).toBe(n);
@@ -323,12 +323,12 @@ bodies.push(['the outline names shortcut ids', async (page, errors, w) => {
   expect(errors).toEqual([]);
 }]);
 
-test.describe('Nova moves (app)', { tag: ['@app', '@nova', '@sidebar', '@previews', '@scrollbars'] }, () => {
+test.describe('Nova AI moves (app)', { tag: ['@app', '@nova', '@sidebar', '@previews', '@scrollbars'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app', app.sandbox));
 });
 
-test.describe('Nova moves (demo)', { tag: ['@demo', '@nova', '@sidebar', '@previews', '@scrollbars', '@devservers', '@wingit'] }, () => {
+test.describe('Nova AI moves (demo)', { tag: ['@demo', '@nova', '@sidebar', '@previews', '@scrollbars', '@devservers', '@wingit'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo', ''));
 
   test('menu: an ask-first item waits for the spoken approval', async ({ preview }) => {
@@ -401,8 +401,8 @@ test.describe('Nova moves (demo)', { tag: ['@demo', '@nova', '@sidebar', '@previ
     await heard(page, 'I approve switching');
     const b = await use(page, call);
     expect(b.ok, JSON.stringify(b)).toBe(true);
-    // Claude working in the project: Helm asks first, and the approved pick covers its answer
-    if (b.said?.startsWith('Helm asks')) expect((await use(page, { action: 'press', name: 'Go on' })).ok).toBe(true);
+    // Claude working in the project: Nova asks first, and the approved pick covers its answer
+    if (b.said?.startsWith('Nova asks')) expect((await use(page, { action: 'press', name: 'Go on' })).ok).toBe(true);
     await expect.poll(pill, { timeout: 10_000 }).toBe(to);
     expect(preview.consoleErrors).toEqual([]);
   });

@@ -5,7 +5,7 @@ import path from 'node:path';
 /** The repository root (this file is e2e/fixtures/paths.ts). */
 export const REPO = path.resolve(__dirname, '..', '..');
 /** The debug build of the app that `cargo tauri build --debug --no-bundle --config e2e/tauri.e2e.json` makes (with the test-only capability). */
-export const APP_EXE = path.join(REPO, 'src-tauri', 'target', 'debug', 'helm.exe');
+export const APP_EXE = path.join(REPO, 'src-tauri', 'target', 'debug', 'nova.exe');
 /** The demo page that tools/preview.ps1 builds. */
 export const PREVIEW_HTML = path.join(REPO, '_preview.html');
 
@@ -16,15 +16,15 @@ export function cargo(): string {
 }
 
 /** Where the app keeps its sandbox data (settings, logs, WebView2 profile) under the sandbox root. */
-export const sandboxData = (root: string) => path.join(root, '.helm-e2e');
+export const sandboxData = (root: string) => path.join(root, '.nova-e2e');
 export const sandboxLogs = (root: string) => path.join(sandboxData(root), 'logs');
 
-/** The Helm log files in a folder, oldest name first. */
+/** The Nova log files in a folder, oldest name first. */
 export function logFiles(dir: string): string[] {
   try {
     return fs
       .readdirSync(dir)
-      .filter((n) => /^helm-\d{4}-\d{2}-\d{2}(\.\d+)?\.log$/.test(n))
+      .filter((n) => /^nova-\d{4}-\d{2}-\d{2}(\.\d+)?\.log$/.test(n))
       .sort()
       .map((n) => path.join(dir, n));
   } catch {

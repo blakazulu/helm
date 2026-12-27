@@ -15,7 +15,7 @@
 //! `logs` folder of its working folder; its lines are shown, never logged.
 //!
 //! Sandbox mode never touches Task Scheduler: a fake list, whose run and
-//! pause calls are written to `<sandbox>\.helm-e2e\fake-tasks.log`.
+//! pause calls are written to `<sandbox>\.nova-e2e\fake-tasks.log`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -699,17 +699,17 @@ impl Tasks {
         let list = g.get_or_insert_with(|| {
             vec![
                 FakeTask {
-                    path: "\\Helm test\\Clean Downloads",
+                    path: "\\Nova test\\Clean Downloads",
                     enabled: true,
                     runs: 0,
                 },
                 FakeTask {
-                    path: "\\Helm test\\job-hunter scan",
+                    path: "\\Nova test\\job-hunter scan",
                     enabled: true,
                     runs: 0,
                 },
                 FakeTask {
-                    path: "\\Helm test\\Weekly backup",
+                    path: "\\Nova test\\Weekly backup",
                     enabled: false,
                     runs: 0,
                 },
@@ -812,7 +812,7 @@ impl Tasks {
             }
         }
         if !found {
-            notes.push("Claude /loop tasks live inside their Claude session, so Helm cannot list them. Durable Claude cron tasks show here (from .claude/scheduled_tasks.json).".into());
+            notes.push("Claude /loop tasks live inside their Claude session, so Nova cannot list them. Durable Claude cron tasks show here (from .claude/scheduled_tasks.json).".into());
         }
         Jobs { list, notes }
     }
@@ -824,11 +824,11 @@ impl Tasks {
             .ok_or_else(|| "That task is gone".to_string())
     }
 
-    /// The task, only when it is one Helm lists (the user's own): Windows' and
+    /// The task, only when it is one Nova lists (the user's own): Windows' and
     /// other vendors' tasks are never run, paused or read, whatever id the page sends.
     fn own(&self, id: &str) -> Result<Raw, String> {
         let raw = self.find(id)?;
-        job_of(&raw, &[]).ok_or_else(|| "Helm only changes your own tasks".to_string())?;
+        job_of(&raw, &[]).ok_or_else(|| "Nova only changes your own tasks".to_string())?;
         Ok(raw)
     }
 
@@ -925,7 +925,7 @@ fn com_task(
         }
         r.map_err(|e| {
             if e.code().0 as u32 == 0x8007_0005 {
-                "Windows did not allow it: this task belongs to an administrator or another user. Run Helm as administrator to change it.".to_string()
+                "Windows did not allow it: this task belongs to an administrator or another user. Run Nova as administrator to change it.".to_string()
             } else {
                 e.message().to_string()
             }

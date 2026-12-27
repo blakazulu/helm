@@ -3,7 +3,7 @@ import { expect, logFiles, sandboxLogs, test } from '../fixtures';
 import { bigEnough, pickScreen, windowsScreens, type Rect, type Screen } from '../fixtures/screen';
 
 /**
- * In sandbox mode the app's window opens on the test screen: HELM_E2E_SCREEN,
+ * In sandbox mode the app's window opens on the test screen: NOVA_E2E_SCREEN,
  * or else the largest non-primary screen of at least 1280 x 800, or else the
  * primary screen (rule in e2e/fixtures/screen.ts and src-tauri/src/e2e.rs). It
  * is centered there and never touches a small screen such as a status display.

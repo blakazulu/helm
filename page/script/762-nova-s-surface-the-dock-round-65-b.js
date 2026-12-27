@@ -1,13 +1,13 @@
-/* ==================== Nova's surface: the dock (round 65 B) ====================
-   What Nova shows lives in #surface beside her (spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md,
+/* ==================== Nova AI's surface: the dock (round 65 B) ====================
+   What Nova AI shows lives in #surface beside her (spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md,
    the look mockups/round65/b-dock.html): a dock of chips, one per kind (NS_KINDS, nsReg), each opening its card. The
-   dock always lives in the Nova hub's right wing (763; the bar never floats, the user, 2026-12-14, so the old dock at
+   dock always lives in the Nova AI hub's right wing (763; the bar never floats, the user, 2026-12-14, so the old dock at
    the board's edges with its grip, tab, hint and snap slot is gone). This part holds the dock: its parts (chips, the
    tray of hidden chips, the drop line), its saved layout (canvas-terminal-nova-dock, nsLoad / nsSave) and its box for
    the cards (nsPlaceDock), how the user moves its chips (nsChipDrag), hides chips or the whole row (nsHideChip,
    nsSetHidden, the key nova.dock: nsDockKey), resets it (nsReset) and its menus (nsChipMenu, nsTrayMenu, nsDockMenu,
-   Helm's openMenu). The dock is built on the first chip (nsChip) and not drawn while there is none. Places are board
-   pixels in the board's visible box, as Nova's; clampAll re-places it (nsClampAll). SET.nova off takes it all out of
+   Nova's openMenu). The dock is built on the first chip (nsChip) and not drawn while there is none. Places are board
+   pixels in the board's visible box, as Nova AI's; clampAll re-places it (nsClampAll). SET.nova off takes it all out of
    view (nsApply). Repaints coalesce in one frame (nsPaintSoon). Logs fixed words and kind keys only. */
 const NS_KEY='canvas-terminal-nova-dock';
 /* the old floating dock's edge, place and orientation fields are no longer read (an old saved layout keeps the rest) */
@@ -23,12 +23,12 @@ const NS={el:null,cs:null,tray:null,drop:null,layer:null,S:NS_DEF(),chips:new Ma
    reply's turn (novaGrounding), so a card showing it can take them through nsSources; menu: the chip menu's own
    items; open: runs when its card opens; init: runs once from nsInit, after the saved layout is read, so a kind that
    brings its chip back at start lands it in the user's dock; hand: the label of the item that opens its card from
-   Nova's menu and the dock's, nsHandItems; always: its chip is always in the dock, made at start (nsInit) and never
+   Nova AI's menu and the dock's, nsHandItems; always: its chip is always in the dock, made at start (nsInit) and never
    taken away by its card's Close or a talk's end (pad, time, web and digest, the user's 2026-12-14 rulings)). Turn numbers count from 0 in every talk, so a kind that keeps a turn keeps
    the talk too (NOVA.sess) and takes ground(turn) only for its own talk. A show call without args is a read: nsShowTool
    skips the schema check for it, so a kind whose params have required fields must treat {} as a read in its act */
 function nsReg(kind,def){NS_KINDS[kind]=def;}
-/* a kind with def.alias (answer and news, which Nova still shows through) has no chip or card of its own: its act runs
+/* a kind with def.alias (answer and news, which Nova AI still shows through) has no chip or card of its own: its act runs
    as it always did and what it shows lands on the alias kind's chip (the web). The chip, open, land and repaint calls
    go through this first, so a caller may name either */
 function nsKindOf(kind){const a=Object.hasOwn(NS_KINDS,kind)?NS_KINDS[kind].alias:null;return typeof a==='string'&&Object.hasOwn(NS_KINDS,a)?a:kind;}
@@ -125,7 +125,7 @@ function nsInit(){
 /* ---- the elements ---- */
 function nsMount(){
   if(NS.el)return;
-  const dock=document.createElement('nav');dock.className='ns-dock ns-none';dock.setAttribute('aria-label','What Nova shows');
+  const dock=document.createElement('nav');dock.className='ns-dock ns-none';dock.setAttribute('aria-label','What Nova AI shows');
   dock.innerHTML=`<span class="ns-sep"></span><div class="ns-cs"></div><span class="ns-sep" data-tray hidden></span>`+
     `<button class="ns-tray" type="button" hidden aria-label="Hidden chips" aria-haspopup="menu"><span class="ns-i">${NS_IC.eyeoff}</span><span class="ns-l">0 hidden</span><span class="dot"></span><span class="ns-tip">Hidden chips</span></button><i class="ns-drop"></i>`;
   NS.el=dock;NS.cs=dock.querySelector('.ns-cs');NS.tray=dock.querySelector('.ns-tray');NS.tsep=dock.querySelector('[data-tray]');NS.drop=dock.querySelector('.ns-drop');
@@ -237,7 +237,7 @@ const nsDims=()=>({w:board.clientWidth,h:board.clientHeight});
 const nsSide=()=>'above';
 /* a rect of an element in board pixels */
 function nsRel(el){const r=el.getBoundingClientRect(),b=board.getBoundingClientRect();return{l:r.left-b.left,t:r.top-b.top,r:r.right-b.left,b:r.bottom-b.top,w:r.width,h:r.height};}
-/* Nova's ball, when she is shown: {x, y, r} in board pixels */
+/* Nova AI's ball, when she is shown: {x, y, r} in board pixels */
 function nsNova(){
   if(typeof novaVisible!=='function'||!novaVisible()||NOVA.x==null||NOVA.y==null)return null;
   return{x:NOVA.x,y:NOVA.y,r:novaBall(NOVA.cur||NOVA.size)};
@@ -267,7 +267,7 @@ function nsPaintSoon(kind){
   });
 }
 
-/* ---- Nova's switch and the board's size ---- */
+/* ---- Nova AI's switch and the board's size ---- */
 /* SET.nova off takes the dock and the cards out of view; on brings them back in place */
 function nsApply(){
   if(!NS.el)return;
@@ -365,8 +365,8 @@ function nsShowAll(){
   for(const c of back)nsSpringIn(c);nsSave();
   log.info('nova','surface',{what:'chips shown',n:back.length});
 }
-/* hides or shows the whole row of chips (from the key, a menu or Nova): in the hub the right wing collapses with the
-   FLIP glide and leaves no tab (nsHubHide, 763); with Nova off the wing is out of view and takes the state when she is
+/* hides or shows the whole row of chips (from the key, a menu or Nova AI): in the hub the right wing collapses with the
+   FLIP glide and leaves no tab (nsHubHide, 763); with Nova AI off the wing is out of view and takes the state when she is
    back (nsHubSync) */
 function nsSetHidden(on){
   on=!!on;nsMount();
@@ -375,9 +375,9 @@ function nsSetHidden(on){
   if(nsInHub())nsHubHide(on);
   log.info('nova','surface',{what:on?'dock hidden':'dock shown',edge:'hub'});
 }
-/* the key (nova.dock) and Nova's helm_action */
+/* the key (nova.dock) and Nova AI's nova_action */
 function nsDockKey(){
-  if(SET.nova===false){toast('Nova is off. Turn it on in Settings > Nova');return;}
+  if(SET.nova===false){toast('Nova AI is off. Turn it on in Settings > Nova AI');return;}
   /* the tour holds the board as it is */
   if(ONB)return;
   nsSetHidden(!NS.S.hidden,'key');
@@ -416,15 +416,15 @@ function nsUnplace(kind){
   log.info('nova','surface',{what:'unplaced',kind:nsKindLog(kind)});
 }
 
-/* ---- menus (Helm's openMenu) ---- */
+/* ---- menus (Nova's openMenu) ---- */
 const NS_G='#98989D';
 /* a menu from the keyboard (the menu key, Shift+F10) opens under the element, not at the screen's corner */
 function nsMenuAt(e,el){let x=e.clientX,y=e.clientY;if(!x&&!y){const r=el.getBoundingClientRect();x=r.left+r.width/2;y=r.bottom+4;}return[x,y];}
 const nsDockItems=()=>[[NS_IC.dock,NS.S.hidden?'Show the dock':'Hide the dock',NS_G,()=>nsSetHidden(!NS.S.hidden,'menu'),hkSub('nova.dock')],
   [NS_IC.reset,'Reset layout',NS_G,()=>nsReset()]];
-/* the way by hand to a kind's card (Nova's menu and the dock's): the kinds with a hand label (To-dos, Timers and
+/* the way by hand to a kind's card (Nova AI's menu and the dock's): the kinds with a hand label (To-dos, Timers and
    reminders); nsOpen makes the chip first when there is none, so no voice session is needed. An item pressed by
-   keyboard (renderMenu passes the click: detail 0, and not Nova's use_helm press) hands the card the keys */
+   keyboard (renderMenu passes the click: detail 0, and not Nova AI's use_app press) hands the card the keys */
 const nsHandItems=()=>Object.entries(NS_KINDS).filter(([,d])=>d.hand).map(([k,d])=>[d.icon||'●',d.hand,d.color||NS_G,e=>{if(SET.nova!==false)nsOpen(k,{focus:e?.detail===0&&!NOVA.pressing});}]);
 function nsChipMenu(kind,x,y){
   const c=NS.chips.get(kind),def=NS_KINDS[kind];if(!c||!def)return null;
@@ -444,7 +444,7 @@ function nsChipMenu(kind,x,y){
   return m;
 }
 function nsDockMenu(x,y){const h=nsHandItems(),m=openMenu(x,y,{title:'Dock',noShells:true,groups:[...(h.length?[{items:h}]:[]),{items:nsDockItems()}]});m.dataset.from='ns-dock';return m;}
-/* the hidden chips (a click shows one: "new" when Nova brought it while hidden) and Show all, above the tray */
+/* the hidden chips (a click shows one: "new" when Nova AI brought it while hidden) and Show all, above the tray */
 function nsTrayMenu(){
   const S=NS.S,at=k=>{const i=S.order.indexOf(k);return i<0?1e9:i;};
   const hid=[...NS.chips.values()].filter(c=>nsHidden(c.kind)).sort((a,b)=>at(a.kind)-at(b.kind));

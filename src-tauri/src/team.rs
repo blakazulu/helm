@@ -1,8 +1,8 @@
-//! Agents working together. `helm.exe --team-tool` is a small MCP server (JSON lines on stdin and stdout) that Claude,
-//! Codex or OpenCode starts in its Helm window. A tool call becomes a request file in the agents folder, which Helm
-//! watches (`<window>.<n>.ask`); the call waits for Helm's reply (`<window>.<n>.ans`). A call the program gave up on
+//! Agents working together. `nova.exe --team-tool` is a small MCP server (JSON lines on stdin and stdout) that Claude,
+//! Codex or OpenCode starts in its Nova window. A tool call becomes a request file in the agents folder, which Nova
+//! watches (`<window>.<n>.ask`); the call waits for Nova's reply (`<window>.<n>.ans`). A call the program gave up on
 //! leaves `<window>.<n>.off`. Files are removed once read. They hold tasks and answers, so nothing of them is logged.
-//! The same server has the tools for Helm's inner browser (browser.rs); the page asks the user before an agent uses it.
+//! The same server has the tools for Nova's inner browser (browser.rs); the page asks the user before an agent uses it.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
@@ -18,12 +18,12 @@ use crate::agents;
 pub const ARG: &str = "--team-tool";
 /// What this window may do: empty (ask for help), `helper`, `builder`, `reviewer` or `manager`, and in a team with several
 /// builders `lead`, `maker`, `checker` or `joiner`.
-const ENV_ROLE: &str = "HELM_TEAM_ROLE";
+const ENV_ROLE: &str = "NOVA_TEAM_ROLE";
 /// The window's own random word: a request without it is ignored by the page.
-const ENV_KEY: &str = "HELM_TEAM_KEY";
+const ENV_KEY: &str = "NOVA_TEAM_KEY";
 /// What else this window has: `ask` (ask_agent) and `browser`, with a comma between.
-const ENV_TOOLS: &str = "HELM_AGENT_TOOLS";
-const CONFIG: &str = "helm-tool.mcp";
+const ENV_TOOLS: &str = "NOVA_AGENT_TOOLS";
+const CONFIG: &str = "nova-tool.mcp";
 /// The largest request or reply.
 const CAP: usize = 256 * 1024;
 /// The largest picture of a page.
@@ -86,7 +86,7 @@ pub fn take(dir: &Path, ids: &[String]) -> Vec<Ask> {
         if !matches!(p.extension().and_then(|x| x.to_str()), Some("ask" | "off")) {
             continue;
         }
-        // another Helm's window: that Helm takes it
+        // another Nova's window: that Nova takes it
         let name = e.file_name().to_string_lossy().into_owned();
         if !name.split('.').next().is_some_and(|id| ids.iter().any(|x| x == id)) {
             continue;
@@ -119,7 +119,7 @@ pub fn reply(dir: &Path, id: &str, n: u64, text: String, error: bool, image: Opt
     put(&dir.join(format!("{id}.{n}.ans")), &a)
 }
 
-/// What a window left behind (it closed), or with no window what is older than a day (Helm starts): another Helm
+/// What a window left behind (it closed), or with no window what is older than a day (Nova starts): another Nova
 /// that runs now may have calls waiting.
 pub fn forget(dir: &Path, id: Option<&str>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -142,14 +142,14 @@ pub struct Tool {
 pub fn config(dir: &Path, exe: &Path) -> Result<Tool, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let (file, exe) = (dir.join(CONFIG), exe.to_string_lossy().replace('\\', "/"));
-    let text = json!({ "mcpServers": { "helm": { "command": exe, "args": [ARG] } } }).to_string();
+    let text = json!({ "mcpServers": { "nova": { "command": exe, "args": [ARG] } } }).to_string();
     if std::fs::read_to_string(&file).ok().as_deref() != Some(&text) {
         put(&file, &text)?;
     }
     Ok(Tool { config: file.to_string_lossy().replace('\\', "/"), exe })
 }
 
-/// The tools of Helm's inner browser.
+/// The tools of Nova's inner browser.
 fn browser_tools() -> Vec<Value> {
     let tool = |name: &str, d: &str, props: Value, req: &[&str]| {
         json!({ "name": name, "description": d,
@@ -157,7 +157,7 @@ fn browser_tools() -> Vec<Value> {
     };
     let n = || json!({ "type": "integer", "minimum": 1, "description": "The item's number in the last reading of the page" });
     vec![
-        tool("browser_open", "Open a web page in Helm's own browser, beside this window, where the user sees it. Use it to look at a page or to try one, such as a local dev server. Helm asks the user the first time for each site. Gives the page's text and what can be used on it, by number. After every step below you get what shows on the screen, with new numbers.", json!({ "url": { "type": "string", "description": "The whole address, with http or https" } }), &["url"]),
+        tool("browser_open", "Open a web page in Nova's own browser, beside this window, where the user sees it. Use it to look at a page or to try one, such as a local dev server. Nova asks the user the first time for each site. Gives the page's text and what can be used on it, by number. After every step below you get what shows on the screen, with new numbers.", json!({ "url": { "type": "string", "description": "The whole address, with http or https" } }), &["url"]),
         tool("browser_read", "Read the whole page: its text and all that can be used on it. A step gives only what shows on the screen.", json!({}), &[]),
         tool("browser_look", "Get a picture of the part of the page that shows.", json!({}), &[]),
         tool("browser_click", "Click an item on the page.", json!({ "n": n() }), &["n"]),
@@ -191,11 +191,11 @@ fn role_tools(role: &str) -> Value {
         json!({ "name": name, "description": d,
             "inputSchema": { "type": "object", "properties": props, "required": req } })
     };
-    let get = || tool("get_work", "Wait for your next work from Helm. Call it first.", json!({}), &[]);
+    let get = || tool("get_work", "Wait for your next work from Nova. Call it first.", json!({}), &[]);
     match role {
         "" => json!([tool(
             "ask_agent",
-            "Ask another AI agent for help in this project, such as a review or a second opinion, and wait for its answer. Use it when the user asks for another agent's help. Helm asks the user first and opens the agent in its own window. The agent does not see this conversation: put everything it needs in the task. It can take many minutes.",
+            "Ask another AI agent for help in this project, such as a review or a second opinion, and wait for its answer. Use it when the user asks for another agent's help. Nova asks the user first and opens the agent in its own window. The agent does not see this conversation: put everything it needs in the task. It can take many minutes.",
             json!({ "agent": { "type": "string", "enum": ["claude", "codex", "opencode"], "description": "Who to ask" },
                 "task": text("The whole task, with the files to look at and what to answer") }),
             &["agent", "task"]
@@ -221,13 +221,13 @@ fn role_tools(role: &str) -> Value {
             ),
             tool(
                 "answer_builder",
-                "Answer the builder's question about its task, and wait for the review as with give_task. Only when Helm gave you a question.",
+                "Answer the builder's question about its task, and wait for the review as with give_task. Only when Nova gave you a question.",
                 json!({ "answer": text("Your whole answer. The builder sees only this text") }),
                 &["answer"]
             ),
             tool(
                 "ship",
-                "Commit all changes in the project and push them. Helm does it, the way the user set for this project, and asks the user first: they may say no. Only after the last review found nothing left to fix. Waits for the answer.",
+                "Commit all changes in the project and push them. Nova does it, the way the user set for this project, and asks the user first: they may say no. Only after the last review found nothing left to fix. Waits for the answer.",
                 json!({ "message": text("The commit message, in the style of the project's earlier ones") }),
                 &["message"]
             ),
@@ -283,7 +283,7 @@ fn several_tools(role: &str) -> Value {
     };
     let task = || text("The task's id in your plan");
     let mut l = vec![
-        tool("get_work", "Wait for what comes next from Helm: work, a question, an answer, a review, a note. Call it first, and again whenever you have nothing left to do. It can wait for a long time.", json!({}), &[]),
+        tool("get_work", "Wait for what comes next from Nova: work, a question, an answer, a review, a note. Call it first, and again whenever you have nothing left to do. It can wait for a long time.", json!({}), &[]),
         tool(
             "ask_user",
             "Ask the user, and wait for the answer. Only for what the user alone can decide: taste, money, accounts, deleting, anything outside the project. Always after you saved mockups. Ask everything else the agent that opened you.",
@@ -315,7 +315,7 @@ fn several_tools(role: &str) -> Value {
         "lead" => l.extend([
             tool(
                 "set_plan",
-                "Give Helm your plan, and again when it changes. Helm checks it and opens a builder for each task that can start. Two tasks that can run at the same time must not own the same files.",
+                "Give Nova your plan, and again when it changes. Nova checks it and opens a builder for each task that can start. Two tasks that can run at the same time must not own the same files.",
                 json!({ "goal_facts": text("What all builders must know: names, formats, how the parts connect"),
                     "tasks": { "type": "array", "minItems": 1, "maxItems": 30, "description": "The tasks, in order", "items": { "type": "object",
                         "properties": {
@@ -328,10 +328,10 @@ fn several_tools(role: &str) -> Value {
                 &["goal_facts", "tasks"],
             ),
             answer,
-            tell("Send a note to a builder or a reviewer. It reads it with its next call to Helm and does not answer. It returns at once."),
+            tell("Send a note to a builder or a reviewer. It reads it with its next call to Nova and does not answer. It returns at once."),
             tool(
                 "give_file",
-                "Let a task change more files. Helm refuses files that another open task owns. It returns at once.",
+                "Let a task change more files. Nova refuses files that another open task owns. It returns at once.",
                 json!({ "task": task(), "files": texts("The files or folders, as in set_plan") }),
                 &["task", "files"],
             ),
@@ -349,13 +349,13 @@ fn several_tools(role: &str) -> Value {
             ),
             tool(
                 "ship",
-                "Commit all changes in the project and push them. Helm does it, the way the user set for this project, and asks the user first: they may say no. Only when the team's work is in the project. Waits for the answer.",
+                "Commit all changes in the project and push them. Nova does it, the way the user set for this project, and asks the user first: they may say no. Only when the team's work is in the project. Waits for the answer.",
                 json!({ "message": text("The commit message, in the style of the project's earlier ones") }),
                 &["message"],
             ),
             tool(
                 "goal_met",
-                "Tell the user that the goal is met. Only when every task is merged and the whole goal is met. Helm then puts the work into the project, as changes that are not committed.",
+                "Tell the user that the goal is met. Only when every task is merged and the whole goal is met. Nova then puts the work into the project, as changes that are not committed.",
                 json!({ "summary": text("What was done, in a few short lines for the user") }),
                 &["summary"],
             ),
@@ -363,19 +363,19 @@ fn several_tools(role: &str) -> Value {
         "maker" => l.extend([
             tool(
                 "open_reviewers",
-                "Open the reviewers of your work, when Helm says it is time. Each gets your task and the exact version. Then call get_work to wait for what they find.",
+                "Open the reviewers of your work, when Nova says it is time. Each gets your task and the exact version. Then call get_work to wait for what they find.",
                 json!({ "looks_at": texts("One entry for each reviewer: what it is to look at. Each a different thing") }),
                 &["looks_at"],
             ),
             tool(
                 "finish_work",
-                "Hand in your work, and again after each fix. Helm checks it. Then call get_work. Refused while a question or a reviewer of yours is open.",
+                "Hand in your work, and again after each fix. Nova checks it. Then call get_work. Refused while a question or a reviewer of yours is open.",
                 json!({ "result": text("What you changed, and how you checked it") }),
                 &["result"],
             ),
             ask,
             answer,
-            tell("Send a note to one of your reviewers. It reads it with its next call to Helm and does not answer. It returns at once."),
+            tell("Send a note to one of your reviewers. It reads it with its next call to Nova and does not answer. It returns at once."),
         ]),
         "checker" => l.extend([
             tool(
@@ -397,7 +397,7 @@ fn several_tools(role: &str) -> Value {
         _ => l.extend([
             tool(
                 "finish_work",
-                "Hand in the files without a clash. Then call get_work: Helm checks that nothing got lost, and runs the project's check.",
+                "Hand in the files without a clash. Then call get_work: Nova checks that nothing got lost, and runs the project's check.",
                 json!({ "result": text("What you did with each clash"),
                     "left_out": { "type": "array", "description": "Every change that is not in the result, or empty",
                         "items": { "type": "object", "properties": { "file": text("The file, as a path from the project's folder on"), "reason": text("What was left out, and why") }, "required": ["file", "reason"] } } }),
@@ -440,7 +440,7 @@ fn begin(w: &Window, n: u64, p: &Value) -> Result<(), Value> {
     ask(&w.dir, &a).map_err(|e| result(&e, true, None))
 }
 
-/// Helm hears that the answer to call `n` did not arrive, or never will.
+/// Nova hears that the answer to call `n` did not arrive, or never will.
 fn tell_off(w: &Window, n: u64) {
     let _ = ask(&w.dir, &Ask { id: w.id.clone(), n, key: w.key.clone(), tool: "off".into(), args: Value::Null });
 }
@@ -471,7 +471,7 @@ fn wait(w: &Window, n: u64, p: &Value, out: &Out, off: &dyn Fn() -> bool) -> Opt
     }
 }
 
-/// The calls of the program. Every one it gave up on is told to Helm once, also when its answer was written to the
+/// The calls of the program. Every one it gave up on is told to Nova once, also when its answer was written to the
 /// program a moment before: a program that cancels a call drops an answer that comes later. An answer counts as read when
 /// the next call comes, or after `LATE`: a cancel then would bring it a second time.
 #[derive(Default)]
@@ -500,7 +500,7 @@ fn cancel(w: &Window, calls: &Mutex<Calls>, id: &Value) {
 /// The end of call `n`. The lock is held while the answer is written, so a cancel comes before it or after it.
 fn finish(w: &Window, calls: &Mutex<Calls>, out: &Out, id: &Value, n: u64, r: Option<Value>) {
     let Ok(mut c) = calls.lock() else { return };
-    // `cancel` has told Helm
+    // `cancel` has told Nova
     if c.gone.remove(&n) {
         return;
     }
@@ -529,7 +529,7 @@ fn serve(w: Window, input: impl BufRead, out: Out) {
             "initialize" => ok(json!({
                 "protocolVersion": m["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": { "tools": {} },
-                "serverInfo": { "name": "helm", "version": env!("CARGO_PKG_VERSION") } })),
+                "serverInfo": { "name": "nova", "version": env!("CARGO_PKG_VERSION") } })),
             "ping" => ok(json!({})),
             "tools/list" => ok(json!({ "tools": tools(&w.role, &w.has) })),
             "tools/call" => {
@@ -537,7 +537,7 @@ fn serve(w: Window, input: impl BufRead, out: Out) {
                 if let Ok(mut c) = calls.lock() {
                     c.answered.clear();
                 }
-                // here and not in the thread: Helm finds the calls and their cancels in the order the program sent them
+                // here and not in the thread: Nova finds the calls and their cancels in the order the program sent them
                 if let Err(r) = begin(&w, n, &m["params"]) {
                     ok(r);
                     continue;
@@ -567,14 +567,14 @@ fn serve(w: Window, input: impl BufRead, out: Out) {
     }
 }
 
-/// Tool mode: `Some(exit code)` when an agent started Helm as its tool, `None` for a normal launch.
+/// Tool mode: `Some(exit code)` when an agent started Nova as its tool, `None` for a normal launch.
 pub fn main() -> Option<i32> {
     if std::env::args().nth(1)? != ARG {
         return None;
     }
     let var = |k: &str| std::env::var(k).unwrap_or_default();
     let mut w = Window { dir: var(agents::ENV_DIR).into(), id: var(agents::ENV_ID), key: var(ENV_KEY), role: var(ENV_ROLE), has: var(ENV_TOOLS) };
-    // outside a Helm window, or one without the feature: a server with nothing to offer
+    // outside a Nova window, or one without the feature: a server with nothing to offer
     if !agents::valid_id(&w.id) || w.dir.as_os_str().is_empty() || w.key.is_empty() {
         w.role = "none".into();
     }
@@ -634,11 +634,11 @@ mod tests {
     }
 
     #[test]
-    fn a_call_waits_for_helms_reply() {
+    fn a_call_waits_for_novas_reply() {
         let t = tempfile::tempdir().unwrap();
         let (mut tx, r, h) = server(t.path(), "");
         writeln!(tx, r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"protocolVersion":"2025-06-18"}}}}"#).unwrap();
-        assert_eq!(line(&r)["result"]["serverInfo"]["name"], "helm");
+        assert_eq!(line(&r)["result"]["serverInfo"]["name"], "nova");
         writeln!(tx, r#"{{"jsonrpc":"2.0","id":2,"method":"tools/list"}}"#).unwrap();
         assert_eq!(line(&r)["result"]["tools"][0]["name"], "ask_agent");
         writeln!(tx, r#"{{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{{"name":"ask_agent","arguments":{{"agent":"codex","task":"שלום"}}}}}}"#).unwrap();
@@ -670,7 +670,7 @@ mod tests {
     }
 
     #[test]
-    fn a_call_the_program_gave_up_on_is_told_to_helm() {
+    fn a_call_the_program_gave_up_on_is_told_to_nova() {
         let t = tempfile::tempdir().unwrap();
         let (mut tx, _r, h) = server(t.path(), "builder");
         for id in [1, 2] {
@@ -688,7 +688,7 @@ mod tests {
         assert_eq!(wait_take(t.path()).tool, "off");
     }
 
-    /// What is told to Helm in a while: an off must come once, not twice.
+    /// What is told to Nova in a while: an off must come once, not twice.
     fn told(dir: &Path) -> Vec<(u64, String)> {
         std::thread::sleep(Duration::from_millis(700));
         take(dir, &ids()).into_iter().map(|a| (a.n, a.tool)).collect()
@@ -789,7 +789,7 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_the_program_cannot_be_given_is_told_to_helm() {
+    fn an_answer_the_program_cannot_be_given_is_told_to_nova() {
         struct Shut;
         impl Write for Shut {
             fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
@@ -927,7 +927,7 @@ mod tests {
         reply(t.path(), "w2", 1, "א".repeat(CAP), true, None).unwrap();
         forget(t.path(), Some("w1"));
         assert!(!t.path().join("w1.1.ans").exists() && t.path().join("w2.1.ans").exists());
-        // another Helm's: its call is not taken, and only what is a day old goes at a start
+        // another Nova's: its call is not taken, and only what is a day old goes at a start
         std::fs::write(t.path().join("other.1.ask"), r#"{"id":"other","n":1,"tool":"get_work"}"#).unwrap();
         assert!(take(t.path(), &ids()).is_empty());
         let day = std::time::SystemTime::now() - Duration::from_secs(90_000);
@@ -939,10 +939,10 @@ mod tests {
     #[test]
     fn claude_reads_the_tool_from_a_file() {
         let t = tempfile::tempdir().unwrap();
-        let c = config(t.path(), Path::new(r"C:\Program Files\Helm\helm.exe")).unwrap();
+        let c = config(t.path(), Path::new(r"C:\Program Files\Nova\nova.exe")).unwrap();
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&c.config).unwrap()).unwrap();
-        assert_eq!(v["mcpServers"]["helm"]["command"], "C:/Program Files/Helm/helm.exe");
-        assert_eq!(v["mcpServers"]["helm"]["args"][0], ARG);
+        assert_eq!(v["mcpServers"]["nova"]["command"], "C:/Program Files/Nova/nova.exe");
+        assert_eq!(v["mcpServers"]["nova"]["args"][0], ARG);
         assert!(!c.config.contains('\\'));
     }
 }

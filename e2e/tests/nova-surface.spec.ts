@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Nova's visual surface (docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, round 65 B): a glass dock
- * of chips in #surface, one chip per kind Nova shows (NS_KINDS, nsReg), each opening its card. Slice 1, the dock: it
+ * Nova AI's visual surface (docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, round 65 B): a glass dock
+ * of chips in #surface, one chip per kind Nova AI shows (NS_KINDS, nsReg), each opening its card. Slice 1, the dock: it
  * is built on the first chip (nsChip) and not drawn while there is none; by default it sits at the board's right edge,
  * 6 px in; SET.nova off takes it out of view (.ns-off) and on brings it back. Its layout (edge, place, order, hidden
  * chips, card places) is kept in canvas-terminal-nova-dock (nsSave, 300 ms after the last change and on pagehide); a
@@ -20,7 +20,7 @@ import { expect, test } from '../fixtures';
  * Task 3, moving and hiding: the dots move the dock (a dashed gold slot shows where it snaps within 56 px of an edge,
  * and the drop lands exactly there), a chip dragged along the dock lands where the gold line showed, the chip menu
  * hides a chip into the tray ("N hidden") and moves it up or down, the tray's menu shows it again, Reset layout puts
- * everything back, and the key nova.dock (Ctrl+Shift+Comma), Nova's helm_action and the menus hide and show the whole
+ * everything back, and the key nova.dock (Ctrl+Shift+Comma), Nova AI's nova_action and the menus hide and show the whole
  * dock behind its tab, with a hint that never covers a card's title bar.
  *
  * Task 4, the show tool: one declared tool for every kind (show {kind, args?, open?, details?}); its kind enum and its
@@ -43,7 +43,7 @@ const NO_ALWAYS = `for(const [k,d] of Object.entries(NS_KINDS))if(d.always&&NS.c
     NS.S.order=NS.S.order.filter(k=>!NS_KINDS[k]?.always);NS.S.hide=NS.S.hide.filter(k=>!NS_KINDS[k]?.always);if(NS.el)nsRender();`;
 async function ready(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready&&typeof nsChip==="function"'), { timeout: 30_000 }).toBe(true);
-  // the dock lives in the Nova hub's right wing (the bar never floats, the user, 2026-12-14; nova-hub-chips.spec.ts)
+  // the dock lives in the Nova AI hub's right wing (the bar never floats, the user, 2026-12-14; nova-hub-chips.spec.ts)
 }
 /** Registers the test kinds (__t, and __u when asked). */
 async function reg(page: Page, kinds = ['__t']) {
@@ -129,7 +129,7 @@ bodies.push(['a chip makes the dock: in the hub\'s right wing, inside the board,
     await expect(chip).toHaveClass(/\bnew\b/);
     await expect(chip.locator('.ns-l')).toHaveText('T');
     await expect(chip).toHaveAttribute('aria-label', 'Test tip');
-    await expect(dock).toHaveAttribute('aria-label', 'What Nova shows');
+    await expect(dock).toHaveAttribute('aria-label', 'What Nova AI shows');
     const r = await js<{ d: DOMRect; b: DOMRect }>(page, "({d:document.querySelector('.ns-dock').getBoundingClientRect().toJSON(),b:board.getBoundingClientRect().toJSON()})");
     expect(r.d.left).toBeGreaterThanOrEqual(r.b.left);
     expect(r.d.top).toBeGreaterThanOrEqual(r.b.top);
@@ -154,7 +154,7 @@ bodies.push(['no chip, no dock', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Nova off hides the dock and on brings it back', async (page, errors) => {
+bodies.push(['Nova AI off hides the dock and on brings it back', async (page, errors) => {
   await ready(page);
   await clean(page);
   await withKinds(page, ['__t'], async () => {
@@ -309,7 +309,7 @@ bodies.push(['moving and resizing are kept, within 250 to 680 by at least 140', 
     await settled(page);
     const p0 = await js<{ x: number; y: number; w: number; h: number }>(page, "(()=>{const c=NS.chips.get('__t');return {x:c.px,y:c.py,w:c.card.offsetWidth,h:c.card.offsetHeight};})()");
     // the header, on the title (not a tool button), by a move that stays on the board wherever the card opened
-    // (Nova's ball left by an earlier test pushes it into another lane, near an edge)
+    // (Nova AI's ball left by an earlier test pushes it into another lane, near an edge)
     const b0 = await boardSize(page);
     const dx = p0.x >= 120 ? -120 : 120, dy = p0.y + p0.h + 40 <= b0.h ? 40 : -40;
     await drag(page, '.ns-card[data-kind=__t] .ns-t', dx, dy, 0.2, 0.5);
@@ -435,7 +435,7 @@ bodies.push(['Esc inside a card folds it; Esc in a terminal does not', async (pa
     await expect.poll(() => js<boolean>(page, "!!document.activeElement?.closest?.('.xterm')")).toBe(true);
     await page.keyboard.press('Escape');
     await expect(card).toBeVisible();
-    // nothing has the keys: the end of Helm's Esc chain folds it
+    // nothing has the keys: the end of Nova's Esc chain folds it
     await js(page, 'document.activeElement?.blur();true');
     await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);
@@ -471,7 +471,7 @@ bodies.push(['a card folded during a drag ends the drag quietly', async (page, e
     await expect(page.locator('.ns-card[data-kind=__t]')).toBeVisible();
     await settled(page);
     for (const sel of ['.ns-t', '.ns-rz[data-rz=se]']) {
-      // press and move past the threshold, then the card folds (the talk ends, Nova, an Esc) while the pointer is down
+      // press and move past the threshold, then the card folds (the talk ends, Nova AI, an Esc) while the pointer is down
       await js(page, `(()=>{const el=document.querySelector('.ns-card[data-kind=__t] ${sel}'),r=el.getBoundingClientRect(),x=r.left+r.width*.3,y=r.top+r.height/2;
         const o=(cx,cy)=>({clientX:cx,clientY:cy,button:0,buttons:1,pointerId:1,pointerType:'mouse',bubbles:true,cancelable:true,composed:true});
         window.__dragAt=[x,y];el.dispatchEvent(new PointerEvent('pointerdown',o(x,y)));window.dispatchEvent(new PointerEvent('pointermove',o(x+30,y+10)));
@@ -539,7 +539,7 @@ bodies.push(['a card whose content grows stays inside the board', async (page, e
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['the dock key hides and shows the chips (the hub\'s right wing), and so does Nova', async (page, errors) => {
+bodies.push(['the dock key hides and shows the chips (the hub\'s right wing), and so does Nova AI', async (page, errors) => {
   await ready(page);
   await clean(page);
   await withKinds(page, ['__t'], async () => {
@@ -553,11 +553,11 @@ bodies.push(['the dock key hides and shows the chips (the hub\'s right wing), an
     expect(await js<boolean>(page, 'NS.S.hidden')).toBe(true);
     await page.keyboard.press('Control+Shift+Comma');
     await expect.poll(gone).toBe(false);
-    // Nova's helm_action runs the same key and says where it left the dock
-    const a = await js<{ ok?: boolean; said?: string }>(page, "novaRunTool('helm_action',{id:'nova.dock'})");
+    // Nova AI's nova_action runs the same key and says where it left the dock
+    const a = await js<{ ok?: boolean; said?: string }>(page, "novaRunTool('nova_action',{id:'nova.dock'})");
     expect(a).toMatchObject({ ok: true, said: 'The dock is hidden.' });
     await expect.poll(gone).toBe(true);
-    const b = await js<{ ok?: boolean; said?: string }>(page, "novaRunTool('helm_action',{id:'nova.dock'})");
+    const b = await js<{ ok?: boolean; said?: string }>(page, "novaRunTool('nova_action',{id:'nova.dock'})");
     expect(b).toMatchObject({ ok: true, said: 'The dock is shown.' });
     await expect.poll(gone).toBe(false);
     // no tab, no hint: the floating dock's parts are gone
@@ -797,7 +797,7 @@ bodies.push(['args with a plain intent are mended: a code fence, trailing commas
   await ready(page);
   await clean(page);
   await withShowKind(page, async () => {
-    // 2026-12-16: two news calls failed on their form, and every failed answer made Nova speak again
+    // 2026-12-16: two news calls failed on their form, and every failed answer made Nova AI speak again
     for (const args of ['```json\n{"what":"a"}\n```', '{"what":"a",}', JSON.stringify('{"what":"a"}'), '{"__s":{"what":"a"}}', { __s: { what: 'a' } }]) {
       const r = await show(page, { kind: '__s', args: args as never });
       expect(r, JSON.stringify(args)).toEqual({ ok: true, said: 'Ran a.' });
@@ -911,7 +911,7 @@ bodies.push(['a question on screen keeps the card closed', async (page, errors) 
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['What Nova did words show calls', async (page, errors) => {
+bodies.push(['What Nova AI did words show calls', async (page, errors) => {
   await ready(page);
   await clean(page);
   await withShowKind(page, async () => {
@@ -935,11 +935,11 @@ async function noKinds(page: Page) {
 }
 const menuNames = (page: Page) => js<string[]>(page, "[...document.querySelectorAll('.menu.on .mi .nm')].map(e=>e.textContent)");
 
-bodies.push(["Nova's menu and the dock's open To-dos and Timers and reminders by hand", async (page, errors) => {
+bodies.push(["Nova AI's menu and the dock's open To-dos and Timers and reminders by hand", async (page, errors) => {
   await ready(page);
   await noKinds(page);
   try {
-    // Nova's menu: the two items, then a click opens the card with its chip made first (no talk)
+    // Nova AI's menu: the two items, then a click opens the card with its chip made first (no talk)
     await js(page, 'novaMenu(300,300,"btn");true');
     await expect(page.locator('.menu.on')).toBeVisible();
     const names = await menuNames(page);
@@ -1065,7 +1065,7 @@ bodies.push(['a chip brought back at start while the dock is hidden is quiet', a
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['opening a card from the chip menu by keyboard moves the focus into it; a mouse click and a use_helm press do not', async (page, errors) => {
+bodies.push(['opening a card from the chip menu by keyboard moves the focus into it; a mouse click and a use_app press do not', async (page, errors) => {
   await ready(page);
   await clean(page);
   await withKinds(page, ['__t'], async () => {
@@ -1087,7 +1087,7 @@ bodies.push(['opening a card from the chip menu by keyboard moves the focus into
     expect(await inCard('__t')).toBe(false);
     await js(page, "nsFold('__t');document.activeElement?.blur();true");
     await expect(card).toHaveCount(0);
-    // Nova's use_helm press (a click with detail 0 inside NOVA.pressing): no focus either
+    // Nova AI's use_app press (a click with detail 0 inside NOVA.pressing): no focus either
     await js(page, 'nsChipMenu("__t",300,300);true');
     // the menu takes .on in the next frame: wait for the open menu's item before the in-page press
     await expect(menuItem(page, 'Open the card')).toHaveCount(1);
@@ -1096,7 +1096,7 @@ bodies.push(['opening a card from the chip menu by keyboard moves the focus into
     await expect(card).toBeVisible();
     expect(await inCard('__t')).toBe(false);
   });
-  // the hand items (Nova's menu: To-dos) by keyboard too
+  // the hand items (Nova AI's menu: To-dos) by keyboard too
   await noKinds(page);
   try {
     await js(page, 'novaMenu(300,300,"btn");true');
@@ -1110,11 +1110,11 @@ bodies.push(['opening a card from the chip menu by keyboard moves the focus into
   expect(errors).toEqual([]);
 }]);
 
-test.describe("Nova's surface: the dock (app)", { tag: ['@app', '@novasurface'] }, () => {
+test.describe("Nova AI's surface: the dock (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
 
-test.describe("Nova's surface: the dock (demo)", { tag: ['@demo', '@novasurface'] }, () => {
+test.describe("Nova AI's surface: the dock (demo)", { tag: ['@demo', '@novasurface'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

@@ -1,5 +1,5 @@
 // Pure parsing for the watch mod: what git and the model print, and the names the Running list shows.
-// CI, Netlify, PRs and the changelog moved to Helm (src-tauri/src/remote.rs), with these rules ported there.
+// CI, Netlify, PRs and the changelog moved to Nova (src-tauri/src/remote.rs), with these rules ported there.
 import type { RepoStatus } from '../types'
 
 /** JSON from a CLI's stdout, skipping any notice printed before it. */

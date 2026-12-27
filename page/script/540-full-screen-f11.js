@@ -1,14 +1,14 @@
-/* ---- full screen (F11, the board's right-click menu, the strip's restore button, Nova). The app: the window itself goes
+/* ---- full screen (F11, the board's right-click menu, the strip's restore button, Nova AI). The app: the window itself goes
    full screen (Tauri's setFullscreen), so Esc never leaves it; Windows puts the window back as it was, maximized or not,
    on the way out, and winstate.rs saves nothing in between. The top strip slides away and comes back, over the board,
-   while the pointer rests at the very top edge. The demo: the browser's full screen of the page, with Esc kept for Helm
+   while the pointer rests at the very top edge. The demo: the browser's full screen of the page, with Esc kept for Nova
    where the browser can do that (keyboard lock). ---- */
 const FULL={on:false,busy:false,bar:false,inside:false,inT:0,outT:0,awayT:0};
 const FULL_TOP=6,FULL_REST=140,FULL_GRACE=320,FULL_AWAY=2500;
 const FULL_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 const fullMenuItem=()=>[FULL_IC,FULL.on?'Leave full screen':'Full screen','#98989D',()=>HK_RUN['app.fullscreen'](),hkSub('app.fullscreen')];
 /* The strip stays while something of its own is open (the Machine dropdown), while the keys are in it, and for the
-   whole of a talk with Nova: the NOVA AI button in it is the only sign that the microphone is on, so it is never
+   whole of a talk with Nova AI: the NOVA AI button in it is the only sign that the microphone is on, so it is never
    out of sight while it is red (or about to be). */
 const fullTalking=()=>!!NOVA.live||!!NOVA.micOn;
 const fullHold=()=>!!MC.drop||!!UG.card||!!$('#topbar')?.matches(':focus-within')||fullTalking();
@@ -94,13 +94,13 @@ function buildTopbar(){
   const bar=document.createElement('div');bar.className='topbar';bar.id='topbar';
   /* "deep": the whole strip drags the window except the buttons (Tauri skips clickable elements) */
   bar.setAttribute('data-tauri-drag-region','deep');
-  bar.innerHTML=`<span class="tb-brand" id="tb-brand" data-tauri-drag-region="false"><canvas class="tb-icon" id="tb-icon" aria-hidden="true"></canvas><span class="tb-name">Helm</span></span><span class="tb-adm" id="tb-admin" hidden>ADMIN</span><span class="tb-sep" aria-hidden="true"></span>`+
+  bar.innerHTML=`<span class="tb-brand" id="tb-brand" data-tauri-drag-region="false"><canvas class="tb-icon" id="tb-icon" aria-hidden="true"></canvas><span class="tb-name">Nova</span></span><span class="tb-adm" id="tb-admin" hidden>ADMIN</span><span class="tb-sep" aria-hidden="true"></span>`+
     `<button class="tb-btn" id="tb-set" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false" data-key="app.settings" data-tip="Settings" data-kbd="Ctrl+,">${PF_IC.gear}</button>`+
     `<button class="tb-btn" id="tb-keys" aria-label="Keyboard shortcuts" aria-keyshortcuts="Control+Slash" aria-haspopup="dialog" aria-expanded="false" data-key="app.shortcuts" data-tip="Keyboard shortcuts" data-kbd="Ctrl+/">${PF_IC.keys}</button>`+
     `<button class="tb-btn ccbtn" id="tb-cc" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false" data-key="app.control" data-tip="Control center" data-kbd="Ctrl+Shift+M"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button>`+
-    /* round 43 A: NOVA AI in the middle (novaBtnMount binds it; hidden while Nova is off); its tip shows nova.talk's
+    /* round 43 A: NOVA AI in the middle (novaBtnMount binds it; hidden while Nova AI is off); its tip shows nova.talk's
        keys now (hkHint keeps them current after a change) */
-    `<button id="nova-ai" aria-pressed="false" aria-label="NOVA AI: talk to Nova" data-key="nova.talk" data-tip="Talk to Nova" data-kbd="${esc(hkSub('nova.talk'))}"><i aria-hidden="true"></i><span>NOVA AI</span></button><div class="tb-use" id="tb-use" role="group" aria-label="AI usage"></div><button class="tb-btn" id="tb-web" aria-pressed="false" aria-label="Browser" data-key="br.toggle" data-tl="Browser" data-tip="Browser">${svIc('globe')}</button><div class="tb-ctl">`+
+    `<button id="nova-ai" aria-pressed="false" aria-label="NOVA AI: talk to Nova AI" data-key="nova.talk" data-tip="Talk to Nova AI" data-kbd="${esc(hkSub('nova.talk'))}"><i aria-hidden="true"></i><span>NOVA AI</span></button><div class="tb-use" id="tb-use" role="group" aria-label="AI usage"></div><button class="tb-btn" id="tb-web" aria-pressed="false" aria-label="Browser" data-key="br.toggle" data-tl="Browser" data-tip="Browser">${svIc('globe')}</button><div class="tb-ctl">`+
     `<button id="tb-min" tabindex="-1" data-tip="Minimize" aria-label="Minimize">${FRAME_ICONS.min}</button>`+
     `<button id="tb-max" tabindex="-1" data-tip="Maximize" aria-label="Maximize">${FRAME_ICONS.max}</button>`+
     `<button id="tb-close" class="x" tabindex="-1" data-tip="Close" aria-label="Close">${FRAME_ICONS.close}</button></div>`;
@@ -130,7 +130,7 @@ function buildTopbar(){
   const fsync=()=>win.isFullscreen().then(f=>{if(!FULL.busy)fullApply(f);}).catch(()=>{});
   let t=0;sync();fsync();win.onResized(()=>{clearTimeout(t);t=setTimeout(()=>{sync();fsync();},60);}).catch(e=>log.warn('window','resize events unavailable',{reason:e?.message??String(e)}));
 }
-/* the ADMIN badge in the strip: Helm itself runs elevated (Start as administrator) */
+/* the ADMIN badge in the strip: Nova itself runs elevated (Start as administrator) */
 function frameAdmin(){const b=$('#tb-admin');if(b)b.hidden=ADMIN.mode!=='elevated';}
 /* Reduce effects turns Mica off as well as the blur (a solid backdrop); turning it back off restores Mica.
    Calls run one after another, so quick toggles end in the last state asked for. */
@@ -147,12 +147,12 @@ function frameEffects(){
     catch(e){log.error('window','backdrop failed',{effect:want,reason:e?.message??String(e)});}});
   return FRAME.chain;
 }
-/* closing Helm (the strip's close, Alt+F4, the taskbar, any other close request): unsaved files get
-   the save prompt first, as when closing a file window. Cancel (or a failed save) keeps Helm open;
+/* closing Nova (the strip's close, Alt+F4, the taskbar, any other close request): unsaved files get
+   the save prompt first, as when closing a file window. Cancel (or a failed save) keeps Nova open;
    otherwise Tauri destroys the window, which does not ask again, and the kill-on-close job ends
-   every process Helm started. Each request is acknowledged to Rust at once (close_ack, with the
-   unsaved paths): if the page cannot answer (stuck or crashed), Rust closes Helm on the next request
-   after 3 s (closing.rs). While a prompt or another dialog is up, a request only brings Helm to the
-   front; three deliberate requests while it is up close Helm anyway (a save that never finishes cannot
+   every process Nova started. Each request is acknowledged to Rust at once (close_ack, with the
+   unsaved paths): if the page cannot answer (stuck or crashed), Rust closes Nova on the next request
+   after 3 s (closing.rs). While a prompt or another dialog is up, a request only brings Nova to the
+   front; three deliberate requests while it is up close Nova anyway (a save that never finishes cannot
    trap it): a request counts only 1 s or more after the last one counted, and all three within 5 s, so a
    held Alt+F4 or a triple click counts once. */

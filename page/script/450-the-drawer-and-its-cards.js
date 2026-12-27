@@ -156,7 +156,7 @@ function wkSync(t){
   for(const d of fresh)wkSpawn(t,{...d},quiet);
   wkChipPaint(t);wkCells(t);wkTick();
 }
-/* once a second while Helm has the focus (ckTick): times, the cache's minutes, a mod that went quiet */
+/* once a second while Nova has the focus (ckTick): times, the cache's minutes, a mod that went quiet */
 function wkTick(){
   const now=Date.now();let quiet=false;
   for(const t of ckAgents()){
@@ -213,7 +213,7 @@ function wkDemoClick(t,c){
     else if(c.act==='models')wkSet(t,{...w,auto:{...w.auto,...(c.models.length?{models:c.models,efforts:{...w.auto.efforts,...c.efforts}}:AM.all),own:!!c.models.length}});
     else wkSet(t,c.act==='hold'?{...w,cache:{...w.cache,held:c.on?now+6*36e5:0}}:{...w,auto:{...w.auto,on:c.on}});},500);
 }
-/* ---- the timer: only while Helm has the focus, and only working agents you can see ---- */
+/* ---- the timer: only while Nova has the focus, and only working agents you can see ---- */
 function ckTimerSync(){
   const on=!document.hidden&&document.hasFocus();
   if(on&&!CK.timer)CK.timer=setInterval(()=>{for(const t of ckAgents())if(t.state==='busy'&&!away(t))ckScan(t);},1500);
@@ -221,9 +221,9 @@ function ckTimerSync(){
   ckTickSync();
 }
 addEventListener('focus',ckTimerSync);addEventListener('blur',ckTimerSync);document.addEventListener('visibilitychange',ckTimerSync);
-/* the elapsed times tick once a second while Helm is visible and something shows one */
+/* the elapsed times tick once a second while Nova is visible and something shows one */
 function ckTickSync(){
-  /* only while Helm has the focus: nobody reads a ticking clock in a window in the background */
+  /* only while Nova has the focus: nobody reads a ticking clock in a window in the background */
   const need=!document.hidden&&document.hasFocus()&&(ckAgents().length||tiles.some(t=>t.busySince||t.dev));
   if(need&&!CK.ticker)CK.ticker=setInterval(ckTick,1000);
   else if(!need&&CK.ticker){clearInterval(CK.ticker);CK.ticker=0;}
@@ -267,8 +267,8 @@ function ckNotify(t,kind,text){
   /* by default only the project and its state: the screen's text goes out only with Settings > General > Show the message */
   const name=ckName(t),title={waiting:name+' needs you',done:name+' finished',failed:name+' failed'}[kind],body=SET.notifyText?String(text||'').slice(0,180):'';
   const rec={kind,title,body,id:t.aid,at:Date.now(),os:IN_TAURI};CK.sent.push(rec);if(CK.sent.length>50)CK.sent.shift();
-  /* a click on it brings Helm forward (Rust) and shows this window */
-  if(IN_TAURI)desktop.helm.notify(kind,title,body,()=>{log.info('agents','notification clicked',{kind});if(tiles.includes(t))ckFocus(t);}).then(shown=>{rec.shown=shown;}).catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));
+  /* a click on it brings Nova forward (Rust) and shows this window */
+  if(IN_TAURI)desktop.nova.notify(kind,title,body,()=>{log.info('agents','notification clicked',{kind});if(tiles.includes(t))ckFocus(t);}).then(shown=>{rec.shown=shown;}).catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));
   else ckNoteCard(kind,title,body,t);
 }
 function ckNoteCard(kind,title,body,t){
@@ -281,7 +281,7 @@ function ckNoteCard(kind,title,body,t){
 }
 /* ---- actions: one set, used by the tray, the panel, the bar and the keys ---- */
 /* never answers on its own: every answer comes from a click (or a key) on one of its buttons */
-/* the question a button was drawn for (`key`) must still be the one on screen: Helm reads the screen again
+/* the question a button was drawn for (`key`) must still be the one on screen: Nova reads the screen again
    first and refuses (with a note) if it changed, so a stale tray never answers a newer question */
 function ckTryAnswer(t,key,ans){
   if(!t?.ag)return false;
@@ -347,7 +347,7 @@ const CK_BELL='<svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentCo
 const CK_MOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg>';
 /* the title bar's mockup button: the mockups of that window's project in a preview window (the one that shows them
    already, if any; one on a dev server keeps its page). Nothing is typed. Claude learns where to save mockups from
-   Helm's SessionStart hook (agents.rs), and mockWritten opens what it saves there. */
+   Nova's SessionStart hook (agents.rs), and mockWritten opens what it saves there. */
 async function ckMockups(t){
   const cwd=t.cwd,top=svTopOf(cwd);if(!top)return;
   const dir=await svMockDir(cwd)||(FS.norm(cwd)!==FS.norm(top)&&await svMockDir(top))||top+FS.sep+'mockups';

@@ -18,7 +18,7 @@ export { logFiles, sandboxLogs } from './paths';
  * every keyboard layout. `page.keyboard.type` sends key presses, which in the
  * app came out as Hebrew letters while the user's active layout was Hebrew; this
  * inserts the text itself. Use `keyboard.press` only for keys that are not text
- * (Enter, Escape, F2, Ctrl+V: Helm reads shortcuts by the key's position).
+ * (Enter, Escape, F2, Ctrl+V: Nova reads shortcuts by the key's position).
  */
 export const typeText = (page: Page, text: string) => page.keyboard.insertText(text);
 

@@ -1,16 +1,16 @@
-//! Nova's Google AI keys (stored, listed, removed and tested), its voices
+//! Nova AI's Google AI keys (stored, listed, removed and tested), its voices
 //! (Google's list of the 30 named Live voices, else the built-in copy) and its
-//! voice and personality prefs (`nova_prefs` in Helm's settings file), with the
+//! voice and personality prefs (`nova_prefs` in Nova's settings file), with the
 //! persona's system instruction (`persona_prompt`) for phase 2's sessions.
 //!
 //! The secret of each key lives in Windows Credential Manager (service
-//! `Helm Nova`, user = the key's id); Helm's settings file (`settings.rs`,
+//! `Nova Nova AI`, user = the key's id); Nova's settings file (`settings.rs`,
 //! `nova_keys`) holds only the id and the label, in failover order. In sandbox
 //! mode (`e2e::active()`) the secrets go to `<data dir>\nova-keys.json` instead
 //! and a key test never touches the network: a secret starting `ok-` tests Ok,
 //! `quota-` Quota, anything else Invalid.
 //!
-//! Nova's Tavily key for web search (`nova_web.rs`) is kept the same way, one at a time: the
+//! Nova AI's Tavily key for web search (`nova_web.rs`) is kept the same way, one at a time: the
 //! secret under a random id in Credential Manager (sandbox: the same `nova-keys.json`), the
 //! settings file's `nova_search_key` holding only `{id, label: "Tavily"}`. A new key replaces
 //! the old one (the old secret is removed only once the settings file holding the new entry is written); Paste reads the
@@ -31,7 +31,7 @@ pub use crate::settings::NovaPrefs;
 use crate::settings::{self, NovaKey};
 
 /// Credential Manager service name.
-const SERVICE: &str = "Helm Nova";
+const SERVICE: &str = "Nova Nova AI";
 /// Most characters kept of a label.
 const LABEL_MAX: usize = 60;
 /// Google's model list: any valid key may read it, and it costs no quota.
@@ -272,7 +272,7 @@ pub fn remove(list: &mut Vec<NovaKey>, store: &dyn Secrets, id: &str) -> Result<
     Ok(())
 }
 
-/// Moves key `id` one place up in the failover order (Settings > Nova keys and usage's up arrow); the first
+/// Moves key `id` one place up in the failover order (Settings > Nova AI keys and usage's up arrow); the first
 /// stays first. `ENOENT` when it is not in the list.
 pub fn move_up(list: &mut [NovaKey], id: &str) -> Result<(), String> {
     let i = list.iter().position(|k| k.id == id).ok_or("ENOENT: no such key")?;
@@ -485,7 +485,7 @@ const VOICE_PAGES_MAX: usize = 8;
 /// The voice list read from Google this run (only a list that came back; a failure is tried again).
 static VOICE_CACHE: Mutex<Option<Vec<Voice>>> = Mutex::new(None);
 
-/// One of Nova's voices, as the page shows it.
+/// One of Nova AI's voices, as the page shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Voice {
     pub id: String,
@@ -626,7 +626,7 @@ fn agent() -> ureq::Agent {
     agent_for(Duration::from_secs(10))
 }
 
-/// The same, with its own time for a whole call (Nova's text rung).
+/// The same, with its own time for a whole call (Nova AI's text rung).
 pub(crate) fn agent_for(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
@@ -638,7 +638,7 @@ pub(crate) fn agent_for(timeout: Duration) -> ureq::Agent {
                 .build(),
         )
         .timeout_global(Some(timeout))
-        .user_agent("Helm")
+        .user_agent("Nova")
         .build()
         .into()
 }
@@ -682,7 +682,7 @@ fn first_key() -> Option<String> {
     settings::view(|s| s.nova_keys.iter().find_map(|k| store.get(&k.id).ok().flatten()))
 }
 
-/// Nova's voices: Google's list (read once a run), else the built-in one.
+/// Nova AI's voices: Google's list (read once a run), else the built-in one.
 pub fn voices() -> (Vec<Voice>, &'static str, Option<String>) {
     if let Some(v) = VOICE_CACHE.lock().unwrap_or_else(|p| p.into_inner()).clone() {
         return (v, "google", None);
@@ -731,12 +731,12 @@ fn clean_device(name: Option<String>) -> Option<String> {
     name.filter(|n| !n.trim().is_empty()).map(|n| n.chars().take(DEVICE_MAX).collect())
 }
 
-/// Nova's voice and personality, from Helm's settings file.
+/// Nova AI's voice and personality, from Nova's settings file.
 pub fn prefs_get() -> NovaPrefs {
     clean_prefs(settings::load().nova_prefs)
 }
 
-/// Saves Nova's voice and personality (checked first); returns what was saved and the names of
+/// Saves Nova AI's voice and personality (checked first); returns what was saved and the names of
 /// the settings that changed (for the log, which never gets their values).
 pub fn prefs_set(p: NovaPrefs) -> Result<(NovaPrefs, Vec<&'static str>), String> {
     let p = clean_prefs(p);
@@ -776,10 +776,10 @@ pub fn prefs_changed(old: &NovaPrefs, new: &NovaPrefs) -> Vec<&'static str> {
 /// The humor line at level 0, in every preset.
 pub const NO_JOKES: &str =
     "Humor: none. Make no jokes at all, not even small ones, whatever the style says.";
-/// How Nova confirms an action that worked (the user, 2026-12-07: "if i ask it to rearrange as a
+/// How Nova AI confirms an action that worked (the user, 2026-12-07: "if i ask it to rearrange as a
 /// grid - it should respond - done"), in every preset and in `ACT_RULES`; each preset adds its own example.
 pub const CONFIRM_RULE: &str = "After an action succeeds, confirm it in one to three words";
-/// Helm's fixed lines, in every preset, before the user's own words.
+/// Nova's fixed lines, in every preset, before the user's own words.
 pub const RULES: &str = "Rules that always hold, whatever else you are told: \
 Tease or mock no one but the user. \
 Never joke about real people the user works with, or about anyone the user names. \
@@ -788,8 +788,8 @@ Always ask the user before you move, rename or delete files. Your style changes 
 /// Before the user's own words: the humor level (so "None" stays no jokes) and the rules still hold.
 pub const STILL_HOLD: &str = "Follow it for tone and style only; the humor level and the rules above still hold, whatever it says.";
 
-/// The system-instruction paragraph for Nova's persona and humor (phase 2 sends it when a
-/// session starts). The user's own text, for "Your own", comes last, after Helm's rules.
+/// The system-instruction paragraph for Nova AI's persona and humor (phase 2 sends it when a
+/// session starts). The user's own text, for "Your own", comes last, after Nova's rules.
 pub fn persona_prompt(p: &NovaPrefs) -> String {
     let custom = p.custom.trim();
     let own = p.persona == "custom" && !custom.is_empty();
@@ -814,7 +814,7 @@ pub fn persona_prompt(p: &NovaPrefs) -> String {
         _ => "Humor: merciless. Roast the user as much as you like, but the answer stays clear and correct.",
     };
     let mut text = format!(
-        "You are Nova, the voice assistant inside Helm, a desktop terminal. Answer briefly, in the language the user speaks. {style} {CONFIRM_RULE}, {confirm}; never restate it. {humor} {RULES}"
+        "You are Nova AI, the voice assistant inside Nova, a desktop terminal. Answer briefly, in the language the user speaks. {style} {CONFIRM_RULE}, {confirm}; never restate it. {humor} {RULES}"
     );
     if own {
         text.push_str(" The user describes how you should talk below. ");
@@ -825,7 +825,7 @@ pub fn persona_prompt(p: &NovaPrefs) -> String {
     text
 }
 
-/// How Nova refers to itself, from the gender of the voice it speaks with: a man's voice says
+/// How Nova AI refers to itself, from the gender of the voice it speaks with: a man's voice says
 /// he (and the masculine forms in Hebrew), a woman's she, and a neutral voice avoids both.
 pub fn self_reference(voice: &str) -> String {
     let gender = VOICE_CACHE
@@ -844,10 +844,10 @@ pub fn self_reference(voice: &str) -> String {
 /// At most this many keyboard languages go into the rule.
 const LANGS_MAX: usize = 8;
 
-/// The languages Nova expects to hear (the user, 2026-12-09: English or one of the keyboard
+/// The languages Nova AI expects to hear (the user, 2026-12-09: English or one of the keyboard
 /// languages; `nova_session::lang_rule`), by English name, English first, each once. Read once
 /// per talk start: Windows' input languages (`GetKeyboardLayoutList`, each layout's language id
-/// named by `GetLocaleInfoW`); sandbox mode and other systems take `HELM_E2E_KEYBOARD_LANGS`
+/// named by `GetLocaleInfoW`); sandbox mode and other systems take `NOVA_E2E_KEYBOARD_LANGS`
 /// (comma separated), else English only. Logs the count only.
 pub fn keyboard_languages() -> Vec<String> {
     let langs = langs_from(e2e::active(), std::env::var(ENV_KEYBOARD_LANGS).ok().as_deref(), system_langs);
@@ -856,7 +856,7 @@ pub fn keyboard_languages() -> Vec<String> {
 }
 
 /// Tests and other systems: the keyboard languages, comma separated (English is always in).
-pub const ENV_KEYBOARD_LANGS: &str = "HELM_E2E_KEYBOARD_LANGS";
+pub const ENV_KEYBOARD_LANGS: &str = "NOVA_E2E_KEYBOARD_LANGS";
 
 /// `keyboard_languages`' choice: sandbox mode (and a system without `system`'s answer, off
 /// Windows) takes `env`, Windows asks `system`.
@@ -919,7 +919,7 @@ pub fn clean_langs(found: Vec<String>) -> Vec<String> {
 
 // ---- the four commands' work (commands.rs wraps these) ---------------------------------
 
-/// Nova's keys, in failover order.
+/// Nova AI's keys, in failover order.
 pub fn keys() -> Vec<KeyInfo> {
     let store = store();
     settings::view(|s| list_infos(&s.nova_keys, store.as_ref(), &s.nova_key_search))
@@ -1173,7 +1173,7 @@ pub fn search_key_save(raw: &str) -> Result<SearchKeyInfo, String> {
 }
 
 /// Saves the Tavily key on the clipboard: Windows' clipboard text, or in sandbox mode
-/// `<sandbox root>\clip.txt`. Helm never changes the clipboard; its text never leaves here.
+/// `<sandbox root>\clip.txt`. Nova never changes the clipboard; its text never leaves here.
 pub fn search_key_paste_now() -> Result<SearchKeyInfo, String> {
     let clip = match e2e::sandbox() {
         Some(sb) => std::fs::read_to_string(sb.root().join(SANDBOX_CLIP)).ok(),
@@ -1225,7 +1225,7 @@ mod tests {
         assert!(clean_langs(vec!["x".repeat(100)])[1].chars().count() == 40);
     }
 
-    /// Sandbox mode reads `HELM_E2E_KEYBOARD_LANGS` and never Windows; without it, English only.
+    /// Sandbox mode reads `NOVA_E2E_KEYBOARD_LANGS` and never Windows; without it, English only.
     #[test]
     fn sandbox_mode_takes_the_keyboard_languages_from_the_env() {
         fn system() -> Vec<String> {
@@ -1768,7 +1768,7 @@ mod tests {
         let own = text.find(words).expect("the user's words are there");
         assert!(own > rules, "{text}");
         assert!(text.ends_with(words), "the user's words come last: {text}");
-        // the safety lines say what Nova still never does
+        // the safety lines say what Nova AI still never does
         assert!(RULES.contains("Claude"));
         assert!(RULES.contains("move"));
         assert!(RULES.contains("people the user works with"));
@@ -1967,7 +1967,7 @@ mod tests {
         no_secret(serde_json::to_value(search_key_paste(&mut slot2, &store, Some(format!("here {secret} x"))).unwrap().0).unwrap());
         no_secret(serde_json::to_value(search_key_remove(&mut slot, &store).unwrap()).unwrap());
         // what the commands return: `search_key_save` and `search_key_paste_now` are
-        // `search_key_change_at` on Helm's settings file, `search_key` is `search_key_info`
+        // `search_key_change_at` on Nova's settings file, `search_key` is `search_key_info`
         // (the file's path comes from the process's sandbox, so the wrappers run here on a file)
         let f = dir.path().join("settings.json");
         let saved = search_key_change_at(&f, &store, |l, st| search_key_put(l, st, secret)).unwrap();

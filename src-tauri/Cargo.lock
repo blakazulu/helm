@@ -1993,46 +1993,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
-name = "helm"
-version = "0.21.1"
-dependencies = [
- "base64 0.23.1",
- "cpal",
- "futures-util",
- "getrandom 0.4.3",
- "grep-matcher",
- "grep-regex",
- "grep-searcher",
- "ignore",
- "keyring",
- "notify",
- "notify-debouncer-mini",
- "nucleo-matcher",
- "nvml-wrapper",
- "png",
- "portable-pty",
- "rubato",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "sonora",
- "tauri",
- "tauri-build",
- "tauri-plugin-notification",
- "tauri-winrt-notification",
- "tempfile",
- "tokio",
- "tokio-tungstenite",
- "toml_edit 0.25.22+spec-1.1.0",
- "tracing",
- "tracing-subscriber",
- "tract-onnx",
- "ureq",
- "webview2-com",
- "windows",
-]
-
-[[package]]
 name = "hermit-abi"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3140,6 +3100,46 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cbd044e85df3d939d8e32a1c35a3b737c7d0a4eeb7acd737bd207644e00f4e5f"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "nova"
+version = "0.21.1"
+dependencies = [
+ "base64 0.23.1",
+ "cpal",
+ "futures-util",
+ "getrandom 0.4.3",
+ "grep-matcher",
+ "grep-regex",
+ "grep-searcher",
+ "ignore",
+ "keyring",
+ "notify",
+ "notify-debouncer-mini",
+ "nucleo-matcher",
+ "nvml-wrapper",
+ "png",
+ "portable-pty",
+ "rubato",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sonora",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-notification",
+ "tauri-winrt-notification",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "toml_edit 0.25.22+spec-1.1.0",
+ "tracing",
+ "tracing-subscriber",
+ "tract-onnx",
+ "ureq",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

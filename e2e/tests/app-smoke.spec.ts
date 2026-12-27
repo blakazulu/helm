@@ -9,11 +9,11 @@ const invoke = (cmd: string, args?: Record<string, unknown>) =>
 test.describe('app smoke', { tag: ['@app', '@boot'] }, () => {
   test('opens in sandbox mode on the sandbox folder', { tag: '@smoke' }, async ({ app, sandbox }) => {
     const { page } = app;
-    await expect(page).toHaveTitle('Helm');
+    await expect(page).toHaveTitle('Nova');
     expect(await page.evaluate(() => typeof (window as any).__TAURI__?.core?.invoke)).toBe('function');
 
     // The Rust side reports sandbox mode and its root.
-    expect(await page.evaluate(invoke, 'helm_e2e')).toEqual({ root: sandbox });
+    expect(await page.evaluate(invoke, 'nova_e2e')).toEqual({ root: sandbox });
     // The page picked it up as the root to use, and the sidebar shows it.
     await expect.poll(() => page.evaluate(() => (globalThis as any).eval('E2E_ROOT'))).toBe(sandbox);
     await expect(page.locator('#root-in')).toHaveValue(sandbox);
@@ -21,13 +21,13 @@ test.describe('app smoke', { tag: ['@app', '@boot'] }, () => {
     // Real Rust file access sees the fixture projects.
     const names = (await page.evaluate(
       ([cmd, path]) => (window as any).__TAURI__.core.invoke(cmd, { path }),
-      ['helm_readdir', sandbox] as const,
+      ['nova_readdir', sandbox] as const,
     )) as { name: string }[];
     expect(names.map((e) => e.name)).toEqual(expect.arrayContaining(['alpha', 'beta', 'notes']));
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('a focus while Helm still starts never looks for the demo folder on the real disk', async ({ app }) => {
+  test('a focus while Nova still starts never looks for the demo folder on the real disk', async ({ app }) => {
     const { page } = app;
     await expect.poll(() => page.evaluate(() => (globalThis as any).eval('REAL&&tiles.some(t=>t.term)')), { timeout: 30_000 }).toBe(true);
     // the moment between real mode and the real folder: what was asked of the disk then, and once there is a folder
@@ -47,11 +47,11 @@ test.describe('app smoke', { tag: ['@app', '@boot'] }, () => {
     expect(text()).not.toMatch(/ ERROR /);
 
     // The user's own log folder never hears about this sandbox.
-    const userLogs = path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'Helm', 'logs');
+    const userLogs = path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'Nova', 'logs');
     for (const f of logFiles(userLogs)) expect(fs.readFileSync(f, 'utf8')).not.toContain(sandbox);
 
     // WebView2 keeps its profile (localStorage, cache) in the sandbox too.
-    expect(fs.existsSync(path.join(sandbox, '.helm-e2e', 'webview', 'EBWebView'))).toBe(true);
+    expect(fs.existsSync(path.join(sandbox, '.nova-e2e', 'webview', 'EBWebView'))).toBe(true);
     expect(app.consoleErrors).toEqual([]);
   });
 });

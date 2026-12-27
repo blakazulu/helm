@@ -11,14 +11,14 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':aiA?aiA.s+' · ':'')+baseName(cwd);
   if(aiA){t.ai=ai;t.el.classList.add('k-ai');t.el.style.setProperty('--ac',aiA.c);t.el.querySelector('.bar b').insertAdjacentHTML('beforebegin',aiMark(aiA));}
   tileProj(t);relinkUnder(t);sideFollow(t);
-  /* each window's id for Claude Code hooks (HELM_AGENT_ID on its shell); the hook writes <dir>\<id>.json */
+  /* each window's id for Claude Code hooks (NOVA_AGENT_ID on its shell); the hook writes <dir>\<id>.json */
   t.aid='w'+Date.now().toString(36)+'-'+(++ckIds);
-  const env=CK.dir?{HELM_AGENT_ID:t.aid,HELM_AGENT_DIR:CK.dir,...(ai==='codex'?{HELM_AI:'codex'}:{}),...(agent||ai?tmEnv(t,agent?'claude':ai,role):{})}:null,run0=agentCmd||'claude';
-  if(env&&auto)t.cxKey=env.HELM_CODEX_KEY=crypto.randomUUID();
+  const env=CK.dir?{NOVA_AGENT_ID:t.aid,NOVA_AGENT_DIR:CK.dir,...(ai==='codex'?{NOVA_AI:'codex'}:{}),...(agent||ai?tmEnv(t,agent?'claude':ai,role):{})}:null,run0=agentCmd||'claude';
+  if(env&&auto)t.cxKey=env.NOVA_CODEX_KEY=crypto.randomUUID();
   /* auto: the line is made with the window's variables, and may take a moment */
   if(typeof run==='function')run=run(env);
-  /* a window with a status row also shows what runs under it: a mod that would show it leaves it to Helm (wkTake) */
-  if(env&&agent&&slCmd(run0,sh)!==run0){env.HELM_WORK='1';t.wkOn=true;}
+  /* a window with a status row also shows what runs under it: a mod that would show it leaves it to Nova (wkTake) */
+  if(env&&agent&&slCmd(run0,sh)!==run0){env.NOVA_WORK='1';t.wkOn=true;}
   if(agent)ckWindow(t);
   const host=document.createElement('div');host.className='term';t.body.appendChild(host);
   const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},...termLook(),
@@ -29,7 +29,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
     linkHandler:{activate:(e,uri)=>chatLink(uri,t,e),allowNonHttpProtocols:false}});
   webLinks(t,term);
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;useGpu(t);
-  /* xterm 6's own scrollbar in its "auto" mode, shown by Helm only while it scrolls or at its edge (qsbTerm*);
+  /* xterm 6's own scrollbar in its "auto" mode, shown by Nova only while it scrolls or at its edge (qsbTerm*);
      with Windows' "Always show scrollbars" it stays (visible, 3) */
   QSB_TERMS.set(host,t);termLinks(t,term,host);if(agent)term.onRender(()=>picLook(t));
   /* right-click: copies the selected text, else pastes the clipboard (as Windows Terminal does), unless the program reads the mouse */
@@ -40,7 +40,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
     /* a program that reads the mouse (Claude Code's fullscreen view) gets the right-click itself and pastes on its own:
        a paste here as well would put the text in twice */
     if(term.modes.mouseTrackingMode!=='none')return;
-    if(IN_TAURI)desktop.helm.clipText().then(x=>{if(x)term.paste(x);else pasteKey();},()=>pasteKey());
+    if(IN_TAURI)desktop.nova.clipText().then(x=>{if(x)term.paste(x);else pasteKey();},()=>pasteKey());
     else navigator.clipboard?.readText().then(x=>{if(x)term.paste(x);}).catch(()=>toast('Paste was blocked'));});
   host.addEventListener('wheel',()=>qsbTermScrolled(t),{passive:true,capture:true});
   /* keys: term.scroll (xterm scrolls; this only shows the scrollbar) */
@@ -56,12 +56,12 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   wgChip(t);capWin(t);if(!agent&&!ai)tfBarBtn(t);
   sess.onState(s=>{setState(t,s);if(ai==='codex'){aiEdge(t,s);if(s==='idle')aiSession(t);}});
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */
-  /* each chunk is acknowledged once xterm has parsed it (the Helm app's flow control; elsewhere ack is absent) */
+  /* each chunk is acknowledged once xterm has parsed it (the Nova app's flow control; elsewhere ack is absent) */
   let ran=!run;sess.onData(d=>{if(sess.ack)term.write(d,()=>sess.ack(d.byteLength??d.length));else term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(async()=>{const line=await run;if(t.state==='dead'||!tiles.includes(t))return;tfMark(t,'\r',true);sess.write(line+'\r');},REAL?500:300);}});
   sess.onExit(()=>{setState(t,'idle');t.state='dead';tmGone(t);cxaGone(t);t.el.querySelector('.bar .state').className='state dead';t.dev='';if(t.ag){t.ag.st='ended';t.ag.ask=null;CK.sess.delete(t.aid);ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
   sess.onProblem?.(m=>termProblem(t,m));
   sess.onError(e=>{log.error('term','shell could not start',{shell:sh.id,cwd,reason:String(e&&e.message||e)});setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';if(t.ag){t.ag.st='ended';ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;255;69;58mCould not start a shell here: '+(e&&e.message||e)+'\x1b[0m\r\n');});
-  /* Ctrl+V in the Helm app: files on the clipboard (copied or cut in Explorer) paste as quoted paths;
+  /* Ctrl+V in the Nova app: files on the clipboard (copied or cut in Explorer) paste as quoted paths;
      anything else goes to the shell as before (Ctrl+V, which PowerShell reads as paste). Keys typed
      while the clipboard is read wait their turn. */
   let held=null;
@@ -85,16 +85,16 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   term.onData(d=>{held?held.push(d):sess.write(d);if(!agent)tfMark(t,d);if(agent){gapSoon(GAP_WAIT);ckSoon(t,900);ckTyped(t,d);if(d.includes('\r'))picSent(t);
     if(d==='\r'||d==='\x03'||d==='\x15')atPrev='';else if(d==='\x7f')atPrev=' ';else if(d[0]!=='\x1b'&&d>=' ')atPrev=d[d.length-1];}});
   const pasteKey=()=>{if(held)return;held=[];
-    desktop.helm.clipRead().then(async c=>{if(!c.paths.length){const ip=await pasteImage(t,agent);if(ip!=null)return ip;}if(!c.paths.length)return '';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '';})
+    desktop.nova.clipRead().then(async c=>{if(!c.paths.length){const ip=await pasteImage(t,agent);if(ip!=null)return ip;}if(!c.paths.length)return '';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
-  /* Nova's paste (helm_action term.paste): the clipboard's text as a right-click pastes it, else its files or picture */
-  t.clipPaste=()=>IN_TAURI?desktop.helm.clipText().then(x=>{if(x)term.paste(x);else pasteKey();},()=>pasteKey())
+  /* Nova AI's paste (nova_action term.paste): the clipboard's text as a right-click pastes it, else its files or picture */
+  t.clipPaste=()=>IN_TAURI?desktop.nova.clipText().then(x=>{if(x)term.paste(x);else pasteKey();},()=>pasteKey())
     :navigator.clipboard?.readText().then(x=>{if(x)term.paste(x);}).catch(()=>toast('Paste was blocked'));
   term.onResize(({cols,rows})=>sess.resize(cols,rows));
   /* keys: term.copy term.paste term.ctrlc term.undo (Ctrl+C itself is left to the shell). By the key's position
      too (other layouts), but never with Alt: Ctrl+Alt is AltGr on Windows, which types letters such as Polish Ć.
      Ctrl+/ stays the shell's (the user's decision): xterm 6 sends nothing for it, so it goes out as Ctrl+_ (0x1f),
-     as other terminals send it (undo in bash); a key that types - = + or 0 there is Helm's text size instead. */
+     as other terminals send it (undo in bash); a key that types - = + or 0 there is Nova's text size instead. */
   term.attachCustomKeyEventHandler(e=>{
     /* keys: search.at
        An @ that starts a word in a Claude window opens the file picker instead of typing: xterm sees

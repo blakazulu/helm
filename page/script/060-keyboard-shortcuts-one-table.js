@@ -1,8 +1,8 @@
 /* ==================== keyboard shortcuts: one table ====================
-   Every shortcut Helm has. Settings > Shortcuts is drawn from this table, and each handler names
+   Every shortcut Nova has. Settings > Shortcuts is drawn from this table, and each handler names
    the ids it serves in a "keys:" comment, so the list stays true: e2e/tests/settings-sheet.spec.ts checks
    that every id here has a handler comment and every comment names an id here.
-   k: the keys ('|' between two ways reads "or", {m:...} is a mouse action). app: only in the Helm desktop app.
+   k: the keys ('|' between two ways reads "or", {m:...} is a mouse action). app: only in the Nova desktop app.
    def: the default combo of a shortcut that can be changed (see "changing shortcuts" below; its k follows the
    bound combo). x: more combos the handler takes, so no changed shortcut can take them either. */
 const KM=m=>({m});
@@ -14,25 +14,25 @@ const KEYS=[
   {id:'app.sidebar',k:['Ctrl','B'],d:'Fold the sidebar to the rail and back',s:'Not while a terminal, the editor or a text field has the keys. A hidden sidebar comes back as it was'},
   {id:'app.side-hide',def:'Ctrl+Shift+KeyB',d:'Hide the sidebar completely and bring it back',s:'No rail either, so the board takes the whole width. The arrow at the middle of the left edge brings it back too. Works from a terminal too'},
   {id:'app.drift',def:'Ctrl+Shift+KeyG',d:'Start or stop Drift',s:'A game behind the windows. Mouse only; it pauses when Claude needs you. Works from a terminal too'},
-  {id:'app.nova',def:'Ctrl+Shift+KeyY',d:'Minimize Nova or break her out',s:'Minimize rests her small in her circle at the bottom, Break NOVA out puts her on the board. Works from a terminal too'},
-  {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova',s:'Like a click on NOVA AI or on Nova; a hidden Nova stays hidden and still talks. Works from a terminal too'},
-  {id:'nova.dock',def:'Ctrl+Shift+Comma',d:"Show or hide Nova's dock (her chips)",s:'The chips and cards Nova shows, beside her circle. Works from a terminal too'},
-  {id:'nova.chime',def:'Ctrl+Shift+Semicolon',d:"Nova's chime on or off",s:'For every event set to Chime or Speak in Settings > Nova. Works from a terminal too'},
-  {id:'nova.custom',k:['Ctrl','Enter'],d:"Apply your changes to Nova",s:'In Settings > Nova, in the box for your own words (Enter is a new line there). The Apply button does the same',app:true},
-  {id:'nova.keysave',k:['Enter'],d:'Save and test a Google AI key',s:'In Settings > Nova keys and usage, in a key field. Save and test does the same',app:true},
-  {id:'nova.cardadd',k:['Enter'],d:"Add a line to Nova's pad or time card",s:"In a Nova card's field: a to-do, a timer or reminder, the pad's file name, or a note or profile sticker on the Memory card (Shift+Enter is a new line there)"},
-  {id:'nova.ask',k:['Enter'],d:'Ask Nova a follow-up',s:"In the Web card's answer block, in its Ask a follow-up field. Typed words go into the talk"},
+  {id:'app.nova',def:'Ctrl+Shift+KeyY',d:'Minimize Nova AI or break her out',s:'Minimize rests her small in her circle at the bottom, Break NOVA out puts her on the board. Works from a terminal too'},
+  {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova AI',s:'Like a click on NOVA AI or on Nova AI; a hidden Nova AI stays hidden and still talks. Works from a terminal too'},
+  {id:'nova.dock',def:'Ctrl+Shift+Comma',d:"Show or hide Nova AI's dock (her chips)",s:'The chips and cards Nova AI shows, beside her circle. Works from a terminal too'},
+  {id:'nova.chime',def:'Ctrl+Shift+Semicolon',d:"Nova AI's chime on or off",s:'For every event set to Chime or Speak in Settings > Nova AI. Works from a terminal too'},
+  {id:'nova.custom',k:['Ctrl','Enter'],d:"Apply your changes to Nova AI",s:'In Settings > Nova AI, in the box for your own words (Enter is a new line there). The Apply button does the same',app:true},
+  {id:'nova.keysave',k:['Enter'],d:'Save and test a Google AI key',s:'In Settings > Nova AI keys and usage, in a key field. Save and test does the same',app:true},
+  {id:'nova.cardadd',k:['Enter'],d:"Add a line to Nova AI's pad or time card",s:"In a Nova AI card's field: a to-do, a timer or reminder, the pad's file name, or a note or profile sticker on the Memory card (Shift+Enter is a new line there)"},
+  {id:'nova.ask',k:['Enter'],d:'Ask Nova AI a follow-up',s:"In the Web card's answer block, in its Ask a follow-up field. Typed words go into the talk"},
   {id:'nova.next',k:['J','|','↓'],d:'Next story',s:"In the Web card's stories, while it has the keys"},
   {id:'nova.prev',k:['K','|','↑'],d:'Previous story',s:"In the Web card's stories, while it has the keys"},
   {id:'nova.open',k:['Enter'],d:'Open the story in your browser',s:"In the Web card's stories, while it has the keys. Only http and https links"},
-  {id:'nova.tiles',k:['←','|','→','|','↑','|','↓'],d:"Move between the digest's tiles",s:"In Nova's digest card, while a tile has the keys"},
-  {id:'nova.approve',k:['Enter'],d:'Approve a plan or command on its card',s:"Only while the focus is inside Nova's plan or command card; in a step that asks first, runs that step. Only you approve, Nova never does"},
+  {id:'nova.tiles',k:['←','|','→','|','↑','|','↓'],d:"Move between the digest's tiles",s:"In Nova AI's digest card, while a tile has the keys"},
+  {id:'nova.approve',k:['Enter'],d:'Approve a plan or command on its card',s:"Only while the focus is inside Nova AI's plan or command card; in a step that asks first, runs that step. Only you approve, Nova AI never does"},
   {id:'nova.cancel',k:['Esc'],d:'Cancel a plan or command on its card',s:'Only while the focus is inside the card and it waits for your approval; then Esc folds the card as usual'},
-  {id:'nova.hush',k:['Esc'],d:'Stop Nova talking',s:'While Nova speaks: her voice stops at once and the talk goes on (a click on NOVA AI ends the talk). Works from a terminal too; the next Esc does what Esc does there',app:true},
+  {id:'nova.hush',k:['Esc'],d:'Stop Nova AI talking',s:'While Nova AI speaks: her voice stops at once and the talk goes on (a click on NOVA AI ends the talk). Works from a terminal too; the next Esc does what Esc does there',app:true},
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
   {id:'app.size0',k:['Ctrl','0'],d:'Default text size (16px)'},
-  {id:'app.escape',k:['Esc'],d:'Close the open menu, popover, peek, Settings, the Control center, the Machine dropdown or the usage card',s:'Also the sidebar\'s folder filter, a problem card, the Captain\'s log, a Nova card and the popup when a team\'s goal is met (Stay, I will say later)'},
+  {id:'app.escape',k:['Esc'],d:'Close the open menu, popover, peek, Settings, the Control center, the Machine dropdown or the usage card',s:'Also the sidebar\'s folder filter, a problem card, the Captain\'s log, a Nova AI card and the popup when a team\'s goal is met (Stay, I will say later)'},
   {id:'app.menu-keys',k:['↑','|','↓'],d:'Move through an open menu'},
   {id:'app.sections',k:['↑','|','↓'],d:'Previous or next section',s:'In the list of sections of Settings or the Control center, while it has the keys'},
   {id:'app.dialog',k:['Enter'],d:'Answer a question with its highlighted button',s:'Esc cancels. A held key never answers the next question'},
@@ -68,7 +68,7 @@ const KEYS=[
   {id:'win.layouts',k:[KM('Right-click')],d:'On the bar: show, minimize, fold or close windows, and layouts',s:'Grid, side by side, stacked, cascade, focus'}]},
  {area:'Terminal',c:'#30D158',items:[
   {id:'term.copy',k:['Ctrl','Shift','C'],d:'Copy the selected text',s:'Ctrl+C copies too while text is selected'},
-  {id:'term.paste',k:['Ctrl','V'],x:['Ctrl+Shift+KeyV'],d:'Paste',s:'PowerShell and cmd paste the clipboard (bash takes Ctrl+V as: type the next key as is). In the Helm app, files on the clipboard paste as their quoted paths'},
+  {id:'term.paste',k:['Ctrl','V'],x:['Ctrl+Shift+KeyV'],d:'Paste',s:'PowerShell and cmd paste the clipboard (bash takes Ctrl+V as: type the next key as is). In the Nova app, files on the clipboard paste as their quoted paths'},
   {id:'term.ctrlc',k:['Ctrl','C'],d:'Goes to the shell',s:'Stops the running command'},
   {id:'term.undo',k:['Ctrl','/'],d:'Goes to the shell as Ctrl+_',s:'Undo in bash'},
   {id:'term.scroll',k:['Shift','PageUp','|','PageDown'],x:['Shift+PageDown'],d:'Scroll the terminal up or down a page',s:'Its scrollbar shows while it scrolls'},
@@ -129,7 +129,7 @@ const KEYS=[
   {id:'side.range',k:['Shift',KM('Click')],d:'Select a range'},
   {id:'side.open',k:['Enter','|','Space'],d:'Open or close a folder, peek a file'},
   {id:'side.fold',k:['←','|','→'],d:'On a group of projects: fold or unfold it',s:'Enter, Space or a click toggle it too'},
-  {id:'side.back',k:['Backspace','|','Alt','←','|',KM('Mouse back')],d:'Back to the projects',s:'With the keys or the pointer in the sidebar. The mouse\'s back button never leaves Helm\'s page'},
+  {id:'side.back',k:['Backspace','|','Alt','←','|',KM('Mouse back')],d:'Back to the projects',s:'With the keys or the pointer in the sidebar. The mouse\'s back button never leaves Nova\'s page'},
   {id:'side.forward',k:['Alt','→','|',KM('Mouse forward')],d:'Forward: into the project you left',s:'With the keys or the pointer in the sidebar'},
   {id:'side.rename',k:['F2'],d:'Rename',s:'Enter keeps the new name, Esc the old one',app:true},
   {id:'side.copy',k:['Ctrl','C'],d:'Copy the selection',s:'Paste it in Explorer too',app:true},
@@ -168,12 +168,12 @@ const KEYS=[
   {id:'agent.servers',def:'Ctrl+Shift+KeyP',d:'Show the dev servers',s:'Shows the cockpit at its Servers tab. Works from a terminal too'},
   {id:'ship.open',def:'Ctrl+Shift+KeyS',d:'Open Ship',s:'Push each project by its convention. Works from a terminal too'},
   {id:'agent.tabs',k:['←','|','→'],d:'Previous or next cockpit tab',s:'While a tab of the cockpit has the keys'},
-  {id:'prev.reload',k:['F5'],d:'Reload the page in the preview window',s:'Only the preview window has the keys, not inside the page itself; Helm itself never reloads'},
+  {id:'prev.reload',k:['F5'],d:'Reload the page in the preview window',s:'Only the preview window has the keys, not inside the page itself; Nova itself never reloads'},
   {id:'prev.nav',k:['Alt','←','|','→'],x:['Alt+ArrowRight'],d:'Back or forward in the preview window',s:'Only while the preview window has the keys, not inside the page itself'},
   {id:'prev.address',k:['Enter'],d:'In the preview window\'s address: go there',s:'Esc puts back the address shown'},
-  {id:'agent.answer',k:[KM('Click')],d:'An answer in a waiting window\'s tray or the cockpit: types it into that Claude',s:'Helm never answers on its own'},
+  {id:'agent.answer',k:[KM('Click')],d:'An answer in a waiting window\'s tray or the cockpit: types it into that Claude',s:'Nova never answers on its own'},
   {id:'agent.send',k:['Enter'],d:'In a waiting window\'s tray, in the note or a typed answer: send it',s:'Like its Send button. Also in an answer to a question of a team, where Esc puts the field away'}]}];
-/* the shortcuts that work here (the app-only ones need the Helm desktop app) */
+/* the shortcuts that work here (the app-only ones need the Nova desktop app) */
 const keysHere=g=>g.items.filter(it=>!it.app||IN_TAURI);
 const keyText=k=>k.filter(x=>x!=='|').map(x=>typeof x==='object'?x.m:x).join('+');
 function capsHTML(k){return '<span class="keys">'+k.map((x,i)=>x==='|'?'<span class="or">or</span>':
@@ -224,17 +224,17 @@ function hkLoad(){
   const v=store.get(HK_KEY);HKB={};let taken=0;
   if(v&&typeof v==='object'&&!Array.isArray(v))for(const [id,c] of Object.entries(v))if(hkItem(id)?.def&&c!==hkItem(id).def&&hkWellFormed(id,c))HKB[id]=c;
   for(let again=true,i=0;again&&i<20;i++){again=false;for(const id of Object.keys(HKB))if(hkCheck(id,HKB[id]).err){
-    /* taken by one of Helm's own keys (a fixed one, or another shortcut's default: keys added in an update), not by another changed one */
-    if(hkHelmTakes(id,HKB[id]))taken++;
+    /* taken by one of Nova's own keys (a fixed one, or another shortcut's default: keys added in an update), not by another changed one */
+    if(hkNovaTakes(id,HKB[id]))taken++;
     delete HKB[id];again=true;}}
   if(JSON.stringify(v??{})!==JSON.stringify(HKB)){if(v!=null)log.warn('keys','dropped stored shortcuts that cannot be used',{kept:Object.keys(HKB).length,taken});hkStore();}
   HK_RESET=taken>0;
 }
-/* set at start when a changed shortcut was reset because Helm's own keys now use its combo: one toast once Helm is up (hkResetNote) */
+/* set at start when a changed shortcut was reset because Nova's own keys now use its combo: one toast once Nova is up (hkResetNote) */
 let HK_RESET=false;
-function hkHelmTakes(id,c){const save=HKB;HKB={[id]:c};try{return /is taken/.test(hkCheck(id,c).err||'');}finally{HKB=save;}}
+function hkNovaTakes(id,c){const save=HKB;HKB={[id]:c};try{return /is taken/.test(hkCheck(id,c).err||'');}finally{HKB=save;}}
 function hkResetNote(){if(!HK_RESET)return;HK_RESET=false;
-  setTimeout(()=>toast('Some of your shortcuts now belong to new Helm keys and were reset. See Settings > Shortcuts.',7000),900);}
+  setTimeout(()=>toast('Some of your shortcuts now belong to new Nova keys and were reset. See Settings > Shortcuts.',7000),900);}
 /* false when the browser would not keep it (storage blocked or full) */
 function hkStore(){try{localStorage.setItem(HK_KEY,JSON.stringify(HKB));return true;}catch{return false;}}
 /* the combos of a shortcut that cannot be changed, read from its keys */
@@ -262,16 +262,16 @@ function hkTermNeeds(c){
     if(/^Arrow|^(Home|End|PageUp|PageDown)$/.test(k))return 'PowerShell selects text with it';}
   return '';
 }
-/* the editor's and text fields' own keys: never a Helm shortcut */
+/* the editor's and text fields' own keys: never a Nova shortcut */
 const HK_EDIT={'Ctrl+KeyZ':'undo','Ctrl+KeyY':'redo','Ctrl+Shift+KeyZ':'redo','Ctrl+KeyX':'cut','Ctrl+KeyC':'copy','Ctrl+KeyV':'paste','Ctrl+KeyA':'select all'};
 /* can shortcut id take combo c? {err} refuses it, {warn} keeps it with a note */
 function hkCheck(id,c){
   const m=hkParse(c),fk=/^F([1-9]|1[0-2])$/.test(m.code);
   if(m.meta)return{err:'The Windows key belongs to Windows. Pick keys without it'};
-  if(m.ctrl&&m.alt)return{err:'Ctrl+Alt is AltGr on many layouts, where it types letters, so Helm never uses it'};
+  if(m.ctrl&&m.alt)return{err:'Ctrl+Alt is AltGr on many layouts, where it types letters, so Nova never uses it'};
   if(!m.ctrl&&!m.alt&&!fk)return{err:'Add Ctrl or Alt: without them '+hkName(c)+' types'};
   if(['Alt+F4','Alt+Space','Alt+Tab','Alt+Escape','Ctrl+Escape','Ctrl+Shift+Escape'].includes(c))return{err:hkName(c)+' belongs to Windows'};
-  if(m.code==='Escape')return{err:'Esc closes things in Helm. Pick other keys'};
+  if(m.code==='Escape')return{err:'Esc closes things in Nova. Pick other keys'};
   const mine=hkDigits(c);
   for(const x of mine)if(HK_EDIT[x])return{err:hkName(x)+' is '+HK_EDIT[x]+' in the editor and text fields. Pick other keys'};
   for(const g of KEYS)for(const it of g.items){if(it.id===id)continue;
@@ -312,7 +312,7 @@ const hkSub=(id,n)=>hkKeysOf(id,n).join('+');
 /* the label and its keys: "Close (Ctrl+Shift+X)"; with no label, the shortcut's own description */
 function hkTip(id,label,n){
   label=label??hkItem(id)?.d??'';if(!label)return '';
-  /* "{k:<id>}": another shortcut's keys in the same sentence (Nova's sphere names talk and show or hide) */
+  /* "{k:<id>}": another shortcut's keys in the same sentence (Nova AI's sphere names talk and show or hide) */
   label=label.replace(/\{k:([a-z]+\.[a-z0-9-]+)\}/g,(_,o)=>hkSub(o));
   const k=hkSub(id,n);if(!k)return label;
   return label.includes('{k}')?label.replace('{k}',k):label+' ('+k+')';
@@ -334,7 +334,7 @@ const hkHints=root=>(root||document).querySelectorAll('[data-key][data-tl],[data
 const hkAttrs=(id,label,n)=>{const a=hkAria(id,n);
   return ` data-key="${esc(id)}" data-tl="${esc(label)}"${n?` data-key-n="${n}"`:''} data-tip="${esc(hkTip(id,label,n))}"${a?` aria-keyshortcuts="${esc(a)}"`:''}`;};
 function hkSet(id,c){if(!c||c===hkItem(id).def)delete HKB[id];else HKB[id]=c;hkSaved();hkApply();}
-const hkSaved=()=>{if(!hkStore())toast('Could not keep the shortcuts: they last until Helm restarts');};
+const hkSaved=()=>{if(!hkStore())toast('Could not keep the shortcuts: they last until Nova restarts');};
 hkLoad();hkApply();
 /* the rows grouped by area; the search matches words, keys ("ctrl+s") and the area. A changeable shortcut's
    keys are a button: a click records new ones (PF.rec), and PF.msg says what became of them */

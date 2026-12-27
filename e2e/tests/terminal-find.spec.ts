@@ -92,7 +92,7 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       expect(await js<boolean>(page, `tfOutput(__tfT[${i}])!==null`)).toBe(true);
     });
 
-    t('a command Helm types itself when it opens a terminal (Start of a dev server, a script) sets the mark', async (page) => {
+    t('a command Nova types itself when it opens a terminal (Start of a dev server, a script) sets the mark', async (page) => {
       await expect.poll(() => js<boolean>(page, 'tiles.some(t=>t.term)&&typeof tfOutput==="function"'), { timeout: 30_000 }).toBe(true);
       // the shell's input is recorded, so the command is never run; the shell's first output still starts it
       const i = await js<number>(page, "(()=>{const t=createTerm({cwd:rootPath,x:80,y:90,w:700,h:400,link:front,type:null,run:'echo qq-run'});t.ranW='';t.sess.write=d=>{t.ranW+=d;};return (globalThis.__tfT||=[]).push(t)-1;})()");
@@ -289,11 +289,11 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
 /* ---- Send output to Claude, Copy output ----
    A Claude window is cut off from its program the same way as the terminals above (the demo's scripted Claude or the
    app's fake one): the test draws Claude Code's screens (tui-samples, with bracketed paste on, as Claude Code turns it
-   on) and records what Helm writes to it. */
+   on) and records what Nova writes to it. */
 const ESC = '\x1b';
 const screen = (s: string, paste = true) => (paste ? `${ESC}[?2004h` : '') + `${ESC}[2J${ESC}[3J${ESC}[H` + lines(s).join('\r\n');
 const OWN = "t=>{t.sent=[];t.sess.write=d=>{t.sent.push(d);};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};return t;}";
-/* what Helm wrote to a Claude window, without its redraw requests (Ctrl+L under blank space) */
+/* what Nova wrote to a Claude window, without its redraw requests (Ctrl+L under blank space) */
 const wrote = (page: Page, expr: string) => js<string[]>(page, `(${expr}).sent.filter(d=>d!=='\\x0c')`);
 const pasted = (msg: string) => `${ESC}[200~${msg.replace(/\n/g, '\r')}${ESC}[201~`;
 const toastText = (page: Page) => js<string>(page, "document.querySelector('#toast')?.classList.contains('on')?document.querySelector('#toast').textContent:''");
@@ -308,7 +308,7 @@ async function projects(page: Page): Promise<string[]> {
 }
 /* In the app, makeAgent types the Claude start command into the window's shell 600 ms after its first output, through
    the same sess.write the test records (the demo has no such write): wait for it (bounded), then forget it, so what is
-   recorded is Helm's own writes only. */
+   recorded is Nova's own writes only. */
 const START = "d=>d.endsWith('\\r')&&!d.startsWith('\\x1b')";
 async function started(page: Page, i: number) {
   if (!(await js<boolean>(page, 'IN_TAURI'))) return;

@@ -77,8 +77,8 @@ const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: process.platform === 'win32
 function gitRepo(dir: string) {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, stdio: 'pipe', windowsHide: true, env: GIT_ENV });
   git('init', '--quiet', '--initial-branch=main');
-  git('config', 'user.name', 'Helm E2E');
-  git('config', 'user.email', 'e2e@helm.invalid');
+  git('config', 'user.name', 'Nova E2E');
+  git('config', 'user.email', 'e2e@nova.invalid');
   git('config', 'commit.gpgsign', 'false');
   git('add', '-A');
   git('commit', '--quiet', '--no-verify', '-m', 'first commit');

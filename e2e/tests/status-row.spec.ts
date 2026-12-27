@@ -6,8 +6,8 @@ import { expect, test } from '../fixtures';
 import { APP_EXE, sandboxData } from '../fixtures/paths';
 
 /**
- * Claude Code's status line as Helm's own row (round 16 variant 1): the last row of a Claude window. In the app, a
- * Claude that Helm starts gets a settings file whose status line is `helm.exe --status-line`: it keeps the row's
+ * Claude Code's status line as Nova's own row (round 16 variant 1): the last row of a Claude window. In the app, a
+ * Claude that Nova starts gets a settings file whose status line is `nova.exe --status-line`: it keeps the row's
  * numbers, runs the user's own status line unseen, and prints nothing.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -55,8 +55,8 @@ test.describe('the status row of a Claude window (demo)', { tag: ['@demo', '@coc
     const { page } = preview;
     const cmd = (c: string, sh = 'pwsh') => js<string>(page, `slCmd(${JSON.stringify(c)},{id:'${sh}'})`);
     expect(await cmd('claude')).toBe('claude'); // no settings file: as before
-    await js(page, String.raw`SL.path='C:\\Users\\Some One\\Helm\\window.json'`);
-    const S = '--settings "C:/Users/Some One/Helm/window.json"';
+    await js(page, String.raw`SL.path='C:\\Users\\Some One\\Nova\\window.json'`);
+    const S = '--settings "C:/Users/Some One/Nova/window.json"';
     expect(await cmd('claude')).toBe(`claude ${S}`);
     expect(await cmd('claude --resume abc', 'cmd')).toBe(`claude ${S} --resume abc`);
     expect(await cmd('claude push', 'gitbash')).toBe(`claude ${S} push`);
@@ -65,7 +65,7 @@ test.describe('the status row of a Claude window (demo)', { tag: ['@demo', '@coc
     await js(page, "SL.path='C:/a$b/window.json'");
     expect(await cmd('claude')).toBe('claude');
     // the switch in Settings > Agents: on by default
-    await js(page, "SL.path='C:/Helm/window.json'");
+    await js(page, "SL.path='C:/Nova/window.json'");
     await js(page, 'openPrefs()');
     await page.locator('.prefs .pf-it[data-sec=agents]').click();
     const sw = page.locator('.prefs [data-sw=claudeRow]');
@@ -77,10 +77,10 @@ test.describe('the status row of a Claude window (demo)', { tag: ['@demo', '@coc
 });
 
 test.describe('the status row of a Claude window (app)', { tag: ['@app', '@cockpit'] }, () => {
-  test("helm.exe --status-line feeds the row, runs the user's own status line and prints nothing", async ({ app, sandbox }) => {
+  test("nova.exe --status-line feeds the row, runs the user's own status line and prints nothing", async ({ app, sandbox }) => {
     const { page } = app;
     await expect.poll(() => js(page, `REAL&&!!SL.path&&tiles.some(t=>t.term)`), { timeout: 30_000 }).toBe(true);
-    // the settings file Claude windows start with: this Helm's status line, voice and the team's guard, nothing else
+    // the settings file Claude windows start with: this Nova's status line, voice and the team's guard, nothing else
     const file = await js<string>(page, 'SL.path');
     expect(file.toLowerCase().startsWith(sandboxData(sandbox).toLowerCase())).toBe(true);
     const own = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -113,7 +113,7 @@ test.describe('the status row of a Claude window (app)', { tag: ['@app', '@cockp
     const out = execFileSync(APP_EXE, ['--status-line'], {
       input,
       encoding: 'utf8',
-      env: { ...process.env, HELM_E2E: '1', HELM_E2E_ROOT: sandbox, HELM_AGENT_ID: aid, HELM_AGENT_DIR: await js<string>(page, 'CK.dir') },
+      env: { ...process.env, NOVA_E2E: '1', NOVA_E2E_ROOT: sandbox, NOVA_AGENT_ID: aid, NOVA_AGENT_DIR: await js<string>(page, 'CK.dir') },
     });
     expect(out).toBe('');
     expect(fs.readFileSync(saved, 'utf8')).toBe(input);

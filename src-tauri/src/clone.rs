@@ -426,8 +426,8 @@ pub fn info_from(json: &str) -> Option<RepoInfo> {
     })
 }
 
-/// Sandbox mode: `HELM_E2E_CLONE_BASE\owner\repo` folders stand for GitHub, and
-/// `HELM_E2E_CLONE_GH` (`signed_out`, `no_gh`) for what gh would say.
+/// Sandbox mode: `NOVA_E2E_CLONE_BASE\owner\repo` folders stand for GitHub, and
+/// `NOVA_E2E_CLONE_GH` (`signed_out`, `no_gh`) for what gh would say.
 pub struct Fake {
     pub base: std::path::PathBuf,
     pub gh: Option<String>,
@@ -438,8 +438,8 @@ impl Fake {
         if !crate::e2e::active() {
             return None;
         }
-        let base = std::env::var_os("HELM_E2E_CLONE_BASE")?;
-        Some(Fake { base: base.into(), gh: std::env::var("HELM_E2E_CLONE_GH").ok().filter(|s| !s.is_empty()) })
+        let base = std::env::var_os("NOVA_E2E_CLONE_BASE")?;
+        Some(Fake { base: base.into(), gh: std::env::var("NOVA_E2E_CLONE_GH").ok().filter(|s| !s.is_empty()) })
     }
     fn state(&self) -> Option<&'static str> {
         match self.gh.as_deref() {
@@ -477,7 +477,7 @@ impl Fake {
     }
 }
 
-/// Windows' own "Select Folder" dialog, owned by Helm's window (`owner`, 0: none), opening
+/// Windows' own "Select Folder" dialog, owned by Nova's window (`owner`, 0: none), opening
 /// in `start`. `None` when it was closed without a pick. Blocks until it closes: run it on
 /// a worker thread (COM is set up and torn down on that thread).
 pub fn pick_folder(start: Option<&str>, owner: isize, title: &str) -> Result<Option<String>, String> {
@@ -570,7 +570,7 @@ fn friendly(stderr: &str, code: Option<i32>, host: Option<&str>) -> String {
 
 fn spawn_clone(spec: &Spec, target: &std::path::Path) -> Result<Child, String> {
     let sandbox_base = crate::e2e::active()
-        .then(|| std::env::var_os("HELM_E2E_CLONE_BASE"))
+        .then(|| std::env::var_os("NOVA_E2E_CLONE_BASE"))
         .flatten();
     let hide = |c: &mut Command| {
         c.stdin(Stdio::null())
@@ -732,7 +732,7 @@ impl Clones {
         Ok(target.to_string_lossy().into_owned())
     }
 
-    /// Helm is closing: ends every running clone and removes the half folders they made.
+    /// Nova is closing: ends every running clone and removes the half folders they made.
     pub fn end_all(&self) {
         let all: Vec<(Arc<AtomicBool>, std::path::PathBuf)> = {
             let g = self.running.lock().unwrap();
@@ -845,7 +845,7 @@ mod tests {
 
     #[test]
     fn start_refuses_existing_folder_and_bad_dest() {
-        let base = std::env::temp_dir().join(format!("helm-clone-test-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("nova-clone-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("showcase")).unwrap();
         let clones = Arc::new(Clones::default());
@@ -903,7 +903,7 @@ mod tests {
 
     #[test]
     fn checks_the_destination() {
-        let base = std::env::temp_dir().join(format!("helm-clone-check-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("nova-clone-check-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let proj = base.join("proj");
         std::fs::create_dir_all(proj.join(".git")).unwrap();

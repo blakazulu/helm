@@ -1,13 +1,13 @@
-/* ==================== Nova's pad: the checklist card (round 66 C) ====================
-   The kind 'pad' of Nova's surface (spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Pad"; the
-   look mockups/round66/c-pad-checklist.html): to-dos the user types into the card or says to Nova (show pad). Kept in
+/* ==================== Nova AI's pad: the checklist card (round 66 C) ====================
+   The kind 'pad' of Nova AI's surface (spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Pad"; the
+   look mockups/round66/c-pad-checklist.html): to-dos the user types into the card or says to Nova AI (show pad). Kept in
    canvas-terminal-nova-pad (PAD: items, file, seq; a broken value starts empty and logs surface reset store). Each
    to-do: its text (cut to PAD_TEXT), done, a due day ('YYYY-MM-DD' or 'YYYY-MM-DDTHH:MM', padDueWord words it), whether
-   Nova added it, and where it went: Send to Claude pastes it into a Claude window's input without Enter
+   Nova AI added it, and where it went: Send to Claude pastes it into a Claude window's input without Enter
    (novaPasteNoEnter, the rules of terminal Send: nothing while Claude asks or shows a menu, a working Claude is waited
    for, a prompt the user sends meanwhile calls it off) and the row then follows that window's state (nsAgentState,
-   from ckApply on a state change only). Text is set as text, never as HTML; the card body is .ns-q, so see_helm names
-   its controls by their labels only ("Tick to-do 3") and never reads a to-do. Nova hears to-do text only for a read,
+   from ckApply on a state change only). Text is set as text, never as HTML; the card body is .ns-q, so see_app names
+   its controls by their labels only ("Tick to-do 3") and never reads a to-do. Nova AI hears to-do text only for a read,
    at most PAD_READ open lines inside novaUntrusted. Logs: pad {op, n} only, never text, file names or paths.
    Keep in a file (the chip menu): the pad links a Markdown checklist under the sidebar folder (padLink; the card's
    foot turns into a file name field). While linked the store keeps only {file}; the file is read (padRead) when the
@@ -151,7 +151,7 @@ async function padFileText(p){
   if(e.dir)return{error:true,dir:true};
   try{const r=await FS.load(p);return r.kind==='text'&&!r.lossy?{text:r.text}:{error:true};}catch{return{error:true};}
 }
-/* the file's to-dos become the pad's: one the pad has with the same text keeps its object (id, From Nova, where it
+/* the file's to-dos become the pad's: one the pad has with the same text keeps its object (id, From Nova AI, where it
    went); answers the pad's to-dos the file does not have */
 function padAdopt(q){
   const pool=PAD.items.slice(),out=[];
@@ -164,7 +164,7 @@ function padAdopt(q){
 /* what the card says names the file; what Gemini hears (an act's error) says "the file" only (a name is data, never
    outside an untrusted block) */
 const padCantRead=p=>'Could not read '+baseName(p)+'. Nothing was changed.',PAD_CANT_READ='Could not read the file. Nothing was changed.';
-const padGoneSay=p=>baseName(p)+' is gone. Keep in Helm, then keep it in a file again.',PAD_GONE='The file is gone. Keep in Helm, then keep it in a file again.';
+const padGoneSay=p=>baseName(p)+' is gone. Keep in Nova, then keep it in a file again.',PAD_GONE='The file is gone. Keep in Nova, then keep it in a file again.';
 const PAD_CANT_WRITE='Could not write the file. Nothing was changed.';
 /* reads the linked file into the pad. A linked file that is not there (gone since it was read or linked: padLink
    always makes it) refuses: the pad stays as it was and nothing writes it again, so only padLink makes a file */
@@ -207,7 +207,7 @@ function padDo(fn){
 }
 const PAD_OUT='The file must be inside the sidebar folder.';
 /* links the pad to a file under the sidebar folder (a relative name is taken from that folder; .md added when the
-   name has no extension) or, with null, unlinks it (Keep in Helm; the to-dos stay). An existing file is read first:
+   name has no extension) or, with null, unlinks it (Keep in Nova; the to-dos stay). An existing file is read first:
    its lines stay and the pad's to-dos it does not have go in after its own; a missing one is made now (empty, or
    holding the pad's to-dos): padLink is the only way a file is made. Answers {ok} or {error} */
 function padLink(path){
@@ -241,7 +241,7 @@ function padLink(path){
       PAD.src=r.text;const rest=padAdopt(padParse(r.text)),room=Math.max(0,PAD_MAX-PAD.items.length);
       /* the file and the pad together hold more than PAD_MAX: no link, nothing lost */
       if(rest.length>room){const n=rest.length-room;
-        return back('The list holds at most '+PAD_MAX+' to-dos: '+n+" of Helm's to-dos would not fit in "+baseName(p)+'. Nothing was changed.');}
+        return back('The list holds at most '+PAD_MAX+' to-dos: '+n+" of Nova's to-dos would not fit in "+baseName(p)+'. Nothing was changed.');}
       PAD.items.push(...rest);add=rest.length;
     }
     if(add||r.missing){
@@ -255,7 +255,7 @@ function padLink(path){
 }
 
 /* ---- names: "3" or "number 3\" in the card's order, else the to-do's words (novaPick); two close ones answer the
-   numbers to choose from, never the texts (to-do text reaches Nova only inside an untrusted read) ---- */
+   numbers to choose from, never the texts (to-do text reaches Nova AI only inside an untrusted read) ---- */
 function padFind(ref){
   const s=String(ref??'').trim();
   if(!s)return{error:'pad: say which to-do (its number or words).'};
@@ -268,7 +268,7 @@ function padFind(ref){
   return{error:'pad: no to-do fits those words.'};
 }
 
-/* ---- what Nova does (show pad) ---- */
+/* ---- what Nova AI does (show pad) ---- */
 const PAD_DUE_BAD='pad: due must be a date like 2026-12-12.';
 function padAct(a,ctx){
   const left=()=>' '+padLeft()+' left.',dueSay=d=>' Due '+padDueWord(d).text+'.';
@@ -361,7 +361,7 @@ function padUntoast(msg){for(const t of document.querySelectorAll('.toast.on,#to
    (TF_WAIT, the screen read again right before); a prompt the user sends there meanwhile, the to-do ticked or removed,
    or the window closing calls it off */
 async function padSendTo(it,w){
-  if(PAD_SENDING.has(it.id))return padNo('Helm is still sending this to-do.');
+  if(PAD_SENDING.has(it.id))return padNo('Nova is still sending this to-do.');
   PAD_SENDING.add(it.id);
   try{
     const t0=Date.now(),p0=w.ckPrompts||0,wait='Waiting for Claude in '+ckName(w)+' to finish';let told=false;
@@ -439,7 +439,7 @@ function padBody(b){
   padPaint(b);
 }
 function padPaint(b){
-  /* a row whose window went away (closed while Helm did not see it) loses its Claude line */
+  /* a row whose window went away (closed while Nova did not see it) loses its Claude line */
   for(const i of PAD.items)if(i.sent&&!padSentWin(i))i.sent=null;
   const n=PAD.items.length,d=n-padLeft(),od=PAD.items.filter(padOverdue).length,td=PAD.items.filter(padToday).length;
   const cl=PAD.items.filter(i=>!i.done&&i.sent&&i.sent.st!=='done').length;
@@ -468,7 +468,7 @@ function padRow(i,n){
   const due=padEl('button','ns-pd-due'+(i.due?(dw.cls?' '+dw.cls:''):' none'),dw.text);due.type='button';due.dataset.pd='due';
   due.dataset.tip='Change the date';due.setAttribute('aria-label','Due date of to-do '+n);
   meta.append(due);
-  if(i.nova){const f=padEl('span','ns-pd-from');f.innerHTML=PAD_IC.mic;f.append('From Nova');meta.append(f);}
+  if(i.nova){const f=padEl('span','ns-pd-from');f.innerHTML=PAD_IC.mic;f.append('From Nova AI');meta.append(f);}
   if(w){
     const name=ckName(w),c=padEl('span','ns-pd-cl'+(cs==='done'?' ok':''));
     if(cs==='working'){c.append(padEl('i'),'Claude in '+name+', working');}
@@ -552,14 +552,14 @@ nsReg('pad',{
   always:true,
   label:()=>padLeft()+' left',tip:()=>'To-dos, '+padLeft()+' left',meta:()=>padLeft()+' left'+(PAD.file?' · '+baseName(PAD.file):''),
   body:b=>padBody(b),
-  /* the chip menu: Keep in a file... or, while linked, Keep in Helm */
-  menu:()=>[PAD.file?[PAD_IC.file,'Keep in Helm',NS_G,()=>{padLink(null).catch(()=>{});}]:[PAD_IC.file,'Keep in a file...',NS_G,()=>padAskFile()]],
+  /* the chip menu: Keep in a file... or, while linked, Keep in Nova */
+  menu:()=>[PAD.file?[PAD_IC.file,'Keep in Nova',NS_G,()=>{padLink(null).catch(()=>{});}]:[PAD_IC.file,'Keep in a file...',NS_G,()=>padAskFile()]],
   /* a linked file is read as the card opens */
   open:()=>{if(PAD.file)padDo(()=>({ok:true})).catch(()=>{});},
   line:'the to-do list. args: add (list), due (YYYY-MM-DD), item (number or words) with set (done, open, remove to delete it, due), clear_done (ticked ones only)',
   params:{type:'object',properties:{add:{type:'array',items:{type:'string'}},due:{type:'string'},item:{type:'string'},set:{type:'string',enum:['done','open','remove','due']},clear_done:{type:'boolean'}}},
   readOpens:true,act:(a,ctx)=>padDo(()=>padAct(a,ctx)),
-  /* What Nova did (memory only): what the call did, never a to-do's text */
+  /* What Nova AI did (memory only): what the call did, never a to-do's text */
   nd:a=>Array.isArray(a.add)?'Pad: added '+a.add.length:a.clear_done?'Pad: cleared done':
     a.set?{done:'Pad: marked done',open:'Pad: back on the list',remove:'Pad: removed',due:'Pad: new date'}[a.set]||'Pad':a.due?'Pad: new date':'Pad: read'});
 try{padLoad();}catch(e){PAD=PAD_DEF();log.error('nova','pad could not start',{reason:e?.message??String(e)});}

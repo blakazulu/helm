@@ -20,7 +20,7 @@ Rules: keep the option keys exactly as the reply labels them (a/b/c or 1/2/3). A
 
 export const promptFor = (tail: string) => `${INSTRUCTIONS}\n\nThe reply:\n<<<\n${tail}\n>>>`
 
-// A button that only says "a" or "2" tells nobody what it means. Helm checks the same (wkOpts in helm.html).
+// A button that only says "a" or "2" tells nobody what it means. Nova checks the same (wkOpts in nova.html).
 const BARE = /^\W*(?:[a-z]|\d+)\W*$/i
 const clearOptions = (options: WaitingItem['options']) => (options.some(o => !o.label && BARE.test(o.key)) ? [] : options)
 

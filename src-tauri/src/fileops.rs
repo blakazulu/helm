@@ -115,14 +115,14 @@ pub fn same_name(a: &str, b: &str) -> bool {
     unsafe { CompareStringOrdinal(&x, &y, true) == CSTR_EQUAL }
 }
 
-/// Refuses a drive root, a share root or a path with no folder above it: Helm
+/// Refuses a drive root, a share root or a path with no folder above it: Nova
 /// never deletes a whole drive.
 fn not_a_root(path: &str) -> Result<(), String> {
     let p = Path::new(path.trim_end_matches(['\\', '/']));
     match p.parent() {
         Some(parent) if !parent.as_os_str().is_empty() && p.file_name().is_some() => Ok(()),
         _ => Err(format!(
-            "Helm does not delete {path}: it is a drive or has no folder above it"
+            "Nova does not delete {path}: it is a drive or has no folder above it"
         )),
     }
 }
@@ -167,7 +167,7 @@ pub fn new_folder(dir: &str) -> Result<String, String> {
     Err("Could not create the folder: too many named New folder".into())
 }
 
-/// Creates the folder `name` in `dir` (Nova's New folder: the name is said, not
+/// Creates the folder `name` in `dir` (Nova AI's New folder: the name is said, not
 /// typed afterwards) and returns its path. The name is cleaned as Rename does;
 /// a name that is taken is refused, never reused.
 pub fn new_folder_named(dir: &str, name: &str) -> Result<String, String> {
@@ -215,7 +215,7 @@ pub fn new_file(dir: &str) -> Result<String, String> {
     Err("Could not create the file: too many named New file".into())
 }
 
-/// Creates the file `name` in `dir` with `text` in it (Nova's New file: the name
+/// Creates the file `name` in `dir` with `text` in it (Nova AI's New file: the name
 /// is said, not typed afterwards) and returns its path. The name is cleaned as
 /// Rename does; a name that is taken is refused, never written over: the file
 /// is made with `create_new`, so one that appears meanwhile is refused too. A
@@ -338,7 +338,7 @@ pub fn recycle(path: &str, owner: isize) -> Result<(), String> {
 
 /// Words for the shell's copy-engine errors, which come with no message of
 /// their own ("error 0x80270027" says nothing). "in use" lets the page ask
-/// which programs hold the item and name Helm's own terminals in the folder.
+/// which programs hold the item and name Nova's own terminals in the folder.
 fn shell_error_text(code: windows::core::HRESULT) -> Option<&'static str> {
     use windows::Win32::UI::Shell::{
         COPYENGINE_E_ACCESS_DENIED_SRC, COPYENGINE_E_CANCELLED, COPYENGINE_E_PATH_NOT_FOUND_SRC,
@@ -384,7 +384,7 @@ fn shell_recycle(path: &str, owner: isize) -> Result<(), String> {
                     | FOFX_RECYCLEONDELETE
                     | FOFX_EARLYFAILURE,
             )?;
-            // Any prompt Windows shows (an item too big for the bin) sits in front of Helm.
+            // Any prompt Windows shows (an item too big for the bin) sits in front of Nova.
             if owner != 0 {
                 op.SetOwnerWindow(windows::Win32::Foundation::HWND(
                     owner as *mut core::ffi::c_void,
@@ -641,13 +641,13 @@ mod tests {
     fn a_drive_or_a_path_without_a_parent_is_never_deleted() {
         for p in [r"C:\", "C:", r"C:\\", r"\\server\share\", "/", ""] {
             assert!(
-                recycle(p, 0).unwrap_err().contains("Helm does not delete"),
+                recycle(p, 0).unwrap_err().contains("Nova does not delete"),
                 "recycle {p:?}"
             );
             assert!(
                 delete_permanent(p)
                     .unwrap_err()
-                    .contains("Helm does not delete"),
+                    .contains("Nova does not delete"),
                 "delete {p:?}"
             );
         }

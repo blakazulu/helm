@@ -9,7 +9,7 @@ import { expect, test } from '../fixtures';
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const map = (page: Page, args: object) =>
-  js<{ ok?: boolean; said?: string; error?: string; choices?: string[] }>(page, `novaRunTool('helm_tool',{tool:'codex_model',args:${JSON.stringify(JSON.stringify(args))}})`);
+  js<{ ok?: boolean; said?: string; error?: string; choices?: string[] }>(page, `novaRunTool('nova_tool',{tool:'codex_model',args:${JSON.stringify(JSON.stringify(args))}})`);
 const L = ['low', 'medium', 'high', 'xhigh', 'max'];
 const model = (slug: string, name: string, efforts: string[]) => ({ slug, display_name: name, description: 'Older.', visibility: 'list', default_reasoning_level: 'medium', supported_reasoning_levels: efforts.map((effort) => ({ effort })) });
 const LIST = { models: [model('gpt-6.3-astra', 'GPT-6.3-Astra', [...L, 'ultra', 'persistent']), model('gpt-6.2-astra', 'GPT-6.2-Astra', L), model('gpt-6.2-sol', 'GPT-6.2-Sol', [...L, 'ultra']), model('gpt-6-luna', 'GPT-6-Luna', L)] };
@@ -63,7 +63,7 @@ for (const w of ['app', 'demo'] as const)
         await head.click();
         await expect(sw('gpt-6.2-sol')).toBeVisible();
 
-        // Nova: reads it, a kind alone is its newest, and what a model does not have is refused
+        // Nova AI: reads it, a kind alone is its newest, and what a model does not have is refused
         expect((await map(page, {})).said).toContain('Sol 6.2 at ultra effort');
         expect((await map(page, { model: 'Astra', effort: 'persistent' })).said).toContain('Astra 6.3 at persistent effort');
         await expect(sw('gpt-6.3-astra')).toHaveAttribute('aria-checked', 'true');
@@ -74,7 +74,7 @@ for (const w of ['app', 'demo'] as const)
         await js(page, "(closePrefs(true),aiSet('codex',false),store.set(PF_FOLD,{}),1)");
       }
     };
-    // auto-model: several models on, the sliders are limits, and Nova can turn it on and off
+    // auto-model: several models on, the sliders are limits, and Nova AI can turn it on and off
     const auto = async (page: Page) => {
       const sw = (id: string) => page.locator(`[data-cxm="${id}"]`), cfg = () => js<{ on: boolean; picker: string; models: { id: string; efforts: string[] }[] }>(page, 'cxaCfg()');
       const own = page.locator('[data-sw=codexAuto]');
@@ -116,11 +116,11 @@ for (const w of ['app', 'demo'] as const)
       fs.writeFileSync(path.join(dir, 'models_cache.json'), JSON.stringify(LIST));
     };
     if (w === 'app') {
-      test('auto-model: the switches, the limits and Nova', async ({ app, sandbox }) => {
+      test('auto-model: the switches, the limits and Nova AI', async ({ app, sandbox }) => {
         files(sandbox);
         await auto(app.page);
       });
-      test('auto-model: each message of a Codex window runs on the model Helm picked', async ({ app, sandbox }) => {
+      test('auto-model: each message of a Codex window runs on the model Nova picked', async ({ app, sandbox }) => {
         const { page } = app, ai = path.join(sandbox, 'ai'), bin = path.join(ai, 'codex.cmd');
         const text = (n: string) => js<string>(page, `(b=>Array.from({length:b.length},(_,i)=>b.getLine(i).translateToString(true)).join('\\n'))(globalThis.${n}.term.buffer.active)`);
         files(sandbox);
@@ -151,7 +151,7 @@ for (const w of ['app', 'demo'] as const)
           await js(page, "(SET.codexAuto=false,applySettings(true),aiSet('codex',false),tiles.filter(t=>t.ai==='codex').forEach(t=>closeTile(t)),1)");
         }
       });
-    } else test('auto-model: the switches, the limits and Nova', async ({ preview }) => auto(preview.page));
+    } else test('auto-model: the switches, the limits and Nova AI', async ({ preview }) => auto(preview.page));
     if (w === 'app')
       test('one model is on, with its own effort, and the sections fold', async ({ app, sandbox }) => {
         const dir = path.join(sandbox, '.codex'), file = path.join(dir, 'config.toml');

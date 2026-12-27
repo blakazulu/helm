@@ -1,6 +1,6 @@
-/* ==================== Nova acts: search and files ====================
+/* ==================== Nova AI acts: search and files ====================
    search_files (names, or text in files), open_file, project_status, files (move, copy, rename, delete, new_folder)
-   (spec: "Nova acts", its safety rules binding). Files only under the sidebar folder (spRoot):
+   (spec: "Nova AI acts", its safety rules binding). Files only under the sidebar folder (spRoot):
    a path is taken from that folder, or absolute inside it; a ".." anywhere in it is refused before anything is looked
    up, and the joined path must be within() the root (Windows: case ignored, FS.norm). A word that is not a path is
    matched (novaMatch) against the search index's files and the folders under the root; two good matches ask.
@@ -13,15 +13,15 @@
    call's budget (NOVA_ASK_WAIT, cut by novaLeft): the call then answers that it goes on, and its result toast is
    untapped. Only toasts shown while it starts (busy) and its own result
    (deleteItems' and transferInto's `out`) become the answer, never another toast shown meanwhile. Rename and Delete
-   need the Helm app (the sidebar's file actions); the others, New folder too (novaNewItem), run in the demo too. Logs: the tool's line
+   need the Nova app (the sidebar's file actions); the others, New folder too (novaNewItem), run in the demo too. Logs: the tool's line
    only (novaRunTool); the sidebar actions these reuse log as they do from the sidebar. */
 const NOVA_ASK_WAIT=20000,NOVA_GREP_MS=15000,NOVA_IDX_WAIT=10000;
 const novaOff={error:'Called off.'};
-const novaOut=()=>({error:'Nova works only inside the sidebar folder, '+spRoot()+'.'});
+const novaOut=()=>({error:'Nova AI works only inside the sidebar folder, '+spRoot()+'.'});
 /* a path as the user sees it: from the sidebar folder (the folder itself by its name) */
 const novaRel=p=>isRoot(p)?baseName(spRoot()):spRel(p);
 const novaNames=(l,n=10)=>l.length>n?l.slice(0,n).join(', ')+' and '+(l.length-n)+' more':l.join(', ');
-const novaBusy='Helm is asking you something on screen. Answer it first.';
+const novaBusy='Nova is asking you something on screen. Answer it first.';
 /* p's end ({v} or {e}), or {late:true} once ms pass or the call is called off (p goes on) */
 function novaWait(p,ms,ctx){return new Promise(res=>{
   let done=false;const t0=performance.now();
@@ -78,14 +78,14 @@ async function novaItem(s,want,ctx,o={}){
   const what=want==='any'?'file or folder':want,raw=novaStr(typeof s==='string'?s:'').replace(/^["'`]+|["'`]+$/g,'').trim().slice(0,1000);
   if(!raw)return{error:'Say which '+what+'.'};
   /* "..", also as Windows reads "..." or ".. " (dots and spaces at a name's end are dropped) */
-  if(raw.split(/[\\/]+/).some(x=>/^[. ]+$/.test(x)&&x.includes('..')))return{error:'Nova never follows ".." in a path. Say the path from the sidebar folder.'};
+  if(raw.split(/[\\/]+/).some(x=>/^[. ]+$/.test(x)&&x.includes('..')))return{error:'Nova AI never follows ".." in a path. Say the path from the sidebar folder.'};
   if(REAL&&/^[a-zA-Z]:(?![\\/])/.test(raw))return novaOut();
   if(o.root&&(/^(?:the\s+)?(?:root(?:\s+folder)?|sidebar(?:\s+folder)?)$/i.test(raw)||novaNorm(raw)===novaNorm(baseName(spRoot()))))return{item:{path:spRoot(),dir:true},label:baseName(spRoot())};
   const p=novaJoin(raw);if(!within(p,spRoot()))return novaOut();
   const kind=e=>e.dir&&want==='file'?{error:novaRel(e.path)+' is a folder, not a file.'}:!e.dir&&want==='folder'?{error:novaRel(e.path)+' is a file, not a folder.'}:null;
   const e=await novaEntry(p);
   if(ctx.cancelled)return novaOff;
-  if(e){if(isRoot(e.path)&&!o.root)return{error:'That is the sidebar folder itself. Nova does not '+(o.verb||'change')+' it.'};
+  if(e){if(isRoot(e.path)&&!o.root)return{error:'That is the sidebar folder itself. Nova AI does not '+(o.verb||'change')+' it.'};
     return kind(e)||{item:e,label:novaRel(e.path)};}
   if(/[\\/]/.test(raw))return{error:'There is no such '+what+' in the sidebar folder.'};
   const cs=await novaCands(raw,want,ctx);
@@ -99,7 +99,7 @@ async function novaItem(s,want,ctx,o={}){
 async function novaItems(list,ctx,verb){
   const l=(Array.isArray(list)?list:typeof list==='string'?[list]:[]).filter(x=>typeof x==='string'&&x.trim());
   if(!l.length)return{error:'Say what to '+verb+'.'};
-  if(l.length>50)return{error:'That is too many at once for Nova. Select them in the sidebar instead.'};
+  if(l.length>50)return{error:'That is too many at once for Nova AI. Select them in the sidebar instead.'};
   const its=[];
   for(const s of l){const m=await novaItem(s,'any',ctx,{verb});
     if(m.error)return m.choices?{error:'More than one fits '+JSON.stringify(s.slice(0,80))+'. Which one?',choices:m.choices}:m;
@@ -107,7 +107,7 @@ async function novaItems(list,ctx,verb){
   const keep=new Set(topOnly(its.map(x=>x.path)).map(p=>FS.norm(p)));
   return{items:its.filter((x,i)=>keep.has(FS.norm(x.path))&&its.findIndex(y=>FS.norm(y.path)===FS.norm(x.path))===i)};
 }
-/* search in files for Nova: the search bar's own backend (ripgrep in the app), literal and case ignored; at most
+/* search in files for Nova AI: the search bar's own backend (ripgrep in the app), literal and case ignored; at most
    NOVA_GREP_MS, then what it found so far; a call called off cancels it */
 function novaGrep(o,ctx){return new Promise(res=>{
   const groups=[];let files=0,matches=0,over=false,stop=null;const t0=performance.now(),ms=novaLeft(ctx,NOVA_GREP_MS);
@@ -118,10 +118,10 @@ function novaGrep(o,ctx){return new Promise(res=>{
     done(d){end({groups,files:d.files??files,matches:d.matches??matches,capped:!!d.capped});},
     error(m){end({error:String(m)});}});}
   catch(e){end({error:e?.message||String(e)});}});}
-/* the search bar shows what Nova searched for (it never opens over a question or Settings) */
+/* the search bar shows what Nova AI searched for (it never opens over a question or Settings) */
 function novaShowSearch(mode,q,scope){
   if(dialogOpen||PF.el)return;
-  /* Nova's own search: it closes once she acted on what she found (novaSearchDone), unless the user typed in it */
+  /* Nova AI's own search: it closes once she acted on what she found (novaSearchDone), unless the user typed in it */
   NOVA.spMine=true;
   /* round 56 B: its first rows start the search ripple */
   novaSearchWant(mode);
@@ -154,7 +154,7 @@ async function novaTransfer(a,ctx,cut){
   const go=(cut?r.items.filter(x=>FS.norm(FS.parent(x.path))!==FS.norm(dest)):r.items).map(x=>x.path);
   if(!go.length)return{error:'That is in '+d.label+' already.'};
   let clashes;
-  if(SIDE_FILES()){try{clashes=await desktop.helm.transferPlan(dest,go);}catch(e){return{error:e?.message||String(e)};}}
+  if(SIDE_FILES()){try{clashes=await desktop.nova.transferPlan(dest,go);}catch(e){return{error:e?.message||String(e)};}}
   else{const there=new Set((await FS.list(dest).catch(()=>[])).map(x=>x.name.toLowerCase()));
     /* the demo never pastes over a name that is taken */
     const c=go.map(baseName).find(n=>there.has(n.toLowerCase()));if(c)return{error:c+' is already in '+d.label+'.'};clashes=[];}
@@ -175,7 +175,7 @@ async function novaTransfer(a,ctx,cut){
   /* a moved row the effect holds comes back when its item is still there afterwards (the move failed) */
   if(mv&&cut)Promise.resolve(p).then(()=>novaMoveSettle(go),()=>novaMoveSettle(go));
   const w=await novaWait(p,novaLeft(ctx,NOVA_ASK_WAIT),ctx);
-  if(w.late)return{ok:true,said:(cut?'Moving':'Copying')+' goes on; Helm shows when it is done.'};
+  if(w.late)return{ok:true,said:(cut?'Moving':'Copying')+' goes on; Nova shows when it is done.'};
   if(w.e){log.warn('nova','transfer failed',{});return{error:'The '+verb+' failed.'};}
   const said=out[out.length-1]||tap[tap.length-1];
   if(!w.v)return{error:said||'Nothing was '+done+'.'};
@@ -183,7 +183,7 @@ async function novaTransfer(a,ctx,cut){
   /* a name that was there already: both are kept, the new one with a number added */
   return clashes.length?{ok:true,said:novaNames(clashes)+(clashes.length>1?' were':' was')+' already in '+dn+', so the '+done+' one got a number added; both are kept.'}:{ok:true};
 }
-/* Nova's New file and New folder (helm_tool's new_file, the files tool's new_folder; the user, 2026-12-09: "just create
+/* Nova AI's New file and New folder (nova_tool's new_file, the files tool's new_folder; the user, 2026-12-09: "just create
    it"): they only create, at once, with no question and no approval. Refused, with nothing made: a name that is not
    one plain name (empty, a \ or /, dots and spaces only such as "..", over 255 characters, a dot or space at its end,
    < > : " | ? * or a control character, a name Windows keeps such as CON or nul.txt), a name taken in that folder
@@ -234,7 +234,7 @@ async function novaMakeItem(kind,name,folder,text,ctx){
   let p=inDir(dir,nm);
   if(REAL){
     let x;
-    try{x=await novaTapped(()=>withBusy([intoOp(dir)],()=>kind==='file'?desktop.helm.newFile(dir,nm,text):desktop.helm.newFolder(dir,nm)));}
+    try{x=await novaTapped(()=>withBusy([intoOp(dir)],()=>kind==='file'?desktop.nova.newFile(dir,nm,text):desktop.nova.newFolder(dir,nm)));}
     catch(e){return{error:e?.message||String(e)};}
     if(!x.r)return{error:x.tap[x.tap.length-1]||'Nothing was made.'};
     p=x.r;}
@@ -248,15 +248,15 @@ const NOVA_ITEMS={type:'array',items:{type:'string'},description:'The files or f
 /* close_panel's panels: the name, open, close, and what stops it */
 const NOVA_PANELS={
   settings:{name:'settings',open:()=>!!PF.el,close:()=>closePrefs(true),
-    /* Nova's draft is the user's to apply or discard (round 44 A): Settings stays open */
-    check:()=>novaChanged().length?{error:'Settings has changes to Nova that are not applied. The user applies or discards them in Settings first.'}:null},
+    /* Nova AI's draft is the user's to apply or discard (round 44 A): Settings stays open */
+    check:()=>novaChanged().length?{error:'Settings has changes to Nova AI that are not applied. The user applies or discards them in Settings first.'}:null},
   ship:{name:'Ship',open:()=>!!SH.el,close:()=>closeShip(true)},
   control_center:{name:'the Control center',open:()=>!!CC.el,close:()=>ccClose(true)},
   whats_new:{name:"What's new",open:()=>!!WN.el,close:()=>wnClose()},
   search:{name:'the search bar',open:()=>!!SP.open,close:()=>spClose(true)},
   claude_list:{name:'the Claude list',open:()=>!!cpAnchor,close:()=>closeCPop()},
   peek:{name:'the peek',open:()=>!!peek,close:()=>closePeek(true),
-    check:()=>peek?.v.dirty?{error:baseName(peek.path)+' in the peek has unsaved changes. Save them first (helm_action file.save).'}:null},
+    check:()=>peek?.v.dirty?{error:baseName(peek.path)+' in the peek has unsaved changes. Save them first (nova_action file.save).'}:null},
   agent_panel:{name:'the agent panel',open:()=>!!CK.panel,close:()=>ckPanel(false,true)},
   machine:{name:'the Machine dropdown',open:()=>!!MC.drop,close:()=>mdClose(true)},
   usage:{name:'the usage card',open:()=>!!UG.card,close:()=>ugClose(true)},
@@ -265,7 +265,7 @@ const NOVA_PANELS={
 Object.assign(NOVA_TOOLS,{
   /* file and folder names (fuzzy), or text inside files (kind text; search_in_files before 2026-12-10) */
   search_files:{
-    decl:{name:'search_files',description:"Finds files or folders by name (fuzzy), or text inside files (kind text), under the sidebar folder, and shows them in Helm's search bar.",
+    decl:{name:'search_files',description:"Finds files or folders by name (fuzzy), or text inside files (kind text), under the sidebar folder, and shows them in Nova's search bar.",
       parameters:{type:'object',properties:{query:{type:'string',description:'The name or part of it; for text, the text to find (case ignored)'},
         kind:{type:'string',enum:['file','folder','text'],description:'file (the default), folder, or text inside files'},
         project:{...NOVA_PROJ,description:'text: only this project'},folder:{type:'string',description:'text: only this folder'}},required:['query']}},
@@ -299,7 +299,7 @@ Object.assign(NOVA_TOOLS,{
       if(!r.items?.length)return{ok:true,said:'No file names match that.'};
       return{ok:true,said:novaS(r.total,'file matches','files match')+(r.total>10?'; the best 10:':''),items:r.items.map(x=>novaRel(x.path)),count:r.total};}},
   open_file:{
-    decl:{name:'open_file',description:'Opens a file under the sidebar folder in a Helm window, by its name or path (no search needed first).',
+    decl:{name:'open_file',description:'Opens a file under the sidebar folder in a Nova window, by its name or path (no search needed first).',
       parameters:{type:'object',properties:{path_or_name:{type:'string',description:'Its path from the sidebar folder, or its name'}},required:['path_or_name']}},
     run:async(a,ctx)=>{
       const m=await novaItem(a.path_or_name,'file',ctx,{verb:'open'});if(m.error)return m;
@@ -315,7 +315,7 @@ Object.assign(NOVA_TOOLS,{
       const top=m.item,r=REPOS.get(FS.norm(top)),no={error:m.label+' is not a git project.'};
       let s;
       if(REAL){if(!r&&!(await desktop.fs.exists(top+FS.sep+'.git').catch(()=>false)))return no;
-        try{const g=await desktop.helm.gitStatus(top);s={branch:g.branch,upstream:g.upstream,ahead:g.ahead||0,behind:g.behind||0,ch:g.entries.map(e=>({path:e.path,st:e.st}))};}
+        try{const g=await desktop.nova.gitStatus(top);s={branch:g.branch,upstream:g.upstream,ahead:g.ahead||0,behind:g.behind||0,ch:g.entries.map(e=>({path:e.path,st:e.st}))};}
         catch{return no;}
         if(r)refreshRepo(r);}
       else{if(!r)return no;s={branch:r.branch,upstream:r.upstream,ahead:r.ahead||0,behind:r.behind||0,ch:repoChanges(r)};}
@@ -327,10 +327,10 @@ Object.assign(NOVA_TOOLS,{
   /* the sidebar's file actions in one tool (move_items, copy_items, rename_item, new_folder and delete_items before
      2026-12-10; each action runs as its own tool did): move and copy as a drag (novaTransfer), rename never over a
      taken name, delete to the Recycle Bin after the user's spoken approval (novaApprove), new_folder at once
-     (novaNewItem). Rename and delete need the Helm app. The old tools' argument names are still read (item, new_name,
+     (novaNewItem). Rename and delete need the Nova app. The old tools' argument names are still read (item, new_name,
      parent) */
   files:{
-    decl:{name:'files',description:"Moves, copies, renames or deletes files or folders under the sidebar folder, or makes a new folder (a new file: helm_tool new_file). Only delete asks the user's spoken approval; it goes to the Recycle Bin. move, copy: items into the folder to (a taken name: the new one gets a number); copy keeps the original. rename: items[0] to name. new_folder: name, in to, else the front window's project, else the sidebar folder.",
+    decl:{name:'files',description:"Moves, copies, renames or deletes files or folders under the sidebar folder, or makes a new folder (a new file: nova_tool new_file). Only delete asks the user's spoken approval; it goes to the Recycle Bin. move, copy: items into the folder to (a taken name: the new one gets a number); copy keeps the original. rename: items[0] to name. new_folder: name, in to, else the front window's project, else the sidebar folder.",
       parameters:{type:'object',properties:{action:{type:'string',enum:NOVA_FILE_ACTS},items:NOVA_ITEMS,
         to:{type:'string'},name:{type:'string'}},required:['action']}},
     run:async(a,ctx)=>{
@@ -360,7 +360,7 @@ Object.assign(NOVA_TOOLS,{
         if(dialogOpen)return{error:novaBusy};
         if(renaming)return{error:'A rename is open in the sidebar. Finish it first.'};
         let x;
-        try{x=await novaTapped(()=>withBusy([deepOp(p)],()=>desktop.helm.rename(p,nn)));}catch(e){return{error:e?.message||String(e)};}
+        try{x=await novaTapped(()=>withBusy([deepOp(p)],()=>desktop.nova.rename(p,nn)));}catch(e){return{error:e?.message||String(e)};}
         const np=x.r;if(!np)return{error:x.tap[x.tap.length-1]||'Nothing was renamed.'};
         if(np!==p){followMove(p,np);await reloadDir(FS.parent(p));refreshFor(FS.parent(p));}
         return{ok:true};}
@@ -381,16 +381,16 @@ Object.assign(NOVA_TOOLS,{
       /* round 51 A: the black hole plays alongside; the delete never waits for it */
       novaHole(paths);
       const w=await novaWait(p,novaLeft(ctx,NOVA_ASK_WAIT),ctx);
-      if(w.late)return{ok:true,said:'Deleting goes on; Helm shows when it is done.'};
+      if(w.late)return{ok:true,said:'Deleting goes on; Nova shows when it is done.'};
       if(w.e){novaHoleKeep(paths);return{error:'That did not work: '+(w.e?.message||String(w.e))};}
       const left=await Promise.all(paths.map(novaEntry)),gone=left.filter(x=>!x).length,said=out[out.length-1]||tap[tap.length-1];
       /* what is still there (it failed): its row shows again */
       novaHoleKeep(paths.filter((q,i)=>left[i]));
       if(!gone)return{error:said||'Nothing was deleted.'};
       return{ok:true};}},
-  /* what Esc closes, by name (the user: "close the settings window"); windows close with helm_action win.close */
+  /* what Esc closes, by name (the user: "close the settings window"); windows close with nova_action win.close */
   close_panel:{
-    decl:{name:'close_panel',description:"Closes one of Helm's panels: Settings, Ship, the Control center, What's new, the search bar, the Claude list, the peek, the agent panel, the Machine dropdown, the browser panel or an open menu. Windows close with helm_action win.close.",
+    decl:{name:'close_panel',description:"Closes one of Nova's panels: Settings, Ship, the Control center, What's new, the search bar, the Claude list, the peek, the agent panel, the Machine dropdown, the browser panel or an open menu. Windows close with nova_action win.close.",
       parameters:{type:'object',properties:{what:{type:'string',enum:Object.keys(NOVA_PANELS)}},required:['what']}},
     run:async(a,ctx)=>{
       const k=novaStr(a.what).toLowerCase().replace(/[\s-]+/g,'_'),P=Object.hasOwn(NOVA_PANELS,k)?NOVA_PANELS[k]:null;
@@ -402,16 +402,16 @@ Object.assign(NOVA_TOOLS,{
       P.close();
       return{ok:true};}}});
 
-/* ---- Nova's own settings (round 43 A; the user: "nova should be able to change it's settings - like changing voices,
+/* ---- Nova AI's own settings (round 43 A; the user: "nova should be able to change it's settings - like changing voices,
    tone, showing/hiding the text etc.") ----
    nova_settings answers the settings (no arguments) or changes only what the call names: the voice (a name from
-   Settings > Nova's list, which the description gives with each voice's gender), the personality and its humor, the
-   captions, shown or hidden (the dots fly as from the key; a hidden Nova talks on) and the size. Everything runs at
+   Settings > Nova AI's list, which the description gives with each voice's gender), the personality and its humor, the
+   captions, shown or hidden (the dots fly as from the key; a hidden Nova AI talks on) and the size. Everything runs at
    once, with no approval: it is reversible and the user asked by voice. Keys are never read or changed here. The
    voice, personality and humor are saved as Settings' picks are (novaSet); while a talk runs, the save asks Rust to
-   restyle it (novaPrefsSave, nova_restyle), which reconnects with the session's resumption handle once Nova's reply
+   restyle it (novaPrefsSave, nova_restyle), which reconnects with the session's resumption handle once Nova AI's reply
    is done, so the change is heard from the next reply. The wake word ("Wake on Hey Nova") is switched on and off here
-   too (the app only: novaWakeSet; turned on without the model files, Helm downloads them first). The model ladder is not a setting yet, so it
+   too (the app only: novaWakeSet; turned on without the model files, Nova downloads them first). The model ladder is not a setting yet, so it
    is not here. The log gets the settings' names and on or off, never a voice or a personality. */
 const NOVA_PERSONA_W={plain:['straight','plain','normal','default','serious'],wise:['wisecracker','wise','funny','sarcastic','joker'],
   butler:['butler','butler ai','formal'],coach:['coach','upbeat','encouraging','cheerful'],custom:['your own','own','custom','my own','mine']};
@@ -422,9 +422,9 @@ const novaBool=v=>v===true||v===false?v:/^(?:true|on|yes|show|shown)$/i.test(Str
 function novaSettingsSay(){
   const p=novaPrefs(),v=novaVoiceList().find(x=>x.id===p.voice),per=NOVA_PERSONAS.find(x=>x.id===p.persona)||NOVA_PERSONAS[0];
   return 'Voice '+(v?v.name+' ('+v.gender+')':novaCap(p.voice))+', personality '+per.name+', humor '+NOVA_HUMOR[p.humor].toLowerCase()+
-    ', captions '+(SET.novaCaps!==false?'on':'off')+', Nova '+(novaVisible()?'shown':'hidden')+', size '+Math.round(NOVA.want)+' px'+(IN_TAURI&&NWK.known?', wake word '+(NWK.on?'on':'off'):'')+'.';
+    ', captions '+(SET.novaCaps!==false?'on':'off')+', Nova AI '+(novaVisible()?'shown':'hidden')+', size '+Math.round(NOVA.want)+' px'+(IN_TAURI&&NWK.known?', wake word '+(NWK.on?'on':'off'):'')+'.';
 }
-/* the saved prefs are known (the app reads them from Helm's settings file the first time) */
+/* the saved prefs are known (the app reads them from Nova's settings file the first time) */
 async function novaPrefsKnown(ctx){
   if(!IN_TAURI)return true;
   if(NOVA.prefsState!=='read'&&NOVA.prefsState!=='reading')novaPrefsRead();
@@ -436,24 +436,24 @@ Object.assign(NOVA_TOOLS,{
   nova_settings:{
     decl:()=>{const g=k=>novaVoiceList().filter(v=>v.gender===k).map(v=>v.name).join(', ');
       return{name:'nova_settings',
-        description:"Reads or changes your own settings (you are Nova). Without arguments it answers them all. Change only what the user asked for; it runs at once. A voice, personality or humor change is heard from your next reply. Voices, female: "+g('female')+"; male: "+g('male')+"; neutral: "+g('neutral')+'.',
+        description:"Reads or changes your own settings (you are Nova AI). Without arguments it answers them all. Change only what the user asked for; it runs at once. A voice, personality or humor change is heard from your next reply. Voices, female: "+g('female')+"; male: "+g('male')+"; neutral: "+g('neutral')+'.',
         parameters:{type:'object',properties:{voice:{type:'string',description:'A voice name from the list'},
           persona:{type:'string',enum:['straight','wisecracker','butler','coach','your own'],description:'How you talk'},
           humor:{type:'string',enum:['none','a little','plenty','merciless']},
           captions:{type:'boolean',description:'Show what the user and you say on screen'},
-          shown:{type:'boolean',description:'Show (true) or hide (false) yourself, never your dock (that is helm_action nova.dock); hidden, the talk goes on'},
+          shown:{type:'boolean',description:'Show (true) or hide (false) yourself, never your dock (that is nova_action nova.dock); hidden, the talk goes on'},
           size:{type:'string',description:'Your own size ("make yourself smaller"): bigger, smaller, default, biggest, smallest, or pixels from 420 to 1280'},
           wake:{type:'boolean',description:'The wake word: listen in the background for "Hey Nova", which starts a talk without a click'}}}};},
     run:async(a,ctx)=>{
       const has=k=>a[k]!=null&&a[k]!=='',did=[],names=[],out={};
       if(!['voice','persona','humor','captions','shown','size','wake'].some(has)){
-        if(!await novaPrefsKnown(ctx))return{error:"Could not read Nova's settings."};
+        if(!await novaPrefsKnown(ctx))return{error:"Could not read Nova AI's settings."};
         if(IN_TAURI&&!NWK.known)await novaWakeRead();
         return{ok:true,said:novaSettingsSay()};}
       /* everything is checked before anything changes */
       const ch={};let caps=null,shown=null,size=null,wake=null;
       if(has('voice')||has('persona')||has('humor')){
-        if(!await novaPrefsKnown(ctx))return ctx.cancelled?novaOff:{error:"Could not read Nova's settings, so the voice and personality cannot change now."};
+        if(!await novaPrefsKnown(ctx))return ctx.cancelled?novaOff:{error:"Could not read Nova AI's settings, so the voice and personality cannot change now."};
         const p=novaPrefs();
         if(has('voice')){
           const r=novaPick(novaStr(String(a.voice)),novaVoiceList().map(v=>({names:[v.name,v.id],label:v.name,v:v.id})));
@@ -462,7 +462,7 @@ Object.assign(NOVA_TOOLS,{
         if(has('persona')){
           const w=novaStr(String(a.persona)).toLowerCase(),id=Object.keys(NOVA_PERSONA_W).find(k=>NOVA_PERSONA_W[k].includes(w));
           if(!id)return{error:'Say straight, wisecracker, butler, coach or your own.'};
-          if(id==='custom'&&!p.custom.trim())return{error:'Your own personality has no description yet. Write one in Settings > Nova first.'};
+          if(id==='custom'&&!p.custom.trim())return{error:'Your own personality has no description yet. Write one in Settings > Nova AI first.'};
           if(id!==p.persona){ch.persona=id;did.push('personality '+NOVA_PERSONAS.find(x=>x.id===id).name);}names.push('persona');}
         if(has('humor')){
           const w=a.humor,n=Number.isInteger(w)?w:NOVA_HUMOR_W[novaStr(String(w)).toLowerCase()];
@@ -470,13 +470,13 @@ Object.assign(NOVA_TOOLS,{
           if(n!==p.humor){ch.humor=n;did.push('humor '+NOVA_HUMOR[n].toLowerCase());}names.push('humor');}}
       if(has('captions')){caps=novaBool(a.captions);if(caps==null)return{error:'Say captions on or off.'};names.push('captions');out.captions=caps?'on':'off';}
       if(has('shown')){shown=novaBool(a.shown);if(shown==null)return{error:'Say show or hide.'};
-        if(ONB)return{error:'The welcome tour is open and shows Nova until it ends.'};names.push('shown');out.shown=shown?'on':'off';}
+        if(ONB)return{error:'The welcome tour is open and shows Nova AI until it ends.'};names.push('shown');out.shown=shown?'on':'off';}
       if(has('size')){const w=novaStr(String(a.size)).toLowerCase(),n=parseFloat(w),f=NOVA_SIZE_W[w];
         size=f!=null?(f===0?NOVA_SIZE:f<10?NOVA.want*f:f):isFinite(n)?n:null;
         if(size==null)return{error:'Say bigger, smaller, default, or a size in pixels from 420 to 1280.'};
         size=Math.round(clamp(NOVA_MIN,size,NOVA_MAX));names.push('size');}
       if(has('wake')){wake=novaBool(a.wake);if(wake==null)return{error:'Say wake word on or off.'};
-        if(!IN_TAURI)return{error:'The wake word works in the Helm app. This demo has no microphone.'};
+        if(!IN_TAURI)return{error:'The wake word works in the Nova app. This demo has no microphone.'};
         if(!NWK.known)await novaWakeRead();
         if(!NWK.known)return{error:'Could not read the wake word setting.'};
         names.push('wake');out.wake=wake?'on':'off';}
@@ -484,7 +484,7 @@ Object.assign(NOVA_TOOLS,{
       /* the one change that can fail goes first, so a failure changes nothing */
       if(wake!=null&&wake!==NWK.on){if(!await novaWakeSet(wake))return{error:'Could not change the wake word setting.'};
         /* turned on without the model files: Rust downloads them first (about 3.3 MB) */
-        did.push('wake word '+(wake?'on':'off')+(wake&&!NWK.installed?' (Helm is downloading it first, about '+NWK_MB+' MB)':''));}
+        did.push('wake word '+(wake?'on':'off')+(wake&&!NWK.installed?' (Nova is downloading it first, about '+NWK_MB+' MB)':''));}
       if(Object.keys(ch).length){novaSet(ch);await novaPrefsFlush();}
       if(caps!=null&&(SET.novaCaps!==false)!==caps){SET.novaCaps=caps;store.set('canvas-terminal-settings',SET);pfSync();novaApply();did.push('captions '+(caps?'on':'off'));}
       if(size!=null&&size!==Math.round(NOVA.want)){NOVA.want=size;novaClampAll();novaPlaceSave();novaSync();did.push('size '+size+' px');}
@@ -493,11 +493,11 @@ Object.assign(NOVA_TOOLS,{
       if(!did.length)return{ok:true,said:'Already so.'};
       const later=(ch.voice||ch.persona||ch.humor!=null)&&IN_TAURI&&NOVA.live?' The new voice or style is heard from your next reply.':'';
       return{ok:true,said:did.join(', ')[0].toUpperCase()+did.join(', ').slice(1)+'.'+later};}},
-  /* "how much Gemini have I used today?": read only, at once, no approval; the meter of Settings > Nova keys and usage (novaUsageRead,
+  /* "how much Gemini have I used today?": read only, at once, no approval; the meter of Settings > Nova AI keys and usage (novaUsageRead,
      novaUsageSay). Never a key or its label: keys by place ("Key 1") */
   nova_usage:{
     decl:{name:'nova_usage',
-      description:"Today's Gemini use in Helm (Google's day, from midnight Pacific): talks, minutes and tokens per key and model, limits hit, and the free limits (approximate). Google cannot say how much is left. Claude's own limits: helm_tool claude_usage."},
+      description:"Today's Gemini use in Nova (Google's day, from midnight Pacific): talks, minutes and tokens per key and model, limits hit, and the free limits (approximate). Google cannot say how much is left. Claude's own limits: nova_tool claude_usage."},
     run:async(a,ctx)=>{
       const r=await novaUsageRead();
       if(ctx.cancelled)return novaOff;

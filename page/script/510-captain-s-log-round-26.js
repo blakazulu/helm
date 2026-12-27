@@ -1,5 +1,5 @@
 /* ==================== captain's log (round 26): the easter egg ====================
-   Three clicks on Helm's name or icon (the app's top bar, the sidebar header): the icon spins like a ship's wheel, a
+   Three clicks on Nova's name or icon (the app's top bar, the sidebar header): the icon spins like a ship's wheel, a
    ship crosses the bottom of the board while a terminal types a hello, and the terminal grows into the Captain's log.
    CAP only counts (canvas-terminal-captain): windows opened per project, Claude replies and questions, the longest
    reply, pushes, branch switches, prompts per day and hour, most windows at once. Nothing of it is logged. The demo
@@ -65,7 +65,7 @@ function capLogHTML(d){
   const ports=d.ports.length?d.ports.map((p,i)=>`<div class="cap-port"><span class="nm">${esc(p[0])}</span><span class="tr"><i data-w="${Math.max(1,p[1])}" style="background:${cols[i%6]}"></i></span><span class="pc">${p[1]}%</span></div>`).join(''):'<div class="cap-none">No ports yet. Open a window in a project.</div>';
   const st=[[d.win,'windows opened'],[d.rep,'Claude replies'],[d.push,'pushes'],[d.days,d.days===1?'day at sea':'days at sea']];
   return `<div class="cap-lg"><button class="x" aria-label="Close">&#10005;</button>
-    <div class="hd"><img src="${drawIcon()}" alt=""><div><h2>Captain's log</h2><div class="sub">${esc(pfVersion())} · at the helm since ${esc(d.since)}</div></div></div>
+    <div class="hd"><img src="${drawIcon()}" alt=""><div><h2>Captain's log</h2><div class="sub">${esc(pfVersion())} · at the nova since ${esc(d.since)}</div></div></div>
     <div class="cap-st">${st.map(s=>`<div><div class="n" data-n="${s[0]}">0</div><div class="l">${s[1]}</div></div>`).join('')}</div>
     <div class="cap-cols"><div><h4>Ports of call</h4>${ports}</div><div><h4>Ship's records</h4>${d.recs.map(r=>`<div class="cap-rec"><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join('')}</div></div>
     <div class="ft"><span>Fair winds, captain.</span><i>Esc or click outside to close</i></div></div>`;
@@ -73,7 +73,7 @@ function capLogHTML(d){
 /* the terminal types its lines: [shown at once, typed, pause after, whole line at once] */
 function capType(w,d,rm){
   const body=w.querySelector('.cap-term'),n=x=>Number(x).toLocaleString('en-US'),np=d.ports.filter(p=>p[0]!=='other').length;
-  const lines=[['<span class="d">PS ~&gt;</span> ','helm --captain',420],['','',0],['<span class="g">Ahoy, captain!</span> ','You found the hidden deck.',300],['','',0],
+  const lines=[['<span class="d">PS ~&gt;</span> ','nova --captain',420],['','',0],['<span class="g">Ahoy, captain!</span> ','You found the hidden deck.',300],['','',0],
     ['<span class="d">checking the hull    </span>','<span class="g">ok</span>',120,1],['<span class="d">counting windows     </span>',`<span class="b">${n(d.win)}</span>`,120,1],
     ['<span class="d">reading Claude\'s log </span>',`<span class="c">${n(d.rep)} replies</span>`,120,1],['<span class="d">charting ports       </span>',`<span class="y">${np?np+(np>1?' projects':' project'):'none yet'}</span>`,260,1],['','',0],
     ['<span class="p">opening the captain\'s log</span> ','#prog',0]];
@@ -106,7 +106,7 @@ function capClose(){
 /* keys: app.escape */
 document.addEventListener('keydown',e=>{if(CAPX.on&&e.key==='Escape'){e.preventDefault();e.stopPropagation();capClose();}},true);
 
-/* the ship: a boat in Helm's colors, a V wake, foam and ripples, along the bottom of the board */
+/* the ship: a boat in Nova's colors, a V wake, foam and ripples, along the bottom of the board */
 const CAP_COLS=['#0A84FF','#30D158','#FFD60A','#FF9F0A','#FF375F','#BF5AF2'];
 function capBoat(g,t,ghost){
   const hull=g.createLinearGradient(0,-4,0,16);hull.addColorStop(0,ghost?'#3a3650':'#4a4566');hull.addColorStop(1,'#16141f');

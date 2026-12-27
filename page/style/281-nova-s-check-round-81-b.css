@@ -1,7 +1,7 @@
-/* ---- Nova check (round 81 B, mockups/round81/b-nova-card.html, the user's pick; part 76992). Problems first, the rows
+/* ---- Nova AI check (round 81 B, mockups/round81/b-nova-card.html, the user's pick; part 76992). Problems first, the rows
    that are fine folded under "N things are fine", a footer with "Checked HH:MM" and Check again. Each row: the status
    tile (ok green, warn orange, bad red, busy teal), the name, the text, the wake word's bar, the Fix (gold on a bad row).
-   Boxes take var(--s) (1 at Helm's 16 px), text var(--k) at the size that renders the mockup's pixels at 16 px
+   Boxes take var(--s) (1 at Nova's 16 px), text var(--k) at the size that renders the mockup's pixels at 16 px
    (x .8125). The only motion of its own: the busy tile spins and a row that just turned ok settles green for 420 ms;
    reduced motion stops both. The card opens and folds with nsOpen and nsFold. ---- */
 .ns-card[data-kind=check] .ns-bi{display:flex;flex-direction:column;overflow:hidden}

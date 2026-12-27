@@ -35,7 +35,7 @@ const pick = async (page: Page, p: string) => {
   await row(page, p).focus();
 };
 const read = <T>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e) as T, expr);
-const clipRead = (page: Page) => read<{ paths: string[]; cut: boolean }>(page, 'desktop.helm.clipRead()');
+const clipRead = (page: Page) => read<{ paths: string[]; cut: boolean }>(page, 'desktop.nova.clipRead()');
 const menuItem = (page: Page, label: string) => page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: new RegExp(`^${label}$`) }) });
 
 const termText = (page: Page, i: number) =>
@@ -73,7 +73,7 @@ test.describe.configure({ mode: 'serial' });
 test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] }, () => {
   test.beforeAll(async () => {
     keeper = await ClipKeeper.start();
-    outside = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-e2e-clip-'));
+    outside = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-e2e-clip-'));
   });
   test.afterAll(async () => {
     for (const d of denied) {
@@ -280,7 +280,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     expect(fs.existsSync(path.join(notes, 'one (3).txt'))).toBe(true);
     expect(fs.existsSync(path.join(notes, 'my notes (2).txt'))).toBe(true);
     // No temporary files left behind.
-    expect(fs.readdirSync(notes).filter((n) => n.includes('.helm-'))).toEqual([]);
+    expect(fs.readdirSync(notes).filter((n) => n.includes('.nova-'))).toEqual([]);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -380,7 +380,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
   test('Ctrl+V of a picture types its saved PNG path in a Claude window only; text wins over a picture', async ({ app, sandbox }) => {
     test.setTimeout(90_000);
     const { page } = app;
-    const dir = path.join(sandbox, '.helm-e2e', 'paste');
+    const dir = path.join(sandbox, '.nova-e2e', 'paste');
     const pasted = () => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^paste-\d+\.png$/.test(f)) : []);
     await expect.poll(() => termText(page, 0), { timeout: 20_000 }).toContain(sandbox);
     // a Claude window (here a plain shell as its command: what is typed shows on its screen)
@@ -390,7 +390,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     const agent = page.locator('section.tile.k-agent, section.tile', { has: page.locator('.ck-bell') }).first();
     await expect.poll(() => termText(page, agentIdx), { timeout: 20_000 }).toContain('PS ');
 
-    // a picture alone: the agent window gets the quoted path of a PNG Helm saved
+    // a picture alone: the agent window gets the quoted path of a PNG Nova saved
     setClipImage();
     await agent.locator('.term').click();
     await page.keyboard.press('Control+v');
@@ -449,7 +449,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('a big folder pastes with progress while Helm stays responsive', async ({ app, sandbox }) => {
+  test('a big folder pastes with progress while Nova stays responsive', async ({ app, sandbox }) => {
     const { page } = app;
     const many = path.join(outside, 'many');
     fs.mkdirSync(many);
@@ -502,7 +502,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     setClipFiles([path.join(outside, 'one.txt')]);
     // Hold the clipboard answer back, to see the menu before it.
     await page.evaluate(() => {
-      const h = (globalThis as any).eval('desktop').helm;
+      const h = (globalThis as any).eval('desktop').nova;
       const real = h.clipRead;
       (globalThis as any).__releaseClip = null;
       h.clipRead = () => new Promise((res) => ((globalThis as any).__releaseClip = () => res(real())));
@@ -578,7 +578,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test("Helm's Copy and Cut paste with Explorer's own Paste: copy keeps the source, cut moves it", async ({ app, sandbox }) => {
+  test("Nova's Copy and Cut paste with Explorer's own Paste: copy keeps the source, cut moves it", async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
     const dest = fs.mkdtempSync(path.join(outside, 'explorer-dest-'));
@@ -605,7 +605,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     await expect.poll(() => fs.existsSync(b), { timeout: 20_000 }).toBe(false);
     await ex.end();
     expect(fs.readFileSync(path.join(dest, 'cut-to-explorer.txt'), 'utf8')).toBe('move me\n');
-    // The sidebar shows the move made outside Helm once Helm has the focus again.
+    // The sidebar shows the move made outside Nova once Nova has the focus again.
     await page.evaluate(() => dispatchEvent(new Event('focus')));
     await expect(row(page, b)).toHaveCount(0, { timeout: 10_000 });
     await sideCards(page);
@@ -613,7 +613,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
   });
 
   test('the clipboard keeper puts back an image and HTML, not just text and files', async () => {
-    const marker = 'helm-e2e-keep-' + Date.now();
+    const marker = 'nova-e2e-keep-' + Date.now();
     setClipImageAndHtml(marker);
     const before = getClipImageAndHtml(marker);
     expect(before).toEqual({ image: '3x2 ffff0000', html: true, text: marker });

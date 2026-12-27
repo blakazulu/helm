@@ -1,4 +1,4 @@
-/* ---- captain's log (round 26, the easter egg: three clicks on Helm's name or icon) ---- */
+/* ---- captain's log (round 26, the easter egg: three clicks on Nova's name or icon) ---- */
 .tauri .topbar .tb-brand{display:flex;align-items:center;gap:calc(8px*var(--k));height:100%;cursor:default}
 .tb-icon.cap-notch{transition:rotate 420ms var(--spring)}
 .cap-spin{animation:capWheel 1100ms cubic-bezier(.17,.84,.3,1) both}

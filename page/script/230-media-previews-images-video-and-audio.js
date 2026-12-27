@@ -3,7 +3,7 @@
    capsule (hidden while a video plays and the pointer rests), and the Inspector (Ctrl+I) holds the facts and,
    for images, the navigator. Images show from a data URL in an <img>: an SVG too, so it never runs its scripts
    or loads anything. ICO files show their largest size; the Inspector lists the others. Video and audio stream:
-   in the Helm app from http://helmmedia.localhost/<token> (media.rs: ranges of the one file the token was made
+   in the Nova app from http://novamedia.localhost/<token> (media.rs: ranges of the one file the token was made
    for, read from disk as the player asks), in the demo from a data URL up to PV_B64. Audio gets
    a waveform from WebAudio (decoded off the main thread, peaks gathered in slices). The log gets types, sizes
    and times only. */
@@ -64,7 +64,7 @@ function imgDims(u,ext){if(!u||u.length<16)return null;const dv=new DataView(u.b
     if(ext==='avif'){const n=Math.min(u.length-16,65536);for(let o=4;o<n;o++)if(u[o]===0x69&&s4(o)==='ispe')return{w:dv.getUint32(o+8),h:dv.getUint32(o+12)};}
   }catch{}
   return null;}
-/* the most pixels Helm decodes (about 100 megapixels: 400 MB as RGBA); a bigger image keeps Open in its app */
+/* the most pixels Nova decodes (about 100 megapixels: 400 MB as RGBA); a bigger image keeps Open in its app */
 const IMG_PIXELS=100e6;
 const IMG_KIND={png:'PNG image',jpg:'JPEG image',jpeg:'JPEG image',gif:'GIF image',webp:'WebP image',svg:'SVG drawing',ico:'Windows icon',bmp:'Bitmap image',avif:'AVIF image'};
 
@@ -115,7 +115,7 @@ async function imageViewer(host){
     const z1=clamp(minZ(),z*Math.exp(-d*(e.ctrlKey?.01:.0022)),MAXZ),k=z1/z;x=px-(px-x)*k;y=py-(py-y)*k;z=z1;mode='free';
     const b=bounds(z);x=clamp(b.lx,x,b.hx);y=clamp(b.ly,y,b.hy);apply();showHud();
     clearTimeout(wt);wt=setTimeout(()=>{if(z<fitZ()-1e-4)fit();},170);},{passive:false});
-  /* drag pans with momentum and rubber-banded edges (Helm's rubber()); two pointers pinch */
+  /* drag pans with momentum and rubber-banded edges (Nova's rubber()); two pointers pinch */
   const pts=new Map();let drag=null,pinch=null;
   const rel=e=>{const r=root.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
   root.addEventListener('pointerdown',e=>{if(e.button!==0)return;root.focus({preventScroll:true});root.setPointerCapture(e.pointerId);pts.set(e.pointerId,rel(e));stopAll();
@@ -212,7 +212,7 @@ function autoHide(host,cap,canHide){let t=0;
   const show=()=>{cap.classList.remove('idle');clearTimeout(t);t=setTimeout(hide,1800);};
   host.addEventListener('pointermove',show);host.addEventListener('pointerdown',show);host.addEventListener('pointerleave',()=>{clearTimeout(t);t=setTimeout(hide,500);});
   show();return{show,hide,destroy(){clearTimeout(t);}};}
-const mediaErr=m=>{const c=m.error?.code;return c===4?'This format or codec does not play here (Helm plays H.264, VP8, VP9 and AV1 video, and AAC, MP3, Opus, Vorbis, FLAC and WAV audio).':c===3?'The file could not be decoded.':c===2?'The file could not be read.':'The file could not be opened.';};
+const mediaErr=m=>{const c=m.error?.code;return c===4?'This format or codec does not play here (Nova plays H.264, VP8, VP9 and AV1 video, and AAC, MP3, Opus, Vorbis, FLAC and WAV audio).':c===3?'The file could not be decoded.':c===2?'The file could not be read.':'The file could not be opened.';};
 function wavFacts(u){if(!u||u.length<44||String.fromCharCode(u[0],u[1],u[2],u[3])!=='RIFF'||String.fromCharCode(u[8],u[9],u[10],u[11])!=='WAVE')return null;
   const dv=new DataView(u.buffer,u.byteOffset,u.byteLength);let o=12,f=null;
   while(o+8<=u.length){const id=String.fromCharCode(u[o],u[o+1],u[o+2],u[o+3]),n=dv.getUint32(o+4,true);

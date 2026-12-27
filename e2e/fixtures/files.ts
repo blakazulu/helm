@@ -60,7 +60,7 @@ export function csvFixture(): string {
 /**
  * An HTML page whose script reports what it can reach into #out. With scripts off it must never run; with
  * scripts on it must find no Tauri global API, no parent document and no storage, and its attempt to have
- * Helm write `target` (through Tauri's IPC, which the frame can see in the app) must get no answer, and so must
+ * Nova write `target` (through Tauri's IPC, which the frame can see in the app) must get no answer, and so must
  * its attempt to take queued channel data (terminal output) by id.
  */
 export function htmlProbe(target: string, navigate = false) {
@@ -82,7 +82,7 @@ try {
   if (!i || !i.invoke) r.invoke = 'none';
   else {
     r.invoke = 'pending';
-    i.invoke('helm_write_file', { path: ${JSON.stringify(target)}, data: 'written by a preview' })
+    i.invoke('nova_write_file', { path: ${JSON.stringify(target)}, data: 'written by a preview' })
       .then(() => { r.invoke = 'answered'; show(); }, (e) => { r.invoke = 'rejected'; show(); });
     setTimeout(() => { if (r.invoke === 'pending') { r.invoke = 'no answer'; show(); } }, 2000);
     // queued channel data (terminal output of 8 KB and more) by its sequential ids

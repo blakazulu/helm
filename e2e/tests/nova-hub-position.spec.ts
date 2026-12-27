@@ -2,12 +2,12 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /*
- * The Nova hub's place (the user, 2026-12-14): the bar can no longer float; the dock sits at the left, the center
+ * The Nova AI hub's place (the user, 2026-12-14): the bar can no longer float; the dock sits at the left, the center
  * (the default) or the right of the board's bottom edge, keeping the 8 px margin its max-width already leaves. The bar's
- * menu (and Nova's menu on the hub) has Dock: Left, Dock: Center and Dock: Right beside Dock size, the one in use
+ * menu (and Nova AI's menu on the hub) has Dock: Left, Dock: Center and Dock: Right beside Dock size, the one in use
  * checked; the choice is kept in canvas-terminal-hub (pos), and a saved float:true from before is docked. A move is
  * instant (Dock size has no motion either). Whatever reads the dock follows it: the board's reserve and the layouts,
- * Nova at rest and her rise, the cards above their chips, the key tips' legend and the cockpit's gap. Both worlds.
+ * Nova AI at rest and her rise, the cards above their chips, the key tips' legend and the cockpit's gap. Both worlds.
  */
 
 type World = 'app' | 'demo';
@@ -104,7 +104,7 @@ const pos: [string, Body][] = [
     },
   ],
   [
-    "Nova's menu on the hub has the same places; Nova never presses them",
+    "Nova AI's menu on the hub has the same places; Nova AI never presses them",
     async (page, errors) => {
       await ready(page);
       try {
@@ -136,13 +136,13 @@ const pos: [string, Body][] = [
       expect(await js<number>(page, "strip.querySelectorAll('.handle,.rs,.rc').length")).toBe(0);
       expect(await js<boolean>(page, "typeof hubSet==='undefined'&&typeof placeStrip==='undefined'&&!('float' in HUB)")).toBe(true);
       expect(await js<boolean>(page, 'strip.parentElement===HUB.wingL&&strip.classList.contains("in-hub")')).toBe(true);
-      // Nova's chips have no floating dock either: no tab, hint or snap outline in the page
+      // Nova AI's chips have no floating dock either: no tab, hint or snap outline in the page
       expect(await js<number>(page, "document.querySelectorAll('.ns-tab,.ns-hint,.ns-snap,.ns-grip').length")).toBe(0);
       expect(errors).toEqual([]);
     },
   ],
   [
-    'windows and Nova follow the dock: the reserve and the layouts end at its top, Nova rests in the hub and rises over it, cards open above their chips',
+    'windows and Nova AI follow the dock: the reserve and the layouts end at its top, Nova AI rests in the hub and rises over it, cards open above their chips',
     async (page, errors) => {
       await ready(page);
       try {
@@ -159,7 +159,7 @@ const pos: [string, Body][] = [
           await expect
             .poll(() => js<number>(page, "Math.max(...tiles.filter(t=>!t.mz&&t.kind!=='watch'&&!t.corner).map(t=>t.el.getBoundingClientRect().bottom))"))
             .toBeLessThanOrEqual(d.t + 1);
-          // Nova at rest sits in the hub where it is: her canvases in the hub button, her point is its middle
+          // Nova AI at rest sits in the hub where it is: her canvases in the hub button, her point is its middle
           expect(await js<boolean>(page, 'NOVA.inHub&&NOVA.cv.parentNode===HUB.core'), p).toBe(true);
           const pt = await js<{ x: number; y: number }>(page, 'novaBtnPt()');
           expect(Math.hypot(pt.x - core.x, pt.y - core.y), p).toBeLessThan(1);
@@ -193,7 +193,7 @@ const pos: [string, Body][] = [
     },
   ],
   [
-    'a risen Nova moves over the hub when the dock moves',
+    'a risen Nova AI moves over the hub when the dock moves',
     async (page, errors) => {
       await ready(page);
       try {
@@ -231,7 +231,7 @@ const pos: [string, Body][] = [
     },
   ],
   [
-    "Dock: Center sits on the window's middle, not the board's: with the sidebar open, wider and folded to the rail, Nova on or off, kept inside the board",
+    "Dock: Center sits on the window's middle, not the board's: with the sidebar open, wider and folded to the rail, Nova AI on or off, kept inside the board",
     async (page, errors) => {
       await ready(page);
       const w0 = await js<number>(page, 'SIDE.w');
@@ -244,12 +244,12 @@ const pos: [string, Body][] = [
             if (step === 'wide') await js(page, 'SIDE.w=420;sideAim(slotFor());1');
             if (step === 'rail') await js(page, 'setCollapsed(true);1');
             await settle();
-            await expect.poll(async () => { const { d, b, W } = await boxes(page); return placed('c', d, b, W); }, { message: `${step}, Nova ${nova}` }).toBeLessThanOrEqual(1);
+            await expect.poll(async () => { const { d, b, W } = await boxes(page); return placed('c', d, b, W); }, { message: `${step}, Nova AI ${nova}` }).toBeLessThanOrEqual(1);
             const { d, b, W, core } = await boxes(page);
             // inside the board, never over the sidebar
             expect(d.l, step).toBeGreaterThanOrEqual(b.l + 7);
             expect(d.r, step).toBeLessThanOrEqual(b.r - 7);
-            // the Nova-off dock is narrow enough to sit exactly on the window's middle
+            // the Nova AI-off dock is narrow enough to sit exactly on the window's middle
             if (!nova) expect(Math.abs((d.l + d.r) / 2 - W / 2), step).toBeLessThanOrEqual(1);
             // the hub button stays in the dock's middle
             if (nova) expect(Math.abs(core.x - (d.l + d.r) / 2), step).toBeLessThanOrEqual(1);
@@ -305,9 +305,9 @@ const pos: [string, Body][] = [
 ];
 
 test.describe.configure({ mode: 'serial' });
-test.describe('Nova hub: the dock at the left, center or right (app)', { tag: ['@app', '@hub', '@windows'] }, () => {
+test.describe('Nova AI hub: the dock at the left, center or right (app)', { tag: ['@app', '@hub', '@windows'] }, () => {
   for (const [name, body] of pos) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('Nova hub: the dock at the left, center or right (demo)', { tag: ['@demo', '@hub', '@windows'] }, () => {
+test.describe('Nova AI hub: the dock at the left, center or right (demo)', { tag: ['@demo', '@hub', '@windows'] }, () => {
   for (const [name, body] of pos) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

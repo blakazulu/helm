@@ -5,9 +5,9 @@ const shellBase=id=>String(id||'').split(':')[0];
 const shellColor=sh=>SHELL_C[shellBase(sh?.id)]||'#98989D';
 /* the demo's list; the app replaces it with the shells found on this computer (detectShells, shellsSet) */
 let SHELLS=[{id:'pwsh',name:'PowerShell 7',g:'PS'},{id:'powershell',name:'Windows PowerShell',g:'PS'},{id:'cmd',name:'Command Prompt',g:'C:'},{id:'gitbash',name:'Git Bash',g:'$'}];
-/* Start as administrator (the Helm app): app is what Rust reported (elevated, start_admin, launched_admin, declined,
-   deelevate_failed), start the setting now, launched its value when this Helm started. Restart now shows while the
-   setting and the running Helm differ. mode: 'elevated' or 'none' in the app, 'demo' in the demo. */
+/* Start as administrator (the Nova app): app is what Rust reported (elevated, start_admin, launched_admin, declined,
+   deelevate_failed), start the setting now, launched its value when this Nova started. Restart now shows while the
+   setting and the running Nova differ. mode: 'elevated' or 'none' in the app, 'demo' in the demo. */
 const ADMIN={mode:'demo',app:null,start:true,launched:true,saving:Promise.resolve()};
 /* "wsl" (kept from before each distro had its own entry) is the first distro */
 const shellFind=id=>SHELLS.find(s=>s.id===id)||(id==='wsl'?SHELLS.find(s=>shellBase(s.id)==='wsl'):null)||null;
@@ -16,11 +16,11 @@ const shellById=id=>shellFind(id)||defaultShell();
 const isElevated=()=>ADMIN.mode==='elevated';
 const adminMismatch=()=>ADMIN.start!==(ADMIN.mode==='elevated');
 function adminNote(){const el=ADMIN.mode==='elevated';
-  if(!adminMismatch())return el?'Helm is running as administrator, so every shell is admin. A change applies when Helm restarts.'
-    :'When on, Windows asks once for admin approval as Helm opens. A change applies when Helm restarts.';
-  return el?'Helm is still running as administrator. Restart Helm to run without admin.'
-    :'Helm is running without admin. Restart Helm to ask Windows for admin approval.';}
-/* The kinds of shell Helm knows: the name and glyph the menus show, and how each starts. A found shell is plain data,
+  if(!adminMismatch())return el?'Nova is running as administrator, so every shell is admin. A change applies when Nova restarts.'
+    :'When on, Windows asks once for admin approval as Nova opens. A change applies when Nova restarts.';
+  return el?'Nova is still running as administrator. Restart Nova to run without admin.'
+    :'Nova is running without admin. Restart Nova to ask Windows for admin approval.';}
+/* The kinds of shell Nova knows: the name and glyph the menus show, and how each starts. A found shell is plain data,
    {id, file} plus the distro (WSL) or the Visual Studio folder (the Developer shells), so the last list can be kept
    (canvas-terminal-shells) and the menus are right at once on the next start; shellMake gives it its name, arguments
    and variables.
@@ -99,11 +99,11 @@ async function detectShells(prev){
     if(dll===null)keep('vsps');else if(dll&&psFile)list.push({id:'vsps',file:psFile,inst});
     if(bat===null)keep('vscmd');else if(bat&&cmd)list.push({id:'vscmd',file:cmd,inst});
   }
-  /* Helm can always open a terminal: Command Prompt is there even when nothing answered */
+  /* Nova can always open a terminal: Command Prompt is there even when nothing answered */
   if(!list.length)list.push({id:'cmd',file:'cmd.exe'});
   return {list,kept};
 }
-/* What was found becomes the list every menu and Settings > Terminals show. Helm looks at every start, when Settings > Terminals
+/* What was found becomes the list every menu and Settings > Terminals show. Nova looks at every start, when Settings > Terminals
    opens and from its Detect again button, so a shell installed later appears; the list is kept for the next start. */
 const SHELLS_KEY='canvas-terminal-shells';
 const shellsKey=l=>l.map(s=>s.id+'\n'+s.file+'\n'+(s.data?.inst||'')).join('\n\n');
@@ -117,7 +117,7 @@ function shellsSet(found,keep){
 }
 /* the saved default when it is not among the shells found ('' otherwise): Settings says so, and new terminals use the first */
 const shellLost=()=>{const id=store.get('canvas-terminal-shell');return REAL&&id&&!shellFind(id)?(shellName(id)||'The default shell you picked'):'';};
-const shellNote=()=>{const lost=shellLost();return lost?lost+' is no longer installed, so new terminals use '+SHELLS[0].name+'.':'Helm looks for shells when it starts and when this page opens.';};
+const shellNote=()=>{const lost=shellLost();return lost?lost+' is no longer installed, so new terminals use '+SHELLS[0].name+'.':'Nova looks for shells when it starts and when this page opens.';};
 let shellsBusy=null;
 function shellsDetect(){
   if(!REAL)return Promise.resolve(false);

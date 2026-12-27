@@ -95,7 +95,7 @@ html.lite .clone-card{backdrop-filter:none;-webkit-backdrop-filter:none;backgrou
 .strip .clone-btn.bad .ring{background:var(--red);animation:none}
 @keyframes cspin{to{rotate:360deg}}
 @media (prefers-reduced-motion:reduce){.cbar i::after,.cbar i::before,.strip .clone-btn .ring,.cwz .spin{animation:none}}
-/* the wizard: Helm's .dlg over the whole window, a little wider, with a three-step indicator (mockups/round48/a-dialog.html).
+/* the wizard: Nova's .dlg over the whole window, a little wider, with a three-step indicator (mockups/round48/a-dialog.html).
    It opens like .dlg (opacity 160 ms, scale from .96 on the spring); opened from the keyboard it has no motion (.now).
    A step change slides the body 12 px with a 180 ms fade (cloneWzSlide, WAAPI; fade only under reduced motion). */
 .dlg.cwz{width:min(calc(435px*var(--k)),calc(100% - 32px));padding:16px 18px;gap:12px;outline:none}

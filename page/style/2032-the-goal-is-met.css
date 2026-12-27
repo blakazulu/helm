@@ -1,5 +1,5 @@
 /* the goal is met (round 96 B, part 3245): what was done and what is next, over the group of a team with several builders. It comes as
-   a question of Helm's does (.dlg, .peek-scrim) */
+   a question of Nova's does (.dlg, .peek-scrim) */
 .tt-pop{position:absolute;left:0;top:0;display:grid;grid-template:100%/100%;place-items:center;border-radius:18px;overflow:hidden}.tt-pop[hidden]{display:none}
 .tt-dim{position:absolute;inset:0;background:var(--dim300);opacity:0;transition:opacity 220ms ease-out}.tt-pop.on .tt-dim{opacity:1}
 .tt-card{position:relative;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);width:min(600px,calc(100% - 24px));max-height:calc(100% - 24px);border-radius:18px;

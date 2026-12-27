@@ -1,7 +1,7 @@
-/* ==================== Nova's hand off task card (round 68 F): a task followed through its Claude window ====================
-   The kind 'task' of Nova's surface (plan docs/superpowers/plans/2026-12-11-nova-surface-slice-6.md, Task 1, rulings
+/* ==================== Nova AI's hand off task card (round 68 F): a task followed through its Claude window ====================
+   The kind 'task' of Nova AI's surface (plan docs/superpowers/plans/2026-12-11-nova-surface-slice-6.md, Task 1, rulings
    T9 to T11, T13, T14, T16, T17 and T19; mockups/round68/f-plan-handoff.html's tkBody, the user's pick; style part 280).
-   A task is what Nova handed to Claude: {id:'t'+n, text, wid, top, name, at, st, why, p0, p1, sentAt, endAt, ans} in
+   A task is what Nova AI handed to Claude: {id:'t'+n, text, wid, top, name, at, st, why, p0, p1, sentAt, endAt, ans} in
    TK.list, newest first, memory only except the waiting and held ones (Task 3: TK_KEY keeps {id, text, top, at}). st is one of wait, held, typing,
    sent, work, ask, done, fail, gone, off. It follows its window from the cockpit's own state changes (ckApply calls
    tkAgentState beside nsAgentState, and tkSeen when what the cockpit shows changed; closeTile calls tkGone beside
@@ -12,8 +12,8 @@
    ckApply or the user's click.
    The card shows the live question through dgAskBox (read from t.ag.ask at paint time, never kept) and keeps on the box
    the hash of the key it was drawn for (data-askh); its buttons answer only through nsAnswer (part 7693): the user's
-   trusted click, never while Nova presses, only while the window still waits on that same question, through
-   ckTryAnswer with the live key. Nova never presses them (SEE_ANSWER, NOVA_PRESS_NEVER) and the card body is .ns-q
+   trusted click, never while Nova AI presses, only while the window still waits on that same question, through
+   ckTryAnswer with the live key. Nova AI never presses them (SEE_ANSWER, NOVA_PRESS_NEVER) and the card body is .ns-q
    (SEE_QUIET). Text goes in as text only (dir=auto); aria-labels and tips are fixed words, window names and numbers.
    show task reads fixed words, counts and window names; Claude's current step goes to Gemini only inside
    novaUntrusted. Never the question, its options, an answer or the task text. Logs: task {op, n, ms} only.
@@ -24,7 +24,7 @@ const TK_IC={task:nsSv('<rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><
 const TK_LABEL={wait:'Queued',held:'Queued',typing:'Sent',sent:'Sent',work:'Working',ask:'Waits',done:'Done',fail:'Failed',gone:'Closed',off:'Not sent'};
 const TK_WORD={wait:'waits until Claude is free',held:'waits for you',typing:'sending',sent:'sent',work:'working',ask:'waiting for you',done:'done',
   fail:'failed',gone:'window closed',off:'not sent'};
-const TK_DONE={chime:'When it is done: chime and glow, Nova says it in a talk',speak:'When it is done: Nova says it',off:'When it is done: nothing'};
+const TK_DONE={chime:'When it is done: chime and glow, Nova AI says it in a talk',speak:'When it is done: Nova AI says it',off:'When it is done: nothing'};
 const TK_STEPS=['Sent','Working','Waiting for you','Done'];
 const tkActive=x=>!!x&&['wait','held','typing','sent','work','ask'].includes(x.st);
 /* the task the card follows: TK.cur's, else the newest active one, else the newest */
@@ -140,7 +140,7 @@ function tkTyped(x,t){
   tkLog('typed');
   nsPaintSoon('task');
 }
-/* Nova gave up on it, or no Enter went (a menu came up): not sent, with the words it said why. A task already ended
+/* Nova AI gave up on it, or no Enter went (a menu came up): not sent, with the words it said why. A task already ended
    (a closed window, Claude ended) keeps its state */
 function tkOff(x,why,op='dropped'){
   if(!TK||!x||!tkActive(x))return;
@@ -150,10 +150,10 @@ function tkOff(x,why,op='dropped'){
 }
 
 /* ---- waiting tasks (Task 3, rulings T3, T4, T6 to T8): when_free, the pump, the store and a restart ----
-   A task waits for a busy window only when Nova's call said when_free and Helm checked the user's own yes for that
+   A task waits for a busy window only when Nova AI's call said when_free and Nova checked the user's own yes for that
    text and window (novaApprove, "I approve waiting", in part 670; T3), or after the user's own trusted click on Keep
    waiting (T7). Held ones expire after TK_TTL too (the pump, tkSave, tkKeep). It goes in only through
-   tkFree (Nova on; its own window, never another of the project; idle or done at the input box as novaClaudeReady
+   tkFree (Nova AI on; its own window, never another of the project; idle or done at the input box as novaClaudeReady
    reads the screen again; settled there and nothing typed for TK.settle; no dictation; nothing else of that window in
    flight; oldest first) and novaType. The pump runs from tkAgentState (a change to idle or done, after TK.settle), a
    retry every TK_RETRY while one waits, and the user's Keep waiting; never per output chunk or frame. The store keeps
@@ -206,13 +206,13 @@ function tkSweep(t){
 function tkFree(t){
   if(!t||!tiles.includes(t)||t.state==='dead'||!t.sess||t.el?.classList.contains('closing'))return{why:'Its window closed.',end:true};
   if(t.ag?.st==='ended')return{why:'Claude ended there.',end:true};
-  if(SET.nova===false)return{why:'Nova is off.'};
+  if(SET.nova===false)return{why:'Nova AI is off.'};
   tkSweep(t);
   /* one task in flight per window */
   if(TK.list.some(x=>x.wid===t.wid&&['typing','sent','work','ask'].includes(x.st)))return{why:'Another task is in flight there.'};
   if(t.mic&&t.mic.st!=='idle')return{why:'Talk dictates there.'};
-  /* Nova switches its model or effort (claude_model, part 755): never a task between /model and /effort */
-  if(t.clmOn)return{why:'Nova is switching Claude there.',ms:250};
+  /* Nova AI switches its model or effort (claude_model, part 755): never a task between /model and /effort */
+  if(t.clmOn)return{why:'Nova AI is switching Claude there.',ms:250};
   const r=novaClaudeReady(t);
   if(!r.ok){if(t.ag?.st==='ended')return{why:'Claude ended there.',end:true};return{why:'Not free.'};}
   const now=Date.now(),idle=now-(t.ag?.since||0),typed=now-(t.ckTypedAt||0),left=TK.settle-Math.min(idle,typed);
@@ -256,7 +256,7 @@ function tkPump(){
   if(soon<Infinity)tkPumpArm(soon);
   clearTimeout(TK.retryT);TK.retryT=0;tkRetry();
 }
-/* Keep waiting on a held task: only the user's own trusted click (nvUserCtx; Nova cannot press it, NOVA_PRESS_NEVER).
+/* Keep waiting on a held task: only the user's own trusted click (nvUserCtx; Nova AI cannot press it, NOVA_PRESS_NEVER).
    The task goes to the Claude window in its project (the front one, else the first in the bar) and waits again */
 function tkKeep(e,x){
   if(!nvUserCtx(e)||!x||x.st!=='held')return;
@@ -303,7 +303,7 @@ const tkOthers=x=>{
   if(!o.length)return '';
   return ' '+novaS(o.length,'other task','other tasks')+(parts.length?': '+parts.join(', '):'')+'.';
 };
-/* what Nova reads of a task: fixed words and the window name; Claude's step only inside the untrusted block (T11) */
+/* what Nova AI reads of a task: fixed words and the window name; Claude's step only inside the untrusted block (T11) */
 function tkRead(x){
   const n='Claude in '+String(x.name||'').slice(0,80);let s;
   if(x.st==='work'){
@@ -317,7 +317,7 @@ function tkRead(x){
   else if(x.st==='done')s=n+' finished it in '+tkTook(x)+'.';
   else if(x.st==='fail')s=n+' stopped on an error.';
   else if(x.st==='wait')s='It waits until '+n+' is free.';
-  else if(x.st==='held')s='Helm restarted, so it waits for the user on the card.';
+  else if(x.st==='held')s='Nova restarted, so it waits for the user on the card.';
   else if(x.st==='typing'||x.st==='sent')s='Sent to '+n+'.';
   else if(x.st==='gone')s='Its window closed.';
   else s='It was not sent.';
@@ -345,7 +345,7 @@ function tkAct(a,ctx){
   if(novaBool(a.cancel)===true){
     if(tkDrop(x,'nova'))return{ok:true,said:'Dropped. It was not sent.'};
     if(!x||x.st==='off'||x.st==='gone')return{error:'Nothing to drop.'};
-    return{error:'That task was sent already; Helm cannot take it back. Stopping Claude in its window stops it.'};
+    return{error:'That task was sent already; Nova cannot take it back. Stopping Claude in its window stops it.'};
   }
   return{ok:true,said:tkRead(x)};
 }
@@ -397,7 +397,7 @@ function tkNow(x,t){
     box.append(plEl('p','','Waits until Claude in '+n+' is free.',true),ab);
   }else if(x.st==='held'){
     const ab=plEl('div','ns-tk-ab');ab.append(tkBtn('keep','Keep waiting','<span>Keep waiting</span>','ns-lk-b pri'),tkBtn('drop','Drop it','<span>Drop it</span>'));
-    box.append(plEl('p','','Helm restarted, so this task waits for you.'),ab);
+    box.append(plEl('p','','Nova restarted, so this task waits for you.'),ab);
   }
   return box;
 }

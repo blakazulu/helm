@@ -9,24 +9,24 @@ import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 import { expect, test } from '../fixtures';
 import { cpuPercent, summarize, tree } from './procs';
 
-/** HELM_E2E_EXE (this run only): a ready build to measure, otherwise the debug test build. */
-const EXE = process.env.HELM_E2E_EXE || APP_EXE;
+/** NOVA_E2E_EXE (this run only): a ready build to measure, otherwise the debug test build. */
+const EXE = process.env.NOVA_E2E_EXE || APP_EXE;
 
 /**
- * Helm's performance in sandbox mode, measured, not checked: `npm run e2e:perf`.
+ * Nova's performance in sandbox mode, measured, not checked: `npm run e2e:perf`.
  * For real numbers run it on a release build with the test config:
  *
  *   $env:CARGO_TARGET_DIR = 'src-tauri\target\perf'
  *   cargo tauri build --no-bundle --config e2e/tauri.e2e.json
- *   $env:HELM_E2E_EXE = "$PWD\src-tauri\target\perf\release\helm.exe"; cd e2e; npm run e2e:perf
+ *   $env:NOVA_E2E_EXE = "$PWD\src-tauri\target\perf\release\nova.exe"; cd e2e; npm run e2e:perf
  *
- * 1. Idle: 3 PowerShell terminals, 5 git projects in the sidebar and Nova shown
+ * 1. Idle: 3 PowerShell terminals, 5 git projects in the sidebar and Nova AI shown
  *    at rest (it starts hidden under automation, so the test shows it), then the
- *    CPU time of Helm's whole process tree (helm.exe, WebView2, shells) over
- *    HELM_PERF_IDLE_S seconds (120 by default). Nova must draw through the
+ *    CPU time of Nova's whole process tree (nova.exe, WebView2, shells) over
+ *    NOVA_PERF_IDLE_S seconds (120 by default). Nova AI must draw through the
  *    window (its frames are counted), so its cost is in the number; it is
  *    hidden again before the burst.
- * 2. Memory: private bytes of helm.exe, its WebView2 processes and the shells.
+ * 2. Memory: private bytes of nova.exe, its WebView2 processes and the shells.
  * 3. A burst: 50,000 lines printed in one terminal. Time until the prompt is
  *    back, page long tasks (over 50 ms) and the longest gap between frames.
  *
@@ -34,10 +34,10 @@ const EXE = process.env.HELM_E2E_EXE || APP_EXE;
  * `npm run e2e:perf` also runs startup.spec.ts (startup times); run one alone with
  * `npx playwright test --project=perf perf/perf.spec.ts` (or perf/startup.spec.ts).
  *
- * Switches (environment variables, for one run): HELM_PERF_IDLE_S (idle seconds), HELM_PERF_NOVA=0 (Nova hidden), HELM_PERF_NOVA_SIZE (her
- * size in px), HELM_PERF_PROFILE=1 (a CPU profile of the page's main thread over the idle window, `idle.cpuprofile`, and the running
- * animations in perf.json), and the ablations HELM_PERF_LITE=1 (Reduce effects), HELM_PERF_NOBLINK=1 (cursor blink off), HELM_PERF_NOANIM=1
- * (every CSS animation paused) and HELM_PERF_FLOWSTEPS=N (the links' flow in N steps). perf.json splits the CPU by process type (the GPU
+ * Switches (environment variables, for one run): NOVA_PERF_IDLE_S (idle seconds), NOVA_PERF_NOVA=0 (Nova AI hidden), NOVA_PERF_NOVA_SIZE (her
+ * size in px), NOVA_PERF_PROFILE=1 (a CPU profile of the page's main thread over the idle window, `idle.cpuprofile`, and the running
+ * animations in perf.json), and the ablations NOVA_PERF_LITE=1 (Reduce effects), NOVA_PERF_NOBLINK=1 (cursor blink off), NOVA_PERF_NOANIM=1
+ * (every CSS animation paused) and NOVA_PERF_FLOWSTEPS=N (the links' flow in N steps). perf.json splits the CPU by process type (the GPU
  * process is not in a page profile).
  */
 
@@ -61,25 +61,25 @@ function addProject(root: string, name: string) {
   fs.writeFileSync(path.join(dir, 'README.md'), `# ${name}\n`);
   const git = (...a: string[]) => execFileSync('git', a, { cwd: dir, stdio: 'pipe', windowsHide: true, env: GIT_ENV });
   git('init', '--quiet', '--initial-branch=main');
-  git('-c', 'user.name=Helm E2E', '-c', 'user.email=e2e@helm.invalid', '-c', 'commit.gpgsign=false', 'add', '-A');
-  git('-c', 'user.name=Helm E2E', '-c', 'user.email=e2e@helm.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '-m', 'first');
+  git('-c', 'user.name=Nova E2E', '-c', 'user.email=e2e@nova.invalid', '-c', 'commit.gpgsign=false', 'add', '-A');
+  git('-c', 'user.name=Nova E2E', '-c', 'user.email=e2e@nova.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '-m', 'first');
   fs.writeFileSync(path.join(dir, 'src', 'f0.js'), 'export const n = 100;\n'); // one change to show
 }
 
 test('idle CPU, memory and a 50,000-line burst', { tag: '@perf' }, async ({}, info) => {
-  const idleS = Number(process.env.HELM_PERF_IDLE_S || 120);
-  const novaOn = process.env.HELM_PERF_NOVA !== '0';
-  /** HELM_PERF_NOVA_SIZE: Nova's size in px (the board may fit her smaller); default 480 px */
-  const novaSize = Number(process.env.HELM_PERF_NOVA_SIZE || 0);
-  /** HELM_PERF_PROFILE=1: a CPU profile of the page's main thread over the idle window, and the animations running */
-  const profile = process.env.HELM_PERF_PROFILE === '1';
+  const idleS = Number(process.env.NOVA_PERF_IDLE_S || 120);
+  const novaOn = process.env.NOVA_PERF_NOVA !== '0';
+  /** NOVA_PERF_NOVA_SIZE: Nova AI's size in px (the board may fit her smaller); default 480 px */
+  const novaSize = Number(process.env.NOVA_PERF_NOVA_SIZE || 0);
+  /** NOVA_PERF_PROFILE=1: a CPU profile of the page's main thread over the idle window, and the animations running */
+  const profile = process.env.NOVA_PERF_PROFILE === '1';
   const root = makeSandbox(); // alpha and beta (git), notes
   for (const n of ['gamma', 'delta', 'epsilon']) addProject(root, n); // 5 git projects in all
   const { app, stop } = await launchApp(root, {}, [], EXE);
   const result: Record<string, unknown> = {
     date: new Date().toISOString(),
     exe: EXE,
-    ablation: { lite: process.env.HELM_PERF_LITE === '1', noBlink: process.env.HELM_PERF_NOBLINK === '1', novaSize, profile },
+    ablation: { lite: process.env.NOVA_PERF_LITE === '1', noBlink: process.env.NOVA_PERF_NOBLINK === '1', novaSize, profile },
     cores: os.cpus().length,
     cpu: os.cpus()[0]?.model,
   };
@@ -93,10 +93,10 @@ test('idle CPU, memory and a 50,000-line burst', { tag: '@perf' }, async ({}, in
     for (const n of ['alpha', 'beta', 'gamma', 'delta', 'epsilon'])
       await expect(page.locator(`#tree .row[data-path="${path.join(root, n).replace(/\\/g, '\\\\')}"]`)).toBeVisible();
 
-    // Nova at rest on the board (past the automation gate, as the user has it)
+    // Nova AI at rest on the board (past the automation gate, as the user has it)
     const ev = <T = unknown>(e: string) => page.evaluate((x) => (globalThis as any).eval(x), e) as Promise<T>;
     await expect.poll(() => ev<boolean>('typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
-    // HELM_PERF_NOVA=0: the same idle run with Nova hidden, to see what she costs
+    // NOVA_PERF_NOVA=0: the same idle run with Nova AI hidden, to see what she costs
     if (novaOn) {
       await ev("SET.nova=true;novaShow(true);novaSetState('resting');true");
       await expect(page.locator('#nova')).toBeVisible();
@@ -106,18 +106,18 @@ test('idle CPU, memory and a 50,000-line burst', { tag: '@perf' }, async ({}, in
     // 1. idle, after half a minute to settle
     await page.waitForTimeout(30_000);
     if (novaOn) {
-      expect(await ev<boolean>('document.hasFocus()&&!document.hidden'), 'Nova at rest draws only while Helm has the focus').toBe(true);
+      expect(await ev<boolean>('document.hasFocus()&&!document.hidden'), 'Nova AI at rest draws only while Nova has the focus').toBe(true);
       await expect.poll(() => ev<boolean>('novaResting()')).toBe(true);
     }
-    // ablations: HELM_PERF_LITE=1 turns Settings' Reduce effects on (no backdrop blur); HELM_PERF_NOBLINK=1 stops the terminals' cursor blink
-    if (process.env.HELM_PERF_LITE === '1') await ev('SET.lite=true;applySettings(true);true');
-    if (process.env.HELM_PERF_NOBLINK === '1')
+    // ablations: NOVA_PERF_LITE=1 turns Settings' Reduce effects on (no backdrop blur); NOVA_PERF_NOBLINK=1 stops the terminals' cursor blink
+    if (process.env.NOVA_PERF_LITE === '1') await ev('SET.lite=true;applySettings(true);true');
+    if (process.env.NOVA_PERF_NOBLINK === '1')
       await ev("tiles.filter(t=>t.term).forEach(t=>{t.term.options.cursorBlink=false});true");
-    // HELM_PERF_NOANIM=1: every running CSS animation paused (the flowing links), to see what they cost under the glass
-    if (process.env.HELM_PERF_NOANIM === '1') await ev('document.getAnimations().forEach(a=>a.pause());true');
-    // HELM_PERF_FLOWSTEPS=N: the links' flow in N steps a cycle instead of smooth (N=14 is 10 frames a second), to see what the blur under the glass costs
-    if (process.env.HELM_PERF_FLOWSTEPS)
-      await ev(`document.head.insertAdjacentHTML('beforeend','<style>svg.links path{animation-timing-function:steps(${Number(process.env.HELM_PERF_FLOWSTEPS)})!important}</style>');true`);
+    // NOVA_PERF_NOANIM=1: every running CSS animation paused (the flowing links), to see what they cost under the glass
+    if (process.env.NOVA_PERF_NOANIM === '1') await ev('document.getAnimations().forEach(a=>a.pause());true');
+    // NOVA_PERF_FLOWSTEPS=N: the links' flow in N steps a cycle instead of smooth (N=14 is 10 frames a second), to see what the blur under the glass costs
+    if (process.env.NOVA_PERF_FLOWSTEPS)
+      await ev(`document.head.insertAdjacentHTML('beforeend','<style>svg.links path{animation-timing-function:steps(${Number(process.env.NOVA_PERF_FLOWSTEPS)})!important}</style>');true`);
     const n0 = await ev<number>('NOVA.frames');
     const novaCur = novaOn ? await ev<number>('NOVA.cur') : 0; // the size she really has (the board may fit her smaller)
     // what is animating during the window, by kind, name, iterations, duration and element
@@ -161,7 +161,7 @@ test('idle CPU, memory and a 50,000-line burst', { tag: '@perf' }, async ({}, in
       animations,
     };
     if (novaOn) {
-      // Nova drew all through the window (about 30 frames a second at rest), so its cost is in the number
+      // Nova AI drew all through the window (about 30 frames a second at rest), so its cost is in the number
       expect(novaFrames).toBeGreaterThan(secs * 10);
       await ev('novaShow(false);true');
       await expect(page.locator('#nova')).toBeHidden();

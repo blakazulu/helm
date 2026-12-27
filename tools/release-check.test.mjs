@@ -11,9 +11,9 @@ const read = (...p) => readFileSync(join(ROOT, ...p), 'utf8');
 
 /** Small files that all have version `v`. */
 const files = (v) => ({
-  tauri: JSON.stringify({ productName: 'Helm', version: v }),
-  cargo: `[package]\nname = "helm"\nversion = "${v}"\n\n[dependencies]\nserde = { version = "1.0.0" }\n`,
-  lock: `version = 4\n\n[[package]]\nname = "helm"\nversion = "${v}"\n`,
+  tauri: JSON.stringify({ productName: 'Nova', version: v }),
+  cargo: `[package]\nname = "nova"\nversion = "${v}"\n\n[dependencies]\nserde = { version = "1.0.0" }\n`,
+  lock: `version = 4\n\n[[package]]\nname = "nova"\nversion = "${v}"\n`,
   changelog: `## [Unreleased]\n\n## [${v}] - 2026-12-01\n\n### Fixed\n\n- something\n`,
 });
 
@@ -26,7 +26,7 @@ for (const name of ['cargo', 'lock']) {
   test(`a different version in ${name} stops it`, () => {
     assert.throws(() => checkVersions({ ...files('0.11.2'), [name]: files('0.11.1')[name], tag: '' }), /0\.11\.1.*0\.11\.2/);
   });
-  test(`no helm version in ${name} stops it`, () => {
+  test(`no nova version in ${name} stops it`, () => {
     assert.throws(() => checkVersions({ ...files('0.11.2'), [name]: 'nothing here', tag: '' }), /has no version/);
   });
 }
@@ -41,9 +41,9 @@ test('a version that is not x.y.z stops it', () => {
   assert.throws(() => checkVersions({ ...files('0.11.2; echo hi'), tag: '' }), /version/);
 });
 
-test('the helm package is read, not another package in Cargo.lock', () => {
+test('the nova package is read, not another package in Cargo.lock', () => {
   const f = files('0.11.2');
-  assert.equal(checkVersions({ ...f, lock: '[[package]]\nname = "helm-other"\nversion = "9.9.9"\n\n' + f.lock, tag: '' }), '0.11.2');
+  assert.equal(checkVersions({ ...f, lock: '[[package]]\nname = "nova-other"\nversion = "9.9.9"\n\n' + f.lock, tag: '' }), '0.11.2');
 });
 
 test('files with Windows line endings work', () => {
@@ -70,8 +70,8 @@ for (const eol of ['\n', '\r\n']) {
 
 test('notes say it is not signed, how to check it, and what it changes', () => {
   const text = notes(files('0.11.2').changelog, '0.11.2');
-  for (const part of ['not signed', 'Get-FileHash .\\Helm_0.11.2_x64-setup.exe', 'SHA256SUMS.txt',
-    'gh attestation verify .\\Helm_0.11.2_x64-setup.exe --repo blakazulu/helm', 'administrator', 'Claude Code', 'prove that the code is safe', 'gh auth login', 'Capital and small letters do not matter']) {
+  for (const part of ['not signed', 'Get-FileHash .\\Nova_0.11.2_x64-setup.exe', 'SHA256SUMS.txt',
+    'gh attestation verify .\\Nova_0.11.2_x64-setup.exe --repo blakazulu/nova', 'administrator', 'Claude Code', 'prove that the code is safe', 'gh auth login', 'Capital and small letters do not matter']) {
     assert.ok(text.includes(part), part);
   }
   assert.doesNotMatch(text, /[–—]/);

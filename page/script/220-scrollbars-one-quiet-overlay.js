@@ -6,7 +6,7 @@
    Pointer moves are coalesced the same way and skipped while a button is held (window drags); the area under the
    pointer is looked up once per target, and measured only when its edge state changes. Wheel scrolling is the
    browser's own and goes to the area under the pointer; overscroll-behavior keeps it from chaining to the board.
-   At the ends the wheel pulls the area's content with resistance (Helm's rubber()) and a spring brings it back:
+   At the ends the wheel pulls the area's content with resistance (Nova's rubber()) and a spring brings it back:
    only while already at the end, by transform, never under reduced motion. xterm keeps its own scrollbar, styled
    to match; it shows while the terminal scrolls or with the pointer at its edge, like the rest (qsbTerm).
    Windows' "Always show scrollbars" (and forced colors) turn all of this off for thin native bars (bars-always). */
@@ -60,7 +60,7 @@ function qsbFrame(){QSB.raf=0;
 /* an area changed shape (a minimap came or went): its bar is measured again */
 function qsbRefresh(sc){const b=QSB.bars.get(sc);if(b){QSB.pending.add(sc);qsbKick();}}
 document.addEventListener('scroll',e=>{const t=e.target;if(!(t instanceof Element))return;QSB.pending.add(t);qsbKick();},{capture:true,passive:true});
-/* terminals: xterm's bar fades by itself; Helm shows it only when the user scrolls that terminal (the wheel over it,
+/* terminals: xterm's bar fades by itself; Nova shows it only when the user scrolls that terminal (the wheel over it,
    or Shift+PageUp / PageDown / Home / End in it: qs-on for 850 ms, coalesced to a frame) or with the pointer within
    14 px of its right edge (qs-nv); output scrolling by never shows it */
 const QSB_TERMS=new WeakMap();
@@ -180,9 +180,9 @@ function minimap({box,sc,draw,watch=true}){
     mm.addEventListener('pointermove',mv);mm.addEventListener('pointerup',up);mm.addEventListener('pointercancel',up);});
   mm.addEventListener('wheel',e=>{e.preventDefault();sc.scrollBy(0,e.deltaY*(e.deltaMode===1?16:1));},{passive:false});
   requestAnimationFrame(()=>{layout();paint();});
-  addEventListener('helm-look',redraw);
+  addEventListener('nova-look',redraw);
   return{el:mm,get on(){return on;},redraw,
-    destroy(){removeEventListener('helm-look',redraw);dead=true;ro.disconnect();mo?.disconnect();clearTimeout(drawT);cancelAnimationFrame(raf);cancelAnimationFrame(lraf);sc.removeEventListener('scroll',onScroll);
+    destroy(){removeEventListener('nova-look',redraw);dead=true;ro.disconnect();mo?.disconnect();clearTimeout(drawT);cancelAnimationFrame(raf);cancelAnimationFrame(lraf);sc.removeEventListener('scroll',onScroll);
       mm.remove();box.classList.remove('has-mm');delete sc.dataset.mm;}};
 }
 /* what the minimap draws: text (the editor), blocks of a page (Markdown, Word, diff, PDF), table rows (sheets) */

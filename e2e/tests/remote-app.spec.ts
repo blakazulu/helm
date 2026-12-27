@@ -6,7 +6,7 @@ import { logFiles, sandboxLogs } from '../fixtures/paths';
 import { sideRow } from '../fixtures/deck';
 
 /*
- * Remote status in the Helm app. In sandbox mode Rust answers from <sandbox>/remote.json instead of running gh and
+ * Remote status in the Nova app. In sandbox mode Rust answers from <sandbox>/remote.json instead of running gh and
  * netlify-cli, so the marks and the popover are checked on the real command path without touching GitHub or Netlify.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;

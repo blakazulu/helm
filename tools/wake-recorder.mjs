@@ -4,7 +4,7 @@
  * Serves tools/wake-recorder.html and writes recorded 16 kHz mono 16-bit PCM WAV
  * takes directly to C:\Users\<user>\Documents\HeyNovaTests\positives\ (or --dir).
  *
- * Commands mode: the page also records every turn of Nova's routing eval
+ * Commands mode: the page also records every turn of Nova AI's routing eval
  * (src-tauri/tests/fixtures/nova/eval-cases.json) as <case>.<turn>.wav into
  * C:\Users\<user>\Documents\HeyNovaTests\commands\ (or --commands-dir), the folder
  * NOVA_ROUTE_AUDIO=<dir> points the eval at.

@@ -2,13 +2,13 @@ import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
 
 /**
- * Nova's time (round 66 D; spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Time"): the kind
- * 'time' of Nova's surface. The chip is the timer (a ring and the lead timer's mm:ss, dimmed while paused, the due
- * dot); its card lists every timer and reminder. Nova changes it through show {kind:'time', args} (minutes and label,
+ * Nova AI's time (round 66 D; spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Time"): the kind
+ * 'time' of Nova AI's surface. The chip is the timer (a ring and the lead timer's mm:ss, dimmed while paused, the due
+ * dot); its card lists every timer and reminder. Nova AI changes it through show {kind:'time', args} (minutes and label,
  * remind with at or in_minutes, item with set, or a read whose rows come back only inside an untrusted block); the user
  * through the card (+1, start or pause, remove, Snooze 10 min, Done, and the add field with Enter, nova.cardadd). Kept
  * in canvas-terminal-nova-time; a broken value starts empty (Review Focus 4). Due: the dot, the chime (nsChime, spied),
- * a Windows notification while Helm is out of focus in the app (sandbox mode answers false), a toast in the demo; once
+ * a Windows notification while Nova is out of focus in the app (sandbox mode answers false), a toast in the demo; once
  * per item. Time that jumps (Review Focus 2): the tests move the clock with NS.skew and call timeCatchUp / timeLoad
  * instead of waiting. Every test runs in the app and the demo.
  */
@@ -24,12 +24,12 @@ async function ready(page: Page) {
 async function reset(page: Page) {
   await js(page, `(()=>{NS.skew=0;TIME=TIME_DEF();timeSave();timeArm();closeMenu(true);
     if(window.__nc){nsChime=window.__nc;delete window.__nc;}
-    if(window.__on){desktop.helm.notify=window.__on;delete window.__on;}
+    if(window.__on){desktop.nova.notify=window.__on;delete window.__on;}
     if(Object.hasOwn(document,'hasFocus'))delete document.hasFocus;
     SET.novaChime=true;SET.novaDnd=false;SET.novaQuiet=false;SET.notify=true;SET.notifyText=false;delete SET.novaTellTime;
     DG.q.length=0;clearTimeout(DG.qT);DG.qT=0;
-    if(window.__cue0){desktop.helm.novaCue=window.__cue0;delete window.__cue0;}
-    if(window.__say0){desktop.helm.novaSay=window.__say0;delete window.__say0;}
+    if(window.__cue0){desktop.nova.novaCue=window.__cue0;delete window.__cue0;}
+    if(window.__say0){desktop.nova.novaSay=window.__say0;delete window.__say0;}
     if(window.__inTalk){NOVA.live=false;NOVA.state='resting';NOVA.heardAt=0;NOVA.wakeWait=false;NOVA.lang=__inTalk.lang;delete window.__inTalk;}
     const c=NS.chips.get('time');c?.card?.remove();c?.btn.remove();NS.chips.delete('time');if(NS.el)nsRender();return true;})()`);
 }
@@ -64,7 +64,7 @@ bodies.push(['a timer by voice: the chip is the timer', async (page, errors) => 
     expect(await js<boolean>(page, `document.querySelector('${CHIP} .ns-l').classList.contains('mono')`)).toBe(true);
     expect(await js<boolean>(page, `/monospace|Cascadia|Consolas|Mono|Code/i.test(getComputedStyle(document.querySelector('${CHIP} .ns-l')).fontFamily)`)).toBe(true);
     expect(await js<number>(page, `document.querySelectorAll('${CHIP} .ns-i .rg .pg').length`)).toBe(1);
-    // the tip (and aria-label, which see_helm reads to Nova) holds mm:ss and counts only, never the label
+    // the tip (and aria-label, which see_app reads to Nova AI) holds mm:ss and counts only, never the label
     const tip = await js<string>(page, `document.querySelector('${CHIP}').getAttribute('aria-label')`);
     expect(tip).toMatch(/^Timer, 0[78]:\d\d left$/);
     expect(tip).not.toContain('pasta');
@@ -159,8 +159,8 @@ bodies.push(['due: the dot, the chime, one notification, once', async (page, err
   await reset(page);
   try {
     await spyChime(page);
-    // Helm out of focus; in the app the notification goes to Rust (sandbox mode answers false)
-    await js(page, `window.__nt=[];if(IN_TAURI){window.__on=desktop.helm.notify;desktop.helm.notify=(k,t,b,c)=>{__nt.push(k+':'+t);return window.__on(k,t,b,c).then(v=>{__nt.push('shown:'+v);return v;});};}
+    // Nova out of focus; in the app the notification goes to Rust (sandbox mode answers false)
+    await js(page, `window.__nt=[];if(IN_TAURI){window.__on=desktop.nova.notify;desktop.nova.notify=(k,t,b,c)=>{__nt.push(k+':'+t);return window.__on(k,t,b,c).then(v=>{__nt.push('shown:'+v);return v;});};}
       document.hasFocus=()=>false;true`);
     expect((await show(page, { remind: 'Stand-up', in_minutes: 1 })).ok).toBe(true);
     const t0 = await js<number>(page, 'Date.now()');
@@ -192,7 +192,7 @@ bodies.push(['missed while closed', async (page, errors) => {
   await reset(page);
   try {
     await spyChime(page);
-    // as Helm left it: one reminder 20 minutes late (missed, no chime) and one 5 minutes late (due, one chime)
+    // as Nova left it: one reminder 20 minutes late (missed, no chime) and one 5 minutes late (due, one chime)
     const now = await js<number>(page, 'nsClock()');
     const old = now - 20 * 60e3, fresh = now - 5 * 60e3;
     await js(page, `store.set(TIME_KEY,{timers:[],rem:[{id:'r1',text:'Old one',at:${old},st:'later'},{id:'r2',text:'New one',at:${fresh},st:'later'}],seq:2});timeLoad();true`);
@@ -237,8 +237,8 @@ bodies.push(['Snooze 10 min and Done on a due reminder', async (page, errors) =>
     await snooze.click();
     expect(await js<string>(page, 'TIME.rem[0].st')).toBe('later');
     expect(await js<number>(page, 'Math.round((TIME.rem[0].at-nsClock())/60e3)')).toBe(10);
-    // the moment, then Nova's mark
-    await expect(page.locator(`${CARD} .ns-tm-r small`)).toHaveText(`${await js<string>(page, 'timeWhen(TIME.rem[0].at)')}From Nova`);
+    // the moment, then Nova AI's mark
+    await expect(page.locator(`${CARD} .ns-tm-r small`)).toHaveText(`${await js<string>(page, 'timeWhen(TIME.rem[0].at)')}From Nova AI`);
     // it comes due again after the snooze, with its chime
     await js(page, 'NS.skew+=11*60e3;timeCatchUp(false);true');
     expect(await js<string>(page, 'TIME.rem[0].st')).toBe('due');
@@ -265,7 +265,7 @@ bodies.push(['+1, pause and remove on a timer', async (page, errors) => {
     const row = page.locator(`${CARD} .ns-tm-t`).first();
     await expect(row).toHaveClass(/\brun\b/);
     await expect(row.locator('small')).toContainText('Running');
-    await expect(row.locator('.ns-pd-from')).toHaveText('From Nova');
+    await expect(row.locator('.ns-pd-from')).toHaveText('From Nova AI');
     await row.locator('[data-tm=plus]').click();
     // a minute more left; the ring's whole is never less than what is left (it may have ticked a second already)
     const [total, left] = await js<[number, number]>(page, '[TIME.timers[0].total,timeLeft(TIME.timers[0])]');
@@ -353,12 +353,12 @@ bodies.push(['the time card cannot be closed while it holds something; empty, it
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(["the chime item left Nova's menu; the Settings switch does it", async (page, errors) => {
+bodies.push(["the chime item left Nova AI's menu; the Settings switch does it", async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
     await spyChime(page);
-    // ruling 8: the chime moved to Settings > Nova
+    // ruling 8: the chime moved to Settings > Nova AI
     await js(page, "novaMenu(200,200,'btn');true");
     await expect(page.locator('.menu.on')).toHaveCount(1);
     await expect(menuItem(page, 'Chime for timers and reminders')).toHaveCount(0);
@@ -467,7 +467,7 @@ bodies.push(['due with Notifications off: no Windows notification, the chime and
   await reset(page);
   try {
     await spyChime(page);
-    await js(page, `window.__nt=[];if(IN_TAURI){window.__on=desktop.helm.notify;desktop.helm.notify=(k,t,b,c)=>{__nt.push(k);return window.__on(k,t,b,c);};}
+    await js(page, `window.__nt=[];if(IN_TAURI){window.__on=desktop.nova.notify;desktop.nova.notify=(k,t,b,c)=>{__nt.push(k);return window.__on(k,t,b,c);};}
       document.hasFocus=()=>false;SET.notify=false;true`);
     await show(page, { remind: 'Quiet', in_minutes: 1 });
     await js(page, 'NS.skew=61000;timeCatchUp(false);true');
@@ -488,7 +488,7 @@ bodies.push(["the notification names a timer or reminder only with Show the mess
   await reset(page);
   try {
     await spyChime(page);
-    await js(page, `window.__nt=[];if(IN_TAURI){window.__on=desktop.helm.notify;desktop.helm.notify=(k,t,b,c)=>{__nt.push([k,t,b]);return window.__on(k,t,b,c);};}
+    await js(page, `window.__nt=[];if(IN_TAURI){window.__on=desktop.nova.notify;desktop.nova.notify=(k,t,b,c)=>{__nt.push([k,t,b]);return window.__on(k,t,b,c);};}
       document.hasFocus=()=>false;true`);
     const app = await js<boolean>(page, 'IN_TAURI');
     await show(page, { remind: 'Call Dana', in_minutes: 1 });
@@ -512,7 +512,7 @@ bodies.push(['what comes due together chimes and notifies once', async (page, er
   await reset(page);
   try {
     await spyChime(page);
-    await js(page, `window.__nt=[];if(IN_TAURI){window.__on=desktop.helm.notify;desktop.helm.notify=(k,t,b,c)=>{__nt.push([k,t,b]);return window.__on(k,t,b,c);};}
+    await js(page, `window.__nt=[];if(IN_TAURI){window.__on=desktop.nova.notify;desktop.nova.notify=(k,t,b,c)=>{__nt.push([k,t,b]);return window.__on(k,t,b,c);};}
       document.hasFocus=()=>false;true`);
     await show(page, { remind: 'One', in_minutes: 1 });
     await show(page, { remind: 'Two', in_minutes: 2 });
@@ -587,7 +587,7 @@ bodies.push(['a hidden dock stays hidden and in its order when a kept timer come
     expect(await js<boolean>(page, 'NS.S.hidden')).toBe(true);
     // the other always-present chips (answer, news, digest) join the order; pad and time keep theirs
     expect(await js<string[]>(page, "NS.S.order.filter(k=>k==='pad'||k==='time')")).toEqual(['pad', 'time']);
-    // the Nova hub: the right wing collapsed, no tab
+    // the Nova AI hub: the right wing collapsed, no tab
     expect(await js<boolean>(page, "nsInHub()&&HUB.wingR.classList.contains('gone')&&HUB.wingR.offsetWidth===0")).toBe(true);
     expect(await js<string[]>(page, "store.get(NS_KEY).order.filter(k=>k==='pad'||k==='time')")).toEqual(['pad', 'time']);
     expect(await js<string>(page, 'TIME.timers[0].id')).toBe('t1');
@@ -634,9 +634,9 @@ appBodies.push(['a due reminder is said in a talk and outside one', async (page,
   try {
     await spyChime(page);
     await monday(page);
-    await js(page, `window.__cues=[];window.__says=[];window.__cue0=desktop.helm.novaCue;window.__say0=desktop.helm.novaSay;
-      desktop.helm.novaCue=(k,names,n)=>{__cues.push([k,names,n]);return Promise.resolve('sent');};
-      desktop.helm.novaSay=(k,names,n,l)=>{__says.push([k,names,n,l]);return Promise.resolve('said');};
+    await js(page, `window.__cues=[];window.__says=[];window.__cue0=desktop.nova.novaCue;window.__say0=desktop.nova.novaSay;
+      desktop.nova.novaCue=(k,names,n)=>{__cues.push([k,names,n]);return Promise.resolve('sent');};
+      desktop.nova.novaSay=(k,names,n,l)=>{__says.push([k,names,n,l]);return Promise.resolve('said');};
       window.__inTalk={lang:NOVA.lang};NOVA.live=true;NOVA.state='listening';NOVA.heardAt=0;NOVA.wakeWait=false;NOVA.lang='en';true`);
     // in a talk: one cue with no names, the chime as before
     expect((await show(page, { remind: 'Stand-up', in_minutes: 1 })).ok).toBe(true);
@@ -666,9 +666,9 @@ appBodies.push(['timers set to Chime are said in a talk only; Nothing is not sai
   await reset(page);
   try {
     await spyChime(page);
-    await js(page, `window.__cues=[];window.__says=[];window.__cue0=desktop.helm.novaCue;window.__say0=desktop.helm.novaSay;
-      desktop.helm.novaCue=(k,names,n)=>{__cues.push([k,names,n]);return Promise.resolve('sent');};
-      desktop.helm.novaSay=(k,names,n,l)=>{__says.push([k,names,n,l]);return Promise.resolve('said');};
+    await js(page, `window.__cues=[];window.__says=[];window.__cue0=desktop.nova.novaCue;window.__say0=desktop.nova.novaSay;
+      desktop.nova.novaCue=(k,names,n)=>{__cues.push([k,names,n]);return Promise.resolve('sent');};
+      desktop.nova.novaSay=(k,names,n,l)=>{__says.push([k,names,n,l]);return Promise.resolve('said');};
       window.__inTalk={lang:NOVA.lang};NOVA.live=true;NOVA.state='listening';NOVA.heardAt=0;NOVA.wakeWait=false;NOVA.lang='en';SET.novaTellTime='chime';true`);
     expect((await show(page, { minutes: 1, label: 'tea' })).ok).toBe(true);
     await js(page, 'NS.skew+=61000;timeCatchUp(false);true');
@@ -691,11 +691,11 @@ appBodies.push(['timers set to Chime are said in a talk only; Nothing is not sai
   expect(errors).toEqual([]);
 }]);
 
-test.describe("Nova's time (app)", { tag: ['@app', '@novasurface'] }, () => {
+test.describe("Nova AI's time (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of [...bodies, ...appBodies]) test(name, async ({ app }) => body(app.page, app.consoleErrors));
 });
 
-test.describe("Nova's time (demo)", { tag: ['@demo', '@novasurface'] }, () => {
+test.describe("Nova AI's time (demo)", { tag: ['@demo', '@novasurface'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors));
 });

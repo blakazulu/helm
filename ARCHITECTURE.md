@@ -1,19 +1,19 @@
-# Helm architecture
+# Nova architecture
 
-A map of how Helm fits together, for anyone who wants to read, change or fork it. For every function name and edge case, see the deep dive in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). For a clickable version of this page, open the [interactive architecture map](https://raw.githack.com/blakazulu/helm/master/docs/architecture.html) ([source](docs/architecture.html)).
+A map of how Nova fits together, for anyone who wants to read, change or fork it. For every function name and edge case, see the deep dive in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). For a clickable version of this page, open the [interactive architecture map](https://raw.githack.com/blakazulu/nova/master/docs/architecture.html) ([source](docs/architecture.html)).
 
 ## The big idea: one page, a Rust backend under it
 
-All of Helm's interface is one self-contained web page, built from the parts in [`page/`](page/) (joined by `tools/stitch.mjs`): styles, markup and a single script, with no bundler. The terminal library it needs, xterm.js, ships with it in [`lib/`](lib/README.md), so Helm starts without the internet. Helm is an installable Windows app; the same page also runs in a browser as a demo, and only the layer under it changes:
+All of Nova's interface is one self-contained web page, built from the parts in [`page/`](page/) (joined by `tools/stitch.mjs`): styles, markup and a single script, with no bundler. The terminal library it needs, xterm.js, ships with it in [`lib/`](lib/README.md), so Nova starts without the internet. Nova is an installable Windows app; the same page also runs in a browser as a demo, and only the layer under it changes:
 
 | Mode | Where it runs | What gives it real powers |
 | --- | --- | --- |
-| **Helm app** | A Windows app built with Tauri 2 and WebView2 | A Rust backend in `src-tauri/` |
+| **Nova app** | A Windows app built with Tauri 2 and WebView2 | A Rust backend in `src-tauri/` |
 | **Demo** | Any browser | Nothing: sample files and pretend shells in memory |
 
 The page never asks which mode it is in when it does ordinary work. It talks to two small interfaces, and each mode plugs its own implementation in at startup.
 
-Helm started as a Claude artifact; that path was removed on 2026-11-29, and the app is the way to run Helm.
+Nova started as a Claude artifact; that path was removed on 2026-11-29, and the app is the way to run Nova.
 
 ```mermaid
 flowchart TB
@@ -35,7 +35,7 @@ flowchart TB
 
 ### The shim
 
-In the app, `tauriDesktop()` gives the page a `desktop` object (files, shells, commands) whose names and result shapes the page was written against. Each call becomes a Tauri `invoke` of a Rust command. Rust-only extras (git status in one call, the file watcher, search, machine data and more) sit under `desktop.helm`.
+In the app, `tauriDesktop()` gives the page a `desktop` object (files, shells, commands) whose names and result shapes the page was written against. Each call becomes a Tauri `invoke` of a Rust command. Rust-only extras (git status in one call, the file watcher, search, machine data and more) sit under `desktop.nova`.
 
 ## Inside the page
 
@@ -60,7 +60,7 @@ The script is long but organized in blocks, each owning one part of the screen:
 
 | Group | Modules | Job |
 | --- | --- | --- |
-| Core | `lib`, `commands`, `job`, `closing`, `logging`, `perf`, `settings`, `admin` | Startup order, a kill-on-close job so every child process dies with Helm, safe closing, logs, Start as administrator |
+| Core | `lib`, `commands`, `job`, `closing`, `logging`, `perf`, `settings`, `admin` | Startup order, a kill-on-close job so every child process dies with Nova, safe closing, logs, Start as administrator |
 | Shells and files | `pty`, `exec`, `fsops`, `os`, `fileops`, `transfer`, `clip`, `locks` | ConPTY terminals, commands, reading and writing files, Recycle Bin, copy and move, the Explorer clipboard, "who is locking this file" |
 | Projects | `git`, `watch`, `remote` | Git status in one call, a file watcher that triggers refreshes, CI and deploy status through `gh` and netlify-cli |
 | Search | `search`, `grep` | An in-memory index of every file name with fuzzy matching on all cores; search in files with ripgrep's crates |
@@ -104,7 +104,7 @@ Only active projects are watched (the root's project, visible rows, projects wit
 
 ### Agent state
 
-Helm never asks a model what Claude is doing. It reads the bottom of the terminal's screen with a pure parser (`AGP`) on the busy and idle edges, after you type, and every 1.5 seconds for agents in view while Helm has the focus. Optional Claude Code hooks write small state files that a watcher picks up, and the newer reading wins. Two more hooks only tell Claude to save HTML mockups in the project's `mockups` folder, which Helm watches. Every view (status strip, bar button, hover card, cockpit) reads the same model, `t.ag`, and repaints once per frame.
+Nova never asks a model what Claude is doing. It reads the bottom of the terminal's screen with a pure parser (`AGP`) on the busy and idle edges, after you type, and every 1.5 seconds for agents in view while Nova has the focus. Optional Claude Code hooks write small state files that a watcher picks up, and the newer reading wins. Two more hooks only tell Claude to save HTML mockups in the project's `mockups` folder, which Nova watches. Every view (status strip, bar button, hover card, cockpit) reads the same model, `t.ag`, and repaints once per frame.
 
 ### Search
 
@@ -112,10 +112,10 @@ The file name index is built off the main thread when the sidebar folder is set,
 
 ## Security model
 
-- **The page is locked down.** A strict Content Security Policy: scripts only from Helm itself (Tauri adds hashes for its inline script) and from jsdelivr, where the PDF, Word and Excel preview libraries are pinned to exact versions with integrity hashes. Frames may only load Helm's own preview origins.
-- **Previews get their own origins.** HTML previews load from `helmpreview://`, video from `helmmedia://` (random one-file tokens), dev servers inside a wrapper on `helmdev://`. None can reach the network or Helm's backend.
-- **Patched Tauri.** WebView2 gives every frame Tauri's internals, so the vendored Tauri only serves channel data to Helm's own origin. A test tries to steal terminal output from a frame and must fail.
-- **Everything ends with Helm.** All child processes join a Windows job with kill-on-close.
+- **The page is locked down.** A strict Content Security Policy: scripts only from Nova itself (Tauri adds hashes for its inline script) and from jsdelivr, where the PDF, Word and Excel preview libraries are pinned to exact versions with integrity hashes. Frames may only load Nova's own preview origins.
+- **Previews get their own origins.** HTML previews load from `novapreview://`, video from `novamedia://` (random one-file tokens), dev servers inside a wrapper on `novadev://`. None can reach the network or Nova's backend.
+- **Patched Tauri.** WebView2 gives every frame Tauri's internals, so the vendored Tauri only serves channel data to Nova's own origin. A test tries to steal terminal output from a frame and must fail.
+- **Everything ends with Nova.** All child processes join a Windows job with kill-on-close.
 - **Logs are clean.** Failures, counts and timings only.
 
 ## Performance principles
@@ -123,7 +123,7 @@ The file name index is built off the main thread when the sidebar folder is set,
 - Terminals render with WebGL (up to 12 at once, with a fallback).
 - No DOM work per output chunk or per scroll event; everything is coalesced to one frame.
 - State changes update one button, never rebuild a list.
-- Polling happens only for what is visible and only while Helm has the focus.
+- Polling happens only for what is visible and only while Nova has the focus.
 - Heavy libraries (pdf.js, mammoth, read-excel-file) load on first use only.
 
 Measured numbers: [docs/STRESS.md](docs/STRESS.md).

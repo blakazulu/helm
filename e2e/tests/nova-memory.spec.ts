@@ -5,12 +5,12 @@ import { expect, logFiles, sandboxLogs, test } from '../fixtures';
 import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
- * Nova's memory: the tools recall, remember and forget and the memory question (plan
+ * Nova AI's memory: the tools recall, remember and forget and the memory question (plan
  * docs/superpowers/plans/2026-12-16-nova-memory.md, Task 4; part 7695). The tests call novaRunTool as Rust's 'tool' event
  * does and feed the user's words through memHeard (novaHeard calls it with every 'heard' caption). A save the user asked
  * for (a remember word in the last heard turn, memAsked) runs at once; anything else answers needs_yes and runs on the
- * same call again once a short yes was heard after Nova finished asking, while she was quiet. A typed turn, a cue or
- * Nova's own call is never a yes. The app's vault is the sandbox's (memoryApi() is desktop.helm.memory); the demo's is
+ * same call again once a short yes was heard after Nova AI finished asking, while she was quiet. A typed turn, a cue or
+ * Nova AI's own call is never a yes. The app's vault is the sandbox's (memoryApi() is desktop.nova.memory); the demo's is
  * DEMO_MEM (demoMemory). Memory off declares none of the three tools; the log has memory {op, ok, ms, n} only.
  */
 
@@ -22,11 +22,11 @@ type Answer = { ok?: boolean; said?: string; error?: string; needs_yes?: boolean
 type Note = { id: string; title: string; text: string };
 const run = (page: Page, name: string, args: unknown) => js<Answer>(page, `novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)})`);
 const list = (page: Page) => js<Note[]>(page, 'memoryApi().list()');
-/** The user's words, heard once Nova asked: the question is moved 3 s back, she spoke and stopped a second ago. */
+/** The user's words, heard once Nova AI asked: the question is moved 3 s back, she spoke and stopped a second ago. */
 const yesHeard = (page: Page, text = 'yes') =>
   js(page, `(()=>{if(MEM.q)MEM.q.at=performance.now()-3000;novaSpoke('speaking');novaSpoke('listening');NAP.talkEnd=performance.now()-1000;
     MEM.cap=null;memHeard(${JSON.stringify(text)},true);return true})()`);
-/** The user's words while Nova has been quiet a second (a fresh caption). */
+/** The user's words while Nova AI has been quiet a second (a fresh caption). */
 const said = (page: Page, text: string) =>
   js(page, `(()=>{NAP.talking=false;NAP.talkEnd=performance.now()-1000;MEM.cap=null;memHeard(${JSON.stringify(text)},true);return true})()`);
 const verdict = (page: Page, text: string) => js<string | null>(page, `memVerdict(novaToks(${JSON.stringify(text)}))`);
@@ -85,18 +85,18 @@ bodies.push(['remember with a remember word saves at once', async (page, errors,
   expect((await run(page, 'remember', { text: 'Asked about Rust' })).needs_yes).toBe(true);
   expect((await list(page)).some((n) => n.text === 'Asked about Rust')).toBe(false);
   await js(page, 'memEnded();true');
-  // said while Nova still spoke (or right after her voice): no request
+  // said while Nova AI still spoke (or right after her voice): no request
   expect(await js<boolean>(page, `(()=>{memEnded();NAP.talking=true;MEM.cap=null;memHeard('remember that I use vim',true);NAP.talking=false;return memAsked()})()`)).toBe(false);
   // a new user turn and a typed turn clear the last spoken remember word
   expect(await asks(page, 'remember that I use vim')).toBe(true);
   expect(await js<boolean>(page, 'novaTurn();memAsked()')).toBe(false);
   expect(await asks(page, 'remember that I use vim')).toBe(true);
   // (a typed line that went: the app's Rust call stubbed to 'sent'; the demo's typed line goes nowhere and clears nothing)
-  if (w === 'app') await js(page, `window.__tt=desktop.helm.novaTextTurn;desktop.helm.novaTextTurn=async()=>'sent';NOVA.live=true;true`);
+  if (w === 'app') await js(page, `window.__tt=desktop.nova.novaTextTurn;desktop.nova.novaTextTurn=async()=>'sent';NOVA.live=true;true`);
   try {
     expect(await js<boolean>(page, `nsTypeToNova('hello').then(()=>memAsked())`)).toBe(w === 'demo');
   } finally {
-    if (w === 'app') await js(page, 'desktop.helm.novaTextTurn=window.__tt;NOVA.live=false;true');
+    if (w === 'app') await js(page, 'desktop.nova.novaTextTurn=window.__tt;NOVA.live=false;true');
   }
   // proposed: true asks even after a remember word
   await js(page, 'memEnded();true');
@@ -115,7 +115,7 @@ bodies.push(['a save the user did not ask for waits for a yes', async (page, err
   expect((await list(page)).length).toBe(before);
   // the same call before any yes asks again, and saves nothing
   expect((await run(page, 'remember', { text: 'Likes green tea' })).needs_yes).toBe(true);
-  // a yes while Nova still speaks does not count; a yes inside a sentence with a no word does not either
+  // a yes while Nova AI still speaks does not count; a yes inside a sentence with a no word does not either
   await js(page, `MEM.q.at=performance.now()-3000;NAP.talking=true;MEM.cap=null;memHeard('yes',true);NAP.talking=false;true`);
   expect(await js<boolean>(page, 'MEM.q.ok')).toBe(false);
   expect(await verdict(page, 'yes, sure, but no, not that one')).toBe('no');
@@ -147,11 +147,11 @@ bodies.push(['a typed turn is never a yes', async (page, errors, w) => {
   expect((await run(page, 'remember', { text: 'Typed yes note' })).needs_yes).toBe(true);
   await js(page, `MEM.q.at=performance.now()-3000;novaSpoke('speaking');novaSpoke('listening');NAP.talkEnd=performance.now()-1000;true`);
   // the typed line as nsTypeToNova sends it (the app's Rust call stubbed to 'sent'; the demo answers 'demo')
-  if (w === 'app') await js(page, `window.__tt=desktop.helm.novaTextTurn;desktop.helm.novaTextTurn=async()=>'sent';NOVA.live=true;true`);
+  if (w === 'app') await js(page, `window.__tt=desktop.nova.novaTextTurn;desktop.nova.novaTextTurn=async()=>'sent';NOVA.live=true;true`);
   try {
     expect(await js<string>(page, `nsTypeToNova('yes')`)).toBe(w === 'app' ? 'sent' : 'demo');
   } finally {
-    if (w === 'app') await js(page, 'desktop.helm.novaTextTurn=window.__tt;NOVA.live=false;true');
+    if (w === 'app') await js(page, 'desktop.nova.novaTextTurn=window.__tt;NOVA.live=false;true');
   }
   expect(await js<boolean>(page, 'MEM.q.ok')).toBe(false);
   expect((await run(page, 'remember', { text: 'Typed yes note' })).needs_yes).toBe(true);
@@ -160,7 +160,7 @@ bodies.push(['a typed turn is never a yes', async (page, errors, w) => {
   expect(await js<boolean>(page, `memSkip(new MouseEvent('click'))`)).toBe(false);
   expect(await js<boolean>(page, 'memOpen()')).toBe(true);
   expect((await list(page)).some((n) => n.text === 'Typed yes note')).toBe(false);
-  // two quick Keep clicks save once (the Memory card is Task 5: a stand-in for its trusted click), and Nova's repeat call
+  // two quick Keep clicks save once (the Memory card is Task 5: a stand-in for its trusted click), and Nova AI's repeat call
   // hears that it is done
   expect(await js<boolean[]>(page, `(()=>{const e={isTrusted:true};return Promise.all([memKeep(e),memKeep(e)])})()`)).toEqual([true, false]);
   expect((await list(page)).filter((n) => n.text === 'Typed yes note').length).toBe(1);
@@ -239,7 +239,7 @@ bodies.push(['one memory question at a time; it lapses, and the talk\'s end drop
   await said(page, 'remember that I like jazz');
   expect(await run(page, 'remember', { text: 'Likes jazz ' + stem })).toEqual({ error: one });
   expect((await list(page)).some((x) => x.text === 'Likes jazz ' + stem)).toBe(false);
-  // while it is up the speak-up queue holds Helm's cues (the app's talk; the demo has its own rule)
+  // while it is up the speak-up queue holds Nova's cues (the app's talk; the demo has its own rule)
   if (w === 'app') {
     const ready2 = await js<boolean[]>(page, `(()=>{const k=['live','state','starting','wakeWait','heardAt'],was=Object.fromEntries(k.map(x=>[x,NOVA[x]]));
       Object.assign(NOVA,{live:true,state:'listening',starting:false,wakeWait:false,heardAt:0});const q=MEM.q;
@@ -279,7 +279,7 @@ bodies.push(['memory off declares no memory tools', async (page, errors) => {
     for (const t of ['recall', 'remember', 'forget']) expect(off, t).not.toContain(t);
     expect(await js<string[]>(page, 'novaTools(true).map(t=>t.name)')).not.toContain('recall');
     // a talk that still has the tools hears that memory is off
-    expect((await run(page, 'recall', { query: 'pnpm' })).error).toBe('Memory is off in Settings > Nova, so nothing was kept or read.');
+    expect((await run(page, 'recall', { query: 'pnpm' })).error).toBe('Memory is off in Settings > Nova AI, so nothing was kept or read.');
   } finally {
     await js(page, 'memoryApi().dirSet({on:true}).then(()=>memFresh())');
   }
@@ -289,7 +289,7 @@ bodies.push(['memory off declares no memory tools', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Change folder asks first for a folder that is not Nova\'s own', async (page, errors) => {
+bodies.push(['Change folder asks first for a folder that is not Nova AI\'s own', async (page, errors) => {
   await ready(page);
   const plain = (p: string) => js<boolean>(page, `memDirPlain(${JSON.stringify(p)})`);
   for (const p of ['C:\\', 'D:', 'C:\\Users', 'C:\\Users\\', 'C:\\Users\\sam', 'C:\\Users\\sam\\', 'C:\\\\Users\\\\sam', 'C:/Users/sam', 'C:\\Windows\\System32',
@@ -324,8 +324,8 @@ bodies.push(['nothing of a note reaches the log', async (page, errors, w, sandbo
 }]);
 
 /*
- * The Memory card, the About you form and Settings > Nova's memory rows (Task 6, part 76951; the look is round 80 D). The
- * card is the 'memory' kind of Nova's surface (its chip always in the dock): Notes and About you tabs, the gold band of
+ * The Memory card, the About you form and Settings > Nova AI's memory rows (Task 6, part 76951; the look is round 80 D). The
+ * card is the 'memory' kind of Nova AI's surface (its chip always in the dock): Notes and About you tabs, the gold band of
  * the memory question with Keep and Skip (the user's own clicks: page.click is trusted), the notes newest first with
  * search, Edit (keeps the date) and Forget (asks first), the profile as stickers. Memory off: the card says so.
  */
@@ -468,7 +468,7 @@ bodies.push(['Keep on a waiting proposal saves it; Skip drops it', async (page, 
   await expect.poll(async () => (await js<{ text: string; source: string }[]>(page, 'memoryApi().list()')).find((x) => x.text === 'Deploys on Fridays ' + stem)?.source).toBe('proposed');
   await expect(band).toBeHidden();
   await expect(card(page).locator('.nmc-tr', { hasText: 'Deploys on Fridays ' + stem })).toHaveCount(1);
-  // Nova's repeat call hears that it is done, never a second save
+  // Nova AI's repeat call hears that it is done, never a second save
   expect((await run(page, 'remember', { text: 'Deploys on Fridays ' + stem, proposed: true })).ok).toBe(true);
   expect((await list(page)).filter((x) => x.text === 'Deploys on Fridays ' + stem).length).toBe(1);
   // Skip
@@ -509,7 +509,7 @@ bodies.push(['the off switch hides the tools and says memory is off on the card'
   if ((await page.locator('[data-nv-fh="memory"]').getAttribute('aria-expanded')) !== 'true') await page.locator('[data-nv-fh="memory"]').click();
   const sw = page.locator('[data-sw="novaMemory"]');
   await expect(sw).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('[data-nv-fold="memory"] .nv-note')).toHaveText('The profile and the notes Nova recalls are sent to Google with the talk.');
+  await expect(page.locator('[data-nv-fold="memory"] .nv-note')).toHaveText('The profile and the notes Nova AI recalls are sent to Google with the talk.');
   await expect(page.locator('[data-out="memDir"]')).not.toHaveText('Reading...');
   try {
     await sw.click();
@@ -550,7 +550,7 @@ bodies.push(['the About you form shows once after the key is saved and fills the
     await keySaved(page, w);
     const f = page.locator('.nmf');
     await expect(f).toBeVisible();
-    await expect(f.locator('h2')).toHaveText('Want Nova to know anything about you?');
+    await expect(f.locator('h2')).toHaveText('Want Nova AI to know anything about you?');
     // the form takes the focus a frame after it shows: a fill before that could be typed into Name
     await expect(f.locator('[data-mf-sec="Name"]')).toBeFocused();
     await f.locator('[data-mf-sec="Work"]').fill('Frontend lead ' + stem);
@@ -709,12 +709,12 @@ bodies.push(['the About you tab edits a sticker', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
-test.describe('Nova memory (app)', { tag: ['@app', '@nova', '@memory'] }, () => {
+test.describe('Nova AI memory (app)', { tag: ['@app', '@nova', '@memory'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox));
 });
 
-test.describe('Nova memory (demo)', { tag: ['@demo', '@nova', '@memory'] }, () => {
+test.describe('Nova AI memory (demo)', { tag: ['@demo', '@nova', '@memory'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

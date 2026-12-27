@@ -1,6 +1,6 @@
-/* ==================== Nova's surface: the show tool ====================
+/* ==================== Nova AI's surface: the show tool ====================
    One declared tool for every card kind (spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "How
-   Nova shows a card"), built like helm_tool's map: show {kind, args?, open?, details?}. kind is an enum of the
+   Nova AI shows a card"), built like nova_tool's map: show {kind, args?, open?, details?}. kind is an enum of the
    registered kinds (NS_KINDS; test kinds, whose names start with __, run but are never declared); its description is
    one head sentence, the time now (nsNowLine, so Gemini can turn "Friday" or "at three" into a date) and one
    'kind: line' per kind. details:true answers the kind's line and schema and runs nothing; args (a JSON object as a
@@ -9,14 +9,14 @@
    (the user asked to see it) opens its card with the fresh ring, unless a question (dialogOpen) or the tour is on
    screen; otherwise its chip lands with the gold dot and a ping (nsChip). The log: nsChip's surface shown line
    (the kind's key, asked); never arguments or answers. */
-const NS_SHOW_HEAD="Shows Nova's cards in her dock and changes what they hold. kind picks the card; args is a JSON object of the kind's fields, as its line says (leave it out to just show the card); open:true only when the user asked to see it. details:true answers a kind's fields.";
+const NS_SHOW_HEAD="Shows Nova AI's cards in her dock and changes what they hold. kind picks the card; args is a JSON object of the kind's fields, as its line says (leave it out to just show the card); open:true only when the user asked to see it. details:true answers a kind's fields.";
 const NS_DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 /* "Now: Thursday 2026-12-10 14:05 local." from the surface's clock, in the PC's own time zone */
 function nsNowLine(){
   const d=new Date(nsClock()),p=n=>String(n).padStart(2,'0');
   return 'Now: '+NS_DAYS[d.getDay()]+' '+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+' local.';
 }
-/* the kinds the catalog declares: registered, never a test kind and never one with def.noShow (the web card: Nova shows
+/* the kinds the catalog declares: registered, never a test kind and never one with def.noShow (the web card: Nova AI shows
    it through its alias kinds, answer and news, whose schemas stay as they are) */
 const nsShowKinds=()=>Object.keys(NS_KINDS).filter(k=>!k.startsWith('__')&&!NS_KINDS[k].noShow);
 async function nsShowTool(a,ctx){
@@ -29,7 +29,7 @@ async function nsShowTool(a,ctx){
   /* a list's kind (def.readOpens) asked for its details without args is read and opened too: she then says it is shown */
   const more=novaBool(a.details)===true;
   if(more&&!def.readOpens)return{ok:true,tool:kind,description:def.line,parameters:text};
-  /* she is showing the answer or the news herself (the call may fail its check and be sent again): no item of Helm's own
+  /* she is showing the answer or the news herself (the call may fail its check and be sent again): no item of Nova's own
      in the Web card for the search besides (the user, 2026-12-15: it opened the answer and the news together) */
   if(nsKindOf(kind)==='web')wsAutoOff();
   let args=nsArgsMend(a.args,kind);
@@ -72,7 +72,7 @@ function nsArgsMend(v,kind){
 }
 /* a kind whose content changed lands: its open card comes to the front with the fresh ring; else its chip lands, and
    opens its card when want (the user asked, or the kind opens by itself) and no question (dialogOpen) or the tour is on
-   screen. An answer or news lands on the web card (nsKindOf); so does the item Helm adds by itself for a search Nova
+   screen. An answer or news lands on the web card (nsKindOf); so does the item Nova adds by itself for a search Nova AI
    did not show (part 7671) */
 function nsLand(kind,want){
   kind=nsKindOf(kind);

@@ -1,6 +1,6 @@
-/* ==================== Nova's setup wizard (round 71 A, the user's pick 2026-12-13; mockups/round71/a-setup-wizard.html) ====================
+/* ==================== Nova AI's setup wizard (round 71 A, the user's pick 2026-12-13; mockups/round71/a-setup-wizard.html) ====================
    Ported from the mockup's own styles and r71.css (the glass, the controls, the voice rows, the five events), every rule
-   under .nwz so nothing reaches the rest of the page. --k is the mockup's 1.15 at Helm's default text size and follows
+   under .nwz so nothing reaches the rest of the page. --k is the mockup's 1.15 at Nova's default text size and follows
    the user's size. */
 .nwz{position:fixed;inset:0;z-index:100001;--gold:#FFC83C;--k:calc(var(--s) * 1.15);font-size:calc(13px*var(--k));line-height:1.45;color:var(--text)}
 .nwz .nwz-dim{position:absolute;inset:0;background:light-dark(rgba(240,240,248,.74),rgba(6,6,14,.66));animation:nwzDim 220ms ease-out both}

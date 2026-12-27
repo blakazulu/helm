@@ -162,17 +162,17 @@ async function docViewer(host){
   return v;
 }
 
-/* HTML: a sandboxed frame (no allow-same-origin: no access to Helm, its storage or its APIs) with a CSP inside
-   the page that blocks every network load; scripts only after "Run scripts" (allow-scripts). In the Helm app the
-   frame loads the page from its own origin (helmpreview, served by Rust with the same CSP as a header), since a
+/* HTML: a sandboxed frame (no allow-same-origin: no access to Nova, its storage or its APIs) with a CSP inside
+   the page that blocks every network load; scripts only after "Run scripts" (allow-scripts). In the Nova app the
+   frame loads the page from its own origin (novapreview, served by Rust with the same CSP as a header), since a
    srcdoc frame would inherit the app's script hashes and could never run a script; elsewhere it is a srcdoc. */
-/* files: the page is served by the Helm app with its folder (preview.rs), so its CSS, images, fonts and media (and
+/* files: the page is served by the Nova app with its folder (preview.rs), so its CSS, images, fonts and media (and
    scripts, while on) may load from the preview origin, which serves only files of that folder; never the network */
-const PV_ORIGINS='http://helmpreview.localhost helmpreview:';
-const pvPageUrl=(id,name)=>window.__TAURI__.core.convertFileSrc(id,'helmpreview')+'/'+encodeURIComponent(name||'index.html');
+const PV_ORIGINS='http://novapreview.localhost novapreview:';
+const pvPageUrl=(id,name)=>window.__TAURI__.core.convertFileSrc(id,'novapreview')+'/'+encodeURIComponent(name||'index.html');
 function pvSrcdoc(text,scripts,files){
   /* scripts off: they are taken out too (the sandbox would block them anyway, but noisily). Handler attributes
-     go before the page is parsed, since a parsed one counts as a blocked inline handler under Helm's own CSP. */
+     go before the page is parsed, since a parsed one counts as a blocked inline handler under Nova's own CSP. */
   if(!scripts){try{for(let was='';was!==text;){was=text;text=text.replace(/(<[a-z][^>]*?)\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,'$1');}
     const d=new DOMParser().parseFromString(text,'text/html');d.querySelectorAll('script,meta[http-equiv="refresh" i]').forEach(x=>x.remove());
     for(const e of d.querySelectorAll('*'))for(const a of [...e.attributes])if(/^on/i.test(a.name)||/^\s*javascript:/i.test(a.value))e.removeAttribute(a.name);
@@ -186,7 +186,7 @@ function pvSrcdoc(text,scripts,files){
   const meta=`<meta http-equiv="Content-Security-Policy" content="${csp}">`+relay,m=/^\uFEFF?\s*<!doctype[^>]*>/i.exec(text);
   return m?text.slice(0,m[0].length)+meta+text.slice(m[0].length):meta+text;
 }
-const DEVICES=[[375,'Phone'],[768,'Tablet'],[1280,'Laptop'],[0,'Fill']],PV_CTRL_I='helm-preview:ctrl-i',PV_KEY='helm-preview:key';
+const DEVICES=[[375,'Phone'],[768,'Tablet'],[1280,'Laptop'],[0,'Fill']],PV_CTRL_I='nova-preview:ctrl-i',PV_KEY='nova-preview:key';
 function htmlViewer(host){
   const ev=pvEmitter(),el=pvDiv('htv'),text=host.text;
   el.innerHTML=`<div class="hstage"><div class="hdev"></div></div>`;
@@ -197,11 +197,11 @@ function htmlViewer(host){
   /* the title without parsing the page (its handler attributes would count as blocked inline scripts) */
   const title=(()=>{const m=/<title[^>]*>([\s\S]*?)<\/title>/i.exec(text);if(!m)return '';const t=document.createElement('textarea');t.innerHTML=m[1].slice(0,500);return t.value.trim();})();
   const lines=text.split('\n').length;
-  let pid=null,gen=0;const viaApp=IN_TAURI&&!!desktop?.helm?.previewPut;
+  let pid=null,gen=0;const viaApp=IN_TAURI&&!!desktop?.nova?.previewPut;
   async function load(on){const doc=pvSrcdoc(text,on,viaApp&&!!host.path),g=++gen;fr.setAttribute('sandbox',on?'allow-scripts':'');
     if(!viaApp){fr.srcdoc=doc;if(!fr.isConnected)dev.append(fr);return;}
-    const drop=id=>{desktop.helm.previewDrop(id).catch(()=>{});};
-    try{const id=await desktop.helm.previewPut(doc,on,host.path?FS.parent(host.path):null,host.name);if(g!==gen||dead){drop(id);return;}
+    const drop=id=>{desktop.nova.previewDrop(id).catch(()=>{});};
+    try{const id=await desktop.nova.previewPut(doc,on,host.path?FS.parent(host.path):null,host.name);if(g!==gen||dead){drop(id);return;}
       /* at /<id>/<name>, so the page's relative links resolve to /<id>/<path>: files of its folder */
       if(pid)drop(pid);pid=id;fr.src=pvPageUrl(id,host.name);if(!fr.isConnected)dev.append(fr);}
     catch(e){if(g!==gen||dead)return;log.warn('preview','html page not kept',{reason:e?.name||'Error'});fr.remove();
@@ -216,7 +216,7 @@ function htmlViewer(host){
     setDevice(d){device=d;W.to(d||avail().w);ev.emit('device');},
     setScripts(on){scripts=on;load(on);log.info('preview','html scripts',{on});ev.emit('scripts');},
     stat(){return (scripts?'Sandboxed: scripts on, network off':'Sandboxed: scripts and network off')+(device?`  ·  ${device} px${scale<1?' at '+Math.round(scale*100)+'%':''}`:'');},
-    destroy(){dead=true;gen++;ro.disconnect();W.stop();if(pid)desktop.helm.previewDrop(pid).catch(()=>{});pid=null;fr.remove();}};
+    destroy(){dead=true;gen++;ro.disconnect();W.stop();if(pid)desktop.nova.previewDrop(pid).catch(()=>{});pid=null;fr.remove();}};
   log.info('preview','opened',{type:'html',bytes:host.size});
   return v;
 }

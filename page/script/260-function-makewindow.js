@@ -78,7 +78,7 @@ function useGpu(t){
 }
 /* xterm's WebGL renderer (addon-webgl 0.19) draws a box for every run of cells whose background word is not zero,
    and that word also holds flags: dim, italic, a link, a curly underline. A run with the default background is then
-   painted in the theme background at full opacity, and Helm's is transparent, so it came out as a black box (Claude
+   painted in the theme background at full opacity, and Nova's is transparent, so it came out as a black box (Claude
    Code's dim prompt placeholder and status rows, its /rc link). The canvas is already cleared to the theme
    background, so such a run needs no box at all: it gets an empty one. Explicit backgrounds, inverse video and the
    selection keep their boxes. Patched once on the renderer's prototype; a missing hook leaves xterm as it is. */
@@ -95,7 +95,7 @@ function setState(t,s){if(t.state==='dead'||t.state===s)return;const prev=t.stat
   if(prev==='busy'&&s==='idle'&&t.cwd)refreshSoon(t.cwd);
   /* the cockpit reads the screen once per edge (never per output chunk) */
   ckEdge(t,prev,s);
-  /* Nova's command block reads a command's output on its terminal's edges (part 7699) */
+  /* Nova AI's command block reads a command's output on its terminal's edges (part 7699) */
   cmEdge(t,prev,s);}
 function stripState(t){
   const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);if(!b)return renderStrip();
@@ -109,7 +109,7 @@ function stripHint(b,t,order=hkOrder()){
 }
 const stripTitle=t=>t.kind==='agent'?'':t.ai?aiOf(t.ai).s+' in '+t.cwd+'. Right-click for more.':t.kind==='preview'?t.label+' ('+(t.pv?.mock?'mockups':svHostPort(t.pv?.url||'')||'no server')+'). Right-click for more.':t.kind==='dock'?t.label+' (Control center window). Right-click for more.':'Terminal in '+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
 /* the windows closed in this run, newest first (REOPEN_MAX): kind, folder, file, session id, preview and rect. Memory
-   only, never store and never the log; Nova's reopen takes them (novaMapReopen) */
+   only, never store and never the log; Nova AI's reopen takes them (novaMapReopen) */
 const REOPEN=[],REOPEN_MAX=10;
 function reopenNote(t){
   if(!['term','agent','file','preview'].includes(t.kind))return;
@@ -120,14 +120,14 @@ function reopenNote(t){
   else{if(!t.pv)return;e.pv={k:t.pv.k,url:t.pv.url,top:t.pv.top};if(t.pv.mock&&t.pv.mockDir)e.pv.mock=t.pv.mockDir;}
   REOPEN.unshift(e);REOPEN.length=Math.min(REOPEN.length,REOPEN_MAX);
 }
-/* nova: Nova closes it (round 54 A, novaClose: its rect is read now, its dots fly into her, the close never waits);
-   a press Nova makes through use_helm (NOVA.pressing) counts as hers */
+/* nova: Nova AI closes it (round 54 A, novaClose: its rect is read now, its dots fly into her, the close never waits);
+   a press Nova AI makes through use_app (NOVA.pressing) counts as hers */
 function closeTile(t,nova){
-  /* Nova's reopen (helm_tool reopen): what it takes to bring it back, in memory only */
+  /* Nova AI's reopen (nova_tool reopen): what it takes to bring it back, in memory only */
   if(!t.el.classList.contains('closing'))reopenNote(t);
   if(nova||NOVA.pressing)novaClose(t);
   t.stop.forEach(s=>s());if(t.mzA){t.mzA.onfinish=null;t.mzA.cancel();t.mzA=null;}t.onClose();t.el.classList.add('closing');tmGone(t);cxaGone(t);layRefitSoon();
-  if(t.aid&&IN_TAURI)desktop?.helm?.agentsForget?.(t.aid).catch(()=>{});if(CK.hc===t)ckCardHide(true);
+  if(t.aid&&IN_TAURI)desktop?.nova?.agentsForget?.(t.aid).catch(()=>{});if(CK.hc===t)ckCardHide(true);
   setTimeout(()=>{t.el.remove();qsbForget(t.el);const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();ckPaint();ckTickSync();dgGone(t);tkGone(t);},190);
 }
 let ckIds=0;
@@ -139,14 +139,14 @@ function newSize(file){return{w:Math.round(clamp(300,file?WSIZE.fw:WSIZE.w,board
 /* A problem while a terminal runs (Rust could not read, write or resize it): an amber Problem badge in the window's
    title bar (round 12, mockups/round12-terminal-notice.html, variant 2 "Badge"). A click opens what happened, the raw
    error, Copy and Dismiss; it stays until dismissed. Never written into the terminal: ConPTY owns that screen and its
-   next repaint would erase or garble a line Helm put there. The message itself is logged where it arrives. */
+   next repaint would erase or garble a line Nova put there. The message itself is logged where it arrives. */
 const TP_IC='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2 14.3 13.2H1.7z"/><path d="M8 6.4v3.1"/><circle cx="8" cy="11.5" r=".4" fill="currentColor"/></svg>';
 function tpText(msg){
   const m=String(msg).match(/^could not (read|write to|resize) the terminal:\s*(.*)$/i),v=m?m[1].toLowerCase():'';
-  const head=v==='resize'?'Helm could not resize this terminal':v==='write to'?'Helm could not send keys to this terminal':v==='read'?'Helm could not read this terminal':'A problem in this terminal';
+  const head=v==='resize'?'Nova could not resize this terminal':v==='write to'?'Nova could not send keys to this terminal':v==='read'?'Nova could not read this terminal':'A problem in this terminal';
   const body=v==='resize'?'The shell is still running, and what you type still reaches it. The window may show the wrong number of columns until the next resize.'
     :v==='write to'?'The shell is still running, but what you typed just now may not have reached it.'
-    :v==='read'?'Helm could not read what the shell printed, so some output may be missing from this window.'
+    :v==='read'?'Nova could not read what the shell printed, so some output may be missing from this window.'
     :'The shell is still running.';
   return{head,body};}
 function termProblem(t,msg){

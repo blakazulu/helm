@@ -1,5 +1,5 @@
 /* ==================== mission control strip ====================
-   The bar of windows: the Nova hub's left wing (315), never floating (the user, 2026-12-14) */
+   The bar of windows: the Nova AI hub's left wing (315), never floating (the user, 2026-12-14) */
 var STRIP_LEAD=null;
 function renderStrip(){
   watchSoon();railSoon();ebPaint();
@@ -63,7 +63,7 @@ function jump(t,instant){const back=!!t.mz;restore(t,instant);if(t.el.classList.
 /* the five layouts, for the bar's menu and the hub's Layouts button; the one that is on is checked */
 const layoutItems=()=>{const L='#64D2FF',on=m=>[LAY.mode===m?'✓':'',hkSub('win.'+m)].filter(Boolean).join(' ');return[['▦','Grid',L,()=>arrange('grid'),on('grid')],['▥','Side by side',L,()=>arrange('cols'),on('cols')],['▤','Stacked',L,()=>arrange('rows'),on('rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),on('focus')]];};
 /* the hub's items: the three dock sizes and the three dock places (the ones in use checked). The places are data-mid
-   hub.pos.l, hub.pos.c and hub.pos.r, which Nova never presses (NOVA_PRESS_NEVER) */
+   hub.pos.l, hub.pos.c and hub.pos.r, which Nova AI never presses (NOVA_PRESS_NEVER) */
 const hubBarItems=()=>{const G='#98989D';
   /* two inner menus (the user, 2026-12-20): "Dock size" and "Dock position" each open a sub-menu beside them (fn.keep) */
   const inner=(glyph,label,title,list)=>{const f=b=>{if(subMenu?.dataset.at===b.textContent)return;
@@ -83,7 +83,7 @@ function hubMenuWire(m){
   m.addEventListener('keydown',e=>{const b=e.target.closest?.('.mi');if(e.key==='ArrowRight'&&b?.dataset.keep){e.preventDefault();b.click();}});
   return m;
 }
-/* the bar's menu: window t's actions (none: no window), then layouts for every window. Without a place (Nova's
+/* the bar's menu: window t's actions (none: no window), then layouts for every window. Without a place (Nova AI's
    win.layouts) it opens over the bar, or the middle of the board while the bar is hidden */
 function stripMenu(t,x,y){
   if(x==null){const r=(strip.hidden?surface:strip).getBoundingClientRect();x=r.left+r.width/2;y=strip.hidden?r.top+r.height/2:r.top;}
@@ -94,9 +94,9 @@ function stripMenu(t,x,y){
     ['+','Unfold all','#98989D',()=>tiles.forEach(x=>{if(!x.mz&&x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')]];
   const dead=tiles.filter(x=>x.state==='dead');if(dead.length)all.push(['×','Close ended windows ('+dead.length+')','#FF5F57',()=>dead.forEach(x=>NOVA.pressing&&ttOf(x)?requestClose(x):closeTile(x))]);
   groups.push({title:'All windows',items:all});
-  /* the Nova hub: Dock size and Dock place */
+  /* the Nova AI hub: Dock size and Dock place */
   groups.push({title:'',items:hubBarItems()});
   hubMenuWire(openMenu(x,y,{title:t?'Window':'Windows',noShells:true,groups}));
 }
-/* lay every window out again; sizes jump, positions glide on a critically damped spring. only (Nova's media compare):
+/* lay every window out again; sizes jump, positions glide on a critically damped spring. only (Nova AI's media compare):
    just those windows, in the mode's rects for them; every other window stays where it is */

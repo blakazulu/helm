@@ -1,4 +1,4 @@
-//! Nova's Gemini Live messages: what Helm sends and how it reads what the server sends.
+//! Nova AI's Gemini Live messages: what Nova sends and how it reads what the server sends.
 //! Pure: no sockets, no logging of message contents (they are speech and transcripts).
 
 use base64::Engine;
@@ -30,9 +30,9 @@ pub const TOOLS_MAX_BYTES: usize = 32 * 1024;
 /// The most tools the page may declare.
 pub const TOOLS_MAX: usize = 32;
 
-/// Helm's own tool names: only these go into the log (`nova tool`); any other is `other`.
+/// Nova's own tool names: only these go into the log (`nova tool`); any other is `other`.
 pub const TOOL_NAMES: &[&str] = &[
-    "helm_action",
+    "nova_action",
     "list_projects",
     "recent_sessions",
     "open_claude",
@@ -48,9 +48,9 @@ pub const TOOL_NAMES: &[&str] = &[
     "nova_usage",
     "list_windows",
     "close_panel",
-    "see_helm",
-    "use_helm",
-    "helm_tool",
+    "see_app",
+    "use_app",
+    "nova_tool",
     "ship",
     "scripts",
     "media",
@@ -60,7 +60,7 @@ pub const TOOL_NAMES: &[&str] = &[
     "forget",
 ];
 
-/// A tool's name for the log: Helm's fixed word, never what the model or the page sent.
+/// A tool's name for the log: Nova's fixed word, never what the model or the page sent.
 pub fn tool_word(name: &str) -> &'static str {
     TOOL_NAMES.iter().find(|n| **n == name).copied().unwrap_or("other")
 }
@@ -69,7 +69,7 @@ fn tool_name_ok(n: &str) -> bool {
     !n.is_empty() && n.len() <= 64 && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-/// `nova_start`'s tools: the checked list, or none when the check refuses it, so Nova still starts
+/// `nova_start`'s tools: the checked list, or none when the check refuses it, so Nova AI still starts
 /// and only talks (the system text then says so). One log line with the refusal's fixed reason.
 pub fn tools_or_talk(v: Value) -> Vec<Value> {
     tool_list(v).unwrap_or_else(|e| {
@@ -161,14 +161,14 @@ pub const GROUND_QUERIES: usize = 5;
 pub const GROUND_QUERY: usize = 100;
 
 /// One source of a grounded answer: its title and its http or https address (`""` when it had
-/// none Helm would open, `web_uri`).
+/// none Nova would open, `web_uri`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Source {
     pub title: String,
     pub uri: String,
 }
 
-/// A piece of Nova's answer and the sources (indices into `Grounding::chunks`) that back it.
+/// A piece of Nova AI's answer and the sources (indices into `Grounding::chunks`) that back it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Support {
     pub text: String,
@@ -245,7 +245,7 @@ pub(crate) fn clean_text(s: &str, n: usize) -> String {
     t.trim().chars().take(n).collect::<String>().trim_end().to_string()
 }
 
-/// A source's address as Helm may open it: `s` when it is http or https (any case), at most
+/// A source's address as Nova may open it: `s` when it is http or https (any case), at most
 /// `GROUND_URI` bytes, with no whitespace or control characters; else `""`.
 pub(crate) fn web_uri(s: &str) -> String {
     let b = s.as_bytes();
@@ -543,14 +543,14 @@ mod tests {
     #[test]
     fn setup_lists_the_page_tools_after_end_conversation() {
         let tools = tool_list(json!([
-            { "name": "helm_action", "description": "Runs one of Helm's actions.", "parameters": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] } },
+            { "name": "nova_action", "description": "Runs one of Nova's actions.", "parameters": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] } },
             { "name": "list_projects", "description": "Names the projects." }
         ]))
         .unwrap();
         let o = SetupOpts { model: "m".into(), voice: "puck".into(), system: "S".into(), resume: None, tools, search: false };
         let d = setup_message(&o)["setup"]["tools"][0]["functionDeclarations"].as_array().unwrap().clone();
         let names: Vec<&str> = d.iter().map(|x| x["name"].as_str().unwrap()).collect();
-        assert_eq!(names, vec!["end_conversation", "helm_action", "list_projects"]);
+        assert_eq!(names, vec!["end_conversation", "nova_action", "list_projects"]);
         assert_eq!(d[1]["parameters"]["required"], json!(["id"]));
         assert!(d[2].get("parameters").is_none());
     }
@@ -677,8 +677,8 @@ mod tests {
         assert!(tool_list(Value::Array(many)).is_err());
         let long = json!([{ "name": "a", "description": "x".repeat(TOOLS_MAX_BYTES) }]);
         assert!(tool_list(long).is_err());
-        // the log's word: Helm's own names only
-        assert_eq!(tool_word("helm_action"), "helm_action");
+        // the log's word: Nova's own names only
+        assert_eq!(tool_word("nova_action"), "nova_action");
         assert_eq!(tool_word("rm_rf_everything"), "other");
     }
 
@@ -700,7 +700,7 @@ mod tests {
     fn page_tool_names() -> Vec<String> {
         let page = page_source();
         let start = page.find("const NOVA_TOOLS={").expect("the page (page/) has NOVA_TOOLS");
-        let end = page[start..].find("==================== Drift").map(|e| start + e).expect("the Nova tools end before Drift");
+        let end = page[start..].find("==================== Drift").map(|e| start + e).expect("the Nova AI tools end before Drift");
         let part = &page[start..end];
         let mut out = Vec::new();
         let mut rest = part;
@@ -717,12 +717,12 @@ mod tests {
         out
     }
 
-    /// Every tool the page declares is one of Helm's fixed log words, so no real tool logs as
+    /// Every tool the page declares is one of Nova's fixed log words, so no real tool logs as
     /// `other` (the user's review, 2026-12-07: list_windows and close_panel were missing).
     #[test]
     fn every_page_tool_is_a_log_word() {
         let names = page_tool_names();
-        for want in ["helm_action", "list_windows", "close_panel", "nova_settings", "files", "ship", "scripts", "media"] {
+        for want in ["nova_action", "list_windows", "close_panel", "nova_settings", "files", "ship", "scripts", "media"] {
             assert!(names.iter().any(|n| n == want), "the scan did not find {want}: {names:?}");
         }
         let missing: Vec<&String> = names.iter().filter(|n| tool_word(n) == "other").collect();

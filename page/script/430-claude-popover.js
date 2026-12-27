@@ -18,7 +18,7 @@ function demoClaude(){
 function claudeRecent(){
   if(cRecent&&Date.now()-cRecent.at<30000)return cRecent.p;
   const t0=performance.now();
-  const p=(!REAL?Promise.resolve(demoClaude()):desktop.helm.claudeRecent(30))
+  const p=(!REAL?Promise.resolve(demoClaude()):desktop.nova.claudeRecent(30))
     .then(d=>{log.debug('claude','recent sessions',{sessions:d.sessions.length,folders:d.folders.length,ms:Math.round(performance.now()-t0)});return d;},
       e=>{log.warn('claude','recent sessions failed',{reason:e?.message??String(e)});cRecent=null;return{sessions:[],folders:[]};});
   cRecent={at:Date.now(),p};return p;

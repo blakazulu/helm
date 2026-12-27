@@ -6,12 +6,12 @@ import { sideRow } from '../fixtures/deck';
 import { logFiles, sandboxLogs } from '../fixtures/paths';
 
 /**
- * What Nova does for each event, by its choice in Settings > Nova (round 70 A; the defaults are the user's,
+ * What Nova AI does for each event, by its choice in Settings > Nova AI (round 70 A; the defaults are the user's,
  * 2026-12-13: Claude finished Nothing, failed Chime, needs you Speak, CI and deploys Nothing, timers and reminders Speak).
  * Not the setting's value but the behaviour: for each of the five events and each of Nothing, Chime and Speak, whether
  * the chime sounds (nsChime counted), the glow and the short line show (Claude's events and CI only; a timer has the time
  * chip's own ping), the event lands in the ring (While you were away), a said line goes outside a talk (the app's real
- * nova_say: sandbox mode builds the line from cue_line and answers said; the demo: Nova's caption) and a cue goes in a
+ * nova_say: sandbox mode builds the line from cue_line and answers said; the demo: Nova AI's caption) and a cue goes in a
  * live talk (the app's nova_cue, stubbed: sandbox mode has no talk). Then: Nothing silences that event only; do not
  * disturb and quiet hours hold the chime and the voice over any choice; the master Chime switch mutes only the sound.
  * The app test at the end feeds a real CI and deploy change through remote status (remote_status reads
@@ -43,7 +43,7 @@ async function reset(page: Page) {
     if(globalThis.__nc){nsChime=__nc;delete globalThis.__nc;}
     if(globalThis.__li0){log.info=__li0;delete globalThis.__li0;}
     if(globalThis.__cap0){novaCaption=__cap0;delete globalThis.__cap0;}
-    if(globalThis.__cue0){desktop.helm.novaCue=__cue0;delete globalThis.__cue0;}
+    if(globalThis.__cue0){desktop.nova.novaCue=__cue0;delete globalThis.__cue0;}
     if(globalThis.__inTalk){NOVA.live=false;NOVA.state='resting';NOVA.heardAt=0;NOVA.wakeWait=false;NOVA.sess=__inTalk.sess;NOVA.lang=__inTalk.lang;
       if(__inTalk.nova===undefined)delete SET.nova;else SET.nova=__inTalk.nova;delete globalThis.__inTalk;}
     if(Object.hasOwn(document,'hasFocus'))delete document.hasFocus;document.activeElement?.blur?.();
@@ -66,7 +66,7 @@ const spy = (page: Page) =>
   js(page, `globalThis.__ch=0;if(!globalThis.__nc)globalThis.__nc=nsChime;nsChime=()=>{__ch++};
     globalThis.__tl=[];if(!globalThis.__li0)globalThis.__li0=log.info;log.info=(a,m,d)=>{if(a==='nova'&&m==='told aloud')__tl.push(d);return __li0(a,m,d);};
     globalThis.__caps=[];if(!globalThis.__cap0)globalThis.__cap0=novaCaption;novaCaption=(t,w)=>{__caps.push(String(t));return __cap0(t,w);};
-    globalThis.__cues=[];if(IN_TAURI){if(!globalThis.__cue0)globalThis.__cue0=desktop.helm.novaCue;desktop.helm.novaCue=(k,names,n)=>{__cues.push([k,names,n]);return Promise.resolve('sent');};}
+    globalThis.__cues=[];if(IN_TAURI){if(!globalThis.__cue0)globalThis.__cue0=desktop.nova.novaCue;desktop.nova.novaCue=(k,names,n)=>{__cues.push([k,names,n]);return Promise.resolve('sent');};}
     true`);
 /** A live talk as the queue reads it (app): listening, the user quiet for long; reset ends it. */
 const inTalk = (page: Page) =>
@@ -92,7 +92,7 @@ const newClaude = (page: Page) =>
   js<number>(page, '(globalThis.__anT||=[]).push((t=>{ckOf(t);return t;})(openAgent(rootPath,{cmd:CK.agentCmd(),w:900,h:420})))-1');
 let seq = 0;
 /**
- * Fires one event the way Helm does: the cockpit's confirmed note for a Claude window (a fresh question key for an ask),
+ * Fires one event the way Nova does: the cockpit's confirmed note for a Claude window (a fresh question key for an ask),
  * a project's CI run that ended (the remote poll's dgRemote), a timer that came due (show time, then the clock 61 s on and
  * the catch-up). The clock moves 11 s first, so an event never merges into the one before. Its name (window or project).
  */
@@ -307,15 +307,15 @@ bodies.push(['the defaults: finished nothing, failed a chime, needs you said, CI
   expect(errors).toEqual([]);
 }]);
 
-/* ---- the window you are looking at (the user, 2026-12-13): Nova never tells you about it ---- */
+/* ---- the window you are looking at (the user, 2026-12-13): Nova AI never tells you about it ---- */
 /**
- * The user looks at window win: Helm's window has the focus (faked: a sandbox window never takes it, and the demo's
+ * The user looks at window win: Nova's window has the focus (faked: a sandbox window never takes it, and the demo's
  * headless page is told the same) and the window is in front with the keys inside it (hkFocus, as the keys put them).
  */
 const lookAt = (page: Page, win: number) =>
   js<boolean>(page, `document.hasFocus=()=>true;(t=>{bringToFront(t);hkFocus(t);return t.el.contains(document.activeElement);})(__anT[${win}])`);
-/** Helm's window lost the focus (another program in front). */
-const helmAway = (page: Page) => js(page, 'document.hasFocus=()=>false;true');
+/** Nova's window lost the focus (another program in front). */
+const novaAway = (page: Page) => js(page, 'document.hasFocus=()=>false;true');
 const askFresh = (win: number) => `(()=>{const t=__anT[${win}];t.ag.askKey='q'+${++seq}+'-'+Math.random();ckNotify(t,'waiting','secret words');return true;})()`;
 
 bodies.push(["the window you are looking at: its done, failed and waiting give no chime, glow, line or said line, and still land in the ring", async (page, errors) => {
@@ -339,13 +339,13 @@ bodies.push(["the window you are looking at: its done, failed and waiting give n
     expect(await js<string[]>(page, '__caps')).toEqual([]);
     // While you were away still has all three
     expect((await js<string[]>(page, `dgSince(${t0}).map(e=>e.k)`)).sort()).toEqual(['ask', 'done', 'fail']);
-    // Helm without the focus: the same window's question is said
-    await helmAway(page);
+    // Nova without the focus: the same window's question is said
+    await novaAway(page);
     await fire(page, 'ask', w);
     await settled(page);
     await expect.poll(() => toldKinds(page, 'say')).toEqual(['waiting']);
     expect(await chimes(page)).toBe(1);
-    // Helm in focus again, but the keys are not in the window: said too
+    // Nova in focus again, but the keys are not in the window: said too
     await js(page, 'document.hasFocus=()=>true;document.activeElement?.blur?.();true');
     await fire(page, 'ask', w);
     await settled(page);
@@ -383,7 +383,7 @@ bodies.push(['two windows wait in one gather: only the one you are not looking a
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['seen when it came, left before Nova told it: never told late', async (page, errors) => {
+bodies.push(['seen when it came, left before Nova AI told it: never told late', async (page, errors) => {
   await ready(page);
   await reset(page);
   await noClaude(page);
@@ -392,7 +392,7 @@ bodies.push(['seen when it came, left before Nova told it: never told late', asy
     await choose(page, { ask: 'speak' });
     const w = await newClaude(page);
     expect(await lookAt(page, w)).toBe(true);
-    // the question comes while the user looks, then Helm loses the focus inside the gather window (DG_GATHER)
+    // the question comes while the user looks, then Nova loses the focus inside the gather window (DG_GATHER)
     await js(page, 'NS.skew+=11000;true');
     await js(page, askFresh(w) + `&&(document.hasFocus=()=>false,true)`);
     await settled(page);
@@ -424,8 +424,8 @@ appBodies.push(['in a live talk: no cue for the window you are looking at, and a
     await settled(page);
     expect(await js<any[]>(page, '__cues')).toEqual([]);
     expect(await chimes(page)).toBe(0);
-    // Helm away: two questions, held while Nova thinks; then the user looks at one of them before the cue goes
-    await helmAway(page);
+    // Nova away: two questions, held while Nova AI thinks; then the user looks at one of them before the cue goes
+    await novaAway(page);
     await js(page, "NOVA.state='thinking';NS.skew+=11000;true");
     await js(page, askFresh(w[1]));
     await js(page, askFresh(w[2]));
@@ -435,7 +435,7 @@ appBodies.push(['in a live talk: no cue for the window you are looking at, and a
     await settled(page);
     expect(await js<any[]>(page, '__cues')).toEqual([['waiting', [names[2]], 1]]);
     // held again, and the only window in it is looked at: dropped as seen, never said
-    await helmAway(page);
+    await novaAway(page);
     await js(page, "NOVA.state='thinking';NS.skew+=11000;true");
     await js(page, askFresh(w[2]));
     await expect.poll(() => js<boolean>(page, 'DG.gT===0&&DG.q.length===1')).toBe(true);
@@ -452,7 +452,7 @@ appBodies.push(['in a live talk: no cue for the window you are looking at, and a
   expect(errors).toEqual([]);
 }]);
 
-test.describe('What Nova tells you, by event (app)', { tag: ['@app', '@novasurface', '@cockpit'] }, () => {
+test.describe('What Nova AI tells you, by event (app)', { tag: ['@app', '@novasurface', '@cockpit'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of [...bodies, ...appBodies]) test(name, async ({ app }) => body(app.page, app.consoleErrors));
 
@@ -508,6 +508,6 @@ test.describe('What Nova tells you, by event (app)', { tag: ['@app', '@novasurfa
   });
 });
 
-test.describe('What Nova tells you, by event (demo)', { tag: ['@demo', '@novasurface', '@cockpit'] }, () => {
+test.describe('What Nova AI tells you, by event (demo)', { tag: ['@demo', '@novasurface', '@cockpit'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors));
 });

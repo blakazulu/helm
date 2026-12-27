@@ -1,5 +1,5 @@
-/* ---- Helm app window frame: the glass strip on top (drag region, double-click maximizes) with the Fleet
-   icon, "Helm", the ADMIN badge, Settings and Keyboard shortcuts, its minimize / maximize / close buttons,
+/* ---- Nova app window frame: the glass strip on top (drag region, double-click maximizes) with the Fleet
+   icon, "Nova", the ADMIN badge, Settings and Keyboard shortcuts, its minimize / maximize / close buttons,
    and Mica (off with Reduce effects). Buttons are never part of the drag region. ---- */
 const FRAME={fx:'mica',chain:Promise.resolve()}; /* the window opens with Mica (tauri.conf.json) */
 const FRAME_ICONS={min:'<svg viewBox="0 0 11 11" aria-hidden="true"><path d="M1 5.5h9"/></svg>',

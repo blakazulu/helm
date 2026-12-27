@@ -9,7 +9,7 @@ import { pageParts, rustUnmapped, select, tagsForChange } from './affected.mjs';
 const MAP = { areas: { '@boot': '', '@sidebar': '' }, html: { head: ['@boot'], parts: [] } };
 
 function tempRoot(t, order, files) {
-  const dir = mkdtempSync(join(tmpdir(), 'helm-affected-'));
+  const dir = mkdtempSync(join(tmpdir(), 'nova-affected-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'page'), { recursive: true });
   writeFileSync(join(dir, 'page', 'order.txt'), order);
@@ -51,12 +51,12 @@ test('pageParts reports an html.parts entry with no part, and an unknown tag', (
   assert.ok(errors.some((e) => e.includes('@nope')), errors.join('\n'));
 });
 
-test('pageParts reports helm.html existing', (t) => {
+test('pageParts reports nova.html existing', (t) => {
   const root = tempRoot(t, 'head.html\n', { 'head.html': 'h\n' });
-  writeFileSync(join(root, 'helm.html'), 'x');
+  writeFileSync(join(root, 'nova.html'), 'x');
   const map = { ...MAP, html: { head: ['@boot'], parts: [{ file: 'head.html', tags: ['@boot'] }] } };
   const { errors } = pageParts(root, map);
-  assert.ok(errors.some((e) => e.includes('helm.html must not exist')), errors.join('\n'));
+  assert.ok(errors.some((e) => e.includes('nova.html must not exist')), errors.join('\n'));
 });
 
 test('pageParts is clean for a matching tree', (t) => {

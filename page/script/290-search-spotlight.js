@@ -3,7 +3,7 @@
    Tab, or "/" or "#" typed first, switches between them in the same bar. Before anything is typed it lists the
    recently opened files. Enter peeks (a match: at its line, the match marked), Ctrl+Enter pins, Esc closes.
    Two backends with one shape:
-   - Helm app (Rust): index_* (search.rs) is an in-memory index of every file under the sidebar root, built at
+   - Nova app (Rust): index_* (search.rs) is an in-memory index of every file under the sidebar root, built at
      startup off the main thread and kept current by its own watcher, fuzzy matched on all cores per keystroke;
      grep_* (grep.rs) searches contents with ripgrep's crates on all cores, streams results in batches over a
      Channel and cancels the running search when a new one starts.
@@ -109,11 +109,11 @@ async function jsGrep(files,o,getText,cb){
 
 /* ---- backends ---- */
 const spTauri={
-  names:(q,limit,recent)=>desktop.helm.indexQuery(q,limit,recent),
+  names:(q,limit,recent)=>desktop.nova.indexQuery(q,limit,recent),
   content(o,cb){let id=null,gone=false;
-    desktop.helm.grepStart(o,m=>{if(cb.dead())return;if(m.kind==='batch')cb.batch(m.files);else if(m.kind==='done')cb.done(m);else if(m.kind==='error')cb.error(m.message);})
-      .then(x=>{id=x;if(gone)desktop.helm.grepCancel(id).catch(()=>{});}).catch(e=>cb.error(e.message||String(e)));
-    return()=>{gone=true;if(id!=null)desktop.helm.grepCancel(id).catch(()=>{});};},
+    desktop.nova.grepStart(o,m=>{if(cb.dead())return;if(m.kind==='batch')cb.batch(m.files);else if(m.kind==='done')cb.done(m);else if(m.kind==='error')cb.error(m.message);})
+      .then(x=>{id=x;if(gone)desktop.nova.grepCancel(id).catch(()=>{});}).catch(e=>cb.error(e.message||String(e)));
+    return()=>{gone=true;if(id!=null)desktop.nova.grepCancel(id).catch(()=>{});};},
   count:()=>IDX.files,building:()=>IDX.building};
 const spDemo={
   list(){if(SP.list?.root===DEMO_TOP&&SP.list.n===Object.keys(FILES).length)return SP.list.list;
@@ -125,15 +125,15 @@ const spDemo={
     jsGrep(files,o,f=>demoText(f.rel)??null,cb);return()=>{};},
   count(){return this.list().length;},building:()=>false};
 const spBackend=()=>!REAL?spDemo:spTauri;
-/* the Helm app: the index of the sidebar root is built in the background a few seconds after the root is set
+/* the Nova app: the index of the sidebar root is built in the background a few seconds after the root is set
    (so startup is not slowed), or at once when Spotlight opens first; then it follows the root */
 function idxSoon(root){clearTimeout(IDX.t);IDX.root=root;IDX.started=null;IDX.t=setTimeout(()=>idxStart(root),4000);}
 function idxNow(){if(IN_TAURI&&REAL&&IDX.root&&IDX.started!==IDX.root){clearTimeout(IDX.t);idxStart(IDX.root);}}
 function idxStart(root){
   IDX.started=root;IDX.building=true;IDX.ready=false;IDX.repos=[];IDX.capped=false;
-  desktop.helm.indexStart(root,e=>{IDX.files=e.files;IDX.bytes=e.bytes;IDX.capped=!!e.capped;
+  desktop.nova.indexStart(root,e=>{IDX.files=e.files;IDX.bytes=e.bytes;IDX.capped=!!e.capped;
     if(e.kind==='ready'){IDX.building=false;IDX.ready=true;log.info('search','index ready',{files:e.files,bytes:e.bytes,ms:e.ms});
-      desktop.helm.indexInfo().then(i=>{IDX.repos=i.repos||[];}).catch(()=>{});}
+      desktop.nova.indexInfo().then(i=>{IDX.repos=i.repos||[];}).catch(()=>{});}
     spIndexChanged();pfIndexRow();})
   .then(i=>{IDX.files=i.files;IDX.building=i.building;IDX.watching=i.watching;if(!i.building)IDX.ready=true;pfIndexRow();})
   .catch(e=>{IDX.building=false;log.warn('search','index could not start',{reason:e?.message??String(e)});});
@@ -293,7 +293,7 @@ function spNameRender(){
   SP.nl.innerHTML=SP.items.length?(SP.recent?'<div class="sp-nh">Recent files</div>':'')+SP.items.map(spNameRow).join('')
     :q?`<div class="sp-empty">No file names match <b>${esc(q)}</b>.</div>`:'<div class="sp-empty">Type part of a file name. Letters can skip, as in <b>plcard</b> for PlayerCard.</div>';
   SP.nl.scrollTop=0;spMentionPv();
-  /* round 56 B: the results of Nova's search ripple (the run starts now, with them in the page) */
+  /* round 56 B: the results of Nova AI's search ripple (the run starts now, with them in the page) */
   if(!SP.recent&&!SP.mention)novaSearchLanded('names',SP.items.length);}
 function spNameSel(i,hover){if(!SP.items.length)return;SP.sel=clamp(0,i,SP.items.length-1);
   for(const r of SP.nl.querySelectorAll('.sp-nr')){const on=+r.dataset.i===SP.sel;r.classList.toggle('sel',on);r.setAttribute('aria-selected',String(on));if(on&&!hover)r.scrollIntoView({block:'nearest'});}

@@ -1,8 +1,8 @@
-/* ==================== Nova's answer: the answer block (round 67 B, in the web card since round 77 A) ====================
-   The kind 'answer' of Nova's surface (plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md, Task 4; spec
+/* ==================== Nova AI's answer: the answer block (round 67 B, in the web card since round 77 A) ====================
+   The kind 'answer' of Nova AI's surface (plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md, Task 4; spec
    docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Answer page"; the look mockups/round67/b-page-answer.html;
    since docs/superpowers/plans/2026-12-15-nova-web-card.md, Task 4, the answer pane of the web card,
-   mockups/round77/a-one-feed.html): Nova answers a web question with show {kind:'answer', args:{q, a, more, next}}. The
+   mockups/round77/a-one-feed.html): Nova AI answers a web question with show {kind:'answer', args:{q, a, more, next}}. The
    kind has no chip or card of its own (alias 'web'): its answers are rows of the web card's list (part 7690) and the
    selected answer shows in this part's answer block (WEB_PANES.a). The block shows the question, the short
    answer in large type, the longer text with numbered citation buttons, and the sources Google Search gave that reply's
@@ -10,10 +10,10 @@
    through the kind's ground hook, ansGround), each with the
    answer sentence it backs up and Open source (nsOpenSource: http and https only, quietly). The line under the answer names
    the search that found the sources, Google Search or Tavily (round 69 D), with its queries. The web card's list holds
-   the answers kept (ANS_KEEP; ANS, memory only: no store key, gone with a reload). Ask more offers Nova's follow-up questions and a
+   the answers kept (ANS_KEEP; ANS, memory only: no store key, gone with a reload). Ask more offers Nova AI's follow-up questions and a
    field (nova.ask) whose words go into the live talk (nsTypeToNova, nsTypeField). Copy copies the answer and its
-   sources. Everything from Nova or the web is set as text (citations are DOM nodes), never as HTML; the body is .ns-q, so
-   see_helm names its controls by their labels only. A read without args answers counts only. Logs answer {op, sources}
+   sources. Everything from Nova AI or the web is set as text (citations are DOM nodes), never as HTML; the body is .ns-q, so
+   see_app names its controls by their labels only. A read without args answers counts only. Logs answer {op, sources}
    only: never a question, answer, title, URI, domain or query. */
 const ANS_KEEP=7,ANS_Q=300,ANS_A=300,ANS_MORE=4000,ANS_NEXT=120,ANS_BACKS=200;
 /* list: the answers kept, oldest first (which one shows is the web card's selection, WEB.sel); more: Ask more is open;
@@ -53,11 +53,11 @@ function ansCopy(x){
   return t;
 }
 
-/* ---- what Nova does (show answer) ---- */
+/* ---- what Nova AI does (show answer) ---- */
 function ansAct(a,ctx){
   const keys=Object.keys(a||{});
   if(!keys.length){
-    /* a read: counts only, never the text kept (Nova would read her own answer back, and the titles are web text) */
+    /* a read: counts only, never the text kept (Nova AI would read her own answer back, and the titles are web text) */
     if(!ANS.list.length)return{ok:true,said:'No answer yet.',shown:false};
     return{ok:true,said:'Answers kept: '+ANS.list.length+'. Sources of the one shown: '+(ansShown()?.src.length??0)+'.'};
   }
@@ -79,11 +79,11 @@ function ansAct(a,ctx){
     else if(d)s={src:(d.src||[]).map(x=>({...x})),sup:(d.sup||[]).map(x=>({text:x.text,src:[...x.src]})),searched:[...(d.searched||[])]};
     ANS.list=ANS.list.filter(x=>!x.demo);
   }else{
-    /* the sources of the call's turn, else of the last search before it in this talk: Nova often shows the answer
+    /* the sources of the call's turn, else of the last search before it in this talk: Nova AI often shows the answer
        turns after she searched */
     turn=Number.isInteger(ctx?.turn)?ctx.turn:null;s=nsSourcesNear(turn);
   }
-  /* Nova showed what her search found: Helm opens no card for it by itself, and the item Helm added for it (the newest,
+  /* Nova AI showed what her search found: Nova opens no card for it by itself, and the item Nova added for it (the newest,
      this talk's, of the turn whose sources hers takes) gives way to hers (part 7671, webAutoGive); one of an earlier
      search stays */
   wsAutoOff();
@@ -95,9 +95,9 @@ function ansAct(a,ctx){
   log.info('nova','answer',{op:'shown',sources:x.src.length});
   return{ok:true,said:'Shown.'};
 }
-/* the card Helm opens by itself for a web search Nova did not show (part 7671, wsAutoFire): the search's query as "You
-   asked", its results as the sources with their links, and no answer text of Nova's (none was given): the heading only
-   counts the results. auto: Nova's own show later in this talk takes its place (ansAct). Answers how many sources it
+/* the card Nova opens by itself for a web search Nova AI did not show (part 7671, wsAutoFire): the search's query as "You
+   asked", its results as the sources with their links, and no answer text of Nova AI's (none was given): the heading only
+   counts the results. auto: Nova AI's own show later in this talk takes its place (ansAct). Answers how many sources it
    holds (0: none, nothing kept); the caller logs */
 function ansAuto(q,turn){
   const s=nsSourcesNear(turn),n=s.src.length;
@@ -223,7 +223,7 @@ function ansFill(b,x){
   }
   ol.hidden=!n;
   ol.replaceChildren(...(n?x.src.map((s,i)=>ansSrc(x,s,i)):[]));
-  /* Ask more: Nova's follow-up questions and the field; folded, nothing in it takes the keys */
+  /* Ask more: Nova AI's follow-up questions and the field; folded, nothing in it takes the keys */
   sug.replaceChildren(...(x?x.next:[]).map((t,i)=>{const p=ansEl('button',null,t);p.type='button';p.dataset.an='next';p.dataset.n=String(i);p.setAttribute('dir','auto');p.setAttribute('aria-label','Suggested follow-up '+(i+1));p.disabled=ANS.asking.has(t);return p;}));
   sug.hidden=!sug.childNodes.length;
   more.classList.toggle('on',ANS.more);mi.inert=!ANS.more;

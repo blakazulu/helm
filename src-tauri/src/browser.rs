@@ -1,7 +1,7 @@
-//! The inner browser (round 91): real websites in a panel of Helm's window. Each tab is a WebView2 view of its own,
+//! The inner browser (round 91): real websites in a panel of Nova's window. Each tab is a WebView2 view of its own,
 //! made here and not by Tauri: another browser process, another profile folder (`<app data>\browser`), no script of
-//! Helm's in it, no command it could call. The page (part 326) owns the panel and says where the view goes; Windows
-//! draws the view over Helm's page, so the page asks for a picture and hides the view when something must cover it.
+//! Nova's in it, no command it could call. The page (part 326) owns the panel and says where the view goes; Windows
+//! draws the view over Nova's page, so the page asks for a picture and hides the view when something must cover it.
 //!
 //! An agent uses a tab through `browser_act`, only on the site the user allowed (`site`), checked here before and after.
 //! Addresses, titles and what a page says are never logged.
@@ -39,7 +39,7 @@ const TEXT: usize = 24_000;
 #[derive(Clone)]
 struct Tab {
     id: u32,
-    /// Its own child window over Helm's page: two agents may be at work in two tabs.
+    /// Its own child window over Nova's page: two agents may be at work in two tabs.
     frame: HWND,
     ctl: ICoreWebView2Controller,
     core: ICoreWebView2,
@@ -55,7 +55,7 @@ struct Host {
     last: u32,
     on: u32,
     size: (i32, i32),
-    /// Helm's own shortcuts, which keep working while a website has the keyboard: (virtual key, modifiers).
+    /// Nova's own shortcuts, which keep working while a website has the keyboard: (virtual key, modifiers).
     keys: Vec<(u32, u8)>,
 }
 
@@ -89,7 +89,7 @@ async fn on_main<T: Send + 'static>(app: &AppHandle, f: impl FnOnce() -> T + Sen
         let _ = tx.send(f());
     })
     .map_err(why)?;
-    rx.await.map_err(|_| "Helm is closing".into())
+    rx.await.map_err(|_| "Nova is closing".into())
 }
 
 /// The addresses a tab may show: websites only, never a file of this PC, a browser's own page or another program's link.
@@ -107,7 +107,7 @@ fn may_show(url: &str) -> bool {
 fn wanted(url: &str) -> Result<String, String> {
     let u = Url::parse(url).map_err(|_| "That is not a web address")?;
     if !matches!(u.scheme(), "http" | "https") || !u.username().is_empty() || u.password().is_some() {
-        return Err("Helm's browser opens http and https addresses".into());
+        return Err("Nova's browser opens http and https addresses".into());
     }
     Ok(u.into())
 }
@@ -147,7 +147,7 @@ fn mods() -> u8 {
 
 type Made = Box<dyn FnOnce(Result<u32, String>)>;
 
-/// Makes a tab in Helm's window `main`. `done` gets its id once the view is there.
+/// Makes a tab in Nova's window `main`. `done` gets its id once the view is there.
 fn make(env: &ICoreWebView2Environment, main: HWND, by: u32, done: Made) -> windows::core::Result<()> {
     let env2 = env.clone();
     let frame = frame(main)?;
@@ -171,7 +171,7 @@ fn make(env: &ICoreWebView2Environment, main: HWND, by: u32, done: Made) -> wind
     }
 }
 
-/// Sets up a new view: what it may do, and what Helm hears from it.
+/// Sets up a new view: what it may do, and what Nova hears from it.
 fn wire(
     env: &ICoreWebView2Environment,
     main: HWND,
@@ -187,7 +187,7 @@ fn wire(
             h.last
         });
         let set = core.Settings()?;
-        // nothing of Helm is reachable from a website, and Helm hears no messages from one
+        // nothing of Nova is reachable from a website, and Nova hears no messages from one
         set.SetAreHostObjectsAllowed(false)?;
         set.SetIsWebMessageEnabled(false)?;
         // the browser offers to save a password, and fills it in the next time
@@ -332,7 +332,7 @@ fn wire(
         )?;
         ctl.add_GotFocus(
             &FocusChangedEventHandler::create(Box::new(move |_, _| {
-                helm_focus(true);
+                nova_focus(true);
                 say(json!({ "k": "focus", "id": id }));
                 Ok(())
             })),
@@ -340,7 +340,7 @@ fn wire(
         )?;
         ctl.add_LostFocus(
             &FocusChangedEventHandler::create(Box::new(move |_, _| {
-                helm_focus(false);
+                nova_focus(false);
                 say(json!({ "k": "blur", "id": id }));
                 Ok(())
             })),
@@ -364,9 +364,9 @@ fn wire(
     }
 }
 
-/// A child window of Helm's window for one view, over Helm's page.
+/// A child window of Nova's window for one view, over Nova's page.
 fn frame(main: HWND) -> windows::core::Result<HWND> {
-    // SAFETY: `main` is Helm's window, made on this thread.
+    // SAFETY: `main` is Nova's window, made on this thread.
     unsafe {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -419,7 +419,7 @@ async fn start_env(app: &AppHandle) -> Result<(), String> {
             unsafe { opts.set_additional_browser_arguments("--remote-debugging-port=0 --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding".into()) };
         }
         let done = end.clone();
-        // a development or test copy names Helm's own profile folder in this variable, and it would win over `dir`:
+        // a development or test copy names Nova's own profile folder in this variable, and it would win over `dir`:
         // websites never share that profile. It is read during the call
         let own = std::env::var_os(e2e::ENV_WEBVIEW_DATA);
         // SAFETY: Windows guards its environment block itself; nothing else here reads the C runtime's copy.
@@ -452,7 +452,7 @@ async fn start_env(app: &AppHandle) -> Result<(), String> {
         }
     })
     .await?;
-    rx.await.map_err(|_| "Helm is closing".to_string())?
+    rx.await.map_err(|_| "Nova is closing".to_string())?
 }
 
 /// One call of the browser's own tools protocol on a tab.
@@ -483,11 +483,11 @@ async fn cdp(app: &AppHandle, id: u32, method: &'static str, params: Value) -> R
     }
 }
 
-/// Runs `script` (an expression) in a world of Helm's own in the page: it sees the page, the page does not see it.
+/// Runs `script` (an expression) in a world of Nova's own in the page: it sees the page, the page does not see it.
 async fn eval(app: &AppHandle, id: u32, script: String) -> Result<Value, String> {
     let tree = cdp(app, id, "Page.getFrameTree", json!({})).await?;
     let frame = &tree["frameTree"]["frame"]["id"];
-    let world = cdp(app, id, "Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": "helm" })).await?;
+    let world = cdp(app, id, "Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": "nova" })).await?;
     let r = cdp(
         app,
         id,
@@ -518,7 +518,7 @@ async fn shot(app: &AppHandle, id: u32, max: Option<f64>, quality: u8) -> Result
 
 // ---- what the page asks for ----
 
-/// The page is up: where its events go, and Helm's shortcuts. Tabs of an earlier page are closed.
+/// The page is up: where its events go, and Nova's shortcuts. Tabs of an earlier page are closed.
 #[tauri::command]
 pub async fn browser_start(app: AppHandle, on_event: Channel<Value>, keys: Vec<(u32, u8)>) -> Result<(), String> {
     let own = app.clone();
@@ -535,7 +535,7 @@ pub async fn browser_start(app: AppHandle, on_event: Channel<Value>, keys: Vec<(
     .await
 }
 
-/// Helm's shortcuts changed.
+/// Nova's shortcuts changed.
 #[tauri::command]
 pub async fn browser_keys(app: AppHandle, keys: Vec<(u32, u8)>) -> Result<(), String> {
     on_main(&app, move || host(|h| h.keys = keys)).await
@@ -603,7 +603,7 @@ pub async fn browser_clear(app: AppHandle) -> Result<(), String> {
         }
     })
     .await?;
-    let r = rx.await.map_err(|_| "Helm is closing".to_string())?;
+    let r = rx.await.map_err(|_| "Nova is closing".to_string())?;
     tracing::info!(area = "browser", ok = r.is_ok(), "browsing data cleared");
     r
 }
@@ -649,7 +649,7 @@ pub async fn browser_open(app: AppHandle, url: Option<String>) -> Result<u32, St
         }
     })
     .await?;
-    let r = rx.await.map_err(|_| "Helm is closing".to_string())?;
+    let r = rx.await.map_err(|_| "Nova is closing".to_string())?;
     tracing::info!(area = "browser", ok = r.is_ok(), ms = t0.elapsed().as_millis() as u64, "tab opened");
     r
 }
@@ -715,7 +715,7 @@ pub async fn browser_place(app: AppHandle, at: Place) -> Result<(), String> {
         });
         for t in &tabs {
             let (seen, live) = (t.id == at.id && at.show, at.live.contains(&t.id));
-            // SAFETY: Helm's own child window and its live view, on their thread.
+            // SAFETY: Nova's own child window and its live view, on their thread.
             unsafe {
                 let _ = t.ctl.SetIsVisible(seen || live);
                 if !(seen || live) {
@@ -729,7 +729,7 @@ pub async fn browser_place(app: AppHandle, at: Place) -> Result<(), String> {
                     // the window owns the region from here
                     let _ = SetWindowRgn(t.frame, Some(CreateRoundRectRgn(0, 0, w + 1, h + 1, at.r * 2, at.r * 2)), true);
                 }
-                // at work but not to be seen: beside Helm's window, which clips it
+                // at work but not to be seen: beside Nova's window, which clips it
                 let x = if seen { at.x } else { -w - 20_000 };
                 let _ = SetWindowPos(t.frame, Some(HWND_TOP), x, at.y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             }
@@ -738,7 +738,7 @@ pub async fn browser_place(app: AppHandle, at: Place) -> Result<(), String> {
     .await
 }
 
-/// The keyboard goes back to Helm's page.
+/// The keyboard goes back to Nova's page.
 #[tauri::command]
 pub async fn browser_blur(app: AppHandle) -> Result<(), String> {
     if e2e::active() {
@@ -820,7 +820,7 @@ pub struct Act {
 }
 
 /// The page as an agent reads it, and how it finds item `n` again: all of it (`full`), or only what shows on the
-/// screen, with the same numbers. `window.__h` lives in Helm's own world.
+/// screen, with the same numbers. `window.__h` lives in Nova's own world.
 const LOOK: &str = r"(full=>{
   const H=globalThis.__h=globalThis.__h||{};
   const sized=e=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1;};
@@ -861,7 +861,7 @@ const FIND: &str = r"(async n=>{
   const ok=top&&(e.contains(top)||top.contains(e)||[...(e.labels||[])].some(l=>l.contains(top)));
   return {x,y,err:ok?'':'covered',tag:e.tagName,name:(e.getAttribute('aria-label')||[...(e.labels||[])].map(l=>l.innerText).join(' ')||e.innerText||e.getAttribute('placeholder')||e.getAttribute('name')||'').replace(/\s+/g,' ').trim().slice(0,60)};})";
 
-/// The agent's pointer, in Helm's own world. It takes no clicks.
+/// The agent's pointer, in Nova's own world. It takes no clicks.
 const POINTER: &str = r"((x,y,c)=>{
   const H=globalThis.__h=globalThis.__h||{};let p=H.ptr;
   if(!p||!p.isConnected){p=H.ptr=document.createElement('div');const s=p.attachShadow({mode:'closed'});p.style.cssText='all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none';
@@ -910,7 +910,7 @@ fn key_of(name: &str) -> Option<(&'static str, u32, &'static str)> {
 }
 
 async fn press(app: &AppHandle, id: u32, name: &str) -> Result<(), String> {
-    let (key, vk, text) = key_of(name).ok_or("Helm knows Enter, Tab, Escape, Backspace, Delete, Space and the arrow keys")?;
+    let (key, vk, text) = key_of(name).ok_or("Nova knows Enter, Tab, Escape, Backspace, Delete, Space and the arrow keys")?;
     let base = json!({ "key": key, "code": if key == " " { "Space" } else { key }, "windowsVirtualKeyCode": vk });
     let mut down = base.clone();
     down["type"] = json!(if text.is_empty() { "rawKeyDown" } else { "keyDown" });
@@ -1033,7 +1033,7 @@ async fn act_on(app: &AppHandle, id: u32, ok: &str, a: &Act) -> Result<Value, St
                 eval(app, id, format!("scrollBy({{top:innerHeight*.85*{},behavior:'instant'}})", if a.down { 1 } else { -1 })).await?;
             }
             "back" => browser_go(app.clone(), id, "back".into(), None).await?,
-            _ => return Err("Helm's browser cannot do that".into()),
+            _ => return Err("Nova's browser cannot do that".into()),
         }
         if !matches!(a.what.as_str(), "read" | "look") {
             settled(app, id).await?;
@@ -1052,14 +1052,14 @@ async fn act_on(app: &AppHandle, id: u32, ok: &str, a: &Act) -> Result<Value, St
     Ok(json!({ "text": page_text(&v), "name": name, "at": at }))
 }
 
-/// Whether Helm's window is the one in front, whichever of its parts has the keyboard.
+/// Whether Nova's window is the one in front, whichever of its parts has the keyboard.
 pub fn in_front(app: &AppHandle) -> bool {
     // SAFETY: only asks which window is in front.
     main_hwnd(app).is_ok_and(|h| unsafe { GetForegroundWindow() }.0 as isize == h)
 }
 
-/// A website got or lost the keyboard: Helm's own page hears nothing of it, and Nova's microphone follows Helm.
-fn helm_focus(on: bool) {
+/// A website got or lost the keyboard: Nova's own page hears nothing of it, and Nova AI's microphone follows Nova.
+fn nova_focus(on: bool) {
     let Some(app) = host(|h| h.app.clone()) else { return };
     if e2e::active() {
         return;
@@ -1070,7 +1070,7 @@ fn helm_focus(on: bool) {
     }
 }
 
-/// Helm's window moved: a list a website has open moves with it.
+/// Nova's window moved: a list a website has open moves with it.
 pub fn moved() {
     let on = host(|h| h.tabs.iter().find(|t| t.id == h.on).cloned());
     if let Some(t) = on {

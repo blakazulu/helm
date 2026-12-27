@@ -1,8 +1,8 @@
-//! The two Claude Code mods Helm brings: auto-model (picks the model and effort of each task) and watch (tells
-//! Helm what runs under a Claude window). They ship inside Helm (`src-tauri/mods`), go into
+//! The two Claude Code mods Nova brings: auto-model (picks the model and effort of each task) and watch (tells
+//! Nova what runs under a Claude window). They ship inside Nova (`src-tauri/mods`), go into
 //! `<Claude Code's folder>\mods\<name>` only when the user asks, and are named in `CLAUDE_CODE_PLUGIN_DIRS` in the
-//! `env` of Claude Code's settings, so they load in every session. A folder Helm writes holds a marker
-//! (`.helm.json`: a hash of each file). A mod folder without it is the user's own and is never written, listed or
+//! `env` of Claude Code's settings, so they load in every session. A folder Nova writes holds a marker
+//! (`.nova.json`: a hash of each file). A mod folder without it is the user's own and is never written, listed or
 //! removed, and neither is a file changed since. Logs states and counts only.
 
 use std::collections::BTreeMap;
@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use crate::{agents, settings};
 
 const ENV: &str = "CLAUDE_CODE_PLUGIN_DIRS";
-const MARKER: &str = ".helm.json";
+const MARKER: &str = ".nova.json";
 
 type Files = &'static [(&'static str, &'static str)];
 
@@ -25,10 +25,10 @@ macro_rules! files {
 
 const MODS: [(&str, Files); 2] = [
     ("auto-model", files!("auto-model": ".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/list.ts", "hooks/models.ts", "hooks/pick.ts", "hooks/register.ts", "types/index.d.ts")),
-    ("watch", files!("watch": ".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/helm.ts", "hooks/look.ts", "hooks/poll.ts", "hooks/register.tsx", "hooks/state.ts", "hooks/waiting.ts", "types/index.d.ts")),
+    ("watch", files!("watch": ".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/nova.ts", "hooks/look.ts", "hooks/poll.ts", "hooks/register.tsx", "hooks/state.ts", "hooks/waiting.ts", "types/index.d.ts")),
 ];
 
-/// `on`: Helm's copy, in use. `own`: the user's own copy. `off`: neither.
+/// `on`: Nova's copy, in use. `own`: the user's own copy. `off`: neither.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum State {
@@ -47,12 +47,12 @@ fn hash(b: &[u8]) -> String {
     Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// The files Helm wrote into a mod's folder, with their hashes; `None` when the folder is not Helm's.
+/// The files Nova wrote into a mod's folder, with their hashes; `None` when the folder is not Nova's.
 fn marker(dir: &Path) -> Option<BTreeMap<String, String>> {
     serde_json::from_str(&std::fs::read_to_string(dir.join(MARKER)).ok()?).ok()
 }
 
-/// Whether every file Helm wrote is still as it was (a missing one counts as unchanged).
+/// Whether every file Nova wrote is still as it was (a missing one counts as unchanged).
 fn clean(dir: &Path, m: &BTreeMap<String, String>) -> bool {
     m.iter().all(|(f, h)| std::fs::read(dir.join(f)).map_or(true, |b| hash(&b) == *h))
 }
@@ -83,7 +83,7 @@ pub fn look(home: &Path) -> Result<Vec<Mod>, String> {
     Ok(MODS.iter().map(|(name, _)| Mod { name, state: state(home, &v, name) }).collect())
 }
 
-/// Writes a mod's files and the marker. A file Helm wrote before and no longer ships goes.
+/// Writes a mod's files and the marker. A file Nova wrote before and no longer ships goes.
 fn write(dir: &Path, files: Files) -> Result<(), String> {
     let io = |e: std::io::Error| format!("could not write the mod: {e}");
     let old = marker(dir).unwrap_or_default();
@@ -99,9 +99,9 @@ fn write(dir: &Path, files: Files) -> Result<(), String> {
     std::fs::write(dir.join(MARKER), serde_json::to_string_pretty(&m).unwrap_or_default()).map_err(io)
 }
 
-/// Sets the list of folders; an empty one leaves no key, and no `env` Helm would have had to make.
+/// Sets the list of folders; an empty one leaves no key, and no `env` Nova would have had to make.
 fn set_list(v: &mut Value, list: &[String]) -> Result<(), String> {
-    let root = v.as_object_mut().ok_or("Claude Code's settings are not an object; Helm leaves them alone")?;
+    let root = v.as_object_mut().ok_or("Claude Code's settings are not an object; Nova leaves them alone")?;
     if list.is_empty() {
         if let Some(env) = root.get_mut("env").and_then(Value::as_object_mut) {
             env.remove(ENV);
@@ -112,7 +112,7 @@ fn set_list(v: &mut Value, list: &[String]) -> Result<(), String> {
         return Ok(());
     }
     let env = root.entry("env").or_insert_with(|| json!({})).as_object_mut();
-    env.ok_or("\"env\" in Claude Code's settings is not an object; Helm leaves it alone")?.insert(ENV.into(), json!(list.join(";")));
+    env.ok_or("\"env\" in Claude Code's settings is not an object; Nova leaves it alone")?.insert(ENV.into(), json!(list.join(";")));
     Ok(())
 }
 
@@ -142,7 +142,7 @@ pub fn install(home: &Path, backups: &Path) -> Result<Vec<Mod>, String> {
     look(home)
 }
 
-/// Takes Helm's copies out of the list, then deletes the files Helm wrote (not where one was changed).
+/// Takes Nova's copies out of the list, then deletes the files Nova wrote (not where one was changed).
 pub fn remove(home: &Path, backups: &Path) -> Result<Vec<Mod>, String> {
     let path = home.join("settings.json");
     let (mut v, _) = agents::read_settings(&path)?;
@@ -173,7 +173,7 @@ fn erase(dir: &Path) {
     }
 }
 
-/// A newer Helm brings newer mods: Helm's own unchanged copies in use follow it. Returns how many did.
+/// A newer Nova brings newer mods: Nova's own unchanged copies in use follow it. Returns how many did.
 pub fn refresh(home: &Path) -> Result<usize, String> {
     let (v, _) = agents::read_settings(&home.join("settings.json"))?;
     let mut n = 0;
@@ -188,8 +188,8 @@ pub fn refresh(home: &Path) -> Result<usize, String> {
     Ok(n)
 }
 
-/// Helm itself goes: its mods go too, and `app` notes it, so the next Helm puts them back.
-pub fn remove_with_helm(home: &Path, backups: &Path, app: &mut settings::AppSettings) {
+/// Nova itself goes: its mods go too, and `app` notes it, so the next Nova puts them back.
+pub fn remove_with_nova(home: &Path, backups: &Path, app: &mut settings::AppSettings) {
     let had = look(home).is_ok_and(|l| l.iter().any(|m| m.state == State::On));
     if had && remove(home, backups).is_ok() {
         app.mods_back = true;
@@ -252,13 +252,13 @@ mod tests {
     }
 
     #[test]
-    fn a_newer_helm_updates_its_copy_but_not_an_edited_one() {
+    fn a_newer_nova_updates_its_copy_but_not_an_edited_one() {
         let t = tempfile::tempdir().unwrap();
         let (home, bk) = (t.path().join(".claude"), t.path().join("bk"));
         std::fs::create_dir_all(&home).unwrap();
         install(&home, &bk).unwrap();
         assert_eq!(refresh(&home).unwrap(), 0);
-        // an older Helm's file, noted as it was written, and one it no longer ships
+        // an older Nova's file, noted as it was written, and one it no longer ships
         let dir = home.join("mods/watch");
         let mut m = marker(&dir).unwrap();
         for (f, t) in [("hooks/look.ts", "old"), ("hooks/gone.ts", "gone")] {
@@ -276,23 +276,23 @@ mod tests {
     }
 
     #[test]
-    fn an_uninstall_takes_them_out_and_the_next_helm_puts_them_back() {
+    fn an_uninstall_takes_them_out_and_the_next_nova_puts_them_back() {
         let t = tempfile::tempdir().unwrap();
         let (home, bk) = (t.path().join(".claude"), t.path().join("bk"));
         std::fs::create_dir_all(&home).unwrap();
         let mut app = settings::AppSettings::default();
-        remove_with_helm(&home, &bk, &mut app);
+        remove_with_nova(&home, &bk, &mut app);
         keep(&home, &bk, &mut app).unwrap();
         assert_eq!(states(&look(&home).unwrap()), [State::Off, State::Off], "never by itself");
         install(&home, &bk).unwrap();
-        remove_with_helm(&home, &bk, &mut app);
+        remove_with_nova(&home, &bk, &mut app);
         assert!(app.mods_back && states(&look(&home).unwrap()) == [State::Off, State::Off]);
         keep(&home, &bk, &mut app).unwrap();
         assert!(!app.mods_back && states(&look(&home).unwrap()) == [State::On, State::On]);
     }
 
     #[test]
-    fn settings_helm_cannot_read_stop_it_before_any_file() {
+    fn settings_nova_cannot_read_stop_it_before_any_file() {
         let t = tempfile::tempdir().unwrap();
         for bad in ["{ nope", "[]", r#"{"env":"x"}"#] {
             std::fs::write(t.path().join("settings.json"), bad).unwrap();

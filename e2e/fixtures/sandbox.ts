@@ -15,7 +15,7 @@ import path from 'node:path';
  * It lives in the temp folder, never under C:\Code or the user's profile data.
  */
 export function makeSandbox(): string {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-e2e-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-e2e-'));
   const write = (rel: string, text: string) => {
     const p = path.join(root, rel);
     fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -52,8 +52,8 @@ function repo(dir: string) {
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: dir, stdio: 'pipe', windowsHide: true, env: GIT_ENV });
   git('init', '--quiet', '--initial-branch=main');
-  git('config', 'user.name', 'Helm E2E');
-  git('config', 'user.email', 'e2e@helm.invalid');
+  git('config', 'user.name', 'Nova E2E');
+  git('config', 'user.email', 'e2e@nova.invalid');
   git('config', 'core.autocrlf', 'false');
   git('config', 'commit.gpgsign', 'false');
   git('add', '-A');

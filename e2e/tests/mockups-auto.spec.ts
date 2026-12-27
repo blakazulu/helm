@@ -77,7 +77,7 @@ test.describe('mockups open themselves', { tag: ['@demo', '@devservers'] }, () =
 });
 
 /*
- * The window Helm opens by itself for an agent's mockup is the same window the title bar's mockup button opens: the
+ * The window Nova opens by itself for an agent's mockup is the same window the title bar's mockup button opens: the
  * whole folder of mockups with the round chooser (round 59 A), the new round shown, Send pinned, the strip on the
  * Mockups tab, covering the board (2026-11-30). It used to open on the round's own folder: no chooser, one round, and a
  * second window for the next round. Saved strip settings (another tab, the strip hidden) change neither.
@@ -109,7 +109,7 @@ test.describe('an agent\'s mockup opens the same window as the mockup button', {
     const me = `tiles.find(t=>t.kind==='agent'&&t.cwd===${JSON.stringify(top)})`;
     const made = await js<string>(page, `[${JSON.stringify(top)},'mockups','round58','a-new.html'].join(FS.sep)`);
 
-    // Helm opens it by itself
+    // Nova opens it by itself
     await js(page, STALE);
     await js(page, `${me}.state='busy'`);
     await js(page, `FS.write(${JSON.stringify(made)},'<!doctype html><h1>58</h1>')`);
@@ -159,7 +159,7 @@ test.describe('an agent\'s mockup opens the same window as the mockup button, in
     const snap = () => js<Snap>(page, SNAP).then((s) => s && { ...s, mockDir: s.mockDir?.toLowerCase(), mock: s.mock?.toLowerCase(), rd: s.rd?.toLowerCase() });
     const ready = (s: Snap | null) => !!s && /round58[\\/]a-new\.html$/.test(s.mock || '') && !!s.cur && s.front;
 
-    // Helm opens it by itself: Claude works in beta and saves a mockup there (saved again until the watcher has beta)
+    // Nova opens it by itself: Claude works in beta and saves a mockup there (saved again until the watcher has beta)
     await js(page, STALE);
     await js(page, `(t=>{t.sess.onState(()=>{});setState(t,'busy');})(${me})`);
     const made = path.join(beta, 'mockups', 'round58', 'a-new.html');

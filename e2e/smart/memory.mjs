@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { SHARED } from './shared.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const DIR = process.env.HELM_E2E_MEMORY || join(ROOT, 'e2e', '.memory');
+export const DIR = process.env.NOVA_E2E_MEMORY || join(ROOT, 'e2e', '.memory');
 const RESULTS = 'results.jsonl';
 
 const git = (args, input) => {

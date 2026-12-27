@@ -2,11 +2,11 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /*
- * The Nova hub (round 73 C, mockups/round73/c-nova-hub.html): the bar, Nova and her chips become one dock seated on
+ * The Nova AI hub (round 73 C, mockups/round73/c-nova-hub.html): the bar, Nova AI and her chips become one dock seated on
  * the board's bottom edge, centered on the board (the user's answer to the spec's question 8). Its left wing is
- * today's bar (#strip moved in, so every bar function keeps working), the hub in the middle is Nova's button, the
+ * today's bar (#strip moved in, so every bar function keeps working), the hub in the middle is Nova AI's button, the
  * right wing holds her chips. Fill, the layouts and the clamps end at the dock's top (question 10). The bar never
- * floats (the user, 2026-12-14); the dock's place (left, center, right) is nova-hub-position.spec.ts. With Nova off and
+ * floats (the user, 2026-12-14); the dock's place (left, center, right) is nova-hub-position.spec.ts. With Nova AI off and
  * no windows there is no dock and no reserve. Both worlds.
  */
 
@@ -18,10 +18,10 @@ async function ready(page: Page) {
   await expect
     .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
-  // Helm fades in at the start: nothing counts as visible, and the dock may still move, until that is over
+  // Nova fades in at the start: nothing counts as visible, and the dock may still move, until that is over
   await expect.poll(() => js<string>(page, 'getComputedStyle(surface).opacity')).toBe('1');
 }
-/** Starts a test docked, with Nova on and nothing open over the board. */
+/** Starts a test docked, with Nova AI on and nothing open over the board. */
 async function reset(page: Page) {
   await js(page, "(()=>{closeMenu(true);if(SET.nova===false){SET.nova=true;applySettings();}if(HUB.pos!=='c')hubPosSet('c','menu');return 1})()");
   await expect.poll(() => js<boolean>(page, 'hubOn()')).toBe(true);
@@ -52,7 +52,7 @@ const frame: [string, Body][] = [
       );
       expect(Math.abs(hb.cx)).toBeLessThanOrEqual(1);
       expect(hb.top).toBeLessThan(hb.dockTop);
-      expect(hb.label).toMatch(/^Nova\. Click to talk/);
+      expect(hb.label).toMatch(/^Nova AI\. Click to talk/);
       expect(errors).toEqual([]);
     },
   ],
@@ -97,7 +97,7 @@ const frame: [string, Body][] = [
     },
   ],
   [
-    'Nova off and no windows: the dock keeps only the Drift pill; Nova off with windows: the wing alone, docked',
+    'Nova AI off and no windows: the dock keeps only the Drift pill; Nova AI off with windows: the wing alone, docked',
     async (page, errors) => {
       await ready(page);
       await reset(page);
@@ -120,7 +120,7 @@ const frame: [string, Body][] = [
  * The windows wing (Task 3): Layouts and Drift as icon buttons (their names in the tooltip), the wing fits itself
  * (smaller buttons, then the glyph and the number only, then the last buttons behind "+N"), Dock size and Dock place
  * from the wing's menu, the demo's cockpit pills after the window buttons, and one toast on
- * the first start after the update for people who used Helm before.
+ * the first start after the update for people who used Nova before.
  */
 const wing: [string, Body][] = [
   [
@@ -234,7 +234,7 @@ const wing: [string, Body][] = [
       await ready(page);
       await reset(page);
       await js(page, 'HUB.noted=false;hubSave();window.__oo=ONB_OLD;ONB_OLD=true;window.__taps=[];TOAST_TAPS.add(window.__taps);hubNote();true');
-      await expect(page.locator('#toast.on')).toHaveText('The bar, Nova and her chips are now one dock at the bottom. Right-click it to move it left, center or right.');
+      await expect(page.locator('#toast.on')).toHaveText('The bar, Nova AI and her chips are now one dock at the bottom. Right-click it to move it left, center or right.');
       expect(await js<{ noted: boolean }>(page, "store.get('canvas-terminal-hub')")).toMatchObject({ noted: true });
       await js(page, "window.__taps.length=0;hubNote();true");
       expect(await js<string[]>(page, 'window.__taps')).toEqual([]);
@@ -263,22 +263,22 @@ const wingDemo: [string, Body][] = [
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('Nova hub: the frame (app)', { tag: ['@app', '@hub', '@windows'] }, () => {
+test.describe('Nova AI hub: the frame (app)', { tag: ['@app', '@hub', '@windows'] }, () => {
   for (const [name, body] of frame) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('Nova hub: the frame (demo)', { tag: ['@demo', '@hub', '@windows'] }, () => {
+test.describe('Nova AI hub: the frame (demo)', { tag: ['@demo', '@hub', '@windows'] }, () => {
   for (const [name, body] of frame) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });
 
-test.describe('Nova hub: the wing (app)', { tag: ['@app', '@hub', '@windows'] }, () => {
+test.describe('Nova AI hub: the wing (app)', { tag: ['@app', '@hub', '@windows'] }, () => {
   for (const [name, body] of wing) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('Nova hub: the wing (demo)', { tag: ['@demo', '@hub', '@windows'] }, () => {
+test.describe('Nova AI hub: the wing (demo)', { tag: ['@demo', '@hub', '@windows'] }, () => {
   for (const [name, body] of [...wing, ...wingDemo]) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });
 
 /*
- * Nova at rest in the hub (Task 4): docked, with "Show Nova on the board" off, her own canvases sit in the hub
+ * Nova AI at rest in the hub (Task 4): docked, with "Show Nova AI on the board" off, her own canvases sit in the hub
  * button (a 96 px box at the default size, NOVA_HUB_N dots), #nova stays hidden, so her effects play their hidden
  * variants at the hub (novaBtnPt is the hub). Ctrl+Shift+Y flies her between the board and the hub. Under automation she starts out of sight (NOVA.auto); novaShow lifts that gate.
  */
@@ -293,7 +293,7 @@ const unspyTalk = (page: Page) => js(page, '(()=>{if(window.__talkO){novaOnTalk=
 
 const rest: [string, Body][] = [
   [
-    'with Show Nova on the board off, Nova rests in the hub: a 96 px box (at the default size) centered on the hub, 1,200 dots drawn, the wheel does nothing',
+    'with Show Nova AI on the board off, Nova AI rests in the hub: a 96 px box (at the default size) centered on the hub, 1,200 dots drawn, the wheel does nothing',
     async (page, errors) => {
       await ready(page);
       await reset(page);
@@ -342,7 +342,7 @@ const rest: [string, Body][] = [
         await js(page, 'novaMic(true)');
       }
       expect(await js<boolean>(page, "HUB.core.classList.contains('out')")).toBe(true);
-      // risen out of the hub with Nova (nova-hub-rise.spec.ts): the label fades in (a transition); still in the hub (the
+      // risen out of the hub with Nova AI (nova-hub-rise.spec.ts): the label fades in (a transition); still in the hub (the
       // user, 2026-12-14: hidden mid-talk she rests there) the red ring never hides her and the label stays out
       await expect
         .poll(() => js<string>(page, "(()=>{const c=HUB.core.querySelector('canvas'),l=getComputedStyle(HUB.core.querySelector('.hl')).opacity;return c?(getComputedStyle(c).opacity==='1'&&l==='0'?'in':'bad'):(l!=='0'?'out':'bad')})()"))
@@ -355,7 +355,7 @@ const rest: [string, Body][] = [
     },
   ],
   [
-    'Ctrl+Shift+Y flies Nova from the hub to the board and back with the gather flight; Show Nova on the board follows',
+    'Ctrl+Shift+Y flies Nova AI from the hub to the board and back with the gather flight; Show Nova AI on the board follows',
     async (page, errors) => {
       await ready(page);
       await reset(page);
@@ -378,7 +378,7 @@ const rest: [string, Body][] = [
     },
   ],
   [
-    'with Nova on the board the hub shows the gold ring and its label with no swarm, and a click talks',
+    'with Nova AI on the board the hub shows the gold ring and its label with no swarm, and a click talks',
     async (page, errors) => {
       await ready(page);
       await reset(page);
@@ -406,7 +406,7 @@ const rest: [string, Body][] = [
       // a shell still starting would make the close ask first
       await expect.poll(() => js<string>(page, 'front.state'), { timeout: 20_000 }).toBe('idle');
       const wid = await js<string>(page, "front.wid");
-      expect(await js(page, `novaRunTool('helm_action',{id:'win.close',window:[${JSON.stringify(wid)}]})`)).toEqual({ ok: true });
+      expect(await js(page, `novaRunTool('nova_action',{id:'win.close',window:[${JSON.stringify(wid)}]})`)).toEqual({ ok: true });
       expect(await js<string | null>(page, "NOVA.fx?.kind==='close'?NOVA.fx.from:null")).toBe('button');
       expect(await js<number>(page, '(p=>Math.hypot(NOVA.fx.N.x-p.x,NOVA.fx.N.y-p.y))(hubPt())')).toBeLessThan(1);
       await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
@@ -418,15 +418,15 @@ const rest: [string, Body][] = [
   ],
 ];
 
-test.describe('Nova hub: Nova at rest (app)', { tag: ['@app', '@hub', '@nova'] }, () => {
+test.describe('Nova AI hub: Nova AI at rest (app)', { tag: ['@app', '@hub', '@nova'] }, () => {
   for (const [name, body] of rest) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('Nova hub: Nova at rest (demo)', { tag: ['@demo', '@hub', '@nova'] }, () => {
+test.describe('Nova AI hub: Nova AI at rest (demo)', { tag: ['@demo', '@hub', '@nova'] }, () => {
   for (const [name, body] of rest) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });
 
 /*
- * Task 7: the cockpit and What Nova did end 12 px above the dock (question 11); the key tips' legend sits above the dock; see_helm names the hub, its wing buttons and chips.
+ * Task 7: the cockpit and What Nova AI did end 12 px above the dock (question 11); the key tips' legend sits above the dock; see_app names the hub, its wing buttons and chips.
  */
 /** A box's bottom against the dock's top and the board's bottom, in page px. */
 const panelEdge = (page: Page, sel: string) =>
@@ -434,7 +434,7 @@ const panelEdge = (page: Page, sel: string) =>
     return{bottom:r.bottom,hubTop:hubOn()?HUB.el.getBoundingClientRect().top:NaN,boardBottom:board.getBoundingClientRect().bottom};})()`);
 const panels: [string, Body][] = [
   [
-    'the cockpit and What Nova did end 12 px above the dock',
+    'the cockpit and What Nova AI did end 12 px above the dock',
     async (page, errors) => {
       await ready(page);
       await reset(page);
@@ -477,18 +477,18 @@ const panels: [string, Body][] = [
     },
   ],
   [
-    'see_helm lists the hub\'s wing buttons and chips; use_helm never presses Dock: Left, Center or Right',
+    'see_app lists the hub\'s wing buttons and chips; use_app never presses Dock: Left, Center or Right',
     async (page, errors) => {
       await ready(page);
       await reset(page);
       await js(page, "(()=>{nsReg('__h',{title:'Hub test',icon:'',color:'var(--gold)',w:300,label:()=>'Hubchip',tip:()=>'Hub test chip',meta:()=>'m',body:b=>{b.textContent='body'},line:'a test kind',params:{type:'object',properties:{}},act:()=>({ok:true}),nd:()=>'Test'});nsChip('__h',{asked:true});return 1})()");
       try {
-        const a = await js<string>(page, "Promise.resolve(novaRunTool('see_helm',{where:'bar'})).then(r=>JSON.stringify(r))");
-        expect(a).toContain('Nova hub');
+        const a = await js<string>(page, "Promise.resolve(novaRunTool('see_app',{where:'bar'})).then(r=>JSON.stringify(r))");
+        expect(a).toContain('Nova AI hub');
         // a window button of the wing and the chip in the right wing are listed
         expect(a).toContain('window bar');
         expect(a).toContain('Hub test chip');
-        // the dock's places are refused for Nova, from the bar's own menu; Float the bar is gone
+        // the dock's places are refused for Nova AI, from the bar's own menu; Float the bar is gone
         await js(page, "(()=>{stripMenu(null);return 1})()");
         await expect(page.locator('.menu.on [data-mid="hub.float"]')).toHaveCount(0);
         await page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: /^Dock position$/ }) }).click();
@@ -505,9 +505,9 @@ const panels: [string, Body][] = [
   ],
 ];
 
-test.describe('Nova hub: the panels, key tips and see_helm (app)', { tag: ['@app', '@hub', '@cockpit', '@hotkeys', '@nova'] }, () => {
+test.describe('Nova AI hub: the panels, key tips and see_app (app)', { tag: ['@app', '@hub', '@cockpit', '@hotkeys', '@nova'] }, () => {
   for (const [name, body] of panels) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('Nova hub: the panels, key tips and see_helm (demo)', { tag: ['@demo', '@hub', '@cockpit', '@hotkeys', '@nova'] }, () => {
+test.describe('Nova AI hub: the panels, key tips and see_app (demo)', { tag: ['@demo', '@hub', '@cockpit', '@hotkeys', '@nova'] }, () => {
   for (const [name, body] of panels) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

@@ -38,7 +38,7 @@ document.addEventListener('keydown',e=>{if(!e.defaultPrevented)mediaKey(e);});
 /* keys: prev.reload prev.nav
    F5 reloads the page of the preview window, Alt+Left and Alt+Right go back and forward in it: only while that
    window has the keys (the focus is in it, or nothing has it and it is in front). They press its own buttons.
-   Helm's page itself never reloads (guardPage keeps F5's default blocked everywhere). */
+   Nova's page itself never reloads (guardPage keeps F5's default blocked everywhere). */
 function pvwKey(e){
   if(e.metaKey||e.isComposing||e.ctrlKey||e.shiftKey)return false;
   const c=hkOfEvent(e);if(c!=='F5'&&c!=='Alt+ArrowLeft'&&c!=='Alt+ArrowRight')return false;

@@ -26,7 +26,7 @@ function demoAgent(cwd,cols,rows,sh,cmd,resumed){
     if(/^push\b/i.test(prompt)){work('Shipping',1800,()=>{say(C(CLAUDE,'● ')+'Demo: in the app, Claude would push this project following your rules.','');idle();});return;}
     if(APPLIED.has(tk.file)){work('Thinking',1400,()=>{say(C(CLAUDE,'● ')+'This is a demo agent. Installed, this window runs the real Claude Code in '+baseName(cwd)+'.','');idle();});return;}
     const td=[['Read '+tk.file,false],['Update '+tk.file,false],['Run the tests',false]];
-    /* the file may have been moved or deleted meanwhile (by the user or Nova): no edit then */
+    /* the file may have been moved or deleted meanwhile (by the user or Nova AI): no edit then */
     const gone=()=>{say(C(CLAUDE,'● ')+tk.file+' is not there any more, so there is nothing to change.','');idle();};
     work('Reading '+baseName(tk.file),2600,()=>{if(FILES[NP+tk.file]==null)return gone();td[0][1]=true;say(C(CLAUDE,'● ')+'Read('+tk.file+')','  ⎿  Read '+FILES[NP+tk.file].split('\n').length+' lines','');
       mode='menu';menuS={head:'Edit file',cmd:tk.file,q:'Do you want to make this edit to '+baseName(tk.file)+'?',opts:['Yes','Yes, allow all edits during this session (shift+tab)','No, and tell Claude what to do differently (esc)'],sel:0,

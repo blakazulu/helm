@@ -37,7 +37,7 @@ ttUndraw=T=>{
   cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);if(!T.el)return;T.el.remove();T.el=null;T.pop?.remove();T.pop=null;
   for(const t of tiles)if(t.tm){t.tm=null;t.el.classList.remove('tm','ttw','tt-at','tm-need');}
   for(const t of T.down||[])if(tiles.includes(t))restore(t);T.down=null;renderStrip();drawLinks();layRefitSoon();};
-/* no window of T changes: only the orchestrator's is left, and it stays as it is. Its terminal never gets the keys here, or Helm could not
+/* no window of T changes: only the orchestrator's is left, and it stays as it is. Its terminal never gets the keys here, or Nova could not
    type its line there (tmKeys) */
 ttPass=(T,N)=>{
   cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);const el=T.el;if(!el)return;
@@ -139,7 +139,7 @@ function ttFit(){
    questions in the list, it takes no answer in the first moment (ckClick) */
 function ttCard(t,moved){const k=t.ag?.st==='waiting'?t.ag.askKey||'':'';if(moved||t.ttKey!==k){t.ttKey=k;t.ttAt=Date.now();}}
 const ttCardHeld=t=>!!TT&&!!t.tm&&Date.now()-(t.ttAt||0)<TT_TWICE;
-/* nothing is drawn while Helm is hidden: what came meanwhile is seen only now */
+/* nothing is drawn while Nova is hidden: what came meanwhile is seen only now */
 document.addEventListener('visibilitychange',()=>{const T=TT;if(document.hidden||!T?.el)return;T.drawn=null;T.readAt=Date.now();for(const a of T.agents)if(a.t)ttCard(a.t,true);ttFit();
   if(T.pop){T.popAt=Date.now();ttPopOwn(T);}ttPopDraw();});
 /* the windows that show: the chosen one and, where it has its own place, the orchestrator's. The change is at once */

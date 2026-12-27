@@ -1,5 +1,5 @@
-/* ==================== Nova's What Claude did: read and fill (round 68 C) ====================
-   The kind 'claude' of Nova's surface (plan docs/superpowers/plans/2026-12-11-nova-surface-slice-4.md, Task 7; spec
+/* ==================== Nova AI's What Claude did: read and fill (round 68 C) ====================
+   The kind 'claude' of Nova AI's surface (plan docs/superpowers/plans/2026-12-11-nova-surface-slice-4.md, Task 7; spec
    docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md; mockups/round68/c-look-picture.html's cdBody, the
    user's pick). Only when the user asks: show {kind:'claude'} with no summary reads the last turn of a Claude window's
    session (the named one, else the front Claude window, else the newest) through Rust's claude_last_turn
@@ -8,7 +8,7 @@
    (novaUntrusted, NOVA_UNTRUSTED_NOTE in said). The paths stay on the page: those inside the window's project
    (projOf(t.cwd)?.top, else t.cwd), CD_FILES at most, get git's counts from one git diff --numstat HEAD (cdNumstat;
    ruling F11: a path git does not list reads "no change now"); a chip opens its diff (cdDiff, read on its first open and
-   kept while the card lives). File names, counts and diffs never go to Gemini. A second call with summary fills Nova's
+   kept while the card lives). File names, counts and diffs never go to Gemini. A second call with summary fills Nova AI's
    words (only for a read of this talk). CD is memory only (no store key; a reload starts empty), so nsInit skips the
    kind. The demo answers NOVA_APP_ONLY for a real call; a demo step (ctx.demo) reads DEMO_CLAUDE (the demo world). The
    body is .ns-q: every control has a fixed aria-label, never a file or window name. Logs claude turn {op, files, chars}:
@@ -31,7 +31,7 @@ const cdLit=rel=>':(literal)'+rel;
 async function cdNumstat(top,files){
   if(!files.length)return{};
   let r;
-  try{r=await desktop.helm.gitRun(top,['-c','core.quotepath=false','diff','--numstat','HEAD','--',...files.map(cdLit)],8000);}catch{return null;}
+  try{r=await desktop.nova.gitRun(top,['-c','core.quotepath=false','diff','--numstat','HEAD','--',...files.map(cdLit)],8000);}catch{return null;}
   if(r?.code!==0)return null;
   const out={};
   for(const l of String(r.stdout||'').split(/\r?\n/)){
@@ -44,7 +44,7 @@ async function cdNumstat(top,files){
 /* the diff of one file against HEAD: its hunk lines only, [k, text], CD_DIFF at most, each cut to CD_LINE */
 async function cdDiff(top,rel){
   let r;
-  try{r=await desktop.helm.gitRun(top,['-c','core.quotepath=false','diff','HEAD','--',cdLit(rel)],8000);}catch{return[];}
+  try{r=await desktop.nova.gitRun(top,['-c','core.quotepath=false','diff','HEAD','--',cdLit(rel)],8000);}catch{return[];}
   if(r?.code!==0)return[];
   const rows=[];let inHunk=false;
   for(const l of String(r.stdout||'').split(/\r?\n/)){
@@ -72,10 +72,10 @@ function cdRels(paths,top){
 }
 /* the Claude window a read is for: the front one, else the newest */
 const cdDef=()=>{if(hkLive(front)&&front.kind==='agent')return[front];const a=tiles.filter(o=>o.kind==='agent'&&hkLive(o));return a.length?[a[a.length-1]]:null;};
-const CD_ERR=n=>({error:'Helm found no finished turn for Claude in '+n+'.'});
+const CD_ERR=n=>({error:'Nova found no finished turn for Claude in '+n+'.'});
 
 /* read t's last turn into CD.x; the tool's answer */
-const CD_STALE={error:'That talk ended, so Helm dropped the read.'},CD_NEWER={error:'A newer read of Claude took its place.'};
+const CD_STALE={error:'That talk ended, so Nova dropped the read.'},CD_NEWER={error:'A newer read of Claude took its place.'};
 async function cdRead(t,ctx){
   const name=ckName(t)||'Claude';
   /* a read belongs to its talk and is the newest: after each wait, a changed talk or a newer read drops it */
@@ -86,10 +86,10 @@ async function cdRead(t,ctx){
     if(typeof DEMO_CLAUDE==='undefined')return{error:NOVA_APP_ONLY};
     turn=DEMO_CLAUDE;
   }else{
-    if(!t.sid)return{error:'Claude in '+name+' has no turn Helm can read yet.'};
-    try{turn=await desktop.helm.claudeLastTurn(t.sid);}
+    if(!t.sid)return{error:'Claude in '+name+' has no turn Nova can read yet.'};
+    try{turn=await desktop.nova.claudeLastTurn(t.sid);}
     catch(e){const m=String(e?.message||e);
-      if(m==='ENOID')return{error:'Claude in '+name+' has no turn Helm can read yet.'};
+      if(m==='ENOID')return{error:'Claude in '+name+' has no turn Nova can read yet.'};
       return stale()||CD_ERR(name);}
   }
   if(stale())return stale();
@@ -118,7 +118,7 @@ async function cdRead(t,ctx){
   return{ok:true,said:'Read the last turn of Claude in '+name+'. '+NOVA_UNTRUSTED_NOTE+' Now call show claude again with summary.',plan,planMax:plan.length};
 }
 
-/* ---- what Nova does (show claude): a read without summary, a fill with it ---- */
+/* ---- what Nova AI does (show claude): a read without summary, a fill with it ---- */
 async function cdAct(a,ctx){
   a=a||{};
   if(a.summary==null){
@@ -210,7 +210,7 @@ function cdBody(b){
   /* the source row: Claude in <name>, last turn, HH:MM to HH:MM */
   const f0=cdHm(x.from),t0=cdHm(x.to);
   cd.append(nsLkTop({win:'Claude in '+x.name,wc:'var(--claude)',cmd:'last turn'+(f0&&t0?', '+f0+' to '+t0:'')}));
-  const nv=nsNovaSaid(erEl('div',''),x.summary||'Nova is reading the turn.');
+  const nv=nsNovaSaid(erEl('div',''),x.summary||'Nova AI is reading the turn.');
   if(!x.summary)nv.classList.add('wait');
   cd.append(nv);
   if(x.tests){

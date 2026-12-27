@@ -456,7 +456,7 @@ pub fn restore(s: &Snapshot) -> Result<(), String> {
     win::restore(s)
 }
 
-/// End-to-end tests only (`helm.exe --e2e-clip-keeper` with `HELM_E2E=1`):
+/// End-to-end tests only (`nova.exe --e2e-clip-keeper` with `NOVA_E2E=1`):
 /// keeps the user's clipboard in memory while the tests use it. Prints
 /// `ready` (and `skipped: ...` for formats it could not keep), waits until
 /// its input ends, then puts the clipboard back and prints `restored`. If the
@@ -465,7 +465,7 @@ pub fn restore(s: &Snapshot) -> Result<(), String> {
 pub fn e2e_keeper() -> Option<i32> {
     use std::io::{BufRead, Write};
     if std::env::args().nth(1).as_deref() != Some("--e2e-clip-keeper")
-        || std::env::var("HELM_E2E").as_deref() != Ok("1")
+        || std::env::var("NOVA_E2E").as_deref() != Ok("1")
     {
         return None;
     }
@@ -644,7 +644,7 @@ mod tests {
     fn snapshot_puts_back_an_image_and_html() {
         let _one = test_support::one_at_a_time();
         let outer = test_support::save();
-        let html = "Version:0.9\r\nStartHTML:-1\r\nEndHTML:-1\r\nStartFragment:0\r\nEndFragment:0\r\n<b>helm</b>";
+        let html = "Version:0.9\r\nStartHTML:-1\r\nEndHTML:-1\r\nStartFragment:0\r\nEndFragment:0\r\n<b>nova</b>";
         let html_id = {
             let w: Vec<u16> = "HTML Format".encode_utf16().chain([0]).collect();
             // SAFETY: a NUL-terminated name that outlives the call.

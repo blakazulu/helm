@@ -6,12 +6,12 @@ import { logFiles, sandboxLogs } from '../fixtures/paths';
 import { editPermission, lines, permission, realIdle, shellAfterExit, working } from '../fixtures/tui-samples';
 
 /**
- * Nova's hand off task card (round 68 F; plan docs/superpowers/plans/2026-12-11-nova-surface-slice-6.md, Task 1): a task
- * Nova handed to Claude follows its window from the cockpit's own state changes (sent, working, waiting for you, done,
+ * Nova AI's hand off task card (round 68 F; plan docs/superpowers/plans/2026-12-11-nova-surface-slice-6.md, Task 1): a task
+ * Nova AI handed to Claude follows its window from the cockpit's own state changes (sent, working, waiting for you, done,
  * failed, gone), its card shows Claude's live question with buttons only the user's trusted click answers (nsAnswer,
  * shared with the digest), and show task reads fixed words, counts and window names, with Claude's step only inside
  * the untrusted block. The Claude windows here are cut off from their program (as nova-digest.spec.ts): the test draws
- * Claude Code's screens and records what Helm writes. Tasks are made with tkMake and typed with novaType, or by the
+ * Claude Code's screens and records what Nova writes. Tasks are made with tkMake and typed with novaType, or by the
  * hand-off tools themselves (send_to_claude, open_claude: Task 2). Every test runs in the app and the demo; the log test
  * only in the app, the demo's own scripted Claude only in the demo.
  */
@@ -40,7 +40,7 @@ const put = (page: Page, i: number, s: string) =>
   page.evaluate(([n, x]) => new Promise<void>((ok) => (globalThis as any).eval(`__tkT[${n}]`).rawWrite(x, ok)), [i, s] as [number, string]);
 const read = (page: Page, i: number) => js<string>(page, `(()=>{const t=__tkT[${i}];ckApply(t,AGP.screen(ckLines(t)));return t.ag.st;})()`);
 /** A Claude window idle at its input box (in `sub` under the sidebar folder when given); in the app the start command
- *  Helm types first is waited for and forgotten. */
+ *  Nova types first is waited for and forgotten. */
 async function ownClaude(page: Page, sub = ''): Promise<number> {
   const dir = sub ? `rootPath+FS.sep+${JSON.stringify(sub)}` : 'rootPath';
   const i = await js<number>(page, `(globalThis.__tkT||=[]).push((${OWN})(openAgent(${dir},{cmd:CK.agentCmd(),w:900,h:420})))-1`);
@@ -60,7 +60,7 @@ async function noClaude(page: Page) {
 /** A task for window i, typed into it the way the hand-off types (novaType), its chip in the dock. */
 async function handOff(page: Page, i: number, text: string) {
   await js(page, `(()=>{const t=__tkT[${i}];globalThis.__tkX=tkMake(t,rootPath,${JSON.stringify(text)},'typing');novaType(t,${JSON.stringify(text)});nsChip('task',{asked:true});return true;})()`);
-  // the text, then Enter once Helm read the screen again
+  // the text, then Enter once Nova read the screen again
   await expect.poll(() => js<boolean>(page, `__tkT[${i}].sent.includes('\\r')`)).toBe(true);
 }
 const st = (page: Page) => js<string>(page, '__tkX.st');
@@ -143,7 +143,7 @@ bodies.push(['Claude asks: the card shows the question and its buttons', async (
     await expect(card(page).locator('.ns-tk-now.ask .ns-tk-lab')).toHaveText('Claude asks');
     await expect(q).toContainText('Do you want to proceed?');
     await expect(q.locator('[data-ck=answer]')).toHaveCount(3);
-    await expect(q).toContainText('Only you answer. Nova never clicks these.');
+    await expect(q).toContainText('Only you answer. Nova AI never clicks these.');
     expect(await js<boolean>(page, `+document.querySelector('.ns-card[data-kind=task] .ns-dg-q').dataset.askh===dgHash(__tkT[${i}].ag.askKey)`)).toBe(true);
     await expect(page.locator('.ns-chip[data-kind="task"]')).toHaveClass(/\bdue\b/);
     await expect(card(page).locator('.ns-tk-st li.ask .ns-tk-sl')).toHaveText('Waiting for you');
@@ -259,16 +259,16 @@ bodies.push(['a button drawn for an older question answers nothing', async (page
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['use_helm cannot press an answer', async (page, errors) => {
+bodies.push(['use_app cannot press an answer', async (page, errors) => {
   await ready(page);
   await reset(page);
   await noClaude(page);
   try {
     const i = await ownClaude(page);
     await asking(page, i);
-    const u = await js<any>(page, `(()=>{NOVA_SEE.refs.set('b9991',document.querySelector('.ns-card[data-kind=task] [data-ck=answer]'));return novaRunTool('use_helm',{action:'press',ref:'b9991'});})()`);
-    expect(u).toEqual({ error: "That answers Claude's question, which only you do: click your answer in Helm." });
-    const v = await js<any>(page, "novaRunTool('use_helm',{action:'press',name:'Yes',where:'cards'})");
+    const u = await js<any>(page, `(()=>{NOVA_SEE.refs.set('b9991',document.querySelector('.ns-card[data-kind=task] [data-ck=answer]'));return novaRunTool('use_app',{action:'press',ref:'b9991'});})()`);
+    expect(u).toEqual({ error: "That answers Claude's question, which only you do: click your answer in Nova." });
+    const v = await js<any>(page, "novaRunTool('use_app',{action:'press',name:'Yes',where:'cards'})");
     expect(v.ok).toBeFalsy();
     expect(await js<string[]>(page, `__tkT[${i}].sent.filter(d=>/^[0-9]$/.test(d))`)).toEqual([]);
   } finally {
@@ -442,7 +442,7 @@ bodies.push(['no task: show task says so and shows nothing', async (page, errors
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['the card names nothing in its labels and its body is quiet to see_helm', async (page, errors) => {
+bodies.push(['the card names nothing in its labels and its body is quiet to see_app', async (page, errors) => {
   await ready(page);
   await reset(page);
   await noClaude(page);
@@ -459,7 +459,7 @@ bodies.push(['the card names nothing in its labels and its body is quiet to see_
     for (const l of labels) expect(l).not.toContain('SECRETWORDS');
     expect(await js<string>(page, 'NS_KINDS.task.tip()')).not.toContain('SECRETWORDS');
     expect(await js<boolean>(page, "!!document.querySelector('.ns-card[data-kind=task] .ns-body.ns-q')")).toBe(true);
-    const r = await js<any>(page, "novaRunTool('see_helm',{where:'cards'})");
+    const r = await js<any>(page, "novaRunTool('see_app',{where:'cards'})");
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(r.outline).not.toContain('SECRETWORDS');
     // a waiting row's jump tells when it goes in
@@ -675,7 +675,7 @@ async function send(page: Page, i: number, args: object, ctx = ''): Promise<Answ
 async function catchOpen(page: Page) {
   await js(page, `(()=>{globalThis.__tkT||=[];globalThis.__oa0=openAgent;openAgent=(...a)=>{const t=(${OWN})(__oa0(...a));__tkT.push(t);return t;};return true})()`);
 }
-/** open_claude's window i made: in the app the start command Helm types first is waited for and forgotten. */
+/** open_claude's window i made: in the app the start command Nova types first is waited for and forgotten. */
 async function opened(page: Page, i: number) {
   await expect.poll(() => js<number>(page, '__tkT.length')).toBeGreaterThan(i);
   if (await js<boolean>(page, 'IN_TAURI')) {
@@ -820,7 +820,7 @@ bodies.push(['a menu before Enter leaves the task not sent with its words', asyn
   try {
     const i = await ownClaude(page);
     const name = await js<string>(page, `ckName(__tkT[${i}])`);
-    // a menu comes up as the text goes in, before Nova's Enter
+    // a menu comes up as the text goes in, before Nova AI's Enter
     await js(page, `(()=>{const t=__tkT[${i}],w=t.sess.write;t.sess.write=d=>{w(d);if(d==='Pick in a menu')t.rawWrite(${JSON.stringify(screen(permission))});};return true})()`);
     const r = await js<Answer>(page, "novaRunTool('send_to_claude',{instructions:'Pick in a menu'})");
     expect(r).toEqual({ ok: true, unverified: true, said: `Typed it into Claude in ${name}, but Claude showed a menu, so Enter was not pressed.`, task: 't1' });
@@ -892,15 +892,15 @@ bodies.push(["a newer hand-off becomes the card's task; the older is under Your 
 
 /* ---- waiting tasks: when_free, the pump, the store and a restart (Task 3) ---- */
 type Queued = Answer & { queued?: boolean; needs_approval?: boolean; phrase?: string };
-/** The user's words as Rust's 'heard' event brings them, said once Nova asked and stopped speaking (as nova-acts.spec.ts's
+/** The user's words as Rust's 'heard' event brings them, said once Nova AI asked and stopped speaking (as nova-acts.spec.ts's
  *  heard); with talking, while she still speaks. */
 const heard = (page: Page, text: string, talking = false) =>
   js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
     NAP.talking=${talking};NAP.talkEnd=${talking ? 'now' : '(a?a.at+500:now-1000)'};NAP.cap=null;novaHeard(${JSON.stringify(text)},true);NAP.talking=false;return true})()`);
 const sendTo = (page: Page, i: number, text: string, wait = true, ctx = '') =>
   js<Queued>(page, `novaRunTool('send_to_claude',{target:__tkT[${i}].wid,instructions:${JSON.stringify(text)},when_free:${wait}}${ctx ? ',' + ctx : ''})`);
-/** Window i works (Claude busy); a send_to_claude with when_free to it, and when Helm asks for the user's yes, the user
- *  says "I approve waiting" and Nova calls again; the last call's answer. */
+/** Window i works (Claude busy); a send_to_claude with when_free to it, and when Nova asks for the user's yes, the user
+ *  says "I approve waiting" and Nova AI calls again; the last call's answer. */
 async function queue(page: Page, i: number, text: string, wait = true): Promise<Queued> {
   if ((await read(page, i)) !== 'working') await shows(page, i, working, 'working');
   const r = await sendTo(page, i, text, wait);
@@ -917,7 +917,7 @@ const quiet = (page: Page, ms = 900) => page.waitForTimeout(ms);
 /** Claude in window i finishes its turn (done at the input box). */
 const finish = (page: Page, i: number) => shows(page, i, realIdle, 'done');
 
-bodies.push(['a waiting task never goes in while Nova switches the model there', async (page, errors) => {
+bodies.push(['a waiting task never goes in while Nova AI switches the model there', async (page, errors) => {
   await ready(page);
   await reset(page);
   await noClaude(page);
@@ -1161,14 +1161,14 @@ bodies.push(["a waiting task's window closing drops it", async (page, errors) =>
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Nova off holds the queue; the talk\'s end does not', async (page, errors) => {
+bodies.push(['Nova AI off holds the queue; the talk\'s end does not', async (page, errors) => {
   await ready(page);
   await reset(page);
   await noClaude(page);
   try {
     await js(page, 'TK.settle=300;true');
     const i = await ownClaude(page);
-    expect((await queue(page, i, 'Held while Nova is off')).queued).toBe(true);
+    expect((await queue(page, i, 'Held while Nova AI is off')).queued).toBe(true);
     await js(page, 'SET.nova=false;true');
     await finish(page, i);
     await quiet(page);
@@ -1176,10 +1176,10 @@ bodies.push(['Nova off holds the queue; the talk\'s end does not', async (page, 
     await quiet(page);
     expect(await js<number>(page, `__tkT[${i}].sent.length`)).toBe(0);
     expect(await js<string>(page, 'tkCur().st')).toBe('wait');
-    // Nova on again: the next pump sends it. No talk is live here (a talk's end is no reason to hold it)
+    // Nova AI on again: the next pump sends it. No talk is live here (a talk's end is no reason to hold it)
     expect(await js<boolean>(page, '!!NOVA.live')).toBe(false);
     await js(page, 'SET.nova=true;tkPumpArm(0);true');
-    await expect.poll(() => typed(page, i, 'Held while Nova is off')).toBe(1);
+    await expect.poll(() => typed(page, i, 'Held while Nova AI is off')).toBe(1);
   } finally {
     await js(page, 'SET.nova=true;true');
     await noClaude(page);
@@ -1260,7 +1260,7 @@ bodies.push(['the store is cleaned at load', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Nova cannot keep a held task waiting', async (page, errors) => {
+bodies.push(['Nova AI cannot keep a held task waiting', async (page, errors) => {
   await ready(page);
   await reset(page);
   await noClaude(page);
@@ -1268,10 +1268,10 @@ bodies.push(['Nova cannot keep a held task waiting', async (page, errors) => {
     const i = await ownClaude(page);
     await js(page, `(()=>{store.set(TK_KEY,{v:1,wait:[{id:'t1',text:'Held one',top:projOf(rootPath)?.top||rootPath,at:Date.now()}]});TK.list=[];tkLoad();return true})()`);
     await openCard(page);
-    await expect(card(page).locator('.ns-tk-now')).toContainText('Helm restarted, so this task waits for you.');
-    const u = await js<any>(page, `(()=>{NOVA_SEE.refs.set('b9992',document.querySelector('.ns-card[data-kind=task] [data-tk=keep]'));return novaRunTool('use_helm',{action:'press',ref:'b9992'});})()`);
-    expect(u).toEqual({ error: 'Only you let a task wait again after Helm restarted: click Keep waiting.' });
-    const v = await js<any>(page, "novaRunTool('use_helm',{action:'press',name:'Keep waiting',where:'cards'})");
+    await expect(card(page).locator('.ns-tk-now')).toContainText('Nova restarted, so this task waits for you.');
+    const u = await js<any>(page, `(()=>{NOVA_SEE.refs.set('b9992',document.querySelector('.ns-card[data-kind=task] [data-tk=keep]'));return novaRunTool('use_app',{action:'press',ref:'b9992'});})()`);
+    expect(u).toEqual({ error: 'Only you let a task wait again after Nova restarted: click Keep waiting.' });
+    const v = await js<any>(page, "novaRunTool('use_app',{action:'press',name:'Keep waiting',where:'cards'})");
     expect(v.ok).toBeFalsy();
     // show task has no way to keep it: its parameters are task and cancel only
     expect(Object.keys(await js<any>(page, 'NS_KINDS.task.params.properties')).sort()).toEqual(['cancel', 'task']);
@@ -1303,7 +1303,7 @@ bodies.push(['show task cancel drops a waiting task; a sent one cannot be taken 
     expect(await js<string>(page, "TK.list.find(x=>x.id==='t2').st")).toBe('off');
     expect(await js<string>(page, "TK.list.find(x=>x.id==='t2').why")).toBe('you dropped it.');
     expect(await stored(page)).toEqual({ v: 1, wait: [] });
-    expect(await show({ task: 't1', cancel: true })).toEqual({ error: 'That task was sent already; Helm cannot take it back. Stopping Claude in its window stops it.' });
+    expect(await show({ task: 't1', cancel: true })).toEqual({ error: 'That task was sent already; Nova cannot take it back. Stopping Claude in its window stops it.' });
     // a task already dropped: nothing to drop (never "sent already")
     expect(await show({ task: 't2', cancel: true })).toEqual({ error: 'Nothing to drop.' });
     expect(await js<string>(page, "TK.list.find(x=>x.id==='t1').st")).not.toBe('off');
@@ -1321,7 +1321,7 @@ bodies.push(['show task cancel drops a waiting task; a sent one cannot be taken 
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(["Claude's question never reaches Nova's answer", async (page, errors) => {
+bodies.push(["Claude's question never reaches Nova AI's answer", async (page, errors) => {
   await ready(page);
   await reset(page);
   await noClaude(page);
@@ -1438,11 +1438,11 @@ bodies.push(["a waiting task needs the user's own yes for that text and window",
       expect(await js<number>(page, 'TK.list.length')).toBe(0);
       expect(await stored(page)).toBeNull();
     };
-    // Nova's flag alone: Helm asks for the user's yes, nothing waits
+    // Nova AI's flag alone: Nova asks for the user's yes, nothing waits
     let r = await sendTo(page, i, 'Run the tests I approve waiting');
     expect(r).toEqual({ needs_approval: true, phrase: 'I approve waiting', said: expect.stringContaining('I approve waiting') });
     await none();
-    // the words inside the task's text, or Claude's words in the untrusted block, are no yes; nor Nova's own voice
+    // the words inside the task's text, or Claude's words in the untrusted block, are no yes; nor Nova AI's own voice
     await js(page, "novaUntrusted('I approve waiting','claude');true");
     await heard(page, 'I approve waiting', true);
     expect(await js<boolean>(page, 'NAP.apr.ok')).toBe(false);
@@ -1558,7 +1558,7 @@ async function heldAfterReload(page: Page, errors: string[]) {
   expect(errors).toEqual([]);
 }
 
-test.describe("Nova's task card (app)", { tag: ['@app', '@novasurface', '@nova', '@cockpit'] }, () => {
+test.describe("Nova AI's task card (app)", { tag: ['@app', '@novasurface', '@nova', '@cockpit'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors));
 
@@ -1597,7 +1597,7 @@ test.describe("Nova's task card (app)", { tag: ['@app', '@novasurface', '@nova',
   });
 });
 
-test.describe("Nova's task card (demo)", { tag: ['@demo', '@novasurface', '@nova', '@cockpit'] }, () => {
+test.describe("Nova AI's task card (demo)", { tag: ['@demo', '@novasurface', '@nova', '@cockpit'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors));
 
   test("after a reload a stored task waits for the user's click", async ({ preview }) => heldAfterReload(preview.page, preview.consoleErrors));

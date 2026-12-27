@@ -1,14 +1,14 @@
-/* ==================== Nova's surface: the web card ====================
-   The kind 'web' of Nova's surface (plan docs/superpowers/plans/2026-12-15-nova-web-card.md; the look the user picked,
-   mockups/round77/a-one-feed.html): the one chip and card for Nova's web answers (ANS, part 7691) and the news stories
-   she found (NEWS, part 7692). The kinds 'answer' and 'news' keep their act, params and line (Nova's show tool and the
-   eval do not change) and carry alias:'web', so what they show lands here (nsKindOf). noShow: Nova never shows 'web' by
+/* ==================== Nova AI's surface: the web card ====================
+   The kind 'web' of Nova AI's surface (plan docs/superpowers/plans/2026-12-15-nova-web-card.md; the look the user picked,
+   mockups/round77/a-one-feed.html): the one chip and card for Nova AI's web answers (ANS, part 7691) and the news stories
+   she found (NEWS, part 7692). The kinds 'answer' and 'news' keep their act, params and line (Nova AI's show tool and the
+   eval do not change) and carry alias:'web', so what they show lands here (nsKindOf). noShow: Nova AI never shows 'web' by
    name. Its chip is always in the dock (the user, 2026-12-14) and carries the gold notification dot while any answer or
    story is unread (webUnread). The card: one list of answers and stories, newest first (webItems), with the filters All,
    Answers and News, and a reader on the right (the pane host). 960 x 560 at the 16 px size (up to 1,180 wide) when it
    holds anything, else 410 wide with one quiet line. Under 540 px it is one column: the list, or the reader with a Back
    button (.reading). Data stays in ANS.list and NEWS.list (memory only, no store key); WEB is only what the card shows.
-   Everything from Nova or the web is set as text, never as HTML; dir="auto" on text; the body is .ns-q, so see_helm
+   Everything from Nova AI or the web is set as text, never as HTML; dir="auto" on text; the body is .ns-q, so see_app
    names its controls by their labels only. Logs web {op, items}: fixed words and counts only.
 
    The panes (WEB_PANES): the reader on the right is drawn by the part that owns the item's kind, 'n' a story (7692,
@@ -25,7 +25,7 @@
    a row selects it. While anything is selected J or Down and K or Up step through the list, answers and stories alike
    (nova.next, nova.prev); Enter on the card or a story's row opens the story (nova.open; the story pane, part 7692).
    The answer block's follow-up field keeps its own keys (part 7691: its Enter, nova.ask). The filters carry aria-label: the body is .ns-q, where
-   see_helm names a control by its label only. */
+   see_app names a control by its label only. */
 const WEB_IC=nsSv('<circle cx="8" cy="8" r="5.8"/><path d="M2.4 8h11.2M8 2.2c1.7 1.6 2.5 3.6 2.5 5.8S9.7 12.2 8 13.8C6.3 12.2 5.5 10.2 5.5 8S6.3 3.8 8 2.2z"/>');
 const WEB_PANES={n:null,a:null};
 /* sel: the selected item {k:'a'|'n', id} or null; f: the filter on ('all', 'a' answers, 'n' news); reading: the narrow
@@ -33,9 +33,9 @@ const WEB_PANES={n:null,a:null};
 const WEB={sel:null,f:'all',reading:false};
 const WEB_F={all:'All',a:'Answers',n:'News'};
 /* the filter's own line when it has nothing */
-const WEB_NONE={all:'Nothing from the web yet.',a:'No answers yet. Ask Nova a question.',n:'No news yet. Ask Nova for the news.'};
+const WEB_NONE={all:'Nothing from the web yet.',a:'No answers yet. Ask Nova AI a question.',n:'No news yet. Ask Nova AI for the news.'};
 const webAll=()=>{
-  /* stories newest call first, answers newest first; a stable sort keeps a call's stories in Nova's order */
+  /* stories newest call first, answers newest first; a stable sort keeps a call's stories in Nova AI's order */
   const out=[];
   for(const s of NEWS.list)out.push({k:'n',id:s.id,at:s.at,x:s});
   for(let i=ANS.list.length-1;i>=0;i--){const x=ANS.list[i];out.push({k:'a',id:x.id,at:x.at,x});}
@@ -84,7 +84,7 @@ function webPaint(b){
   const root=b?.querySelector('.ns-wb');if(!root)return;
   const all=webAll();
   /* its chip is always in the dock (the user, 2026-12-14): with nothing in it the card says so */
-  nsEmpty(b,[root],!all.length,'Nothing from the web yet. Ask Nova a question.');
+  nsEmpty(b,[root],!all.length,'Nothing from the web yet. Ask Nova AI a question.');
   const l=webItems();
   /* the selection: kept while the filter lists it, else the newest listed item */
   let on=WEB.sel&&l.find(it=>it.k===WEB.sel.k&&it.id===WEB.sel.id)||null;
@@ -170,7 +170,7 @@ function webSelect(k,id){
   }
   const c=NS.chips.get('web');if(c)nsPaintChip(c);
 }
-/* the auto item Helm added for a search Nova did not show (ansAuto, part 7691) gives way to her own show of that search:
+/* the auto item Nova added for a search Nova AI did not show (ansAuto, part 7691) gives way to her own show of that search:
    only the newest item, this talk's, of the turn whose sources a show in turn takes (nsNearTurn); an auto item of an
    earlier search stays in the list. turn: the show's turn (ctx.turn), null when not known (nothing goes) */
 function webAutoGive(turn){
@@ -248,7 +248,7 @@ nsReg('web',{
   chip:b=>b.classList.toggle('new',webUnread()>0),
   tip:()=>NEWS.list.length||ANS.list.length?'Web, '+webUnreadText():'Web',
   meta:()=>{
-    const a=ANS.list.length,n=NEWS.list.length;if(!a&&!n)return"Nova's web results";
+    const a=ANS.list.length,n=NEWS.list.length;if(!a&&!n)return"Nova AI's web results";
     return ['Reader',...(a?[webCount(a,'answer','answers')]:[]),...(n?[webCount(n,'story','stories')]:[])].join(' · ');
   },
   body:b=>webBody(b),

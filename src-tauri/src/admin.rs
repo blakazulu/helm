@@ -1,17 +1,17 @@
-//! Start as administrator: the one admin switch of the Helm app.
+//! Start as administrator: the one admin switch of the Nova app.
 //!
 //! At launch, before any window opens, `startup` reads the setting and, when
-//! it is on and Helm is not elevated, starts Helm again through UAC (the
+//! it is on and Nova is not elevated, starts Nova again through UAC (the
 //! "runas" verb) and tells the caller to exit. A declined UAC prompt leaves
 //! this process running unelevated; the page then says "Running without admin".
 //!
 //! Loops cannot happen: the elevated copy gets `--relaunched` and never asks
 //! again, and sandbox mode (the end-to-end tests) never relaunches at all.
 //!
-//! `restart` starts a fresh Helm for the Restart now button. The new process
+//! `restart` starts a fresh Nova for the Restart now button. The new process
 //! waits for this one to exit (`--wait-pid=`) before it opens its window, and
-//! an elevated Helm starts it as the desktop user, so that turning the switch
-//! off really gives a normal Helm. When that is not possible the new Helm is
+//! an elevated Nova starts it as the desktop user, so that turning the switch
+//! off really gives a normal Nova. When that is not possible the new Nova is
 //! started elevated with `--deelevate-failed`, and the page says so.
 
 use std::ffi::{OsStr, OsString};
@@ -48,11 +48,11 @@ use crate::settings;
 
 /// Marks the elevated copy started by `relaunch_elevated`: it never asks again.
 const RELAUNCHED: &str = "--relaunched";
-/// `--wait-pid=<pid>`: wait for that process (the Helm being restarted) to exit first.
+/// `--wait-pid=<pid>`: wait for that process (the Nova being restarted) to exit first.
 const WAIT_PID: &str = "--wait-pid=";
-/// Tells a restarted Helm that it was meant to run without admin but could not.
+/// Tells a restarted Nova that it was meant to run without admin but could not.
 const DEELEVATE_FAILED: &str = "--deelevate-failed";
-/// How long a restarted Helm waits for the old one to exit.
+/// How long a restarted Nova waits for the old one to exit.
 const WAIT_MS: u32 = 15_000;
 
 /// What to do at launch.
@@ -64,7 +64,7 @@ pub enum Launch {
     Relaunch,
 }
 
-/// The launch rule: relaunch only when the switch is on and Helm is not elevated yet.
+/// The launch rule: relaunch only when the switch is on and Nova is not elevated yet.
 pub fn launch_decision(start_admin: bool, elevated: bool) -> Launch {
     if start_admin && !elevated {
         Launch::Relaunch
@@ -91,14 +91,14 @@ pub struct AdminState {
     pub start_admin: bool,
     /// The setting when this process started (what the launch decision used).
     pub launched_admin: bool,
-    /// Helm wanted to start elevated and could not (UAC declined or failed).
+    /// Nova wanted to start elevated and could not (UAC declined or failed).
     pub declined: bool,
-    /// A restart meant to drop admin could not start Helm as the desktop user,
-    /// so this Helm is still elevated (`--deelevate-failed`).
+    /// A restart meant to drop admin could not start Nova as the desktop user,
+    /// so this Nova is still elevated (`--deelevate-failed`).
     pub deelevate_failed: bool,
 }
 
-/// Flags Helm itself adds to its command line.
+/// Flags Nova itself adds to its command line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Flags {
     relaunched: bool,
@@ -126,7 +126,7 @@ fn is_own_flag(a: &OsStr) -> bool {
     a == RELAUNCHED || a == DEELEVATE_FAILED || a.starts_with(WAIT_PID)
 }
 
-/// The user's own arguments, without Helm's flags.
+/// The user's own arguments, without Nova's flags.
 fn own_args(args: &[OsString]) -> Vec<OsString> {
     args.iter().filter(|a| !is_own_flag(a)).cloned().collect()
 }
@@ -139,7 +139,7 @@ fn relaunch_args(args: &[OsString]) -> Vec<OsString> {
 }
 
 /// Arguments for a restart: the user's arguments plus `--wait-pid=<pid>`.
-/// No `--relaunched`: the new Helm follows the setting, with one UAC prompt if it is on.
+/// No `--relaunched`: the new Nova follows the setting, with one UAC prompt if it is on.
 /// `deelevate_failed` adds `--deelevate-failed` (see `restart`).
 fn restart_args(args: &[OsString], pid: u32, deelevate_failed: bool) -> Vec<OsString> {
     let mut v = own_args(args);
@@ -273,11 +273,11 @@ fn wait_for_exit(pid: u32) {
                     area = "admin",
                     pid = pid,
                     ms = t.elapsed().as_millis(),
-                    "previous Helm already gone"
+                    "previous Nova already gone"
                 );
                 return;
             }
-            // Still there but out of reach (an elevated Helm seen from a normal
+            // Still there but out of reach (an elevated Nova seen from a normal
             // one, for example): give it a moment to finish exiting.
             Err(e) => {
                 std::thread::sleep(std::time::Duration::from_millis(2000));
@@ -286,7 +286,7 @@ fn wait_for_exit(pid: u32) {
                     pid = pid,
                     reason = e.to_string().as_str(),
                     ms = t.elapsed().as_millis(),
-                    "cannot wait for the previous Helm; paused instead"
+                    "cannot wait for the previous Nova; paused instead"
                 );
                 return;
             }
@@ -299,14 +299,14 @@ fn wait_for_exit(pid: u32) {
                 area = "admin",
                 pid = pid,
                 ms = ms,
-                "waited for the previous Helm to exit"
+                "waited for the previous Nova to exit"
             );
         } else {
             tracing::warn!(
                 area = "admin",
                 pid = pid,
                 ms = ms,
-                "the previous Helm did not exit in time"
+                "the previous Nova did not exit in time"
             );
         }
     }
@@ -469,7 +469,7 @@ pub(crate) fn spawn_as_desktop_user(
     }
 }
 
-/// Starts a new Helm for Restart now. The caller exits this one right after.
+/// Starts a new Nova for Restart now. The caller exits this one right after.
 /// Never in sandbox mode.
 pub fn restart() -> Result<&'static str, String> {
     if e2e::active() {
@@ -492,12 +492,12 @@ pub fn restart() -> Result<&'static str, String> {
         ) {
             Ok(()) => return Ok("desktop user"),
             Err(reason) => {
-                // The new Helm says so on screen (`--deelevate-failed`).
+                // The new Nova says so on screen (`--deelevate-failed`).
                 deelevate_failed = true;
                 tracing::warn!(
                     area = "admin",
                     reason = reason.as_str(),
-                    "could not start Helm as the desktop user; starting it elevated"
+                    "could not start Nova as the desktop user; starting it elevated"
                 )
             }
         }
@@ -508,7 +508,7 @@ pub fn restart() -> Result<&'static str, String> {
         cmd.current_dir(d);
     }
     cmd.spawn()
-        .map_err(|e| format!("could not start Helm: {e}"))?;
+        .map_err(|e| format!("could not start Nova: {e}"))?;
     Ok(if deelevate_failed {
         "elevated (could not drop admin)"
     } else {
@@ -562,7 +562,7 @@ mod tests {
     }
 
     #[test]
-    fn a_restart_waits_for_this_helm_and_may_ask_again() {
+    fn a_restart_waits_for_this_nova_and_may_ask_again() {
         assert_eq!(
             restart_args(
                 &os(&["x", "--relaunched", "--wait-pid=3", "--deelevate-failed"]),
@@ -571,7 +571,7 @@ mod tests {
             ),
             os(&["x", "--wait-pid=99"])
         );
-        // An elevated Helm that could not start the new one without admin says so.
+        // An elevated Nova that could not start the new one without admin says so.
         assert_eq!(
             restart_args(&os(&["x"]), 99, true),
             os(&["x", "--wait-pid=99", "--deelevate-failed"])

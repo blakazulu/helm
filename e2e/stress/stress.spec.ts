@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium, type Page } from '@playwright/test';
-import { launchApp, type HelmApp } from '../fixtures/app';
+import { launchApp, type NovaApp } from '../fixtures/app';
 import { APP_EXE, REPO } from '../fixtures/paths';
 import { removeSandbox } from '../fixtures/sandbox';
 import { writePreviewFiles } from '../fixtures/files';
@@ -41,27 +41,27 @@ import {
 } from './lib';
 
 /**
- * Stress and soak runs of the Helm app in sandbox mode: `npm run stress -- --minutes 60`
+ * Stress and soak runs of the Nova app in sandbox mode: `npm run stress -- --minutes 60`
  * (see e2e/stress/run.mjs). Measurements first: each scenario writes CSVs and a JSON
  * summary under e2e/test-results/stress/, and fails only on clear breakage (a hang,
  * a crash, counts that do not come back).
  *
- * The exe: HELM_E2E_EXE, else the release test build in src-tauri/target/perf (run.mjs
+ * The exe: NOVA_E2E_EXE, else the release test build in src-tauri/target/perf (run.mjs
  * builds it), else the debug test build.
  */
-const PERF_EXE = path.join(REPO, 'src-tauri', 'target', 'perf', 'release', 'helm.exe');
-const EXE = process.env.HELM_E2E_EXE || (fs.existsSync(PERF_EXE) ? PERF_EXE : APP_EXE);
-const MINUTES = Number(process.env.HELM_STRESS_MINUTES || 60);
-const SAMPLE_S = Number(process.env.HELM_STRESS_SAMPLE_S || 15);
-const BIG = Number(process.env.HELM_STRESS_BIG || 100_000);
+const PERF_EXE = path.join(REPO, 'src-tauri', 'target', 'perf', 'release', 'nova.exe');
+const EXE = process.env.NOVA_E2E_EXE || (fs.existsSync(PERF_EXE) ? PERF_EXE : APP_EXE);
+const MINUTES = Number(process.env.NOVA_STRESS_MINUTES || 60);
+const SAMPLE_S = Number(process.env.NOVA_STRESS_SAMPLE_S || 15);
+const BIG = Number(process.env.NOVA_STRESS_BIG || 100_000);
 /** Soak without DevTools attached during the run (only the process sampler), to rule the test's own client out. */
-const DETACHED = process.env.HELM_STRESS_DETACHED === '1';
+const DETACHED = process.env.NOVA_STRESS_DETACHED === '1';
 /** Added to result names, so two runs side by side (two builds) keep their own. */
-const LABEL = process.env.HELM_STRESS_LABEL ? `-${process.env.HELM_STRESS_LABEL}` : '';
+const LABEL = process.env.NOVA_STRESS_LABEL ? `-${process.env.NOVA_STRESS_LABEL}` : '';
 
 test.describe.configure({ mode: 'serial' });
 
-type Run = { app: HelmApp; page: Page; sb: StressSandbox; stop: () => Promise<void>; dir: string; pageCsv: string; procCsv: string };
+type Run = { app: NovaApp; page: Page; sb: StressSandbox; stop: () => Promise<void>; dir: string; pageCsv: string; procCsv: string };
 
 /** Starts the app on a fresh stress sandbox with the probe in the page; samplers on. */
 async function start(name: string, extraEnv: Record<string, string> = {}, sbOpts = {}, seed?: (sb: StressSandbox) => void): Promise<Run & { samplers: { page: PageSampler; proc: { stop: () => Promise<void> } } }> {
@@ -85,7 +85,7 @@ async function finish(r: Run & { samplers: { page: PageSampler; proc: { stop: ()
   await r.samplers.page.stop().catch(() => {});
   await r.samplers.proc.stop().catch(() => {});
   try {
-    const logs = path.join(r.sb.root, '.helm-e2e', 'logs');
+    const logs = path.join(r.sb.root, '.nova-e2e', 'logs');
     for (const f of fs.readdirSync(logs)) fs.copyFileSync(path.join(logs, f), path.join(r.dir, f));
   } catch (e) {
     console.warn(`[stress] could not copy the app's log: ${e}`);
@@ -199,7 +199,7 @@ test('soak: 12 terminals and 6 agents with steady output', { tag: '@soak' }, asy
 });
 
 test('flood: 4 terminals at full speed, typing into a fifth', { tag: '@flood' }, async () => {
-  const floodMin = Number(process.env.HELM_STRESS_FLOOD_MIN || 10);
+  const floodMin = Number(process.env.NOVA_STRESS_FLOOD_MIN || 10);
   test.setTimeout((floodMin + 20) * 60_000);
   const r = await start('flood', {}, { bigFiles: 2000, commits: 50 });
   const { page, sb } = r;
@@ -231,7 +231,7 @@ test('flood: 4 terminals at full speed, typing into a fifth', { tag: '@flood' },
     }
     const done = await Promise.all([0, 1, 2].map(async (i) => /flood-done/.test(await termText(page, i))));
     // stop the floods still running (Ctrl+C) and check the page is still alive and terminals answer.
-    // Never at an idle prompt: PSReadLine then garbles the line typed right after it (with or without Helm's fixes).
+    // Never at an idle prompt: PSReadLine then garbles the line typed right after it (with or without Nova's fixes).
     for (let i = 0; i < 4; i++) if (i === 3 || !done[i]) await js(page, `${term(i)}.sess.write('\\x03')`);
     await sleep(3000);
     await run(page, 0, 'echo after-flood-ok');
@@ -396,7 +396,7 @@ test('churn: 500+ windows opened, folded, filled, arranged and closed', { tag: '
 
 /** Times one name query from the page (ms). */
 const nameQuery = (page: Page, q: string) =>
-  js<number>(page, `(async()=>{const t=performance.now();await desktop.helm.indexQuery(${JSON.stringify(q)},50,[]);return performance.now()-t;})()`);
+  js<number>(page, `(async()=>{const t=performance.now();await desktop.nova.indexQuery(${JSON.stringify(q)},50,[]);return performance.now()-t;})()`);
 
 /** Writes `n` files under dir quickly (like npm unpacking). */
 function storm(dir: string, n: number, prefix = 'x') {
@@ -436,7 +436,7 @@ test('disk storm: npm-like installs, a branch checkout, an unzip, renames and de
     await phase('checkout other: 3,000 files change', () => void git(sb.web, 'checkout', '--quiet', 'other'));
     await phase('checkout main', () => void git(sb.web, 'checkout', '--quiet', 'main'));
     await phase('unzip 10k files into big/vendor', () => {
-      const src = path.join(os.tmpdir(), `helm-stress-zip-${Date.now()}`);
+      const src = path.join(os.tmpdir(), `nova-stress-zip-${Date.now()}`);
       storm(path.join(src, 'vendor'), 10_000, 'z');
       const zip = src + '.zip';
       execFileSync('tar', ['-a', '-c', '-f', zip, '-C', src, 'vendor'], { windowsHide: true });
@@ -478,15 +478,15 @@ test('search under load: content searches across the large tree while flooding, 
     await run(page, 0, `while($true){ ${flood('lines', 500000)} }`);
     await run(page, 1, `while($true){ ${flood('unicode', 200000)} }`);
     await sleep(5000);
-    const helm = () => readProcCsv(r.procCsv).filter((x) => x.group === 'helm');
-    const mb0 = helm().at(-1)?.private_mb;
+    const nova = () => readProcCsv(r.procCsv).filter((x) => x.group === 'nova');
+    const mb0 = nova().at(-1)?.private_mb;
     // each search: run to its end, or cancelled after 50 to 500 ms
     const grep = (pattern: string, cancelMs: number | null) =>
       js<any>(
         page,
         `new Promise(res=>{const t=performance.now();let id=null,files=0,end=null;
-        desktop.helm.grepStart({dir:${JSON.stringify(sb.root)},root:${JSON.stringify(sb.root)},query:${JSON.stringify(pattern)},regex:false,case:false,word:false,include:'',exclude:''},m=>{if(m.kind==='batch')files+=m.files.length;else if(m.kind==='done'||m.kind==='error'){end=m.kind;res({ms:Math.round(performance.now()-t),files,end,matches:m.matches,message:m.message});}})
-          .then(x=>{id=x;${cancelMs == null ? '' : `setTimeout(()=>{desktop.helm.grepCancel(id);setTimeout(()=>res({ms:Math.round(performance.now()-t),files,end:end||'cancelled'}),300);},${cancelMs});`}},e=>res({end:'failed',message:String(e)}));})`,
+        desktop.nova.grepStart({dir:${JSON.stringify(sb.root)},root:${JSON.stringify(sb.root)},query:${JSON.stringify(pattern)},regex:false,case:false,word:false,include:'',exclude:''},m=>{if(m.kind==='batch')files+=m.files.length;else if(m.kind==='done'||m.kind==='error'){end=m.kind;res({ms:Math.round(performance.now()-t),files,end,matches:m.matches,message:m.message});}})
+          .then(x=>{id=x;${cancelMs == null ? '' : `setTimeout(()=>{desktop.nova.grepCancel(id);setTimeout(()=>res({ms:Math.round(performance.now()-t),files,end:end||'cancelled'}),300);},${cancelMs});`}},e=>res({end:'failed',message:String(e)}));})`,
       );
     const full: any[] = [], cancelled: any[] = [];
     for (let i = 0; i < 60; i++) {
@@ -495,7 +495,7 @@ test('search under load: content searches across the large tree while flooding, 
     }
     const typing = await typingLatency(page, 2, 20);
     await sleep(30_000);
-    const h = helm();
+    const h = nova();
     report('search', {
       machine: machine(),
       exe: EXE,
@@ -503,8 +503,8 @@ test('search under load: content searches across the large tree while flooding, 
       full,
       cancelled: cancelled.length,
       cancelledMs: stats(cancelled.map((x) => x.ms)),
-      helmPrivateMb: [mb0, h.at(-1)?.private_mb],
-      helmThreads: [h[0]?.threads, Math.max(...h.map((x) => +x.threads)), h.at(-1)?.threads],
+      novaPrivateMb: [mb0, h.at(-1)?.private_mb],
+      novaThreads: [h[0]?.threads, Math.max(...h.map((x) => +x.threads)), h.at(-1)?.threads],
       typingUnderSearchAndFlood: stats(typing),
       ...summaryOf(r, r.samplers.page, 0),
     });
@@ -691,9 +691,9 @@ test('failure cases: dead shells, bad output, missing folders, write errors, a l
         }
       }
       await conn?.close().catch(() => {});
-      const helmAlive = childPids(app.pid, /^msedgewebview2\.exe$/i).length > 0;
+      const novaAlive = childPids(app.pid, /^msedgewebview2\.exe$/i).length > 0;
       const log = r.samplers.page.scanLog() && r.samplers.page.logCounts;
-      const res = { renderersKilled: pids.length, after: state, toast: toastText, secs: Math.round((Date.now() - t0) / 1000), helmAlive, logTop: [...log.entries()].slice(0, 10) };
+      const res = { renderersKilled: pids.length, after: state, toast: toastText, secs: Math.round((Date.now() - t0) / 1000), novaAlive, logTop: [...log.entries()].slice(0, 10) };
       if (!/page answers: [1-9]/.test(state) || !/reloaded/.test(toastText)) throw new Error(`the page did not come back: ${JSON.stringify(res)}`);
       return res;
     });
@@ -706,7 +706,7 @@ test('failure cases: dead shells, bad output, missing folders, write errors, a l
 
 test('missing tools: no adb, no GPU (NVML), Control center and machine strip stay calm', { tag: '@failure' }, async () => {
   test.setTimeout(10 * 60_000);
-  const r = await start('no-tools', { HELM_E2E_ADB: 'C:\\no-such-folder\\adb.exe', HELM_E2E_GPU: 'none' }, { bigFiles: 200, commits: 10 });
+  const r = await start('no-tools', { NOVA_E2E_ADB: 'C:\\no-such-folder\\adb.exe', NOVA_E2E_GPU: 'none' }, { bigFiles: 200, commits: 10 });
   const { page, app } = r;
   try {
     for (const s of ['machine', 'android', 'jobs', 'watches']) {
@@ -730,17 +730,17 @@ test('long uptime: log rotation and pruning, sample history, notification lists 
   test.setTimeout(30 * 60_000);
   // old logs from 20 to 40 days ago: the app keeps the newest 14 days that have logs (today included)
   const seed = (sb: StressSandbox) => {
-    const logs = path.join(sb.root, '.helm-e2e', 'logs');
+    const logs = path.join(sb.root, '.nova-e2e', 'logs');
     fs.mkdirSync(logs, { recursive: true });
-    for (let d = 20; d <= 40; d++) fs.writeFileSync(path.join(logs, `helm-${new Date(Date.now() - d * 86400_000).toISOString().slice(0, 10)}.log`), 'old\n');
+    for (let d = 20; d <= 40; d++) fs.writeFileSync(path.join(logs, `nova-${new Date(Date.now() - d * 86400_000).toISOString().slice(0, 10)}.log`), 'old\n');
   };
   const r = await start('uptime', {}, { bigFiles: 100, commits: 5 }, seed);
   const { page, sb } = r;
   try {
     const out: Record<string, unknown> = {};
     // 1. rotation: 64 MB of log lines from the page
-    const logDir = path.join(sb.root, '.helm-e2e', 'logs');
-    out.oldDaysKept = fs.readdirSync(logDir).filter((n) => /^helm-/.test(n) && fs.statSync(path.join(logDir, n)).size < 10).length;
+    const logDir = path.join(sb.root, '.nova-e2e', 'logs');
+    out.oldDaysKept = fs.readdirSync(logDir).filter((n) => /^nova-/.test(n) && fs.statSync(path.join(logDir, n)).size < 10).length;
     await js(page, `(async()=>{const pad='x'.repeat(1500);for(let b=0;b<48;b++){for(let i=0;i<900;i++)log.info('stress','rotation line '+b+'-'+i,{pad});await log.flush();}})()`);
     await sleep(2000);
     const files = fs.readdirSync(logDir).map((n) => ({ n, mb: +(fs.statSync(path.join(logDir, n)).size / 2 ** 20).toFixed(2) }));
@@ -755,7 +755,7 @@ test('long uptime: log rotation and pruning, sample history, notification lists 
     out.lists = await js(page, `(()=>{for(let i=0;i<200;i++){CK.sent.push({i});if(CK.sent.length>50)CK.sent.shift();}return {ck:CK.sent.length,wt:WT.sent.length,ring:log.entries().length};})()`);
     report('uptime', { dir: r.dir, ...out });
     expect(out.largestLogMb as number, 'each log file stays under the cap (20 MB plus a line)').toBeLessThan(20.1);
-    expect(files.filter((f) => /^helm-\d{4}-\d{2}-\d{2}\.1\.log$/.test(f.n)).length, 'rolled into a second part').toBeGreaterThan(0);
+    expect(files.filter((f) => /^nova-\d{4}-\d{2}-\d{2}\.1\.log$/.test(f.n)).length, 'rolled into a second part').toBeGreaterThan(0);
     expect(out.oldDaysKept as number, 'old days pruned to 14 with today').toBeLessThanOrEqual(13);
     for (const v of Object.values(out.hist as Record<string, number>)) expect(v).toBeLessThanOrEqual(96);
   } finally {

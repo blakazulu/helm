@@ -2,9 +2,9 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * What Nova did (round 47 A, mockups/round47/a-beside.html; the user, 2026-12-08): "What Nova did" in Nova's right-click
+ * What Nova AI did (round 47 A, mockups/round47/a-beside.html; the user, 2026-12-08): "What Nova AI did" in Nova AI's right-click
  * menu opens a glass panel on the right side of the board, in the cockpit's place (the user, 2026-12-13: not beside
- * Nova; left of the cockpit when both are open). Per user turn: what she heard, her reply, each tool call in plain words with its
+ * Nova AI; left of the cockpit when both are open). Per user turn: what she heard, her reply, each tool call in plain words with its
  * result (done, needs your approval with the phrase, failed with the answer's error) and the marks "Nudged to act" (the
  * Rust guard's 'nudged' event) and "Mic paused" (the 'paused' and 'resumed' notices). This talk and the last; Copy (plain
  * text), Clear (asks first), a dashed "Undo later" on a move, copy, rename or delete that worked. Memory only: nothing
@@ -20,7 +20,7 @@ const ev = (page: Page, m: Record<string, unknown>) => js(page, `novaEvent(__id,
 const settle = (page: Page) => js(page, 'NOVA_TQ.then(()=>true)');
 const panel = (page: Page) => page.locator('#surface > .nd');
 
-/** Nova shown, nothing kept from before, a fake live session (a new talk) whose tool answers come from __tr. */
+/** Nova AI shown, nothing kept from before, a fake live session (a new talk) whose tool answers come from __tr. */
 async function begin(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
   await js(
@@ -68,8 +68,8 @@ async function talk(page: Page) {
   await settle(page);
   await ev(page, { t: 'said', text: 'Done.', done: true });
 
-  await ev(page, { t: 'notice', kind: 'paused', text: 'Microphone paused while Helm is in the background.' });
-  // the pause shows beside NOVA AI in the top bar, never as a caption under Nova
+  await ev(page, { t: 'notice', kind: 'paused', text: 'Microphone paused while Nova is in the background.' });
+  // the pause shows beside NOVA AI in the top bar, never as a caption under Nova AI
   const note = page.locator('#nova-ai .nmic');
   await expect(note).toHaveText('Mic paused until you come back');
   await expect(note).toHaveClass(/(^|\s)on(\s|$)/);
@@ -89,11 +89,11 @@ async function talk(page: Page) {
   await ev(page, { t: 'said', text: 'Doing great, thanks.', done: true });
 }
 
-/** Opens it from Nova's menu (on NOVA AI): the item says this talk's turns. */
+/** Opens it from Nova AI's menu (on NOVA AI): the item says this talk's turns. */
 async function openFromMenu(page: Page, turns: string) {
   await js(page, "novaMenu(240,240,'btn');true");
   await expect(page.locator('.menu.on')).toBeVisible();
-  const it = page.locator('.menu.on .mi').filter({ has: page.locator('.nm', { hasText: /^What Nova did$/ }) });
+  const it = page.locator('.menu.on .mi').filter({ has: page.locator('.nm', { hasText: /^What Nova AI did$/ }) });
   await expect(it.locator('.sub')).toHaveText(turns);
   await it.click();
   await expect(panel(page)).toBeVisible();
@@ -127,7 +127,7 @@ bodies.push(['the turns of a talk: heard, the calls in plain words with their re
   // the mic pause line, with its time
   await expect(p.locator('.nd-ev')).toHaveCount(1);
   await expect(p.locator('.nd-ev')).toContainText(/Mic paused for \d+ s/);
-  await expect(p.locator('.nd-ev')).toContainText('Helm was not in front');
+  await expect(p.locator('.nd-ev')).toContainText('Nova was not in front');
   // the nudged Hebrew turn: both of her replies, right to left; English stays left to right
   await expect(t.nth(3).locator('.rs.nudge')).toHaveText('Nudged to act');
   await expect(t.nth(3).locator('.nd-tool.ok .nm')).toHaveText('Open terminal: dagi');
@@ -136,7 +136,7 @@ bodies.push(['the turns of a talk: heard, the calls in plain words with their re
   expect(await js<boolean>(page, "ND.el.querySelectorAll('.nd-turn')[3].querySelector('.nd-say').matches(':dir(rtl)')")).toBe(true);
   // small talk: no action
   await expect(t.nth(4).locator('.nd-no')).toHaveText('No action, just talk');
-  await expect(p.locator('.nd-f .mem')).toHaveText('Kept in memory only: never written to disk or the log, and gone when Helm closes.');
+  await expect(p.locator('.nd-f .mem')).toHaveText('Kept in memory only: never written to disk or the log, and gone when Nova closes.');
 
   // live: a new turn while it is open is added as its own row (and a call in it shows Running until it answers)
   await js(page, '__tr.list_projects=new Promise(r=>{window.__hold=r});true');
@@ -166,11 +166,11 @@ bodies.push(['Copy is plain text for a bug report; This talk and Last talk; Clea
   await p.locator('[data-nd-a=copy]').click();
   await expect(p.locator('[data-nd-a=copy] .lbl')).toHaveText('Copied');
   const txt = await js<string>(page, '__clip');
-  expect(txt).toMatch(/^Nova, this talk \(started \d\d:\d\d, still on\)\n/);
+  expect(txt).toMatch(/^Nova AI, this talk \(started \d\d:\d\d, still on\)\n/);
   expect(txt).toMatch(/\d\d:\d\d:\d\d {2}Heard: "open cloud in help"\n {10}Open Claude: help \(open_claude\) - failed: No project called "help" in C:\\Code\n {10}Said: "I couldn't find a project called help\."/);
   expect(txt).toContain('Delete to Recycle Bin: old.log (files) - needs your approval: Waiting for you to say "I approve deleting old.log"');
   expect(txt).toContain('Delete to Recycle Bin: old.log (files) - done: Approved by you');
-  expect(txt).toMatch(/\[Mic paused for \d+ s: Helm was not in front\]/);
+  expect(txt).toMatch(/\[Mic paused for \d+ s: Nova was not in front\]/);
   expect(txt).toContain('[nudged to act]');
   expect(txt).toContain('Heard: "how are you"\n          (no action)');
   expect(txt).not.toMatch(/[–—]/);
@@ -178,8 +178,8 @@ bodies.push(['Copy is plain text for a bug report; This talk and Last talk; Clea
   // a second talk: the first becomes the last talk
   await ev(page, { t: 'ended', reason: 'stopped' });
   await newTalk(page);
-  await ev(page, { t: 'heard', text: 'open a terminal in helm', done: true });
-  await ev(page, { t: 'tool', id: 'd1', name: 'open_terminal', args: { project: 'helm' } });
+  await ev(page, { t: 'heard', text: 'open a terminal in nova', done: true });
+  await ev(page, { t: 'tool', id: 'd1', name: 'open_terminal', args: { project: 'nova' } });
   await settle(page);
   await expect(p.locator('.nd-seg [role=tab]')).toHaveCount(2);
   await expect(p.locator('.nd-seg [role=tab]').nth(0)).toContainText('This talk');
@@ -194,7 +194,7 @@ bodies.push(['Copy is plain text for a bug report; This talk and Last talk; Clea
   await ev(page, { t: 'heard', text: 'thanks', done: true });
   await expect(p.locator('.nd-turn')).toHaveCount(5);
   await p.locator('[data-nd-a=copy]').click();
-  await expect.poll(() => js<string>(page, '__clip')).toMatch(/^Nova, last talk \(started \d\d:\d\d, ended \d\d:\d\d\)/);
+  await expect.poll(() => js<string>(page, '__clip')).toMatch(/^Nova AI, last talk \(started \d\d:\d\d, ended \d\d:\d\d\)/);
   await p.locator('.nd-seg [role=tab]').nth(0).click();
   await expect(p.locator('.nd-turn')).toHaveCount(2);
 
@@ -241,7 +241,7 @@ bodies.push(['memory only: nothing of a talk in localStorage or the log; the log
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['opens on the right in the cockpit\'s place wherever Nova is (or is not); left of the cockpit when both are open', async (page, errors) => {
+bodies.push(['opens on the right in the cockpit\'s place wherever Nova AI is (or is not); left of the cockpit when both are open', async (page, errors) => {
   await begin(page);
   await talk(page);
   const rect = (sel: string) =>
@@ -253,7 +253,7 @@ bodies.push(['opens on the right in the cockpit\'s place wherever Nova is (or is
   const still = async () => {
     await expect.poll(() => js<boolean>(page, "ND.el&&!ND.el.classList.contains('pre')&&['none','matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(ND.el).transform)")).toBe(true);
   };
-  // Nova at the far left: the old rule put it on her right
+  // Nova AI at the far left: the old rule put it on her right
   await js(page, 'NOVA.x=0;NOVA.y=300;novaClampAll(true);true');
   await openFromMenu(page, '5 turns');
   await still();
@@ -277,7 +277,7 @@ bodies.push(['opens on the right in the cockpit\'s place wherever Nova is (or is
   expect(Math.abs(alone.b - ck.b)).toBeLessThan(1.5);
   expect(Math.abs(alone.w - ck.w)).toBeLessThan(1.5);
   expect(Math.abs(alone.l - here.l)).toBeLessThan(1.5);
-  // Nova moved to the bottom right, then hidden: the same place every time
+  // Nova AI moved to the bottom right, then hidden: the same place every time
   for (const mv of ['NOVA.x=board.clientWidth-200;NOVA.y=board.clientHeight-200;novaClampAll(true);true', 'novaShow(false);novaFlyEnd();true', 'novaShow(true);novaFlyEnd();true']) {
     await js(page, mv);
     await page.waitForTimeout(120);
@@ -293,7 +293,7 @@ bodies.push(['opens on the right in the cockpit\'s place wherever Nova is (or is
 bodies.push(['sent, not confirmed: an unverified answer; a link the watchdog resumed: the note beside NOVA AI and a line', async (page, errors) => {
   await begin(page);
   // the answer as novaResult passes it on: ok, marked unverified
-  await js(page, "__tr.send_to_claude={ok:true,unverified:true,said:'Sent to Claude in dagi, but Helm did not see it start.'};true");
+  await js(page, "__tr.send_to_claude={ok:true,unverified:true,said:'Sent to Claude in dagi, but Nova did not see it start.'};true");
   expect(await js(page, "novaResult({ok:true,unverified:true,said:'x'})")).toEqual({ ok: true, unverified: true, said: 'x' });
   await ev(page, { t: 'heard', text: 'tell claude in dagi to run the tests', done: true });
   await ev(page, { t: 'tool', id: 'u1', name: 'send_to_claude', args: { target: 'dagi', instructions: 'run the tests' } });
@@ -309,19 +309,19 @@ bodies.push(['sent, not confirmed: an unverified answer; a link the watchdog res
   await openFromMenu(page, '1 turn');
   const p = panel(page);
   await expect(p.locator('.nd-tool.sent .rs')).toHaveText('Sent, not confirmed');
-  await expect(p.locator('.nd-tool.sent .why')).toHaveText('Helm could not see it take effect');
+  await expect(p.locator('.nd-tool.sent .why')).toHaveText('Nova could not see it take effect');
   await expect(p.locator('.nd-ev')).toContainText('Reconnected');
   await expect(p.locator('.nd-ev')).toContainText('Google stopped answering; say it again');
   expect(errors).toEqual([]);
 }]);
 
-test.describe('What Nova did (app)', { tag: ['@app', '@nova'] }, () => {
+test.describe('What Nova AI did (app)', { tag: ['@app', '@nova'] }, () => {
   test.describe.configure({ mode: 'serial' });
   test.afterEach(async ({ app }) => putBack(app.page));
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
 
-test.describe('What Nova did (demo)', { tag: ['@demo', '@nova'] }, () => {
+test.describe('What Nova AI did (demo)', { tag: ['@demo', '@nova'] }, () => {
   test.afterEach(async ({ preview }) => putBack(preview.page));
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 
@@ -350,7 +350,7 @@ test.describe('What Nova did (demo)', { tag: ['@demo', '@nova'] }, () => {
     await expect(p.locator('.nd-turn').nth(12).locator('.nd-tool.ok .nm')).toHaveText('Open Claude: nebula-app, with a request');
     await expect(p.locator('.nd-turn').last().locator('.nd-you')).toContainText('How much of my 5-hour limit is left?');
     await expect(p.locator('.nd-turn').last().locator('.nd-tool.ok .nm')).toHaveText("Claude's limits");
-    await expect(p.locator('.nd-turn').nth(1).locator('.nd-tool.ok .nm')).toHaveText('Send to Claude: helm');
+    await expect(p.locator('.nd-turn').nth(1).locator('.nd-tool.ok .nm')).toHaveText('Send to Claude: nova');
     expect(await js<boolean>(page, "ND.el.querySelectorAll('.nd-turn')[1].querySelector('.nd-you').matches(':dir(rtl)')")).toBe(true);
     await expect(p.locator('.nd-ev').last()).toContainText('The demo talk ended');
     await js(page, 'ndClose();ND.talks=[];true');

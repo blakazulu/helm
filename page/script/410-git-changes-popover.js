@@ -10,7 +10,7 @@ async function lastCommit(r){
   if(r.last&&Date.now()-r.last.at<30000)return r.last.v;
   let v=null;
   try{if(!REAL)v=DEMO_LAST[baseName(r.top)]||null;
-    else v=await desktop.helm.lastCommit(r.top);
+    else v=await desktop.nova.lastCommit(r.top);
   }catch(e){log.warn('git','last commit failed',{reason:e?.message??String(e)});}
   r.last={at:Date.now(),v};return v;
 }

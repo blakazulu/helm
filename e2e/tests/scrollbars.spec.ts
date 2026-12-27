@@ -270,7 +270,7 @@ async function checkNested(page: Page) {
     // both at the top: now the inner one pulls
     await outer.evaluate((e) => (e.scrollTop = 0));
     // a new wheel gesture (Chromium makes the rest of a gesture whose first event scrolled natively uncancelable,
-    // and then Helm leaves it alone)
+    // and then Nova leaves it alone)
     await page.waitForTimeout(800);
     const r2 = (await inner.boundingBox())!;
     await page.mouse.move(r2.x + 50, r2.y + 30);
@@ -342,7 +342,7 @@ test.describe('Always show scrollbars', { tag: ['@app', '@scrollbars', '@setting
   test('the Windows setting is read, and with it the bars are thin native ones that never hide', async ({ app, sandbox }) => {
     const { page } = app;
     await expect.poll(() => g(page, 'REAL'), { timeout: 30_000 }).toBe(true);
-    expect(typeof (await page.evaluate(() => (globalThis as any).eval('desktop').helm.scrollbarsAlways()))).toBe('boolean');
+    expect(typeof (await page.evaluate(() => (globalThis as any).eval('desktop').nova.scrollbarsAlways()))).toBe('boolean');
     const f = await setup(page, sandbox);
     await g(page, `(QSB.off=true,document.documentElement.classList.add('bars-always'))`);
     await g(page, `(t=>{bringToFront(t);t.el.style.zIndex='99999'})(openFileTile(${JSON.stringify(f.long)},{x:20,y:20}))`);

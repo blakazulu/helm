@@ -8,14 +8,14 @@ import { defineConfig, devices } from '@playwright/test';
  * Each depends on a setup project that builds what it needs, so `npm run e2e:demo`
  * does not build the app and `npm run e2e:app` does not need the demo page.
  *
- * App tests run at most APP_WORKERS at a time: each one starts Helm with its WebView2,
+ * App tests run at most APP_WORKERS at a time: each one starts Nova with its WebView2,
  * shells, git and Windows PowerShell helpers. With 12 at once (Playwright's default on
  * 24 logical processors) the machine sat at 100% CPU with a run queue of up to 200 for
  * half a minute, and timing-dependent checks failed somewhere in almost every run. A whole
  * run has 6 workers, app and demo together (12 still held the machine at 100%).
- * HELM_E2E_APP_WORKERS overrides it.
+ * NOVA_E2E_APP_WORKERS overrides it.
  */
-const APP_WORKERS = Number(process.env.HELM_E2E_APP_WORKERS) || Math.max(2, Math.floor(os.availableParallelism() / 4));
+const APP_WORKERS = Number(process.env.NOVA_E2E_APP_WORKERS) || Math.max(2, Math.floor(os.availableParallelism() / 4));
 
 export default defineConfig({
   testDir: '.',
@@ -42,8 +42,8 @@ export default defineConfig({
       // Measurements, not checks: only with `npm run e2e:perf` (see e2e/perf/perf.spec.ts).
       name: 'perf',
       testMatch: /perf[\\/].*\.spec\.ts$/,
-      // HELM_E2E_EXE names a ready build (a release one, for real numbers); otherwise the debug test build
-      dependencies: process.env.HELM_E2E_EXE ? [] : ['build-app'],
+      // NOVA_E2E_EXE names a ready build (a release one, for real numbers); otherwise the debug test build
+      dependencies: process.env.NOVA_E2E_EXE ? [] : ['build-app'],
       grep: /@perf/,
       timeout: 15 * 60_000,
     },

@@ -2,11 +2,11 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /*
- * The rise and the settle (round 73 C, mockups/round73/c-nova-hub.html): docked, with Nova resting in the hub, a talk
+ * The rise and the settle (round 73 C, mockups/round73/c-nova-hub.html): docked, with Nova AI resting in the hub, a talk
  * rises her out of the hub with the gather flight (its point the hub) to the size she wants, centered over the hub,
  * her ball's lowest point a caption's height plus 12 px above the dock; 1.5 s after the talk ended and she rests again
  * she settles back with the hub's land ring. A second click mid-rise turns the same flight round. While risen the
- * wheel sizes her and keeps the size (a drag makes her the board Nova: nova-hub-drag.spec.ts), and her captions never
+ * wheel sizes her and keeps the size (a drag makes her the board Nova AI: nova-hub-drag.spec.ts), and her captions never
  * sit under the dock. Reduced
  * motion: a fade in place. The demo's scripted talk is the talk; the app's talk needs a key, so the app tests drive
  * the same edge through NOVA.saying (a line said outside a talk rises her too).
@@ -28,7 +28,7 @@ const endTalk = (page: Page, w: World) => js(page, w === 'demo' ? '(()=>{if(NOVA
 
 const rise: [string, Body][] = [
   [
-    'a talk rises Nova out of the hub to her saved size, centered over the hub, a caption plus 12 px above the hub; the flight starts at the hub',
+    'a talk rises Nova AI out of the hub to her saved size, centered over the hub, a caption plus 12 px above the hub; the flight starts at the hub',
     async (page, errors, w) => {
       await inHub(page);
       await talk(page, w);
@@ -56,7 +56,7 @@ const rise: [string, Body][] = [
       await inHub(page);
       await talk(page, w);
       await expect.poll(() => state(page), { timeout: 5_000 }).toBe('risen');
-      await js(page, "novaCaption('A caption that sits above the dock','Nova')");
+      await js(page, "novaCaption('A caption that sits above the dock','Nova AI')");
       const c = await js<{ bottom: number; dockTop: number; ballLow: number; top: number }>(
         page,
         "(()=>{novaCapFit(true);const c=NOVA.cap.getBoundingClientRect(),d=HUB.el.getBoundingClientRect(),h=HUB.core.getBoundingClientRect(),n=NOVA.cv.getBoundingClientRect();return{bottom:c.bottom,dockTop:Math.min(d.top,h.top),ballLow:n.top+n.height/2+novaBall(NOVA.size),top:c.top}})()",
@@ -111,7 +111,7 @@ const rise: [string, Body][] = [
     },
   ],
   [
-    'the wheel over the risen Nova resizes and keeps the size she wants; a click on her talks',
+    'the wheel over the risen Nova AI resizes and keeps the size she wants; a click on her talks',
     async (page, errors, w) => {
       await inHub(page);
       await js(page, '(()=>{NOVA.want=NOVA_MIN;return 1})()');
@@ -127,7 +127,7 @@ const rise: [string, Body][] = [
       // still centered over the hub, still clear of the dock
       expect(await js<number>(page, '(r=>Math.abs(NOVA.x-(r.l+r.w/2)))(hubRect())')).toBeLessThanOrEqual(1);
       await expect.poll(() => js<number>(page, "(store.get(NOVA_KEY)||{}).size")).toBe(await js<number>(page, 'Math.round(NOVA.want)'));
-      // a click (a press with no move) talks as a click on Nova does (spied here, so the talk goes on until endTalk)
+      // a click (a press with no move) talks as a click on Nova AI does (spied here, so the talk goes on until endTalk)
       const at = await js<{ x: number; y: number }>(page, '({x:NOVA.x,y:NOVA.y})');
       const h = await js<{ x: number; y: number }>(page, '(r=>({x:r.left+r.width/2,y:r.top+r.height/2}))(NOVA.hit.getBoundingClientRect())');
       await js(page, "(()=>{window.__talk=[];window.__talkO=novaOnTalk;novaOnTalk=(a,v)=>{window.__talk.push(v)};return 1})()");
@@ -169,9 +169,9 @@ const rise: [string, Body][] = [
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('Nova hub: the rise and the settle (app)', { tag: ['@app', '@hub', '@nova'] }, () => {
+test.describe('Nova AI hub: the rise and the settle (app)', { tag: ['@app', '@hub', '@nova'] }, () => {
   for (const [name, body] of rise) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('Nova hub: the rise and the settle (demo)', { tag: ['@demo', '@hub', '@nova'] }, () => {
+test.describe('Nova AI hub: the rise and the settle (demo)', { tag: ['@demo', '@hub', '@nova'] }, () => {
   for (const [name, body] of rise) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

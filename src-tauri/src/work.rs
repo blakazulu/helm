@@ -3,13 +3,13 @@
 //! agents folder, named `<window id>.<session id>.<...>` (a nested `claude -p`
 //! inherits the window's id, so every session has files of its own):
 //!
-//! - **A Claude Code mod** (the watch mod) that Helm told to leave the drawing
-//!   to it (`HELM_WORK=1`): it writes `.work` (agents with their steps, the
-//!   cache, questions, and so on), and reads `.do`, where Helm puts what was
+//! - **A Claude Code mod** (the watch mod) that Nova told to leave the drawing
+//!   to it (`NOVA_WORK=1`): it writes `.work` (agents with their steps, the
+//!   cache, questions, and so on), and reads `.do`, where Nova puts what was
 //!   clicked ([`write_clicks`]): stop one thing, keep the cache warm, switch
 //!   auto-model, or choose the models it may use in that session (none: the
 //!   saved choice again). Nothing else can be asked for.
-//! - **Helm's own hooks**, for everyone else: `SubagentStart` makes an
+//! - **Nova's own hooks**, for everyone else: `SubagentStart` makes an
 //!   `.<agent id>.sub` and `SubagentStop` removes it, and each `Stop` writes
 //!   `.jobs`, Claude Code's own list of what still runs in the background
 //!   (which also settles the subagents). A scheduled prompt's text is never
@@ -157,7 +157,7 @@ pub fn write_clicks(dir: &Path, id: &str, session: &str, list: &[Click]) -> Resu
     crate::statusline::write_whole(&dir.join(format!("{id}.{session}.do")), &text)
 }
 
-/// Helm's hooks: keeps what a hook says about subagents and background work.
+/// Nova's hooks: keeps what a hook says about subagents and background work.
 /// Never the prompt, a reply, or a scheduled prompt's text.
 pub fn from_hook(dir: &Path, id: &str, input: &str, now: u64) -> Result<(), String> {
     let Ok(v) = serde_json::from_str::<Value>(input) else {

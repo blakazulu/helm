@@ -60,16 +60,16 @@ const HK_RUN={
   'side.back':()=>{if(DECK?.on)deckBack();},'side.forward':()=>{if(DECK?.on)deckForward();},
   /* keys: win.talk */
   'win.talk':()=>IN_TAURI?hkOn(t=>{if(t.kind!=='agent'){toast('Talk works in a Claude window');return;}
-    if(!t.mic||t.state==='dead'){toast('Talk is not ready in this window yet');return;}if(t.mz)jump(t,true);micClick(t);}):toast('Talk to Claude needs the Helm app'),
+    if(!t.mic||t.state==='dead'){toast('Talk is not ready in this window yet');return;}if(t.mz)jump(t,true);micClick(t);}):toast('Talk to Claude needs the Nova app'),
   /* keys: nova.talk */
   'nova.talk':()=>novaTalkKey(),
   /* keys: nova.dock */
   'nova.dock':()=>nsDockKey(),
   /* keys: nova.chime */
   'nova.chime':()=>nsChimeKey(),
-  /* The fixed keys' actions that need no input, here so Nova runs them too (helm_action; "Nova acts" below). Their
+  /* The fixed keys' actions that need no input, here so Nova AI runs them too (nova_action; "Nova AI acts" below). Their
      key handlers call them and keep their own "keys:" comments; ones that act on what has the keys (a file view, the
-     preview window) use the peek or the front window here. A failure toasts, as from the keys (Nova says the toast) */
+     preview window) use the peek or the front window here. A failure toasts, as from the keys (Nova AI says the toast) */
   'app.settings':()=>openPrefs('settings',true),
   'app.shortcuts':()=>openPrefs('keys',true),
   'app.control':()=>{if(CC.el)ccClose(true);else ccOpen(null,true);},
@@ -87,7 +87,7 @@ const HK_RUN={
   'win.fill':()=>hkOn(t=>t.el.querySelector('.l-max').click()),
   'win.layouts':()=>stripMenu(null),
   'file.save':()=>hkFile(async v=>{if(!v.dirty)return{said:'No unsaved changes in '+baseName(v.path)};
-    if(await v.save())return{said:'Saved '+baseName(v.path)};if(v.lossy)return{error:'Helm cannot save this file without changing it'};}),
+    if(await v.save())return{said:'Saved '+baseName(v.path)};if(v.lossy)return{error:'Nova cannot save this file without changing it'};}),
   'file.inspector':()=>hkFile(v=>{if(!v.pv){toast('No preview with an Inspector in front');return;}setInsp(!INSP.open,null);}),
   'file.wrap':()=>hkFile(v=>{if(!v.wrapKey())toast('Word wrap is for the Edit view of a text file');}),
   'file.pin':()=>{const b=peek?.v.el.querySelector('.fv-pin');if(!b){toast('No peek open');return;}b.click();},
@@ -102,16 +102,16 @@ const HK_RUN={
   'agent.next':()=>ckCycle(true),
   'prev.reload':()=>hkOn(t=>{if(t.kind!=='preview'||!t.pv){toast('The front window is not a preview window');return;}
     const b=t.body.querySelector('[data-wv=reload]');if(b&&!b.disabled)b.click();})};
-/* text size from a key or Nova: the size toasts, and Nova says it */
+/* text size from a key or Nova AI: the size toasts, and Nova AI says it */
 function hkSize(n){setSize(n);toast('Text size '+SET.size+'px');return{said:'Text size '+SET.size+' pixels'};}
-/* the file view Nova's file actions go to: the open peek, else the front window when it is a file window */
+/* the file view Nova AI's file actions go to: the open peek, else the front window when it is a file window */
 function hkFile(f){
   const v=peek?peek.v:front?.kind==='file'&&hkLive(front)&&!front.mz&&!front.el.classList.contains('min')&&front.view?front.view:null;
   if(!v){toast('No file open in front');return;}
   return f(v);
 }
 /* Fold all windows; when every one is folded already, unfold them all (the bar menu's Fold all and Unfold all).
-   Minimized ones stay as they are: they are not on the board. dir (Nova): 'fold' or 'unfold' them all, whatever they are */
+   Minimized ones stay as they are: they are not on the board. dir (Nova AI): 'fold' or 'unfold' them all, whatever they are */
 function hkFoldAll(dir){
   const ts=tiles.filter(t=>hkLive(t)&&!t.mz);if(!ts.length){toast('No windows');return;}
   const open=ts.filter(t=>!t.el.classList.contains('min'));
@@ -152,7 +152,7 @@ function hkKey(e){
   /* every combo has Ctrl or Alt, or is an F key: plain typing leaves at once */
   if(!e.ctrlKey&&!e.altKey&&!/^F([1-9]|1[0-2])$/.test(e.code||e.key))return false;
   if(e.metaKey||PF.el||SH.el||CC.el||['Control','Shift','Alt','Meta','AltGraph'].includes(e.key))return false;
-  /* a key that types one of Helm's text size signs (- = + 0) with Ctrl is that key (see prefsKey) */
+  /* a key that types one of Nova's text size signs (- = + 0) with Ctrl is that key (see prefsKey) */
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.key?.length===1&&'-=+0'.includes(e.key))return false;
   /* a text field or the editor keeps every combo without Shift (Ctrl+K, Alt+1 ...): they edit text there */
   if(!e.shiftKey&&e.code!=='Tab'&&e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return false;
@@ -191,13 +191,13 @@ document.addEventListener('keydown',e=>{
   if(pvEscape(e))return;
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0')){e.preventDefault();e.stopPropagation();HK_RUN[e.key==='0'?'app.size0':e.key==='-'?'app.smaller':'app.bigger']();}
   if(e.key==='Escape'&&subMenu){e.preventDefault();closeSub();menu?.querySelector('.mi')?.focus({preventScroll:true});return;}
-  /* a menu that names where it came from (m._back: a Nova chip, the tray, a pad row's Send) gives the keys back there;
+  /* a menu that names where it came from (m._back: a Nova AI chip, the tray, a pad row's Send) gives the keys back there;
      m._backFind finds that place again after a repaint drew it anew */
   if(e.key==='Escape'&&menu){e.preventDefault();const back=menu._back?.isConnected?menu._back:menu._backFind?.();closeMenu();(back?.isConnected&&back.getClientRects().length?back:$('#new-btn')).focus({preventScroll:true});return;}
   if(e.key==='Escape'&&sideEscape()){e.preventDefault();return;}
   if(e.key==='Escape'&&peek){e.preventDefault();closePeek();}
   else if(e.key==='Escape'&&rp.on&&!renaming){e.preventDefault();rp.hide();}
-  /* the end of the chain: the open Nova cards that are not pinned fold (nsEscEnd says when) */
+  /* the end of the chain: the open Nova AI cards that are not pinned fold (nsEscEnd says when) */
   else if(e.key==='Escape')nsEscEnd(e);
   if(menu&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const its=[...(subMenu||menu).querySelectorAll('.mi:not(:disabled)')],i=its.indexOf(document.activeElement);its[(i+(e.key==='ArrowDown'?1:its.length-1))%its.length]?.focus();}
 },true);

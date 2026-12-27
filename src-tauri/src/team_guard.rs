@@ -1,5 +1,5 @@
 //! Commit and push are the orchestrator's alone in a team (the user, 2026-12-24). Claude Code runs this in a builder's or a
-//! reviewer's window before every shell command (`helm.exe --team-guard`, the hook in that window's settings file): it
+//! reviewer's window before every shell command (`nova.exe --team-guard`, the hook in that window's settings file): it
 //! reads the command from stdin and answers "deny" for a `git commit` or `git push`. In a team with several builders
 //! (`maker`, `checker` and `joiner`, the words of `TMR.ROLES`) it also denies what changes the things all worktrees of a
 //! project share, the user's own folder included: the stash list, branches, tags, the config. Outside a team it says
@@ -9,9 +9,9 @@
 use std::io::Read;
 
 pub const ARG: &str = "--team-guard";
-const ENV_ROLE: &str = "HELM_TEAM_ROLE";
+const ENV_ROLE: &str = "NOVA_TEAM_ROLE";
 const WHY: &str = "In a team only the orchestrator commits and pushes. Hand your work to the reviewer with finish_work; the user decides what is pushed.";
-const WHY_SEVERAL: &str = "In a team Helm keeps every version, so you cannot commit or push. You also cannot change the stash, branches, tags, worktrees or the config, or switch to a branch: the user's own project shares them. Your files are safe as they are; hand your work in with finish_work. Reading works: git status, diff, log, show, branch --list, stash list. To put a file back, use git restore <file>.";
+const WHY_SEVERAL: &str = "In a team Nova keeps every version, so you cannot commit or push. You also cannot change the stash, branches, tags, worktrees or the config, or switch to a branch: the user's own project shares them. Your files are safe as they are; hand your work in with finish_work. Reading works: git status, diff, log, show, branch --list, stash list. To put a file back, use git restore <file>.";
 
 /// A value that is only known when the command runs, and a command that looks git up (`$(which git)`).
 const UNKNOWN: char = '\u{1}';
@@ -593,7 +593,7 @@ pub fn verdict(role: &str, input: &str) -> Option<String> {
     })
 }
 
-/// `helm.exe --team-guard`: Some(exit code) when this is the guard's run, else None.
+/// `nova.exe --team-guard`: Some(exit code) when this is the guard's run, else None.
 pub fn main() -> Option<i32> {
     if !std::env::args().any(|a| a == ARG) {
         return None;

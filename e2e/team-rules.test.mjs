@@ -287,7 +287,7 @@ test('team size: Default is 3, 1 and 8, Custom keeps what was picked and says wh
 test('the memory line: fits, too little for several builders, too little for the team of today, not known', () => {
   const m = (use, free) => ({ use, free, fits: use <= free - 2 });
   assert.deepEqual(TMR.memLine(m(5, 21), true), { low: false, part: 5 / 21, text: 'The whole team can use about 5 GB. 21 GB is free, so it fits.' });
-  assert.deepEqual(TMR.memLine(m(5, 5.5), true), { low: true, part: 5 / 5.5, text: 'The whole team can use about 5 GB, and 5.5 GB is free. Helm keeps 2 GB for your PC, so some wait.' });
+  assert.deepEqual(TMR.memLine(m(5, 5.5), true), { low: true, part: 5 / 5.5, text: 'The whole team can use about 5 GB, and 5.5 GB is free. Nova keeps 2 GB for your PC, so some wait.' });
   /* that team does not wait for memory */
   const old = TMR.memLine(m(2.15, 3), false);
   assert.equal(old.low, true);
@@ -312,7 +312,7 @@ test('Codex is no builder while its own sandbox is off, and only with the switch
   /* the team of today: as ever, with the user's own pick */
   const o = s({ several: false });
   assert.deepEqual([o.who, o.no, o.warn], [{ manager: 'claude', builder: 'codex', reviewer: 'codex' }, [], '']);
-  /* with it on it may, and when Helm cannot tell it may, with a word about it */
+  /* with it on it may, and when Nova cannot tell it may, with a word about it */
   assert.deepEqual([s({ codex: 'on' }).who.builder, s({ codex: 'on' }).no, s({ codex: 'on' }).warn], ['codex', [], '']);
   assert.deepEqual([s({ codex: 'unknown' }).who.builder, s({ codex: 'unknown' }).no], ['codex', []]);
   assert.match(s({ codex: 'unknown' }).warn, /could not see/);
@@ -335,7 +335,7 @@ test('the line under the permission switch', () => {
   assert.equal(TMR.freeLine(true, 'codex', 'bypassPermissions'), plain);
   assert.match(TMR.freeLine(true, 'claude', 'acceptEdits'), /^They work without asking\. .*warning.*accept/);
   /* a Claude builder keeps the user's own MCP servers, whichever way it came to not ask */
-  const tools = 'Claude can also use the tools you connected to it (MCP servers) without asking, and Helm does not hold those back.';
+  const tools = 'Claude can also use the tools you connected to it (MCP servers) without asking, and Nova does not hold those back.';
   for (const mode of ['', 'acceptEdits', 'bypassPermissions']) { assert.ok(TMR.freeLine(true, 'claude', mode).includes(tools), mode); assert.ok(!TMR.freeLine(false, 'claude', mode).includes(tools), mode); }
   for (const b of ['codex', 'open']) assert.ok(!TMR.freeLine(true, b, '').includes('MCP'), b);
   for (const on of [true, false]) assert.match(TMR.freeLine(on, 'claude', 'bypassPermissions'), /^Claude already works without asking.*own settings/);
@@ -344,7 +344,7 @@ test('the line under the permission switch', () => {
   assert.equal(TMR.freeLine(true, 'claude', 'auto'), TMR.freeLine(true, 'claude', 'acceptEdits'));
 });
 test('the note: what the copies have and what they do not', () => {
-  const end = 'Helm asks before it commits or pushes.';
+  const end = 'Nova asks before it commits or pushes.';
   assert.equal(TMR.noteLine(2, 0), 'The builders also see your 2 uncommitted files. ' + end);
   assert.equal(TMR.noteLine(1, 1), 'The builders also see your 1 uncommitted file. 1 git project inside this one is left out of their copies. ' + end);
   assert.equal(TMR.noteLine(0, 3), '3 git projects inside this one are left out of their copies. ' + end);
@@ -357,7 +357,7 @@ test('the choices of last time, whatever is stored', () => {
   assert.deepEqual(TMR.lastTime({ manager: 'codex', builder: 'claude', reviewer: 'claude', rounds: 5 }, ['claude', 'codex']), { ...first, who: { manager: 'codex', builder: 'claude', reviewer: 'claude' }, rounds: 5 });
   const all = { manager: 'codex', builder: 'claude', reviewer: 'codex', rounds: 3, several: true, free: true, custom: true, lim: { builders: 5, reviewers: 2, all: 12 } };
   const { manager, builder, reviewer, ...rest } = all, who = { manager, builder, reviewer };
-  /* builders that do not ask: off every time until the user turns it on, also when an older Helm stored it */
+  /* builders that do not ask: off every time until the user turns it on, also when an older Nova stored it */
   assert.deepEqual(TMR.lastTime(all, ['claude', 'codex']), { who, ...rest, free: false });
   const { free, ...kept } = all;
   assert.deepEqual(TMR.toKeep({ who, ...rest, can: null, mem: 3 }), kept);
@@ -388,7 +388,7 @@ test('the command that gets a copy ready, by the lock file', () => {
 /* ---- what the engine decides ---- */
 const T = (id, files, more = {}) => ({ id, title: 'T' + id, task: 'do ' + id, files: [].concat(files), needs: [], ...more });
 const A = (id, role, more = {}) => ({ id, role, opener: role === 'reviewer' ? 'b1' : 'o', step: 'building', box: [], waits: '', ...more });
-test('replan: only Helm says how far a task is', () => {
+test('replan: only Nova says how far a task is', () => {
   const old = [T('1', 'a', { st: 'done', by: 'b1' }), T('2', 'b', { st: 'now', by: 'b2' }), T('3', 'c', { st: 'next' })];
   /* 1 is left out and stays, 2 has another text and says it is done, 3 is out, 4 is new */
   const r = TMR.replan(old, [T('2', 'b', { task: 'other', st: 'done' }), T('4', 'a', { st: 'done' })]);
@@ -519,10 +519,10 @@ test('offer: says how far it was, what waits, and that the builders do not ask',
   has(TMR.offer({ ...k, free: true }, 'shop'), '"Builders do not ask for permission" is on for this team', 'work without asking');
   has(TMR.offer({ ...k, asks: [{ id: 'q1', from: 'b2', to: 'user', kind: 'ask', st: 'open', at: 1 }] }, 'shop'), '1 question waits for you');
   has(TMR.offer(k, 'shop', 'In use.'), 'could not go on. In use.');
-  const run = { ...k, setup: 'npm ci', check: 'npm test' }; has(TMR.offer(run, 'shop'), 'Helm runs "npm ci" in each copy and "npm test" to check the work'); assert.ok(!/Helm runs/.test(TMR.offer({ ...k, setup: '', check: '' }, 'shop')));
+  const run = { ...k, setup: 'npm ci', check: 'npm test' }; has(TMR.offer(run, 'shop'), 'Nova runs "npm ci" in each copy and "npm test" to check the work'); assert.ok(!/Nova runs/.test(TMR.offer({ ...k, setup: '', check: '' }, 'shop')));
   /* git has more than the settings: no number of theirs */
   const old = TMR.offer(run, 'shop', '', { old: true }); has(old, 'Some of its work is merged'); assert.ok(!/\d of|\d task/.test(old));
-  has(TMR.offer(k, 'shop', '', { fresh: true }), 'only one team', 'before you start another'); const gone = TMR.offer(run, 'shop', '', { gone: true }); has(gone, 'not there now', 'stays in its own folders'); assert.ok(!/Helm runs/.test(gone));
+  has(TMR.offer(k, 'shop', '', { fresh: true }), 'only one team', 'before you start another'); const gone = TMR.offer(run, 'shop', '', { gone: true }); has(gone, 'not there now', 'stays in its own folders'); assert.ok(!/Nova runs/.test(gone));
   assert.ok(!/without asking/.test(TMR.offer({ ...k, free: 'yes' }, 'shop')));
   /* it was paused: Go on ends that too, where it can go on */
   const held = TMR.keep(crew({ paused: true }), () => ''); assert.equal(held.paused, true); has(TMR.offer(held, 'shop'), ' It was paused, and "Go on" ends the pause too.');
@@ -536,7 +536,7 @@ test('endAsk: how many tasks and files go, and only what the project does not ha
   for (const q of [x, y, z]) { assert.equal(q.buttons.find((b) => b[3])[0], 'cancel'); assert.ok(!/[\u2013\u2014]/.test(q.text)); }
 });
 test('ended and putLine: each folder and version once, and nothing to say is no text', () => {
-  assert.equal(TMR.ended({}), ''); has(TMR.ended({ stay: ['C:/w/b2'], kept: [{ at: 'a.helm' }], before: ['0123456789abcdef'], shown: ['mockups/x'] }), 'C:/w/b2.', 'a.helm', '0123456789ab.', 'mockups/x');
+  assert.equal(TMR.ended({}), ''); has(TMR.ended({ stay: ['C:/w/b2'], kept: [{ at: 'a.nova' }], before: ['0123456789abcdef'], shown: ['mockups/x'] }), 'C:/w/b2.', 'a.nova', '0123456789ab.', 'mockups/x');
   has(TMR.putLine(1, '', 'D'), '1 file, not committed'); has(TMR.putLine(0, 'In use.', 'D'), 'is not in your project', 'In use.', 'still in D'); has(TMR.putLine(2, 'In use.', 'D'), 'Only a part', '2 files');
 });
 
@@ -699,7 +699,7 @@ test('about: what an agent may do, for the bar of its window', () => {
   S.agents.push(say('g1', 'git', 'solving', { task: '2' })); has(of('g1'), 'merge folder');
 });
 
-test('the end says only what Helm knows', () => {
+test('the end says only what Nova knows', () => {
   const S = drawn({ st: 'met', sum: 'All done', put: ['a', 'b'], work: ['a', 'b'], check: 'npm test', took: 440000, n: { b: 2 } }), g = TMR.goalMet(S);
   assert.deepEqual([g.text, g.put], ['All done', { l: ['a', 'b'], more: '', small: 'Not committed.' }]);
   assert.deepEqual(g.rest, [{ head: 'Checked', l: ['"npm test" passed on all the work together.'] }, { head: 'Time', l: ['7 min 20 s, 2 builders'] }, { head: 'Not done', l: ['Nothing is pushed.'] }]);
@@ -710,7 +710,7 @@ test('the end says only what Helm knows', () => {
   assert.deepEqual(TMR.goalMet({ ...S, put: [], work: [] }).rest.map((x) => x.head), ['Time', 'Not done']);
   const last = (x) => TMR.goalMet({ ...S, ...x }).rest.at(-1);
   assert.deepEqual([last({ pushed: { ok: true, to: 'main' } }), last({ pushed: { ok: false } }).l, last({ ship: { st: 'run' } }).l], [{ head: 'Pushed', l: ['Committed and pushed (main).'] }, ['The push did not go through.'], ['Pushing now.']]);
-  /* what was pushed is committed, and after a push that failed Helm does not know */
+  /* what was pushed is committed, and after a push that failed Nova does not know */
   assert.deepEqual([{ pushed: { ok: true, to: 'main' } }, { pushed: { ok: false } }, { ship: { st: 'run' } }, { ship: { st: 'ask' } }].map((x) => TMR.goalMet({ ...S, ...x }).put.small), ['', '', '', 'Not committed.']);
   S.tasks[0].left = { why: 'Fine for now' }; has(last({}).l[1], '1 task was accepted with problems');
   /* it is said after a push too */
@@ -728,11 +728,11 @@ test('unasking: before the next goal, whether its builders ask, in the words of 
 });
 
 test('finished: the result, what was accepted or left out, other versions, and the way back', () => {
-  const S = drawn({ st: 'met', sum: 'Login is limited.', put: ['a', 'b'], work: ['a', 'b'], before: '0123456789abcdef', kept: [{ file: 'a', at: 'a.helm' }], modes: ['run.sh'], shown: ['mockups/History'], out: [{ file: 'c', reason: 'The user changed it' }] });
+  const S = drawn({ st: 'met', sum: 'Login is limited.', put: ['a', 'b'], work: ['a', 'b'], before: '0123456789abcdef', kept: [{ file: 'a', at: 'a.nova' }], modes: ['run.sh'], shown: ['mockups/History'], out: [{ file: 'c', reason: 'The user changed it' }] });
   Object.assign(S.tasks[0], { left: { why: 'Rare', text: 'The limit starts again' }, out: [{ file: 'd', reason: 'Not needed' }] });
   const f = TMR.finished(S), all = JSON.stringify(f);
   assert.deepEqual([f.title, f.text], ['Goal reached', 'Login is limited.']);
-  has(all, '2 files, not committed', 'Rare', 'The limit starts again', 'c: The user changed it', 'd: Not needed', 'a.helm', 'run.sh', 'mockups/History', '0123456789ab', 'two weeks'); assert.ok(!all.includes('0123456789abc'));
+  has(all, '2 files, not committed', 'Rare', 'The limit starts again', 'c: The user changed it', 'd: Not needed', 'a.nova', 'run.sh', 'mockups/History', '0123456789ab', 'two weeks'); assert.ok(!all.includes('0123456789abc'));
   assert.ok(!/[\u2013\u2014]/.test(all));
   /* nothing was written: no way back is named */
   assert.ok(!JSON.stringify(TMR.finished({ ...S, put: [] })).includes('0123456789ab')); has(JSON.stringify(TMR.finished({ ...S, put: [], work: [] })), 'Nothing in your project had to change');
@@ -746,7 +746,7 @@ test('finished: a stopped team never says that the goal is reached', () => {
   assert.ok(!JSON.stringify(TMR.finished({ ...S, how: 'drop' })).includes('own folder'));
 });
 test('finished: work the user chose to keep stays, where it is said, and no question is promised', () => {
-  const S = drawn({ st: 'stopped', work: ['a'], m: 'C:/w/t1/m' }), ask = 'Helm asks what to do with it'; has(JSON.stringify(TMR.finished(S)), ask);
+  const S = drawn({ st: 'stopped', work: ['a'], m: 'C:/w/t1/m' }), ask = 'Nova asks what to do with it'; has(JSON.stringify(TMR.finished(S)), ask);
   const f = JSON.stringify(TMR.finished({ ...S, how: 'keep' })); has(f, 'C:/w/t1/m', 'stays there when you close the team', 'until you close'); assert.ok(!f.includes(ask));
 });
 test('stopAsk: the question before one agent is stopped is true for each of them', () => {
@@ -796,11 +796,11 @@ test('demo: with an agent stopped the other builder goes on, nothing unreviewed 
   }
 });
 
-/* ---- for Nova (part 757) ---- */
+/* ---- for Nova AI (part 757) ---- */
 test('spoken: every agent\'s step, who waits for the user, and what they ask with the choices', () => {
   const S = drawn({ asks: [ask('q1', 'b2', { choices: ['A table', 'A timeline'] })] }), r = TMR.spoken(S);
   assert.equal(r.line, TMR.line(S) + '.');
-  /* Helm's words alone; what the agents wrote about their work is apart */
+  /* Nova's words alone; what the agents wrote about their work is apart */
   assert.deepEqual(r.steps, ['Orchestrator: Watching', 'Builder 1: In review, round 1 of 3', 'Reviewer 1: Reading', 'Reviewer 2: Reported, 1 problem', 'Builder 2: Waits for you', 'Builder 3: Building', 'Task 4: Waits for tasks 1 to 3']);
   assert.deepEqual(r.work.split('\n'), ['Builder 1: Limit login', 'Reviewer 1: Looks at: does it do what the task says', 'Reviewer 2: Looks at: can it be got around', 'Builder 2: Login history page', 'Builder 3: Mail', 'Task 4: Docs']);
   assert.equal(r.waits, 'Builder 2 waits for you.');
@@ -822,39 +822,39 @@ test('spoken: at the end where the work is, without the folder\'s path, and the 
   r = TMR.spoken({ ...S, pushed: { ok: true, to: 'main' } }); has(r.line, "The team's work is in your project: 2 files. Committed and pushed (main)."); assert.ok(!/not committed/.test(r.line));
   r = TMR.spoken(drawn({ st: 'stopped', how: 'keep', work: ['a'], m: 'C:\\w\\t1\\m' })); has(r.line, 'Stopped', 'You kept the merged work', 'It stays there'); assert.ok(!JSON.stringify(r).includes('w\\\\t1'));
 });
-test('readBack: all that Nova reads out before she starts several builders, and startKey: what may not change until the yes', () => {
+test('readBack: all that Nova AI reads out before she starts several builders, and startKey: what may not change until the yes', () => {
   const names = { claude: 'Claude Code', codex: 'Codex' }, who = { manager: 'claude', builder: 'codex', reviewer: 'claude', git: 'claude' }, lim = { builders: 3, reviewers: 1, all: 8 };
-  const x = { project: 'helm', goal: 'All tests pass', who, names, lim, setup: 'npm ci', check: 'npm test', low: '' }, line = (o) => TMR.readBack({ ...x, ...o }).split('\n')[4];
+  const x = { project: 'nova', goal: 'All tests pass', who, names, lim, setup: 'npm ci', check: 'npm test', low: '' }, line = (o) => TMR.readBack({ ...x, ...o }).split('\n')[4];
   assert.equal(TMR.readBack(x), `The goal: All tests pass
-The project: "helm"
+The project: "nova"
 The orchestrator is Claude Code, the builders are Codex, the reviewers are Claude Code, and the git reviewer is Claude Code.
 Up to 3 builders, 1 reviewer for each, 8 agents in all.
-Helm runs "npm ci" in each copy and "npm test" to check the work.
-Helm does not turn off the builders' questions for permission. Whether they ask is up to their own settings.`);
-  assert.deepEqual([line({ setup: '', check: '' }), line({ check: '' }), line({ setup: '' })], ['Helm runs no command.', 'Helm runs "npm ci" in each copy.', 'Helm runs "npm test" to check the work.']);
+Nova runs "npm ci" in each copy and "npm test" to check the work.
+Nova does not turn off the builders' questions for permission. Whether they ask is up to their own settings.`);
+  assert.deepEqual([line({ setup: '', check: '' }), line({ check: '' }), line({ setup: '' })], ['Nova runs no command.', 'Nova runs "npm ci" in each copy.', 'Nova runs "npm test" to check the work.']);
   assert.equal(TMR.readBack({ ...x, low: 'Too little is free.' }), TMR.readBack(x) + '\nToo little is free.');
   /* a Claude builder whose own settings let it work without asking: the words of the start window, and never the other line */
-  const UP = "Helm does not turn off the builders' questions for permission. Whether they ask is up to their own settings.";
+  const UP = "Nova does not turn off the builders' questions for permission. Whether they ask is up to their own settings.";
   const asks = (builder, mode) => TMR.readBack({ ...x, who: { ...who, builder }, mode }).split('\n')[5];
   for (const mode of ['bypassPermissions', 'auto']) { assert.equal(asks('claude', mode), TMR.freeLine(false, 'claude', mode)); assert.match(asks('claude', mode), /^Claude already works without asking: its own settings say so\./); assert.equal(asks('codex', mode), UP); }
-  /* never that they ask: Helm does not read what Codex and OpenCode do, and Claude's dontAsk refuses instead */
+  /* never that they ask: Nova does not read what Codex and OpenCode do, and Claude's dontAsk refuses instead */
   for (const mode of ['', 'default', 'acceptEdits', 'plan', 'dontAsk', undefined]) for (const b of ['claude', 'codex', 'open']) assert.equal(asks(b, mode), UP, b + ' ' + mode);
   /* the builder's program decides which of the two it is, whatever the others are */
   for (const r of ['manager', 'reviewer', 'git']) { assert.equal(TMR.readBack({ ...x, who: { manager: 'codex', builder: 'codex', reviewer: 'codex', git: 'codex', [r]: 'claude' }, mode: 'bypassPermissions' }).split('\n')[5], UP, r); assert.match(TMR.readBack({ ...x, who: { manager: 'claude', builder: 'claude', reviewer: 'claude', git: 'claude', [r]: 'open' }, mode: 'bypassPermissions' }).split('\n')[5], /^Claude already works without asking/, r); }
-  const k = { cwd: 'C:/helm', goal: 'All tests pass', who, lim, setup: 'npm ci', check: 'npm test' }, key = TMR.startKey(k); assert.ok(key.startsWith('team:'));
-  for (const o of [{ cwd: 'C:/helm2' }, { goal: 'All tests' }, ...Object.keys(who).map((r) => ({ who: { ...who, [r]: 'open' } })), ...Object.keys(lim).map((n) => ({ lim: { ...lim, [n]: 5 } })), { setup: '' }, { check: 'npm t' }, { setup: 'npm test', check: 'npm ci' }]) assert.notEqual(TMR.startKey({ ...k, ...o }), key, JSON.stringify(o));
+  const k = { cwd: 'C:/nova', goal: 'All tests pass', who, lim, setup: 'npm ci', check: 'npm test' }, key = TMR.startKey(k); assert.ok(key.startsWith('team:'));
+  for (const o of [{ cwd: 'C:/nova2' }, { goal: 'All tests' }, ...Object.keys(who).map((r) => ({ who: { ...who, [r]: 'open' } })), ...Object.keys(lim).map((n) => ({ lim: { ...lim, [n]: 5 } })), { setup: '' }, { check: 'npm t' }, { setup: 'npm test', check: 'npm ci' }]) assert.notEqual(TMR.startKey({ ...k, ...o }), key, JSON.stringify(o));
   assert.equal(TMR.startKey({ ...k, low: 'Too little is free.' }), key);
   const own = (builder, mode) => TMR.startKey({ ...k, who: { ...who, builder }, mode });
   assert.notEqual(own('claude', 'bypassPermissions'), own('claude', '')); assert.notEqual(own('claude', 'auto'), own('claude', 'acceptEdits')); assert.equal(own('codex', 'auto'), own('codex', ''), 'it says nothing about a Codex builder');
   /* the same in another order is the same */
   assert.equal(TMR.startKey({ ...k, who: { git: 'claude', reviewer: 'claude', builder: 'codex', manager: 'claude' }, lim: { all: 8, reviewers: 1, builders: 3 } }), key);
 });
-test('runs: the two commands in the same words in the offer after a restart and in what Nova reads out', () => {
+test('runs: the two commands in the same words in the offer after a restart and in what Nova AI reads out', () => {
   const r = { tasks: [], asks: [], agents: [], setup: 'npm ci', check: 'npm test' };
   for (const [setup, check, is] of [['npm ci', 'npm test', '"npm ci" in each copy and "npm test" to check the work'], ['', 'npm test', '"npm test" to check the work'], ['npm ci', '', '"npm ci" in each copy'], ['', '', '']]) {
-    assert.equal(TMR.runs(setup, check), is); const o = TMR.offer({ ...r, setup, check }, 'helm'); assert.equal(o.includes(`Helm runs ${is}.`), !!is); }
+    assert.equal(TMR.runs(setup, check), is); const o = TMR.offer({ ...r, setup, check }, 'nova'); assert.equal(o.includes(`Nova runs ${is}.`), !!is); }
 });
-test('readAll: what Nova is told to do with what she gets, and that it changed', () => {
+test('readAll: what Nova AI is told to do with what she gets, and that it changed', () => {
   assert.match(TMR.readAll(false), /^First read out every line of read, in the user's language.*Only then ask\.$/); assert.match(TMR.readAll(true), /^Something changed since you read it out: say so.*again.*every line of read/); assert.ok(!TMR.readAll(false).includes('changed'));
 });
 test('wish: numbers said in words become ones the start window has, never more agents than asked where that works', () => {
@@ -870,7 +870,7 @@ test('nextGoal: what the orchestrator hears about the next goal', () => {
 Add a search
 to the list
 
-Your last goal is met, and its work is in the user's project. The user may have changed or committed it since. Builders start from the project as it is now. Plan only the new goal with set_plan: the old tasks are done, and Helm does not know them any more.
+Your last goal is met, and its work is in the user's project. The user may have changed or committed it since. Builders start from the project as it is now. Plan only the new goal with set_plan: the old tasks are done, and Nova does not know them any more.
 
 At most 2 builders work at the same time. Tasks beyond that wait.`);
 });

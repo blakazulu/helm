@@ -3,7 +3,7 @@ name = "nova-check"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Go/no-go probe of the Gemini Live API for Nova (a developer tool, not part of the app)"
+description = "Go/no-go probe of the Gemini Live API for Nova AI (a developer tool, not part of the app)"
 license = "MIT"
 
 # Its own workspace root: cargo never folds this crate into another workspace.

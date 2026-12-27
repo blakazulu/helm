@@ -3,19 +3,19 @@ import type { Page } from '@playwright/test';
 import { expect, logFiles, sandboxLogs, test } from '../fixtures';
 
 /**
- * Nova's setup wizard (round 71 A, the user's pick 2026-12-13: mockups/round71/a-setup-wizard.html), page part 595.
+ * Nova AI's setup wizard (round 71 A, the user's pick 2026-12-13: mockups/round71/a-setup-wizard.html), page part 595.
  *
- * - Six steps (Meet Nova, Google AI key, Web search, Voice and personality, Hey Nova and alerts, Ready) with Skip this step,
+ * - Six steps (Meet Nova AI, Google AI key, Web search, Voice and personality, Hey Nova and alerts, Ready) with Skip this step,
  *   Set up later, Back and Continue; nothing is required. Set up later with no key asks first ("Set up later?"), Esc is
  *   Set up later.
  * - The Google key goes through novaAddTested (Settings' and the tour's flow): a refused key is removed again. The key test
  *   also asks whether the key can search the web (nova_key_search; sandbox mode: ok-free- cannot, other ok- keys can; the
  *   demo: a key with "search" in it can). A key that can skips the Web search step ("Covered by your key"); one that
- *   cannot leads to the Tavily key (novaWebSave, Settings' flow). Settings > Nova keys and usage shows the answer on the key's row and,
+ *   cannot leads to the Tavily key (novaWebSave, Settings' flow). Settings > Nova AI keys and usage shows the answer on the key's row and,
  *   in the app, in the Google lane ("Not now").
  * - Voice, personality, humor and the five events are saved at once (novaSet, SET.novaTell*).
- * - Nova never presses the key buttons ([data-nwz-key] in NOVA_PRESS_NEVER) and a script's click does nothing (e.isTrusted).
- * - It never opens by itself (a new user gets the first run's setup, first-run-setup.spec.ts): it opens from Settings > Nova's Set up Nova; from NOVA AI with no
+ * - Nova AI never presses the key buttons ([data-nwz-key] in NOVA_PRESS_NEVER) and a script's click does nothing (e.isTrusted).
+ * - It never opens by itself (a new user gets the first run's setup, first-run-setup.spec.ts): it opens from Settings > Nova AI's Set up Nova AI; from NOVA AI with no
  *   key (nova-settings.spec.ts).
  */
 
@@ -32,7 +32,7 @@ const railStep = (page: Page, i: number) => page.locator(`${W} [data-nwz=steps] 
 const gField = (page: Page) => page.locator(`${W} input[data-nwz-f=gk]`);
 const tField = (page: Page) => page.locator(`${W} input[data-nwz-f=tk]`);
 const NEVER = { error: 'Only you add or test your keys: click it yourself in the setup.' };
-const T = ['Meet Nova, the voice inside Helm', 'Give Nova a Google AI key', 'Let Nova look things up', 'How Nova sounds and talks', 'When Nova listens and speaks up', 'Nova is set up'];
+const T = ['Meet Nova AI, the voice inside Nova', 'Give Nova AI a Google AI key', 'Let Nova AI look things up', 'How Nova AI sounds and talks', 'When Nova AI listens and speaks up', 'Nova AI is set up'];
 /** keys that can and cannot search, per world (sandbox: ok-free- cannot; the demo: "search" in the key can) */
 const CAN = (w: World) => (w === 'app' ? 'ok-search-key-7Qa1' : 'AIza-search-key-7Qa1');
 const CANNOT = (w: World) => (w === 'app' ? 'ok-free-plain-x9Zb' : 'AIza-plain-key-x9Zb');
@@ -43,8 +43,8 @@ async function fresh(page: Page, w: World) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready&&typeof nwzOpen==="function"'), { timeout: 30_000 }).toBe(true);
   await js(page, "nwzEnd('later');closePrefs(true);NOVA.edit={};store.set(NWZ_KEY,null);true");
   if (w === 'app') {
-    await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>{NOVA.keys=[];return true})');
-    await js(page, 'desktop.helm.novaSearchKeyRemove().then(()=>true,()=>true)');
+    await js(page, 'desktop.nova.novaKeys().then(l=>Promise.all(l.map(k=>desktop.nova.novaKeyRemove(k.id)))).then(()=>{NOVA.keys=[];return true})');
+    await js(page, 'desktop.nova.novaSearchKeyRemove().then(()=>true,()=>true)');
   } else {
     await js(page, "NOVA.keys=[];Object.assign(WS.demoKey,{has:false,last4:'',state:'unknown'});true");
   }
@@ -63,7 +63,7 @@ const leaked = (page: Page, key: string) => js<boolean>(page, `(document.body.in
 bodies.push(['the six steps, Back, Skip and Continue, with nothing required', async (page, errors, w) => {
   await fresh(page, w);
   await open(page);
-  await expect(page.locator(`${W} [data-go=next]`)).toHaveText('Set up Nova');
+  await expect(page.locator(`${W} [data-go=next]`)).toHaveText('Set up Nova AI');
   await expect(page.locator(`${W} .nwz-cap`)).toHaveCount(8);
   await expect(page.locator(`${W} [data-go=back]`)).toBeHidden();
   await expect(page.locator(`${W} [data-go=skip]`)).toBeHidden();
@@ -85,9 +85,9 @@ bodies.push(['the six steps, Back, Skip and Continue, with nothing required', as
   await expect(title(page)).toHaveText(T[4]);
   await go(page, 'next');
   await expect(title(page)).toHaveText(T[5]);
-  await expect(page.locator(`${W} [data-go=next]`)).toHaveText('Start using Helm');
+  await expect(page.locator(`${W} [data-go=next]`)).toHaveText('Start using Nova');
   await expect(page.locator(`${W} .sum`)).toContainText('Skipped');
-  await expect(page.locator(`${W} .sum`)).toContainText('Not set. Nova can talk but not look things up.');
+  await expect(page.locator(`${W} .sum`)).toContainText('Not set. Nova AI can talk but not look things up.');
   await go(page, 'next');
   await expect(page.locator(W)).toHaveCount(0);
   expect(await js(page, 'store.get(NWZ_KEY)')).toBe(1);
@@ -100,7 +100,7 @@ bodies.push(['Set up later asks first with no key; Esc is Set up later', async (
   await open(page, 1);
   await go(page, 'later');
   await expect(title(page)).toHaveText('Set up later?');
-  await expect(page.locator(`${W} [data-nwz=l]`)).toHaveText('Nova stays off until she has a key. Click NOVA AI at the top, or open Settings > Nova, to come back here.');
+  await expect(page.locator(`${W} [data-nwz=l]`)).toHaveText('Nova AI stays off until she has a key. Click NOVA AI at the top, or open Settings > Nova AI, to come back here.');
   // Back returns to the step
   await go(page, 'back');
   await expect(title(page)).toHaveText(T[1]);
@@ -131,7 +131,7 @@ bodies.push(['a key that can search the web skips the web step', async (page, er
   await expect(title(page)).toHaveText(T[3]);
   await go(page, 'back');
   await expect(title(page)).toHaveText(T[1]);
-  // the key's row in Settings > Nova keys and usage says it
+  // the key's row in Settings > Nova AI keys and usage says it
   await js(page, "nwzEnd('later');novaKeysOpen();true");
   await expect(page.locator('.prefs [data-nova-id] [data-nova-search]')).toHaveText('Web search: yes');
   await js(page, 'closePrefs(true);true');
@@ -143,8 +143,8 @@ bodies.push(['a key that cannot search leads to the Tavily key', async (page, er
   await fresh(page, w);
   await open(page, 1);
   await saveKey(page, CANNOT(w));
-  await expect(page.locator(`${W} .saved .t`)).toContainText('Key works. This key cannot search the web, so Nova uses a free Tavily key for that.', { timeout: 20_000 });
-  await expect(page.locator(`${W} .nx`)).toHaveText('Next: a free Tavily key, so Nova can look things up.');
+  await expect(page.locator(`${W} .saved .t`)).toContainText('Key works. This key cannot search the web, so Nova AI uses a free Tavily key for that.', { timeout: 20_000 });
+  await expect(page.locator(`${W} .nx`)).toHaveText('Next: a free Tavily key, so Nova AI can look things up.');
   await go(page, 'next');
   await expect(title(page)).toHaveText(T[2]);
   await tField(page).fill('tvly-ok-5');
@@ -164,7 +164,7 @@ bodies.push(['a key that cannot search leads to the Tavily key', async (page, er
     // the Google lane: the key's check said no
     await js(page, 'closePrefs(true);novaWebOpen();true');
     await expect(page.locator('.prefs [data-ws-lane=google] .ws-pill')).toHaveText('Not now');
-    await expect(page.locator('.prefs [data-ws-lane=google]')).toContainText('cannot search the web, so Nova uses Tavily for that.');
+    await expect(page.locator('.prefs [data-ws-lane=google]')).toContainText('cannot search the web, so Nova AI uses Tavily for that.');
   }
   await js(page, 'closePrefs(true);true');
   expect(errors).toEqual([]);
@@ -177,7 +177,7 @@ bodies.push(['a refused key is not kept and the field is empty', async (page, er
   await saveKey(page, REFUSED(w));
   await expect(page.locator(`${W} [data-nwz=gmsg]`)).toHaveText('Google refused this key. Copy it again from AI Studio and paste it here.', { timeout: 20_000 });
   await expect(gField(page)).toHaveValue('');
-  if (w === 'app') expect(await js<unknown[]>(page, 'desktop.helm.novaKeys()')).toHaveLength(0);
+  if (w === 'app') expect(await js<unknown[]>(page, 'desktop.nova.novaKeys()')).toHaveLength(0);
   else expect(await js<number>(page, 'NOVA.keys.length')).toBe(0);
   // an empty field asks for a key
   await page.locator(`${W} [data-act=gsave]`).click();
@@ -222,28 +222,28 @@ bodies.push(['voice, personality, humor and the events are saved at once', async
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Nova cannot press the key buttons, and a script click does nothing', async (page, errors, w) => {
+bodies.push(['Nova AI cannot press the key buttons, and a script click does nothing', async (page, errors, w) => {
   await fresh(page, w);
   await open(page, 1);
   const ref = (id: string, sel: string) => js(page, `(NOVA_SEE.refs.set('${id}',document.querySelector('${W} ${sel}')),true)`);
   // found and pressed in one go: the wizard draws its buttons again when the key's state comes in
   for (const [id, sel] of [['b9961', '[data-act=gsave]'], ['b9962', '[data-act=gpaste]']])
-    expect(await js(page, `(NOVA_SEE.refs.set('${id}',document.querySelector('${W} ${sel}')),novaRunTool('use_helm',{action:'press',ref:'${id}'}))`)).toEqual(NEVER);
+    expect(await js(page, `(NOVA_SEE.refs.set('${id}',document.querySelector('${W} ${sel}')),novaRunTool('use_app',{action:'press',ref:'${id}'}))`)).toEqual(NEVER);
   await ref('b9963', 'input[data-nwz-f=gk]');
-  expect(await js(page, "novaRunTool('use_helm',{action:'type',ref:'b9963',text:'ok-nova-typed',enter:true})")).toEqual({ error: 'Nova never handles key secrets: paste the key yourself.' });
+  expect(await js(page, "novaRunTool('use_app',{action:'type',ref:'b9963',text:'ok-nova-typed',enter:true})")).toEqual({ error: 'Nova AI never handles key secrets: paste the key yourself.' });
   await expect(gField(page)).toHaveValue('');
   // a script's click and Enter are not the user's
   await js(page, `document.querySelector('${W} input[data-nwz-f=gk]').value='ok-script-key';document.querySelector('${W} [data-act=gpaste]').click();document.querySelector('${W} [data-act=gsave]').click();true`);
   await js(page, `document.querySelector('${W} input[data-nwz-f=gk]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));true`);
   await page.waitForTimeout(800);
   await expect(page.locator(`${W} [data-nwz=gmsg]`)).toHaveText('');
-  if (w === 'app') expect(await js<unknown[]>(page, 'desktop.helm.novaKeys()')).toHaveLength(0);
+  if (w === 'app') expect(await js<unknown[]>(page, 'desktop.nova.novaKeys()')).toHaveLength(0);
   else expect(await js<number>(page, 'NOVA.keys.length')).toBe(0);
   await js(page, "nwzEnd('later');true");
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Settings > Nova has Set up Nova', async (page, errors, w) => {
+bodies.push(['Settings > Nova AI has Set up Nova AI', async (page, errors, w) => {
   await fresh(page, w);
   await js(page, "openPrefs();pfShow('nova',false);true");
   await page.locator('.prefs [data-act=nova-setup]').click();
@@ -279,18 +279,18 @@ appOnly.push(['Paste reads the key in Rust, and the log has no key', async (page
   expect(errors).toEqual([]);
 }]);
 
-test.describe('Nova setup wizard (app)', { tag: ['@app', '@nova', '@onboarding'] }, () => {
+test.describe('Nova AI setup wizard (app)', { tag: ['@app', '@nova', '@onboarding'] }, () => {
   test.describe.configure({ mode: 'serial' });
   test.afterEach(async ({ app }) => {
     if (app.page.isClosed()) return;
     await js(app.page, "nwzEnd('later');closePrefs(true);store.set(NWZ_KEY,null);true");
-    await js(app.page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
-    await js(app.page, 'desktop.helm.novaSearchKeyRemove().then(()=>true,()=>true)');
+    await js(app.page, 'desktop.nova.novaKeys().then(l=>Promise.all(l.map(k=>desktop.nova.novaKeyRemove(k.id)))).then(()=>true)');
+    await js(app.page, 'desktop.nova.novaSearchKeyRemove().then(()=>true,()=>true)');
   });
   for (const [name, body] of [...bodies, ...appOnly]) test(name, async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox));
 });
 
-test.describe('Nova setup wizard (demo)', { tag: ['@demo', '@nova', '@onboarding'] }, () => {
+test.describe('Nova AI setup wizard (demo)', { tag: ['@demo', '@nova', '@onboarding'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

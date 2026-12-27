@@ -6,13 +6,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertNoHelmHtml, partList, stitch } from './stitch.mjs';
+import { assertNoNovaHtml, partList, stitch } from './stitch.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(ROOT, 'tools', 'stitch.mjs');
 
 function tempRoot(t, order, files) {
-  const dir = mkdtempSync(join(tmpdir(), 'helm-stitch-'));
+  const dir = mkdtempSync(join(tmpdir(), 'nova-stitch-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'page'), { recursive: true });
   writeFileSync(join(dir, 'page', 'order.txt'), order);
@@ -57,11 +57,11 @@ test('blank and # lines in order.txt are ignored', (t) => {
   assert.deepEqual(partList(dir), ['a.html', 'b.html']);
 });
 
-test('assertNoHelmHtml throws when helm.html exists and not otherwise', (t) => {
+test('assertNoNovaHtml throws when nova.html exists and not otherwise', (t) => {
   const dir = tempRoot(t, '', {});
-  assert.doesNotThrow(() => assertNoHelmHtml(dir));
-  writeFileSync(join(dir, 'helm.html'), 'x');
-  assert.throws(() => assertNoHelmHtml(dir), { message: 'helm.html must not exist: the page is built from page/ (see page/order.txt)' });
+  assert.doesNotThrow(() => assertNoNovaHtml(dir));
+  writeFileSync(join(dir, 'nova.html'), 'x');
+  assert.throws(() => assertNoNovaHtml(dir), { message: 'nova.html must not exist: the page is built from page/ (see page/order.txt)' });
 });
 
 test('the command line writes --out and fails with exit code 1 on a missing part', (t) => {
@@ -78,7 +78,7 @@ test('the command line writes --out and fails with exit code 1 on a missing part
 
 test('the command line works from another working folder, with --root or the script place as root', (t) => {
   const dir = tempRoot(t, 'a.html\n', { 'a.html': 'a\n' });
-  const elsewhere = mkdtempSync(join(tmpdir(), 'helm-stitch-cwd-'));
+  const elsewhere = mkdtempSync(join(tmpdir(), 'nova-stitch-cwd-'));
   t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
   const withRoot = spawnSync(process.execPath, [SCRIPT, '--root', dir, '--out', 'o.html'], { cwd: elsewhere });
   assert.equal(withRoot.status, 0, String(withRoot.stderr));
@@ -98,7 +98,7 @@ test('partsAreLf', { skip: tracked ? false : 'page/ has no tracked files yet (Ta
 
 test('pageShape: the real page has the expected frame', () => {
   const page = stitch(ROOT);
-  assert.ok(page.startsWith('<title>Helm</title>\n<style>\n'));
+  assert.ok(page.startsWith('<title>Nova</title>\n<style>\n'));
   assert.ok(page.endsWith('</script>\n'));
   const lines = page.split('\n');
   const styleEnd = lines.indexOf('</style>');

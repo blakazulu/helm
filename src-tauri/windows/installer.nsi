@@ -166,9 +166,9 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
 
 ; Installer pages, must be ordered as they appear
-; 1. Welcome Page (Helm's wording; round 22 option 1, mockups/round22/1-branded.html)
-!define MUI_WELCOMEPAGE_TITLE "Install Helm"
-!define MUI_WELCOMEPAGE_TEXT "Helm installs for your user only. It needs no admin rights and takes a few seconds.$\r$\n$\r$\nTerminals, files and Claude on one board."
+; 1. Welcome Page (Nova's wording; round 22 option 1, mockups/round22/1-branded.html)
+!define MUI_WELCOMEPAGE_TITLE "Install Nova"
+!define MUI_WELCOMEPAGE_TEXT "Nova installs for your user only. It needs no admin rights and takes a few seconds.$\r$\n$\r$\nTerminals, files and Claude on one board."
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_WELCOME
 
@@ -245,11 +245,11 @@ Function PageReinstall
   nsis_tauri_utils::SemverCompare "${VERSION}" $R0
   Pop $R0
 
-  ; HELM: a plain upgrade installs over the old version, with no question and no
-  ; uninstall (see windows/hooks.nsh: HELM_UPGRADE_NEEDS_UNINSTALL brings the
+  ; NOVA: a plain upgrade installs over the old version, with no question and no
+  ; uninstall (see windows/hooks.nsh: NOVA_UPGRADE_NEEDS_UNINSTALL brings the
   ; page back for a release that needs a clean uninstall). Same version and
   ; downgrade keep the page; so does a move from a WiX install.
-  !ifndef HELM_UPGRADE_NEEDS_UNINSTALL
+  !ifndef NOVA_UPGRADE_NEEDS_UNINSTALL
     ${If} $WixMode = 0
     ${AndIf} $R0 = 1
       Abort
@@ -423,7 +423,7 @@ Function PageLeaveReinstall
   reinst_done:
 FunctionEnd
 
-; 5. Choose install directory page: Helm always installs to the one per-user folder (Helm change: the page is never
+; 5. Choose install directory page: Nova always installs to the one per-user folder (Nova change: the page is never
 ;    shown, so a fresh install has three pages: Welcome, Installing, Finished)
 !define MUI_PAGE_CUSTOMFUNCTION_PRE Skip
 !insertmacro MUI_PAGE_DIRECTORY
@@ -453,8 +453,8 @@ Var AppStartMenuFolder
 ; Show run app after installation.
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION RunMainBinary
-!define MUI_FINISHPAGE_RUN_TEXT "Open Helm now"
-!define MUI_FINISHPAGE_TITLE "Helm is ready"
+!define MUI_FINISHPAGE_RUN_TEXT "Open Nova now"
+!define MUI_FINISHPAGE_TITLE "Nova is ready"
 !define MUI_FINISHPAGE_TEXT "Open it from the Start menu any time."
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_FINISH

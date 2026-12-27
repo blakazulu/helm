@@ -3,7 +3,7 @@
 //! opening a dev server's address in the system browser.
 //!
 //! The page asks for `list` only while something shows ports (the cockpit's
-//! Servers tab, a server card, a preview window) and once when Helm gets the
+//! Servers tab, a server card, a preview window) and once when Nova gets the
 //! focus back; nothing here runs on a timer of its own.
 //!
 //! - Ports: `GetExtendedTcpTable` (IPv4 and IPv6, listeners with their owning
@@ -11,19 +11,19 @@
 //! - Each process: its name (Toolhelp), command line
 //!   (`NtQueryInformationProcess`, `ProcessCommandLineInformation`), working
 //!   folder (read from its process parameters) and start time.
-//! - A listener belongs to a Helm terminal when the terminal's shell is one of
+//! - A listener belongs to a Nova terminal when the terminal's shell is one of
 //!   its parents (`terminal_of`), and to a project when its folder, command line
 //!   or program is inside the project (`project_of`).
-//! - Only listeners worth showing go to the page: the ones under a Helm
+//! - Only listeners worth showing go to the page: the ones under a Nova
 //!   terminal, the ones a dev runtime holds (node, python, bun, deno, ...) and
 //!   the ones whose folder or command line is under the sidebar's root or a
-//!   project. Other users' processes, services and Helm itself never do.
-//! - Sandbox mode (the end-to-end tests) lists only listeners under a Helm
+//!   project. Other users' processes, services and Nova itself never do.
+//! - Sandbox mode (the end-to-end tests) lists only listeners under a Nova
 //!   terminal or in the sandbox folder, never the user's own servers.
 //! - Ending one goes through the Machine dropdown's End (`machine::end_tree`):
-//!   Windows' own processes, services, other users' processes, Helm and its
+//!   Windows' own processes, services, other users' processes, Nova and its
 //!   parts are refused, a reused process id is never ended. In sandbox mode only
-//!   Helm's own child processes and processes whose folder or command line is in
+//!   Nova's own child processes and processes whose folder or command line is in
 //!   the sandbox may be ended.
 //!
 //! Logged: counts and timings, a killed process's name, and an opened address as
@@ -60,7 +60,7 @@ pub struct Listener {
     pub started: String,
     /// Bound to loopback addresses only: no other device can reach it.
     pub local_only: bool,
-    /// The Helm terminal (pty id) whose shell started it.
+    /// The Nova terminal (pty id) whose shell started it.
     pub term: Option<u32>,
     /// The project (one of the tops the page sent) it belongs to.
     pub top: Option<String>,
@@ -204,7 +204,7 @@ pub fn names_path(cmd: &str, top: &str) -> bool {
     false
 }
 
-/// The Helm terminal a process runs under: the first of its parents (itself
+/// The Nova terminal a process runs under: the first of its parents (itself
 /// included) that is a terminal's shell. A parent may not be younger than its
 /// child (or its id was reused); the walk stops after 32 steps.
 pub fn terminal_of(
@@ -382,7 +382,7 @@ fn utf16_le(b: &[u8]) -> String {
 
 /// What can be read of a process's command line (query rights only) and, when
 /// `deep`, its working folder (that needs reading the process's memory, so it
-/// is asked only of dev runtimes and processes under a Helm terminal).
+/// is asked only of dev runtimes and processes under a Nova terminal).
 fn cmd_and_cwd(pid: u32, deep: bool) -> (String, String) {
     use windows::Wdk::System::Threading::{
         NtQueryInformationProcess, ProcessBasicInformation, ProcessCommandLineInformation,
@@ -484,14 +484,14 @@ pub fn list(root: Option<&str>, tops: &[String], shells: &HashMap<u32, u32>) -> 
         let Some(name) = names.get(&pid).copied() else {
             continue;
         };
-        // services and other users' processes are none of Helm's business
+        // services and other users' processes are none of Nova's business
         let session = machine::session_of(pid);
         if session == Some(0)
             || (session.is_some() && own_session.is_some() && session != own_session)
         {
             continue;
         }
-        // Helm's own window processes
+        // Nova's own window processes
         if name.eq_ignore_ascii_case("msedgewebview2.exe") {
             continue;
         }
@@ -553,7 +553,7 @@ fn in_sandbox(pid: u32) -> bool {
 
 /// Ends what holds a port (after the page asked the user): the Machine
 /// dropdown's End with its checks; in sandbox mode also a process of the
-/// sandbox that Helm did not start (an orphan dev server).
+/// sandbox that Nova did not start (an orphan dev server).
 pub fn kill(pid: u32, name: &str, started: Option<u64>) -> Result<Killed, String> {
     let free = e2e::active() && in_sandbox(pid);
     machine::end_tree(pid, name, started, free)
@@ -563,9 +563,9 @@ pub fn kill(pid: u32, name: &str, started: Option<u64>) -> Result<Killed, String
 /// a UDP socket "connected" to an outside address sends nothing, but makes
 /// Windows pick the outgoing interface.
 pub fn lan_ip() -> Option<String> {
-    // sandbox mode: the tests fix the address (HELM_E2E_LAN), so the QR is the same on every machine
+    // sandbox mode: the tests fix the address (NOVA_E2E_LAN), so the QR is the same on every machine
     if e2e::active()
-        && let Ok(v) = std::env::var("HELM_E2E_LAN")
+        && let Ok(v) = std::env::var("NOVA_E2E_LAN")
     {
         return v.parse::<Ipv4Addr>().ok().map(|a| a.to_string());
     }
@@ -575,10 +575,10 @@ pub fn lan_ip() -> Option<String> {
 }
 
 /// Opens a dev server's address in the system browser, never elevated (an
-/// elevated Helm starts it as the desktop user). Sandbox mode only logs it.
+/// elevated Nova starts it as the desktop user). Sandbox mode only logs it.
 pub fn open_url(url: &str) -> Result<(), String> {
     if !url_ok(url) {
-        return Err("Helm only opens addresses on this PC or its network".into());
+        return Err("Nova only opens addresses on this PC or its network".into());
     }
     // the parsed form (percent-encoded, nothing stray) is what goes to the shell
     let url = tauri::Url::parse(url).map_err(|e| e.to_string())?;
@@ -690,7 +690,7 @@ mod tests {
         let tops = vec![
             r"C:\Code\Work\poc".to_string(),
             r"C:\Code\Work\poc\api".to_string(),
-            r"C:\Code\Personal\helm".to_string(),
+            r"C:\Code\Personal\nova".to_string(),
             r"C:\Code\Work\songhunt".to_string(),
         ];
         // the folder wins, the deepest project first
@@ -717,12 +717,12 @@ mod tests {
         assert_eq!(
             project_of(
                 "",
-                r#"python -m http.server -d "C:/Code/Personal/helm""#,
+                r#"python -m http.server -d "C:/Code/Personal/nova""#,
                 "",
                 &tops
             )
             .as_deref(),
-            Some(r"C:\Code\Personal\helm")
+            Some(r"C:\Code\Personal\nova")
         );
         // a longer name that merely starts like a project is not that project
         assert_eq!(
@@ -760,7 +760,7 @@ mod tests {
 
     #[test]
     fn a_listener_belongs_to_the_terminal_whose_shell_started_it() {
-        // helm 10 -> pwsh 20 (terminal 1) -> cmd 30 (npm) -> node 40
+        // nova 10 -> pwsh 20 (terminal 1) -> cmd 30 (npm) -> node 40
         let parent: HashMap<u32, u32> = [(20, 10), (30, 20), (40, 30), (50, 10), (60, 99)]
             .into_iter()
             .collect();

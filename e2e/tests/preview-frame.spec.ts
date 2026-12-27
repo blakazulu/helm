@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
-import { launchApp, type HelmApp } from '../fixtures/app';
+import { launchApp, type NovaApp } from '../fixtures/app';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
 /**
@@ -52,7 +52,7 @@ test.describe('the preview frame in the demo', { tag: ['@demo', '@devservers'] }
     const { page } = preview;
     await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     await js(page, `(()=>{const t=openPreview({top:dfull('pixel-notes')});svPvMocks(t,null,true);})()`);
-    await expect(page.locator('section.tile.k-preview iframe[name=helm-dev-preview]')).toHaveCount(1);
+    await expect(page.locator('section.tile.k-preview iframe[name=nova-dev-preview]')).toHaveCount(1);
     await expect(page.locator('section.tile.k-preview .sv-mk')).toHaveCount(3);
     await clickBringsFront(page);
     expect(preview.consoleErrors).toEqual([]);
@@ -61,7 +61,7 @@ test.describe('the preview frame in the demo', { tag: ['@demo', '@devservers'] }
 
 test.describe('the preview frame in the app', { tag: ['@app', '@devservers'] }, () => {
   let root = '';
-  let app: HelmApp;
+  let app: NovaApp;
   let stop: () => Promise<void>;
 
   test.beforeAll(async () => {
@@ -79,7 +79,7 @@ test.describe('the preview frame in the app', { tag: ['@app', '@devservers'] }, 
   test('a click brings it to the front, and Ctrl+Tab works with the keys inside it', async () => {
     const { page } = app;
     await js(page, `(()=>{const t=openPreview({top:E2E_ROOT+'\\\\beta'});svPvMocks(t,null,true);})()`);
-    await expect(page.frameLocator('section.tile.k-preview iframe[name=helm-dev-preview]').locator('h1')).toHaveText('Classic bar');
+    await expect(page.frameLocator('section.tile.k-preview iframe[name=nova-dev-preview]').locator('h1')).toHaveText('Classic bar');
     await clickBringsFront(page);
     await expect.poll(() => inFrame(page)).toBe(true);
     await page.keyboard.press('Control+Tab');

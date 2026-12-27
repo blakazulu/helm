@@ -15,7 +15,7 @@ async function clickTerm(page: Page, sel = 'section.tile .xterm') {
 
 /**
  * The top bar and the Settings sheet (round 6, variant 2 "System Settings sheet").
- * App: the top bar reads Fleet icon, "Helm", ADMIN (only when elevated), then
+ * App: the top bar reads Fleet icon, "Nova", ADMIN (only when elevated), then
  * Settings and Keyboard shortcuts, with the window buttons on the right; the two
  * new buttons are never a drag region. The sidebar has no gear in the app; the
  * demo keeps Settings and Keyboard shortcuts in the sidebar header.
@@ -77,7 +77,7 @@ async function ready(page: Page) {
 test.describe('top bar', { tag: ['@app', '@frame', '@settings'] }, () => {
   test.describe.configure({ mode: 'serial' });
 
-  test('icon, Helm, ADMIN only when elevated, then Settings and Keyboard shortcuts; window buttons on the right', async ({ app }) => {
+  test('icon, Nova, ADMIN only when elevated, then Settings and Keyboard shortcuts; window buttons on the right', async ({ app }) => {
     const { page } = app;
     await ready(page);
     // the machine strip comes once Rust has read the machine
@@ -86,12 +86,12 @@ test.describe('top bar', { tag: ['@app', '@frame', '@settings'] }, () => {
       [...document.getElementById('topbar')!.children].map((e) => e.id || e.className),
     );
     expect(order).toEqual(['tb-brand', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'tb-cc', 'ck-pills', 'nova-ai', 'tb-use', 'tb-web', 'tb-ctl']);
-    await expect(page.locator('#topbar .tb-name')).toHaveText('Helm');
+    await expect(page.locator('#topbar .tb-name')).toHaveText('Nova');
     await expect(page.locator('#topbar .tb-ctl button')).toHaveCount(3);
     await expect(page.locator('#tb-set')).toHaveAttribute('aria-label', 'Settings');
     await expect(page.locator('#tb-keys')).toHaveAttribute('aria-label', 'Keyboard shortcuts');
 
-    // ADMIN shows only when Helm runs elevated (the sandbox runs as the test run does); simulated both ways
+    // ADMIN shows only when Nova runs elevated (the sandbox runs as the test run does); simulated both ways
     await expect(page.locator('#tb-admin')).toBeVisible({ visible: runnerElevated() });
     const before = await read<string>(page, 'ADMIN.mode');
     await read(page, "ADMIN.mode='elevated';frameAdmin()");
@@ -180,7 +180,7 @@ test.describe('sidebar header in the demo', { tag: ['@demo', '@settings'] }, () 
   test('keeps Settings, Keyboard shortcuts and the Control center in the deck head with +; no top bar', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('#topbar')).toHaveCount(0);
-    // the Fleet Deck's head: "Helm" with its buttons, the root pill, follow, find and +
+    // the Fleet Deck's head: "Nova" with its buttons, the root pill, follow, find and +
     const ids = await page.evaluate(() => [...document.querySelectorAll('.deck-head button')].map((b) => b.id));
     expect(ids).toEqual(['side-btn', 'set-btn', 'keys-btn', 'cc-btn', 'web-btn', 'follow-btn', 'tsearch-btn', 'new-btn']);
     for (const id of ['#set-btn', '#keys-btn', '#cc-btn']) await expect(page.locator(id)).toBeVisible();
@@ -216,9 +216,9 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       await expect(sheet(page)).toHaveAttribute('role', 'dialog');
       await expect(page.locator(settingsBtn(w))).toHaveAttribute('aria-expanded', 'true');
       const names = await page.locator('.prefs .pf-it').allTextContents();
-      expect(names).toEqual(['General', 'Appearance', 'Shortcuts', 'Terminals', 'Browser', 'Pushing', 'Agents', 'Nova', 'Nova keys and usage', 'About and logs']);
+      expect(names).toEqual(['General', 'Appearance', 'Shortcuts', 'Terminals', 'Browser', 'Pushing', 'Agents', 'Nova AI', 'Nova AI keys and usage', 'About and logs']);
       for (const n of names) {
-        // the whole name (Nova and Nova keys and usage both hold "Nova")
+        // the whole name (Nova AI and Nova AI keys and usage both hold "Nova AI")
         await page.locator('.prefs .pf-it', { hasText: new RegExp(`^${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).click();
         await expect(heading(page)).toHaveText(n);
       }
@@ -307,7 +307,7 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       await page.mouse.click(8, vp.height - 8);
       await closed(page);
 
-      // While Helm asks a question, Ctrl+, does nothing (the question stays on top)
+      // While Nova asks a question, Ctrl+, does nothing (the question stays on top)
       await page.evaluate(() => {
         (globalThis as any).eval("askChoice('A question','For the test',[['cancel','Cancel',true]])");
       });
@@ -333,7 +333,7 @@ bodies.push(['every setting applies at once and survives a reload', async (page,
       await page.keyboard.press('ArrowRight');
       await expect(page.locator('.prefs [data-out="size"]')).toHaveText('18px');
       await expect.poll(() => read<string>(page, "getComputedStyle(document.documentElement).getPropertyValue('--k')")).toBe(String(18 / 13));
-      // Ctrl+= and Ctrl+- reach Helm while the sheet is open, and the slider follows
+      // Ctrl+= and Ctrl+- reach Nova while the sheet is open, and the slider follows
       await page.keyboard.press('Control+Equal');
       await expect(page.locator('.prefs [data-out="size"]')).toHaveText('19px');
       await expect(range).toHaveValue('19');
@@ -520,7 +520,7 @@ bodies.push(['Shortcuts: one table, every row has a handler, and the search filt
 bodies.push(['the list is in four groups; a long note waits behind More; a search shows the rows and they work there', async (page, errors, w) => {
       await ready(page);
       await openSettings(page, w);
-      expect(await page.locator('.prefs .pf-ng').allTextContents()).toEqual(['Helm', 'Work', 'AI', 'Help']);
+      expect(await page.locator('.prefs .pf-ng').allTextContents()).toEqual(['Nova', 'Work', 'AI', 'Help']);
       // More opens the whole note, Less folds it
       await section(page, 'general');
       const row = page.locator('.prefs .pf-row', { has: page.locator('[data-sw="notify"]') });
@@ -566,17 +566,17 @@ bodies.push(['Logs and About', async (page, errors, w) => {
       await section(page, 'about');
       await expect(page.locator('.prefs [data-act="logs"], .prefs [data-act="copylog"]')).toHaveText(w === 'app' ? 'Open logs folder' : 'Copy log');
       const about = page.locator('.prefs .pf-about');
-      await expect(about.locator('b')).toHaveText('Helm');
+      await expect(about.locator('b')).toHaveText('Nova');
       if (w === 'app') {
         const version = JSON.parse(fs.readFileSync(path.join(REPO, 'src-tauri', 'tauri.conf.json'), 'utf8')).version;
         await expect(about.locator('[data-out="version"]')).toHaveText('Version ' + version);
         await expect(page.locator('.prefs [data-act="openrepo"]')).toHaveText('Open');
       } else {
         await expect(about.locator('[data-out="version"]')).toHaveText('Demo with sample files');
-        await expect(page.locator('.prefs a.mini')).toHaveAttribute('href', 'https://github.com/blakazulu/helm');
+        await expect(page.locator('.prefs a.mini')).toHaveAttribute('href', 'https://github.com/blakazulu/nova');
         await expect(page.locator('.prefs a.mini')).toHaveAttribute('target', '_blank');
       }
-      await expect(page.locator('.prefs .pf-row', { hasText: 'Source code' }).locator('.url')).toHaveText('github.com/blakazulu/helm');
+      await expect(page.locator('.prefs .pf-row', { hasText: 'Source code' }).locator('.url')).toHaveText('github.com/blakazulu/nova');
       // Tab stays inside the sheet, and Shift+Tab wraps from the first control to the last
       for (let i = 0; i < 25; i++) {
         await page.keyboard.press('Tab');
@@ -712,13 +712,13 @@ bodies.push(['the board behind is inert, a closing sheet reopens in place, and t
 
 bodies.push(["hkCheck takes nova.chime's default", async (page, errors) => {
       await ready(page);
-      // Ctrl+Shift+; is free: no other shortcut, a key Helm can bind, and nothing a terminal needs
+      // Ctrl+Shift+; is free: no other shortcut, a key Nova can bind, and nothing a terminal needs
       expect(await read<object>(page, "hkCheck('nova.chime','Ctrl+Shift+Semicolon')")).toEqual({});
       expect(await read<string>(page, "hkItem('nova.chime').def")).toBe('Ctrl+Shift+Semicolon');
       expect(await read<string>(page, "hkTermNeeds('Ctrl+Shift+Semicolon')")).toBe('');
       expect(await read<boolean>(page, "HK_CODE.test('Semicolon')")).toBe(true);
       // another shortcut cannot take it
-      expect(await read<string>(page, "hkCheck('win.new','Ctrl+Shift+Semicolon').err||''")).toBe("Ctrl+Shift+; is taken: Nova's chime on or off. Pick other keys");
+      expect(await read<string>(page, "hkCheck('win.new','Ctrl+Shift+Semicolon').err||''")).toBe("Ctrl+Shift+; is taken: Nova AI's chime on or off. Pick other keys");
       expect(errors).toEqual([]);
 }]);
 

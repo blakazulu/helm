@@ -3,9 +3,9 @@
    for its type (pages and search, outline, device width and sandbox, sheets and columns). Ctrl+I or the
    panel button shows and hides it everywhere, and the choice is remembered (canvas-terminal-inspector).
    Libraries come from jsdelivr, pinned with SRI, and load only when such a file is first opened:
-   pdf.js (PDF; in the Helm app its parser runs in a worker), mammoth (Word, read-only) and read-excel-file
-   (Excel, read-only; the npm "xlsx" package is outdated and has open advisories). CSV and TSV use Helm's
-   own parser. Nothing a file holds ever runs in Helm: Word's HTML is rebuilt from an allowlist, and HTML
+   pdf.js (PDF; in the Nova app its parser runs in a worker), mammoth (Word, read-only) and read-excel-file
+   (Excel, read-only; the npm "xlsx" package is outdated and has open advisories). CSV and TSV use Nova's
+   own parser. Nothing a file holds ever runs in Nova: Word's HTML is rebuilt from an allowlist, and HTML
    files render in a sandboxed frame without allow-same-origin and with network off (scripts only after
    "Run scripts"). The log gets types, sizes and times, never names or contents. */
 const PV_LIBS={
@@ -40,7 +40,7 @@ const PIC={u:'<path d="M6 14.5l6-6 6 6"/>',d:'<path d="M6 9.5l6 6 6-6"/>',minus:
   panel:'<rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M14.5 4.5v15"/><path d="M17 8.5h1.5M17 11h1.5"/>',
   wrap:'<path d="M4 6h16M4 12h12.5a3 3 0 0 1 0 6H12"/><path d="M14.5 15.5 12 18l2.5 2.5"/><path d="M4 18h4"/>',sortUp:'<path d="M12 19V5M6 11l6-6 6 6"/>'};
 const pic=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PIC[n]}</svg>`;
-/* Helm's spring that keeps its velocity: retargeting starts from the current value and speed */
+/* Nova's spring that keeps its velocity: retargeting starts from the current value and speed */
 function sval(x,onUpdate,{response=.4,damping=1,eps=.3}={}){
   const k=(2*Math.PI/response)**2,c=4*Math.PI*damping/response;let v=0,to=x,raf=0,last=0;
   function tick(now){let dt=Math.min(.064,(now-last)/1000);last=now;
@@ -68,7 +68,7 @@ function pvLib(name){
     s.onerror=()=>{delete pvLoaded[name];s.remove();log.warn('preview','library failed to load',{lib:name});rej(new Error('Could not load the '+L.label+' viewer. Check the connection.'));};
     document.head.appendChild(s);});
 }
-/* pdf.js with its parser in a worker (Helm app: the worker script is fetched with its SRI hash and started
+/* pdf.js with its parser in a worker (Nova app: the worker script is fetched with its SRI hash and started
    from a blob, which the app's CSP allows); elsewhere the parser runs on the page, loaded the same way */
 let pdfReady=null;
 function pdfLib(){return pdfReady??=(async()=>{

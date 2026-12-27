@@ -28,7 +28,7 @@ async function body(page: Page, errors: string[], world: 'app' | 'demo') {
   const mine = await look('.ck-pill[data-ck=panel]');
   const run = await look('.ck-pill[data-ck=open-run]');
   expect(mine.w).toBeGreaterThan(60);
-  // docked in the Nova hub with no room (the demo at this width), the other pills show their icon and number only, and
+  // docked in the Nova AI hub with no room (the demo at this width), the other pills show their icon and number only, and
   // Cockpit keeps its word: its size is the size the others have with theirs
   const short = await js<boolean>(page, "strip.classList.contains('in-hub')&&strip.classList.contains('short')");
   if (short) expect(mine.fs).toBe(await js<string>(page, "(()=>{strip.classList.remove('short');const f=getComputedStyle(document.querySelector('.ck-pill[data-ck=open-run]')).fontSize;strip.classList.add('short');return f})()"));

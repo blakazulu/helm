@@ -104,9 +104,9 @@ mod resources;
 mod vibrancy;
 pub mod webview;
 
-/// HELM PATCH marker: this is Helm's vendored Tauri with the channel data fix (`vendor/HELM-PATCH.md`).
-/// Helm refers to it, so its build fails if the patched crate is ever dropped.
-pub const HELM_PATCHED: bool = true;
+/// NOVA PATCH marker: this is Nova's vendored Tauri with the channel data fix (`vendor/NOVA-PATCH.md`).
+/// Nova refers to it, so its build fails if the patched crate is ever dropped.
+pub const NOVA_PATCHED: bool = true;
 pub mod window;
 use tauri_runtime as runtime;
 pub mod image;

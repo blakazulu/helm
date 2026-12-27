@@ -6,7 +6,7 @@
 [build.environment]
   NODE_VERSION = "24"
 
-# only Helm's own site may show the demo in a frame
+# only Nova's own site may show the demo in a frame
 [[headers]]
   for = "/demo/*"
   [headers.values]

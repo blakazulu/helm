@@ -1,6 +1,6 @@
 /* ==================== terminal find and Send to Claude ==================== */
-/* The search add-on is part of Helm (lib/xterm/addon-search.js) but loads on the first find, not at start: one shared
-   promise, a <script> by relative path (the app's CSP allows Helm's own files), never from the network. */
+/* The search add-on is part of Nova (lib/xterm/addon-search.js) but loads on the first find, not at start: one shared
+   promise, a <script> by relative path (the app's CSP allows Nova's own files), never from the network. */
 let tfLibP=null;
 function tfLib(){
   if(window.SearchAddon)return Promise.resolve();
@@ -15,7 +15,7 @@ function tfLib(){
 /* ---- the last-Enter mark and the output text (Send to Claude, Copy output) ----
    The mark is an xterm marker on the line where the user last pressed Enter at an idle prompt. It moves only while the
    terminal is idle, so an Enter typed into a running program (a dev server's "press Enter to restart") keeps it at the
-   command that started the program. A command Helm types itself when it opens a terminal (createTerm's run: Start of a
+   command that started the program. A command Nova types itself when it opens a terminal (createTerm's run: Start of a
    dev server, a script) sets it too (own: even while the new shell still prints its banner). Reading happens on
    demand only, never per output chunk. */
 const TF_CAP=400;
@@ -64,7 +64,7 @@ function tfMessage(out,project){
    strip opens, on a find move and at most once a second while it is open and new output came; never per chunk. */
 const TF_ERR=[/\berror\b/i,/ERR!/,/\bfailed\b/i,/Exception\b/,/^Traceback/,/panicked/,/\bfatal\b/i,/\bTS\d{3,5}:/];
 const TF_LIMIT=1000;
-/* the add-on's decorations take #RRGGBB only: Helm's yellow at about 24% over the tile, and the orange current match */
+/* the add-on's decorations take #RRGGBB only: Nova's yellow at about 24% over the tile, and the orange current match */
 const TF_LIGHT={matchBackground:'#FFE9A8',matchBorder:'#C99A00',matchOverviewRuler:'#C99A00',
   activeMatchBackground:'#FFB340',activeMatchBorder:'#B86200',activeMatchColorOverviewRuler:'#B86200'};
 const TF_DECO={matchBackground:'#4A4219',matchBorder:'#8C7A1E',matchOverviewRuler:'#FFD60A',
@@ -173,7 +173,7 @@ async function tfOpen(t){
   const f=tfBuild(t);
   if(f.el.hidden){
     f.el.hidden=false;t.tfBtn?.setAttribute('aria-pressed','true');
-    /* the strip comes up like Helm's small panels (160 ms, ease-out; none under reduced motion); the terminal fits once */
+    /* the strip comes up like Nova's small panels (160 ms, ease-out; none under reduced motion); the terminal fits once */
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches){f.el.classList.add('in');void f.el.offsetWidth;f.el.classList.remove('in');}
     t.onFit();
   }
@@ -270,10 +270,10 @@ function tfFlash(t,line){
    bracketed paste and never presses Enter (novaPasteNoEnter: refused, nothing typed, while that Claude asks something
    or shows a menu). One such window: at once. None or several: a menu to pick, with "Open Claude ... and send". Logs:
    counts only, never the output, the command, the project or a path.
-   src (optional; Nova's error card, part 7694): {text:()=>string|null, lines, log:()=>void, head} sends src.text() in
+   src (optional; Nova AI's error card, part 7694): {text:()=>string|null, lines, log:()=>void, head} sends src.text() in
    place of the output (the card's text, read again right before the paste), calls src.log() in place of the send
    output line, toasts "Pasted into Claude in <name>. Not sent: press Enter there." and titles the menu src.head; its
-   items carry data-mid="er.send" (Nova never picks them: NOVA_PRESS_NEVER), and each refusal also calls
+   items carry data-mid="er.send" (Nova AI never picks them: NOVA_PRESS_NEVER), and each refusal also calls
    src.refused(word) with a fixed word (closed, prompt, gone, claude, busy). Without src every path is as it always was. */
 const TF_WAIT=30000;
 const tfLines=n=>n+(n===1?' line':' lines');
@@ -301,21 +301,21 @@ function tfNay(src,word,why){src?.refused?.(word);return tfNo(why);}
 const TF_NONE='Nothing to take yet: press Enter in this terminal first, and not while a full-screen program is up';
 /* a src whose text went (a new read replaced the card's error) */
 const TF_GONE='That error is no longer on the card, so nothing was sent';
-/* the answer is also Nova's (helm_action term.send): {ok, said}, {error} or {menu:true}. One Send at a time per terminal:
+/* the answer is also Nova AI's (nova_action term.send): {ok, said}, {error} or {menu:true}. One Send at a time per terminal:
    another while a paste waits for Claude (or an Open and send waits for it to start) does nothing */
 async function tfSend(t,at,src){
-  if(t.tfSending)return{error:'Helm is still sending this output.'};
+  if(t.tfSending)return{error:'Nova is still sending this output.'};
   if(src?src.text()==null:!tfOutput(t)){if(!src)tfSync(t);return tfNay(src,'gone',src?TF_GONE:TF_NONE);}
   const {proj,wins}=tfTargets(t);
   if(wins.length===1)return tfGuard(t,()=>tfSendTo(t,wins[0],src));
   tfSendMenu(t,proj,wins,at,src);return{menu:true};
 }
 async function tfGuard(t,f){
-  if(t.tfSending)return{error:'Helm is still sending this output.'};
+  if(t.tfSending)return{error:'Nova is still sending this output.'};
   t.tfSending=true;try{return await f();}finally{t.tfSending=false;}
 }
 /* the output now (it may have grown since the menu opened), into Claude window w; w comes to the front with the keys.
-   A working Claude is waited for (a permission menu may be coming that Helm has not read yet): until it is idle or done,
+   A working Claude is waited for (a permission menu may be coming that Nova has not read yet): until it is idle or done,
    at most TF_WAIT, the screen read again right before the paste */
 async function tfSendTo(t,w,src){
   const t0=Date.now(),p0=w.ckPrompts||0;let told=false;
@@ -332,7 +332,7 @@ async function tfSendTo(t,w,src){
       const said=src?'Pasted into Claude in '+ckName(w)+'. Not sent: press Enter there.':'Sent '+tfLines(out.lines)+' to Claude in '+ckName(w);toast(said);return{ok:true,said};}
     if(!r.wait)return tfNay(src,'claude',r.why+' Nothing was typed.');
     if(Date.now()-t0>=TF_WAIT)return tfNay(src,'busy','Claude in '+ckName(w)+' was not done after 30 seconds, so nothing was typed');
-    /* untapped: Nova's call answers "still doing it", not this note as an error */
+    /* untapped: Nova AI's call answers "still doing it", not this note as an error */
     if(!told){told=true;toast('Waiting for Claude in '+ckName(w)+' to finish',TF_WAIT,{untapped:true});}
     await ckSleep(400);
   }

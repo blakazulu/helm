@@ -40,7 +40,7 @@ test.describe('AI agents (app)', { tag: ['@app', '@agents'] }, () => {
     await js(page, "aiOpen('codex',rootPath,{sid:__t.sid}).then(t=>{window.__r=t;return 1})");
     await expect.poll(() => js<string>(page, text + '(__r)'), { timeout: 20_000 }).toMatch(new RegExp('^fake-codex [\\s\\S]*resume ' + id, 'm'));
 
-    // Nova types no command into it
+    // Nova AI types no command into it
     expect((await js<{ error?: string }>(page, 'cmTarget({window:__t.wid},{})')).error).toContain('Codex window');
   });
 });

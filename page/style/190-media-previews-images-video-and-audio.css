@@ -70,7 +70,7 @@ input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;backgro
 @media (prefers-reduced-motion:reduce){.cap,.cap.idle{translate:-50% 0}.glyph.go{animation:none}.imgc{animation:none}}
 @media (prefers-reduced-transparency:reduce){.cap,.hud{background:light-dark(#f9f9fa,#1c1c22);backdrop-filter:none;-webkit-backdrop-filter:none}}
 
-/* xterm.js 6.0 base styles (inlined: the app's CSP allows stylesheets from Google Fonts only), with Helm's overrides:
+/* xterm.js 6.0 base styles (inlined: the app's CSP allows stylesheets from Google Fonts only), with Nova's overrides:
    full height, a see-through viewport, and a thin rounded scrollbar. xterm 6 draws its own scrollbar
    (VS Code's); its width comes from overviewRuler.width (8, set in createTerm) and its colors from the
    theme. The overview ruler canvas that width turns on is not used, so it is hidden. */

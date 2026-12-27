@@ -1,6 +1,6 @@
 /* ==================== the Fleet Deck sidebar (the user's mock, sidebar-mock/fleet-deck.html) ====================
    Behind SET.deck: #side-full holds a head (collapse, the root pill, follow, find, new terminal; in the demo also
-   "Helm", Settings, Keyboard shortcuts and Control center), a stage with two views that slide (the deck: one card per
+   "Nova", Settings, Keyboard shortcuts and Control center), a stage with two views that slide (the deck: one card per
    project, grouping folders as section headers, loose files under the cards; the drawer: one project, its folders open in
    place in #tree) and the Claude dock footer (today's #claude-drop). The existing elements are moved, not copied, so their
    ids, listeners and tests stay; turning the flag off moves them back. Cards are .row.dir elements in #deck-list, so
@@ -63,7 +63,7 @@ function deckUnmount(){
   log.info('deck','off',{});
 }
 function deckApply(){if(!DECK)return;const want=!!SET.deck;if(want===DECK.on)return;if(want)deckMount();else deckUnmount();}
-/* the root's listing (the cards come from it and from the projects Helm knows under the root) */
+/* the root's listing (the cards come from it and from the projects Nova knows under the root) */
 async function deckLoad(){
   if(!DECK.on)return;const my=++DECK.loadSeq,root=rootPath;let es;
   try{es=sortEntries(await FS.list(root));}catch{es=[];}
@@ -95,7 +95,7 @@ async function deckScan(es,ok,onList){
   return true;
 }
 /* the root's listing again when it changed on disk (syncListings), and the listings of its group folders: a folder new
-   in the root or in a group (a project made, cloned or unzipped there outside Helm) is looked into for projects, and
+   in the root or in a group (a project made, cloned or unzipped there outside Nova) is looked into for projects, and
    again on each sync for DECK_FRESH_MS while it may still be filling (git init, a clone), until a project shows in it */
 const DECK_FRESH_MS=15000;
 async function deckSync(){
@@ -111,7 +111,7 @@ async function deckSync(){
     DECK.ents=es;await findRepos(es);if(!DECK.on||DECK.ents!==es)return;
     for(const e of es)if(!old.has(entryKey(e.name,e.dir)))fresh(e);
     paint=true;
-    /* the open drawer's project (a folder of the root) went away outside Helm: back to the cards */
+    /* the open drawer's project (a folder of the root) went away outside Nova: back to the cards */
     if(DECK.top&&FS.norm(FS.parent(DECK.top))===FS.norm(rootPath)&&!es.some(e=>FS.norm(e.path)===FS.norm(DECK.top)))deckToDeck();}
   const cur=DECK.ents,ok=()=>DECK.on&&DECK.ents===cur;
   /* the group folders: a listing that changed since the last look marks its new folders */
@@ -124,7 +124,7 @@ async function deckSync(){
   if(fr.size){await deckScan([...fr.values()].map(f=>f.e),ok);if(!ok())return;paint=true;}
   if(paint)deckPaint();
 }
-/* the projects Helm knows under the root (REPOS and the name index) */
+/* the projects Nova knows under the root (REPOS and the name index) */
 function deckTops(){const out=new Map(),root=rootPath;
   for(const r of REPOS.values())if(within(r.top,root)&&!isRoot(r.top))out.set(FS.norm(r.top),r.top);
   for(const p of IDX.repos||[])if(within(p,root)&&!isRoot(p))out.set(FS.norm(p),p);
@@ -141,7 +141,7 @@ function deckProjects(){
   const byName=(a,b)=>NAME_CMP.compare(a.name,b.name);
   for(const e of DECK.ents||[]){
     if(!e.dir){loose.push(e.path);continue;}
-    /* a hidden (dot) folder is no project card (Helm's own sandbox data, .git, .vscode) */
+    /* a hidden (dot) folder is no project card (Nova's own sandbox data, .git, .vscode) */
     if(e.name.startsWith('.'))continue;
     const k=FS.norm(e.path),git=REPOS.has(k);
     let inner=[];

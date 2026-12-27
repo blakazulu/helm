@@ -1,4 +1,4 @@
-//! Nova's samples kept (Settings > Nova's Play and Hear it, round 44 A). A sample that played to
+//! Nova AI's samples kept (Settings > Nova AI's Play and Hear it, round 44 A). A sample that played to
 //! its end is kept as its decoded audio (24 kHz mono, `i16`), in memory and on disk under
 //! `<app data>\nova\samples\` (sandbox mode: under the sandbox), so a replay plays at once with no
 //! request to Google. A sample's key is a hash of what makes it: the model rung, the voice, the
@@ -25,7 +25,7 @@ pub const MAX_BYTES: u64 = 30 * 1024 * 1024;
 const MEM_MAX: usize = 8;
 /// A sample longer than this (24 kHz samples, 30 s) is not kept.
 pub const MAX_SAMPLES: usize = 24_000 * 30;
-/// The folder, under Helm's data folder.
+/// The folder, under Nova's data folder.
 pub const DIR: &str = "nova\\samples";
 const EXT: &str = "pcm";
 
@@ -57,7 +57,7 @@ pub fn key(id: &SampleId<'_>) -> String {
     h.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
-/// A key is 32 lowercase hex digits (a file name made of anything else is not one of Helm's).
+/// A key is 32 lowercase hex digits (a file name made of anything else is not one of Nova's).
 fn key_ok(k: &str) -> bool {
     k.len() == 32 && k.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
@@ -185,7 +185,7 @@ impl Cache {
     }
 
     /// Removes the least recently used files beyond `MAX_FILES` and `MAX_BYTES` (and stray temp
-    /// files). Only Helm's own sample files are ever touched.
+    /// files). Only Nova's own sample files are ever touched.
     fn trim(&self, dir: &Path) {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         let mut files = Vec::new();
@@ -292,7 +292,7 @@ pub struct Samples {
 }
 
 impl Samples {
-    /// Under Helm's data folder (`e2e::app_data_dir`, so sandbox mode keeps them in the sandbox).
+    /// Under Nova's data folder (`e2e::app_data_dir`, so sandbox mode keeps them in the sandbox).
     pub fn at(data: &Path) -> Samples {
         Samples { cache: Cache::at(data.join(DIR)), gate: Mutex::new(WarmGate::default()), plays: Default::default() }
     }
@@ -505,7 +505,7 @@ mod tests {
         assert!(!dir.join(format!("{}.{EXT}", keys[1])).exists(), "the least recently used went");
         assert!(!dir.join(format!("{}.{EXT}", keys[2])).exists());
         assert!(dir.join(format!("{}.{EXT}", keys[3])).exists());
-        // a file Helm did not make stays
+        // a file Nova did not make stays
         std::fs::write(dir.join("notes.txt"), "x").unwrap();
         c.put(&key(&id("one more", "")), vec![1; 10]);
         assert!(dir.join("notes.txt").exists());

@@ -1,5 +1,5 @@
 // The current Claude models, from Anthropic's Models API: the newest of each line, with its context size and the
-// effort levels it takes. Kept in ~/.claude/auto-model/models.json, which Helm reads too. Pure: no `$`.
+// effort levels it takes. Kept in ~/.claude/auto-model/models.json, which Nova reads too. Pure: no `$`.
 import type { Effort, Model, ModelList, Tier } from '../types'
 
 /** The lines the picker has guidance for, weakest first. */

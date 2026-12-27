@@ -1,18 +1,18 @@
-// For .github/workflows/release.yml: checks that Helm's version is the same everywhere (and matches the tag, for a
+// For .github/workflows/release.yml: checks that Nova's version is the same everywhere (and matches the tag, for a
 // release), and writes the release notes from CHANGELOG.md. No packages: it runs before anything is installed.
 // Run: node tools/release-check.mjs <notes file>   (RELEASE_TAG: the tag, or empty for a trial; prints the version)
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const REPO = 'blakazulu/helm';
+const REPO = 'blakazulu/nova';
 const unix = (text) => text.replace(/\r\n/g, '\n');
 
-/** The version in the block that names the helm package ([package] in Cargo.toml, [[package]] in Cargo.lock). */
+/** The version in the block that names the nova package ([package] in Cargo.toml, [[package]] in Cargo.lock). */
 function packageVersion(text, file) {
-  const block = unix(text).split(/^(?=\[)/m).find((b) => /^\[\[?package\]\]?\n/.test(b) && /^name = "helm"$/m.test(b));
+  const block = unix(text).split(/^(?=\[)/m).find((b) => /^\[\[?package\]\]?\n/.test(b) && /^name = "nova"$/m.test(b));
   const version = block && /^version = "([^"]*)"$/m.exec(block)?.[1];
-  if (!version) throw new Error(`${file} has no version for helm`);
+  if (!version) throw new Error(`${file} has no version for nova`);
   return version;
 }
 
@@ -38,17 +38,17 @@ export function checkVersions({ tauri, cargo, lock, changelog, tag }) {
 }
 
 /** The release notes: what to know before installing, then the changes in this version.
- *  Helm's update popup reads the "## Changes in this version" heading below to show what changed
+ *  Nova's update popup reads the "## Changes in this version" heading below to show what changed
  *  (src-tauri/src/update.rs, notes_from): do not rename it without changing that function. */
 export function notes(changelog, version) {
-  const file = `Helm_${version}_x64-setup.exe`;
-  return `Helm for Windows 10 and 11. Download \`${file}\` below and run it.
+  const file = `Nova_${version}_x64-setup.exe`;
+  return `Nova for Windows 10 and 11. Download \`${file}\` below and run it.
 
 ## Before you install
 
 - **The installer is not signed**, so Windows may warn about an unknown publisher.
-- **Helm starts as administrator by default.** Turn it off in Settings > General.
-- **The installer adds hooks to Claude Code's settings**, after a backup. They tell Helm what each agent is doing, and tell Claude in Helm windows where to save mockups. Remove them in Settings > Agents. Uninstalling Helm removes them too.
+- **Nova starts as administrator by default.** Turn it off in Settings > General.
+- **The installer adds hooks to Claude Code's settings**, after a backup. They tell Nova what each agent is doing, and tell Claude in Nova windows where to save mockups. Remove them in Settings > Agents. Uninstalling Nova removes them too.
 
 ## Check your download
 

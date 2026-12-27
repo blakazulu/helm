@@ -6,12 +6,12 @@ import { APP_EXE, logFiles, sandboxLogs } from './paths';
 import { makeSandbox, removeSandbox } from './sandbox';
 
 /** The running app, connected over the Chrome DevTools Protocol. */
-export type HelmApp = {
-  /** The Helm page inside the app's WebView2. */
+export type NovaApp = {
+  /** The Nova page inside the app's WebView2. */
   page: Page;
   browser: Browser;
   pid: number;
-  /** The sandbox folder the app uses as its root (HELM_E2E_ROOT). */
+  /** The sandbox folder the app uses as its root (NOVA_E2E_ROOT). */
   sandbox: string;
   /** Console errors and uncaught page errors since the page (re)loaded under test. */
   consoleErrors: string[];
@@ -55,14 +55,14 @@ async function until<T>(
  *   once the app has closed itself (a test pressed its close button) they are
  *   nobody's children any more, so a tree walk misses them.
  *
- * Nothing else is touched: never a process of the user's (their own Helm
+ * Nothing else is touched: never a process of the user's (their own Nova
  * included). Values go in through environment variables. Returns what was still
  * running when `waitMs` ran out (empty when all exited).
  */
 function endSandboxProcesses(sandbox: string, pid: number | undefined, exe: string, waitMs = 20_000): string[] {
   const script = [
     "$ErrorActionPreference='Stop'",
-    '$root=$env:HELM_SANDBOX.ToLower().TrimEnd([char]92)+[char]92;$pid0=[int]$env:HELM_PID;$exe=$env:HELM_EXE.ToLower()',
+    '$root=$env:NOVA_SANDBOX.ToLower().TrimEnd([char]92)+[char]92;$pid0=[int]$env:NOVA_PID;$exe=$env:NOVA_EXE.ToLower()',
     '$all=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine,CreationDate,ExecutablePath)',
     '$mine=@{}',
     // the tree, only from a live app of this build, and only processes started after it (no reused ids)
@@ -73,7 +73,7 @@ function endSandboxProcesses(sandbox: string, pid: number | undefined, exe: stri
     // the app first: its kill-on-close job then ends the shells
     'if($top){Stop-Process -Id $top.ProcessId -Force -ErrorAction SilentlyContinue};foreach($p in @($mine.Values)){Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue}',
     // exited means: no process with that id and that start time
-    '$end=(Get-Date).AddMilliseconds([int]$env:HELM_WAIT);do{$left=@($mine.Values|Where-Object{$q=Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue;$q -and [math]::Abs(($q.StartTime-$_.CreationDate).TotalSeconds) -lt 1});' +
+    '$end=(Get-Date).AddMilliseconds([int]$env:NOVA_WAIT);do{$left=@($mine.Values|Where-Object{$q=Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue;$q -and [math]::Abs(($q.StartTime-$_.CreationDate).TotalSeconds) -lt 1});' +
       'if(-not $left.Count){break};Start-Sleep -Milliseconds 100}while((Get-Date) -lt $end)',
     "@($left|ForEach-Object{\"$($_.Name) $($_.ProcessId)\"})-join\"`n\"",
   ].join(';');
@@ -81,15 +81,15 @@ function endSandboxProcesses(sandbox: string, pid: number | undefined, exe: stri
     encoding: 'utf8',
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, HELM_SANDBOX: sandbox, HELM_PID: String(pid ?? 0), HELM_EXE: exe, HELM_WAIT: String(waitMs) },
+    env: { ...process.env, NOVA_SANDBOX: sandbox, NOVA_PID: String(pid ?? 0), NOVA_EXE: exe, NOVA_WAIT: String(waitMs) },
   });
   return out.split(/\r?\n/).filter(Boolean);
 }
 
 /**
  * Starts the debug build in sandbox mode on `sandbox` and connects to its WebView2.
- * `extraEnv` adds variables for one launch (test switches such as HELM_E2E_ADMIN_DECLINED),
- * `args` command-line arguments (such as Helm's own `--deelevate-failed`), `exe` another build
+ * `extraEnv` adds variables for one launch (test switches such as NOVA_E2E_ADMIN_DECLINED),
+ * `args` command-line arguments (such as Nova's own `--deelevate-failed`), `exe` another build
  * of the app (only the performance run uses one).
  * The page is reloaded once with listeners attached, so console errors from
  * startup are caught too. `reload` false skips that reload and returns as soon as the
@@ -101,14 +101,14 @@ export async function launchApp(
   args: string[] = [],
   exe: string = APP_EXE,
   reload = true,
-): Promise<{ app: HelmApp; stop: () => Promise<void> }> {
+): Promise<{ app: NovaApp; stop: () => Promise<void> }> {
   if (!fs.existsSync(exe)) throw new Error(`No app build at ${exe}. The build-app setup project makes it.`);
-  fs.rmSync(path.join(sandbox, '.helm-e2e', 'webview', 'EBWebView', 'DevToolsActivePort'), { force: true });
+  fs.rmSync(path.join(sandbox, '.nova-e2e', 'webview', 'EBWebView', 'DevToolsActivePort'), { force: true });
   const child = spawn(exe, args, {
     env: {
       ...process.env,
-      HELM_E2E: '1',
-      HELM_E2E_ROOT: sandbox,
+      NOVA_E2E: '1',
+      NOVA_E2E_ROOT: sandbox,
       ...extraEnv,
     },
     stdio: 'ignore',
@@ -120,7 +120,7 @@ export async function launchApp(
   // The DevTools port and the keep-drawing-while-covered switches come from the e2e window's
   // `additionalBrowserArgs` (e2e/tauri.e2e.json): WebView2 158 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.
   // Port 0 means "any free port"; Chromium writes the one it got to DevToolsActivePort in the profile folder.
-  const portFile = path.join(sandbox, '.helm-e2e', 'webview', 'EBWebView', 'DevToolsActivePort');
+  const portFile = path.join(sandbox, '.nova-e2e', 'webview', 'EBWebView', 'DevToolsActivePort');
   let port = 0;
   let browser: Browser | undefined;
   /** Ends the app and everything that used the sandbox, and waits until they are gone. */
@@ -143,11 +143,11 @@ export async function launchApp(
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
     const b = browser;
     const page = await until(
-      'the Helm page',
+      'the Nova page',
       20_000,
       async () => {
         for (const ctx of b.contexts())
-          for (const p of ctx.pages()) if (p.url().includes('tauri.localhost') || (await p.title()) === 'Helm') return p;
+          for (const p of ctx.pages()) if (p.url().includes('tauri.localhost') || (await p.title()) === 'Nova') return p;
         return undefined;
       },
       gone,
@@ -178,7 +178,7 @@ export async function launchApp(
 class Host {
   private file?: string;
   private root?: string;
-  private running?: { app: HelmApp; stop: () => Promise<void> };
+  private running?: { app: NovaApp; stop: () => Promise<void> };
 
   /** The sandbox for `file`; switching files ends the previous file's app and sandbox. */
   async sandbox(file: string): Promise<string> {
@@ -190,7 +190,7 @@ class Host {
     return this.root!;
   }
 
-  async app(file: string): Promise<HelmApp> {
+  async app(file: string): Promise<NovaApp> {
     const root = await this.sandbox(file);
     if (!this.running) this.running = await launchApp(root);
     return this.running.app;
@@ -206,7 +206,7 @@ class Host {
 }
 
 /** On failure: a screenshot of the app and a copy of its log in the test's output folder. */
-async function keepEvidence(app: HelmApp, info: TestInfo) {
+async function keepEvidence(app: NovaApp, info: TestInfo) {
   // Bounded: a WebView2 that cannot paint (window hidden, app hung) would otherwise hold the teardown.
   await app.page.screenshot({ path: info.outputPath('app.png'), timeout: 10_000 }).catch(() => {});
   // the page's own log (its last lines, also the ones not yet written to the file)
@@ -218,8 +218,8 @@ async function keepEvidence(app: HelmApp, info: TestInfo) {
   for (const f of logFiles(sandboxLogs(app.sandbox))) fs.copyFileSync(f, info.outputPath(path.basename(f)));
 }
 
-export const appTest = base.extend<{ app: HelmApp; sandbox: string }, { helmHost: Host }>({
-  helmHost: [
+export const appTest = base.extend<{ app: NovaApp; sandbox: string }, { novaHost: Host }>({
+  novaHost: [
     async ({}, use) => {
       const host = new Host();
       await use(host);
@@ -227,12 +227,12 @@ export const appTest = base.extend<{ app: HelmApp; sandbox: string }, { helmHost
     },
     { scope: 'worker' },
   ],
-  sandbox: async ({ helmHost }, use, info) => {
-    await use(await helmHost.sandbox(info.file));
+  sandbox: async ({ novaHost }, use, info) => {
+    await use(await novaHost.sandbox(info.file));
   },
-  app: async ({ helmHost }, use, info) => {
+  app: async ({ novaHost }, use, info) => {
     info.setTimeout(info.timeout + 60_000); // room for the app to start
-    const app = await helmHost.app(info.file);
+    const app = await novaHost.app(info.file);
     await use(app);
     if (info.status !== info.expectedStatus) await keepEvidence(app, info);
   },

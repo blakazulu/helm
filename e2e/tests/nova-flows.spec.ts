@@ -8,10 +8,10 @@ import { mediaFiles } from '../fixtures/media';
 import { REPO } from '../fixtures/paths';
 
 /**
- * Nova's flows (docs/superpowers/specs/2026-12-09-nova-uses-all-of-helm-design.md, piece 3): full tools for the
+ * Nova AI's flows (docs/superpowers/specs/2026-12-09-nova-uses-all-of-nova-design.md, piece 3): full tools for the
  * frequent flows. ship {action: status|run|push|hand, project?, message?}: status says what is left to push (one
  * project, or every project Ship lists); run without a message answers the changed files and the diff summary wrapped
- * as untrusted (novaUntrusted) and commits nothing; run with a message opens the commit card (slice 5 of Nova's
+ * as untrusted (novaUntrusted) and commits nothing; run with a message opens the commit card (slice 5 of Nova AI's
  * surface, part 7699: the message the user can edit, the files with their counts) and asks for "I approve committing
  * alpha"; only the user's click, Enter on the card or the heard phrase commits, and nothing is pushed. push is its own
  * card ("I approve pushing omega"). An edit on the card drops the spoken approval (P11). hand asks first, then a Claude
@@ -41,7 +41,7 @@ type Answer = {
   needs_approval?: boolean; phrase?: string;
 };
 const ship = (page: Page, args: Record<string, unknown>) => js<Answer>(page, `novaRunTool('ship',${JSON.stringify(args)})`);
-/** The user's words as Rust's 'heard' event brings them, once Nova asked for them (as in nova-see-use.spec.ts). */
+/** The user's words as Rust's 'heard' event brings them, once Nova AI asked for them (as in nova-see-use.spec.ts). */
 const heard = (page: Page, text: string) =>
   js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
     NAP.talking=false;NAP.talkEnd=a?a.at+500:now-1000;NAP.cap=null;novaHeard(${JSON.stringify(text)},true);return true})()`);
@@ -54,11 +54,11 @@ async function ready(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof novaRunTool==="function"'), { timeout: 30_000 }).toBe(true);
   await js(page, 'closePrefs(true);closeMenu(true);NAP.apr=null;true');
 }
-/** The project's changes as Helm has them now (the app re-reads git first). */
+/** The project's changes as Nova has them now (the app re-reads git first). */
 async function fresh(page: Page, dir: string) {
   await js(page, `refreshFor(${JSON.stringify(dir)}).then(()=>true)`);
 }
-/* Nova's command card (part 7699): the commit and push cards. A card in review opens only while the keys are in no
+/* Nova AI's command card (part 7699): the commit and push cards. A card in review opens only while the keys are in no
    terminal or field (nvReviewOpen, part 7697), so the reset takes them out of the first terminal, as nova-command does */
 const CARD = '.ns-card[data-kind=command]';
 const OK = `${CARD} [data-cm="ok"]`;
@@ -76,7 +76,7 @@ function omega(sandbox: string) {
     fs.writeFileSync(path.join(dir, 'a.txt'), 'a\n');
     git(bare, 'init', '--quiet', '--bare', '--initial-branch=main');
     git(dir, 'init', '--quiet', '--initial-branch=main');
-    for (const [k, v] of [['user.name', 'Helm E2E'], ['user.email', 'e2e@helm.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git(dir, 'config', k, v);
+    for (const [k, v] of [['user.name', 'Nova E2E'], ['user.email', 'e2e@nova.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git(dir, 'config', k, v);
     git(dir, 'add', '-A');
     git(dir, 'commit', '--quiet', '--no-verify', '-m', 'first');
     git(dir, 'remote', 'add', 'origin', bare);
@@ -120,7 +120,7 @@ bodies.push(['ship status counts', async (page, errors, w, sandbox) => {
   }
   // a bad action names the four
   expect((await ship(page, { action: 'deploy' })).error).toBe('Say status, run, push or hand.');
-  // What Nova did's words: Ship: commit and Ship: push
+  // What Nova AI did's words: Ship: commit and Ship: push
   expect(await js(page, `ndWords('ship',{action:'run',project:'alpha'})`)).toEqual({ label: 'Ship: commit', arg: 'alpha' });
   expect(await js(page, `ndWords('ship',{action:'push',project:'alpha'})`)).toEqual({ label: 'Ship: push', arg: 'alpha' });
   expect((await js<{ label: string }>(page, `ndWords('ship',{action:'status'})`)).label).toBe('Ship: status');
@@ -128,7 +128,7 @@ bodies.push(['ship status counts', async (page, errors, w, sandbox) => {
   expect(errors).toEqual([]);
 }]);
 
-test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () => {
+test.describe('Nova AI flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app', app.sandbox));
 
@@ -167,7 +167,7 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     const r = await ship(page, { action: 'run', project: 'alpha', message: 'Fix the login test' });
     expect(r.needs_approval, JSON.stringify(r)).toBe(true);
     expect(r.phrase).toBe('I approve committing alpha');
-    expect(r.said).toBe('The commit message and the changes are on the card. Read the message back, then ask the user to approve it there or to say "I approve committing". Helm does not push.');
+    expect(r.said).toBe('The commit message and the changes are on the card. Read the message back, then ask the user to approve it there or to say "I approve committing". Nova does not push.');
     // the card: the message, the files with their counts, the commit part's steps; nothing ran
     await expect(page.locator(CARD)).toHaveCount(1);
     expect(await js(page, 'CM.x.mode')).toBe('commit');
@@ -184,10 +184,10 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     await expect(page.locator(`${CARD} [data-cm="ok"]`)).toContainText('Commit');
     expect(commits(alpha)).toBe(before);
     expect(await js(page, `shipOf(${JSON.stringify(alpha)}).st`)).toBe('ready');
-    // Nova's call again without the heard phrase commits nothing
+    // Nova AI's call again without the heard phrase commits nothing
     const again = await ship(page, { action: 'run', project: 'alpha', message: 'Fix the login test' });
     expect(again.error).toBe('I did not hear the approval. Ask the user to say: "I approve committing".');
-    // another message from Nova: a new card, the old one cancelled and its spoken approval dropped
+    // another message from Nova AI: a new card, the old one cancelled and its spoken approval dropped
     await js(page, 'NAP.apr=null;true');
     expect((await ship(page, { action: 'run', project: 'alpha', message: 'Fix the login test' })).needs_approval).toBe(true);
     await heard(page, 'I approve committing alpha');
@@ -230,7 +230,7 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     await expect(page.locator(`${CARD} .ns-pl-res`)).toHaveText('Committed on main. Not pushed.');
     await expect(page.locator(`${CARD} [data-cm="push"]`)).toHaveText('Push...');
     expect(await js(page, 'NAP.apr')).toBeNull();
-    // Nova's call after the click runs nothing again
+    // Nova AI's call after the click runs nothing again
     expect(await ship(page, { action: 'run', project: 'omega', message: 'feat: omega' })).toEqual({ ok: true, said: 'The user approved it on the card. It runs there.' });
     expect(commits(o.dir)).toBe(before + 1);
     expect(app.consoleErrors).toEqual([]);
@@ -277,7 +277,7 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     await fresh(page, o.dir);
     expect(await ship(page, { action: 'push', project: 'omega' })).toEqual({ error: 'omega has changes that are not committed. Commit them first.' });
     expect(await js(page, 'CM.x')).toBeNull();
-    // committed outside Helm: the push card, then the heard phrase pushes
+    // committed outside Nova: the push card, then the heard phrase pushes
     git(o.dir, 'add', '-A');
     git(o.dir, 'commit', '--quiet', '--no-verify', '-m', 'loose');
     await fresh(page, o.dir);
@@ -341,7 +341,7 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     await expect(page.locator(`${CARD} .ns-cm-note.warn`, { hasText: 'New commits' })).toHaveText('New commits came in since this card opened. Check the card, then approve it again.');
     expect(await js(page, 'CM.x.state')).toBe('review');
     expect(headOf(o.bare)).toBe(remote);
-    // re-drawn on the new HEAD; the spoken approval for the old one is gone, so Nova's call asks again
+    // re-drawn on the new HEAD; the spoken approval for the old one is gone, so Nova AI's call asks again
     expect(await js(page, 'CM.x.key')).toBe(`ship|push|${o.dir}|${now}`);
     expect(await js(page, 'NAP.apr')).toBeNull();
     const again = await ship(page, { action: 'push', project: 'omega' });
@@ -374,7 +374,7 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     await page.locator(`${CARD} [data-cm="edit"]`).click();
     expect(await js(page, 'CM.x.msg')).toBe('feat: first and more');
     expect(await js(page, 'CM.x.key')).toBe(`ship|commit|${o.dir}|feat: first and more`);
-    // Nova's call for the old message: the user changed it, they approve it there
+    // Nova AI's call for the old message: the user changed it, they approve it there
     expect(await ship(page, { action: 'run', project: 'omega', message: 'feat: first' })).toEqual({ error: 'The user changed the message on the card. They approve it there.' });
     expect(commits(o.dir)).toBe(before);
     expect(await js(page, 'CM.x.state')).toBe('review');
@@ -430,7 +430,7 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     const before = commits(o.dir);
     expect((await ship(page, { action: 'run', project: 'omega', message: 'feat: wait' })).needs_approval).toBe(true);
     // a Claude window starts working in omega while the card waits
-    const log = path.join(sandbox, '.helm-e2e', 'fake-omega.jsonl');
+    const log = path.join(sandbox, '.nova-e2e', 'fake-omega.jsonl');
     fs.mkdirSync(path.dirname(log), { recursive: true });
     const fake = path.join(REPO, 'e2e', 'fixtures', 'fake-claude.mjs');
     await js(page, `store.set('canvas-terminal-agent-cmd',${JSON.stringify(`$env:FAKE_CLAUDE_LOG='${log.replace(/'/g, "''")}'; $env:FAKE_CLAUDE_SCENARIO='stubborn'; node '${fake}'`)})`);
@@ -444,7 +444,7 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     await expect(page.locator(`${CARD} .ns-cm-note.warn`)).toHaveText('A Claude window is working in omega. Ship waits until it finishes.');
     expect(await js(page, 'CM.x.state')).toBe('review');
     expect(commits(o.dir)).toBe(before);
-    // and Nova's own run call refuses too
+    // and Nova AI's own run call refuses too
     expect((await ship(page, { action: 'run', project: 'omega', message: 'feat: wait' })).error).toBe('A Claude window is working in omega. Ship waits until it finishes.');
     expect(commits(o.dir)).toBe(before);
     await cardReset(page);
@@ -492,7 +492,7 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     const { page, sandbox } = app;
     await ready(page);
     const alpha = path.join(sandbox, 'alpha');
-    const log = path.join(sandbox, '.helm-e2e', 'fake-ship.jsonl');
+    const log = path.join(sandbox, '.nova-e2e', 'fake-ship.jsonl');
     fs.mkdirSync(path.dirname(log), { recursive: true });
     const fake = path.join(REPO, 'e2e', 'fixtures', 'fake-claude.mjs');
     await js(page, `store.set('canvas-terminal-agent-cmd',${JSON.stringify(`$env:FAKE_CLAUDE_LOG='${log.replace(/'/g, "''")}'; node '${fake}'`)})`);
@@ -514,7 +514,7 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
   });
 });
 
-test.describe('Nova flows: ship (demo)', { tag: ['@demo', '@nova', '@ship'] }, () => {
+test.describe('Nova AI flows: ship (demo)', { tag: ['@demo', '@nova', '@ship'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo', ''));
 
   test('ship run, push and hand are app only', async ({ preview }) => {
@@ -522,14 +522,14 @@ test.describe('Nova flows: ship (demo)', { tag: ['@demo', '@nova', '@ship'] }, (
     await ready(page);
     const top = await js<string>(page, 'baseName([...REPOS.values()][0].top)');
     for (const args of [{ action: 'run', project: top }, { action: 'run', project: top, message: 'x' }, { action: 'push', project: top }, { action: 'hand', project: top }]) {
-      expect(await ship(page, args), JSON.stringify(args)).toEqual({ error: 'Only in the Helm app.' });
+      expect(await ship(page, args), JSON.stringify(args)).toEqual({ error: 'Only in the Nova app.' });
     }
     expect(await js(page, 'NAP.apr')).toBeNull();
     expect(await js(page, 'CM.x')).toBeNull();
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test("ship's sheet still runs everything in one go; Nova's cards run its two parts", async ({ preview }) => {
+  test("ship's sheet still runs everything in one go; Nova AI's cards run its two parts", async ({ preview }) => {
     const { page } = preview;
     await ready(page);
     const ids = (part?: string) => js<string[]>(page, `shipSteps(dfull('nebula-app')${part ? `,'${part}'` : ''}).map(k=>k.id)`);
@@ -606,10 +606,10 @@ sbodies.push(['scripts list lists every script', async (page, errors, w, sandbox
   await setPkg(page, w, sandbox, {});
   expect(await scripts(page, { action: 'list', project: proj(w) })).toEqual({ ok: true, said: `${proj(w)} has no scripts.`, count: 0 });
   expect((await scripts(page, { action: 'fly' })).error).toBe('Say list, run, stop, running or preview.');
-  // What Nova did's words
-  expect(await js(page, `ndWords('scripts',{action:'run',project:'helm',script:'dev'})`)).toEqual({ label: 'Scripts: run', arg: 'helm, dev' });
+  // What Nova AI did's words
+  expect(await js(page, `ndWords('scripts',{action:'run',project:'nova',script:'dev'})`)).toEqual({ label: 'Scripts: run', arg: 'nova, dev' });
   expect((await js<{ label: string }>(page, `ndWords('scripts',{action:'list'})`)).label).toBe('Scripts: list');
-  expect((await js<{ label: string }>(page, `ndWords('scripts',{action:'stop',project:'helm'})`)).label).toBe('Scripts: stop');
+  expect((await js<{ label: string }>(page, `ndWords('scripts',{action:'stop',project:'nova'})`)).label).toBe('Scripts: stop');
   expect((await js<{ label: string }>(page, `ndWords('scripts',{action:'running'})`)).label).toBe('Scripts: running');
   expect((await js<{ label: string }>(page, `ndWords('scripts',{action:'preview'})`)).label).toBe('Scripts: preview');
   expect(errors).toEqual([]);
@@ -635,7 +635,7 @@ sbodies.push(['scripts run starts the named script at once and names it', async 
   expect((await scripts(page, { action: 'run', project: proj(w) })).error).toBe('Say which script.');
   // a name that would need quoting is listed but never typed
   const bad = await scripts(page, { action: 'run', project: proj(w), script: 'my script' });
-  expect(bad.error).toBe('The script "my script" has a name Helm cannot type safely into a shell. Start it from a terminal yourself.');
+  expect(bad.error).toBe('The script "my script" has a name Nova cannot type safely into a shell. Start it from a terminal yourself.');
   expect(await js<number>(page, 'tiles.length')).toBe(n);
   // the log never holds a script name
   expect(await js<boolean>(page, "log.text().includes('my script')")).toBe(false);
@@ -663,7 +663,7 @@ sbodies.push(['scripts run: "the dev server" means dev first', async (page, erro
   expect(errors).toEqual([]);
 }]);
 
-/** Starts the project's dev server through the tool and waits until Helm sees it running. */
+/** Starts the project's dev server through the tool and waits until Nova sees it running. */
 async function startServer(page: Page, w: World, sandbox: string) {
   const dir = await dirOf(page, w, sandbox);
   // the earlier tests' scripts (IDLE: busy, never a port) still count as servers starting in this project (the app's
@@ -728,13 +728,13 @@ sbodies.push(['scripts stop asks first', async (page, errors, w, sandbox) => {
   expect(errors).toEqual([]);
 }]);
 
-test.describe('Nova flows: scripts (app)', { tag: ['@app', '@nova', '@devservers'] }, () => {
+test.describe('Nova AI flows: scripts (app)', { tag: ['@app', '@nova', '@devservers'] }, () => {
   test.afterEach(async ({ app }) => { await cardReset(app.page); });
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of sbodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app', app.sandbox));
 });
 
-test.describe('Nova flows: scripts (demo)', { tag: ['@demo', '@nova', '@devservers'] }, () => {
+test.describe('Nova AI flows: scripts (demo)', { tag: ['@demo', '@nova', '@devservers'] }, () => {
   test.afterEach(async ({ preview }) => { await cardReset(preview.page); });
   for (const [name, body] of sbodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo', ''));
 
@@ -900,7 +900,7 @@ mbodies.push(['media compare puts two files side by side and plays both', async 
   const names = [a, b].map((f) => f.split(/[\\/]/).pop()!);
   await expect.poll(() => js(page, `tiles.filter(t=>t.kind==='file'&&fvMedia(t.view)).length`), { timeout: 20_000 }).toBe(2);
   for (const n of names) expect((await media(page, { action: 'mute', window: [n], to: 'on' })).said).toBe('Sound is off.');
-  // a click in the page first: the browser plays audio only after one (in Helm the talk's own click gives it). On the
+  // a click in the page first: the browser plays audio only after one (in Nova the talk's own click gives it). On the
   // audio window's art, which keeps its size: at half the board with the Inspector open the title shrinks to nothing
   await page.locator('section.tile.k-file .audv .au-art').first().click();
   const p = await media(page, { action: 'play', window: names });
@@ -914,10 +914,10 @@ mbodies.push(['media compare puts two files side by side and plays both', async 
   expect(errors).toEqual([]);
 }]);
 
-mbodies.push(['helm_action file.play still runs, by id', async (page, errors) => {
+mbodies.push(['nova_action file.play still runs, by id', async (page, errors) => {
   await ready(page);
   expect(await js(page, `novaActable('file.play')&&novaActable('file.seek')&&novaActable('file.mute')`)).toBe(true);
-  const d = await js<string>(page, `novaTools(true).find(t=>t.name==='helm_action').description`);
+  const d = await js<string>(page, `novaTools(true).find(t=>t.name==='nova_action').description`);
   for (const id of ['file.play', 'file.seek', 'file.mute']) {
     expect(d).not.toContain(`\n${id}:`);
     expect(d).toMatch(new RegExp(`Also, by id.*${id.replace('.', '\\.')}`));
@@ -925,14 +925,14 @@ mbodies.push(['helm_action file.play still runs, by id', async (page, errors) =>
   expect(errors).toEqual([]);
 }]);
 
-test.describe('Nova flows: media (app)', { tag: ['@app', '@nova', '@media'] }, () => {
+test.describe('Nova AI flows: media (app)', { tag: ['@app', '@nova', '@media'] }, () => {
   // a command card left by the ship or scripts tests never covers the media windows
   test.beforeEach(async ({ app }) => { await cardReset(app.page); });
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of mbodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app', app.sandbox));
 });
 
-test.describe('Nova flows: media (demo)', { tag: ['@demo', '@nova', '@media'] }, () => {
+test.describe('Nova AI flows: media (demo)', { tag: ['@demo', '@nova', '@media'] }, () => {
   // a command card left by the ship or scripts tests never covers the media windows
   test.beforeEach(async ({ preview }) => { await cardReset(preview.page); });
   for (const [name, body] of mbodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo', ''));

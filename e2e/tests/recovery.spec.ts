@@ -7,9 +7,9 @@ import { logFiles, sandboxLogs } from '../fixtures/paths';
 
 /**
  * Recovery in the Tauri app (found by the stress runs, e2e/stress):
- * - a project folder deleted outside Helm while a window is open in it is dropped,
+ * - a project folder deleted outside Nova while a window is open in it is dropped,
  *   instead of a failing git check (and an error in the log) every minute;
- * - when WebView2's page process ends, Helm reloads the page and says so, instead of
+ * - when WebView2's page process ends, Nova reloads the page and says so, instead of
  *   leaving an empty window. This one ends the page, so it runs last.
  */
 
@@ -31,8 +31,8 @@ test.describe('recovery', { tag: ['@app', '@boot', '@git'] }, () => {
     fs.mkdirSync(path.join(gone, 'src'), { recursive: true });
     fs.writeFileSync(path.join(gone, 'src', 'a.js'), 'export const a = 1;\n');
     git(gone, 'init', '--quiet', '--initial-branch=main');
-    git(gone, '-c', 'user.name=Helm E2E', '-c', 'user.email=e2e@helm.invalid', '-c', 'commit.gpgsign=false', 'add', '-A');
-    git(gone, '-c', 'user.name=Helm E2E', '-c', 'user.email=e2e@helm.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '-m', 'one');
+    git(gone, '-c', 'user.name=Nova E2E', '-c', 'user.email=e2e@nova.invalid', '-c', 'commit.gpgsign=false', 'add', '-A');
+    git(gone, '-c', 'user.name=Nova E2E', '-c', 'user.email=e2e@nova.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '-m', 'one');
     const key = gone.toLowerCase();
     await expect.poll(() => read<boolean>(page, `REPOS.has(${JSON.stringify(key)})`), { timeout: 30_000 }).toBe(true);
     await read(page, `openFileTile(${JSON.stringify(path.join(gone, 'src', 'a.js'))})`);

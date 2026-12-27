@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * The board when Helm's window gets smaller or bigger:
+ * The board when Nova's window gets smaller or bigger:
  * - a window filled with the green light keeps filling the board (8 px inset) and comes back
  *   to its own size when restored;
  * - a window bigger than the board makes the board scroll (quiet overlay scrollbars) so all of it can be
@@ -178,7 +178,7 @@ async function bigWindowScrolls(page: Page, i: number, resize: Resize, small: [n
   expect(b.overflow).toBe('auto');
   expect(b.sw).toBeGreaterThan(b.cw);
   expect(b.sh).toBeGreaterThan(b.ch);
-  // Helm's overlay scrollbars take no room (native bars are hidden everywhere); the bar and banner live outside it.
+  // Nova's overlay scrollbars take no room (native bars are hidden everywhere); the bar and banner live outside it.
   expect(b.ow - b.cw).toBe(bars);
   expect(b.oh - b.ch).toBe(bars);
   expect(await page.evaluate(() => !!document.querySelector('#board #strip, #board .banner'))).toBe(false);
@@ -294,7 +294,7 @@ test.describe('board fit in the demo', { tag: ['@demo', '@board'] }, () => {
 });
 
 test.describe('the bar in the demo', { tag: ['@demo', '@windows'] }, () => {
-  test('the bar (the Nova hub at its default place) sits in the middle of the window, inside the board, with the sidebar open or folded', async ({ preview }) => {
+  test('the bar (the Nova AI hub at its default place) sits in the middle of the window, inside the board, with the sidebar open or folded', async ({ preview }) => {
     const { page } = preview;
     // the bar never floats (the user, 2026-12-14): at Dock: Center the hub is centered on the window, kept 8 px inside
     // the board (the user, 2026-12-16; nova-hub-position.spec.ts)
@@ -317,7 +317,7 @@ test.describe('the bar in the demo', { tag: ['@demo', '@windows'] }, () => {
 test.describe('board fit in the app', { tag: ['@app', '@board'] }, () => {
   test.describe.configure({ mode: 'serial' });
 
-  /** Resizes Helm's own window (logical pixels) and waits for the page to see it. */
+  /** Resizes Nova's own window (logical pixels) and waits for the page to see it. */
   const resizer =
     (page: Page): Resize =>
     async (w, h) => {

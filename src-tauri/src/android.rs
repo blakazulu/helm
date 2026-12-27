@@ -5,7 +5,7 @@
 //! `adb` comes from PATH, then the Android SDK (`ANDROID_HOME`,
 //! `ANDROID_SDK_ROOT`, `%LOCALAPPDATA%\Android\Sdk`). Every call runs it
 //! directly (no shell, so nothing in an argument is ever read by one), with no
-//! console window, inside Helm's kill-on-close job, with a timeout. Logcat is a
+//! console window, inside Nova's kill-on-close job, with a timeout. Logcat is a
 //! terminal window the page starts (`pty_spawn` with this `adb`).
 //!
 //! Pairing codes are passed to `adb pair` and forgotten: never stored, never
@@ -13,10 +13,10 @@
 //! a device address or a path; the page gets adb's own words.
 //!
 //! adb starts its server (the daemon that keeps devices connected) from the
-//! first client call, inside Helm's kill-on-close job, so closing Helm ends it
-//! and the next adb call (Helm's, Android Studio's) starts it again; Wi-Fi
+//! first client call, inside Nova's kill-on-close job, so closing Nova ends it
+//! and the next adb call (Nova's, Android Studio's) starts it again; Wi-Fi
 //! devices then need Connect once more. Breaking it out of the job would need
-//! the job to allow breakaway for every child, which Helm does not do. Sandbox mode uses the program in `HELM_E2E_ADB` (a fake adb) and
+//! the job to allow breakaway for every child, which Nova does not do. Sandbox mode uses the program in `NOVA_E2E_ADB` (a fake adb) and
 //! never the real one.
 
 use std::collections::HashMap;
@@ -331,10 +331,10 @@ pub fn connect_ok(out: &str) -> bool {
 // ---- adb ------------------------------------------------------------------------
 
 /// The adb program: PATH first, then the Android SDK. Sandbox mode: only
-/// `HELM_E2E_ADB`.
+/// `NOVA_E2E_ADB`.
 pub fn find_adb() -> Option<PathBuf> {
     if e2e::active() {
-        return std::env::var_os("HELM_E2E_ADB")
+        return std::env::var_os("NOVA_E2E_ADB")
             .map(PathBuf::from)
             .filter(|p| p.exists());
     }

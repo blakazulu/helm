@@ -4,7 +4,7 @@ import { expect, test, typeText } from '../fixtures';
 /**
  * The user (2026-12-09): typing or dictating (Windows voice typing, Win+H) a long answer in a Claude window, a background
  * agent finished (its crab celebrates) and everything typed was gone, and the dictation stopped. Claude Code itself keeps
- * an unsent draft when a background task finishes (checked on 2.1.340 in a plain console), and Helm writes nothing to the
+ * an unsent draft when a background task finishes (checked on 2.1.340 in a plain console), and Nova writes nothing to the
  * terminal then. It was the answer tray: Claude starts a turn on its own when the task finishes, the question went away
  * for that turn, and the tray hid its answer box (the focus left it, which ends voice typing) and threw away the text.
  */

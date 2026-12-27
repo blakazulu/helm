@@ -1,6 +1,6 @@
 //! The model and effort Codex starts with (Settings > Agents > Codex). The list is Codex's own (`models_cache.json`,
 //! which Codex keeps up to date); the choice is two lines of its `config.toml`. Written only on the user's change:
-//! every other line, comment and order stays, and a copy is kept from before Helm's first change and its last one.
+//! every other line, comment and order stays, and a copy is kept from before Nova's first change and its last one.
 
 use std::path::Path;
 
@@ -58,7 +58,7 @@ fn read(path: &Path) -> Result<String, String> {
 
 fn parse(text: &str) -> Result<DocumentMut, String> {
     // the parser's own words would quote the file
-    text.trim_start_matches('\u{feff}').parse().map_err(|_| "Codex's config.toml cannot be read; Helm leaves it alone".to_string())
+    text.trim_start_matches('\u{feff}').parse().map_err(|_| "Codex's config.toml cannot be read; Nova leaves it alone".to_string())
 }
 
 pub fn look(home: &Path) -> Result<Look, String> {
@@ -135,13 +135,13 @@ pub fn set(home: &Path, backups: &Path, model: &str, effort: &str) -> Result<Loo
     let real = std::fs::canonicalize(&path).unwrap_or(path);
     if real.exists() {
         std::fs::create_dir_all(backups).map_err(fail)?;
-        let first = backups.join("codex-config-before-helm.toml");
+        let first = backups.join("codex-config-before-nova.toml");
         if !first.exists() {
             std::fs::copy(&real, first).map_err(fail)?;
         }
         std::fs::copy(&real, backups.join("codex-config-last.toml")).map_err(fail)?;
     }
-    let tmp = real.with_extension("toml.helm-tmp");
+    let tmp = real.with_extension("toml.nova-tmp");
     std::fs::write(&tmp, out).map_err(fail)?;
     std::fs::rename(&tmp, &real).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
@@ -179,7 +179,7 @@ mod tests {
         let now = std::fs::read_to_string(t.path().join("config.toml")).unwrap();
         assert_eq!(now, was.replacen("gpt-6.3-astra", "gpt-6-luna", 1).replacen("\"low\"", "\"medium\"", 1));
         set(t.path(), &bk, "gpt-6-luna", "low").unwrap();
-        assert_eq!(std::fs::read_to_string(bk.join("codex-config-before-helm.toml")).unwrap(), was);
+        assert_eq!(std::fs::read_to_string(bk.join("codex-config-before-nova.toml")).unwrap(), was);
         assert_eq!(std::fs::read_to_string(bk.join("codex-config-last.toml")).unwrap(), now);
     }
 
@@ -218,7 +218,7 @@ mod tests {
         let on = "[windows]\nsandbox = \"elevated\"\n";
         std::fs::write(sys.path().join("config.toml"), on).unwrap();
         assert_eq!(sandbox(home("model = \"x\"\n").path(), Some(sys.path()), top.path()), "on");
-        // the project's counts once Codex trusts the project, which Helm does not look up
+        // the project's counts once Codex trusts the project, which Nova does not look up
         std::fs::create_dir(top.path().join(".codex")).unwrap();
         std::fs::write(top.path().join(".codex/config.toml"), on).unwrap();
         assert_eq!(sandbox(home("").path(), None, top.path()), "unknown");

@@ -5,13 +5,13 @@
    runs another replace. The same call again, approved, applies what is ticked in that review (the user may untick
    lines first, or click Apply: then the approval is used up). A review closed or changed meanwhile refuses. undo:true
    is Undo (rpUndo), at once. The answers carry counts only: no file names or text from the files reach Gemini. Both
-   worlds (the demo replaces in its sample files). Logs: helm_tool's line only; never the find text or the replacement. */
+   worlds (the demo replaces in its sample files). Logs: nova_tool's line only; never the find text or the replacement. */
 async function novaReplace(a,ctx){
   if(a.undo===true){
     const u=await rpUndo();if(u.error)return u;
     if(!u.written&&!u.left&&!u.unsaved&&!u.failed)return{ok:true,said:'Nothing to undo: no replace ran in this run, or it was undone already.'};
     return{ok:true,said:(u.written?'Put back '+novaS(u.written,'file','files')+'.':'Nothing was put back.')+
-      (u.unsaved?' '+(u.unsaved===1?'1 file has unsaved edits in Helm, so it was not undone yet':u.unsaved+' files have unsaved edits in Helm, so they were not undone yet')+'; once saved or closed, undo again.':'')+
+      (u.unsaved?' '+(u.unsaved===1?'1 file has unsaved edits in Nova, so it was not undone yet':u.unsaved+' files have unsaved edits in Nova, so they were not undone yet')+'; once saved or closed, undo again.':'')+
       (u.failed?' '+(u.failed===1?'1 file':u.failed+' files')+' could not be written; undo again to try once more.':'')+
       (u.left?' '+(u.left===1?'1 file was changed since, so it was left as it is.':u.left+' files were changed since, so they were left as they are.'):''),count:u.written};}
   const find=novaStr(a.find).slice(0,500),rep=typeof a.replace==='string'?a.replace.slice(0,500):'';
@@ -41,7 +41,7 @@ async function novaReplace(a,ctx){
   const counts=novaS(t.on,'change','changes')+' in '+novaS(t.fs,'file','files')+where+'.'+cant;
   /* the approval's key holds the ticked set too: re-ticking lines after it was spoken asks again */
   const akey=key+'|'+rpTickSig();
-  const g=await novaApprove(ctx,{tool:'helm_tool',key:akey,act:'replacing in '+novaS(t.fs,'file','files'),words:novaSubject(novaWordsOf('replacing in '+novaS(t.fs,'file','files')),t.fs)});
+  const g=await novaApprove(ctx,{tool:'nova_tool',key:akey,act:'replacing in '+novaS(t.fs,'file','files'),words:novaSubject(novaWordsOf('replacing in '+novaS(t.fs,'file','files')),t.fs)});
   if(g){if(g.needs_approval)g.said='The review in the search bar shows '+counts+' '+g.said+' The user can untick lines there, or click Apply.';return g;}
   if(!rpLive(key)||key+'|'+rpTickSig()!==akey)return{error:'The review was closed or changed, so nothing was replaced.'};
   const x=await rpApply('nova');if(x.error)return x;
@@ -49,14 +49,14 @@ async function novaReplace(a,ctx){
   if(!x.files)return{error:'Nothing was replaced.'+left};
   return{ok:true,said:'Replaced '+novaS(x.matches,'match','matches')+' in '+novaS(x.files,'file','files')+'.'+left+' Undo is on screen.',count:x.matches};
 }
-/* use_helm's press on the review's Apply (NOVA_PRESS_ASK): one spoken approval for the set, its phrase the counts and
+/* use_app's press on the review's Apply (NOVA_PRESS_ASK): one spoken approval for the set, its phrase the counts and
    the folder's name only (never text from the files). The key starts replace| (rpExit and the user's own Apply drop
    it) and holds what the review was built from (find, replacement, folder, options) and its plan, so an approval is
    never spent on another review */
 function rpPressAsk(){
   const O=RP.opts||{},t=rpTotals(),dir=O.dir||'',where=dir&&FS.norm(dir)!==FS.norm(O.root||spRoot())?' in '+baseName(dir):'';
   const act='replacing '+novaS(t.on,'match','matches')+' in '+novaS(t.fs,'file','files')+where;
-  return{tool:'use_helm',key:'replace|use|'+JSON.stringify([RP.find,RP.rep,FS.norm(dir),!!O.case,!!O.word,!!O.regex,O.include||'',O.exclude||'',RP.plan?.id??null,rpTickSig()]),
+  return{tool:'use_app',key:'replace|use|'+JSON.stringify([RP.find,RP.rep,FS.norm(dir),!!O.case,!!O.word,!!O.regex,O.include||'',O.exclude||'',RP.plan?.id??null,rpTickSig()]),
     act,words:novaSubject(novaWordsOf(act),t.fs)};
 }
 Object.assign(NOVA_MAP,{

@@ -1,4 +1,4 @@
-/* Nova's thinking pill (round 79 C, mockups/round79/c-step-line.html): above her ball while she thinks or a tool of hers runs,
+/* Nova AI's thinking pill (round 79 C, mockups/round79/c-step-line.html): above her ball while she thinks or a tool of hers runs,
    with the step it is on; under NOVA AI with the captions while she is hidden, her button then spinning (.nova-thinking).
    Amber while thinking, violet while a tool runs (her own state colors). Reduced motion: no spin, no shimmer */
 .nova-think{position:absolute;left:0;top:0;z-index:3;display:flex;align-items:center;gap:calc(8px*var(--k));height:calc(28px*var(--k));

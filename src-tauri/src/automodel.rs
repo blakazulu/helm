@@ -7,7 +7,7 @@
 //! again by itself. `at` is when it was chosen: the mod lets the newer of this
 //! and a session's own choice count, so a change here reaches every session.
 //! Its `models.json` lists the current models (the mod asks Anthropic once a
-//! day); Helm only reads it. Without that folder the mod was never used:
+//! day); Nova only reads it. Without that folder the mod was never used:
 //! nothing is shown and nothing is written. Only model names and effort levels
 //! ever go in.
 

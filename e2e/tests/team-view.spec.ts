@@ -21,7 +21,7 @@ const over = async (page: Page) => {
   await expect(page.locator('.tmg')).toHaveCount(0);
 };
 
-/** f with Helm's clock standing still: a click in it is in the first moment of what was drawn in it */
+/** f with Nova's clock standing still: a click in it is in the first moment of what was drawn in it */
 async function still(page: Page, f: () => Promise<void>) {
   await js(page, '(globalThis.__now=Date.now,(t=>{Date.now=()=>t;})(Date.now()),1)');
   try {
@@ -255,7 +255,7 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await expect(sure).toHaveCount(0);
       await expect(pop).toBeVisible();
       await expect(field).toHaveValue(/Add a search\s+and a filter/);
-      // in the flat look its ground is that of Helm's questions
+      // in the flat look its ground is that of Nova's questions
       const look = await js<string>(page, 'SET.look');
       await js(page, "(SET.look='flat',applySettings(),1)");
       expect(await js(page, "(()=>{const d=document.createElement('div');d.className='dlg';document.body.append(d);const c=e=>getComputedStyle(e).backgroundColor,l=[c(d)===c(TT.pop.querySelector('.tt-card'))];d.remove();return l[0];})()")).toBe(true);

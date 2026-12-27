@@ -1,12 +1,12 @@
-//! Nova's talk record, for development builds only (the user, 2026-12-16): what the user said,
-//! what Nova said, her tool calls with their arguments and answers, and the talk's turning
+//! Nova AI's talk record, for development builds only (the user, 2026-12-16): what the user said,
+//! what Nova AI said, her tool calls with their arguments and answers, and the talk's turning
 //! points (barge, interrupted, turn end, nudge), one line each with the time, in
 //! `<logs>\nova-talk-<date>.log` (`Helm-dev\logs`). It exists to investigate talks that went
 //! wrong (repeats, a "stop" she did not hear).
 //!
 //! This is the one exception to "never log what is said": never in a release build
 //! (`cfg!(debug_assertions)`), never in sandbox mode (the e2e app is a debug build), never in
-//! Helm's own log (`tracing`), and never anything but the talk itself (no keys, no audio).
+//! Nova's own log (`tracing`), and never anything but the talk itself (no keys, no audio).
 
 use std::fs::OpenOptions;
 use std::io::Write;

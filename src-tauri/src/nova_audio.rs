@@ -1,7 +1,7 @@
-//! Nova's microphone and speaker. Rust owns both: the microphone is captured through cpal
+//! Nova AI's microphone and speaker. Rust owns both: the microphone is captured through cpal
 //! (WASAPI on Windows), mixed down to mono and resampled to 16 kHz in 640-sample (40 ms)
 //! frames for Gemini Live; Gemini's 24 kHz replies are resampled to the speaker's rate and
-//! played on every channel. `Echo` (WebRTC's AEC3, pure Rust) takes Nova's own voice out of the
+//! played on every channel. `Echo` (WebRTC's AEC3, pure Rust) takes Nova AI's own voice out of the
 //! microphone with what the speaker played as its reference; `BargeGate` keeps the rest of the
 //! echo away from Gemini and lets a real voice cut a reply short; `Ear` puts the two together.
 //!
@@ -32,7 +32,7 @@ pub const FRAME: usize = 640;
 /// What Gemini Live speaks: 24 kHz mono.
 pub const SPEAKER_RATE: u32 = 24_000;
 /// A voice at least this loud (`level`), and `ECHO_MARGIN` over the echo the gate learned,
-/// while Nova talks may cut her short...
+/// while Nova AI talks may cut her short...
 pub const BARGE_LEVEL: f32 = 0.55;
 /// ...when it lasts this long (short dips allowed, `BARGE_SHARE`).
 pub const BARGE_MS: u32 = 250;
@@ -46,7 +46,7 @@ pub const ECHO_DECAY: f32 = 0.1;
 /// `ECHO_MARGIN` may raise it)...
 pub const BARGE_LEVEL_AEC: f32 = 0.3;
 /// ...for this long in all within the last `BARGE_WINDOW_MS`, the latest frame over it (speech
-/// dips between sounds, and the canceller takes some of a voice that talks over Nova).
+/// dips between sounds, and the canceller takes some of a voice that talks over Nova AI).
 pub const BARGE_MS_AEC: u32 = 160;
 pub const BARGE_WINDOW_MS: u32 = 240;
 /// A barge needs the voice for at least this share of its time.
@@ -117,7 +117,7 @@ pub trait Speaker: Send {
     }
 }
 
-/// The audio devices, by name, for Settings > Nova.
+/// The audio devices, by name, for Settings > Nova AI.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Devices {
     pub inputs: Vec<String>,
@@ -161,9 +161,9 @@ fn level_of_rms(rms: f32) -> f32 {
 pub enum Gate {
     /// Send it to Gemini.
     Send,
-    /// Keep it back: it is (or may be) Nova's own voice from the speakers.
+    /// Keep it back: it is (or may be) Nova AI's own voice from the speakers.
     Hold,
-    /// The user talks over Nova: cut playback (once), then send.
+    /// The user talks over Nova AI: cut playback (once), then send.
     Barge,
 }
 
@@ -327,7 +327,7 @@ const AEC_CHUNK: usize = (MIC_RATE / 100) as usize;
 /// The most of the speaker's reference kept waiting (1 s); older is dropped.
 const FAR_MAX: usize = MIC_RATE as usize;
 
-/// Takes Nova's own voice out of the microphone: WebRTC's echo canceller (AEC3, `sonora`, pure
+/// Takes Nova AI's own voice out of the microphone: WebRTC's echo canceller (AEC3, `sonora`, pure
 /// Rust) with what the speaker played as its reference. `far` gets the played samples (the
 /// speaker's callback hands them over, at the device's rate, silence included); `near` cleans a
 /// microphone frame in place, after the reference played so far went in, so the reference always
@@ -424,7 +424,7 @@ pub const AEC_READY_DB: f64 = 10.0;
 pub const AEC_READY_MS: u32 = 1_000;
 pub const AEC_LOST_DB: f64 = 6.0;
 /// The canceller also counts as working once it is seen at work (2026-12-16: its ERLE estimate
-/// needed 7 s of playback while it took Nova's voice to silence from her first second): this much
+/// needed 7 s of playback while it took Nova AI's voice to silence from her first second): this much
 /// playback where the microphone hears her (`SEEN_RAW` or more) and the cleaned level is near
 /// silence (`SEEN_CLEAN` or less). A frame where she comes through the canceller (`SEEN_LEFT` or
 /// more cleaned, with no voice on its way to a barge) starts the count over, or once the mode is
@@ -432,7 +432,7 @@ pub const AEC_LOST_DB: f64 = 6.0;
 /// so a canceller that stops working loses the mode within a few seconds.
 pub const AEC_SEEN_MS: u32 = 600;
 /// ...counted only after this much playback in the talk: a fresh canceller's first second can be
-/// near silence before it leaks Nova's voice while it adapts (the tests' rooms show it).
+/// near silence before it leaks Nova AI's voice while it adapts (the tests' rooms show it).
 pub const SEEN_AFTER_MS: u32 = 1_500;
 const SEEN_RAW: f32 = 0.4;
 const SEEN_CLEAN: f32 = 0.1;
@@ -452,7 +452,7 @@ pub struct Sound {
 
 /// The microphone's way into a session: the echo canceller (when the speaker hands over what it
 /// played), then the barge gate. Until the canceller works (`AEC_READY_DB` for `AEC_READY_MS`)
-/// the gate hears the raw level with the strict bar, as without a canceller, so Nova never cuts
+/// the gate hears the raw level with the strict bar, as without a canceller, so Nova AI never cuts
 /// herself short while it learns the room; then it hears the cleaned level with the low bar. The
 /// canceller also counts as working once it is seen taking her voice to silence (`AEC_SEEN_MS`).
 pub struct Ear {
@@ -510,7 +510,7 @@ impl Ear {
 
     /// The canceller's readiness from its ERLE while playing; it turns the gate's AEC mode on
     /// and off. Frozen while the gate hears a voice on its way to a barge (`voicing`): the
-    /// user's own words over Nova's (double talk) lower the ERLE for a moment, and the gate must
+    /// user's own words over Nova AI's (double talk) lower the ERLE for a moment, and the gate must
     /// not change its rule in the middle of them.
     fn ready(&mut self, erle: Option<f64>, playing: bool, dt_ms: u32) {
         if self.gate.voicing() {
@@ -532,7 +532,7 @@ impl Ear {
         }
     }
 
-    /// The canceller seen at work while Nova plays (`AEC_SEEN_MS`): frames where the microphone
+    /// The canceller seen at work while Nova AI plays (`AEC_SEEN_MS`): frames where the microphone
     /// hears her and the cleaned level is near silence count up, frames where she comes through
     /// count down. Frozen like `ready` while a voice builds up to a barge (the user's own words
     /// come through the canceller, as they should).
@@ -551,7 +551,7 @@ impl Ear {
             self.seen_ms = (self.seen_ms + dt_ms).min(SEEN_MAX);
         } else if clean >= SEEN_LEFT {
             // before the mode is on one leak starts the proof over; once on, leaks count down
-            // (a short one never cuts Nova off: the gate needs `BARGE_MS_AEC` over its bar)
+            // (a short one never cuts Nova AI off: the gate needs `BARGE_MS_AEC` over its bar)
             self.seen_ms = if self.gate.aec() { self.seen_ms.saturating_sub(dt_ms) } else { 0 };
         }
     }
@@ -1574,7 +1574,7 @@ mod tests {
         x.chunks(FRAME).map(|c| level(&to_i16(c))).fold(0f32, f32::max)
     }
 
-    /// A scene: Nova's voice (`far`, 16 kHz) plays for `play_ms` through the room (`delay`
+    /// A scene: Nova AI's voice (`far`, 16 kHz) plays for `play_ms` through the room (`delay`
     /// samples, `gain`) into the microphone, with the user's `voice` added at `at_ms` and a little
     /// noise. The speaker's callback hands over what it played in bursts (two frames, then none),
     /// at `rate` (16 or 48 kHz; 0 = no reference, the old gate). Returns every frame as the session
@@ -1628,7 +1628,7 @@ mod tests {
                 let r = f * FRAME..(f + 1) * FRAME;
                 let mut played = Vec::new();
                 if f % 2 == 0 {
-                    // what played meanwhile; silence once Nova stopped
+                    // what played meanwhile; silence once Nova AI stopped
                     for i in r.start * k..((f + 2) * FRAME) * k {
                         played.push(far.get(i).copied().unwrap_or(0.0));
                     }
@@ -1690,7 +1690,7 @@ mod tests {
 
     #[test]
     fn raw_gate_never_hears_a_normal_voice_over_a_loud_echo() {
-        // the bug (2026-12-07 log): Nova's echo peaks at 0.7 and more in the microphone, so the
+        // the bug (2026-12-07 log): Nova AI's echo peaks at 0.7 and more in the microphone, so the
         // raw gate's bar is 0.85 and up; a normal "stop" (0.6) never gets through
         let far = speech(1, 12_000, 170.0, 240.0, 0.83);
         let stop = speech(7, 600, 100.0, 140.0, 0.6);
@@ -1744,7 +1744,7 @@ mod tests {
 
     #[test]
     fn a_canceller_seen_at_work_lets_a_stop_through_before_its_erle_counts() {
-        // the 2026-12-16 talk record: Nova's echo 0.5 to 0.6 in the microphone, 0.00 after the
+        // the 2026-12-16 talk record: Nova AI's echo 0.5 to 0.6 in the microphone, 0.00 after the
         // canceller from her first second; its ERLE counted as ready only after 7 s, so the user's
         // "stop" (0.78 raw, 0.77 cleaned) never cut her off
         let mut ear = Ear::new(None);
@@ -1853,7 +1853,7 @@ mod tests {
         assert!((AEC_READY_MS - 40..=AEC_READY_MS + 400).contains(&at), "{at} ms");
     }
 
-    /// Real speech (Windows' voices, 16 kHz mono WAV files in `NOVA_WAVS`: `nova.wav` for Nova,
+    /// Real speech (Windows' voices, 16 kHz mono WAV files in `NOVA_WAVS`: `nova.wav` for Nova AI,
     /// `stop.wav` and `nova_stop.wav` for the user). Manual:
     /// `NOVA_WAVS=<folder> cargo test -- --ignored wav_stop`.
     #[test]

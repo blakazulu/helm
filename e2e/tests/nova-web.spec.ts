@@ -2,9 +2,9 @@ import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
 
 /**
- * Nova's web card, the alias plumbing (the plan docs/superpowers/plans/2026-12-15-nova-web-card.md, Task 1; part 7690,
+ * Nova AI's web card, the alias plumbing (the plan docs/superpowers/plans/2026-12-15-nova-web-card.md, Task 1; part 7690,
  * nsKindOf and nsMigrate in part 762): the Answer and News kinds stay registered as act-only kinds (alias 'web', so
- * Nova's show tool is unchanged) and have no chip of their own; what they show lands on the one Web chip. A dock layout
+ * Nova AI's show tool is unchanged) and have no chip of their own; what they show lands on the one Web chip. A dock layout
  * saved while they had chips of their own loads as one web entry (order and pinned: the first keeps its place; hide:
  * only when both were hidden; geo: the News card's place, else the Answer's).
  *
@@ -45,7 +45,7 @@ bodies.push(['chips: Web is there, Answer and News are not', async (page, errors
   // they stay kinds of the show tool (the act), and nsKindOf points them at the web
   expect(await js<string[]>(page, 'nsShowKinds()')).toEqual(expect.arrayContaining(['answer', 'news']));
   expect(await js<string[]>(page, "['answer','news','web','pad'].map(nsKindOf)")).toEqual(['web', 'web', 'web', 'pad']);
-  // Nova never shows the web card by name
+  // Nova AI never shows the web card by name
   expect(await js<string[]>(page, 'nsShowKinds()')).not.toContain('web');
   expect(errors).toEqual([]);
 }]);
@@ -128,7 +128,7 @@ bodies.push(['the list is answers and stories, newest first', async (page, error
   await fresh(page);
   await answerThenNews(page, w);
   await expect(rows(page)).toHaveCount(4);
-  // the stories came last, so they lead, in Nova's order; the answer is last
+  // the stories came last, so they lead, in Nova AI's order; the answer is last
   await expect(rows(page).first()).toHaveAttribute('data-wb-k', 'n');
   await expect(rows(page).first().locator('.ns-wb-tg')).toHaveText(/news/i);
   await expect(rows(page).first().locator('b')).toHaveText('First story');
@@ -197,7 +197,7 @@ bodies.push(['empty states', async (page, errors, w) => {
   await ready(page);
   await fresh(page);
   await js(page, "nsOpen('web');true");
-  await expect(card(page).locator('.ns-empty')).toHaveText('Nothing from the web yet. Ask Nova a question.');
+  await expect(card(page).locator('.ns-empty')).toHaveText('Nothing from the web yet. Ask Nova AI a question.');
   await expect(card(page).locator('.ns-wb')).toBeHidden();
   await expect(page.locator('.ns-chip[data-kind=web]')).not.toHaveClass(/\bnew\b/);
   expect(await js<number>(page, 'NS_KINDS.web.w')).toBe(410);
@@ -528,11 +528,11 @@ bodies.push(['a new answer is selected; it is read only once the card shows it',
   expect(errors).toEqual([]);
 }]);
 
-test.describe("Nova's web card (app)", { tag: ['@app', '@novasurface'] }, () => {
+test.describe("Nova AI's web card (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
 
-test.describe("Nova's web card (demo)", { tag: ['@demo', '@novasurface'] }, () => {
+test.describe("Nova AI's web card (demo)", { tag: ['@demo', '@novasurface'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

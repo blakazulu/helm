@@ -1,4 +1,4 @@
-/* ---- Nova on the board (round 34 C, mockups/round34/c-motes.html): a layer in #surface above the windows and below
+/* ---- Nova AI on the board (round 34 C, mockups/round34/c-motes.html): a layer in #surface above the windows and below
    the bar, menus, popovers, Settings and dialogs; trails canvas under the crisp one; only the round middle (.nova-hit)
    takes the mouse, so windows around the sphere stay usable; the captions ---- */
 #nova{position:absolute;left:0;top:0;z-index:22;pointer-events:none;will-change:transform}
@@ -8,7 +8,7 @@
 /* round 43 A (the user, 2026-12-07; it replaces round 37's "Mic on" chip): the NOVA AI button in the middle of the
    app's top bar (centered over the whole window; the demo, which has no top bar, gets it at the top middle of the
    page). Grey while the microphone is off, red while it is on (a red glow and a pulsing red dot); only the button
-   turns red, never Nova's swarm. A click talks (novaBtnClick). No room in the middle: it moves into the free gap
+   turns red, never Nova AI's swarm. A click talks (novaBtnClick). No room in the middle: it moves into the free gap
    between the bar's buttons (an inline left); too little room there too: the label goes (.short), the dot stays
    (novaBtnFit). .land: the short gold ring as the last dots of a hide land in it */
 #nova-ai{position:fixed;left:50%;top:calc(17px*var(--k));z-index:91;transform:translate(-50%,-50%);display:flex;align-items:center;gap:calc(7px*var(--k));
@@ -17,7 +17,7 @@
   transition:background .2s cubic-bezier(.23,1,.32,1),border-color .2s cubic-bezier(.23,1,.32,1),color .2s cubic-bezier(.23,1,.32,1),box-shadow .2s cubic-bezier(.23,1,.32,1)}
 .tauri .topbar #nova-ai{position:absolute;top:50%}
 #nova-ai[hidden]{display:none}
-/* the talk's microphone while Helm is away (the user, 2026-12-08: in the top bar beside the chip, never under Nova):
+/* the talk's microphone while Nova is away (the user, 2026-12-08: in the top bar beside the chip, never under Nova AI):
    "Mic paused until you come back" while away, "Listening" for a moment once back. Part of the button's box but never
    its click: it hangs to its right */
 #nova-ai .nmic{position:absolute;left:calc(100% + 8px*var(--k));top:50%;transform:translateY(-50%);pointer-events:none;letter-spacing:.02em;
@@ -36,18 +36,18 @@
 @keyframes novaLand{0%{box-shadow:0 0 0 0 rgba(255,200,60,.7)}100%{box-shadow:0 0 0 12px rgba(255,200,60,0)}}
 #nova-ai.short{gap:0;padding:0 calc(7px*var(--k))}
 #nova-ai.short span{display:none}
-/* round 57 B: something Nova tried failed while she is hidden: a short warm orange ring (never red); reduced motion:
+/* round 57 B: something Nova AI tried failed while she is hidden: a short warm orange ring (never red); reduced motion:
    it fades in and out without growing */
 #nova-ai.fail{animation:novaFail .65s cubic-bezier(.23,1,.32,1)}
 @keyframes novaFail{0%{box-shadow:0 0 0 0 rgba(255,128,24,.75),0 0 0 rgba(255,128,24,0)}30%{box-shadow:0 0 0 3px rgba(255,128,24,.55),0 0 14px rgba(255,128,24,.45)}100%{box-shadow:0 0 0 10px rgba(255,128,24,0),0 0 14px rgba(255,128,24,0)}}
 @keyframes novaFailRm{0%,100%{box-shadow:0 0 0 1.5px rgba(255,128,24,0),0 0 12px rgba(255,128,24,0)}30%{box-shadow:0 0 0 1.5px rgba(255,128,24,.8),0 0 12px rgba(255,128,24,.4)}}
 @media (prefers-reduced-motion:reduce){#nova-ai.on i{animation:none}#nova-ai.land{animation:none}#nova-ai.fail{animation:novaFailRm .9s cubic-bezier(.23,1,.32,1)}}
 /* the hide and show flight (round 43 A "gather"): a canvas over the board, under the top bar and the button, only
-   while the dots fly; Nova's own canvases wait hidden while it shows (.fly) */
+   while the dots fly; Nova AI's own canvases wait hidden while it shows (.fly) */
 .nova-fly{position:fixed;z-index:23;pointer-events:none;display:block}
-/* the black hole delete (round 51 A): one canvas over the run's area with Nova (or NOVA AI's small hole) on it, over
+/* the black hole delete (round 51 A): one canvas over the run's area with Nova AI (or NOVA AI's small hole) on it, over
    the copies of the rows (.nova-ghost: transform and opacity only); from NOVA AI both go over the top bar (.top).
-   Nova's own canvases wait hidden while she flies (.hole) */
+   Nova AI's own canvases wait hidden while she flies (.hole) */
 .nova-hole{position:fixed;z-index:24;pointer-events:none;display:block}
 .nova-hole.top{z-index:93}
 .row.nova-ghost{position:fixed;margin:0;z-index:23;pointer-events:none;transform-origin:50% 50%;will-change:transform,opacity;transition:none;
@@ -55,11 +55,11 @@
 .row.nova-ghost.top{z-index:92}
 /* the pointing thread and the send to Claude (rounds 52 A and 53 C): one canvas over the run's area (.nova-thread;
    .top from NOVA AI, over the top bar), a window's gold edge (.nova-hl: its ::before's opacity, a CSS transition), the
-   numbers when Nova asks which one (.nova-num: opacity and transform) and the send's working shimmer over the title
+   numbers when Nova AI asks which one (.nova-num: opacity and transform) and the send's working shimmer over the title
    bar (.nova-shim: a band moved by transform, clipped to the bar) */
 .nova-thread{position:fixed;z-index:24;pointer-events:none;display:block}
 .nova-thread.top{z-index:93}
-/* the close into Nova (round 54 A): one canvas over the board (and NOVA AI when she is hidden: .top, over the top bar)
+/* the close into Nova AI (round 54 A): one canvas over the board (and NOVA AI when she is hidden: .top, over the top bar)
    with the dots of the windows she closed */
 .nova-close{position:fixed;z-index:24;pointer-events:none;display:block}
 .nova-close.top{z-index:93}
@@ -80,8 +80,8 @@
 .nova-mvedge.on{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.nova-mvedge{transform:none;transition-property:opacity}}
 /* the search ripple (round 56 B): one canvas over the run's area with the thread and the rings of dots (.nova-search;
-   .top from NOVA AI, over the top bar); a result's gold ring and wash follow --hl on its ::after while Nova's search
-   ripples the bar (.spot.nova-sr; opacity only, set in Nova's frame loop) */
+   .top from NOVA AI, over the top bar); a result's gold ring and wash follow --hl on its ::after while Nova AI's search
+   ripples the bar (.spot.nova-sr; opacity only, set in Nova AI's frame loop) */
 .nova-search{position:fixed;z-index:24;pointer-events:none;display:block}
 .nova-search.top{z-index:93}
 .spot.nova-sr .sp-nr{position:relative}
@@ -108,10 +108,10 @@
 #nova.fly canvas{visibility:hidden}
 #nova canvas:first-child{transition:opacity .3s ease}
 #nova.fly canvas:first-child{opacity:0}
-/* Under Nova two caption lines (your last words, dim with a blue label; Nova's answer, bright with a gold label) and
-   notices as an orange line. While Nova is hidden and a talk goes on they sit under the NOVA AI button (.nova-capdock) */
+/* Under Nova AI two caption lines (your last words, dim with a blue label; Nova AI's answer, bright with a gold label) and
+   notices as an orange line. While Nova AI is hidden and a talk goes on they sit under the NOVA AI button (.nova-capdock) */
 .nova-capdock{position:fixed;left:50%;top:calc(42px*var(--k));z-index:89;transform:translateX(-50%);pointer-events:none}
-/* Settings > Nova "Show what you and Nova say" off: your words and Nova's answer never show (notices still do) */
+/* Settings > Nova AI "Show what you and Nova AI say" off: your words and Nova AI's answer never show (notices still do) */
 .nova-cap.nocap .nova-you,.nova-cap.nocap .nova-say{display:none}
 .nova-cap{width:calc(400px*var(--k));display:flex;flex-direction:column;gap:5px;text-align:center;
   line-height:1.45;pointer-events:none;text-shadow:0 1px 8px var(--sh850);opacity:0;transition:opacity .3s ease}
@@ -129,8 +129,8 @@
 .nova-ntc{color:var(--orange-t);font-size:calc(12.5px*var(--k));display:flex;gap:6px;justify-content:center;align-items:baseline}
 .nova-ntc:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
 
-/* ---- What Nova did (round 47 A, mockups/round47/a-beside.html): a glass panel for the right side of the board, one card
-   per turn like a conversation. The user, 2026-12-13: it opens where the cockpit does, whatever Nova is doing: the
+/* ---- What Nova AI did (round 47 A, mockups/round47/a-beside.html): a glass panel for the right side of the board, one card
+   per turn like a conversation. The user, 2026-12-13: it opens where the cockpit does, whatever Nova AI is doing: the
    cockpit's top, right and bottom margin and width (.ck-panel: the surface's right edge, 12 px from the top and
    bottom of the app, its width). With the cockpit open too it sits just left of it; a board too narrow for both
    leaves the cockpit in front. In #surface over the windows, the bar of windows and the demo's banner, under
@@ -140,7 +140,7 @@
   box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px var(--sh600),0 30px 80px var(--sh550);
   transition:opacity 220ms var(--out),transform 320ms var(--out);
   --ok:light-dark(#1a7839,#5fe08a);--ok-bg:rgba(48,209,88,.13);--bad:light-dark(#d11505,#ff8a80);--bad-bg:rgba(255,69,58,.15);--ask:light-dark(#985d04,#ffb340);--ask-bg:rgba(255,159,10,.15);--nudge:#a9a7ff;--nudge-bg:rgba(94,92,230,.2)}
-/* aside.nd: the panel only (the Ship sheet's flow draws its branch boxes as .nd too); it ends 12 px above the Nova hub while docked (--hubgap, 315) */
+/* aside.nd: the panel only (the Ship sheet's flow draws its branch boxes as .nd too); it ends 12 px above the Nova AI hub while docked (--hubgap, 315) */
 aside.nd{top:0;right:0;bottom:var(--hubgap,0px);width:calc(340px*var(--k));max-width:100%;transform-origin:100% 50%}
 html.lite .nd{backdrop-filter:none;-webkit-backdrop-filter:none;background:light-dark(#fafafb,rgb(32,32,40))}
 .nd.pre{opacity:0;transform:translateX(18px) scale(.97)}

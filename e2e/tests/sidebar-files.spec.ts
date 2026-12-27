@@ -81,8 +81,8 @@ async function drag(page: Page, from: string, to: string, ctrl = false, viaBack 
 async function holdOpen(p: string): Promise<ChildProcess> {
   const child = spawn(
     'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-Command', `$f=[IO.File]::Open($env:HELM_HOLD,'Open','Read','Read');'held';[Console]::In.ReadToEnd()|Out-Null;$f.Close()`],
-    { env: { ...process.env, HELM_HOLD: p }, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true },
+    ['-NoProfile', '-NonInteractive', '-Command', `$f=[IO.File]::Open($env:NOVA_HOLD,'Open','Read','Read');'held';[Console]::In.ReadToEnd()|Out-Null;$f.Close()`],
+    { env: { ...process.env, NOVA_HOLD: p }, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true },
   );
   let out = '';
   child.stdout!.on('data', (s) => (out += s));
@@ -168,7 +168,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
   test('Delete asks first, then sends the selected item to the Recycle Bin', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
-    const name = 'helm-e2e-bin-' + Date.now() + '.txt';
+    const name = 'nova-e2e-bin-' + Date.now() + '.txt';
     write(path.join(notes, name), 'bin\n');
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
     await pick(page, path.join(notes, name));
@@ -194,7 +194,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     expect(takeFromRecycleBin(notes, name.replace('.txt', ''))).toBe(1);
 
     // A folder from the right-click menu.
-    const dir = path.join(notes, 'helm-e2e-bindir-' + Date.now());
+    const dir = path.join(notes, 'nova-e2e-bindir-' + Date.now());
     write(path.join(dir, 'in.txt'), 'in\n');
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
     await row(page, dir).click({ button: 'right' });
@@ -210,7 +210,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
   test('Shift+Delete asks, then deletes for good; Cancel keeps it', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
-    const name = 'helm-e2e-gone-' + Date.now() + '.txt';
+    const name = 'nova-e2e-gone-' + Date.now() + '.txt';
     write(path.join(notes, name), 'gone\n');
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
     await pick(page, path.join(notes, name));
@@ -407,7 +407,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('changes made outside Helm show in the sidebar when Helm comes back, in place', async ({ app, sandbox }) => {
+  test('changes made outside Nova show in the sidebar when Nova comes back, in place', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
     await sideOpen(page, notes);
@@ -425,7 +425,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     expect(await page.evaluate(() => document.querySelectorAll('#tree .row').length)).toBe(n);
     await expect(row(page, path.join(notes, 'todo.md'))).toBeFocused();
 
-    // A file added outside: Helm getting the focus back lists it; the other rows, the selection and focus stay.
+    // A file added outside: Nova getting the focus back lists it; the other rows, the selection and focus stay.
     write(path.join(notes, 'from-outside.txt'), 'x\n');
     await page.evaluate(() => dispatchEvent(new Event('focus')));
     await expect(row(page, path.join(notes, 'from-outside.txt'))).toBeVisible({ timeout: 10_000 });
@@ -501,7 +501,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     expect(await page.evaluate(() => !!(globalThis as any).eval('sideDrag'))).toBe(true);
     // no dragover anywhere for a second: the drag is over, so the listing sync runs again
     await expect.poll(() => page.evaluate(() => (globalThis as any).eval('sideDrag')), { timeout: 3_000 }).toBe(null);
-    // the same drag back over Helm (it was only outside the window): picked up again
+    // the same drag back over Nova (it was only outside the window): picked up again
     await page.evaluate(() => {
       document.getElementById('tree')!.dispatchEvent(new DragEvent('dragover', { dataTransfer: (globalThis as any).__dt, bubbles: true, cancelable: true }));
     });

@@ -1,12 +1,12 @@
-/* ==================== Nova's memory: the Memory card, the About you form and Settings > Nova's memory rows ====================
+/* ==================== Nova AI's memory: the Memory card, the About you form and Settings > Nova AI's memory rows ====================
    Plan docs/superpowers/plans/2026-12-16-nova-memory.md, Task 6; spec docs/superpowers/specs/2026-12-16-nova-memory-design.md,
-   "The Memory card", "About you, at setup", "Settings > Nova". The look is the user's pick D of round 80
+   "The Memory card", "About you, at setup", "Settings > Nova AI". The look is the user's pick D of round 80
    (mockups/round80/d-tabs-stickers.html): one card with the tabs Notes and About you in its header, the gold band of the
    memory question that is up (Keep and Skip), the notes as a table (date, text, tags) with search and tag filters, the
    profile as one colored sticker per section (click one to edit it in place), and a footer with the count, the
    profile's fill and Open folder. Memory off: one band that says so, with Turn on.
-   - The kind 'memory' (nsReg, always: its chip is made at start and never taken away; noShow: Nova never shows it by
-     name). Its chip carries the gold dot while MEM.dot (Nova saved something the user has not seen; the card's open
+   - The kind 'memory' (nsReg, always: its chip is made at start and never taken away; noShow: Nova AI never shows it by
+     name). Its chip carries the gold dot while MEM.dot (Nova AI saved something the user has not seen; the card's open
      clears it) or while the memory question is up (memOpen). Everything goes through memoryApi() (the app's vault in
      Rust, the demo's DEMO_MEM); the card's data (MCD) is read when it opens (so outside edits show) and after each
      change, never polled.
@@ -14,16 +14,16 @@
      the question (part 7695). Edit overwrites the note and keeps its date (memory.edit); Forget asks with askChoice
      first, then memory.forget (to the Recycle Bin). A sticker's Save writes that section (memory.section; empty text
      takes it out). Enter saves a field, Shift+Enter is a new line, Esc puts it back.
-   - The About you form (memAboutOpen; MFM): "Want Nova to know anything about you?", the five sections and "Anything
+   - The About you form (memAboutOpen; MFM): "Want Nova AI to know anything about you?", the five sections and "Anything
      else" (one note per line, memory.remember with source asked). Save writes each changed section and the notes,
      Skip closes; both mark nova_memory.asked (dirSet({asked:true})). It shows by itself once, after a Google AI key is
      first saved and works (novaAddTested -> memAboutSoon), when nothing covers the board (novaIntroBusy, the setup
-     wizard), never under automation unless MFM.force, never with memory off or Nova off; any time from the card's Tell
-     Nova about you.
-   - Settings > Nova's Memory group (memSetHTML, memSetClick): the switch (dirSet({on}), also MEM.on), the folder line,
+     wizard), never under automation unless MFM.force, never with memory off or Nova AI off; any time from the card's Tell
+     Nova AI about you.
+   - Settings > Nova AI's Memory group (memSetHTML, memSetClick): the switch (dirSet({on}), also MEM.on), the folder line,
      Open folder, Change folder (Windows' folder picker, clonePick; dirSet({dir})) and the note that the profile and
      recalled notes go to Google with the talk. Switch and folder apply from the next talk.
-   Text from the vault is set as text, never as HTML, with dir="auto"; the card body and the form are .ns-q, so see_helm
+   Text from the vault is set as text, never as HTML, with dir="auto"; the card body and the form are .ns-q, so see_app
    names their controls by label only. Logs: memory {op, ok, ms, n} only, never a note, title, tag or path. */
 const MC_IC={
   mem:nsSv('<path d="M4 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 2z"/><path d="M2.5 12.5A1.5 1.5 0 0 1 4 11h9"/><path d="M9.5 2v4.5L8 5.5 6.5 6.5V2"/>'),
@@ -63,7 +63,7 @@ const mcdLog=(op,ok,t0,n=0)=>log.info('nova','memory',{op,ok,ms:Math.round(perfo
 /* the open card's body, or null */
 const mcdBodyEl=()=>NS.chips.get('memory')?.card?.querySelector('.ns-body')||null;
 
-/* ---- the data: read when the card opens, after each change, and when Settings > Nova shows the group ---- */
+/* ---- the data: read when the card opens, after each change, and when Settings > Nova AI shows the group ---- */
 async function mcdLoad(){
   const s=++MCD.seq,api=memoryApi(),t0=performance.now();
   try{
@@ -91,17 +91,17 @@ function mcdBody(b){
     b._mc=true;b.classList.add('ns-q');
     b.innerHTML=`<div class="nmc">`+
       `<div class="nmc-offp" hidden><div class="nmc-band off"><span class="w">Memory is off</span><button type="button" class="nmc-btn" data-mc="on">Turn on</button></div>`+
-        `<p class="nmc-quiet">Nova does not read or keep notes while it is off. Your files stay in the folder.</p></div>`+
-      `<div class="nmc-band q" hidden><span class="k">Nova asks</span><span class="w"></span><button type="button" class="nmc-btn nmc-solid" data-mc="keep">${MC_IC.check}<span>Keep</span></button><button type="button" class="nmc-btn nmc-ghost" data-mc="skip">Skip</button></div>`+
+        `<p class="nmc-quiet">Nova AI does not read or keep notes while it is off. Your files stay in the folder.</p></div>`+
+      `<div class="nmc-band q" hidden><span class="k">Nova AI asks</span><span class="w"></span><button type="button" class="nmc-btn nmc-solid" data-mc="keep">${MC_IC.check}<span>Keep</span></button><button type="button" class="nmc-btn nmc-ghost" data-mc="skip">Skip</button></div>`+
       `<div class="nmc-pane" data-pane="notes">`+
         `<div class="nmc-tbar"><label class="nmc-srch">${MC_IC.search}<input data-mc="search" placeholder="Search notes" aria-label="Search notes" spellcheck="false" autocomplete="off"></label><div class="nmc-pills" role="group" aria-label="Tags"></div></div>`+
         `<div class="nmc-th"><span>Date</span><span>Note · newest first</span><span>Tags</span></div>`+
         `<div class="nmc-tbl" role="list" aria-label="Notes"></div>`+
-        `<div class="nmc-empty" hidden><p class="nmc-quiet">Nothing kept yet. Ask Nova to remember something.</p><button type="button" class="nmc-btn nmc-gold" data-mc="tell">${MC_IC.user}<span>Tell Nova about you</span></button></div>`+
+        `<div class="nmc-empty" hidden><p class="nmc-quiet">Nothing kept yet. Ask Nova AI to remember something.</p><button type="button" class="nmc-btn nmc-gold" data-mc="tell">${MC_IC.user}<span>Tell Nova AI about you</span></button></div>`+
         `<p class="nmc-none" hidden></p></div>`+
       `<div class="nmc-pane" data-pane="about" hidden><div class="nmc-prof"><div class="nmc-sh">About you<span>click a sticker to edit</span></div>`+
-        `<div class="nmc-stk"></div><div class="nmc-tell" hidden><button type="button" class="nmc-btn nmc-gold" data-mc="tell">${MC_IC.user}<span>Tell Nova about you</span></button></div>`+
-        `<p class="nmc-pnote">Nova reads the whole profile at the start of each talk.</p></div></div>`+
+        `<div class="nmc-stk"></div><div class="nmc-tell" hidden><button type="button" class="nmc-btn nmc-gold" data-mc="tell">${MC_IC.user}<span>Tell Nova AI about you</span></button></div>`+
+        `<p class="nmc-pnote">Nova AI reads the whole profile at the start of each talk.</p></div></div>`+
       `<div class="nmc-ft"><span data-mc-count></span><span class="nmc-meter"><i><b></b></i><span data-mc-fill></span></span><button type="button" class="nmc-lk" data-mc="folder">${MC_IC.folder}<span>Open folder</span></button></div>`+
       `</div>`;
     mcdHead(b);mcdWire(b);
@@ -252,7 +252,7 @@ function mcdField(cls,value,label){
 const mcdFocusEnd=ta=>{ta.focus({preventScroll:true});ta.setSelectionRange(ta.value.length,ta.value.length);mcdGrow(ta);};
 function mcdErr(e){
   const m=String(e?.message??e??'');
-  if(/^memory: off/.test(m))return 'Memory is off in Settings > Nova.';
+  if(/^memory: off/.test(m))return 'Memory is off in Settings > Nova AI.';
   return /^(?:memory|note|profile|recall): /.test(m)?m.replace(/^\w+: /,'').replace(/^./,c=>c.toUpperCase()).slice(0,200):'That did not work.';
 }
 /* Edit: the note's text in a field; its Edit button says Save */
@@ -287,7 +287,7 @@ async function mcdEditSave(e,b,id){
   catch(e){mcdLog('edit',false,t0);toast('Could not save the note: '+mcdErr(e),5000);}
   MCD.busy=false;
 }
-/* Forget: Helm's question first, then to the Recycle Bin. Only the user's own click (Nova forgets through her tool) */
+/* Forget: Nova's question first, then to the Recycle Bin. Only the user's own click (Nova AI forgets through her tool) */
 async function mcdForget(e,id){
   if(!e.isTrusted||MCD.busy)return;
   const x=MCD.notes.find(n=>n.id===id);if(!x)return;
@@ -325,15 +325,15 @@ function mcdSkip(e){const a=mcdAsk();if(memSkip(e))toast(a?.forget?'Kept':'Skipp
 async function mcdFolder(){try{await memoryApi().openDir();}catch(e){toast('Could not open the folder: '+mcdErr(e),5000);}}
 async function mcdTurnOn(e){
   if(!e.isTrusted)return;
-  try{await memoryApi().dirSet({on:true});MEM.on=true;toast('Memory is on. Nova uses it from the next talk.');log.info('nova','memory',{op:'on',ok:true,ms:0,n:0});}
+  try{await memoryApi().dirSet({on:true});MEM.on=true;toast('Memory is on. Nova AI uses it from the next talk.');log.info('nova','memory',{op:'on',ok:true,ms:0,n:0});}
   catch(err){toast('Could not turn memory on: '+mcdErr(err),5000);}
   mcdLoad();
 }
-/* Tell Nova about you: the form; with memory off it asks to turn memory on first */
+/* Tell Nova AI about you: the form; with memory off it asks to turn memory on first */
 async function mcdTell(e){
   if(!e.isTrusted)return;
   if(!MCD.on){
-    const ans=await askChoice('Turn memory on?','Nova keeps a short profile and notes about you in a folder on this PC and reads them in each talk.',[['cancel','Cancel'],['on','Turn on',true]]);
+    const ans=await askChoice('Turn memory on?','Nova AI keeps a short profile and notes about you in a folder on this PC and reads them in each talk.',[['cancel','Cancel'],['on','Turn on',true]]);
     if(ans!=='on')return;
     try{await memoryApi().dirSet({on:true});MEM.on=MCD.on=true;}catch(err){toast('Could not turn memory on: '+mcdErr(err),5000);return;}
   }
@@ -346,16 +346,16 @@ nsReg('memory',{
   /* D's card at the 16 px size; memory off is one band and a line, as tall as its content */
   get w(){return MCD.on?590:320;},get h(){return MCD.on?540:0;},
   label:()=>'Memory',
-  /* the gold dot: Nova saved something not seen yet, or her memory question is up */
+  /* the gold dot: Nova AI saved something not seen yet, or her memory question is up */
   chip:b=>b.classList.toggle('new',!!MEM.dot||memOpen()),
-  tip:()=>memOpen()?'Memory, Nova asks something':'Memory',
+  tip:()=>memOpen()?'Memory, Nova AI asks something':'Memory',
   meta:()=>'',
   body:b=>mcdBody(b),
   /* opened: seen, and the vault read again (outside edits show) */
   open:()=>{MEM.dot=false;mcdLoad();},
   always:true});
 /* the chips' wing has the room hubWingMax gives the bar's wing: when the chips need more, the Memory chip steps out
-   (class mem-fit; the card stays reachable from Settings > Nova > Memory's Open card, and opens from the hub button).
+   (class mem-fit; the card stays reachable from Settings > Nova AI > Memory's Open card, and opens from the hub button).
    From hubFit only (a change: chips added or taken away, the dock or the board resized), never per frame */
 function memChipFit(){
   const c=typeof NS!=='undefined'&&NS.chips?.get('memory');if(!c)return;
@@ -391,7 +391,7 @@ async function memAboutOpen(o={}){
   let profile='';try{profile=String(await memoryApi().profile()??'');}catch(e){if(/^memory: off/.test(String(e?.message??e)))return false;}
   if(MFM.el)return true;
   const sec=mcdSections(profile),f=mcdEl('form','nmf ns-q');f.setAttribute('role','dialog');f.setAttribute('aria-label','About you');f.noValidate=true;
-  f.innerHTML=`<div class="nmf-h"><span class="nmf-orb" aria-hidden="true"></span><div><h2>Want Nova to know anything about you?</h2><p>All optional. Nova reads it at the start of each talk.</p></div></div>`+
+  f.innerHTML=`<div class="nmf-h"><span class="nmf-orb" aria-hidden="true"></span><div><h2>Want Nova AI to know anything about you?</h2><p>All optional. Nova AI reads it at the start of each talk.</p></div></div>`+
     `<div class="nmf-grid">`+MF_FIELDS.map(([k,ph,cls,label])=>`<label class="nmf-fld${cls?' full':''}"><span>${label||k}</span><input class="nmf-in" data-mf-sec="${k}" placeholder="${esc(ph)}" dir="auto" spellcheck="false" autocomplete="off"></label>`).join('')+
     `<label class="nmf-fld full"><span>Anything else<em>one note per line</em></span><textarea class="nmf-in" data-mf-else rows="4" dir="auto"></textarea></label>`+
     `<div class="nmf-cnt full" data-mf-cnt>No notes</div></div>`+
@@ -469,13 +469,13 @@ function mfmBusy(f,on){
   sv.textContent=on?'Saving...':'Save';sv.disabled=sk.disabled=on;f.setAttribute('aria-busy',String(on));
 }
 
-/* ---- Settings > Nova: the Memory group ---- */
+/* ---- Settings > Nova AI: the Memory group ---- */
 /* the switch waits, off and disabled, until the settings were read (mcdLoad, from pfShow); a read that failed says so */
 const memSetDirText=()=>MCD.dirRead?MCD.dir:MCD.err?'Could not read the memory settings.':'Reading...';
-const memSetHTML=()=>`<div class="pf-card"><div class="pf-row top" data-mem-row="on"><div class="lb">Memory<small>Nova keeps a short profile and notes about you as Markdown files in a folder, and reads them in each talk. Applies from the next talk.</small></div><button class="mini" data-act="mem-card">Open card</button>${pfSwitch('novaMemory','Memory',MCD.dirRead&&MCD.on,!MCD.dirRead)}</div>`+
-    `<div class="pf-row top" data-mem-row="dir"><div class="lb">Folder<small class="url${MCD.dirRead||!MCD.err?'':' bad'}" data-out="memDir">${esc(memSetDirText())}</small><small>Change folder moves nothing. Nova uses the new folder from the next talk.</small></div><button class="mini" data-act="mem-open">Open folder</button><button class="mini" data-act="mem-change">Change folder</button></div></div>`+
-    `<p class="nv-note">The profile and the notes Nova recalls are sent to Google with the talk.</p>`;
-NOVA_SUM.memory=()=>!MCD.dirRead?(MCD.err?'Could not read the memory settings.':'Reading...'):MCD.on?'On. Nova reads your profile and notes in each talk.':'Off. Nova does not read or keep notes.';
+const memSetHTML=()=>`<div class="pf-card"><div class="pf-row top" data-mem-row="on"><div class="lb">Memory<small>Nova AI keeps a short profile and notes about you as Markdown files in a folder, and reads them in each talk. Applies from the next talk.</small></div><button class="mini" data-act="mem-card">Open card</button>${pfSwitch('novaMemory','Memory',MCD.dirRead&&MCD.on,!MCD.dirRead)}</div>`+
+    `<div class="pf-row top" data-mem-row="dir"><div class="lb">Folder<small class="url${MCD.dirRead||!MCD.err?'':' bad'}" data-out="memDir">${esc(memSetDirText())}</small><small>Change folder moves nothing. Nova AI uses the new folder from the next talk.</small></div><button class="mini" data-act="mem-open">Open folder</button><button class="mini" data-act="mem-change">Change folder</button></div></div>`+
+    `<p class="nv-note">The profile and the notes Nova AI recalls are sent to Google with the talk.</p>`;
+NOVA_SUM.memory=()=>!MCD.dirRead?(MCD.err?'Could not read the memory settings.':'Reading...'):MCD.on?'On. Nova AI reads your profile and notes in each talk.':'Off. Nova AI does not read or keep notes.';
 function memSetPaint(){
   const el=PF.el;if(!el||PF.cur!=='nova')return;
   const sw=el.querySelector('[data-sw=novaMemory]');if(sw){sw.setAttribute('aria-checked',String(MCD.dirRead&&MCD.on));sw.disabled=!MCD.dirRead;}
@@ -499,7 +499,7 @@ async function memSetOn(on){
   const t0=performance.now();
   MCD.on=on;memSetPaint();
   try{const d=await memoryApi().dirSet({on});MCD.on=MEM.on=d?.on!==false;mcdLog(on?'on':'off',true,t0);
-    toast(MCD.on?'Memory is on. Nova uses it from the next talk.':'Memory is off from the next talk. Your files stay in the folder.');}
+    toast(MCD.on?'Memory is on. Nova AI uses it from the next talk.':'Memory is off from the next talk. Your files stay in the folder.');}
   catch(e){MCD.on=!on;mcdLog(on?'on':'off',false,t0);toast('Could not change memory: '+mcdErr(e),5000);}
   mcdLoad();
 }
@@ -521,14 +521,14 @@ async function memDirRisky(p){
 }
 async function memSetDir(){
   if(!IN_TAURI){toast('The demo has no folder.');return;}
-  let p;try{p=await desktop.helm.clonePick(MCD.dir||null);}catch(e){toast('Could not open the folder picker: '+mcdErr(e),5000);return;}
+  let p;try{p=await desktop.nova.clonePick(MCD.dir||null);}catch(e){toast('Could not open the folder picker: '+mcdErr(e),5000);return;}
   if(!p)return;
-  /* a folder that is not Nova's own (a drive root, the home folder, a system folder) or already holds notes: ask once */
+  /* a folder that is not Nova AI's own (a drive root, the home folder, a system folder) or already holds notes: ask once */
   if(await memDirRisky(p)){
-    const ans=await askChoice('Use this folder?','This folder already holds files. Nova will treat every note file in its Notes folder as her memory. Use it anyway?',[['cancel','Cancel',false,true],['use','Use it']]);
+    const ans=await askChoice('Use this folder?','This folder already holds files. Nova AI will treat every note file in its Notes folder as her memory. Use it anyway?',[['cancel','Cancel',false,true],['use','Use it']]);
     if(ans!=='use')return;}
   const t0=performance.now();
-  try{const d=await memoryApi().dirSet({dir:p});MCD.dir=String(d?.dir??p);mcdLog('dir',true,t0);toast('Nova uses this folder from the next talk.');}
+  try{const d=await memoryApi().dirSet({dir:p});MCD.dir=String(d?.dir??p);mcdLog('dir',true,t0);toast('Nova AI uses this folder from the next talk.');}
   catch(e){mcdLog('dir',false,t0);toast('Could not use that folder: '+mcdErr(e),5000);}
   mcdLoad();
 }

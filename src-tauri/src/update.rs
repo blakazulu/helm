@@ -1,16 +1,16 @@
 //! Update check and in-app update (docs/superpowers/specs/2026-12-02-update-check-design.md).
 //!
 //! One anonymous request to GitHub's latest release at start, a download that only runs after both its size and its
-//! SHA-256 match what GitHub lists, and the per-user NSIS installer started outside Helm's kill-on-close job. The
+//! SHA-256 match what GitHub lists, and the per-user NSIS installer started outside Nova's kill-on-close job. The
 //! first half of this file is pure (parsing, comparing, the host rule) so it is tested without a network.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// The largest installer Helm will download.
+/// The largest installer Nova will download.
 pub const MAX_SIZE: u64 = 64 * 1024 * 1024;
 
-/// A newer release Helm can install: what the popup shows and what the download checks.
+/// A newer release Nova can install: what the popup shows and what the download checks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offer {
     /// `0.11.3` (the tag without its `v`).
@@ -98,7 +98,7 @@ pub struct Section {
     pub items: Vec<String>,
 }
 
-/// One released version in Helm's changelog.
+/// One released version in Nova's changelog.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Release {
     pub version: String,
@@ -190,7 +190,7 @@ pub fn releases_from(text: &str) -> Vec<Release> {
     out
 }
 
-/// Helm's own changelog, built into the program, so past versions show without a network.
+/// Nova's own changelog, built into the program, so past versions show without a network.
 pub fn changelog() -> Vec<Release> {
     releases_from(include_str!("../../CHANGELOG.md"))
 }
@@ -209,7 +209,7 @@ pub fn offer_from(json: &str, current: &str) -> Option<Offer> {
         return None;
     }
     let version = tag.strip_prefix('v')?;
-    let name = format!("Helm_{version}_x64-setup.exe");
+    let name = format!("Nova_{version}_x64-setup.exe");
     let asset = v.get("assets")?.as_array()?.iter().find(|a| a.get("name").and_then(Value::as_str) == Some(name.as_str()))?;
     let size = asset.get("size")?.as_u64()?;
     if size == 0 || size > MAX_SIZE {
@@ -284,13 +284,13 @@ pub fn host_allowed(url: &str, policy: &Policy) -> bool {
 /// When the installer runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallMode {
-    /// Update now: silent, update mode, and start Helm again (as the signed-in user, never elevated).
+    /// Update now: silent, update mode, and start Nova again (as the signed-in user, never elevated).
     Now,
-    /// Update on next close: silent, update mode, and do not start Helm again.
+    /// Update on next close: silent, update mode, and do not start Nova again.
     OnClose,
 }
 
-/// The NSIS installer's arguments. `/UPDATE` makes it refuse a downgrade; `/R` starts Helm again afterwards.
+/// The NSIS installer's arguments. `/UPDATE` makes it refuse a downgrade; `/R` starts Nova again afterwards.
 pub fn installer_args(mode: InstallMode) -> Vec<&'static str> {
     match mode {
         InstallMode::Now => vec!["/S", "/UPDATE", "/R"],
@@ -342,7 +342,7 @@ pub enum CheckError {
     Bad,
 }
 
-/// Why a download did not become a file Helm may run.
+/// Why a download did not become a file Nova may run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DownloadError {
     /// The offer or a redirect is not allowed (host, scheme, version, size or digest not usable).
@@ -382,7 +382,7 @@ enum Fetch {
 }
 
 /// A client that never follows a redirect by itself (this file does, hop by hop), uses Windows' own TLS and sends
-/// only a user agent of `Helm`: no version, no identifier.
+/// only a user agent of `Nova`: no version, no identifier.
 fn agent(policy: &Policy, total: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .max_redirects(0)
@@ -399,7 +399,7 @@ fn agent(policy: &Policy, total: Duration) -> ureq::Agent {
         .timeout_global(Some(total))
         // a stalled connection ends (and so does Cancel's wait) instead of hanging for the whole limit
         .timeout_recv_body(Some(Duration::from_secs(30)))
-        .user_agent("Helm")
+        .user_agent("Nova")
         .build()
         .into()
 }
@@ -422,7 +422,7 @@ fn get(agent: &ureq::Agent, url: &str, policy: &Policy) -> Result<ureq::http::Re
     Err(Fetch::Refused)
 }
 
-/// Asks `api_url` (GitHub's latest release) whether there is a newer Helm than `current`. A repository without a
+/// Asks `api_url` (GitHub's latest release) whether there is a newer Nova than `current`. A repository without a
 /// release (404) is "nothing newer". Anything that is not a release is [`CheckError::Bad`].
 pub fn check(api_url: &str, current: &str, policy: &Policy) -> Result<Option<Offer>, CheckError> {
     let agent = agent(policy, Duration::from_secs(15));
@@ -444,7 +444,7 @@ fn lower_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Downloads the offer's installer into `dir` as `Helm_<version>_x64-setup.exe`. The file exists only when its length
+/// Downloads the offer's installer into `dir` as `Nova_<version>_x64-setup.exe`. The file exists only when its length
 /// equals the listed size and its SHA-256 equals the listed digest; on any error nothing is left behind. `progress`
 /// gets the bytes so far; `cancel` stops it between reads. The offer is checked again here (it may come from the page).
 pub fn download(
@@ -459,7 +459,7 @@ pub fn download(
         return Err(DownloadError::Refused);
     }
     std::fs::create_dir_all(dir).map_err(|_| DownloadError::Disk)?;
-    let name = format!("Helm_{}_x64-setup.exe", offer.version);
+    let name = format!("Nova_{}_x64-setup.exe", offer.version);
     let part = dir.join(format!("{name}.part"));
     let done = dir.join(&name);
     let result = fetch_to(offer, &part, policy, cancel, progress).and_then(|()| {
@@ -479,7 +479,7 @@ fn fetch_to(offer: &Offer, part: &Path, policy: &Policy, cancel: &AtomicBool, pr
 /// Downloads `url` into `part`, which then has exactly `size` bytes with the SHA-256 `sha256` (an error otherwise; the
 /// caller removes `part`). Every address and redirect is checked with [`host_allowed`] before it is requested; a body
 /// longer than `size` stops at once. `progress` gets the bytes so far; `cancel` stops it between reads. Also the wake
-/// word's model files (nova_wake.rs), whose size and hash Helm pins.
+/// word's model files (nova_wake.rs), whose size and hash Nova pins.
 pub fn fetch_pinned(
     url: &str,
     size: u64,
@@ -552,8 +552,8 @@ use std::sync::{Arc, Mutex};
 
 use crate::e2e;
 
-/// GitHub's latest-release address for Helm.
-const API_URL: &str = "https://api.github.com/repos/blakazulu/helm/releases/latest";
+/// GitHub's latest-release address for Nova.
+const API_URL: &str = "https://api.github.com/repos/blakazulu/nova/releases/latest";
 
 /// Whether to ask GitHub now. A manual check (Settings > About and logs > Check now) always asks. At start it asks only when
 /// the switch is on, and never in a debug build (`cargo tauri dev`) unless the tests gave an address.
@@ -561,7 +561,7 @@ pub fn should_check(enabled: bool, manual: bool, debug_build: bool, has_override
     manual || (enabled && (!debug_build || has_override))
 }
 
-/// An override from the environment counts only in sandbox mode (the tests), never in the user's Helm.
+/// An override from the environment counts only in sandbox mode (the tests), never in the user's Nova.
 pub fn sandbox_only(active: bool, value: Option<String>) -> Option<String> {
     if active { value.filter(|v| !v.is_empty()) } else { None }
 }
@@ -588,15 +588,15 @@ pub fn launch_plan(file: &Path, mode: InstallMode, run: Option<&str>) -> (OsStri
     }
 }
 
-/// Starts the installer and does not wait for it. It runs detached and in no job of Helm's, so it keeps going when
-/// Helm closes (every child of Helm's kill-on-close job ends with Helm; this one is never put in it).
+/// Starts the installer and does not wait for it. It runs detached and in no job of Nova's, so it keeps going when
+/// Nova closes (every child of Nova's kill-on-close job ends with Nova; this one is never put in it).
 pub fn start_installer(file: &Path, mode: InstallMode) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-    let run = sandbox_only(e2e::active(), std::env::var("HELM_UPDATE_RUN").ok());
+    let run = sandbox_only(e2e::active(), std::env::var("NOVA_UPDATE_RUN").ok());
     let (program, args) = launch_plan(file, mode, run.as_deref());
-    // Helm usually runs as administrator; the installer is per-user and must not inherit that token (a program of the
+    // Nova usually runs as administrator; the installer is per-user and must not inherit that token (a program of the
     // user's could have swapped the file). Never in sandbox mode, and never falling back to the admin token.
     if run.is_none() && !e2e::active() && crate::admin::is_elevated() {
         let line = format!("\"{}\" {}", file.display(), args.iter().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" "));
@@ -620,7 +620,7 @@ struct Inner {
     offer: Option<Offer>,
     /// The downloaded, checked installer.
     file: Option<PathBuf>,
-    /// Install it when Helm closes.
+    /// Install it when Nova closes.
     scheduled: bool,
 }
 
@@ -664,7 +664,7 @@ impl UpdateState {
         self.lock().scheduled = on;
     }
 
-    /// The installer to run when Helm closes: only when scheduled, and only while the file is still there.
+    /// The installer to run when Nova closes: only when scheduled, and only while the file is still there.
     pub fn take_scheduled_file(&self) -> Option<PathBuf> {
         let i = self.lock();
         if !i.scheduled {
@@ -720,8 +720,8 @@ mod tests {
             "prerelease": false,
             "body": body,
             "assets": [
-                {"name": "SHA256SUMS.txt", "size": 92, "browser_download_url": "https://github.com/blakazulu/helm/releases/download/x/SHA256SUMS.txt", "digest": format!("sha256:{HEX}")},
-                {"name": asset, "size": size, "browser_download_url": format!("https://github.com/blakazulu/helm/releases/download/{tag}/{asset}"), "digest": digest},
+                {"name": "SHA256SUMS.txt", "size": 92, "browser_download_url": "https://github.com/blakazulu/nova/releases/download/x/SHA256SUMS.txt", "digest": format!("sha256:{HEX}")},
+                {"name": asset, "size": size, "browser_download_url": format!("https://github.com/blakazulu/nova/releases/download/{tag}/{asset}"), "digest": digest},
             ],
         })
         .to_string()
@@ -730,7 +730,7 @@ mod tests {
     /// The release notes exactly as `notes()` in tools/release-check.mjs writes them (the part the popup reads).
     fn notes_body(bullets: &[&str]) -> String {
         format!(
-            "Helm for Windows 10 and 11. Download `Helm_0.11.3_x64-setup.exe` below and run it.\n\n## Before you install\n\n- **The installer is not signed**, so Windows may warn.\n\n## Changes in this version\n\n{}\n\nAll versions: [CHANGELOG.md](https://github.com/blakazulu/helm/blob/v0.11.3/CHANGELOG.md)\n",
+            "Nova for Windows 10 and 11. Download `Nova_0.11.3_x64-setup.exe` below and run it.\n\n## Before you install\n\n- **The installer is not signed**, so Windows may warn.\n\n## Changes in this version\n\n{}\n\nAll versions: [CHANGELOG.md](https://github.com/blakazulu/nova/blob/v0.11.3/CHANGELOG.md)\n",
             bullets.join("\n")
         )
     }
@@ -761,7 +761,7 @@ mod tests {
         assert!(notes[2].ends_with("..."));
         assert!(notes[2].starts_with("A very long line"));
         assert!(!notes[2].ends_with(' '));
-        assert!(notes_from("Helm for Windows.\n\n## Before you install\n\n- not a change\n").is_empty());
+        assert!(notes_from("Nova for Windows.\n\n## Before you install\n\n- not a change\n").is_empty());
         assert!(notes_from("").is_empty());
         assert_eq!(notes_from(&notes_body(&["- x"; 30])).len(), 20);
         // only bullets: prose and sub-headings under the heading are not notes, and the next heading ends the part
@@ -771,34 +771,34 @@ mod tests {
 
     #[test]
     fn offer_needs_the_installer_and_its_digest() {
-        let ok = release("v0.11.3", "Helm_0.11.3_x64-setup.exe", &format!("sha256:{HEX}"), 4_489_980, &notes_body(&["- A fix"]));
+        let ok = release("v0.11.3", "Nova_0.11.3_x64-setup.exe", &format!("sha256:{HEX}"), 4_489_980, &notes_body(&["- A fix"]));
         let offer = offer_from(&ok, "0.11.2").expect("an offer");
         assert_eq!(offer.version, "0.11.3");
         assert_eq!(offer.size, 4_489_980);
         assert_eq!(offer.sha256, HEX);
         assert_eq!(offer.notes, vec!["A fix".to_string()]);
-        assert_eq!(offer.url, "https://github.com/blakazulu/helm/releases/download/v0.11.3/Helm_0.11.3_x64-setup.exe");
+        assert_eq!(offer.url, "https://github.com/blakazulu/nova/releases/download/v0.11.3/Nova_0.11.3_x64-setup.exe");
         // an uppercase digest is accepted and kept lowercase
-        let up = release("v0.11.3", "Helm_0.11.3_x64-setup.exe", &format!("sha256:{}", HEX.to_uppercase()), 10, "");
+        let up = release("v0.11.3", "Nova_0.11.3_x64-setup.exe", &format!("sha256:{}", HEX.to_uppercase()), 10, "");
         assert_eq!(offer_from(&up, "0.11.2").unwrap().sha256, HEX);
 
         let none = |json: String| assert!(offer_from(&json, "0.11.2").is_none(), "{json}");
-        none(release("v0.11.3", "Helm_0.11.3_x64-setup.exe", "", 10, ""));
-        none(release("v0.11.3", "Helm_0.11.3_x64-setup.exe", &format!("md5:{HEX}"), 10, ""));
-        none(release("v0.11.3", "Helm_0.11.3_x64-setup.exe", "sha256:abc", 10, ""));
-        none(release("v0.11.3", "Helm_0.11.3_x64-setup.exe", &format!("sha256:{HEX}"), 64 * 1024 * 1024 + 1, ""));
-        none(release("v0.11.3", "Helm_0.11.3_x64-setup.exe", &format!("sha256:{HEX}"), 0, ""));
-        none(release("v0.11.3", "Helm_0.11.4_x64-setup.exe", &format!("sha256:{HEX}"), 10, ""));
-        none(release("v0.11.3", "Helm_0.11.3_x64-setup.zip", &format!("sha256:{HEX}"), 10, ""));
-        none(release("v0.11.2", "Helm_0.11.2_x64-setup.exe", &format!("sha256:{HEX}"), 10, ""));
-        none(release("v0.11.3-rc1", "Helm_0.11.3-rc1_x64-setup.exe", &format!("sha256:{HEX}"), 10, ""));
+        none(release("v0.11.3", "Nova_0.11.3_x64-setup.exe", "", 10, ""));
+        none(release("v0.11.3", "Nova_0.11.3_x64-setup.exe", &format!("md5:{HEX}"), 10, ""));
+        none(release("v0.11.3", "Nova_0.11.3_x64-setup.exe", "sha256:abc", 10, ""));
+        none(release("v0.11.3", "Nova_0.11.3_x64-setup.exe", &format!("sha256:{HEX}"), 64 * 1024 * 1024 + 1, ""));
+        none(release("v0.11.3", "Nova_0.11.3_x64-setup.exe", &format!("sha256:{HEX}"), 0, ""));
+        none(release("v0.11.3", "Nova_0.11.4_x64-setup.exe", &format!("sha256:{HEX}"), 10, ""));
+        none(release("v0.11.3", "Nova_0.11.3_x64-setup.zip", &format!("sha256:{HEX}"), 10, ""));
+        none(release("v0.11.2", "Nova_0.11.2_x64-setup.exe", &format!("sha256:{HEX}"), 10, ""));
+        none(release("v0.11.3-rc1", "Nova_0.11.3-rc1_x64-setup.exe", &format!("sha256:{HEX}"), 10, ""));
         none("{".to_string());
         none(String::new());
         none("<html>rate limited</html>".to_string());
         none(r#"{"message":"API rate limit exceeded"}"#.to_string());
         // a draft or a pre-release is never offered, even if it ever reached this function
-        none(release("v0.11.3", "Helm_0.11.3_x64-setup.exe", &format!("sha256:{HEX}"), 10, "").replace("\"draft\":false", "\"draft\":true"));
-        none(release("v0.11.3", "Helm_0.11.3_x64-setup.exe", &format!("sha256:{HEX}"), 10, "").replace("\"prerelease\":false", "\"prerelease\":true"));
+        none(release("v0.11.3", "Nova_0.11.3_x64-setup.exe", &format!("sha256:{HEX}"), 10, "").replace("\"draft\":false", "\"draft\":true"));
+        none(release("v0.11.3", "Nova_0.11.3_x64-setup.exe", &format!("sha256:{HEX}"), 10, "").replace("\"prerelease\":false", "\"prerelease\":true"));
     }
 
     #[test]
@@ -806,7 +806,7 @@ mod tests {
         let real = Policy::real();
         for yes in [
             "https://github.com/x",
-            "https://github.com/blakazulu/helm/releases/download/v0.11.3/Helm_0.11.3_x64-setup.exe",
+            "https://github.com/blakazulu/nova/releases/download/v0.11.3/Nova_0.11.3_x64-setup.exe",
             "https://objects.githubusercontent.com/x",
             "https://release-assets.githubusercontent.com/x?sig=1",
             "https://GitHub.com/x",
@@ -927,7 +927,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!("helm-update-test-{}-{}-{name}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+        let dir = std::env::temp_dir().join(format!("nova-update-test-{}-{}-{name}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -959,12 +959,12 @@ mod tests {
     fn latest_json(port: u16, tag: &str) -> String {
         release(
             tag,
-            &format!("Helm_{}_x64-setup.exe", &tag[1..]),
+            &format!("Nova_{}_x64-setup.exe", &tag[1..]),
             &format!("sha256:{HEX}"),
             1000,
             &notes_body(&["- A fix"]),
         )
-        .replace("https://github.com/blakazulu/helm/releases/download", &format!("http://127.0.0.1:{port}/dl"))
+        .replace("https://github.com/blakazulu/nova/releases/download", &format!("http://127.0.0.1:{port}/dl"))
     }
 
     #[test]
@@ -1017,10 +1017,10 @@ mod tests {
         let dir = scratch("ok");
         let mut last = 0u64;
         let file = download(&offer_for(s.port, "/a.exe", &bytes), &dir, &local(), &AtomicBool::new(false), &mut |n| last = n).unwrap();
-        assert_eq!(file.file_name().unwrap().to_string_lossy(), "Helm_0.11.3_x64-setup.exe");
+        assert_eq!(file.file_name().unwrap().to_string_lossy(), "Nova_0.11.3_x64-setup.exe");
         assert_eq!(std::fs::read(&file).unwrap(), bytes);
         assert_eq!(last, bytes.len() as u64);
-        assert_eq!(files_in(&dir), vec!["Helm_0.11.3_x64-setup.exe".to_string()]);
+        assert_eq!(files_in(&dir), vec!["Nova_0.11.3_x64-setup.exe".to_string()]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1057,7 +1057,7 @@ mod tests {
     #[test]
     fn download_refuses_a_redirect_to_another_host_and_too_many_redirects() {
         let bytes = installer_bytes();
-        let s = serve(|_| Box::new(|_p, st| { let _ = st.write_all(&http("302 Found", &[("Location", "https://evil.example/Helm.exe")], b"")); }));
+        let s = serve(|_| Box::new(|_p, st| { let _ = st.write_all(&http("302 Found", &[("Location", "https://evil.example/Nova.exe")], b"")); }));
         let dir = scratch("redir");
         assert_eq!(download(&offer_for(s.port, "/a.exe", &bytes), &dir, &local(), &AtomicBool::new(false), &mut |_| {}), Err(DownloadError::Refused));
         assert!(files_in(&dir).is_empty());
@@ -1192,7 +1192,7 @@ mod tests {
     #[test]
     fn the_address_is_githubs_unless_the_sandbox_overrides_it() {
         let (url, policy) = endpoint(None);
-        assert_eq!(url, "https://api.github.com/repos/blakazulu/helm/releases/latest");
+        assert_eq!(url, "https://api.github.com/repos/blakazulu/nova/releases/latest");
         assert!(policy.https_only && policy.extra_hosts.is_empty());
         let (url, policy) = endpoint(Some("http://127.0.0.1:5000/latest".into()));
         assert_eq!(url, "http://127.0.0.1:5000/latest");
@@ -1207,7 +1207,7 @@ mod tests {
 
     #[test]
     fn the_installer_command_runs_the_override_only_when_given() {
-        let file = Path::new("C:\\data\\updates\\Helm_0.11.3_x64-setup.exe");
+        let file = Path::new("C:\\data\\updates\\Nova_0.11.3_x64-setup.exe");
         let (program, args) = launch_plan(file, InstallMode::Now, None);
         assert_eq!(program, file.as_os_str());
         assert_eq!(args, vec!["/S", "/UPDATE", "/R"]);
@@ -1225,7 +1225,7 @@ mod tests {
         st.set_offer(o.clone());
         assert_eq!(st.offer(), Some(o));
         let dir = scratch("state");
-        let f = dir.join("Helm_0.11.3_x64-setup.exe");
+        let f = dir.join("Nova_0.11.3_x64-setup.exe");
         std::fs::write(&f, b"x").unwrap();
         st.set_file(f.clone());
         assert!(st.take_scheduled_file().is_none(), "downloaded but not scheduled");
@@ -1259,8 +1259,8 @@ mod tests {
     fn the_release_check_may_ask_api_github_com_but_a_download_may_not() {
         let check = Policy::for_check();
         let real = Policy::real();
-        assert!(host_allowed("https://api.github.com/repos/blakazulu/helm/releases/latest", &check));
-        assert!(!host_allowed("https://api.github.com/repos/blakazulu/helm/releases/latest", &real));
+        assert!(host_allowed("https://api.github.com/repos/blakazulu/nova/releases/latest", &check));
+        assert!(!host_allowed("https://api.github.com/repos/blakazulu/nova/releases/latest", &real));
         assert!(!host_allowed("http://api.github.com/x", &check), "https only");
         assert!(!host_allowed("https://api.github.com:8443/x", &check));
         assert!(!host_allowed("https://evilapi.github.com.example.com/x", &check));
@@ -1270,7 +1270,7 @@ mod tests {
 
     #[test]
     fn file_matches_needs_the_same_size_and_checksum() {
-        let dir = std::env::temp_dir().join(format!("helm-fm-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nova-fm-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("a.exe");
         std::fs::write(&f, b"hello").unwrap();

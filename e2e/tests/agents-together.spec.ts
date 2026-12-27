@@ -6,7 +6,7 @@ import { expect, test } from '../fixtures';
 
 /**
  * Agents together (round 89, parts 136 and 324): one agent asks another for help, and a team of an orchestrator, a builder
- * and a reviewer. The app's tests write the request files helm.exe --team-tool writes and read its replies.
+ * and a reviewer. The app's tests write the request files nova.exe --team-tool writes and read its replies.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const ready = (page: Page) => expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
@@ -54,7 +54,7 @@ test.describe('Agents ask each other (app)', { tag: ['@app', '@agents'] }, () =>
     await expect(page.locator('.tm-msg')).toContainText('1 problem');
   });
 
-  test("the team's push: Helm commits and pushes for real after the click, and a failed push goes back to the orchestrator", async ({ app, sandbox }) => {
+  test("the team's push: Nova commits and pushes for real after the click, and a failed push goes back to the orchestrator", async ({ app, sandbox }) => {
     const { page } = app;
     await ready(page);
     const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' });
@@ -63,7 +63,7 @@ test.describe('Agents ask each other (app)', { tag: ['@app', '@agents'] }, () =>
     fs.writeFileSync(path.join(dir, 'a.txt'), 'a\n');
     git(bare, 'init', '--quiet', '--bare', '--initial-branch=main');
     git(dir, 'init', '--quiet', '--initial-branch=main');
-    for (const [k, v] of [['user.name', 'Helm E2E'], ['user.email', 'e2e@helm.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git(dir, 'config', k, v);
+    for (const [k, v] of [['user.name', 'Nova E2E'], ['user.email', 'e2e@nova.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git(dir, 'config', k, v);
     git(dir, 'add', '-A');
     git(dir, 'commit', '--quiet', '--no-verify', '-m', 'first');
     git(dir, 'remote', 'add', 'origin', bare);
@@ -125,7 +125,7 @@ test.describe('A team that holds up on its own (app)', { tag: ['@app', '@agents'
     await expect(read).toContainText('The builder asks');
     await expect(read).toContainText('Red or blue?');
     await expect(page.locator('.tm-now')).toHaveText('Builder to orchestrator: a question about A');
-    expect(((await js(page, "novaRunTool('helm_tool',{tool:'team',args:'{}'})")) as { said: string }).said).toContain('asked the orchestrator a question');
+    expect(((await js(page, "novaRunTool('nova_tool',{tool:'team',args:'{}'})")) as { said: string }).said).toContain('asked the orchestrator a question');
     // nothing is pushed or ended over it, and asking for work gives it again
     for (const [tool, x] of [['ship', { message: 'x' }], ['goal_met', { summary: 'x' }]] as const) {
       await call('manager', tool, x);
@@ -159,7 +159,7 @@ test.describe('A team that holds up on its own (app)', { tag: ['@app', '@agents'
     await call('builder', 'finish_work', { result: 'Done' });
     await expect.poll(() => js(page, '!!TEAM.t.reviewer'), { timeout: 20_000 }).toBe(true);
 
-    // Helm closed with the question open: the orchestrator answers after the restart, and a new builder gets the whole task
+    // Nova closed with the question open: the orchestrator answers after the restart, and a new builder gets the whole task
     await js(page, '(teamStop(),teamClose(),1)');
     await start(kept.replace(/"sids":\{[^}]*\}/, '"sids":{}'));
     await call('manager', 'get_work');
@@ -171,7 +171,7 @@ test.describe('A team that holds up on its own (app)', { tag: ['@app', '@agents'
     await js(page, '(teamStop(),teamClose(),[aiLook,AIC.info,aiCmd,tmSay,tmType]=__k,1)');
   });
 
-  test('the check before a review, a loop Helm sees itself, the reminder, and a team that goes on after a restart', async ({ app, sandbox }) => {
+  test('the check before a review, a loop Nova sees itself, the reminder, and a team that goes on after a restart', async ({ app, sandbox }) => {
     const { page } = app;
     await ready(page);
     const dir = path.join(sandbox, 'teamhold');
@@ -254,13 +254,13 @@ test.describe('A team that holds up on its own (app)', { tag: ['@app', '@agents'
     await js(page, 'TEAM.quiet=99;teamPaint();1');
     await expect(page.locator('.tm-now')).toContainText('stopped before it finished');
 
-    // Helm closes: the team is kept, with the sessions, and goes on only after a yes
+    // Nova closes: the team is kept, with the sessions, and goes on only after a yes
     const sid = '11111111-2222-4333-8444-555555555555';
     await js(page, `(TEAM.t.manager.sid='${sid}',teamPaint(),1)`);
     await expect.poll(() => js(page, 'teamKept()?.sids.manager')).toBe(sid);
     await js(page, "(teamUngroup(true),[...tiles].filter(t=>t.ai).forEach(t=>closeTile(t)),1)");
     const kept = await js<string>(page, 'JSON.stringify(teamKept())');
-    expect(((await js(page, "novaRunTool('helm_tool',{tool:'team',args:'{}'})")) as { said: string }).said).toContain('was at work in teamhold');
+    expect(((await js(page, "novaRunTool('nova_tool',{tool:'team',args:'{}'})")) as { said: string }).said).toContain('was at work in teamhold');
     await js(page, '(teamOffer(),1)');
     await expect(page.locator('.dlg')).toContainText('0 of 2 tasks done');
     expect(await js(page, '!TEAM')).toBe(true);
@@ -279,7 +279,7 @@ test.describe('A team that holds up on its own (app)', { tag: ['@app', '@agents'
     await call('manager', 'get_work');
     expect(await said()).toMatch(/Hold up[^]*1\. A \(at work\)[^]*The review/);
     await js(page, '(teamClose(),[aiLook,AIC.info,aiCmd,tmSay,tmType]=__k,1)');
-    expect(await js(page, "tmArgs('claude','builder',defaultShell(),true)+aiCmd('codex',defaultShell(),'SID',' -c x')")).toMatch(/Helm was restarted[^]* resume SID -c x$/);
+    expect(await js(page, "tmArgs('claude','builder',defaultShell(),true)+aiCmd('codex',defaultShell(),'SID',' -c x')")).toMatch(/Nova was restarted[^]* resume SID -c x$/);
   });
 });
 
@@ -420,8 +420,8 @@ for (const w of ['app', 'demo'] as const)
       await js(page, 'saveLayout()');
       expect(await js(page, "!IN_TAURI||store.get('canvas-terminal-layout').length===tiles.filter(t=>(t.kind==='term'||t.kind==='agent')&&!t.tm).length")).toBe(true);
 
-      // Nova: says how it goes, pauses, and presses no Start
-      expect(((await js(page, "novaRunTool('helm_tool',{tool:'team',args:'{\"action\":\"pause\"}'})")) as { said: string }).said).toBe('Paused the team.');
+      // Nova AI: says how it goes, pauses, and presses no Start
+      expect(((await js(page, "novaRunTool('nova_tool',{tool:'team',args:'{\"action\":\"pause\"}'})")) as { said: string }).said).toBe('Paused the team.');
       expect(await js(page, "NOVA_PRESS_NEVER.some(p=>p.sel&&TEAM.el.querySelector('[data-g=go]').matches(p.sel))")).toBe(true);
       await page.locator('.tmg [data-g=go]').click();
       await has('reviewer');
@@ -429,7 +429,7 @@ for (const w of ['app', 'demo'] as const)
       await expect.poll(turn).toBe('run reviewer');
       await has('reviewer');
       await call('reviewer', 'finish_work', { result: 'Good', problems: 0 });
-      // the push: the user's click only, Helm does it, and the orchestrator hears how it went
+      // the push: the user's click only, Nova does it, and the orchestrator hears how it went
       await js(page, "(globalThis.__was=[tmSay,shipRun,refreshFor],globalThis.__said=[],globalThis.__ran=0,tmSay=(t,x)=>{t.tmHold=null;__said.push(x);},shipRun=async()=>{__ran++;return true;},1)");
       const top = await js<string | null>(page, "(REPOS.size||REPOS.set(FS.norm(rootPath),{top:rootPath,branch:'main',chg:new Map(),ahead:1}),r=>r.ahead=r.ahead||1)([...REPOS.values()][0]),TEAM.cwd=[...REPOS.values()][0].top");
       expect(top).toBeTruthy();
@@ -492,6 +492,6 @@ for (const w of ['app', 'demo'] as const)
       await expect.poll(() => js(page, '!TEAM&&tiles.every(t=>!t.mz&&!t.tm)')).toBe(true);
       await js(page, '([...tiles].forEach(t=>closeTile(t)),1)');
     };
-    if (w === 'app') test('the loop, the group and Nova', async ({ app }) => flow(app.page));
-    else test('the loop, the group and Nova', async ({ preview }) => flow(preview.page));
+    if (w === 'app') test('the loop, the group and Nova AI', async ({ app }) => flow(app.page));
+    else test('the loop, the group and Nova AI', async ({ preview }) => flow(preview.page));
   });

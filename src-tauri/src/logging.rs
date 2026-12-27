@@ -1,11 +1,11 @@
-//! Helm's log: one readable file per day, written so it can be handed to
+//! Nova's log: one readable file per day, written so it can be handed to
 //! Claude to diagnose a problem.
 //!
-//! - `<dir>\helm-YYYY-MM-DD.log`, named by the local date (line timestamps
+//! - `<dir>\nova-YYYY-MM-DD.log`, named by the local date (line timestamps
 //!   stay UTC). A file that would pass `MAX_BYTES` continues in
-//!   `helm-YYYY-MM-DD.1.log`, then `.2.log` and so on, up to `MAX_PARTS`
+//!   `nova-YYYY-MM-DD.1.log`, then `.2.log` and so on, up to `MAX_PARTS`
 //!   parts; then one "log cap reached" line and nothing more that day. Files
-//!   of the newest `KEEP_DAYS` days are kept; older Helm log files are deleted
+//!   of the newest `KEEP_DAYS` days are kept; older Nova log files are deleted
 //!   whenever a day's file is opened. A file that cannot be opened is tried
 //!   again at most every 30 s.
 //! - One line per event:
@@ -14,7 +14,7 @@
 //!   quoted and kept on one line). A panic's backtrace follows on indented lines.
 //! - Error, warn and info are always written; debug only with Detailed logs.
 //! - Lines go straight to the file (no buffer, no background thread), so an
-//!   error or a panic is on disk before anything else happens. Helm logs
+//!   error or a panic is on disk before anything else happens. Nova logs
 //!   little, so this costs nothing noticeable.
 //!
 //! Privacy: callers log metadata only (paths, sizes, timings, exit codes,
@@ -289,9 +289,9 @@ fn render(t: SystemTime, level: &Level, area: &str, v: &Visitor) -> String {
 
 // ---- files ------------------------------------------------------------------
 
-/// `helm-2026-11-26.log` -> ("2026-11-26", 0); `helm-2026-11-26.3.log` -> (.., 3).
+/// `nova-2026-11-26.log` -> ("2026-11-26", 0); `nova-2026-11-26.3.log` -> (.., 3).
 fn parse_name(name: &str) -> Option<(String, u32)> {
-    let rest = name.strip_prefix("helm-")?.strip_suffix(".log")?;
+    let rest = name.strip_prefix("nova-")?.strip_suffix(".log")?;
     let (day, part) = match rest.split_once('.') {
         Some((d, p)) => (d, p.parse().ok()?),
         None => (rest, 0),
@@ -320,7 +320,7 @@ fn log_files(dir: &Path) -> Vec<(PathBuf, String, u32)> {
         .collect()
 }
 
-/// Deletes Helm log files outside the newest `keep` days (today always counts).
+/// Deletes Nova log files outside the newest `keep` days (today always counts).
 fn prune(dir: &Path, today: &str, keep: usize) {
     let files = log_files(dir);
     let mut days: Vec<&str> = files
@@ -378,8 +378,8 @@ impl RollingFile {
 
     fn path(&self) -> PathBuf {
         match self.part {
-            0 => self.dir.join(format!("helm-{}.log", self.day)),
-            n => self.dir.join(format!("helm-{}.{n}.log", self.day)),
+            0 => self.dir.join(format!("nova-{}.log", self.day)),
+            n => self.dir.join(format!("nova-{}.{n}.log", self.day)),
         }
     }
 
@@ -400,7 +400,7 @@ impl RollingFile {
                 self.size = 0;
                 self.retry_at = Some(Instant::now() + RETRY_OPEN);
                 eprintln!(
-                    "helm: could not open the log file {}: {e} (trying again in {} s)",
+                    "nova: could not open the log file {}: {e} (trying again in {} s)",
                     self.path().display(),
                     RETRY_OPEN.as_secs()
                 );
@@ -487,7 +487,7 @@ impl<S: Subscriber> Layer<S> for FileLayer {
 
     fn enabled(&self, meta: &Metadata<'_>, _: Context<'_, S>) -> bool {
         // Other crates only reach the file with warnings and errors.
-        let ours = meta.target().starts_with("helm");
+        let ours = meta.target().starts_with("nova");
         let level = *meta.level();
         level <= Level::WARN
             || (ours && level == Level::INFO)
@@ -506,7 +506,7 @@ impl<S: Subscriber> Layer<S> for FileLayer {
             meta.target()
                 .rsplit("::")
                 .next()
-                .unwrap_or("helm")
+                .unwrap_or("nova")
                 .to_string()
         });
         let now = SystemTime::now();
@@ -868,7 +868,7 @@ mod tests {
             .file_name();
         let name = name.to_string_lossy();
         assert!(
-            name.starts_with("helm-") && name.ends_with(".log") && name.len() == 19,
+            name.starts_with("nova-") && name.ends_with(".log") && name.len() == 19,
             "{name}"
         );
     }
@@ -1059,9 +1059,9 @@ mod tests {
         assert_eq!(
             got,
             [
-                "helm-2026-11-26.1.log",
-                "helm-2026-11-26.2.log",
-                "helm-2026-11-26.log"
+                "nova-2026-11-26.1.log",
+                "nova-2026-11-26.2.log",
+                "nova-2026-11-26.log"
             ],
             "{got:?}"
         );
@@ -1076,14 +1076,14 @@ mod tests {
             "{}",
             caps[0]
         );
-        let last = std::fs::read_to_string(tmp.path().join("helm-2026-11-26.2.log")).unwrap();
+        let last = std::fs::read_to_string(tmp.path().join("nova-2026-11-26.2.log")).unwrap();
         assert!(
             last.trim_end().ends_with(caps[0].as_str()),
             "cap line is not last: {last}"
         );
         // The next day writes again.
         f.write(day1 + Duration::from_secs(86_400), &line);
-        assert!(names(tmp.path()).contains(&"helm-2026-11-27.log".to_string()));
+        assert!(names(tmp.path()).contains(&"nova-2026-11-27.log".to_string()));
     }
 
     #[test]
@@ -1107,9 +1107,9 @@ mod tests {
     fn old_files_pruned_to_14() {
         let tmp = tempfile::tempdir().unwrap();
         for d in 1..=20 {
-            std::fs::write(tmp.path().join(format!("helm-2020-01-{d:02}.log")), "old\n").unwrap();
+            std::fs::write(tmp.path().join(format!("nova-2020-01-{d:02}.log")), "old\n").unwrap();
         }
-        std::fs::write(tmp.path().join("helm-2020-01-20.1.log"), "old\n").unwrap();
+        std::fs::write(tmp.path().join("nova-2020-01-20.1.log"), "old\n").unwrap();
         std::fs::write(tmp.path().join("notes.txt"), "keep me").unwrap();
         let _g = scoped(tmp.path(), false, MAX_BYTES);
         tracing::info!(area = "test", "today");
@@ -1120,20 +1120,20 @@ mod tests {
         names.sort();
         let days: std::collections::BTreeSet<String> = names
             .iter()
-            .filter(|n| n.starts_with("helm-"))
+            .filter(|n| n.starts_with("nova-"))
             .map(|n| n[5..15].to_string())
             .collect();
         assert_eq!(days.len(), KEEP_DAYS, "{names:?}");
         assert!(
-            !names.contains(&"helm-2020-01-07.log".to_string()),
+            !names.contains(&"nova-2020-01-07.log".to_string()),
             "{names:?}"
         );
         assert!(
-            names.contains(&"helm-2020-01-08.log".to_string()),
+            names.contains(&"nova-2020-01-08.log".to_string()),
             "{names:?}"
         );
         assert!(
-            names.contains(&"helm-2020-01-20.1.log".to_string()),
+            names.contains(&"nova-2020-01-20.1.log".to_string()),
             "{names:?}"
         );
         assert!(names.contains(&"notes.txt".to_string()), "{names:?}");
@@ -1142,7 +1142,7 @@ mod tests {
     /// Runs only as the child process of `panic_hook_writes_error_with_backtrace`.
     #[test]
     fn panic_child() {
-        let Some(dir) = std::env::var_os("HELM_PANIC_CHILD_DIR") else {
+        let Some(dir) = std::env::var_os("NOVA_PANIC_CHILD_DIR") else {
             return;
         };
         let _g = init(Path::new(&dir), false);
@@ -1159,7 +1159,7 @@ mod tests {
                 "--nocapture",
                 "--test-threads=1",
             ])
-            .env("HELM_PANIC_CHILD_DIR", tmp.path())
+            .env("NOVA_PANIC_CHILD_DIR", tmp.path())
             .output()
             .unwrap();
         assert!(!out.status.success(), "child did not panic");

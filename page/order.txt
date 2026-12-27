@@ -22,7 +22,7 @@ style/161-nova-s-thinking-pill-round-79-c.css
 style/170-gate-banner-toast.css
 style/180-scrollbars-one-quiet-look-everywhere.css
 style/190-media-previews-images-video-and-audio.css
-style/200-helm-app-tauri-window.css
+style/200-nova-app-tauri-window.css
 style/201-usage-pills.css
 style/202-ai-agents.css
 style/203-agents-together.css
@@ -73,7 +73,7 @@ script/130-shared-state.js
 script/135-ai-agents.js
 script/136-agents-ask.js
 script/140-changed-files.js
-script/150-the-file-watcher-helm-app-only.js
+script/150-the-file-watcher-nova-app-only.js
 script/160-file-view-preview-edit-diff.js
 script/170-file-previews-pdf-word-html-csv-and-exce.js
 script/180-demo-samples.js
@@ -126,7 +126,7 @@ script/490-ship.js
 script/500-the-demo-s-claude.js
 script/510-captain-s-log-round-26.js
 script/520-app-icon.js
-script/530-helm-app-window-frame.js
+script/530-nova-app-window-frame.js
 script/540-full-screen-f11.js
 script/550-function-guardclose.js
 script/560-function-tauridesktop.js
@@ -146,9 +146,9 @@ script/652-nova-s-thinking-pill-round-79-c.js
 script/660-nova-acts-tools.js
 script/670-nova-acts-the-claude-tools.js
 script/680-nova-acts-search-and-files.js
-script/690-nova-sees-and-uses-helm.js
+script/690-nova-sees-and-uses-app.js
 script/700-nova-s-moves-scroll-and-right-click-menu.js
-script/710-nova-s-tool-map-helm-tool.js
+script/710-nova-s-tool-map-app-tool.js
 script/720-the-map-s-entries-machine-pin-file-menu.js
 script/730-the-map-s-entries-reopen-terminal-git.js
 script/740-the-map-s-entry-new-file.js

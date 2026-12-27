@@ -1,4 +1,4 @@
-//! Helm's own CPU and memory, sampled every `INTERVAL` and written to the log.
+//! Nova's own CPU and memory, sampled every `INTERVAL` and written to the log.
 //!
 //! Each sample costs two system calls (process times and memory counters)
 //! plus one process snapshot for the WebView2 processes (the page's memory),
@@ -14,7 +14,7 @@ use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 pub const INTERVAL: Duration = Duration::from_secs(300);
 
 pub struct Sample {
-    /// Share of the whole machine's CPU used by Helm's process since the last
+    /// Share of the whole machine's CPU used by Nova's process since the last
     /// sample (100 means every core busy).
     pub cpu_percent: f64,
     /// Working set (physical memory in use), in MB.
@@ -27,7 +27,7 @@ pub struct Sampler {
     cores: u32,
 }
 
-/// Kernel plus user time Helm's process has used so far.
+/// Kernel plus user time Nova's process has used so far.
 fn cpu_time() -> Duration {
     let (mut c, mut e, mut k, mut u) = Default::default();
     let ok = unsafe { GetProcessTimes(GetCurrentProcess(), &mut c, &mut e, &mut k, &mut u) };
@@ -74,8 +74,8 @@ impl Sampler {
     }
 }
 
-/// The page's memory: the WebView2 processes Helm started (browser, renderer,
-/// GPU, utilities), which `helm.exe`'s own working set does not include.
+/// The page's memory: the WebView2 processes Nova started (browser, renderer,
+/// GPU, utilities), which `nova.exe`'s own working set does not include.
 pub struct WebViews {
     pub procs: usize,
     /// Private working set of all of them, in MB.
@@ -92,7 +92,7 @@ pub fn webviews() -> WebViews {
         .into_iter()
         .filter(|e| e.pid == me || e.name.eq_ignore_ascii_case("msedgewebview2.exe"))
         .collect();
-    // start times, so a process whose parent id was reused by Helm is not counted
+    // start times, so a process whose parent id was reused by Nova is not counted
     let details: std::collections::HashMap<u32, _> = all
         .iter()
         .filter_map(|e| detail(e.pid, false).map(|d| (e.pid, d)))
@@ -111,10 +111,10 @@ pub fn webviews() -> WebViews {
     w
 }
 
-/// Logs Helm's CPU and memory every `INTERVAL`, for as long as Helm runs.
+/// Logs Nova's CPU and memory every `INTERVAL`, for as long as Nova runs.
 pub fn start_sampler() {
     let started = std::thread::Builder::new()
-        .name("helm-perf".into())
+        .name("nova-perf".into())
         .spawn(|| {
             let mut s = Sampler::new();
             loop {

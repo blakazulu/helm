@@ -1,7 +1,7 @@
 /* ==================== Markdown preview ====================
-   markdown-it (lib/markdown-it) loads on the first Markdown preview, as the find add-on does (tfLib): Helm's own file,
+   markdown-it (lib/markdown-it) loads on the first Markdown preview, as the find add-on does (tfLib): Nova's own file,
    never the network. HTML in a file stays text. Links and pictures are the view's business (mdMount): a web link opens
-   the browser, a file opens in Helm and never runs, and nothing on a network share is ever touched (reading \\host\x
+   the browser, a file opens in Nova and never runs, and nothing on a network share is ever touched (reading \\host\x
    sends the user's Windows login to that host). */
 let mdLibP=null,mdIt=null;
 function mdLib(){
@@ -13,12 +13,12 @@ function mdLib(){
     document.head.appendChild(s);
   }));
 }
-/* a heading's id as GitHub makes it (md- keeps it apart from Helm's own ids) */
+/* a heading's id as GitHub makes it (md- keeps it apart from Nova's own ids) */
 const mdSlug=s=>'md-'+s.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu,'').replace(/ /g,'-');
 function mdSetup(){
   const md=markdownit({html:false,linkify:true}),R=md.renderer.rules;
   md.linkify.set({fuzzyLink:false,fuzzyEmail:false});
-  md.core.ruler.push('helm',state=>{
+  md.core.ruler.push('nova',state=>{
     const T=state.tokens,used=new Map();
     T.forEach((t,i)=>{if(t.type!=='inline')return;
       const up=T[i-1],li=T[i-2],c=t.children;
@@ -26,9 +26,9 @@ function mdSetup(){
         const id=mdSlug(c.map(x=>x.type==='text'||x.type==='code_inline'?x.content:'').join('')),n=used.get(id)||0;
         used.set(id,n+1);up.attrSet('id',n?id+'-'+n:id);}
       const m=li?.type==='list_item_open'&&c[0]?.type==='text'&&/^\[([ xX])\] /.exec(c[0].content);
-      if(m){c[0].content=c[0].content.slice(4);const b=new state.Token('helm_check','input',0);b.meta=m[1]!==' ';c.unshift(b);li.attrJoin('class','task');}});
+      if(m){c[0].content=c[0].content.slice(4);const b=new state.Token('nova_check','input',0);b.meta=m[1]!==' ';c.unshift(b);li.attrJoin('class','task');}});
   });
-  R.helm_check=(T,i)=>`<input type="checkbox" disabled${T[i].meta?' checked':''}> `;
+  R.nova_check=(T,i)=>`<input type="checkbox" disabled${T[i].meta?' checked':''}> `;
   R.fence=(T,i)=>`<pre><code>${hl(T[i].content,(T[i].info.trim().split(/\s+/)[0]||'').toLowerCase())}</code></pre>\n`;
   R.table_open=()=>'<div class="tbl"><table>\n';R.table_close=()=>'</table></div>\n';
   R.image=(T,i,o,env,self)=>{
@@ -69,7 +69,7 @@ async function mdMount(box,src,path,alive,sized){
   if(!alive())return;
   box.innerHTML=mdRender(src);
   const at=h=>mdTarget(h,FS.parent(path),rootPath&&within(path,rootPath)?rootPath:null);
-  /* a link never moves Helm's own page: every click (the middle button too) is taken here */
+  /* a link never moves Nova's own page: every click (the middle button too) is taken here */
   const go=async e=>{const a=e.target.closest('a');if(!a||!box.contains(a))return;e.preventDefault();if(e.button)return;
     const href=a.getAttribute('href')||'';let t=at(href);
     /* this file with a place in it: the place */

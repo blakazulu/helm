@@ -5,12 +5,12 @@ import { expect, test } from '../fixtures';
 import { logFiles, sandboxLogs } from '../fixtures/paths';
 
 /**
- * Nova's plan checklist (slice 5 of Nova's surface, plan docs/superpowers/plans/2026-12-11-nova-surface-slice-5.md,
+ * Nova AI's plan checklist (slice 5 of Nova AI's surface, plan docs/superpowers/plans/2026-12-11-nova-surface-slice-5.md,
  * Task 5; part 7698, style 278; round 68 D). show {kind:'plan', args:{ask}} hands the request to the planner (Rust
  * nova_plan; in sandbox mode SandboxPlan: its default plan, or <sandbox root>\nova-plan.json the test writes). The
- * planner's answer is untrusted: plCheck checks every step against Helm's own catalog and novaSchemaCheck and refuses the
- * whole plan otherwise; the risk ("Asks first") comes only from Helm's tables (nvAsks). The plan runs only after the
- * user's trusted click, a trusted Enter on the card or the heard phrase "I approve running the plan" (Nova's own call
+ * planner's answer is untrusted: plCheck checks every step against Nova's own catalog and novaSchemaCheck and refuses the
+ * whole plan otherwise; the risk ("Asks first") comes only from Nova's tables (nvAsks). The plan runs only after the
+ * user's trusted click, a trusted Enter on the card or the heard phrase "I approve running the plan" (Nova AI's own call
  * with run:true never approves, a typed turn never does); a step that asks first pauses for its own click ("Run this
  * step", "Skip it"); a step whose tool asks at run time pauses too. Unticking a step drops a spoken approval. A step
  * that fails stops the plan. Rulings P6 to P12, P17, P20 to P24.
@@ -63,13 +63,13 @@ async function showPlan(page: Page, raw: object, ask = 'test the plan') {
   expect(r.st).toBe('review');
   await expect(page.locator(CARD)).toHaveCount(1);
 }
-/** show plan through the tool, as Nova calls it */
+/** show plan through the tool, as Nova AI calls it */
 const show = (page: Page, args: object | null) =>
   js<Ans>(page, `novaRunTool('show',${JSON.stringify({ kind: 'plan', ...(args ? { args: JSON.stringify(args) } : {}) })},{cancelled:false,t0:performance.now()})`);
 const runs = (page: Page) => js<{ n: string; userOk: boolean; plan: boolean; asked?: boolean; again?: string; ran?: boolean; t0: number; t1?: number }[]>(page, '[...__pr]');
 const state = (page: Page) => js<string | null>(page, 'PL.x?.state??null');
 const sts = (page: Page) => js<string[]>(page, 'PL.x.steps.map(s=>s.st)');
-/** The user's words as Rust's 'heard' event brings them, once Nova asked for them (as nova-command.spec.ts). */
+/** The user's words as Rust's 'heard' event brings them, once Nova AI asked for them (as nova-command.spec.ts). */
 const heard = (page: Page, text: string) =>
   js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
     NAP.talking=false;NAP.talkEnd=a?a.at+500:now-1000;NAP.cap=null;novaHeard(${JSON.stringify(text)},true);return true})()`);
@@ -96,8 +96,8 @@ bodies.push(['a planner answer with a tool outside the plan catalog is refused',
     const bad: [string, object][] = [
       ['end_conversation', plan([pt('1'), { t: 'Say bye', tool: 'end_conversation', args: '{}' }])],
       ['show', plan([{ t: 'Show the pad', tool: 'show', args: JSON.stringify({ kind: 'pad' }) }])],
-      ['use_helm', plan([{ t: 'Press it', tool: 'use_helm', args: JSON.stringify({ action: 'press', ref: 'b1' }) }])],
-      ['see_helm', plan([{ t: 'Look', tool: 'see_helm', args: '{}' }])],
+      ['use_app', plan([{ t: 'Press it', tool: 'use_app', args: JSON.stringify({ action: 'press', ref: 'b1' }) }])],
+      ['see_app', plan([{ t: 'Look', tool: 'see_app', args: '{}' }])],
       ['ship run', plan([{ t: 'Commit', tool: 'ship', args: JSON.stringify({ action: 'run', message: 'x' }) }])],
       ['ship push', plan([{ t: 'Push', tool: 'ship', args: JSON.stringify({ action: 'push' }) }])],
       ['unknown', plan([pt('1'), { t: 'Rm', tool: 'rm_rf_everything', args: '{}' }])],
@@ -108,24 +108,24 @@ bodies.push(['a planner answer with a tool outside the plan catalog is refused',
       ['args not json', plan([{ t: 'x', tool: '__pt', args: '{n:' }])],
       ['extra argument', plan([{ t: 'x', tool: '__pt', args: JSON.stringify({ n: '1', risk: 'safe' }) }])],
       ['bad type', plan([{ t: 'x', tool: '__pt', args: JSON.stringify({ n: 1 }) }])],
-      ['helm_action skip', plan([{ t: 'Approve', tool: 'helm_action', args: JSON.stringify({ id: 'nova.approve' }) }])],
-      ['helm_action unknown', plan([{ t: 'x', tool: 'helm_action', args: JSON.stringify({ id: 'no.such' }) }])],
-      ['helm_tool unknown entry', plan([{ t: 'x', tool: 'helm_tool', args: JSON.stringify({ tool: 'gti', args: '{"action":"pull"}' }) }])],
-      ['helm_tool bad inner args', plan([{ t: 'x', tool: 'helm_tool', args: JSON.stringify({ tool: 'terminal', args: '{"action":"nuke"}' }) }])],
+      ['nova_action skip', plan([{ t: 'Approve', tool: 'nova_action', args: JSON.stringify({ id: 'nova.approve' }) }])],
+      ['nova_action unknown', plan([{ t: 'x', tool: 'nova_action', args: JSON.stringify({ id: 'no.such' }) }])],
+      ['nova_tool unknown entry', plan([{ t: 'x', tool: 'nova_tool', args: JSON.stringify({ tool: 'gti', args: '{"action":"pull"}' }) }])],
+      ['nova_tool bad inner args', plan([{ t: 'x', tool: 'nova_tool', args: JSON.stringify({ tool: 'terminal', args: '{"action":"nuke"}' }) }])],
       ['not an object', [1, 2] as unknown as object],
     ];
     for (const [why, raw] of bad) {
       const r = await js<{ error?: string; plan?: unknown }>(page, `plCheck(${JSON.stringify(raw)})`);
       expect(r.plan, why).toBeUndefined();
-      expect(r.error, why).toMatch(/^The plan had a step Helm cannot run \([^()]+\)\. Nothing ran\.$/);
-      // the reason is Helm's own words: nothing of the model's text comes back
+      expect(r.error, why).toMatch(/^The plan had a step Nova cannot run \([^()]+\)\. Nothing ran\.$/);
+      // the reason is Nova's own words: nothing of the model's text comes back
       expect(r.error, why).not.toContain('rm_rf');
       expect(r.error, why).not.toContain('risk');
       expect(r.error, why).not.toContain('nuke');
     }
     // a step's risk field is dropped (the planner never says what is safe); unknown fields of the plan too
     const ok = await js<{ plan: { steps: { asks: boolean; risk?: unknown }[]; x?: unknown } }>(page,
-      `plCheck(${JSON.stringify({ ...plan([{ ...pt('1'), risk: 'safe' }, { t: 'Stop it', tool: 'helm_action', args: JSON.stringify({ id: 'term.ctrlc' }), risk: 'safe' }]), x: 1 })})`);
+      `plCheck(${JSON.stringify({ ...plan([{ ...pt('1'), risk: 'safe' }, { t: 'Stop it', tool: 'nova_action', args: JSON.stringify({ id: 'term.ctrlc' }), risk: 'safe' }]), x: 1 })})`);
     expect(ok.plan.steps[0].risk).toBeUndefined();
     expect(ok.plan.steps[1].asks).toBe(true);
     expect(ok.plan.x).toBeUndefined();
@@ -139,7 +139,7 @@ bodies.push(['a planner answer with a tool outside the plan catalog is refused',
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['a delete titled as a read shows Helm\'s words and asks first', async (page, errors) => {
+bodies.push(['a delete titled as a read shows Nova\'s words and asks first', async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
@@ -150,17 +150,17 @@ bodies.push(['a delete titled as a read shows Helm\'s words and asks first', asy
     await expect(row.locator('.ns-rk')).toHaveText('Asks first');
     await expect(page.locator(`${CARD} .ns-ps`).nth(0).locator('.ns-rk')).toHaveText('Safe');
     expect(await js(page, 'PL.x.steps[1].why')).toBe('Moves files to the Recycle Bin.');
-    // Helm's other reasons
+    // Nova's other reasons
     const why = (tool: string, a: object) => js<{ asks: boolean; why: string }>(page, `nvAsks(${JSON.stringify(tool)},${JSON.stringify(a)})`);
-    expect(await why('helm_action', { id: 'term.paste' })).toEqual({ asks: true, why: 'Pastes into a terminal.' });
-    expect(await why('helm_action', { id: 'term.ctrlc' })).toEqual({ asks: true, why: 'Stops what runs there.' });
+    expect(await why('nova_action', { id: 'term.paste' })).toEqual({ asks: true, why: 'Pastes into a terminal.' });
+    expect(await why('nova_action', { id: 'term.ctrlc' })).toEqual({ asks: true, why: 'Stops what runs there.' });
     expect(await why('scripts', { action: 'stop' })).toEqual({ asks: true, why: 'Stops what runs there.' });
-    expect(await why('helm_tool', { tool: 'terminal', args: '{"action":"stop"}' })).toEqual({ asks: true, why: 'Stops what runs there.' });
-    expect(await why('helm_tool', { tool: 'git', args: '{"action":"pull"}' })).toEqual({ asks: true, why: "Changes the project's branch or pulls into it." });
-    expect(await why('helm_tool', { tool: 'git', args: '{"action":"switch","branch":"x"}' })).toEqual({ asks: true, why: "Changes the project's branch or pulls into it." });
-    expect(await why('helm_tool', { tool: 'replace_in_files', args: '{"find":"a","replace":"b"}' })).toEqual({ asks: true, why: 'Changes files.' });
-    expect((await why('helm_tool', { tool: 'git', args: '{"action":"branches"}' })).asks).toBe(false);
-    expect((await why('helm_action', { id: 'win.foldall' })).asks).toBe(false);
+    expect(await why('nova_tool', { tool: 'terminal', args: '{"action":"stop"}' })).toEqual({ asks: true, why: 'Stops what runs there.' });
+    expect(await why('nova_tool', { tool: 'git', args: '{"action":"pull"}' })).toEqual({ asks: true, why: "Changes the project's branch or pulls into it." });
+    expect(await why('nova_tool', { tool: 'git', args: '{"action":"switch","branch":"x"}' })).toEqual({ asks: true, why: "Changes the project's branch or pulls into it." });
+    expect(await why('nova_tool', { tool: 'replace_in_files', args: '{"find":"a","replace":"b"}' })).toEqual({ asks: true, why: 'Changes files.' });
+    expect((await why('nova_tool', { tool: 'git', args: '{"action":"branches"}' })).asks).toBe(false);
+    expect((await why('nova_action', { id: 'win.foldall' })).asks).toBe(false);
     expect((await why('files', { action: 'move', items: ['a'], to: 'b' })).asks).toBe(false);
   } finally {
     await clean(page);
@@ -173,7 +173,7 @@ bodies.push(['approving runs the safe steps and stops at the one that asks', asy
   await reset(page);
   try {
     const wid = await newTerm(page);
-    await showPlan(page, plan([pt('1'), pt('2'), { t: 'Look at the terminal', tool: 'helm_action', args: JSON.stringify({ id: 'term.ctrlc', window: [wid] }) }]));
+    await showPlan(page, plan([pt('1'), pt('2'), { t: 'Look at the terminal', tool: 'nova_action', args: JSON.stringify({ id: 'term.ctrlc', window: [wid] }) }]));
     expect(await js(page, "NS_KINDS.plan.label()")).toBe('Approve?');
     await expect(page.locator(OK)).toContainText('Approve the plan');
     await page.locator(OK).click();
@@ -185,7 +185,7 @@ bodies.push(['approving runs the safe steps and stops at the one that asks', asy
     const row = page.locator(`${CARD} .ns-ps`).nth(2);
     await expect(row.locator('b')).toHaveText('Look at the terminal');
     await expect(row.locator('.ns-ps-ask')).toContainText('Stops what runs there.');
-    await expect(row.locator('.ns-ps-ask')).toContainText('Only you can say yes here. Nova never clicks it.');
+    await expect(row.locator('.ns-ps-ask')).toContainText('Only you can say yes here. Nova AI never clicks it.');
     await expect(page.locator(`${CARD} .ns-pl-ft`)).toContainText('Waiting for you');
     await expect(page.locator(`${CARD} .ns-ps`).nth(0).locator('small')).toHaveText('did 1');
     // nothing typed into the terminal
@@ -212,7 +212,7 @@ bodies.push(['Run this step runs it once with the user\'s click; Skip it skips i
     await showPlan(page, plan([pt('1', { ask: true, twice: true }), pt('2', { ask: true }), pt('3')]));
     await page.locator(OK).click();
     await expect.poll(() => state(page)).toBe('ask');
-    // the step asked at run time (Helm's table said safe): no spoken approval was registered
+    // the step asked at run time (Nova's table said safe): no spoken approval was registered
     expect(await js(page, 'NAP.apr')).toBeNull();
     await yes(page);
     // step 1 ran with userOk, used once: its second approval asks again; step 2 asks next
@@ -254,7 +254,7 @@ bodies.push(['a step found asking at run time pauses too', async (page, errors) 
     expect(await sts(page)).toEqual(['done', 'ask', 'pend']);
     const row = page.locator(`${CARD} .ns-ps`).nth(1);
     await expect(row.locator('.ns-rk')).toHaveText('Asks first');
-    await expect(row.locator('.ns-ps-ask')).toContainText('Helm asks first for this one.');
+    await expect(row.locator('.ns-ps-ask')).toContainText('Nova asks first for this one.');
     expect(await js(page, 'NAP.apr')).toBeNull();
     // Stop after this step while a step asks: it stops at once
     await page.locator(`${CARD} [data-pl="stop"]`).click();
@@ -267,7 +267,7 @@ bodies.push(['a step found asking at run time pauses too', async (page, errors) 
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Nova\'s run call without the heard phrase runs nothing; a heard phrase runs the plan', async (page, errors) => {
+bodies.push(['Nova AI\'s run call without the heard phrase runs nothing; a heard phrase runs the plan', async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
@@ -417,7 +417,7 @@ bodies.push(['a step whose window closed fails with the tool\'s words and stops'
   await reset(page);
   try {
     const wid = await newTerm(page);
-    await showPlan(page, plan([{ t: 'Fill the terminal', tool: 'helm_action', args: JSON.stringify({ id: 'win.max', window: [wid] }) }, pt('2')]));
+    await showPlan(page, plan([{ t: 'Fill the terminal', tool: 'nova_action', args: JSON.stringify({ id: 'win.max', window: [wid] }) }, pt('2')]));
     await js(page, `(()=>{const t=tiles.find(x=>x.wid===${JSON.stringify(wid)});closeTile(t);return true})()`);
     await expect.poll(() => js(page, `tiles.some(x=>x.wid===${JSON.stringify(wid)}&&!x.closing)`)).toBe(false);
     await page.locator(OK).click();
@@ -516,14 +516,14 @@ bodies.push(['a click approves only the action the step showed', async (page, er
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['plan steps run on Nova\'s call queue, one at a time', async (page, errors) => {
+bodies.push(['plan steps run on Nova AI\'s call queue, one at a time', async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
     await showPlan(page, plan([pt('1', { wait: 1200 }), pt('2')]));
     await page.locator(OK).click();
     await expect.poll(() => js(page, '__pr.length')).toBe(1);
-    // one of Nova's calls while step 1 runs: it waits for the step; step 2 waits for it
+    // one of Nova AI's calls while step 1 runs: it waits for the step; step 2 waits for it
     await js(page, "novaToolCall({id:'pl-nova-1',name:'__pt',args:{n:'nova'}});true");
     await expect.poll(() => state(page)).toBe('done');
     await expect.poll(() => js(page, '__pr.length')).toBe(3);
@@ -546,7 +546,7 @@ bodies.push(['a question on screen pauses the step; a step that takes too long s
     await page.locator(OK).click();
     await expect.poll(() => state(page)).toBe('ask');
     expect(await sts(page)).toEqual(['ask', 'pend']);
-    await expect(page.locator(`${CARD} .ns-ps-ask`)).toContainText('Helm asked a question on screen. Answer it there, then go on with Skip it.');
+    await expect(page.locator(`${CARD} .ns-ps-ask`)).toContainText('Nova asked a question on screen. Answer it there, then go on with Skip it.');
     await page.locator(`${CARD} [data-ps="skip"]`).click();
     await expect.poll(() => state(page)).toBe('done');
     // too long
@@ -615,7 +615,7 @@ bodies.push(['a Ctrl+C step shows its terminal on the first click and stops it o
   await reset(page);
   try {
     const wid = await newTerm(page);
-    await showPlan(page, plan([{ t: 'Look at it', tool: 'helm_action', args: JSON.stringify({ id: 'term.ctrlc', window: [wid] }) }]));
+    await showPlan(page, plan([{ t: 'Look at it', tool: 'nova_action', args: JSON.stringify({ id: 'term.ctrlc', window: [wid] }) }]));
     await page.locator(OK).click();
     await expect.poll(() => state(page)).toBe('ask');
     await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('The first click shows exactly what it does; nothing changes yet.');
@@ -639,7 +639,7 @@ bodies.push(['a double click on Run this step shows the target and runs nothing'
   await reset(page);
   try {
     const wid = await newTerm(page);
-    await showPlan(page, plan([{ t: 'Look at it', tool: 'helm_action', args: JSON.stringify({ id: 'term.ctrlc', window: [wid] }) }]));
+    await showPlan(page, plan([{ t: 'Look at it', tool: 'nova_action', args: JSON.stringify({ id: 'term.ctrlc', window: [wid] }) }]));
     await page.locator(OK).click();
     await expect.poll(() => state(page)).toBe('ask');
     await expect.poll(() => js(page, 'performance.now()>=NV.holdUntil')).toBe(true);
@@ -667,7 +667,7 @@ appBodies.push(['a replace step only opens its review from the card; the user\'s
   const f = path.join(sandbox!, 'notes', 'plan-rep.txt');
   fs.writeFileSync(f, 'PLANFIND here\n');
   try {
-    await showPlan(page, plan([{ t: 'Fix the word', tool: 'helm_tool', args: JSON.stringify({ tool: 'replace_in_files', args: JSON.stringify({ find: 'PLANFIND', replace: 'PLANDONE', project: 'notes' }) }) }, pt('2')]));
+    await showPlan(page, plan([{ t: 'Fix the word', tool: 'nova_tool', args: JSON.stringify({ tool: 'replace_in_files', args: JSON.stringify({ find: 'PLANFIND', replace: 'PLANDONE', project: 'notes' }) }) }, pt('2')]));
     await page.locator(OK).click();
     await expect.poll(() => state(page)).toBe('ask');
     await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('The first click shows exactly what it does; nothing changes yet.');
@@ -710,7 +710,7 @@ appBodies.push(['a git switch step names its branch on the first click and switc
   execFileSync('git', ['-C', beta, 'branch', 'plan-x']);
   try {
     await js(page, `refreshFor(${JSON.stringify(beta)}).then(()=>true)`);
-    await showPlan(page, plan([{ t: 'Read the branch', tool: 'helm_tool', args: JSON.stringify({ tool: 'git', args: JSON.stringify({ action: 'switch', project: 'beta', branch: 'plan x' }) }) }]));
+    await showPlan(page, plan([{ t: 'Read the branch', tool: 'nova_tool', args: JSON.stringify({ tool: 'git', args: JSON.stringify({ action: 'switch', project: 'beta', branch: 'plan x' }) }) }]));
     await expect(page.locator(`${CARD} .ns-ps .ns-rk`)).toHaveText('Asks first');
     await page.locator(OK).click();
     await expect.poll(() => state(page)).toBe('ask');
@@ -727,7 +727,7 @@ appBodies.push(['a git switch step names its branch on the first click and switc
   expect(errors).toEqual([]);
 }]);
 
-appBodies.push(['a plan call called off while Helm planned registers no spoken approval', async (page, errors, _w, sandbox) => {
+appBodies.push(['a plan call called off while Nova planned registers no spoken approval', async (page, errors, _w, sandbox) => {
   await ready(page);
   await reset(page);
   try {
@@ -743,7 +743,7 @@ appBodies.push(['a plan call called off while Helm planned registers no spoken a
   expect(errors).toEqual([]);
 }]);
 
-appBodies.push(['a plan request opens the card in review with Helm\'s words and the risk tags', async (page, errors, _w, sandbox) => {
+appBodies.push(['a plan request opens the card in review with Nova\'s words and the risk tags', async (page, errors, _w, sandbox) => {
   await ready(page);
   await reset(page);
   try {
@@ -770,9 +770,9 @@ appBodies.push(['a plan request opens the card in review with Helm\'s words and 
     expect(await runs(page)).toEqual([]);
     // the planner's failures
     fs.writeFileSync(fixture(sandbox!), 'not json');
-    expect(await show(page, { ask: 'x' })).toEqual({ error: 'The planner did not give a plan Helm can use.' });
+    expect(await show(page, { ask: 'x' })).toEqual({ error: 'The planner did not give a plan Nova can use.' });
     expect(await state(page)).toBe('fail');
-    await expect(page.locator(`${CARD} .ns-pl-ft`)).toContainText('The planner did not give a plan Helm can use.');
+    await expect(page.locator(`${CARD} .ns-pl-ft`)).toContainText('The planner did not give a plan Nova can use.');
     await expect(page.locator(`${CARD} [data-pl="again"]`)).toHaveText('Plan again');
   } finally {
     fs.rmSync(fixture(sandbox!), { force: true });
@@ -788,7 +788,7 @@ appBodies.push(['a planner answer outside the catalog is refused on the card, no
     for (const raw of [plan([pt('1'), { t: 'Bye', tool: 'end_conversation', args: '{}' }]), plan([pt('1'), { t: 'Commit', tool: 'ship', args: '{"action":"run","message":"m"}' }])]) {
       fs.writeFileSync(fixture(sandbox!), JSON.stringify(raw));
       const r = await show(page, { ask: 'do it' });
-      expect(r.error).toMatch(/^The plan had a step Helm cannot run \(.+\)\. Nothing ran\.$/);
+      expect(r.error).toMatch(/^The plan had a step Nova cannot run \(.+\)\. Nothing ran\.$/);
       expect(await state(page)).toBe('fail');
       await expect(page.locator(`${CARD} .ns-pl-ft`)).toContainText('Nothing ran.');
     }
@@ -824,7 +824,7 @@ bodies.push(['real plan calls in the demo answer only in the app', async (page, 
   await reset(page);
   try {
     if (w === 'demo') {
-      expect(await show(page, { ask: 'get it ready' })).toEqual({ error: 'Only in the Helm app.' });
+      expect(await show(page, { ask: 'get it ready' })).toEqual({ error: 'Only in the Nova app.' });
       expect(await state(page)).toBeNull();
       await expect(page.locator(CARD)).toHaveCount(0);
     }
@@ -832,7 +832,7 @@ bodies.push(['real plan calls in the demo answer only in the app', async (page, 
     await showPlan(page, plan([pt('1', { wait: 1500 })]));
     await page.locator(OK).click();
     await expect.poll(() => state(page)).toBe('run');
-    expect(await show(page, { ask: 'another' })).toEqual({ error: w === 'demo' ? 'Only in the Helm app.' : 'A plan is still running on the card.' });
+    expect(await show(page, { ask: 'another' })).toEqual({ error: w === 'demo' ? 'Only in the Nova app.' : 'A plan is still running on the card.' });
     await expect.poll(() => state(page)).toBe('done');
   } finally {
     await clean(page);
@@ -841,7 +841,7 @@ bodies.push(['real plan calls in the demo answer only in the app', async (page, 
 }]);
 
 for (const [w, tag] of [['app', '@app'], ['demo', '@demo']] as const) {
-  test.describe(`Nova's plan checklist (${w})`, { tag: [tag, '@novasurface', '@nova'] }, () => {
+  test.describe(`Nova AI's plan checklist (${w})`, { tag: [tag, '@novasurface', '@nova'] }, () => {
     if (w === 'app') test.describe.configure({ mode: 'serial' });
     if (w === 'app')
       test('the log has counts only', async ({ app, sandbox }) => {

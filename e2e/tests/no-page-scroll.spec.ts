@@ -114,7 +114,7 @@ bodies.push(['the page never scrolls while the answer tray is used by keyboard a
   let a: string;
   if (w === 'app') {
     // a fake Claude Code that asks for permission after a prompt (the test types it)
-    const log = path.join(await js<string>(page, 'E2E_ROOT'), '.helm-e2e', 'fake-scroll.jsonl');
+    const log = path.join(await js<string>(page, 'E2E_ROOT'), '.nova-e2e', 'fake-scroll.jsonl');
     await js(page, `store.set('canvas-terminal-agent-cmd',${JSON.stringify(`$env:FAKE_CLAUDE_LOG='${log.replace(/'/g, "''")}'; node '${FAKE}'`)})`);
     await js(page, `openAgent(E2E_ROOT+'\\\\alpha',{cmd:CK.agentCmd()})`);
     a = "tiles.filter(t=>t.kind==='agent').at(-1)";

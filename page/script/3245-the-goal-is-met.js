@@ -5,9 +5,9 @@
    result (teamShipSay) and answered by the same handler (ttClick), and Send is ttNextGoal. It is an element of the board, since the
    team's windows lie over the group's frame. It brings nothing to the front and never takes the keyboard by itself. A push, a next
    goal and the end of the team are one click here (with text in the field Close asks first, ttTyped), so a click counts only when it is the user's, and aimed at what shows now
-   (ttPopTakes); Nova presses and types nothing in it (NOVA_PRESS_NEVER). On TT, for the view only: pop, the element, which keeps the
+   (ttPopTakes); Nova AI presses and types nothing in it (NOVA_PRESS_NEVER). On TT, for the view only: pop, the element, which keeps the
    field with its text; popAt (ms), when it came, moved or changed; popOff, the user chose Stay. On the element: _at, _told, _ship,
-   what is drawn; _own, Claude Code's own permission mode, null until Helm knows it */
+   what is drawn; _own, Claude Code's own permission mode, null until Nova knows it */
 const ttPopTakes=e=>e.isTrusted===true&&!(e.detail>1)&&!e.repeat&&Date.now()-TT.popAt>=TT_TWICE;
 const ttPopOn=T=>!!T?.pop?.classList.contains('on');
 const ttPopSet=(e,x)=>{if(e.textContent!==x)e.textContent=x;e.hidden=!x;};
@@ -23,11 +23,11 @@ function ttPopMake(T){
   /* a key that is held down acts once, and writes in the field only what began there */
   let own=false;el.addEventListener('keydown',e=>{if(e.key!=='Enter')return;if(!e.repeat)own=e.target===f;else if(!own||e.target!==f)e.preventDefault();});
   board.appendChild(el);ttPopOwn(T);T.el.querySelector('.tt-say').textContent='The goal is met.';}
-/* Claude Code's own settings, which the user can change at any time: read again when the user comes back to Helm. Send waits for the first answer */
+/* Claude Code's own settings, which the user can change at any time: read again when the user comes back to Nova. Send waits for the first answer */
 async function ttPopOwn(T){const el=T.pop,{claude}=await teamOwn(T.cwd);if(TT!==T||T.pop!==el)return;el._own=claude;ttPopDraw();}
 addEventListener('focus',()=>{if(ttPopOn(TT))ttPopOwn(TT);});
 
-/* only what changed, and never the field. Whatever changes makes the buttons wait again. now: also while Helm is still hidden */
+/* only what changed, and never the field. Whatever changes makes the buttons wait again. now: also while Nova is still hidden */
 function ttPopDraw(now){
   const T=TT;if(!T?.el||!TMR.won(T))return;
   if(!T.pop){if(T.popOff||T.mode==='fold'||T.mode==='min'||document.hidden&&!now)return;ttPopMake(T);}
@@ -46,7 +46,7 @@ function ttPopDraw(now){
   ttPopCan(T);ttPopFit(teamRect());
   /* a question must be seen: here it lies over the list that names it */
   if(S?.st==='ask'&&el._seen!==S&&ttPopOn(T)){el._seen=S;ttPopShip(T,false);}}
-/* while Helm looks whether the next goal can begin, the text and the popup stay as they are */
+/* while Nova looks whether the next goal can begin, the text and the popup stay as they are */
 function ttPopCan(T){const q=s=>T.pop.querySelector(s),f=q('textarea'),busy=!!T.nexting;f.readOnly=q('[data-g=stay]').disabled=busy;q('[data-g=nextsend]').disabled=busy||T.ship?.st==='run'||T.pop._own==null||!f.value.trim();}
 /* the question about the push in it. keys: "Look at it" was clicked */
 function ttPopShip(T,keys){const b=T.pop.querySelector('.tt-told');/* in a low group all of the card scrolls */for(const e of [b,b.parentElement])e.scrollTop=T.pop.querySelector('.tt-ship').offsetTop-12;T.popAt=Date.now();if(keys)b.focus({preventScroll:true});}
@@ -57,7 +57,7 @@ function ttPopFit(r){
   if(up&&el._at!==at){el._at=at;T.popAt=Date.now();el.style.transform=`translate(${r.x}px,${r.y}px)`;el.style.width=r.w+'px';el.style.height=r.h+'px';el.classList.toggle('slim',r.w<640);el.classList.toggle('low',r.h<460);}
   if(!up)el.hidden=true;if(on===ttPopOn(T))return;el.inert=!on;
   if(on){el.hidden=false;T.popAt=Date.now();ttPopOver(T);void el.offsetWidth;el.classList.add('on');}
-  /* the ring is drawn once. It fades as a question of Helm's does */
+  /* the ring is drawn once. It fades as a question of Nova's does */
   else{el.classList.remove('on','new');setTimeout(()=>{if(!ttPopOn(T))el.hidden=true;},200);}}
 /* over the team's windows. Windows that lie above the team go one up, so the popup passes none of them (then teamRaise keeps it there) */
 function ttPopOver(T){const n=e=>+e.style.zIndex||0,top=Math.max(n(T.el),...teamTiles(T).map(t=>n(t.el)));for(const t of tiles)if(n(t.el)>top)t.el.style.zIndex=n(t.el)+1;z++;T.pop.style.zIndex=top+1;}

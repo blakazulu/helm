@@ -17,7 +17,7 @@ function fvTarget(e){
   if((!a||a===document.body)&&front?.kind==='file'&&hkLive(front)&&!front.mz&&!front.el.classList.contains('min')&&front.view)return front.view;
   return null;
 }
-/* the video or audio player of a file view v (fvTarget's, or Nova's novaFV: the open peek, else the front file
+/* the video or audio player of a file view v (fvTarget's, or Nova AI's novaFV: the open peek, else the front file
    window): {v, p} with p its mediaViewer view (p.p the player), or null when v shows no video or audio (yet) */
 function fvMedia(v){const p=v?.pv;return p&&(p.type==='video'||p.type==='audio')&&p.p?{v,p}:null;}
 /* keys: file.view file.wrap file.pin file.app */

@@ -2,14 +2,14 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /*
- * How Helm reads a terminal's rows (ckLines), on a real xterm. A live Claude Code (2.1.332) fills its rows to the last
+ * How Nova reads a terminal's rows (ckLines), on a real xterm. A live Claude Code (2.1.332) fills its rows to the last
  * column, so xterm marks the row after each as wrapped. Joined, the rules, the prompt and the line under them were one
  * long line: the screen reader found no input box, and the window kept its last state. The samples in tui-samples.ts
  * are separate lines, so only a real terminal shows it.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 
-/** What Helm reads after `text` is written to a new terminal. */
+/** What Nova reads after `text` is written to a new terminal. */
 const readRows = (page: Page, cols: number, text: string) =>
   page.evaluate(
     async ({ cols, text }) => {
@@ -27,7 +27,7 @@ const readRows = (page: Page, cols: number, text: string) =>
     { cols, text },
   );
 
-test.describe('terminal rows as Helm reads them', { tag: ['@demo', '@cockpit', '@terminal'] }, () => {
+test.describe('terminal rows as Nova reads them', { tag: ['@demo', '@cockpit', '@terminal'] }, () => {
   const ESC = String.fromCharCode(27);
   const pad = (s: string) => s.padEnd(60);
   const rule = '─'.repeat(60);

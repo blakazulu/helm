@@ -1,7 +1,7 @@
-//! Nova's usage meter (Settings > Nova keys and usage, "Today's Gemini use"; Nova's `nova_usage` tool).
+//! Nova AI's usage meter (Settings > Nova AI keys and usage, "Today's Gemini use"; Nova AI's `nova_usage` tool).
 //!
-//! Google has no API that says how much of the free tier is left, so the meter counts what Helm
-//! itself used today, per key (its id from Helm's settings file, never the key) and per model rung:
+//! Google has no API that says how much of the free tier is left, so the meter counts what Nova
+//! itself used today, per key (its id from Nova's settings file, never the key) and per model rung:
 //! talks, minutes on the link, the tokens Gemini reported (`usageMetadata`), the text rung's
 //! requests, and when a key or rung hit its free limit (a quota failure). "Today" is Google's day:
 //! it starts at midnight US Pacific time (`nova_ladder::pacific_day`), so the counts reset then.
@@ -9,8 +9,8 @@
 //! The counts live in memory (`Meter`, one per run, in `nova_session::Nova`) and on disk in
 //! `<app data>\nova-usage.json`, a small JSON written at the end of a talk, at most once every
 //! `SAVE_EVERY` (a talk that ends sooner after the last write gets one trailing write), and once
-//! more when Helm closes (`Meter::flush`). Never per audio frame. Each write reads the file again
-//! and adds this run's counts to it, since two Helm runs may count at once. Nothing said, no
+//! more when Nova closes (`Meter::flush`). Never per audio frame. Each write reads the file again
+//! and adds this run's counts to it, since two Nova runs may count at once. Nothing said, no
 //! caption, prompt or key is ever stored; the log gets counts and rung names only.
 //!
 //! Web searches through Tavily (`nova_web`) are counted in the same file, apart (`WebUse`: searches
@@ -24,7 +24,7 @@ use tokio::time::Instant;
 
 use crate::nova_ladder::{self, DayCap, LADDER, Rung};
 
-/// The file's name in Helm's data folder.
+/// The file's name in Nova's data folder.
 pub const FILE: &str = "nova-usage.json";
 /// The fewest seconds between two writes of the file.
 pub const SAVE_EVERY: Duration = Duration::from_secs(1);
@@ -33,7 +33,7 @@ pub const SAVE_EVERY: Duration = Duration::from_secs(1);
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Row {
-    /// The key's id in Helm's settings file (random hex; never the key itself).
+    /// The key's id in Nova's settings file (random hex; never the key itself).
     pub key: String,
     /// The rung's model id (`nova_ladder::model_id`).
     pub model: String,
@@ -91,7 +91,7 @@ struct Saved {
     /// The Pacific day the rows are for, "YYYY-MM-DD".
     day: String,
     rows: Vec<Row>,
-    /// The day's web searches (absent in files of older Helm versions: none).
+    /// The day's web searches (absent in files of older Nova versions: none).
     web: WebUse,
 }
 
@@ -109,7 +109,7 @@ pub enum SavePlan {
 /// Today's counts. Pure but for the file: the time comes in as parameters (`now` unix seconds,
 /// `at` a monotonic instant).
 ///
-/// Helm is not single-instance, so two runs may count into one file. Each keeps `base`, the
+/// Nova is not single-instance, so two runs may count into one file. Each keeps `base`, the
 /// file's rows as it last read or wrote them, and `rows`, base plus its own counts since; reading
 /// the file again (`sync`) puts this run's counts (rows minus base) on top of what is there now,
 /// so neither run's counts are lost or counted twice.
@@ -250,7 +250,7 @@ impl Meter {
         }
     }
 
-    /// Today's web searches, with what other runs of Helm wrote (when the file can be read now;
+    /// Today's web searches, with what other runs of Nova wrote (when the file can be read now;
     /// else this run's own view).
     pub fn web_today(&mut self, now: i64) -> WebUse {
         self.roll(now);
@@ -273,7 +273,7 @@ impl Meter {
         }
     }
 
-    /// Today's rows (with what other runs of Helm wrote), a talk going on counted so far. `Err`
+    /// Today's rows (with what other runs of Nova wrote), a talk going on counted so far. `Err`
     /// when the file could not be read now.
     pub fn today(&mut self, now: i64, at: Instant) -> Result<Vec<Row>, String> {
         self.roll(now);
@@ -334,7 +334,7 @@ impl Meter {
         done
     }
 
-    /// Helm is closing: a talk going on is counted to now and anything not written yet is written
+    /// Nova is closing: a talk going on is counted to now and anything not written yet is written
     /// at once (no throttle). True when it wrote.
     pub fn flush(&mut self, now: i64, at: Instant) -> Result<bool, String> {
         self.end(now, at);
@@ -373,7 +373,7 @@ pub fn rung_name(model: &str) -> String {
         .unwrap_or_else(|| model.to_string())
 }
 
-// ---- the report (the page and Nova's tool) ---------------------------------------------------
+// ---- the report (the page and Nova AI's tool) ---------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RungUse {
@@ -391,7 +391,7 @@ pub struct RungUse {
 pub struct KeyUse {
     /// Its place in the failover order (1 is first); `None` for a key removed since.
     pub pos: Option<usize>,
-    /// Its label in Settings > Nova keys and usage; `None` for a key removed since.
+    /// Its label in Settings > Nova AI keys and usage; `None` for a key removed since.
     pub label: Option<String>,
     pub rungs: Vec<RungUse>,
 }
@@ -442,7 +442,7 @@ pub fn limits() -> Vec<Limit> {
         .collect()
 }
 
-/// The report of `rows` (today's) with the keys as Helm's settings list them now ((id, label), in
+/// The report of `rows` (today's) with the keys as Nova's settings list them now ((id, label), in
 /// failover order). Rungs in the ladder's order, a model no longer on it last.
 pub fn report(rows: &[Row], keys: &[(String, String)], now: i64) -> Report {
     let order = |m: &str| LADDER.iter().position(|(r, _, _)| matches!(r, Rung::Live(x) | Rung::Text(x) if *x == m)).unwrap_or(LADDER.len());
@@ -752,7 +752,7 @@ mod tests {
         m.save().unwrap();
         assert_eq!(Meter::at(f.clone()).web_today(now), WebUse { searches: 8, refused: 2, limit_hits: 1 });
         assert_eq!(Meter::at(f.clone()).today(now, t).unwrap()[0].tokens, 100);
-        // a file without `web` (older Helm) reads as none; a new day starts at zero
+        // a file without `web` (older Nova) reads as none; a new day starts at zero
         std::fs::write(&f, r#"{"day":"2026-12-07","rows":[]}"#).unwrap();
         assert_eq!(Meter::at(f.clone()).web_today(now), WebUse::default());
         assert_eq!(m.web_today(utc(2026, 12, 8, 9, 0)), WebUse::default());

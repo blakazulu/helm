@@ -1,5 +1,5 @@
-/* ==================== Nova's time: the timer chip and the card of timers and reminders (round 66 D) ====================
-   The kind 'time' of Nova's surface (spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Time"; the
+/* ==================== Nova AI's time: the timer chip and the card of timers and reminders (round 66 D) ====================
+   The kind 'time' of Nova AI's surface (spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Time"; the
    look mockups/round66/d-time-chip.html): the chip is the timer (a ring round the clock icon and the lead timer's
    mm:ss, timeLead; a badge counts the other open timers and reminders; the orange due dot while one is due) and opens
    into one card of every timer and reminder. Kept in canvas-terminal-nova-time (TIME: timers, rem, seq; a broken value
@@ -7,20 +7,20 @@
    One setTimeout to the soonest moment drives the due logic (timeArm, re-armed on every change, visibilitychange and
    focus, so sleep or a throttled page never loses one; timeCatchUp marks all that is due by then, once); a 1 s paint
    (timePaint) runs only while a timer runs and the page is visible. Due (timeDue): the chip pings with its due dot,
-   an open card gets the fresh ring, a short chime (nsChime, SET.novaChime; none under do not disturb or quiet hours, dgSilent, or with Timers and reminders set to Nothing, dgTellMode), and while Helm is out of sight a Windows
+   an open card gets the fresh ring, a short chime (nsChime, SET.novaChime; none under do not disturb or quiet hours, dgSilent, or with Timers and reminders set to Nothing, dgTellMode), and while Nova is out of sight a Windows
    notification in the app (the demo toasts); what comes due in one catch-up chimes and notifies once. Across a
-   restart something that came due while Helm was closed is due now when under TIME_FRESH late, else Missed with no
+   restart something that came due while Nova was closed is due now when under TIME_FRESH late, else Missed with no
    chime (a timer keeps miss and at, the moment it ended, so its row reads "Missed, 09:30" after every start). The data
    loads from nsInit (the kind's init), once the dock's saved layout is read, so a chip brought back at start lands in
    the user's dock. The Windows notification follows Settings > Notifications (SET.notify), and holds a label or text
    only with Show the message (SET.notifyText), as the agents' and the watches' do. The chip's tip holds counts and
-   mm:ss only and the card body is .ns-q, so see_helm never reads a label or a reminder's text; Nova hears them only
+   mm:ss only and the card body is .ns-q, so see_app never reads a label or a reminder's text; Nova AI hears them only
    in a read, inside novaUntrusted. Logs: time {op, timers, reminders} and due {kind, n, late}, never labels or text. */
 const TIME_KEY='canvas-terminal-nova-time',TIME_MAX_T=20,TIME_MAX_R=100,TIME_FRESH=15*60e3,TIME_SNOOZE=10;
 const TIME_TEXT=300,TIME_READ=5,TIME_PLAN=1600,TIME_LONG=2**31-1;
 /* due at start: said aloud only when under this late (the card's own late chime keeps TIME_FRESH) */
 const TIME_SAY=10*60e3;
-/* Nova asking for the same timer again this soon is the same request (she repeats the call to show it) */
+/* Nova AI asking for the same timer again this soon is the same request (she repeats the call to show it) */
 const TIME_AGAIN=30e3;
 const TIME_DEF=()=>({timers:[],rem:[],seq:0});
 let TIME=TIME_DEF();
@@ -132,7 +132,7 @@ function timePaintArm(){
   if(need&&!TIME_PT)TIME_PT=setInterval(timePaint,1000);
   else if(!need&&TIME_PT){clearInterval(TIME_PT);TIME_PT=0;}
 }
-/* everything due by now: a timer up, a reminder due (each once). atStart: what came due while Helm was closed and
+/* everything due by now: a timer up, a reminder due (each once). atStart: what came due while Nova was closed and
    is over TIME_FRESH late is Missed (a reminder) or quietly up (a timer), with no chime */
 function timeCatchUp(atStart){
   const now=nsClock(),fire=[];let ch=false;
@@ -153,7 +153,7 @@ function timeCatchUp(atStart){
 /* what came due in one catch-up ([kind, item, late] each; an item fires once): the chip (made if needed) pings with
    its due dot, an open card gets the fresh ring, one chime, and out of sight one Windows notification for them all
    (the app) or a toast (the demo). The notification's body holds the label or text only with Settings > General >
-   Show the message (SET.notifyText), as the agents' and the watches' do. Said aloud (Nova's surface slice 3): one item a
+   Show the message (SET.notifyText), as the agents' and the watches' do. Said aloud (Nova AI's surface slice 3): one item a
    kind for the speak-up queue (dgQueue: a cue in a talk, else a said line; counts only, never a label or text); at
    start only what is under TIME_SAY late */
 function timeDue(fire,atStart){
@@ -176,7 +176,7 @@ function timeDue(fire,atStart){
   log.info('nova','due',{kind,n:now.length,late:Math.round(Math.max(...now.map(([,,l])=>l))/1000)});
   if(IN_TAURI){
     if((document.hidden||!document.hasFocus())&&SET.notify!==false)
-      desktop.helm.notify(kind,title,SET.notifyText?text.slice(0,180):'',()=>{log.info('nova','due clicked',{kind});nsOpen('time');})
+      desktop.nova.notify(kind,title,SET.notifyText?text.slice(0,180):'',()=>{log.info('nova','due clicked',{kind});nsOpen('time');})
         .catch(e=>log.warn('nova','notification failed',{reason:e?.message??String(e)}));
   }else toast(title+': '+text,6000);
 }
@@ -221,7 +221,7 @@ function timeParse(text){
   return{timer:{minutes:5,label:s||'Timer'}};
 }
 
-/* ---- changes (Nova and the card share them) ---- */
+/* ---- changes (Nova AI and the card share them) ---- */
 const timeClean=s=>String(s??'').replace(/[\r\n\t]+/g,' ').trim().slice(0,TIME_TEXT);
 /* demo: added by the demo's scripted talk (kept), which takes its earlier timers away before it adds again */
 function timeAddTimer(minutes,label,nova,demo){
@@ -246,7 +246,7 @@ function timeAddRem(at,text,nova){
   TIME.rem.push(r);timeChanged('remind');
   return{ok:true,item:r};
 }
-/* what a set does to a timer or a reminder (k: 'timer' or 'reminder'); answers what Nova says */
+/* what a set does to a timer or a reminder (k: 'timer' or 'reminder'); answers what Nova AI says */
 function timeSet(k,it,set,minutes){
   const now=nsClock();
   if(k==='timer'){
@@ -299,7 +299,7 @@ function timeFind(ref){
   return{error:'time: nothing fits those words.'};
 }
 
-/* ---- what Nova does (show time) ---- */
+/* ---- what Nova AI does (show time) ---- */
 function timeEnds(ms){const dd=timeDays(ms);return timeHm(ms)+(dd===1?' tomorrow':dd>1?' on '+timeDate(ms):'');}
 const timeDate=ms=>{const d=new Date(ms);return NS_DAYS[d.getDay()]+' '+d.getDate()+' '+TIME_MONTHS[d.getMonth()];};
 const timeMins=m=>Number.isInteger(m)?String(m):String(+m.toFixed(1));
@@ -371,7 +371,7 @@ function timeChip(btn){
   const nn=ic.querySelector('.ns-tm-n');nn.textContent=n>0?String(n):'';nn.hidden=n<=0;
   btn.querySelector('.dot').classList.toggle('due',timeDueN()>0);
 }
-/* the tip and aria-label: counts and mm:ss only, never a label (see_helm reads chip labels to Nova) */
+/* the tip and aria-label: counts and mm:ss only, never a label (see_app reads chip labels to Nova AI) */
 function timeTip(){
   const t=timeLead(),n=TIME.timers.length+timeOpenRem().length-(t?1:0),d=timeDueN();
   if(!t)return 'Timers and reminders'+(d?', '+d+' due':'');
@@ -412,7 +412,7 @@ function timeCardPaint(b){
   });
 }
 const timeBtn=(cls,k,label,html)=>{const e=timeEl('button',cls);e.type='button';e.dataset.tm=k;e.dataset.tip=label;e.setAttribute('aria-label',label);if(html!=null)e.innerHTML=html;return e;};
-const timeFrom=()=>{const f=timeEl('span','ns-pd-from');f.innerHTML=PAD_IC.mic;f.append('From Nova');return f;};
+const timeFrom=()=>{const f=timeEl('span','ns-pd-from');f.innerHTML=PAD_IC.mic;f.append('From Nova AI');return f;};
 function timeTRow(t,n){
   const run=timeRuns(t),li=timeEl('li','ns-tm-t'+(run?' run':'')+(t.up?' end':''));li.dataset.id=t.id;
   const ring=timeEl('span','ns-tm-ring');ring.innerHTML=timeRing('');
@@ -478,9 +478,9 @@ nsReg('time',{
   act:(a,ctx)=>timeAct(a,ctx),
   /* from nsInit, once the dock's saved layout is read (a chip brought back at start lands in the user's dock) */
   init:()=>{try{timeLoad();}catch(e){TIME=TIME_DEF();log.error('nova','time could not start',{reason:e?.message??String(e)});}},
-  /* What Nova did (memory only): what the call did, never a label or a reminder's text */
+  /* What Nova AI did (memory only): what the call did, never a label or a reminder's text */
   nd:a=>a.remind!=null?'Time: reminder':a.set?{pause:'Time: paused',resume:'Time: going again',add_minute:'Time: one more minute',cancel:'Time: cancelled',done:'Time: done',snooze:'Time: snoozed'}[a.set]||'Time':
     a.minutes!=null?'Time: timer '+timeMins(a.minutes)+' min':'Time: read'});
-/* sleep, a minimized Helm or a throttled page: whatever came due meanwhile comes due now, once */
+/* sleep, a minimized Nova or a throttled page: whatever came due meanwhile comes due now, once */
 document.addEventListener('visibilitychange',()=>{try{timeCatchUp(false);timeArm();}catch{}});
 window.addEventListener('focus',()=>{try{timeCatchUp(false);timeArm();}catch{}});

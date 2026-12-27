@@ -1,4 +1,4 @@
-/* ==================== the sidebar as a file manager (Helm app only) ====================
+/* ==================== the sidebar as a file manager (Nova app only) ====================
    Copy or cut sidebar files and folders for Explorer, paste files copied or cut in Explorer into a
    sidebar folder (or the sidebar's own folder), paste them into a terminal as paths, drag them between
    folders, delete, rename and make new folders. Rust reads and writes the Windows file clipboard, which a
@@ -53,18 +53,18 @@ const rootMenuItems=(d=rootPath)=>[[CLIP_ICONS.file,'New file',CLIP_C,()=>newFil
 function armPaste(m){
   const b=[...m.querySelectorAll('.mi')].find(x=>x.querySelector('.nm')?.textContent==='Paste');if(!b)return;
   const sub=b.querySelector('.sub');b.disabled=true;
-  desktop.helm.clipRead().then(c=>c.paths.length,()=>0).then(n=>{if(!b.isConnected)return;
+  desktop.nova.clipRead().then(c=>c.paths.length,()=>0).then(n=>{if(!b.isConnected)return;
     const ks=hkSub('side.paste');b.disabled=!n;sub.textContent=n?itemsText(n)+(ks?', '+ks:''):'no files';b.dataset.tip=n?itemsText(n)+' on the clipboard':'No files on the clipboard';});
 }
 async function clipPut(paths,cut){
   if(!paths.length)return;
-  try{await desktop.helm.clipWrite(paths,cut);toast((cut?'Cut ':'Copied ')+(paths.length>1?itemsText(paths.length):baseName(paths[0])));}
+  try{await desktop.nova.clipWrite(paths,cut);toast((cut?'Cut ':'Copied ')+(paths.length>1?itemsText(paths.length):baseName(paths[0])));}
   catch(e){toast('Could not use the clipboard: '+e.message);}
 }
 /* "What is locking this": the programs that hold paths open (asked after a failure; '' when none or unknown) */
 async function lockedBy(paths){
   if(!IN_TAURI||!paths.length)return '';
-  try{const l=await desktop.helm.lockers(paths);return l.map(x=>x.name+' ('+x.pid+')').join(', ');}
+  try{const l=await desktop.nova.lockers(paths);return l.map(x=>x.name+' ('+x.pid+')').join(', ');}
   catch(e){log.warn('files','could not ask what holds the files',{reason:e.message||String(e)});return '';}
 }
 /* a failure message, or "<name> is in use by: ..." when programs hold it open */
@@ -102,8 +102,8 @@ async function showPasted(dir){
   if(ul)delete ul.dataset.loaded;await r._open?.();
 }
 /* Like Explorer, the sidebar shows changes made elsewhere (Explorer, a terminal, another program): the open
-   folders are read again when Helm gets the focus, when the file watcher reports a change, and every 5 s while
-   Helm has the focus. A folder whose names changed is patched in place (patchDir); nothing happens while a
+   folders are read again when Nova gets the focus, when the file watcher reports a change, and every 5 s while
+   Nova has the focus. A folder whose names changed is patched in place (patchDir); nothing happens while a
    drag, a rename or a dialog is on. */
 let syncing=false,syncT=0;
 async function syncListings(){
@@ -131,13 +131,13 @@ let pasting=false;
 async function pasteInto(dir){
   if(pasting){toast('A paste is still running');return;}
   let clip;
-  try{clip=await desktop.helm.clipRead();}
+  try{clip=await desktop.nova.clipRead();}
   catch(e){log.warn('clip','paste could not read the clipboard',{dest:dir,reason:e.message});toast('Could not read the clipboard: '+e.message);return;}
   log.info('clip','paste',{dest:dir,items:clip.paths.length,cut:clip.cut});
   if(!clip.paths.length){toast('No files on the clipboard');return;}
   const sum=await transferInto(dir,clip.paths,clip.cut,'paste');
   /* like Explorer: once cut files have moved, they leave the clipboard */
-  if(sum&&clip.cut&&sum.moved&&!sum.failed.length)desktop.helm.clipWrite([],false).catch(()=>{});
+  if(sum&&clip.cut&&sum.moved&&!sum.failed.length)desktop.nova.clipWrite([],false).catch(()=>{});
 }
 /* ---- one operation at a time per item ----
    Each running operation marks its paths: deep ones (an item being moved, copied, deleted or renamed, and
@@ -154,7 +154,7 @@ async function withBusy(ops,fn){
   try{return await fn();}finally{for(const o of ops)busyOps.splice(busyOps.indexOf(o),1);}
 }
 const inDir=(dir,name)=>dir.replace(/[\\/]+$/,'')+FS.sep+name;
-/* Helm's own terminals and Claude windows working in folder p, named as the bar names them (a terminal by its
+/* Nova's own terminals and Claude windows working in folder p, named as the bar names them (a terminal by its
    folder, a Claude window as "Claude · folder"): a shell holds its folder, so Windows refuses to delete, rename or move it */
 function termsIn(p){return tiles.filter(t=>t.kind!=='file'&&t.cwd&&within(t.cwd,p));}
 const termName=t=>(t.kind==='agent'?'':'terminal ')+(t.label||baseName(t.cwd));
@@ -163,8 +163,8 @@ const termsNote=paths=>{const ts=[...new Set(paths.flatMap(termsIn))].map(termNa
   const s=ts.length>1?ts.slice(0,-1).join(', ')+' and '+ts[ts.length-1]:ts[0];return '. '+s[0].toUpperCase()+s.slice(1)+(ts.length>1?' are':' is')+' in this folder';};
 /* Copy (or move, when cut) paths into dir. A name that is already there asks Replace / Keep both / Skip (with
    Apply to all when more clash); Cancel stops it. Used by Paste and by drags inside the sidebar. fixed: what every
-   clash gets without asking (Nova's move and copy: 'keepBoth', said in the plan the user agreed to). out (Nova): gets
-   the text of the result's toast, so Nova says that one and never another toast shown meanwhile. */
+   clash gets without asking (Nova AI's move and copy: 'keepBoth', said in the plan the user agreed to). out (Nova AI): gets
+   the text of the result's toast, so Nova AI says that one and never another toast shown meanwhile. */
 async function transferInto(dir,paths,cut,via,fixed,out){
   if(!SIDE_FILES())return demoTransfer(dir,paths,cut,out,via);
   return withBusy([intoOp(dir),...paths.map(deepOp),...paths.map(s=>deepOp(inDir(dir,baseName(s))))],()=>transferNow(dir,paths,cut,via,fixed,out));
@@ -172,7 +172,7 @@ async function transferInto(dir,paths,cut,via,fixed,out){
 async function transferNow(dir,paths,cut,via,fixed,out){
   const say=(m,ms)=>{out?.push(m);toast(m,ms,out?.untapped?{untapped:true}:undefined);};
   let clashes;
-  try{clashes=await desktop.helm.transferPlan(dir,paths);}catch(e){log.info('clip',via+' refused',{dest:dir,reason:e.message});say(e.message,4000);return null;}
+  try{clashes=await desktop.nova.transferPlan(dir,paths);}catch(e){log.info('clip',via+' refused',{dest:dir,reason:e.message});say(e.message,4000);return null;}
   /* Apply to all covers the clashes of the same kind only: a Merge picked for folders never becomes a
      Replace for files, nor the other way round */
   const how={},all={},kinds=await Promise.all(clashes.map(name=>{const src=paths.find(s=>baseName(s)===name);
@@ -194,7 +194,7 @@ async function transferNow(dir,paths,cut,via,fixed,out){
   const verb=cut?'Moving':'Copying',t0=performance.now();
   pasting=true;toastHold(verb+' '+itemsText(items.length)+'…');
   let sum;
-  try{sum=await desktop.helm.transferRun(dir,items,cut,p=>{if(!p.error&&p.total>1)toastHold(verb+' '+p.done+' of '+p.total+': '+p.current);});}
+  try{sum=await desktop.nova.transferRun(dir,items,cut,p=>{if(!p.error&&p.total>1)toastHold(verb+' '+p.done+' of '+p.total+': '+p.current);});}
   catch(e){log.warn('clip',via+' failed',{dest:dir,reason:e.message});say('Could not paste: '+e.message,4000);return null;}
   finally{pasting=false;}
   log.info('clip',via+' done',{dest:dir,items:items.length,cut,copied:sum.copied,moved:sum.moved,skipped:sum.skipped,failed:sum.failed.length,ms:Math.round(performance.now()-t0)});
@@ -212,7 +212,7 @@ async function transferNow(dir,paths,cut,via,fixed,out){
   } else say(msg,2600);
   /* windows showing a moved file follow it (names kept as they were) */
   if(cut)for(const it of items)if(!sum.failed.some(f=>f.startsWith(baseName(it.src)+':'))&&!clashes.includes(baseName(it.src)))followMove(it.src,inDir(dir,baseName(it.src)));
-  /* Nova's: the folder opens once her move or copy effect has brought the rows in (novaMvAfter), never waited for */
+  /* Nova AI's: the folder opens once her move or copy effect has brought the rows in (novaMvAfter), never waited for */
   if(!(via?.startsWith('nova')&&novaMvAfter(dir,()=>showPasted(dir))))await showPasted(dir);
   if(cut&&sum.moved){for(const p of new Set(paths.map(s=>FS.parent(s))))if(FS.norm(p)!==FS.norm(dir))await reloadDir(p);}
   refreshFor(dir);
@@ -261,7 +261,7 @@ function moveRepos(from,to){
    a file inside them) close; unsaved changes there are asked about next (Shift+Delete says so in its question).
    Each item is marked busy for the whole run, so a clash with a running operation refuses it. */
 async function deleteItem(p,permanent){return deleteItems([p],permanent);}
-/* out (Nova): gets the result toast's text, and cancelled:true when the user cancelled a question. approved (Nova,
+/* out (Nova AI): gets the result toast's text, and cancelled:true when the user cancelled a question. approved (Nova AI,
    after the user's spoken approval): no question; unsaved changes in an item stop it (nothing is deleted) */
 async function deleteItems(paths,permanent,out,approved){
   paths=topOnly(paths);if(!paths.length)return;
@@ -289,7 +289,7 @@ async function deleteNow(paths,permanent,out,approved){
   const done=[],failed=[];
   for(const p of paths){
     log.info('files',permanent?'delete permanently':'delete');
-    try{await (permanent?desktop.helm.deletePermanent(p):desktop.helm.recycle(p));done.push(p);}
+    try{await (permanent?desktop.nova.deletePermanent(p):desktop.nova.recycle(p));done.push(p);}
     catch(e){log.warn('files','delete failed');failed.push([p,e.message]);}
   }
   if(n>1)log.info('files','delete done',{items:n,deleted:done.length,failed:failed.length});
@@ -307,7 +307,7 @@ async function deleteNow(paths,permanent,out,approved){
 /* the row of an item just made: in the Fleet Deck the drawer opens the way to one that does not show first */
 async function newRow(p){let r=rowFor(p);if(!r&&DECK?.on&&await deckReveal(p))r=rowFor(p);return r;}
 async function newFolderIn(dir){
-  let p;try{p=await withBusy([intoOp(dir)],()=>desktop.helm.newFolder(dir));}catch(e){toast(e.message,4000);return;}
+  let p;try{p=await withBusy([intoOp(dir)],()=>desktop.nova.newFolder(dir));}catch(e){toast(e.message,4000);return;}
   if(!p)return;
   log.info('files','new folder');
   await showPasted(dir);const r=await newRow(p);if(!r)return;
@@ -315,7 +315,7 @@ async function newFolderIn(dir){
 }
 /* "New file" (or "New file (2)"...) in dir, empty and without an extension, then its name is ready to type */
 async function newFileIn(dir){
-  let p;try{p=await withBusy([intoOp(dir)],()=>desktop.helm.newFile(dir));}catch(e){toast(e.message,4000);return;}
+  let p;try{p=await withBusy([intoOp(dir)],()=>desktop.nova.newFile(dir));}catch(e){toast(e.message,4000);return;}
   if(!p)return;
   log.info('files','new file');
   await showPasted(dir);const r=await newRow(p);if(!r)return;
@@ -339,7 +339,7 @@ function startRename(row){
     busy=true;let np;
     /* the subfolders open under a folder being renamed open again under its new name */
     const opened=[...row.parentElement.querySelectorAll('.row.dir.open')].map(r=>r.dataset.path);
-    try{np=await withBusy([deepOp(p)],()=>desktop.helm.rename(p,v));if(!np)throw new Error('');}
+    try{np=await withBusy([deepOp(p)],()=>desktop.nova.rename(p,v));if(!np)throw new Error('');}
     catch(e){busy=false;if(e.message){log.info('files','rename refused');await failToast(e.message,old,[p]);}
       if(blur||done||!e.message){end();return;}inp.focus();return;}
     end();log.info('files','rename');
@@ -417,7 +417,7 @@ let sideDrag=null,sideDropEffect='none',sideDropOn=null;
   document.addEventListener('dragstart',()=>{sideDrag=dragGone=null;peekDrag=gonePeek=false;},true);
   /* A drag cancelled with Escape whose source row was patched away (or removed) sends no dragend the page can
      see, which would leave sideDrag set and the listing sync paused. With no dragover anywhere for a second the
-     drag counts as over; if it comes back over Helm (it was only outside the window) it is picked up again. */
+     drag counts as over; if it comes back over Nova (it was only outside the window) it is picked up again. */
   let dragSeen=0,dragDog=0,dragGone=null,gonePeek=false;
   const watch=()=>{clearTimeout(dragDog);dragDog=setTimeout(dog,500);};
   const dog=()=>{dragDog=0;if(!sideDrag&&!peekDrag)return;

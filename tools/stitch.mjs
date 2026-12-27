@@ -38,9 +38,9 @@ export function stitch(root) {
   return Buffer.concat(bufs).toString('utf8');
 }
 
-export function assertNoHelmHtml(root) {
-  if (existsSync(join(root, 'helm.html'))) {
-    throw new Error('helm.html must not exist: the page is built from page/ (see page/order.txt)');
+export function assertNoNovaHtml(root) {
+  if (existsSync(join(root, 'nova.html'))) {
+    throw new Error('nova.html must not exist: the page is built from page/ (see page/order.txt)');
   }
 }
 

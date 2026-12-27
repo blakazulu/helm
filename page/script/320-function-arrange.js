@@ -1,4 +1,4 @@
-/* the user's layout of every window stays on (part 322); one of a few windows (only) ends it. refit and jump: Helm fits
+/* the user's layout of every window stays on (part 322); one of a few windows (only) ends it. refit and jump: Nova fits
    the windows of the layout that is on (layRefit) */
 function arrange(mode,only,{refit=false,jump=false}={}){
   const ts=(only||tiles).filter(layIn);if(!ts.length)return;

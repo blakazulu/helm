@@ -16,7 +16,7 @@ const team = () => {
 };
 const has = (s, ...words) => { for (const w of words) assert.ok(String(s).includes(w), `"${s}" does not name ${w}`); };
 
-test('one table maps the roles to the words of HELM_TEAM_ROLE', () => {
+test('one table maps the roles to the words of NOVA_TEAM_ROLE', () => {
   assert.deepEqual(Object.entries(TMR.ROLES).map(([k, r]) => [k, r.env]), [['orchestrator', 'lead'], ['builder', 'maker'], ['reviewer', 'checker'], ['git', 'joiner']]);
   assert.equal(TMR.roleOf('maker'), 'builder');
   /* the team of today, and a window without a role */
@@ -30,11 +30,11 @@ test('two questions at once get their own answers', () => {
   assert.deepEqual([b1.waits, b2.waits], ['answer', 'answer']);
   const got = TMR.take(o, 1);
   has(got, '2 messages', 'q1', 'Builder 1 (b1)', 'Which port?', 'q2', 'Builder 2 (b2)', 'Which name?');
-  const r2 = TMR.answer(S, o, 'q2', 'helm'), r1 = TMR.answer(S, o, 'q1', '5517');
+  const r2 = TMR.answer(S, o, 'q2', 'nova'), r1 = TMR.answer(S, o, 'q1', '5517');
   assert.deepEqual([r2.to.id, r2.n, r1.to.id, r1.n], ['b2', 22, 'b1', 11]);
-  has(r2.say, 'helm', 'Which name?');
+  has(r2.say, 'nova', 'Which name?');
   has(r1.say, '5517', 'Which port?');
-  assert.ok(!r1.say.includes('helm'));
+  assert.ok(!r1.say.includes('nova'));
   assert.deepEqual([b1.waits, b2.waits, b1.box.length, b2.box.length], ['', '', 0, 0]);
 });
 test('a question goes to the one who opened the agent', () => {
@@ -304,7 +304,7 @@ test('a note and a stopped agent through the calls', () => {
 test('tmCall: an off that comes late, and a get_work beside a question', () => {
   const said = [], x = team(), tiles = [];
   for (const a of x.S.agents) tiles.push((a.t = { aid: a.id, tmKey: 'k', tmRole: 'x', tmHold: null, el: { classList: { contains: () => false } } }));
-  const desktop = { helm: { teamReply: (id, n, text, error) => { said.push([id, n, text, error]); return Promise.resolve(); } } };
+  const desktop = { nova: { teamReply: (id, n, text, error) => { said.push([id, n, text, error]); return Promise.resolve(); } } };
   const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';function ttSave(){}return{tmCall,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
   P.set(x.S);
   const call = (id, n, tool, args, key = 'k') => P.tmCall({ id, n, key, tool, args });
@@ -332,7 +332,7 @@ test('tmCall: an off that comes late, and a get_work beside a question', () => {
 /* the team of three (part 324) has the same way in: what its calls ask for is done at once, but for a push and a step in the browser */
 test('tmCall in a team of three: a get_work beside a push or a browser step is refused, and beside any other call it is as it was', async () => {
   const three = part('324-teams.js'), cut = (from, to) => three.slice(three.indexOf(from), three.indexOf(to));
-  const said = [], seen = [], t = { aid: 'm', tmKey: 'k', tm: 'manager', tmRole: 'manager', tmHold: null, el: { classList: { contains: () => false } } }, desktop = { helm: { teamReply: async (id, n, text, error) => { said.push([n, text, error]); } } };
+  const said = [], seen = [], t = { aid: 'm', tmKey: 'k', tm: 'manager', tmRole: 'manager', tmHold: null, el: { classList: { contains: () => false } } }, desktop = { nova: { teamReply: async (id, n, text, error) => { said.push([n, text, error]); } } };
   const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', 'TEAM', 'seen', 'clamp', 'teamOver', 'shipOf', 'shipRun', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + cut('function tmMember(', '/* the builder asks the orchestrator about') + cut('async function teamPushOf(', '/* the team waits for th')
     + 'const teamPaint=()=>{};function teamShip(t,msg){TEAM.ship={st:"ask",n:t.tmHold.n,msg,top:"C:/p",branch:"main"};}function brCall(t,tool){seen.push(tool);}function teamGive(){}function tmList(l){return l||[];}return{tmCall,push:y=>teamPushOf(TEAM,t(),y,teamPaint)};function t(){return tiles[0];}')(
     TMR, [t], desktop, { debug() {}, info() {}, warn() {} }, true, { st: 'met', t: { manager: t }, plan: [], next: {} }, seen, (a, b, c) => Math.min(c, Math.max(a, b)), () => true, () => ({ steps: [], i: 0 }), async () => true);
@@ -346,7 +346,7 @@ test('tmCall in a team of three: a get_work beside a push or a browser step is r
 });
 
 /* part 136: what starts the agents */
-const start = () => new Function('TMR', 'SET', 'AIC', 'IN_TAURI', 'brTools', 'SL_SHELLS', 'shellBase', part('136-agents-ask.js') + ";TM.cfg={config:'C:/h/helm-tool.mcp',exe:'C:/h/helm.exe'};return{TM,TM_FIRST,tmArgs,tmEnv,tmCall,set:f=>f};")(TMR, {}, { on: ['claude'] }, true, () => false, new Set(['pwsh']), (x) => x);
+const start = () => new Function('TMR', 'SET', 'AIC', 'IN_TAURI', 'brTools', 'SL_SHELLS', 'shellBase', part('136-agents-ask.js') + ";TM.cfg={config:'C:/h/nova-tool.mcp',exe:'C:/h/nova.exe'};return{TM,TM_FIRST,tmArgs,tmEnv,tmCall,set:f=>f};")(TMR, {}, { on: ['claude'] }, true, () => false, new Set(['pwsh']), (x) => x);
 const sh = { id: 'pwsh' }, NEW = ['lead', 'maker', 'checker', 'joiner'];
 test('the first texts: plain enough for every shell, with what each agent must know', () => {
   const { TM_FIRST } = start();
@@ -367,14 +367,14 @@ test('the new roles start without helper agents of their own', () => {
     const c = tmArgs('claude', r, sh);
     assert.match(c, /^ "You are [^"]+" --mcp-config "[^"]+"/);
     assert.match(c, / --disallowedTools "Agent,Task,[^"]*Workflow[^"]*"/);
-    assert.match(c, / --allowedTools mcp__helm$/);
+    assert.match(c, / --allowedTools mcp__nova$/);
     assert.match(tmArgs('codex', r, sh), / -c "agents\.enabled=false" -c "features\.multi_agent_v2=false"/);
     const p = JSON.parse(tmEnv({}, 'open', r).OPENCODE_CONFIG_CONTENT).permission;
     assert.deepEqual([p.task, p.subagent], ['deny', 'deny']);
     assert.equal(p.edit, r === 'lead' || r === 'checker' ? 'deny' : undefined);
     assert.equal(/--tools "Read,Grep,Glob"/.test(c), r === 'lead' || r === 'checker');
     assert.equal(/ -s read-only/.test(tmArgs('codex', r, sh)), r === 'lead' || r === 'checker');
-    assert.equal(tmEnv({}, 'claude', r).HELM_TEAM_ROLE, r);
+    assert.equal(tmEnv({}, 'claude', r).NOVA_TEAM_ROLE, r);
   }
 });
 test('only builders work without asking, and only with the switch on', () => {
@@ -391,8 +391,8 @@ test('only builders work without asking, and only with the switch on', () => {
 });
 test('the team of today starts as it did', () => {
   const { tmArgs, tmEnv, TM_FIRST } = start();
-  assert.equal(tmArgs('claude', 'builder', sh), ` "${TM_FIRST.builder}" --mcp-config "C:/h/helm-tool.mcp" --allowedTools mcp__helm`);
-  assert.equal(tmArgs('claude', 'reviewer', sh), ` "${TM_FIRST.reviewer}" --mcp-config "C:/h/helm-tool.mcp" --tools "Read,Grep,Glob" --allowedTools mcp__helm`);
+  assert.equal(tmArgs('claude', 'builder', sh), ` "${TM_FIRST.builder}" --mcp-config "C:/h/nova-tool.mcp" --allowedTools mcp__nova`);
+  assert.equal(tmArgs('claude', 'reviewer', sh), ` "${TM_FIRST.reviewer}" --mcp-config "C:/h/nova-tool.mcp" --tools "Read,Grep,Glob" --allowedTools mcp__nova`);
   assert.match(tmArgs('codex', 'manager', sh), /'approve'}" -s read-only "You are/);
   assert.equal(tmArgs('open', 'builder', sh), ` --standalone --prompt "${TM_FIRST.builder}"`);
   assert.equal(JSON.parse(tmEnv({}, 'open', 'builder').OPENCODE_CONFIG_CONTENT).permission, undefined);
@@ -576,7 +576,7 @@ test('a team\'s window gets the guard also with the status row off, and then not
   for (const r of ['manager', 'builder', 'reviewer', ...NEW]) assert.equal(slCmd('claude --resume a', sh, r), 'claude --settings "C:/h/settings/window-team.json" --resume a', r);
   assert.equal(slCmd('claude --settings x', sh, 'builder'), 'claude --settings x');
   /* where the line is typed, and where the row is switched on */
-  assert.match(part('570-start-of-the-app-asks-whether-to-bring-b.js'), /slCmd\(cmd\|\|'claude',sh\|\|defaultShell\(\),env\?\.HELM_TEAM_ROLE\)/);
+  assert.match(part('570-start-of-the-app-asks-whether-to-bring-b.js'), /slCmd\(cmd\|\|'claude',sh\|\|defaultShell\(\),env\?\.NOVA_TEAM_ROLE\)/);
   assert.match(part('270-function-createterm.js'), /slCmd\(run0,sh\)!==run0/);
 });
 
@@ -634,7 +634,7 @@ test('asked again: other messages of the first call stay, and an answer in parts
 const wire = (fails = () => false) => {
   const said = [], x = team(), tiles = [];
   for (const a of x.S.agents) tiles.push((a.t = { aid: a.id, tmKey: 'k', tmRole: 'x', tmHold: null, el: { classList: { contains: () => false } } }));
-  const desktop = { helm: { teamReply: (id, n, text, error) => { if (fails(id)) return Promise.reject(new Error('disk')); said.push([id, n, text, error]); return Promise.resolve(); } } };
+  const desktop = { nova: { teamReply: (id, n, text, error) => { if (fails(id)) return Promise.reject(new Error('disk')); said.push([id, n, text, error]); return Promise.resolve(); } } };
   const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';function ttSave(){}return{TM,tmCall,tmSay,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
   P.set(x.S);
   return { ...P, ...x, said, call: (id, n, tool, args = {}) => P.tmCall({ id, n, key: 'k', tool, args }), of: (n) => said.filter((s) => s[1] === n) };
@@ -667,10 +667,10 @@ test('the same question again while the first call seems to wait: one question, 
   assert.equal(p.b1.box.length, 0);
   /* answered just before: the same */
   p.call('b1', 4, 'ask_opener', { question: 'Which name?' });
-  p.call('o', 5, 'answer', { id: 'q2', text: 'helm' });
+  p.call('o', 5, 'answer', { id: 'q2', text: 'nova' });
   p.call('b1', 6, 'ask_opener', { question: 'Which name?' });
   p.call('b1', 4, 'off');
-  has(p.of(6)[0][2], 'helm');
+  has(p.of(6)[0][2], 'nova');
   assert.deepEqual([p.S.asks.length, p.b1.box.length], [2, 0]);
   /* another question beside one that waits is still refused */
   p.call('b1', 7, 'ask_opener', { question: 'a' });
@@ -699,7 +699,7 @@ test('the user is asked: the step, the list oldest first, and the answer to the 
   for (const x of [{}, { pick: 0 }, { pick: -1 }, { pick: 'length' }, { text: ' ' }]) assert.equal(TMR.settle(S, 'q2', x).ok, false);
   assert.equal(TMR.settle(S, 'q9', { text: 'x' }).ok, false);
   assert.deepEqual([q.text, q.choices, q.files, q.st], ['', [], [], 'done']);
-  has(TMR.settle(S, 'q2', { text: ' Helm ' }).say, 'The answer:\nHelm');
+  has(TMR.settle(S, 'q2', { text: ' Nova ' }).say, 'The answer:\nNova');
   has((mine(S, b1, 4, 'And now?'), TMR.settle(S, 'q3', { pick: 0, text: 'but darker' })).say, 'Red', 'but darker');
 });
 test('no agent answers for the user, and the user answers for no agent', () => {
@@ -743,7 +743,7 @@ test('the same words to the opener and to the user are two questions', () => {
   b1.box = []; TMR.ask(S, b1, 3, 'x');
   assert.equal(S.asks.length, 3);
 });
-test("Helm's own question about mockups: the last choice is something else, and the call that waited is not done", () => {
+test("Nova's own question about mockups: the last choice is something else, and the call that waited is not done", () => {
   const { S, b1 } = team(), files = ['a', 'b'].map((x) => ({ file: `mockups/${x}.html`, at: '' }));
   const ask = (n) => TMR.askUser(S, b1, n, { kind: 'mockups', files, at: 1, tool: 'finish_work' }).q;
   assert.deepEqual(ask(1).choices, ['mockups/a.html', 'mockups/b.html', 'Something else']);

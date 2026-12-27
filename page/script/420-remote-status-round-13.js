@@ -1,6 +1,6 @@
 /* ---- remote status (round 13, mockups/round13-remote.html variant 1 "Row marks"): CI, the live Netlify site, PRs and
-   the changelog of each active project. The Helm app asks Rust (remote.rs: gh and netlify-cli, no shell), the demo has
-   fixed samples. Polled only while Helm has the focus: every 180 s, every 45 s for
+   the changelog of each active project. The Nova app asks Rust (remote.rs: gh and netlify-cli, no shell), the demo has
+   fixed samples. Polled only while Nova has the focus: every 180 s, every 45 s for
    20 minutes after a push seen in that project, and from the popover's refresh. Marks and the popover only read REM.
    Logged: counts only (Rust), never URLs, titles or CI text. ---- */
 const REM={by:new Map(),hot:new Map(),busy:false,timer:0,polls:0};
@@ -27,9 +27,9 @@ async function rmPoll(force,only){
     const k=FS.norm(r.top),got=REM.by.get(k),hot=(REM.hot.get(k)||0)>now;return !got||now-(got.at||0)>=(hot?RM_HOT:RM_EVERY);});
   if(!due.length)return;REM.busy=true;REM.polls++;
   try{
-    const list=REAL?await desktop.helm.remoteStatus(due.map(r=>r.top),!!force)
+    const list=REAL?await desktop.nova.remoteStatus(due.map(r=>r.top),!!force)
       :due.map(r=>({top:r.top,ci:null,deploy:null,prs:[],release:null,...(DEMO_REMOTE[baseName(r.top)]||{})}));
-    /* Nova's digest: CI and deploys that ended since the last read (part 7693) */
+    /* Nova AI's digest: CI and deploys that ended since the last read (part 7693) */
     for(const x of list){const k=FS.norm(x.top),prev=REM.by.get(k),next={at:now,okAt:now,...x};REM.by.set(k,next);dgRemote(x.top,prev,next);}
   }catch(e){log.warn('remote','status failed',{reason:String(e?.message||e).slice(0,120)});}
   finally{REM.busy=false;}
@@ -78,7 +78,7 @@ function rmHTML(r){
   const t=new Date(x.at),hm=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
   return `<div class="rm-grid">${all.join('')}</div><div class="rm-foot"><button class="rm-rf" data-rm="refresh" data-tip="Check now" aria-label="Check the remote status now">checked ${hm} ↻</button></div>`;
 }
-function rmOpen(url){if(!url)return;if(IN_TAURI)desktop.helm.openWeb(url).catch(e=>toast('Could not open: '+e.message));else toast('Opens in your browser in the Helm app');}
+function rmOpen(url){if(!url)return;if(IN_TAURI)desktop.nova.openWeb(url).catch(e=>toast('Could not open: '+e.message));else toast('Opens in your browser in the Nova app');}
 /* the person's own ask, typed into the project's Claude window: only one ready for a prompt (idle, done or failed), the
    front-most first. A window that is working or waiting on a question is never typed into (a digit would pick a menu
    option); a new window gets it only once it is idle, never after a timeout. One ask per project at a time; control

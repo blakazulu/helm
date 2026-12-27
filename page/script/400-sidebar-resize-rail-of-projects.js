@@ -3,7 +3,7 @@
    offset spring (t.off, t.ov) that chases the moving board edge, so windows follow the edge with a little lag
    and settle there; springs start from the current value and velocity, so every motion can be interrupted.
    While the width moves, the board's refit (clampAll) waits for the end. Widths are kept at the 16px base size
-   (min 220, max 420, default 250, rail 44) and scale with the text size like the rest of Helm. */
+   (min 220, max 420, default 250, rail 44) and scale with the text size like the rest of Nova. */
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 const SIDE_KEY='canvas-terminal-side',SIDE_MIN=220,SIDE_MAX=420,SIDE_DEF=250,RAIL_W=44;
 const sideEl=$('#side'),sideFull=$('#side-full'),railEl=$('#rail'),edgeEl=$('#side-edge'),rpeekEl=$('#rpeek'),gpEl=$('#gpop'),cpEl=$('#cpop'),cpInput=cpEl.querySelector('input');
@@ -21,7 +21,7 @@ const sideW=()=>Math.round(SIDE.w*sk()),railW=()=>Math.round(RAIL_W*sk());
 const sideGone=()=>SIDE.hidden&&!NARROW.matches;
 const sideGap=()=>parseFloat(getComputedStyle(app).columnGap)||12;
 const slotFor=()=>sideGone()?-sideGap():SIDE.collapsed?railW():sideW();
-/* Drift's own hide is never saved, so a Helm closed with the game on starts with the sidebar as the user left it;
+/* Drift's own hide is never saved, so a Nova closed with the game on starts with the sidebar as the user left it;
    showing it from anywhere while Drift runs (Ctrl+Shift+B, the arrow tab, the menus) makes the sidebar the user's again */
 const sideSave=()=>{if(DR?.on&&DR.folded&&!DR.own&&!SIDE.hidden)DR.folded=false;
   if(DECK?.on)SIDE.deck={view:DECK.view,top:DECK.top,open:[...DECK.open]};

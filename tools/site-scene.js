@@ -1,11 +1,11 @@
-/* The website's demo (site/demo): the opening scene. Runs after Helm's own script; tools/build-site.mjs adds it and
+/* The website's demo (site/demo): the opening scene. Runs after Nova's own script; tools/build-site.mjs adds it and
    checks that the names it uses are still in the page, page/ (NEEDS there: keep both in step).
    Claude's question comes first: Claude has the full height on the right, with two terminals on the left, or one
    terminal and a folded sidebar when the page is narrower than 1100 px. Ready means the windows are still and Claude's
-   answers are on screen. Anything that goes wrong, or takes 10 s, ends in Helm's normal demo instead ('fallback').
+   answers are on screen. Anything that goes wrong, or takes 10 s, ends in Nova's normal demo instead ('fallback').
    Terminals keep Tab for themselves, so F8 goes to Claude's question, and Shift+F8 leaves an embedded demo. */
 (() => {
-  const site = window.__helmSite;
+  const site = window.__novaSite;
   site.taken = true;
   const { embedded } = site;
   const GAP = 12, LIMIT = 10000;
@@ -50,7 +50,7 @@
   async function play() {
     /* startDemo opens its windows two frames after it runs */
     await until(steady(() => (tiles.length ? String(tiles.length) : null)));
-    /* on a phone-sized page the scene has no room: Helm's own layout stays */
+    /* on a phone-sized page the scene has no room: Nova's own layout stays */
     if (innerWidth < 720) { finish('fallback'); return; }
 
     /* the bar's height depends on how many windows are open, and it hides when there are none: so measure it with
@@ -92,7 +92,7 @@
     if (e.key !== 'F8' || e.ctrlKey || e.altKey || e.metaKey || (e.shiftKey && !embedded)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (e.shiftKey) window.parent.postMessage({ type: 'helm-demo-leave' }, location.origin);
+    if (e.shiftKey) window.parent.postMessage({ type: 'nova-demo-leave' }, location.origin);
     else ckCycle(true);
   }, true);
   if (!embedded) {
@@ -105,7 +105,7 @@
     timer = setTimeout(() => finish('fallback'), LIMIT);
     play().catch((e) => { console.error(e); finish('fallback'); });
   }
-  /* in a background tab Helm's windows wait for the first frame, so the scene and its limit wait too */
+  /* in a background tab Nova's windows wait for the first frame, so the scene and its limit wait too */
   if (document.hidden) {
     document.addEventListener('visibilitychange', function shown() {
       if (document.hidden) return;

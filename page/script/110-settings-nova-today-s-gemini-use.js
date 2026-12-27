@@ -1,5 +1,5 @@
-/* ---- Settings > Nova keys and usage, today's Gemini use (the usage meter; a card of Nova API since round 69 E, part 105) ----
-   Google has no API that says how much free use is left, so this shows what Helm itself used today: the app's Rust
+/* ---- Settings > Nova AI keys and usage, today's Gemini use (the usage meter; a card of Nova AI API since round 69 E, part 105) ----
+   Google has no API that says how much free use is left, so this shows what Nova itself used today: the app's Rust
    counts it (nova_usage.rs: talks, minutes on the link, the tokens Gemini reports, the text rung's requests and the
    free limits hit, per key and model rung) and answers nova_usage with a report {day, day_start, reset_at, now, talks,
    secs, tokens, keys:[{pos, label, rungs:[{model, name, talks, secs, tokens, requests, hits, hit_at}]}],
@@ -7,9 +7,9 @@
    (novaUsageDemo). Web searches through Tavily show as one line only when there were any. "Today" is
    Google's day, midnight to midnight Pacific time: the bar is that day, filled up to now, with an orange mark where a
    limit was hit. The free limits are approximate numbers kept in code (nova_ladder::FREE), "unknown" when not known.
-   Read when Nova API opens, when a talk ends while it shows and once a minute while it shows (novaUsageArm; Settings >
-   Nova reads it once on opening for the strip's minutes and polls nothing). Keys
-   show by label and place here, by place only in Nova's answer; never the key. Tokens are what Gemini reported: each
+   Read when Nova AI API opens, when a talk ends while it shows and once a minute while it shows (novaUsageArm; Settings >
+   Nova AI reads it once on opening for the strip's minutes and polls nothing). Keys
+   show by label and place here, by place only in Nova AI's answer; never the key. Tokens are what Gemini reported: each
    reply's report counts the talk so far, so a long talk adds up fast. */
 const NOVA_AISTUDIO_USAGE='https://aistudio.google.com/usage';
 /* the demo's copy of nova_ladder::FREE (the app reads Rust's) */
@@ -31,15 +31,15 @@ function novaUsageDemo(){
 /* reads today's use (the app: Rust; the demo: made up) and paints it */
 async function novaUsageRead(){
   if(!IN_TAURI){NOVA.usage=novaUsageDemo();novaUsagePaint();return NOVA.usage;}
-  try{NOVA.usage=await desktop.helm.novaUsage();NOVA.usageErr=false;}
+  try{NOVA.usage=await desktop.nova.novaUsage();NOVA.usageErr=false;}
   catch(e){NOVA.usageErr=true;log.warn('nova','usage could not be read',{reason:novaCode(e)});}
   novaUsagePaint();return NOVA.usage;
 }
-/* the card where it shows (Nova API, which arms the minute's read), and Nova's strip (its minutes fact) */
+/* the card where it shows (Nova AI API, which arms the minute's read), and Nova AI's strip (its minutes fact) */
 function novaUsagePaint(){const b=PF.el?.querySelector('[data-out=novaUsage]');if(b){b.innerHTML=novaUsageHTML();novaUsageArm();}novaPaint();}
-/* while the meter shows in Nova API, it is read again once a minute (the bar, "Resets in" and a talk going on move on):
+/* while the meter shows in Nova AI API, it is read again once a minute (the bar, "Resets in" and a talk going on move on):
    one timer, armed by novaUsagePaint, stopped when the section changes or Settings closes (novaUsageStop); no read while
-   Helm is hidden */
+   Nova is hidden */
 function novaUsageStop(){clearTimeout(NOVA.usageT);NOVA.usageT=0;}
 function novaUsageArm(){
   if(NOVA.usageT||!PF.el||PF.cur!=='novaapi')return;
@@ -83,7 +83,7 @@ function novaUsageHTML(){
   const studio=IN_TAURI?'<button class="mini" data-act="nova-usage-studio">Check in AI Studio</button>':`<a class="mini" href="${NOVA_AISTUDIO_USAGE}" target="_blank" rel="noopener">Check in AI Studio</a>`;
   let h=`<div class="pf-row top nu-top"><div class="lb"><span data-nu="sum">${esc(sum)}</span>`+
     `<div class="nu-bar" role="img" aria-label="Google's day, midnight to midnight Pacific time: ${esc(at(r.now))} gone${hits.length?', '+hits.length+(hits.length===1?' limit':' limits')+' hit':''}"><i style="width:${at(r.now)}"></i>${hits.map(x=>`<b style="left:${at(x.hit_at)}" data-tip="${esc(x.name)} hit its free ${novaHitWord(r,x.model)} limit at ${esc(novaClock(x.hit_at))}"></b>`).join('')}</div>`+
-    `<small>Counted by Helm on this PC since midnight Pacific time (Google's day). Tokens are what Gemini reported: each reply counts the talk so far. Each voice sample counts as a request: the ones you play here, and the ones Helm fetches ahead when you pick a voice or a personality. Resets in ${esc(novaMins(Math.max(0,r.reset_at-r.now)))}.</small>${web>0?`<small data-nu="web">Web searches today: ${web} (Tavily)</small>`:''}</div>${studio}</div>`;
+    `<small>Counted by Nova on this PC since midnight Pacific time (Google's day). Tokens are what Gemini reported: each reply counts the talk so far. Each voice sample counts as a request: the ones you play here, and the ones Nova fetches ahead when you pick a voice or a personality. Resets in ${esc(novaMins(Math.max(0,r.reset_at-r.now)))}.</small>${web>0?`<small data-nu="web">Web searches today: ${web} (Tavily)</small>`:''}</div>${studio}</div>`;
   for(const k of r.keys){
     const name=k.label!=null?esc(k.label)+` <span class="nu-k">key ${k.pos}</span>`:'A removed key';
     h+=`<div class="pf-row top" data-nu-key="${k.pos??0}"><div class="lb">${name}${k.rungs.map(x=>`<small>${esc(novaRungLine(r,x))}</small>`).join('')}`+
@@ -93,7 +93,7 @@ function novaUsageHTML(){
     `<small>Google has no way to ask how much free use is left. These numbers are what AI Studio showed and may change; AI Studio shows your key's real use.</small></div></div>`;
   return h;
 }
-/* what Nova says for "how much Gemini have I used today?" (the nova_usage tool): the day in short (said, at most 400
+/* what Nova AI says for "how much Gemini have I used today?" (the nova_usage tool): the day in short (said, at most 400
    characters as novaResult keeps it) and the details as items: one per key and model, then the free limits */
 function novaUsageSay(r){
   const hits=r.keys.reduce((n,k)=>n+k.rungs.filter(x=>x.hit_at!=null).length,0);

@@ -47,14 +47,14 @@ test('commands.rs: a changed command asks for its module; code outside is everyt
 });
 
 test('Cargo.toml and Cargo.lock', () => {
-  const T = '[package]\nname = "helm"\nversion = "1.0.0"\n\n[dependencies]\ntauri = "2"\nmany = "1"\n', f = 'src-tauri/Cargo.toml';
+  const T = '[package]\nname = "nova"\nversion = "1.0.0"\n\n[dependencies]\ntauri = "2"\nmany = "1"\n', f = 'src-tauri/Cargo.toml';
   assert.deepEqual(go(f, T, T + '# words\ntoml_edit = "0.25"\n').modules, ['team']);
   assert.deepEqual(go(f, T, T.replace('1.0.0', '1.0.1')).tags, ['@boot', '@settings', '@update']);
   assert.ok(go(f, T, T.replace('tauri = "2"', 'tauri = "3"')).full);
   assert.ok(go(f, T, T.replace('many = "1"', 'many = "2"')).full);
   assert.ok(go(f, T, T + '\n[profile.release]\nlto = true\n').full);
   const P = (n, v) => `[[package]]\nname = "${n}"\nversion = "${v}"\n\n`, l = 'src-tauri/Cargo.lock';
-  assert.deepEqual(go(l, P('a', 1) + P('helm', 1), P('a', 1) + P('b', 1) + P('helm', 2)).tags, []);
+  assert.deepEqual(go(l, P('a', 1) + P('nova', 1), P('a', 1) + P('b', 1) + P('nova', 2)).tags, []);
   assert.ok(go(l, P('a', 1), P('a', 2)).full);
   assert.ok(sharedChange(l, undefined, '', ctx).full);
 });
@@ -99,7 +99,7 @@ test('plan: an app test brings its file; a demo twin stays out but for the first
 });
 
 test('the memory: the last result counts, a cut off line does not', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'helm-memory-'));
+  const dir = mkdtempSync(join(tmpdir(), 'nova-memory-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   keep({ id: 'x', files: { a: '1' }, text: {} }, dir);
   note({ k: 'k', s: 'x', ok: false }, dir); note({ k: 'k', s: 'x', ok: true }, dir);

@@ -34,16 +34,16 @@ const keyBlocked = (page: Page, selector: string, init: KeyboardEventInit) =>
 test.describe.configure({ mode: 'serial' });
 
 test.describe('browser keys in the app', { tag: ['@app', '@hotkeys', '@terminal'] }, () => {
-  test('F5 and Ctrl+R on the board do not reload Helm', async ({ app, sandbox }) => {
+  test('F5 and Ctrl+R on the board do not reload Nova', async ({ app, sandbox }) => {
     const { page } = app;
     await expect.poll(() => termText(page, 0), { timeout: 20_000 }).toContain(sandbox);
-    await page.evaluate(() => ((window as any).__helmMarker = 'still here'));
+    await page.evaluate(() => ((window as any).__novaMarker = 'still here'));
     // The board has the focus (an empty spot clicked).
     const board = (await page.locator('#board').boundingBox())!;
     await page.mouse.click(board.x + board.width * 0.8, board.y + board.height * 0.8);
     for (const key of ['F5', 'Control+r', 'Control+Shift+R', 'Control+F5', 'Shift+F5']) await page.keyboard.press(key);
     await page.waitForTimeout(1500);
-    expect(await page.evaluate(() => (window as any).__helmMarker)).toBe('still here');
+    expect(await page.evaluate(() => (window as any).__novaMarker)).toBe('still here');
     // The page's own guard, checked directly: every reload key has its default blocked.
     for (const init of [
       { key: 'F5', code: 'F5' },
@@ -74,12 +74,12 @@ test.describe('browser keys in the app', { tag: ['@app', '@hotkeys', '@terminal'
     await page.keyboard.press('Control+r');
     // PSReadLine's reverse search prompt. When the console's layout is Hebrew during the run, ConPTY turns the
     // injected Ctrl+R into the letter on that key; real key presses work (checked by hand, see hebrew-keys.spec.ts,
-    // which checks the bytes Helm sends), so the test says so instead of failing.
+    // which checks the bytes Nova sends), so the test says so instead of failing.
     const RESH = String.fromCharCode(0x5e8);
     await expect.poll(async () => { const t = await termText(page, 0); return /bck-i-search/.test(t) || t.includes(RESH); }, { timeout: 10_000 }).toBe(true);
     test.skip(!/bck-i-search/.test(await termText(page, 0)), 'console layout is Hebrew in this run: injected Ctrl+R arrives as the letter on that key');
     await page.keyboard.press('Escape');
-    expect(await page.evaluate(() => (window as any).__helmMarker)).toBe('still here');
+    expect(await page.evaluate(() => (window as any).__novaMarker)).toBe('still here');
     expect(app.consoleErrors).toEqual([]);
   });
 

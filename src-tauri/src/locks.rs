@@ -92,7 +92,7 @@ mod win {
 
     use super::Locker;
 
-    /// The exe name of a process (`Code.exe`), if Helm may look at it.
+    /// The exe name of a process (`Code.exe`), if Nova may look at it.
     fn exe_name(pid: u32) -> Option<String> {
         // SAFETY: the handle is closed before returning; the buffer and its
         // length are ours.

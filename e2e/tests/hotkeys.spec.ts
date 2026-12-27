@@ -338,7 +338,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await openKeys(page);
   const reset = page.locator('.prefs [data-act="keys-reset"]');
   await expect(reset).toBeDisabled();
-  // only the shortcuts with a default can be changed (Drift, Nova, windows, layouts, Needs you and the nine newer ones)
+  // only the shortcuts with a default can be changed (Drift, Nova AI, windows, layouts, Needs you and the nine newer ones)
   const changeable = await page.locator('.prefs .hk-k').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rb));
   expect(changeable).toEqual(await js<string[]>(page, 'KEYS.flatMap(g=>keysHere(g).filter(it=>it.def).map(it=>it.id))'));
   for (const id of ['app.drift', 'app.nova', 'win.new', 'win.claude', 'win.close', 'win.fold', 'win.minimize', 'win.max', 'win.next', 'win.prev', 'win.jump', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'agent.inbox',
@@ -516,10 +516,10 @@ const DEFAULTS: [string, string][] = [
   ['Control+Shift+KeyQ', 'nova.talk'], ['Control+Shift+KeyB', 'app.side-hide'],
 ];
 
-bodies.push(['every default reaches Helm and never the shell; what xterm 6 itself sends for them', async (page, errors, w) => {
+bodies.push(['every default reaches Nova and never the shell; what xterm 6 itself sends for them', async (page, errors, w) => {
   await ready(page, w);
   await spyTerm(page);
-  // Helm's actions stand still, so only the routing is measured
+  // Nova's actions stand still, so only the routing is measured
   await js(page, 'window.__run={...HK_RUN};window.__hits=[];for(const k in HK_RUN)HK_RUN[k]=n=>window.__hits.push(k)');
   for (const [key, id] of DEFAULTS) {
     await js(page, `window.__w=[];window.__hits=[];${TERM}.term.focus()`);
@@ -528,7 +528,7 @@ bodies.push(['every default reaches Helm and never the shell; what xterm 6 itsel
     await page.waitForTimeout(50);
     expect(await sent(page), key).toBe('');
   }
-  // With Helm's keys off, xterm sends nothing for the letters, digits (but 2), brackets and period; Ctrl+Shift+Enter
+  // With Nova's keys off, xterm sends nothing for the letters, digits (but 2), brackets and period; Ctrl+Shift+Enter
   // is a plain Enter, Ctrl+Tab a Tab, Ctrl+Shift+Tab a Shift+Tab, Ctrl+Shift+2 is Ctrl+@ (as Ctrl+Space), and the F keys are their modifier sequences
   const own: Record<string, string> = {
     'Control+Shift+Enter': '\r', 'Control+Shift+Digit2': '\x00', 'Control+Tab': '\t', 'Control+Shift+Tab': '\x1b[Z',
@@ -552,7 +552,7 @@ bodies.push(['every default reaches Helm and never the shell; what xterm 6 itsel
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['stored shortcuts are checked when Helm starts: broken, taken, reserved and duplicate ones are dropped', async (page, errors, w) => {
+bodies.push(['stored shortcuts are checked when Nova starts: broken, taken, reserved and duplicate ones are dropped', async (page, errors, w) => {
   await ready(page, w);
   await js(
     page,
@@ -583,7 +583,7 @@ bodies.push(['stored shortcuts are checked when Helm starts: broken, taken, rese
   await openKeys(page);
   await row(page, 'win.fold').locator('.hk-k').click();
   await page.keyboard.press('Control+Shift+F9');
-  await expect(page.locator('.prefs .toast')).toHaveText('Could not keep the shortcuts: they last until Helm restarts');
+  await expect(page.locator('.prefs .toast')).toHaveText('Could not keep the shortcuts: they last until Nova restarts');
   await js(page, 'Storage.prototype.setItem=window.__set');
   await page.locator('.prefs [data-act="keys-reset"]').click();
   await page.keyboard.press('Escape');
@@ -591,7 +591,7 @@ bodies.push(['stored shortcuts are checked when Helm starts: broken, taken, rese
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['stored shortcuts that Helm\'s own keys now use are reset, with one toast after start', async (page, errors, w) => {
+bodies.push(['stored shortcuts that Nova\'s own keys now use are reset, with one toast after start', async (page, errors, w) => {
   await ready(page, w);
   // Alt+1 to 9 is now the file view's tabs (Alt+1, 2, 3), Ctrl+Shift+K the git menu's default: both are reset
   await js(
@@ -608,16 +608,16 @@ bodies.push(['stored shortcuts that Helm\'s own keys now use are reset, with one
   expect(await js(page, "keyText(hkItem('win.fold').k)")).toBe('Ctrl+Shift+H');
   await expect
     .poll(() => toastText(page), { timeout: 10_000 })
-    .toBe('Some of your shortcuts now belong to new Helm keys and were reset. See Settings > Shortcuts.');
+    .toBe('Some of your shortcuts now belong to new Nova keys and were reset. See Settings > Shortcuts.');
   expect(await js(page, 'HK_RESET')).toBe(false);
 
-  // two changed ones with the same keys: the first goes, but that is not Helm's doing, so no toast
+  // two changed ones with the same keys: the first goes, but that is not Nova's doing, so no toast
   await js(page, `localStorage.setItem('canvas-terminal-keys',JSON.stringify({'win.fold':'Ctrl+Shift+F9','win.max':'Ctrl+Shift+F9'}))`);
   await page.reload({ waitUntil: 'load' });
   await ready(page, w);
   expect(await js(page, 'HKB')).toEqual({ 'win.max': 'Ctrl+Shift+F9' });
   await page.waitForTimeout(1500);
-  expect(await toastText(page)).not.toContain('new Helm keys');
+  expect(await toastText(page)).not.toContain('new Nova keys');
   await js(page, "localStorage.setItem('canvas-terminal-keys','{}')");
   await page.reload({ waitUntil: 'load' });
   await ready(page, w);

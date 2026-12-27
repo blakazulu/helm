@@ -1284,7 +1284,7 @@ mod tests {
 
     #[test]
     fn ssh_host_aliases_give_the_real_slug() {
-        assert_eq!(slug_of("git@github.com-work:blakazulu/helm.git"), "blakazulu/helm");
+        assert_eq!(slug_of("git@github.com-work:blakazulu/nova.git"), "blakazulu/nova");
         assert_eq!(slug_of("git@GitHub.com:Owner/Repo.git"), "Owner/Repo");
         assert_eq!(slug_of("https://github.com/o"), "");
     }

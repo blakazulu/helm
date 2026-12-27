@@ -36,7 +36,7 @@ const close = async (page: Page, t: string) => {
 };
 /**
  * Presses a window's title bar or grip with the mouse and moves it by (dx, dy); (0, 0) only presses. It is held still
- * for longer than the 100 ms Helm looks back for a throw's speed, unless `thrown`.
+ * for longer than the 100 ms Nova looks back for a throw's speed, unless `thrown`.
  */
 async function drag(page: Page, t: string, part: '.bar b' | '.grip', dx: number, dy: number, thrown = false) {
   const p = await js<{ x: number; y: number }>(page, `(r=>({x:r.left+r.width/2,y:r.top+r.height/2}))(${t}.el.querySelector('${part}').getBoundingClientRect())`);
@@ -63,7 +63,7 @@ test.describe("a Claude session's window comes back where it was (demo)", { tag:
     return win(id);
   }
 
-  test('moved and resized by the mouse, closed, Helm started again: each session is back in its own place', async ({ preview }) => {
+  test('moved and resized by the mouse, closed, Nova started again: each session is back in its own place', async ({ preview }) => {
     const { page } = preview;
     await ready(page);
     const a = await open(page, S0);
@@ -205,7 +205,7 @@ test.describe("a Claude session's window comes back where it was (app)", { tag: 
     test.setTimeout(170_000);
     const root = makeSandbox();
     const alpha = JSON.stringify(path.join(root, 'alpha'));
-    /** One run of Helm, closed with its own close button. Claude windows run a plain shell. */
+    /** One run of Nova, closed with its own close button. Claude windows run a plain shell. */
     const run = async (body: (page: Page) => Promise<void>) => {
       const { app, stop } = await launchApp(root);
       try {
@@ -231,7 +231,7 @@ test.describe("a Claude session's window comes back where it was (app)", { tag: 
         let n = 0;
         const hook = (event: string, session: string) =>
           fs.writeFileSync(path.join(sandboxData(root), 'agents', aid + '.json'), JSON.stringify({ id: aid, event, kind: '', session, ts: Date.now() + 1000 * ++n }));
-        // moved before Helm knows which session it is
+        // moved before Nova knows which session it is
         await drag(page, t, '.bar b', 60, 50);
         first = await settled(page, t);
         expect(await js(page, `${t}.sid??null`)).toBeNull();

@@ -1,5 +1,5 @@
 /* ---- Clone a repository: GitHub through gh, any other host's address through git (round 45 C, round 46 B, round 48 A: mockups/round48/a-dialog.html) ----
-   The wizard (#clone-wz, Helm's .dlg over the whole window): Repository, Destination, Clone, then Done or an error,
+   The wizard (#clone-wz, Nova's .dlg over the whole window): Repository, Destination, Clone, then Done or an error,
    one step at a time. Enter moves on (clone.next), Esc closes, and while it clones Esc and the X mean "Do it in
    background" (clone.close), never Cancel. CLONES holds every started clone (running, done, failed): the wizard, the
    bar's #clone-btn and its status card (#clone-card, round 46 B) all read it through one coalesced cloneDraw. Rust
@@ -56,14 +56,14 @@ function cloneDemoLookup(text){
   return{state:'ok',data:{name:g?g[0]:sp.owner+'/'+sp.repo,private:!!g?.[1],description:g?.[3]||'',kb:g?2300:0,branch:'main',pushed:g?Math.round(Date.now()/1000)-g[2]*86400:0}};
 }
 const cloneApi={
-  parse:async t=>desktop?.helm?.cloneParse?await desktop.helm.cloneParse(t):cloneParseLocal(t),
-  start:(id,text,dest,name,on)=>desktop?.helm?.cloneStart?desktop.helm.cloneStart(id,text,dest,name||null,on):cloneDemoStart(id,text,dest,name,on),
-  cancel:id=>desktop?.helm?.cloneCancel?desktop.helm.cloneCancel(id):cloneDemoCancel(id),
-  check:async(text,dest,name)=>desktop?.helm?.cloneCheck?await desktop.helm.cloneCheck(text,dest,name):cloneDemoCheck(text,dest,name),
-  repos:async()=>desktop?.helm?.cloneRepos?await desktop.helm.cloneRepos():{state:'ok',data:CLONE_DEMO_GH.map(([name,pv,d])=>({name,private:pv,pushed:Math.round(Date.now()/1000)-d*86400}))},
-  lookup:async t=>desktop?.helm?.cloneLookup?await desktop.helm.cloneLookup(t):cloneDemoLookup(t),
+  parse:async t=>desktop?.nova?.cloneParse?await desktop.nova.cloneParse(t):cloneParseLocal(t),
+  start:(id,text,dest,name,on)=>desktop?.nova?.cloneStart?desktop.nova.cloneStart(id,text,dest,name||null,on):cloneDemoStart(id,text,dest,name,on),
+  cancel:id=>desktop?.nova?.cloneCancel?desktop.nova.cloneCancel(id):cloneDemoCancel(id),
+  check:async(text,dest,name)=>desktop?.nova?.cloneCheck?await desktop.nova.cloneCheck(text,dest,name):cloneDemoCheck(text,dest,name),
+  repos:async()=>desktop?.nova?.cloneRepos?await desktop.nova.cloneRepos():{state:'ok',data:CLONE_DEMO_GH.map(([name,pv,d])=>({name,private:pv,pushed:Math.round(Date.now()/1000)-d*86400}))},
+  lookup:async t=>desktop?.nova?.cloneLookup?await desktop.nova.cloneLookup(t):cloneDemoLookup(t),
   /* Windows' folder picker in the app (null: closed without a pick); undefined in the demo, which lists its folders in the dialog */
-  pick:async start=>desktop?.helm?.clonePick?await desktop.helm.clonePick(start):undefined};
+  pick:async start=>desktop?.nova?.clonePick?await desktop.nova.clonePick(start):undefined};
 /* where a clone goes when the folder was not named: the highlighted folder, else the last one used, else the root */
 /* (the user, 2026-12-08) a folder that is itself a git project (not the root) stands for the folder it sits in:
    a repo is almost never cloned inside another one; a right-click names its folder and keeps it */
@@ -201,7 +201,7 @@ function cloneWzClose(how='close',swap=false){
 /* Esc, the X and a click beside the dialog: while it clones, Do it in background; else Close */
 function cloneWzEsc(){if(WZ.step==='run')cloneWzClose('bg');else cloneWzClose('close');}
 /* keys: clone.next clone.close
-   The wizard's own keys, before the page's other handlers (Nova's Esc and full screen still come first): Enter moves
+   The wizard's own keys, before the page's other handlers (Nova AI's Esc and full screen still come first): Enter moves
    on (Next, Clone, Open Claude here), never on a button that has the keys (the button answers) and never a held key
    (the key that opened the dialog is past this listener already); Esc closes (Do it in background while it clones). */
 function cloneWzKey(e){
@@ -350,7 +350,7 @@ function cloneWzDestPaint(){
   else if(!ck)h='';
   else if(!ck.destOk)h=`<div class="call e"><div class="hd"><span class="bad">${CWZ_IC.err}</span><div><b>${esc(at)} is not there any more.</b> Choose another folder.</div></div><div class="acts"><button class="btn ghosty" data-act="pick">Change folder...</button></div></div>`;
   else if(!ck.nameOk)h=`<div class="checks"><div><span class="bad">${CWZ_IC.err}</span>${name?'That is not a name a folder can have.':'The folder needs a name.'}</div></div>`;
-  else if(exists)h=`<div class="call e"><div class="hd"><span class="bad">${CWZ_IC.err}</span><div><b>${esc(cloneWhere(d.dest,name))} already exists.</b> ${ck.same?'It is a clone of the same repo'+(ck.pulledSecs!=null?', last pulled '+esc(cloneAgo(ck.pulledSecs)):'')+'.':'It is another folder, and Helm never clones over one.'}</div></div><div class="acts"><button class="btn" data-act="existing">Open the existing one</button>${ck.free?`<button class="btn ghosty" data-act="rename" data-name="${esc(ck.free)}">Name it ${esc(ck.free)}</button>`:''}<button class="btn ghosty" data-act="pick">Change folder...</button></div></div>`;
+  else if(exists)h=`<div class="call e"><div class="hd"><span class="bad">${CWZ_IC.err}</span><div><b>${esc(cloneWhere(d.dest,name))} already exists.</b> ${ck.same?'It is a clone of the same repo'+(ck.pulledSecs!=null?', last pulled '+esc(cloneAgo(ck.pulledSecs)):'')+'.':'It is another folder, and Nova never clones over one.'}</div></div><div class="acts"><button class="btn" data-act="existing">Open the existing one</button>${ck.free?`<button class="btn ghosty" data-act="rename" data-name="${esc(ck.free)}">Name it ${esc(ck.free)}</button>`:''}<button class="btn ghosty" data-act="pick">Change folder...</button></div></div>`;
   else if(inside){const top=ck.inside,tn=baseName(top),up=FS.parent(top);
     h=`<div class="call w"><div class="hd"><span class="warn">${CWZ_IC.warn}</span><div><b>This is inside the git project ${esc(tn)}.</b> ${esc(tn)} would see ${esc(name)} as new, untracked files.</div></div><div class="acts">${up&&FS.norm(up)!==FS.norm(top)?`<button class="btn" data-act="up" data-dir="${esc(up)}">Use ${esc(cloneWhere(up,name))}</button>`:''}<button class="btn ghosty" data-act="pick">Change folder...</button></div></div>`;}
   else h=`<div class="checks"><div><span class="ok">${CWZ_IC.check}</span>No folder named ${esc(name)} there yet</div><div><span class="ok">${CWZ_IC.check}</span>${esc(baseName(d.dest)||d.dest)} is not inside a git project</div></div>`;
@@ -504,10 +504,10 @@ function cloneDraw(){cloneRaf=0;
       else if(want==='done'){const h=WZ.el.querySelector('.ft .hint');if(h)h.textContent=c.inTree?'The new folder is selected in the sidebar.':'';}}}
   cloneCardDraw();cloneBtnDraw();}
 const cloneRepaint=()=>{if(!cloneRaf)cloneRaf=requestAnimationFrame(cloneDraw);};
-/* closing Helm with a clone running asks first: it would be stopped and its half folder removed */
+/* closing Nova with a clone running asks first: it would be stopped and its half folder removed */
 async function cloneCloseOk(){
   if(!cloneRun().length)return true;
-  if(await askChoice('A clone is still running','Closing Helm stops it. The half-cloned folder is removed.',[['keep','Keep Helm open'],['close','Close anyway',true]])!=='close')return false;
+  if(await askChoice('A clone is still running','Closing Nova stops it. The half-cloned folder is removed.',[['keep','Keep Nova open'],['close','Close anyway',true]])!=='close')return false;
   for(const c of cloneRun())cloneApi.cancel(c.id);
   return true;
 }

@@ -1,8 +1,8 @@
 # How two other voice assistants work: Mark LVIII and ULTRON
 
-A study of two open desktop voice assistants, read for ideas for Nova (2026-12-08). Both are by the same author (FatihMakes), in Python and PyQt6, on Gemini Live. ULTRON ("MARK 56") is an older fork of the same line; Mark LVIII ("MARK 58", called JARVIS) is newer. They share most of their core, so this doc describes them together and says where they differ. The comparison with Nova and what to take from them are in `docs/NOVA-VS-OTHERS.md`; the plan is in `docs/ROADMAP.md`.
+A study of two open desktop voice assistants, read for ideas for Nova AI (2026-12-08). Both are by the same author (FatihMakes), in Python and PyQt6, on Gemini Live. ULTRON ("MARK 56") is an older fork of the same line; Mark LVIII ("MARK 58", called JARVIS) is newer. They share most of their core, so this doc describes them together and says where they differ. The comparison with Nova AI and what to take from them are in `docs/NOVA-VS-OTHERS.md`; the plan is in `docs/ROADMAP.md`.
 
-**License: both are CC BY-NC 4.0 (non-commercial). Helm is MIT, so we take ideas, never code.** Nothing here was run; it was read from the source (local copies in `C:\Code\Personal\ai's\`).
+**License: both are CC BY-NC 4.0 (non-commercial). Nova is MIT, so we take ideas, never code.** Nothing here was run; it was read from the source (local copies in `C:\Code\Personal\ai's\`).
 
 ## 1. What they are
 
@@ -203,5 +203,5 @@ The groups: PC and windows (open, close, settings, desktop, files with undo), fi
 ## 10. Licenses
 
 - **Both repos: CC BY-NC 4.0.** Non-commercial; not open source. Ideas only.
-- **openWakeWord's pretrained models** (their "hey_jarvis") are, from general knowledge and not stated in either repo, CC BY-NC-SA 4.0: the same problem Nova's own wake model has. Neither project solved it; they download it at run time.
-- Bundled in Mark LVIII: face and hand models for paid camera plugins (YuNet MIT, SFace and MediaPipe Apache 2.0). Not relevant to Nova.
+- **openWakeWord's pretrained models** (their "hey_jarvis") are, from general knowledge and not stated in either repo, CC BY-NC-SA 4.0: the same problem Nova AI's own wake model has. Neither project solved it; they download it at run time.
+- Bundled in Mark LVIII: face and hand models for paid camera plugins (YuNet MIT, SFace and MediaPipe Apache 2.0). Not relevant to Nova AI.

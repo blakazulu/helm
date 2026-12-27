@@ -7,9 +7,9 @@ import { sandboxData } from '../fixtures/paths';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
 /*
- * Helm opens where it was (src-tauri/src/winstate.rs): maximized the first time, then at the last place and size, or
+ * Nova opens where it was (src-tauri/src/winstate.rs): maximized the first time, then at the last place and size, or
  * maximized again, with the size it goes back to. Sandbox mode places its own window, so this is on only with
- * HELM_E2E_WINDOW. Each step is a real restart. The rules for screens that are gone are unit tests in winstate.rs.
+ * NOVA_E2E_WINDOW. Each step is a real restart. The rules for screens that are gone are unit tests in winstate.rs.
  */
 type Win = { x: number; y: number; w: number; h: number; max: boolean };
 const read = (page: Page) =>
@@ -27,7 +27,7 @@ test.describe('window place', { tag: ['@app', '@frame'] }, () => {
     const saved = () => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
     /** One run of the app; `stop` kills it, so only what was saved while it ran counts. */
     const run = async (body: (page: Page) => Promise<void>) => {
-      const { app, stop } = await launchApp(root, { HELM_E2E_WINDOW: '1' });
+      const { app, stop } = await launchApp(root, { NOVA_E2E_WINDOW: '1' });
       try {
         await expect(app.page.locator('#tb-max')).toBeVisible();
         await body(app.page);

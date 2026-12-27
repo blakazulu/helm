@@ -40,7 +40,7 @@ function ktBuild(){
     else if(el.closest('#strip')||el.textContent.trim().length>1)y=r.top<16?r.bottom:r.top;
     found.push({el,cap,lt,x:cx,y});if(cap.c==='s')purple=true;
   }
-  /* the legend: above the Nova hub while it shows (315, at its Dock place), else at the bottom of the board or the
+  /* the legend: above the Nova AI hub while it shows (315, at its Dock place), else at the bottom of the board or the
      open sheet */
   let lx=0,ly=0,below=false;
   if(found.length){
@@ -105,7 +105,7 @@ addEventListener('keydown',e=>{
   ktStop();},true);
 addEventListener('keyup',e=>{if(e.key==='Control')ktStop();},true);
 /* keys: nova.hush
-   Esc while Nova speaks (the app's voice talk) stops her voice at once and the talk goes on (novaHush). It comes before
+   Esc while Nova AI speaks (the app's voice talk) stops her voice at once and the talk goes on (novaHush). It comes before
    every other Esc (a terminal, a menu, a peek, a question keep theirs for the next one), and never while Settings
    records a shortcut. A held Esc stops her once. Rust answers whether there was a voice to cut: when there was not
    (it had just ended), the Esc goes on to where it was going (novaEscOn). Only a real key: that copy is not taken again */

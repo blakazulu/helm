@@ -6,30 +6,30 @@ import { sideCards, sideOpen } from '../fixtures/deck';
 import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
- * Nova's effects on the screen. The black hole delete (round 51 A, mockups/round51/a-fly-over.html; the user,
- * 2026-12-08): when Nova deletes (files delete, after the spoken approval) she flies to the file's row, becomes a black
+ * Nova AI's effects on the screen. The black hole delete (round 51 A, mockups/round51/a-fly-over.html; the user,
+ * 2026-12-08): when Nova AI deletes (files delete, after the spoken approval) she flies to the file's row, becomes a black
  * hole, swallows a copy of the row (.nova-ghost) and flies home. The delete never waits for it. NOVA.fx is the run now
  * ({kind:'hole'|'fade', from:'nova'|'button'|'here'|'row', t, n}), NOVA.fxLast the last one and NOVA.fxN how many ran;
  * NOVA.bh the black hole's amount on the swarm. The demo has no delete, so its tests play the effect through the
  * demo/sandbox-only hook NOVA.hole(paths), which also takes the fake files away.
  *
  * The pointing thread (round 52 A) and the send to Claude (round 53 C): a tool answer about one window (NOVA_POINT)
- * runs a thread of gold dots from Nova (hidden: from NOVA AI) to it and its edge glows (.nova-hl, .nova-on); an answer
+ * runs a thread of gold dots from Nova AI (hidden: from NOVA AI) to it and its edge glows (.nova-hl, .nova-on); an answer
  * whose choices are windows threads to each, numbered (.nova-num); send_to_claude plays the send, and the title bar's
- * working shimmer (.nova-shim, NOVA.fxShim) only when Helm saw Claude start. NOVA.fx {kind:'thread'|'send', from, ask,
+ * working shimmer (.nova-shim, NOVA.fxShim) only when Nova saw Claude start. NOVA.fx {kind:'thread'|'send', from, ask,
  * rm, ps}; NOVA.point(ids, ask) is the demo/sandbox-only hook.
  *
- * The close into Nova (round 54 A, mockups/round54/a-dots.html): when Nova closes windows (helm_action win.close, a
- * close light use_helm presses) each breaks into gold dots that fly into her (hidden: into NOVA AI), 70 ms apart, while
+ * The close into Nova AI (round 54 A, mockups/round54/a-dots.html): when Nova AI closes windows (nova_action win.close, a
+ * close light use_app presses) each breaks into gold dots that fly into her (hidden: into NOVA AI), 70 ms apart, while
  * the window itself closes at once. NOVA.fx {kind:'close', from:'nova'|'button', ws:[{n, at}], used, dur}; NOVA.bright
  * how much she brightens as they land. Reduced motion: no run, the window only fades (NOVA.fxLast {from:'window', rm}).
- * The user's own close is Helm's as before. Both worlds close through the real tools, so no hook is needed.
+ * The user's own close is Nova's as before. Both worlds close through the real tools, so no hook is needed.
  *
- * The search ripple (round 56 B, mockups/round56/b-ripple.html): Nova's search_files (by name or text) opens the search
+ * The search ripple (round 56 B, mockups/round56/b-ripple.html): Nova AI's search_files (by name or text) opens the search
  * bar; its rows are there when she answers, and the run (NOVA.fx {kind:'search', from, mode, n, land, rm}) starts with
  * them: a thread from her steps down the rows 40 ms apart, each lands (opacity, translate) and rings (--hl). Reduced
  * motion: only the top row's highlight. The failure scatter (round 57 B, mockups/round57/b-scatter.html): an error
- * Nova reports (a tool's, or Google's in a talk) scatters her dots with a warm tint (NOVA.ff, NOVA.spread, NOVA.tint,
+ * Nova AI reports (a tool's, or Google's in a talk) scatters her dots with a warm tint (NOVA.ff, NOVA.spread, NOVA.tint,
  * NOVA.dip; NOVA.ffLast, NOVA.ffN), outside the queue; hidden: NOVA AI's warm ring (.fail). Both run through the real
  * tools in both worlds, so no hook is needed.
  */
@@ -37,7 +37,7 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 type Answer = { ok?: boolean; said?: string; error?: string; needs_approval?: boolean; phrase?: string };
 const run = (page: Page, name: string, args: unknown) => js<Answer>(page, `novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)})`);
-/** The user's words as Rust's 'heard' event brings them, said once Nova asked for them (as in nova-acts.spec.ts). */
+/** The user's words as Rust's 'heard' event brings them, said once Nova AI asked for them (as in nova-acts.spec.ts). */
 const heard = (page: Page, text: string) =>
   js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
     NAP.talking=false;NAP.talkEnd=(a?a.at+500:now-1000);NAP.cap=null;novaHeard(${JSON.stringify(text)},true);return true})()`);
@@ -45,14 +45,14 @@ const write = (p: string, text: string) => {
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, text);
 };
-/** Nova on (shown or hidden as asked), resting, no flight and no effect running. */
+/** Nova AI on (shown or hidden as asked), resting, no flight and no effect running. */
 async function novaReady(page: Page, shown: boolean) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready&&typeof novaRunTool==="function"'), { timeout: 30_000 }).toBe(true);
   await js(page, `closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();SET.nova=true;novaShow(${shown});novaSetState('resting');NAP.apr=null;true`);
   await expect.poll(() => js<boolean>(page, `!NOVA.fly&&!NOVA.fx&&${shown ? '!!NOVA.el&&!NOVA.el.hidden' : '(!NOVA.el||NOVA.el.hidden)'}`), { timeout: 5_000 }).toBe(true);
 }
 const place = (page: Page) => js<{ x: number; y: number; size: number }>(page, '({x:NOVA.x,y:NOVA.y,size:NOVA.size})');
-/** Nova as she rests again: no black hole, her own canvases shown, no copy of a row and no effect canvas left. */
+/** Nova AI as she rests again: no black hole, her own canvases shown, no copy of a row and no effect canvas left. */
 const settled = (page: Page) =>
   js(page, "[NOVA.bh,!!NOVA.el?.classList.contains('hole'),document.querySelectorAll('.nova-ghost,.nova-hole').length,!!NOVA.fx,NOVA.fxQ]");
 /** Visible file rows in the Fleet Deck's drawer (the first file scrolled into view; inside the list's box), up to n
@@ -69,8 +69,8 @@ const hasRow = (page: Page, p: string) => js<boolean>(page, `!!rowFor(${JSON.str
 /** The Fleet Deck's drawer at the demo's nebula-app: its files and its folders in one level. */
 const deckRootLevel = async (page: Page) => sideOpen(page, await js<string>(page, 'DEMO_ROOT'));
 
-test.describe('Nova effects: the black hole delete (app)', { tag: ['@app', '@nova', '@sidebar'] }, () => {
-  test('a delete by Nova: the file goes at once, she swallows its row and comes back to her place and size', async ({ app, sandbox }) => {
+test.describe('Nova AI effects: the black hole delete (app)', { tag: ['@app', '@nova', '@sidebar'] }, () => {
+  test('a delete by Nova AI: the file goes at once, she swallows its row and comes back to her place and size', async ({ app, sandbox }) => {
     test.setTimeout(60_000);
     const { page } = app;
     await novaReady(page, true);
@@ -113,9 +113,9 @@ test.describe('Nova effects: the black hole delete (app)', { tag: ['@app', '@nov
   });
 });
 
-test.describe('Nova effects: the black hole delete (demo)', { tag: ['@demo', '@nova', '@sidebar'] }, () => {
+test.describe('Nova AI effects: the black hole delete (demo)', { tag: ['@demo', '@nova', '@sidebar'] }, () => {
   test.beforeEach(async ({ preview }) => deckRootLevel(preview.page));
-  test('Nova shown: she flies to the row and back, shrinking on the way; a second delete waits for the first', async ({ preview }) => {
+  test('Nova AI shown: she flies to the row and back, shrinking on the way; a second delete waits for the first', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     const [a, b] = await visibleFiles(page, 2);
@@ -144,13 +144,13 @@ test.describe('Nova effects: the black hole delete (demo)', { tag: ['@demo', '@n
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('Nova hidden: a small black hole at NOVA AI takes the row', async ({ preview }) => {
+  test('Nova AI hidden: a small black hole at NOVA AI takes the row', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, false);
     const [a] = await visibleFiles(page, 1);
     expect(await js<boolean>(page, `NOVA.hole([${JSON.stringify(a)}])`)).toBe(true);
     expect(await js(page, '({kind:NOVA.fx.kind,from:NOVA.fx.from,n:NOVA.fx.n})')).toEqual({ kind: 'hole', from: 'button', n: 1 });
-    // over the top bar, Nova stays hidden and her swarm never turns into the hole
+    // over the top bar, Nova AI stays hidden and her swarm never turns into the hole
     expect(await js<number>(page, "document.querySelectorAll('.row.nova-ghost.top').length")).toBe(1);
     expect(await js<boolean>(page, "!!document.querySelector('canvas.nova-hole.top')")).toBe(true);
     await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 5000 }).toBe(true);
@@ -162,7 +162,7 @@ test.describe('Nova effects: the black hole delete (demo)', { tag: ['@demo', '@n
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('reduced motion: the row only fades out, Nova stays as she is', async ({ preview }) => {
+  test('reduced motion: the row only fades out, Nova AI stays as she is', async ({ preview }) => {
     const { page } = preview;
     await page.emulateMedia({ reducedMotion: 'reduce' });
     try {
@@ -227,14 +227,14 @@ const threadGone = (page: Page) =>
   js(page, "[!!NOVA.fx,NOVA.fxW,document.querySelectorAll('.nova-thread,.nova-num,.tile.nova-hl,.tile.nova-on').length]");
 const termWid = (page: Page) => js<string>(page, "tiles.find(t=>t.kind==='term'&&hkLive(t)&&!away(t)).wid");
 
-test.describe('Nova effects: the pointing thread (app)', { tag: ['@app', '@nova', '@windows'] }, () => {
-  test('helm_action on a named window: a thread from Nova to it, its edge glows, then all of it goes', async ({ app }) => {
+test.describe('Nova AI effects: the pointing thread (app)', { tag: ['@app', '@nova', '@windows'] }, () => {
+  test('nova_action on a named window: a thread from Nova AI to it, its edge glows, then all of it goes', async ({ app }) => {
     const { page } = app;
     await novaReady(page, true);
     await expect.poll(() => js<boolean>(page, "tiles.some(t=>t.kind==='term'&&hkLive(t)&&!away(t))"), { timeout: 30_000 }).toBe(true);
     const wid = await termWid(page);
     const n0 = await js<number>(page, 'NOVA.fxN');
-    expect(await run(page, 'helm_action', { id: 'win.focus', window: [wid] })).toEqual({ ok: true });
+    expect(await run(page, 'nova_action', { id: 'win.focus', window: [wid] })).toEqual({ ok: true });
     expect(await fxNow(page)).toMatchObject({ kind: 'thread', from: 'nova', ask: false, rm: false, ps: [{ wid, n: 0, d: 0 }], canvas: 'nova-thread' });
     await expect.poll(() => js<boolean>(page, `tiles.find(t=>t.wid==='${wid}').el.classList.contains('nova-on')`), { timeout: 2000 }).toBe(true);
     await expect.poll(() => js<number>(page, 'NOVA.fxN'), { timeout: 4000 }).toBe(n0 + 1);
@@ -244,14 +244,14 @@ test.describe('Nova effects: the pointing thread (app)', { tag: ['@app', '@nova'
   });
 });
 
-test.describe('Nova effects: the pointing thread and the send (demo)', { tag: ['@demo', '@nova', '@windows'] }, () => {
+test.describe('Nova AI effects: the pointing thread and the send (demo)', { tag: ['@demo', '@nova', '@windows'] }, () => {
   test('a tool answer about one window threads to that window; a list does not', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     const wid = await termWid(page);
     expect((await run(page, 'list_windows', {})).ok).toBe(true);
     expect(await fxNow(page)).toBeNull();
-    expect(await run(page, 'helm_action', { id: 'win.focus', window: [wid] })).toEqual({ ok: true });
+    expect(await run(page, 'nova_action', { id: 'win.focus', window: [wid] })).toEqual({ ok: true });
     expect(await fxNow(page)).toMatchObject({ kind: 'thread', from: 'nova', ask: false, ps: [{ wid, n: 0, d: 0 }] });
     expect(await js<boolean>(page, `tiles.find(t=>t.wid==='${wid}').el.classList.contains('nova-hl')`)).toBe(true);
     // a second one while it plays waits for it
@@ -270,7 +270,7 @@ test.describe('Nova effects: the pointing thread and the send (demo)', { tag: ['
     // two windows fit the name (the demo's terminal and Claude, both in nebula-app)
     const wids = await js<string[]>(page, "(novaWins('nebula',false).vals||[]).map(t=>t.wid)");
     expect(wids.length).toBe(2);
-    const r = (await run(page, 'helm_action', { id: 'win.focus', window: ['nebula'] })) as Answer & { choices?: string[] };
+    const r = (await run(page, 'nova_action', { id: 'win.focus', window: ['nebula'] })) as Answer & { choices?: string[] };
     expect(r.error).toContain('Which one?');
     expect(r.choices!.length).toBe(2);
     expect(Object.keys(r)).not.toContain('vals');
@@ -282,7 +282,7 @@ test.describe('Nova effects: the pointing thread and the send (demo)', { tag: ['
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('send_to_claude: the send to the Claude window; the working shimmer only when Helm saw Claude start', async ({ preview }) => {
+  test('send_to_claude: the send to the Claude window; the working shimmer only when Nova saw Claude start', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     // Claude ready and typing stubbed (the demo's Claude is waiting on a question): only the effect is under test
@@ -350,7 +350,7 @@ test.describe('Nova effects: the pointing thread and the send (demo)', { tag: ['
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('Nova hidden: the thread starts at NOVA AI, over the top bar; a show ends it at once', async ({ preview }) => {
+  test('Nova AI hidden: the thread starts at NOVA AI, over the top bar; a show ends it at once', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, false);
     const wid = await termWid(page);
@@ -386,17 +386,17 @@ const closeNow = (page: Page) =>
 /** None of these windows can be used any more (closing or gone). */
 const allGone = (page: Page, wids: string[]) => js<boolean>(page, `${JSON.stringify(wids)}.every(w=>!tiles.some(t=>t.wid===w&&hkLive(t)))`);
 const inTiles = (page: Page, wids: string[]) => js<number>(page, `tiles.filter(t=>${JSON.stringify(wids)}.includes(t.wid)).length`);
-/** No close left: no run, nothing waiting, no canvas, Nova at her own brightness. */
+/** No close left: no run, nothing waiting, no canvas, Nova AI at her own brightness. */
 const closeGone = (page: Page) => js(page, "[!!NOVA.fx,NOVA.fxW,document.querySelectorAll('canvas.nova-close').length,NOVA.bright]");
 
-test.describe('Nova effects: the close into Nova (app)', { tag: ['@app', '@nova', '@windows'] }, () => {
-  test('helm_action closes a terminal: it is gone at once and its dots fly into Nova', async ({ app }) => {
+test.describe('Nova AI effects: the close into Nova AI (app)', { tag: ['@app', '@nova', '@windows'] }, () => {
+  test('nova_action closes a terminal: it is gone at once and its dots fly into Nova AI', async ({ app }) => {
     test.setTimeout(60_000);
     const { page } = app;
     await novaReady(page, true);
     const [wid] = await newTerms(page, 1);
     const n0 = await js<number>(page, 'NOVA.fxN');
-    expect(await run(page, 'helm_action', { id: 'win.close', window: [wid] })).toEqual({ ok: true });
+    expect(await run(page, 'nova_action', { id: 'win.close', window: [wid] })).toEqual({ ok: true });
     expect(await allGone(page, [wid])).toBe(true);
     expect(await closeNow(page)).toMatchObject({ kind: 'close', from: 'nova', ws: [0], used: 380, canvas: 'nova-close' });
     await expect.poll(() => inTiles(page, [wid]), { timeout: 1000 }).toBe(0);
@@ -407,14 +407,14 @@ test.describe('Nova effects: the close into Nova (app)', { tag: ['@app', '@nova'
   });
 });
 
-test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nova', '@windows'] }, () => {
-  test('Nova closes a window: gone at once, its dots fly into her and she brightens, then all of it goes', async ({ preview }) => {
+test.describe('Nova AI effects: the close into Nova AI (demo)', { tag: ['@demo', '@nova', '@windows'] }, () => {
+  test('Nova AI closes a window: gone at once, its dots fly into her and she brightens, then all of it goes', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     const [wid] = await newTerms(page, 1);
     const before = await place(page);
     const n0 = await js<number>(page, 'NOVA.fxN');
-    expect(await run(page, 'helm_action', { id: 'win.close', window: [wid] })).toEqual({ ok: true });
+    expect(await run(page, 'nova_action', { id: 'win.close', window: [wid] })).toEqual({ ok: true });
     // the window closes at once (the effect never holds it up); the dots come from where it was
     expect(await allGone(page, [wid])).toBe(true);
     expect(await closeNow(page)).toMatchObject({ kind: 'close', from: 'nova', ws: [0], used: 380, canvas: 'nova-close' });
@@ -434,7 +434,7 @@ test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nov
     const { page } = preview;
     await novaReady(page, true);
     const wids = await newTerms(page, 5);
-    expect(await run(page, 'helm_action', { id: 'win.close', window: wids })).toEqual({ ok: true });
+    expect(await run(page, 'nova_action', { id: 'win.close', window: wids })).toEqual({ ok: true });
     expect(await allGone(page, wids)).toBe(true);
     const E = await closeNow(page);
     expect(E).toMatchObject({ kind: 'close', from: 'nova', ws: [0, 0.07, 0.14, 0.21, 0.28], used: 1520 });
@@ -446,11 +446,11 @@ test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nov
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test("use_helm pressing a window's close light closes it into Nova", async ({ preview }) => {
+  test("use_app pressing a window's close light closes it into Nova AI", async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     const [wid] = await newTerms(page, 1);
-    expect(await run(page, 'use_helm', { action: 'press', name: 'Close', where: wid })).toEqual({ ok: true });
+    expect(await run(page, 'use_app', { action: 'press', name: 'Close', where: wid })).toEqual({ ok: true });
     expect(await allGone(page, [wid])).toBe(true);
     await expect.poll(() => js<string | null>(page, "NOVA.fx?.kind??NOVA.fxLast?.kind??null"), { timeout: 1000 }).toBe('close');
     expect(await js<number>(page, 'NOVA.pressing')).toBe(0);
@@ -459,7 +459,7 @@ test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nov
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test("the user's own close: Helm's close as before, no dots and no fade of Nova's", async ({ preview }) => {
+  test("the user's own close: Nova's close as before, no dots and no fade of Nova AI's", async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     const [wid] = await newTerms(page, 1);
@@ -477,7 +477,7 @@ test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nov
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('reduced motion: the window only fades out (about 200 ms), no dots, Nova unchanged', async ({ preview }) => {
+  test('reduced motion: the window only fades out (about 200 ms), no dots, Nova AI unchanged', async ({ preview }) => {
     const { page } = preview;
     await page.emulateMedia({ reducedMotion: 'reduce' });
     try {
@@ -487,7 +487,7 @@ test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nov
       const n0 = await js<number>(page, 'NOVA.fxN');
       // the window's fade: one script animation of opacity, 190 ms
       await js(page, `(window.__nt=tiles.find(t=>t.wid==='${wid}'),true)`);
-      expect(await run(page, 'helm_action', { id: 'win.close', window: [wid] })).toEqual({ ok: true });
+      expect(await run(page, 'nova_action', { id: 'win.close', window: [wid] })).toEqual({ ok: true });
       expect(await allGone(page, [wid])).toBe(true);
       expect(
         await js(
@@ -507,11 +507,11 @@ test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nov
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('Nova hidden: the dots fly into NOVA AI, over the top bar; a show ends it at once', async ({ preview }) => {
+  test('Nova AI hidden: the dots fly into NOVA AI, over the top bar; a show ends it at once', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, false);
     const [a, b] = await newTerms(page, 2);
-    expect(await run(page, 'helm_action', { id: 'win.close', window: [a] })).toEqual({ ok: true });
+    expect(await run(page, 'nova_action', { id: 'win.close', window: [a] })).toEqual({ ok: true });
     expect(await allGone(page, [a])).toBe(true);
     expect(await closeNow(page)).toMatchObject({ kind: 'close', from: 'button', ws: [0], used: 380, canvas: 'nova-close top' });
     // they land on the button's middle
@@ -521,7 +521,7 @@ test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nov
     expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'close', from: 'button', wins: 1, rm: false, cut: false });
     expect(await closeGone(page)).toEqual([false, null, 0, 0]);
     // a show while one plays ends it at once
-    expect(await run(page, 'helm_action', { id: 'win.close', window: [b] })).toEqual({ ok: true });
+    expect(await run(page, 'nova_action', { id: 'win.close', window: [b] })).toEqual({ ok: true });
     expect(await js<string | null>(page, 'NOVA.fx?.kind??null')).toBe('close');
     await js(page, 'novaShow(true);true');
     expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'close', from: 'button', wins: 1, rm: false, cut: true });
@@ -531,7 +531,7 @@ test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nov
 });
 
 /**
- * The move and copy (round 55 B, mockups/round55/b-thread.html; the user, 2026-12-09): when Nova moves or copies files
+ * The move and copy (round 55 B, mockups/round55/b-thread.html; the user, 2026-12-09): when Nova AI moves or copies files
  * (files move and copy), a thread of gold dots from her (hidden: from NOVA AI) splits to the file's row and the
  * target folder's row, and a copy of the row (.nova-ghost.nova-mv) slides along it into the folder; a copy keeps the
  * original row. The files move at once; the run only follows. NOVA.fx {kind:'move'|'copy', from:'nova'|'button'|'row',
@@ -559,7 +559,7 @@ const moveNow = (page: Page) =>
     page,
     "(E=>E&&{kind:E.kind,from:E.from,n:E.n,rm:E.rm,d:E.gs.map(g=>Math.round(g.d*100)/100),t:E.t,dur:E.dur,to:E.to,canvas:document.querySelector('canvas.nova-move')?.className??null,ghosts:document.querySelectorAll('.row.nova-ghost.nova-mv').length})(NOVA.fx)",
   );
-/** Starts a move or copy by Nova and reads its answer and the run right after it. */
+/** Starts a move or copy by Nova AI and reads its answer and the run right after it. */
 const moveRun = (page: Page, action: 'move' | 'copy', files: string[], dest: string) =>
   js<{ a: Answer; fx: Awaited<ReturnType<typeof moveNow>> }>(
     page,
@@ -567,14 +567,14 @@ const moveRun = (page: Page, action: 'move' | 'copy', files: string[], dest: str
       return{a,fx:E&&{kind:E.kind,from:E.from,n:E.n,rm:E.rm,d:E.gs.map(g=>Math.round(g.d*100)/100),t:E.t,dur:E.dur,to:E.to,
         canvas:document.querySelector('canvas.nova-move')?.className??null,ghosts:document.querySelectorAll('.row.nova-ghost.nova-mv').length}}})()`,
   );
-/** Nothing of a move or copy left: no run, nothing waiting, no copy, canvas, label or gold mark, no held row, Nova at her own brightness. */
+/** Nothing of a move or copy left: no run, nothing waiting, no copy, canvas, label or gold mark, no held row, Nova AI at her own brightness. */
 const moveGone = (page: Page) =>
   js(page, "[!!NOVA.fx,NOVA.fxW,document.querySelectorAll('.nova-ghost,canvas.nova-move,.nova-mvedge,.nova-mvhl,.nova-mvon').length,NOVA_HOLD.size,NOVA.bright]");
 const rowShown = (page: Page, p: string) =>
   js<boolean>(page, `(r=>!!r&&r.parentElement.style.visibility!=='hidden'&&r.parentElement.style.opacity!=='0')(rowFor(${JSON.stringify(p)}))`);
 
-test.describe('Nova effects: the move and copy (app)', { tag: ['@app', '@nova', '@sidebar'] }, () => {
-  test('a move by Nova: the file is moved at once, its row slides along a thread into the folder', async ({ app, sandbox }) => {
+test.describe('Nova AI effects: the move and copy (app)', { tag: ['@app', '@nova', '@sidebar'] }, () => {
+  test('a move by Nova AI: the file is moved at once, its row slides along a thread into the folder', async ({ app, sandbox }) => {
     test.setTimeout(60_000);
     const { page } = app;
     await novaReady(page, true);
@@ -598,7 +598,7 @@ test.describe('Nova effects: the move and copy (app)', { tag: ['@app', '@nova', 
       `(async()=>{const a=await novaRunTool('files',${JSON.stringify({ action: 'move', items: ['nova-mv/' + name], to: 'nova-mv/dest' })});return{a,kind:NOVA.fx?.kind??null}})()`,
     );
     expect(r.a).toEqual({ ok: true });
-    // the move is done when Nova answers; the effect plays on (or has just ended on a slow machine)
+    // the move is done when Nova AI answers; the effect plays on (or has just ended on a slow machine)
     expect(fs.existsSync(file)).toBe(false);
     expect(fs.existsSync(path.join(box, 'dest', name))).toBe(true);
     if (r.kind) expect(r.kind).toBe('move');
@@ -616,9 +616,9 @@ test.describe('Nova effects: the move and copy (app)', { tag: ['@app', '@nova', 
   });
 });
 
-test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova', '@sidebar'] }, () => {
+test.describe('Nova AI effects: the move and copy (demo)', { tag: ['@demo', '@nova', '@sidebar'] }, () => {
   test.beforeEach(async ({ preview }) => deckRootLevel(preview.page));
-  test('Nova moves a file: moved at once, its row slides along the thread into the folder', async ({ preview }) => {
+  test('Nova AI moves a file: moved at once, its row slides along the thread into the folder', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     const pick = await pickMove(page, 1);
@@ -636,7 +636,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     // the row's own place is held, hidden behind its copy, and the folder row carries the gold ring's class
     expect(await rowShown(page, a)).toBe(false);
     expect(await js<string | null>(page, "document.querySelector('#tree .row.nova-mvhl')?.dataset.path??null")).toBe(dest);
-    // Nova brightens a little as the row arrives
+    // Nova AI brightens a little as the row arrives
     await expect.poll(() => js<number>(page, 'NOVA.bright'), { timeout: 2000, intervals: [40] }).toBeGreaterThan(0.1);
     await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
     expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'nova', rows: 1, rm: false, cut: false });
@@ -723,7 +723,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('Nova hidden: the thread starts at NOVA AI, over the top bar; a show ends it at once', async ({ preview }) => {
+  test('Nova AI hidden: the thread starts at NOVA AI, over the top bar; a show ends it at once', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, false);
     let pick = await pickMove(page, 1);
@@ -768,7 +768,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
   });
 });
 
-/** Nova's search (search_files: names, or text with kind text) and, in the same task as its answer, the search bar's rows and the run. */
+/** Nova AI's search (search_files: names, or text with kind text) and, in the same task as its answer, the search bar's rows and the run. */
 const searchRun = (page: Page, name: string, args: unknown) =>
   js<{ a: Answer; open: boolean; rows: number; fx: { kind: string; from: string; mode: string; n: number; land: boolean; rm: boolean; canvas: string | null } | null }>(
     page,
@@ -783,8 +783,8 @@ const searchGone = (page: Page) =>
     "[!!NOVA.fx,document.querySelectorAll('canvas.nova-search').length,!!SP.el?.classList.contains('nova-sr'),[...document.querySelectorAll('.sp-nr,.sp-vr')].filter(r=>r.style.opacity||r.style.translate||r.style.getPropertyValue('--hl')).length]",
   );
 
-test.describe('Nova effects: the search ripple (app)', { tag: ['@app', '@nova', '@search'] }, () => {
-  test('search_files: the results are in the bar when Nova answers and the thread ripples down them', async ({ app }) => {
+test.describe('Nova AI effects: the search ripple (app)', { tag: ['@app', '@nova', '@search'] }, () => {
+  test('search_files: the results are in the bar when Nova AI answers and the thread ripples down them', async ({ app }) => {
     test.setTimeout(60_000);
     const { page } = app;
     await novaReady(page, true);
@@ -807,13 +807,13 @@ test.describe('Nova effects: the search ripple (app)', { tag: ['@app', '@nova', 
   });
 });
 
-test.describe('Nova effects: the search ripple (demo)', { tag: ['@demo', '@nova', '@search'] }, () => {
-  test('a Nova search: the results are there at once, the thread steps down them 40 ms apart, then all of it goes', async ({ preview }) => {
+test.describe('Nova AI effects: the search ripple (demo)', { tag: ['@demo', '@nova', '@search'] }, () => {
+  test('a Nova AI search: the results are there at once, the thread steps down them 40 ms apart, then all of it goes', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     const r = await searchRun(page, 'search_files', { query: 'read' });
     expect(r.a.ok).toBe(true);
-    // the bar is open with its rows in the page when Nova answers; the run started with them (never the other way round)
+    // the bar is open with its rows in the page when Nova AI answers; the run started with them (never the other way round)
     expect(r.open).toBe(true);
     expect(r.rows).toBeGreaterThan(1);
     expect(r.fx).toEqual({ kind: 'search', from: 'nova', mode: 'names', n: Math.min(r.rows, 7), land: true, rm: false, canvas: 'nova-search' });
@@ -866,7 +866,7 @@ test.describe('Nova effects: the search ripple (demo)', { tag: ['@demo', '@nova'
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('Nova hidden: the thread starts at NOVA AI, over the top bar; closing the bar ends it', async ({ preview }) => {
+  test('Nova AI hidden: the thread starts at NOVA AI, over the top bar; closing the bar ends it', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, false);
     const r = await searchRun(page, 'search_files', { query: 'read' });
@@ -888,10 +888,10 @@ const failRun = (page: Page, name: string, args: unknown) =>
     `(async()=>{const n0=NOVA.ffN;const a=await novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)});const F=NOVA.ff;
       return{a,ff:F&&{rm:F.rm,why:F.why},n:NOVA.ffN-n0+(F?1:0)}})()`,
   );
-/** Nova as she was: no failure running, no tint, scatter or dip, no ring on NOVA AI. */
+/** Nova AI as she was: no failure running, no tint, scatter or dip, no ring on NOVA AI. */
 const failGone = (page: Page) => js(page, "[!!NOVA.ff,NOVA.tint,NOVA.spread,NOVA.dip,!!NOVA.btn?.classList.contains('fail')]");
 
-test.describe('Nova effects: the failure scatter (demo)', { tag: ['@demo', '@nova'] }, () => {
+test.describe('Nova AI effects: the failure scatter (demo)', { tag: ['@demo', '@nova'] }, () => {
   test('a tool error: the dots scatter and turn warm orange, then regather into gold within about 0.7 s', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
@@ -921,19 +921,19 @@ test.describe('Nova effects: the failure scatter (demo)', { tag: ['@demo', '@nov
     await novaReady(page, true);
     const wid = await termWid(page);
     // Ctrl+C in a terminal waits for the user's spoken approval
-    const ask = await failRun(page, 'helm_action', { id: 'term.ctrlc', window: [wid] });
+    const ask = await failRun(page, 'nova_action', { id: 'term.ctrlc', window: [wid] });
     expect(ask.a.needs_approval).toBe(true);
     expect(ask.n).toBe(0);
     // asked again before the user approved: the approval's own talk, still no failure
     const again = await js<{ a: Answer; n: number }>(
       page,
       // (a call whose time is used up: novaLeft gives it no wait for the approval)
-      `(async()=>{const n0=NOVA.ffN;try{const a=await novaRunTool('helm_action',{id:'term.ctrlc',window:['${wid}']},{cancelled:false,t0:performance.now()-1e6});return{a,n:NOVA.ffN-n0+(NOVA.ff?1:0)}}finally{NAP.apr=null}})()`,
+      `(async()=>{const n0=NOVA.ffN;try{const a=await novaRunTool('nova_action',{id:'term.ctrlc',window:['${wid}']},{cancelled:false,t0:performance.now()-1e6});return{a,n:NOVA.ffN-n0+(NOVA.ff?1:0)}}finally{NAP.apr=null}})()`,
     );
     expect(again.a.error).toContain('approval');
     expect(again.n).toBe(0);
-    // two windows fit the name: Nova asks which one
-    const which = await failRun(page, 'helm_action', { id: 'win.focus', window: ['nebula'] });
+    // two windows fit the name: Nova AI asks which one
+    const which = await failRun(page, 'nova_action', { id: 'win.focus', window: ['nebula'] });
     expect(which.a.choices!.length).toBe(2);
     expect(which.n).toBe(0);
     // called off by Rust
@@ -973,7 +973,7 @@ test.describe('Nova effects: the failure scatter (demo)', { tag: ['@demo', '@nov
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('Nova hidden: a short warm ring on NOVA AI (the hub while docked) instead; a hide during the scatter ends it at once', async ({ preview }) => {
+  test('Nova AI hidden: a short warm ring on NOVA AI (the hub while docked) instead; a hide during the scatter ends it at once', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, false);
     const r = await failRun(page, 'open_file', { path_or_name: 'no-such-file-zzz.txt' });
@@ -994,9 +994,9 @@ test.describe('Nova effects: the failure scatter (demo)', { tag: ['@demo', '@nov
 
 /*
  * With the Fleet Deck on (spec 1.8): a row is in sight when its folder is open in the drawer; one in a closed folder is not
- * (the black hole plays where Nova is), and a move into the project's own folder or outside it lands on the back button.
+ * (the black hole plays where Nova AI is), and a move into the project's own folder or outside it lands on the back button.
  */
-test.describe('Nova effects with the Fleet Deck (demo)', { tag: ['@demo', '@nova', '@sidebar'] }, () => {
+test.describe('Nova AI effects with the Fleet Deck (demo)', { tag: ['@demo', '@nova', '@sidebar'] }, () => {
   async function deckAt(page: Page, sub: string) {
     await js(page, 'SET.deck=true,applySettings()');
     await expect.poll(() => js<boolean>(page, 'DECK.on&&!!document.querySelector("#deck-list .pcard")'), { timeout: 20_000 }).toBe(true);
@@ -1005,7 +1005,7 @@ test.describe('Nova effects with the Fleet Deck (demo)', { tag: ['@demo', '@nova
     await expect.poll(() => js<number>(page, "document.querySelectorAll('#tree .row').length")).toBeGreaterThan(0);
     await page.waitForTimeout(450);
   }
-  test('the black hole of a row in an open folder plays from Nova; of one in a closed folder where Nova is', async ({ preview }) => {
+  test('the black hole of a row in an open folder plays from Nova AI; of one in a closed folder where Nova AI is', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     await deckAt(page, 'src');
@@ -1021,7 +1021,7 @@ test.describe('Nova effects with the Fleet Deck (demo)', { tag: ['@demo', '@nova
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test("a Nova move into the project's own folder anchors at the back button", async ({ preview }) => {
+  test("a Nova AI move into the project's own folder anchors at the back button", async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     await deckAt(page, 'src');

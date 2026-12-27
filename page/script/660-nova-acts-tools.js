@@ -1,6 +1,6 @@
-/* ==================== Nova acts: tools (helm_action runs Helm's own actions) ====================
-   Rust (nova_session) sends each tool call Gemini makes as a 'tool' event with Helm's own id; novaToolCall runs it
-   (novaRunTool) and answers it once (desktop.helm.novaToolResult), whatever happens: an error is an answer too. A
+/* ==================== Nova AI acts: tools (nova_action runs Nova's own actions) ====================
+   Rust (nova_session) sends each tool call Gemini makes as a 'tool' event with Nova's own id; novaToolCall runs it
+   (novaRunTool) and answers it once (desktop.nova.novaToolResult), whatever happens: an error is an answer too. A
    'toolcancel' (Gemini cancelled it, it took over 30 s, the link dropped) or the session's end marks the call
    cancelled: its answer is never sent, and a tool that runs long checks ctx.cancelled where it can stop. The catalog
    (novaTools) goes to Rust with nova_start, once per session. NOVA_TOOLS: name -> {decl, run(args, ctx), app?}; the
@@ -8,39 +8,39 @@
    The log gets the tool's name (this fixed table's, else "other"), ok and ms; never arguments or answers. Tests call
    novaRunTool directly (the demo too, no Gemini). */
 const NOVA_CALLS=new Map();
-const NOVA_APP_ONLY='Only in the Helm app.';
+const NOVA_APP_ONLY='Only in the Nova app.';
 /* Rust answers a call "too long" 30 s after it sent it: every wait inside a call ends by NOVA_BUDGET from the call's
    start (ctx.t0, stamped when the call arrives, so the queue counts too), and the call answers itself in time */
 const NOVA_BUDGET=27000;
 const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(ctx?.t0??performance.now()))));
-/* ---- what helm_action runs (the user: "make sure all keyboard shortcuts can be done by nova") ----
+/* ---- what nova_action runs (the user: "make sure all keyboard shortcuts can be done by nova") ----
    Every KEYS id is one of: runnable (an HK_RUN entry its key runs too, or a NOVA_RUN entry for an id whose key acts
    on what has the keys: a terminal, a viewer, the search bar, a list of tabs), the same as another id (NOVA_SAME),
    done by a typed tool (NOVA_BY_TOOL), or skipped with why (NOVA_SKIP: pure key and mouse mechanics, answering a
-   question or Claude, and what Nova must not do). e2e/tests/nova-acts.spec.ts fails on an id that is none of them */
-const NOVA_SKIP={'br.address':'a key inside the browser panel; helm_tool browser opens pages','br.new':'a key inside the browser panel','br.close':'a key inside the browser panel','br.reload':'a key inside the browser panel','br.nav':'a key inside the browser panel','br.go':'a key in the browser\'s address field; helm_tool browser opens pages',
+   question or Claude, and what Nova AI must not do). e2e/tests/nova-acts.spec.ts fails on an id that is none of them */
+const NOVA_SKIP={'br.address':'a key inside the browser panel; nova_tool browser opens pages','br.new':'a key inside the browser panel','br.close':'a key inside the browser panel','br.reload':'a key inside the browser panel','br.nav':'a key inside the browser panel','br.go':'a key in the browser\'s address field; nova_tool browser opens pages',
   'br.width':'a key on the browser\'s edge','br.note':'only the user sends what Point picked',
-  'side.clone':'a clone needs a repo typed or picked in the clone dialog; it is not a Nova tool yet',
-  'clone.next':'Enter inside the clone dialog, which only you fill in','clone.close':'Esc inside the clone dialog','nova.talk':'Nova is already talking; saying goodbye ends the talk',
-  'nova.custom':'a key in the box for your own words in Settings (it applies the draft); Nova changes her style with nova_settings',
-  'nova.ask':"typed words to Nova herself, from the Web card's answer block",
-  'nova.next':"keys of the Web card's stories; use_helm presses its Next story button",
-  'nova.prev':"keys of the Web card's stories; use_helm presses its Previous story button",
-  'nova.open':"keys of the Web card's stories; use_helm presses its Open in browser button",
-  'nova.tiles':"arrow keys between the digest's tiles; use_helm presses a tile",
-  'nova.keysave':'a key in the field the user pastes a key into; Nova never handles key secrets',
+  'side.clone':'a clone needs a repo typed or picked in the clone dialog; it is not a Nova AI tool yet',
+  'clone.next':'Enter inside the clone dialog, which only you fill in','clone.close':'Esc inside the clone dialog','nova.talk':'Nova AI is already talking; saying goodbye ends the talk',
+  'nova.custom':'a key in the box for your own words in Settings (it applies the draft); Nova AI changes her style with nova_settings',
+  'nova.ask':"typed words to Nova AI herself, from the Web card's answer block",
+  'nova.next':"keys of the Web card's stories; use_app presses its Next story button",
+  'nova.prev':"keys of the Web card's stories; use_app presses its Previous story button",
+  'nova.open':"keys of the Web card's stories; use_app presses its Open in browser button",
+  'nova.tiles':"arrow keys between the digest's tiles; use_app presses a tile",
+  'nova.keysave':'a key in the field the user pastes a key into; Nova AI never handles key secrets',
   'nova.hush':'only you stop her voice: Esc while she speaks; saying stop does the same',
   'nova.approve':'only the user approves','nova.cancel':'only the user approves',
   'app.menu-keys':'arrow keys inside an open menu','app.submenu':'an arrow key inside an open menu',
   'app.dialog':'answers a question on screen, which only you do','app.keytips':'Ctrl held down alone',
-  'app.reload':'reload is turned off','win.talk':"Claude's dictation needs the microphone Nova is using",
+  'app.reload':'reload is turned off','win.talk':"Claude's dictation needs the microphone Nova AI is using",
   'win.board-menu':'a menu at the place you right-click on the board; win.new and open_claude open windows',
   'term.undo':"a key for the shell's own line editing",'term.rclick':'a right-click; term.copy and term.paste do the same',
   'file.tab':'typing in the editor','file.clear':'Esc in the field that has the keys','file.fit':'a column edge under the mouse',
   'search.at':'typing @ in a Claude window','search.move':'arrow keys through the results',
   'side.move':'arrow keys in the sidebar list','side.fold':'arrow and Enter keys on a group header in the sidebar','side.extend':'arrow keys in the sidebar list','side.focus':'arrow keys in the sidebar list',
   'side.all':'selects in the sidebar list','side.toggle':'a click in the sidebar list','side.range':'a click in the sidebar list',
-  'side.root':'typing in the folder field; Nova works only inside the sidebar folder','side.purge':'Nova never deletes for good',
+  'side.root':'typing in the folder field; Nova AI works only inside the sidebar folder','side.purge':'Nova AI never deletes for good',
   'claude.move':'arrow keys through the Claude list','prev.address':'typing in the preview address',
   'agent.answer':'answers Claude, which only you do','agent.send':'sends your answer to Claude, which only you do',
   'tf.next':'keys of the find field','tf.prev':'keys of the find field','tf.case':'keys of the find field','tf.regex':'keys of the find field',
@@ -52,7 +52,7 @@ const NOVA_BY_TOOL={'app.escape':'close_panel','file.peek':'open_file','file.win
   'search.folder':'search_files','side.rename':'files','side.newdir':'files','side.delete':'files',
   'side.copy':'files','side.cut':'files','side.paste':'files','side.drag':'files','side.dragcopy':'files',
   'claude.drop':'open_claude','nova.cardadd':'show'};
-/* helm_action's words for actions whose KEYS label tells where the key works rather than what it does */
+/* nova_action's words for actions whose KEYS label tells where the key works rather than what it does */
 const NOVA_LABEL={'win.claude':'New window of the first agent (Claude unless changed) in the sidebar folder itself, never in a project (Claude in a project: open_claude)',
   'win.new':'New terminal in the sidebar folder itself (a terminal in a project: open_terminal)',
   'win.jump':'Show a window (n: its place in the bar, 1 to 9)',
@@ -66,7 +66,7 @@ const NOVA_LABEL={'win.claude':'New window of the first agent (Claude unless cha
   'side.back':'Go back in the sidebar to the project cards','side.forward':'Go forward in the sidebar: into the project last left',
   'app.side-hide':'Hide the sidebar completely (no rail either), or bring a hidden sidebar back as it was',
   'app.fullscreen':'Full screen on or off',
-  'app.bigger':'Larger Helm text (not you: nova_settings size)','app.smaller':'Smaller Helm text (not you: nova_settings size)',
+  'app.bigger':'Larger Nova text (not you: nova_settings size)','app.smaller':'Smaller Nova text (not you: nova_settings size)',
   'term.copy':'Copy the selected text of a terminal','term.paste':'Paste the clipboard into a terminal',
   'term.ctrlc':'Send Ctrl+C to a terminal: stops its running command','term.scroll':'Scroll a terminal a page, or to its top or bottom',
   'term.find':'Find words in a terminal\'s output',
@@ -92,12 +92,12 @@ const NOVA_LABEL={'win.claude':'New window of the first agent (Claude unless cha
 const NOVA_RARE=new Set(['app.size0','app.sections','app.side-hide','win.layouts','file.zoomfit','file.zoom1','file.pan','file.frame',
   'file.ends','file.loop','file.play','file.seek','file.mute','file.wrap','file.pin','search.mode','search.toggles','search.next','search.close','side.edge','side.focus-list',
   'claude.open','claude.close','agent.tabs','nova.chime']);
-/* An id helm_action runs (in this world: app-only ones need the Helm app); NOVA_RUN wins over HK_RUN for Nova */
+/* An id nova_action runs (in this world: app-only ones need the Nova app); NOVA_RUN wins over HK_RUN for Nova AI */
 const novaActable=id=>!!(NOVA_RUN[id]||HK_RUN[id])&&!NOVA_SKIP[id]&&!NOVA_SAME[id]&&!NOVA_BY_TOOL[id];
 const novaActs=all=>KEYS.flatMap(g=>g.items).filter(it=>novaActable(it.id)&&(!it.app||IN_TAURI||all));
 /* What each action takes and whether it needs the user's spoken approval (one table, so it is visible and tested).
    approve: true; actions not here, or without approve, run at once. verb and what: the action's words in the phrase
-   ("pasting into" "the helm window"; what defaults to the windows it acts on). win: takes window, 'one' or 'many'
+   ("pasting into" "the nova window"; what defaults to the windows it acts on). win: takes window, 'one' or 'many'
    (several, or "all"); dir: the directions it takes (the first is the default unless needDir; free: prep picks it);
    n / needN: a number; opt: one of these options; text: some words; need: the open file view it works on ('file',
    'pdf', 'image', 'zoom', 'media'); prep(x): checks and settles the call before any approval, answers an error (or a
@@ -125,9 +125,9 @@ const NOVA_ACTS={
       if(!ts.some(t=>t.el.classList.contains('min')!==(x.dir==='fold')))return{said:'All windows are '+x.dir+'ed already.'};}},
   'win.git':{win:'one'},'win.mockups':{win:'one'},
   'term.copy':{win:'one',prep:x=>novaTermOk(x.t,true)},
-  /* never into Claude: Nova types into Claude only through novaClaudeReady + novaType (send_to_claude) */
+  /* never into Claude: Nova AI types into Claude only through novaClaudeReady + novaType (send_to_claude) */
   'term.paste':{approve:true,verb:'pasting into',win:'one',
-    prep:x=>novaTermOk(x.t)||(x.t.kind==='agent'?{error:'Nova never pastes into a Claude window. To give Claude text, use send_to_claude.'}:null)},
+    prep:x=>novaTermOk(x.t)||(x.t.kind==='agent'?{error:'Nova AI never pastes into a Claude window. To give Claude text, use send_to_claude.'}:null)},
   'term.ctrlc':{approve:true,verb:x=>x.t.kind==='agent'?'stopping Claude in':'stopping the command in',win:'one',prep:x=>novaTermOk(x.t)||novaClaudeStop(x.t)},
   'term.scroll':{win:'one',dir:['up','down','top','bottom'],prep:x=>novaTermOk(x.t,true)},
   'term.find':{win:'one',text:true,prep:x=>novaTermOk(x.t,true)||(x.t.kind!=='term'?{error:'Find works in terminals; '+novaWinsSay([x.t])+' is not one.'}:null)},
@@ -152,7 +152,7 @@ const NOVA_DIR={prev:'previous',previous:'previous',last:'previous',backward:'ba
 const NOVA_DIR_ALT={next:'forward',forward:'next',previous:'back',back:'previous',top:'start',start:'top',bottom:'end',end:'bottom'};
 const NOVA_OPT={case:'case','match case':'case',word:'word','whole word':'word',regex:'regex','regular expression':'regex'};
 const novaOr=l=>l.length>1?l.slice(0,-1).join(', ')+' or '+l[l.length-1]:l.join('');
-/* ---- windows by name or number: "the dagi window", "2", ["dagi","helm"], ["all"] ---- */
+/* ---- windows by name or number: "the dagi window", "2", ["dagi","nova"], ["all"] ---- */
 const NOVA_KIND={agent:'claude',term:'terminal',file:'file',preview:'preview',dock:'panel'};
 const novaWinName=t=>t.kind==='agent'?ckName(t):t.kind==='file'?baseName(t.path||''):t.kind==='term'?baseName(t.cwd||''):String(t.label||t.kind).replace(/^\S+ · /,'');
 function novaAnyWinCands(order){
@@ -179,7 +179,7 @@ function novaWins(w,many,def){
   if(!many&&u.length>1)return{error:'That works on one window at a time. Which one?'};
   return{ts:u};
 }
-/* windows as said in a phrase or an answer: "the dagi window", "dagi and helm", "4 windows", "all windows" */
+/* windows as said in a phrase or an answer: "the dagi window", "dagi and nova", "4 windows", "all windows" */
 function novaWinsSay(ts,all){
   if(all&&ts.length>1)return 'all windows';
   const n=ts.map(t=>novaWinName(t)||NOVA_KIND[t.kind]||t.kind);
@@ -201,7 +201,7 @@ function novaClaudeStop(t){
   if(t.kind!=='agent')return null;
   ckScan(t);const a=t.ag||{};
   if(a.st==='working'&&!a.ask)return null;
-  return{error:a.st==='waiting'||a.ask?'Claude in '+ckName(t)+' is asking you something. Answer it there; Nova never stops it then.':'Claude in '+ckName(t)+' is not working, so there is nothing to stop.'};
+  return{error:a.st==='waiting'||a.ask?'Claude in '+ckName(t)+' is asking you something. Answer it there; Nova AI never stops it then.':'Claude in '+ckName(t)+' is not working, so there is nothing to stop.'};
 }
 /* the open file view (the peek, else the front file window) and its preview of kind need */
 const novaFV=()=>peek?peek.v:front?.kind==='file'&&hkLive(front)&&!front.mz&&!front.el.classList.contains('min')&&front.view?front.view:null;
@@ -211,7 +211,7 @@ function novaView(need){
   const [types,what]=NOVA_NEED[need],p=v.pv;
   return p&&types.includes(p.type)?{v,p}:{error:baseName(v.path)+' is not '+what+', or is still loading.'};
 }
-/* helm_action's arguments into x (n, dir, opt, text, the windows ts / t, the file view v and its preview p): an
+/* nova_action's arguments into x (n, dir, opt, text, the windows ts / t, the file view v and its preview p): an
    answer when they do not fit the action */
 function novaArgs(a,spec,x,id){
   if(a.n!=null&&a.n!==''){if(!spec.n)return{error:id+' takes no number.'};const n=Number(a.n);
@@ -236,7 +236,7 @@ function novaArgs(a,spec,x,id){
   if(spec.need){const r=novaView(spec.need);if(r.error)return r;x.v=r.v;x.p=r.p;}
   return null;
 }
-/* the actions whose key acts on what has the keys, run for Nova on what the call names (the same calls the keys make);
+/* the actions whose key acts on what has the keys, run for Nova AI on what the call names (the same calls the keys make);
    and the window actions on several windows at once */
 const novaGone=t=>!tiles.includes(t)||t.el.classList.contains('closing');
 function novaSpOpen(x,pin){
@@ -252,7 +252,7 @@ const NOVA_RUN={
     /* running ones (a command, Claude) get requestClose's question on screen: only the user answers it. An agent's of a team
        with several builders goes there too, as the last one closes the team */
     const ask=ts.filter(t=>stillRunning(t,true)||ttOf(t)),now=ts.filter(t=>!ask.includes(t));
-    /* round 54 A: each breaks into dots that fly into Nova (novaClose), 70 ms apart; the close never waits for it */
+    /* round 54 A: each breaks into dots that fly into Nova AI (novaClose), 70 ms apart; the close never waits for it */
     for(const t of now)closeTile(t,true);
     if(!hkLive(front)||now.includes(front)){const top=tiles.filter(o=>!ts.includes(o)&&hkLive(o)&&!o.mz&&o.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
       if(top){bringToFront(top);hkFocus(top);}}
@@ -285,12 +285,12 @@ const NOVA_RUN={
     return (navigator.clipboard?navigator.clipboard.writeText(s):Promise.reject(new Error('no clipboard'))).then(()=>null,()=>({error:'Copy was blocked'}));},
   'term.paste':x=>Promise.resolve(x.t.clipPaste?.()).then(()=>null),
   'term.ctrlc':x=>{const t=x.t,no=novaTermOk(t)||novaClaudeStop(t);if(no)return no;t.sess.write('\x03');if(t.kind==='agent'){ckTyped(t,'\x03');ckSoon(t,900);}},
-  /* opens the find strip on the named terminal, with the words in its field when Nova was given some */
+  /* opens the find strip on the named terminal, with the words in its field when Nova AI was given some */
   'term.find':x=>{const t=x.t;if(x.named&&(t!==front||away(t)))hkShow(t);
     return tfOpen(t).then(()=>{const f=t.tf;if(!tfIsOpen(t))return{error:'Find could not open in '+novaWinsSay([t])+'.'};
       if(x.text){f.inp.value=x.text;f.q=x.text;tfRun(t,-1,true);return{said:f.n?f.n+' matches.':'No results.'};}});},
   /* the strip's Send: one Claude window of the project gets it at once; else the menu to pick from stays on screen */
-  'term.send':x=>tfSend(x.t).then(r=>r?.menu?{said:'Helm shows the Claude windows to send it to. Pick one on screen.'}:r),
+  'term.send':x=>tfSend(x.t).then(r=>r?.menu?{said:'Nova shows the Claude windows to send it to. Pick one on screen.'}:r),
   'term.copy-output':x=>tfCopy(x.t),
   'term.scroll':x=>{const tm=x.t.term;if(x.dir==='top')tm.scrollToTop();else if(x.dir==='bottom')tm.scrollToBottom();else tm.scrollPages(x.dir==='up'?-1:1);qsbTermScrolled(x.t);},
   /* the file_view tool before 2026-12-10: the peek, else the front file window (folded too), once it has loaded */
@@ -327,11 +327,11 @@ const NOVA_RUN={
 const NOVA_CATALOG_NOTE=s=>[s.win==='many'?'ws':s.win==='one'?'w':'',
   s.dir?'direction: '+novaOr(s.dir):'',s.n?'n':'',s.opt?'option: '+novaOr(s.opt):'',s.text?'text: the words':''].filter(Boolean).join('; ');
 const NOVA_TOOLS={
-  helm_action:{
-    decl:all=>({name:'helm_action',
-      description:"Runs one of Helm's own actions, as its keyboard shortcut does. Without window, an action works on the front window. In [what it takes], w is window: one window's id, name or bar number; ws is window: several, or all. The actions (id: what it does [what it takes]):\n"+
+  nova_action:{
+    decl:all=>({name:'nova_action',
+      description:"Runs one of Nova's own actions, as its keyboard shortcut does. Without window, an action works on the front window. In [what it takes], w is window: one window's id, name or bar number; ws is window: several, or all. The actions (id: what it does [what it takes]):\n"+
         novaActs(all).filter(it=>!NOVA_RARE.has(it.id)).map(it=>{const s=NOVA_ACTS[it.id],n=s?NOVA_CATALOG_NOTE(s):'';return it.id+': '+(NOVA_LABEL[it.id]||it.d)+(n?' ['+n+']':'');}).join('\n')+
-        '\nAlso, by id (each does what its id says; direction or option as the id suggests; never guess what one does or takes: helm_tool with tool:<id> and details:true says it): '+novaActs(all).filter(it=>NOVA_RARE.has(it.id)).map(it=>it.id).join(', '),
+        '\nAlso, by id (each does what its id says; direction or option as the id suggests; never guess what one does or takes: nova_tool with tool:<id> and details:true says it): '+novaActs(all).filter(it=>NOVA_RARE.has(it.id)).map(it=>it.id).join(', '),
       parameters:{type:'object',properties:{id:{type:'string',description:'The id of the action, from the list'},
         window:{type:'array',items:{type:'string'},description:'Ids from list_windows ("w3"), names (a project, a file, claude, terminal), bar numbers ("2"), or ["all"]. Leave out for the front window'},
         n:{type:'integer'},direction:{type:'string',description:'next, previous, back, forward, up, down, left, right, in, out, start, end, top, bottom, fold, unfold, minimize or restore'},
@@ -339,7 +339,7 @@ const NOVA_TOOLS={
     run:(a,ctx)=>novaAction(a,ctx)},
   /* the user, 2026-12-07: "each open window should get an id and description"; at once, no approval */
   list_windows:{
-    decl:{name:'list_windows',description:"Lists the open windows: id (helm_action's window; a Claude window's is send_to_claude's target), kind, title, project, state (working, waiting, idle, done, running), place in the bar, and front, minimized or folded."},
+    decl:{name:'list_windows',description:"Lists the open windows: id (nova_action's window; a Claude window's is send_to_claude's target), kind, title, project, state (working, waiting, idle, done, running), place in the bar, and front, minimized or folded."},
     run:()=>{const order=hkOrder(),ts=tiles.filter(t=>hkLive(t));
       if(!ts.length)return{ok:true,said:'No windows are open.',count:0};
       const items=ts.map(novaWinInfo).sort((x,y)=>(x.bar??99)-(y.bar??99));
@@ -358,13 +358,13 @@ function novaWinInfo(t){
 }
 /* the catalog for nova_start: one declaration per tool */
 /* all: with the app-only actions also outside the app (the tests measure the app's catalog in the demo too) */
-/* a decl that is null leaves its tool out (Nova's memory while it is off, part 7695) */
+/* a decl that is null leaves its tool out (Nova AI's memory while it is off, part 7695) */
 function novaTools(all){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl==='function'?t.decl(all):t.decl).filter(Boolean);}
 
 /* ---- spoken approval (the user, 2026-12-07: "if an action requires user approval - ask for it specifically") ----
    The user's three (2026-12-08): delete (files delete), paste into a terminal and Ctrl+C in a terminal (NOVA_ACTS'
    approve). Later actions ask too, each where novaApprove is called: a commit, a push, a git pull, a switch of branch,
-   Replace in files, stopping a dev server, a text that waits for Claude, some presses in Helm, and a command or a plan
+   Replace in files, stopping a dev server, a text that waits for Claude, some presses in Nova, and a command or a plan
    on a card. Closing windows, terminals, previews and panels, move, copy, rename and saving a file run at once
    (their own checks stay: unsaved changes, a running window's question, never over a taken name).
    A team with several builders asks too (part 757; the user, 2026-12-26), with all that she must read out first (read).
@@ -374,14 +374,14 @@ function novaTools(all){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl===
    call runs only if the user was heard approving it, and uses the approval up. One approval at a time: while one is
    pending, a call for anything else that needs approval is answered "One approval at a time" and never replaces it
    (one the user refused, or older than NOVA_APPROVE_MS, can be replaced). Everything else runs at once.
-   Heard approval (novaHeard, from the 'heard' captions: Gemini's transcript of the microphone, never Nova's words):
+   Heard approval (novaHeard, from the 'heard' captions: Gemini's transcript of the microphone, never Nova AI's words):
    "approve" (any form) or the Hebrew root (מאשר, מאשרת, מאשרים, אישור), no negation just before it, and at least one
    word that names the action (a target's name or the object's noun, English or Hebrew, fuzzy as novaScore; generic
-   words and counts only for 3 or more things); Nova finished speaking after the approval was asked for (she asked
-   for it), and the caption's first piece came after that, within NOVA_APPROVE_MS, in the same talk, while Nova was
+   words and counts only for 3 or more things); Nova AI finished speaking after the approval was asked for (she asked
+   for it), and the caption's first piece came after that, within NOVA_APPROVE_MS, in the same talk, while Nova AI was
    not speaking and at least NOVA_QUIET_MS after she stopped (NAP.talking / talkEnd, from the 'state' events). A
    later "no" (on its own or first), "cancel", "wait", "לא", "בטל" or "אל תעשה" takes it back; "no problem" after
-   the approval does not. Rust never sends the microphone to Gemini while Nova's
+   the approval does not. Rust never sends the microphone to Gemini while Nova AI's
    voice plays or for 300 ms after (nova_audio.rs BargeGate; only a barge sends it, and that stops her voice first),
    so her own "I approve ..." cannot come back as the user's words; the quiet rule is a second guard. The second call
    waits up to NOVA_HEAR_LAG for a caption still on its way (the transcript can lag the call); approval waiting is
@@ -394,7 +394,7 @@ const NOVA_NEG=new Set(['not','no','never','dont','לא','איני','אינני'
 /* a refusal: "no" only as an answer on its own or at the start ("no", "no thanks", "לא"), never in "no problem";
    cancel words anywhere; "אל" only in "אל תעשה" (alone it is also "to") */
 const NOVA_NO=new Set(['no','not','nope','לא']);
-/* "stop", "enough", "די" and "מספיק" tell Nova to stop, so they take a request back too (never "עצור" or "הפסק": the
+/* "stop", "enough", "די" and "מספיק" tell Nova AI to stop, so they take a request back too (never "עצור" or "הפסק": the
    Hebrew words of "stopping" a command) */
 const NOVA_CANCEL=new Set(['cancel','wait','dont','stop','enough','בטל','ביטול','חכה','רגע','די','מספיק']);
 const NOVA_IDIOM={no:/^(?:problem|problems|worries|worry)$/,'לא':/^(?:בעיה)$/};
@@ -417,11 +417,11 @@ const novaToks=s=>novaBare(s).replace(/n['\u2019`]t\b/g,' not').replace(/['\u201
    and numbers as words. Never the verb: "I approve deleting old.log" must not approve deleting another file */
 const NOVA_VERBS=new Set(['closing','folding','unfolding','minimizing','filling','restoring','arranging','stacking','cascading','stopping',
   'pasting','saving','hiding','resetting','opening','deleting','moving','copying','renaming','resuming',
-  /* use_helm's (NOVA_PRESS_ASK) */
+  /* use_app's (NOVA_PRESS_ASK) */
   'pushing','killing','ending','changing','pausing','removing','restarting','discarding','clearing','answering','pulling','switching',
-  /* replace in files (piece 6 of "Nova uses all of Helm"); a file's Run through use_helm menu */
+  /* replace in files (piece 6 of "Nova AI uses all of Nova"); a file's Run through use_app menu */
   'replacing','running',
-  /* Ship by voice's commit card (slice 5 of Nova's surface) */
+  /* Ship by voice's commit card (slice 5 of Nova AI's surface) */
   'committing',
   /* a team with several builders (part 757) */
   'starting']);
@@ -467,7 +467,7 @@ function novaVerdict(toks,words,verbs=[]){
   const rest=t.filter(x=>!NOVA_STOP.has(x)&&!NOVA_YES.test(x));
   return rest.length&&rest.every(x=>novaVerbHit(x,verbs))?'yes':null;
 }
-/* Nova's voice: speaking from the 'speaking' state until 'listening' or 'resting' ('working' and 'thinking' keep it).
+/* Nova AI's voice: speaking from the 'speaking' state until 'listening' or 'resting' ('working' and 'thinking' keep it).
    Back to listening also ends her reply after a web search: its results open in the Web card unless she showed them (wsAutoState) */
 function novaSpoke(s){
   if(s==='speaking')NAP.talking=true;
@@ -477,17 +477,17 @@ function novaSpoke(s){
 /* one 'heard' caption (the text so far; done ends it): approves or takes back the pending approval */
 function novaHeard(text,done){
   const now=performance.now();
-  /* after: when Nova last stopped speaking, as the caption starts */
+  /* after: when Nova AI last stopped speaking, as the caption starts */
   if(!NAP.cap)NAP.cap={at:now,clean:!NAP.talking&&now-NAP.talkEnd>=NOVA_QUIET_MS,after:NAP.talkEnd};
   const c=NAP.cap,a=NAP.apr;
   if(a&&a.sess===NOVA.sess&&c.at>=a.at&&c.at-a.at<=NOVA_APPROVE_MS){
     const toks=novaToks(text),v=novaVerdict(toks,a.words,a.verbs||[]);
-    /* counts only when Nova finished speaking after the request was made (she asked for it) and the caption
+    /* counts only when Nova AI finished speaking after the request was made (she asked for it) and the caption
        started after that, at least NOVA_QUIET_MS after her voice */
     if(v==='yes'&&c.clean&&c.after>a.at){a.ok=true;a.no=false;a.by=c;}
     else if(v==='no'){a.ok=false;a.by=null;a.no=true;}
     else if(a.by===c&&v!=='yes'){a.ok=false;a.by=null;}}
-  /* Nova's memory (part 7695): the talk's last heard turn (a remember word) and a yes or a no to her memory question */
+  /* Nova AI's memory (part 7695): the talk's last heard turn (a remember word) and a yes or a no to her memory question */
   memHeard(text,done);
   if(done)NAP.cap=null;
 }
@@ -515,7 +515,7 @@ async function novaApprove(ctx,o){
     if(a.ok&&NAP.apr===a){NAP.apr=null;return null;}
     {const v=novaToks(a.phrase).find(t=>NOVA_VERBS.has(t));return{error:'I did not hear the approval. Ask the user to say: "'+(v?'I approve '+v:a.phrase)+'".',gate:true};}}
   /* Gemini is told to settle the pending one with the user first: approved (its phrase) or cancelled. gate (never sent
-     to Nova, novaResult): the approval's own talk, not a failure (round 57 B) */
+     to Nova AI, novaResult): the approval's own talk, not a failure (round 57 B) */
   if(live&&!a.no)return{error:'One approval at a time: ask the user to finish the first one (say "'+a.phrase+'") or cancel it, then ask for this one.',gate:true};
   const phrase=('I approve '+o.act).slice(0,160);
   NAP.apr={sess:NOVA.sess,tool:o.tool,key:o.key,phrase,words:o.words,verbs:novaVerbsOf(o.act).concat(o.also||[]),at:performance.now(),ok:false,no:false,by:null};
@@ -527,7 +527,7 @@ const NOVA_GENERIC=new Set(['window','windows','חלון','חלונות','items'
   ...Object.values(NOVA_NUM).flat()]);
 const novaGeneric=w=>NOVA_GENERIC.has(w)||/^\d+$/.test(w);
 const novaSubject=(words,n)=>n>=3?words:words.filter(w=>!novaGeneric(w));
-/* helm_action's approval: the phrase from the table, the key from what exactly runs */
+/* nova_action's approval: the phrase from the table, the key from what exactly runs */
 const novaWinKey=t=>t.wid;
 function novaActAsk(id,spec,x){
   const verb=typeof spec.verb==='function'?spec.verb(x):spec.verb,what=spec.what==null?(x.ts?novaWinsSay(x.ts,x.all):''):typeof spec.what==='function'?spec.what(x):spec.what;
@@ -535,11 +535,11 @@ function novaActAsk(id,spec,x){
   /* windows named in the phrase must be named back: "window" alone would approve closing any window; "4 windows"
      or "all" count from 3 windows */
   const words=novaWordsOf(base,[...names,...(n>=3?['window','windows',String(n)]:[]),...(x.all?['all']:[])]);
-  return{tool:'helm_action',key:['helm_action',id,(x.ts||[]).map(novaWinKey).join(','),x.dir||'',x.v?.path||''].join('|'),act:base,
+  return{tool:'nova_action',key:['nova_action',id,(x.ts||[]).map(novaWinKey).join(','),x.dir||'',x.v?.path||''].join('|'),act:base,
     words:novaSubject(words,n)};
 }
-/* a helm_action call: the action runs as from its key; a toast it shows meanwhile (no window, no git repository) is
-   the error Nova says. An action Helm asks about first leaves its question up: only the user answers it. Nothing runs
+/* a nova_action call: the action runs as from its key; a toast it shows meanwhile (no window, no git repository) is
+   the error Nova AI says. An action Nova asks about first leaves its question up: only the user answers it. Nothing runs
    while a question is up. Actions the table marks approve run only after the user's spoken approval */
 const NOVA_ASKED={},NOVA_GOING={};
 const NOVA_SETTLE_MS=5000;
@@ -549,9 +549,9 @@ const NOVA_WHY={
   'search.content':()=>PF.el?'Settings is open, and the search bar never opens over it. Close Settings first.':'',
   'app.sidebar':()=>renaming?'A rename is open in the sidebar. Finish it first.':'',
   'app.side-hide':()=>renaming?'A rename is open in the sidebar. Finish it first.':'',
-  'app.nova':()=>ONB?'The welcome tour is open and shows Nova until it ends.':'',
+  'app.nova':()=>ONB?'The welcome tour is open and shows Nova AI until it ends.':'',
   'nova.dock':()=>ONB?'The welcome tour is open. Try again once it ends.':''};
-/* toggles say where they left things, so Nova tells the user the new state */
+/* toggles say where they left things, so Nova AI tells the user the new state */
 const NOVA_NOW={
   'app.sidebar':()=>sideGone()?'The sidebar is hidden.':SIDE.collapsed&&!rp.on?'The sidebar is folded.':'The sidebar is shown.',
   'app.side-hide':()=>sideGone()?'The sidebar is hidden.':SIDE.collapsed?'The sidebar is back, folded to the rail.':'The sidebar is back.',
@@ -560,11 +560,11 @@ const NOVA_NOW={
   'claude.list':()=>cpAnchor?'The Claude list is open.':'The Claude list is closed.',
   'app.drift':()=>DR.on?'Drift is on.':'Drift is off.',
   /* round 43 A: minimizing keeps the talk going (the captions move under the NOVA AI button) */
-  'app.nova':()=>novaVisible()?'Nova is out on the board.':'Nova is minimized. The talk goes on.',
+  'app.nova':()=>novaVisible()?'Nova AI is out on the board.':'Nova AI is minimized. The talk goes on.',
   'win.max':()=>hkLive(front)?(front.saved?'The front window fills the board.':'The front window is back to its own size.'):'',
   'file.inspector':()=>INSP.open?'The Inspector is shown.':'The Inspector is hidden.',
   'file.wrap':()=>WRAP.on?'Word wrap is on.':'Word wrap is off.',
-  'app.fullscreen':()=>FULL.on?'Helm is in full screen. F11 leaves it.':'Helm is not in full screen.',
+  'app.fullscreen':()=>FULL.on?'Nova is in full screen. F11 leaves it.':'Nova is not in full screen.',
   'nova.dock':()=>NS.S.hidden?'The dock is hidden.':'The dock is shown.',
   'nova.chime':()=>SET.novaChime===false?'The chime is off.':'The chime is on.'};
 async function novaAction(a,ctx){
@@ -572,11 +572,11 @@ async function novaAction(a,ctx){
   if(Object.hasOwn(NOVA_SAME,id))id=NOVA_SAME[id];
   const it=id?hkItem(id):null;
   /* a skipped id says why first; one a typed tool does names the tool */
-  if(it&&NOVA_SKIP[id])return{error:'Nova does not run '+id+': '+NOVA_SKIP[id]};
-  if(it&&NOVA_BY_TOOL[id])return{error:'helm_action does not do '+id+'; the '+NOVA_BY_TOOL[id]+' tool does.'};
-  if(!it||!novaActable(id))return{error:'Helm has no action '+(id?JSON.stringify(id.slice(0,60)):'without an id')};
+  if(it&&NOVA_SKIP[id])return{error:'Nova AI does not run '+id+': '+NOVA_SKIP[id]};
+  if(it&&NOVA_BY_TOOL[id])return{error:'nova_action does not do '+id+'; the '+NOVA_BY_TOOL[id]+' tool does.'};
+  if(!it||!novaActable(id))return{error:'Nova has no action '+(id?JSON.stringify(id.slice(0,60)):'without an id')};
   if(it.app&&!IN_TAURI)return{error:NOVA_APP_ONLY};
-  if(dialogOpen)return{error:'Helm is asking you something on screen. Answer it first.'};
+  if(dialogOpen)return{error:'Nova is asking you something on screen. Answer it first.'};
   const why=NOVA_WHY[id]?.();if(why)return{error:why};
   const spec=NOVA_ACTS[id]||{},x={id};
   const bad=novaArgs(a,spec,x,id);if(bad)return bad;
@@ -585,7 +585,7 @@ async function novaAction(a,ctx){
   const stop=spec.prep?.(x);if(stop)return stop;
   if(spec.approve){
     const g=await novaApprove(ctx,novaActAsk(id,spec,x));if(g)return g;
-    if(dialogOpen)return{error:'Helm is asking you something on screen. Answer it first.'};}
+    if(dialogOpen)return{error:'Nova is asking you something on screen. Answer it first.'};}
   const tap=[];TOAST_TAPS.add(tap);let r;
   try{closeMenu(true);
     if(NOVA_RUN[id])r=NOVA_RUN[id](x);
@@ -594,9 +594,9 @@ async function novaAction(a,ctx){
       r=HK_RUN[id](x.n??1);}
     if(r&&typeof r.then==='function')r=await novaSettle(r,novaLeft(ctx,NOVA_SETTLE_MS));}
   finally{TOAST_TAPS.delete(tap);}
-  if(r===NOVA_ASKED)return{ok:true,said:'Helm asks first: answer the question on screen.'};
+  if(r===NOVA_ASKED)return{ok:true,said:'Nova asks first: answer the question on screen.'};
   /* still running when the time was up: no state yet (it would be the one before) */
-  if(r===NOVA_GOING)return tap.length?{error:tap[tap.length-1]}:{ok:true,said:'Helm is still doing it.'};
+  if(r===NOVA_GOING)return tap.length?{error:tap[tap.length-1]}:{ok:true,said:'Nova is still doing it.'};
   if(r&&typeof r==='object'&&r.error)return{error:String(r.error)};
   if(r&&typeof r==='object'&&r.said)return{ok:true,said:String(r.said)};
   if(tap.length)return{error:tap[tap.length-1]};
@@ -615,7 +615,7 @@ async function novaRunTool(name,args,ctx={cancelled:false}){
   const t0=performance.now(),tool=Object.hasOwn(NOVA_TOOLS,name)?NOVA_TOOLS[name]:null;
   if(ctx.t0==null)ctx.t0=t0;
   let r;
-  if(!tool)r={error:'Nova has no such tool.'};
+  if(!tool)r={error:'Nova AI has no such tool.'};
   else if(tool.app&&!IN_TAURI)r={error:NOVA_APP_ONLY};
   else try{r=await tool.run(args&&typeof args==='object'&&!Array.isArray(args)?args:{},ctx);}
     catch(e){r={error:'That did not work: '+(e?.message||String(e))};}
@@ -623,14 +623,14 @@ async function novaRunTool(name,args,ctx={cancelled:false}){
   novaSearchDone(name,r);
   /* rounds 52 A and 53 C: a thread to the window the answer is about, the send's shimmer (never breaks the answer) */
   try{novaPointAfter(name,raw,r,ctx);}catch(e){log.warn('nova','point failed',{reason:novaCode(e)});}
-  /* round 57 B: an error Nova reports to the user scatters her dots (never an approval request, choices or a call off) */
+  /* round 57 B: an error Nova AI reports to the user scatters her dots (never an approval request, choices or a call off) */
   try{if(novaFailed(raw,r,ctx))novaFail('tool');}catch(e){log.warn('nova','fail effect failed',{reason:novaCode(e)});}
   log.info('nova','tool',{tool:tool?name:'other',ok:!r.error,ms:Math.round(performance.now()-t0)});
   return r;
 }
-/* (the user, 2026-12-08) the search bar Nova opened closes once she did something with what she found: any call but
+/* (the user, 2026-12-08) the search bar Nova AI opened closes once she did something with what she found: any call but
    a search, a listing or one still waiting for the user's approval. One the user typed in stays theirs */
-const NOVA_SP_KEEP=new Set(['search_files','project_status','list_windows','list_projects','claude_status','nova_usage','see_helm']);
+const NOVA_SP_KEEP=new Set(['search_files','project_status','list_windows','list_projects','claude_status','nova_usage','see_app']);
 function novaSearchDone(name,r){
   if(!NOVA.spMine||NOVA_SP_KEEP.has(name)||r.needs_approval||r.needs_yes)return;
   NOVA.spMine=false;if(SP.open&&!SP.mention)spClose(false,true);
@@ -645,9 +645,9 @@ function novaResult(r){
   if(!r||typeof r!=='object')return{ok:true};
   /* read: what the user must hear before they approve (part 757 asks for no more than fits) */
   if(r.needs_approval&&r.error==null){const o={needs_approval:true,phrase:String(r.phrase??'').slice(0,160),said:String(r.said??'').slice(0,600)};if(r.read!=null)o.read=String(r.read).slice(0,1500);return o;}
-  /* Nova's memory question (part 7695): a yes it waits for, with the note it is about (untrusted) */
+  /* Nova AI's memory question (part 7695): a yes it waits for, with the note it is about (untrusted) */
   if(r.needs_yes&&r.error==null){const o={needs_yes:true,said:String(r.said??'').slice(0,600)};if(r.notes!=null)o.notes=novaNotesCut(r.notes);return o;}
-  /* parameters: a helm_tool entry's schema text, with its details and with an error in its args */
+  /* parameters: a nova_tool entry's schema text, with its details and with an error in its args */
   if(r.error!=null){const o={error:String(r.error).slice(0,400)};if(Array.isArray(r.choices))o.choices=r.choices.slice(0,10).map(String);
     if(r.parameters!=null)o.parameters=String(r.parameters).slice(0,1500);if(NOVA_TASK_ID.test(r.task??''))o.task=String(r.task);return o;}
   const o={ok:true};if(r.unverified)o.unverified=true;if(r.said!=null)o.said=String(r.said).slice(0,400);
@@ -669,7 +669,7 @@ function novaResult(r){
   if(r.notes!=null)o.notes=novaNotesCut(r.notes);
   if(r.tool!=null)o.tool=String(r.tool).slice(0,64);if(r.description!=null)o.description=String(r.description).slice(0,600);
   if(r.parameters!=null)o.parameters=String(r.parameters).slice(0,1500);
-  /* see_helm's outline (NOVA_SEE_CHARS, a little over at most) */
+  /* see_app's outline (NOVA_SEE_CHARS, a little over at most) */
   if(r.outline!=null)o.outline=String(r.outline).slice(0,3200);
   if(Array.isArray(r.items)){o.items=r.items.slice(0,Math.min(30,r.cap||10));o.count=r.count??r.items.length;}else if(r.count!=null)o.count=r.count;
   return o;
@@ -680,16 +680,16 @@ let NOVA_TQ=Promise.resolve();
 /* The same call again (2026-12-16): Gemini sometimes repeats a call it just made (a few in a row, or after the nudge),
    and an action then happens twice. A call that repeats the last call run (same name and arguments, same turn, within
    NOVA_REPEAT_MS) after its plain success is not run again: it gets that answer with repeated:true. Never for a step
-   the user may want twice (a direction or a count, use_helm's presses and scrolls, media steps), and never after an
+   the user may want twice (a direction or a count, use_app's presses and scrolls, media steps), and never after an
    error, choices, an approval request or a queued task. Memory only; the log gets the fixed tool name. */
 const NOVA_REPEAT_MS=20000,NOVA_REPEAT_STEPS=new Set(['seek','speed','frame','next','previous']);
 let NOVA_LAST_RUN=null;
 const novaStable=v=>Array.isArray(v)?v.map(novaStable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,novaStable(v[k])])):v;
 function novaRepeatKey(name,args){
   const a=args&&typeof args==='object'&&!Array.isArray(args)?args:{};
-  if(name==='use_helm')return null;
+  if(name==='use_app')return null;
   if(name==='media'&&NOVA_REPEAT_STEPS.has(a.action))return null;
-  if(name==='helm_action'&&(a.n!=null||a.direction!=null||NOVA_ACTS[a.id]?.dir))return null;
+  if(name==='nova_action'&&(a.n!=null||a.direction!=null||NOVA_ACTS[a.id]?.dir))return null;
   try{return name+'\n'+JSON.stringify(novaStable(a));}catch{return null;}
 }
 function novaRepeatOf(m,ctx,key){
@@ -707,13 +707,13 @@ const NOVA_FIX_NOTE='Only the arguments were wrong. Send the corrected call now 
 function novaDoneNote(name,args,r){
   if(r&&r.error!=null&&r.parameters!=null&&!r.fix)return {...r,fix:NOVA_FIX_NOTE};
   if(!r||r.ok!==true||r.done||r.queued||r.unverified)return r;
-  const id=name==='helm_action'&&typeof args?.id==='string'?' '+args.id.slice(0,60):'';
+  const id=name==='nova_action'&&typeof args?.id==='string'?' '+args.id.slice(0,60):'';
   return {...r,done:'Done: '+name+id+' finished. Do not call it again for this request.'};
 }
 function novaToolCall(m){
   /* turn: the reply the call came in (Rust's reply_turn), so a card gets that turn's web sources (nsSources) */
   const ctx={cancelled:false,t0:performance.now(),turn:Number.isInteger(m.turn)?m.turn:null};NOVA_CALLS.set(m.id,ctx);
-  /* What Nova did (memory only): the call in plain words, then its result; the thinking pill names the step (652) */
+  /* What Nova AI did (memory only): the call in plain words, then its result; the thinking pill names the step (652) */
   ndTool(m);ntkStep(m.name,m.args);
   NOVA_TQ=NOVA_TQ.then(async()=>{
     if(ctx.cancelled)return;
@@ -731,14 +731,14 @@ function novaToolCall(m){
 }
 function novaToolAnswer(id,r){
   if(!IN_TAURI||!desktop)return;
-  desktop.helm.novaToolResult(String(id),r).catch(e=>log.warn('nova','tool answer not sent',{reason:novaCode(e)}));
+  desktop.nova.novaToolResult(String(id),r).catch(e=>log.warn('nova','tool answer not sent',{reason:novaCode(e)}));
 }
 
 /* ---- names: novaMatch(kind, name, list?) finds a project, a Claude window or a session by a spoken name ----
    Fuzzy and tolerant of Hebrew spoken names ("אלפא" is alpha): the name and every candidate are compared as written
    (exact, a start, a part) and as a consonant skeleton both scripts share (novaSkel: Hebrew letters to their sounds,
    vowels and silent letters dropped, sound-alike letters merged). Two or more good matches close together never pick:
-   {error, choices} so Nova asks. kind: 'project' (the sidebar root's folders and the git projects under it), 'window'
+   {error, choices} so Nova AI asks. kind: 'project' (the sidebar root's folders and the git projects under it), 'window'
    (open Claude windows), 'session' (needs list); `list` (strings or {names, label, v}) overrides the candidates, so the
    file tools match their own lists. Answers {item, label} or {error, choices?}. */
 const NOVA_HE={'א':'','ב':'B','ג':'G','ד':'D','ה':'','ו':'','ז':'S','ח':'K','ט':'T','י':'','כ':'K','ך':'K','ל':'L','מ':'M','ם':'M',
@@ -782,7 +782,7 @@ function novaPick(name,list){
   const sc=cands.map(c=>({c,s:Math.round(1000*Math.max(0,...c.names.map(n=>novaScore(q,n))))/1000})).filter(x=>x.s>=NOVA_GOOD).sort((a,b)=>b.s-a.s);
   if(!sc.length)return{error:'Nothing here is called that.'};
   const top=sc[0].s,close=sc.filter(x=>top===1?x.s===1:x.s>=Math.round(1000*(top-.1))/1000);
-  /* vals: what each choice stands for (a window's choices point at it, novaPointAfter); never in Nova's answer */
+  /* vals: what each choice stands for (a window's choices point at it, novaPointAfter); never in Nova AI's answer */
   if(close.length>1){const m=new Map();for(const x of close)if(!m.has(x.c.label))m.set(x.c.label,x.c.v);
     return{error:'More than one fits that name. Which one?',choices:[...m.keys()],vals:[...m.values()]};}
   return{item:sc[0].c.v,label:sc[0].c.label};
@@ -795,7 +795,7 @@ async function novaProjects(ctx={cancelled:false}){
   try{for(const e of await FS.list(rootPath))if(e.dir&&!e.name.startsWith('.'))add(e.path);}catch{}
   for(const r of REPOS.values())if(within(r.top,rootPath))add(r.top);
   if(REAL&&IN_TAURI){await novaIndex(ctx);
-    if(IDX.ready)try{IDX.repos=(await desktop.helm.indexInfo()).repos||IDX.repos;}catch{}}
+    if(IDX.ready)try{IDX.repos=(await desktop.nova.indexInfo()).repos||IDX.repos;}catch{}}
   for(const r of IDX.repos)if(within(r,rootPath))add(r);
   const l=[...out.values()].map(p=>({p,n:baseName(p.replace(/[\\/]+$/,''))}));
   return l.map(x=>({names:[x.n],label:l.filter(y=>y.n.toLowerCase()===x.n.toLowerCase()).length>1?pathTail(x.p):x.n,v:x.p}))

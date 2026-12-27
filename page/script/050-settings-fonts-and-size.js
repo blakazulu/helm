@@ -23,13 +23,13 @@ const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{}
 SET.deck=DECK_BUILD;
 /* the look: SET.mode light, dark or auto (Windows' own), SET.look glass or flat, SET.term same, light or dark. The page
    reads html's data-mode, data-look and data-term (012-look.css); lookLit(t) says it to what draws by itself */
-const LOOK_OPTS={mode:[['light','Light'],['dark','Dark'],['auto','Match Windows']],look:[['glass','Glass'],['flat','Quiet and flat']],term:[['same','Same as Helm'],['light','Light'],['dark','Dark']]};
+const LOOK_OPTS={mode:[['light','Light'],['dark','Dark'],['auto','Match Windows']],look:[['glass','Glass'],['flat','Quiet and flat']],term:[['same','Same as Nova'],['light','Light'],['dark','Dark']]};
 const LOOK={os:matchMedia('(prefers-color-scheme:light)').matches?'light':'dark',was:''};
 const lookMode=()=>SET.mode==='auto'?LOOK.os:SET.mode==='light'?'light':'dark';
 const lookTerm=()=>SET.term==='light'||SET.term==='dark'?SET.term:lookMode();
 const lookLit=t=>(t&&(t.kind==='term'||t.kind==='agent')?lookTerm():lookMode())==='light';
 const liteOn=()=>!!SET.lite||SET.look==='flat';
-/* true when something changed; before the first paint, so Helm never starts in the other look */
+/* true when something changed; before the first paint, so Nova never starts in the other look */
 function lookSet(){
   const d=document.documentElement,now=[lookMode(),SET.look==='flat'?'flat':'glass',lookTerm()];
   [d.dataset.mode,d.dataset.look,d.dataset.term]=now;d.classList.toggle('lite',liteOn());

@@ -1,6 +1,6 @@
-/* ==================== Nova's memory: recall, remember, forget and the memory question ====================
+/* ==================== Nova AI's memory: recall, remember, forget and the memory question ====================
    Plan docs/superpowers/plans/2026-12-16-nova-memory.md, Task 4; spec docs/superpowers/specs/2026-12-16-nova-memory-design.md,
-   "The tools". Three tools of NOVA_TOOLS, run on the page through memoryApi() (the app's desktop.helm.memory, the demo's
+   "The tools". Three tools of NOVA_TOOLS, run on the page through memoryApi() (the app's desktop.nova.memory, the demo's
    demoMemory): declared only while memory is on (MEM.on, read from dirGet at start and at each talk's start by memFresh;
    a switch change applies at the next talk), so the system text's MEMORY_RULE (Rust, only with recall) never shows
    without a vault. A running talk keeps its tools: a call then answers that memory is off.
@@ -8,7 +8,7 @@
      orders), with NOVA_UNTRUSTED_NOTE in said; nothing found says so.
    - remember {text, title?, tags?, section?, proposed?}: saved at once only when proposed is not true and the user's
      last heard turn of this talk had a remember word that asks (memAsked, memAskIn: MEM_ASK_WORDS, not in a question,
-     no negation earlier in its clause, said while Nova was quiet, within MEM_ASK_MS, used up by the first such save; a new user turn or a typed
+     no negation earlier in its clause, said while Nova AI was quiet, within MEM_ASK_MS, used up by the first such save; a new user turn or a typed
      turn clears it: memTurn, memTyped). Anything else asks first (memSettle): text from a web result, a terminal or a file never saves a note by itself. section replaces that
      profile section with text (memory.section).
    - forget {id?, query?}: one note by its id (or exact title), else recall's best match (two or more with the top score: choices),
@@ -20,9 +20,9 @@
    or with the talk, and then a new one may take its place. The first call answers {needs_yes, said} and keeps the
    question; the same call (same key: text and section, or the note's id) runs the question's own arguments once
    memHeard heard a yes (MEM_YES; "remember it" only in a caption of MEM_YES_SHORT tokens; whole tokens; no MEM_NO word
-   anywhere in it) whose caption started after Nova finished speaking after the question, at least NOVA_QUIET_MS after
+   anywhere in it) whose caption started after Nova AI finished speaking after the question, at least NOVA_QUIET_MS after
    her voice, in the same talk. While it is up the speak-up queue holds its cues (dgReady). A
-   typed turn (nsTypeToNova never calls novaHeard), a cue, Nova's own call or an auto event is never a yes. The card's
+   typed turn (nsTypeToNova never calls novaHeard), a cue, Nova AI's own call or an auto event is never a yes. The card's
    Keep and Skip (memKeep, memSkip: e.isTrusted only) settle it too. The talk's end or a reload drops it (memEnded).
    Every change the card shows (a save, a forget, a question up or settled, a lapse) calls memCardSoon (part 76951).
    Logs: memory {op, ok, ms, n} only; never note text, titles, tags, queries, ids or captions. */
@@ -101,7 +101,7 @@ function memHeard(text,done){
     else if(q.by===c&&v!=='yes'){q.ok=false;q.by=null;}}
   if(done)MEM.cap=null;
 }
-/* the user asked to remember: a remember word that asks in the last heard turn of this talk, said while Nova was
+/* the user asked to remember: a remember word that asks in the last heard turn of this talk, said while Nova AI was
    quiet, within MEM_ASK_MS, not used up by a save yet */
 function memAsked(){
   const h=MEM.heard;
@@ -154,7 +154,7 @@ function memSkip(e){
 }
 /* the talk is over (novaEnded): its question and its last heard turn go */
 function memEnded(){const had=!!MEM.q;MEM.q=null;MEM.cap=null;memTyped();if(had)memCardSoon();}
-/* the switch as Rust has it (Settings > Nova's memory row writes it): read at start and at each talk's start */
+/* the switch as Rust has it (Settings > Nova AI's memory row writes it): read at start and at each talk's start */
 async function memFresh(){
   try{const d=await memoryApi().dirGet();MEM.on=d?.on!==false;}
   catch(e){MEM.on=false;log.warn('nova','memory',{op:'state',ok:false,ms:0,n:0});}
@@ -163,11 +163,11 @@ async function memFresh(){
 /* Rust's (and the demo's) fixed error words, said plainly */
 function memErr(e){
   const m=String(e?.message??e??'');
-  if(/^memory: off/.test(m))return'Memory is off in Settings > Nova, so nothing was kept or read.';
+  if(/^memory: off/.test(m))return'Memory is off in Settings > Nova AI, so nothing was kept or read.';
   return /^(?:memory|note|profile|recall): /.test(m)?'That did not work: '+m.slice(0,200):'That did not work.';
 }
 const memLog=(op,ok,t0,n=0)=>log.info('nova','memory',{op,ok,ms:Math.round(performance.now()-t0),n});
-/* a title from the text's first words when Nova sent none (Rust cleans and cuts it again) */
+/* a title from the text's first words when Nova AI sent none (Rust cleans and cuts it again) */
 const memTitleOf=(title,text)=>{const t=novaStr(title);if(t)return t;const w=String(text).split(/\s+/).slice(0,8).join(' ');return w.length>60?w.slice(0,60).replace(/\s+\S*$/,''):w;};
 /* runs a settled save or forget */
 async function memDo(kind,a,source){

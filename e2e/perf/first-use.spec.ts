@@ -5,8 +5,8 @@ import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 import { expect, test } from '../fixtures';
 import { summarize, tree } from './procs';
 
-/** HELM_E2E_EXE: a ready build to measure (a release one, for real numbers); otherwise the debug test build. */
-const EXE = process.env.HELM_E2E_EXE || APP_EXE;
+/** NOVA_E2E_EXE: a ready build to measure (a release one, for real numbers); otherwise the debug test build. */
+const EXE = process.env.NOVA_E2E_EXE || APP_EXE;
 
 /**
  * Item 7 of docs/ROADMAP.md, measured: what stays alive after the first use of Spotlight, the Control
@@ -15,7 +15,7 @@ const EXE = process.env.HELM_E2E_EXE || APP_EXE;
  * use and the private memory of WebView2; at the end it forces a garbage collection, so what is left then
  * is kept, not garbage. Run alone on a release build:
  *
- *   $env:HELM_E2E_EXE = "<release build>\helm.exe"; cd e2e; npx playwright test --project=perf perf/first-use.spec.ts --workers=1
+ *   $env:NOVA_E2E_EXE = "<release build>\nova.exe"; cd e2e; npx playwright test --project=perf perf/first-use.spec.ts --workers=1
  *
  * The results print to the console and go to first-use.json in the test's output folder.
  */

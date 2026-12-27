@@ -32,7 +32,7 @@ export default class Memory {
       if (result.status === 'skipped' && !skip) return;
       const ok = skip || result.status === test.expectedStatus;
       if (ok && this.edited(test.location.file)) return;
-      note({ k: `${project}|${file.replace(/\\/g, '/')}|${titles.join(' > ')}`, s: this.snap.id, ok, ms: result.duration, run: process.env.HELM_E2E_RUN, ...(skip && { skip }) });
+      note({ k: `${project}|${file.replace(/\\/g, '/')}|${titles.join(' > ')}`, s: this.snap.id, ok, ms: result.duration, run: process.env.NOVA_E2E_RUN, ...(skip && { skip }) });
     } catch { /* the memory is a help, never a reason to fail */ }
   }
   edited(spec) {

@@ -1,6 +1,6 @@
 # nova-check
 
-A developer tool, not part of the Helm app. It checks whether a Gemini Live model is good enough for Nova, Helm's voice assistant (the go/no-go check in `docs/superpowers/specs/2026-12-06-nova-voice-assistant-design.md`), and is kept to re-check new models later.
+A developer tool, not part of the Nova app. It checks whether a Gemini Live model is good enough for Nova AI, Nova's voice assistant (the go/no-go check in `docs/superpowers/specs/2026-12-06-nova-voice-assistant-design.md`), and is kept to re-check new models later.
 
 It opens short Live API sessions and runs these checks:
 
@@ -9,7 +9,7 @@ It opens short Live API sessions and runs these checks:
 | `say-he` | Asks for "good morning" in Hebrew, saves the spoken reply, prints its transcription. |
 | `say-en` | The same in English. |
 | `hear` | Streams your WAV (resampled to 16 kHz mono 16-bit, 40 ms chunks), prints what the model heard and saves its reply. Needs `--wav`. |
-| `tool` | Declares `list_projects()`, asks "Which projects do I have?", answers the tool call with `helm`, `dagi` and `Prism`, saves the spoken answer. |
+| `tool` | Declares `list_projects()`, asks "Which projects do I have?", answers the tool call with `nova`, `dagi` and `Prism`, saves the spoken answer. |
 | `all` | The four in a row (`hear` only with `--wav`). |
 | `models` | Lists the models your key can use with the Live API (`bidiGenerateContent`): their ids and display names. Use it to find the exact id of a new model shown in AI Studio. |
 

@@ -3,12 +3,12 @@
    field; once it holds text the bar's foot becomes a bar with Review... (data-rv type). Review reads the search's files
    again (rpBackend().plan: Rust's replace.rs in the app, rpDemo over FILES in the demo) and shows them side by side
    (data-rv review): the files on the left with their ticks and counts and a locked "Cannot change" group (read-only,
-   binary, not UTF-8, too big, gone, or with unsaved edits in Helm: rpDirty), Before and After with a little context on
+   binary, not UTF-8, too big, gone, or with unsaved edits in Nova: rpDirty), Before and After with a little context on
    the right, a tick per changed line (all ticked at first), and one Apply for everything that counts what is ticked.
    Apply writes only the ticked lines of files still as reviewed (Rust re-reads each; one changed on disk since is named
    and left alone), then shows the result with Undo (data-rv done, the round 58 B gold). Undo puts back every file
-   still as written; it stays until the next replace or until Helm closes. Esc (search.close) goes back to the matches
-   first. No new shortcut. Nova starts it with helm_tool replace_in_files (the review opens, the user approves by voice
+   still as written; it stays until the next replace or until Nova closes. Esc (search.close) goes back to the matches
+   first. No new shortcut. Nova AI starts it with nova_tool replace_in_files (the review opens, the user approves by voice
    or clicks Apply). The log: counts and times only, never a path, the find text or the replacement. */
 const RP={on:false,plan:null,sel:null,done:null,busy:false,seq:0,key:'',err:'',pT:0,find:'',rep:'',opts:null,paths:[],gn:new Map()};
 const RP_IC={
@@ -19,22 +19,22 @@ const RP_IC={
   rep:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.5h9.5M9 3l2.8 2.5L9 8"/><path d="M14 10.5H4.5M7 8l-2.8 2.5L7 13"/></svg>',
   done:'<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.4l2.4 2.4 4.6-5.2"/></svg>'};
 /* why a file cannot change (plan's lock, or apply's outcome) */
-const RP_WHY={readonly:'Read-only file',binary:'Binary file',encoding:'Not UTF-8 text, so Helm does not change it',big:'Too big to change here (over 4 MB)',
+const RP_WHY={readonly:'Read-only file',binary:'Binary file',encoding:'Not UTF-8 text, so Nova does not change it',big:'Too big to change here (over 4 MB)',
   gone:'No longer there',outside:'Outside the sidebar folder, or inside .git',many:'Too many changes to review in one file (over 1,000 lines or 5,000 matches)',long:'A match or its replacement is too long to show in the review (over 1,000 characters)',
-  unsaved:'Unsaved edits in Helm (save or close them first)',changed:'Changed on disk since the review, so it was left as it is',failed:'Helm could not write it'};
+  unsaved:'Unsaved edits in Nova (save or close them first)',changed:'Changed on disk since the review, so it was left as it is',failed:'Nova could not write it'};
 const rpS=(n,one,many)=>nf(n)+' '+(n===1?one:many);
 const rpNameOf=p=>baseName(p);
 const rpDirOf=rel=>{const i=Math.max(rel.lastIndexOf('/'),rel.lastIndexOf('\\'));return i>0?rel.slice(0,i+1):'./';};
-/* the files with unsaved edits in Helm (file windows and the peek), for Undo's skip list */
+/* the files with unsaved edits in Nova (file windows and the peek), for Undo's skip list */
 const rpDirtyAll=()=>[...tiles.filter(t=>t.kind==='file'&&t.view?.dirty).map(t=>t.path),...(peek&&peek.v?.dirty?[peek.path]:[])];
-/* a file with unsaved edits in Helm (a file window or the peek) */
+/* a file with unsaved edits in Nova (a file window or the peek) */
 function rpDirty(p){const k=FS.norm(p);return tiles.some(t=>t.kind==='file'&&t.view?.dirty&&FS.norm(t.path)===k)||!!(peek&&peek.v?.dirty&&FS.norm(peek.path)===k);}
 
 /* ---- backends: the app's Rust (replace.rs), the demo's FILES; one shape ----
    plan(opts, replace, files) -> {id, files:[{path, rel, lock, n, lines, rows:[{n, t, m?, w?}]}], matches};
    apply(id, picks:[{path, lines}]) -> {files:[{path, st, n}], written, matches}; undo(skip) -> the same shape (skip: files
-   with unsaved edits in Helm, answered unsaved and kept for a later Undo, as one that failed) */
-const rpTauri={plan:(o,rep,files)=>desktop.helm.replacePlan(o,rep,files),apply:(id,picks)=>desktop.helm.replaceApply(id,picks),undo:skip=>desktop.helm.replaceUndo(skip)};
+   with unsaved edits in Nova, answered unsaved and kept for a later Undo, as one that failed) */
+const rpTauri={plan:(o,rep,files)=>desktop.nova.replacePlan(o,rep,files),apply:(id,picks)=>desktop.nova.replaceApply(id,picks),undo:skip=>desktop.nova.replaceUndo(skip)};
 /* the demo: the same rules on the sample files (JavaScript's regex, as the demo's search) */
 function rpHitsJs(re,regex,text,rep){
   const out=[],one=regex?new RegExp(re.source,re.flags.replace('g','')):null;let off=0;
@@ -100,7 +100,7 @@ const rpOn=f=>{let c=0;for(const n of f.on)c+=f.mc.get(n)||0;return c;};
 function rpTickSig(){let h=2166136261,n=0;const add=s=>{for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}};
   if(RP.plan)for(const f of RP.plan.ok){const l=[...f.on].sort((a,b)=>a-b);if(!l.length)continue;n+=l.length;add(f.path+':'+l.join(',')+';');}
   return n+'.'+(h>>>0).toString(36);}
-/* a pending replace approval that no longer matches the review on screen (its replacement, its plan or its ticks changed) is dropped, so Nova's next ask is not answered 'One approval at a time' */
+/* a pending replace approval that no longer matches the review on screen (its replacement, its plan or its ticks changed) is dropped, so Nova AI's next ask is not answered 'One approval at a time' */
 function rpDropStale(){const a=NAP.apr;if(!a||!String(a.key).startsWith('replace|'))return;
   const cur=String(a.key).startsWith('replace|use|')?(RP.on&&!RP.done?rpPressAsk().key:null):(RP.on&&!RP.done&&RP.key?RP.key+'|'+rpTickSig():null);
   if(a.key!==cur)NAP.apr=null;}
@@ -112,7 +112,7 @@ function rpBar(){
   SP.el.dataset.rv=rv;
   const sum=SP.fbar.querySelector('.sum'),b=sum.querySelector('b'),sm=sum.querySelector('small'),go=SP.fbar.querySelector('[data-rv=go]'),esc=SP.fbar.querySelector('[data-rv=esc]');
   sum.classList.toggle('err',!!RP.err);
-  /* data-ap: the button is the review's Apply (NOVA_PRESS_ASK asks Nova for the user's approval); never in type mode,
+  /* data-ap: the button is the review's Apply (NOVA_PRESS_ASK asks Nova AI for the user's approval); never in type mode,
      where the same button is Review... */
   if(rv==='review')go.dataset.ap='1';else delete go.dataset.ap;
   if(rv==='type'){const s=SP.c.state;sum.classList.toggle('err',!!(RP.err||s.err));
@@ -186,7 +186,7 @@ async function rpPlan(){
 /* back to the matches; after an apply the search runs again (the files changed) */
 function rpExit(keepErr){
   const was=RP.done;RP.on=false;RP.done=null;RP.plan=null;RP.sel=null;RP.key='';RP.busy=false;RP.seq++;clearTimeout(RP.pT);if(!keepErr)RP.err='';
-  /* Nova's pending approval was for that review: it goes with it (one approval at a time stays free) */
+  /* Nova AI's pending approval was for that review: it goes with it (one approval at a time stays free) */
   if(NAP.apr&&String(NAP.apr.key).startsWith('replace|'))NAP.apr=null;
   if(SP.rv)SP.rv.innerHTML='';
   if(SP.hints&&!SP.mention)SP.hints.innerHTML=SP_HINTS[SP.mode];
@@ -227,7 +227,7 @@ function rpDraw(top){
     `<span><b>${nf(t.on)}</b> ${t.on===1?'change':'changes'} in <b>${nf(t.fs)}</b> ${t.fs===1?'file':'files'}</span><span>${nf(t.skipped)} skipped, ${rpS(P.blk.length,'file cannot','files cannot')} change</span>`;
   const f=RP.sel?.k==='f'?P.ok[RP.sel.i]:null,b=RP.sel?.k==='b'?P.blk[RP.sel.i]:null;
   let pane=f?rpPane(f,!!done):b?rpLockPane(b,b.lock):'';
-  if(done)pane=`<div class="sp-rdone-w"><div class="sp-rdone"><span class="dot">${RP_IC.done}</span><div><b>${done.files?'Replaced '+rpS(done.matches,'match','matches')+' in '+rpS(done.files,'file','files'):'Nothing was replaced'}</b><small>${done.files?'The old text is kept until the next replace or until Helm closes':'The files changed since the review. Search again to see them as they are now'}</small></div><span class="sp"></span>${done.files?`<button class="mini undo" data-undo="1">${RP_IC.undo}${done.kept?'Undo '+rpS(done.kept,'file','files')+' left':'Undo all '+rpS(done.files,'file','files')}</button>`:''}</div></div>`+pane.replace(/^<div class="sp-rph">[\s\S]*?<\/span><\/span><\/div>/,'');
+  if(done)pane=`<div class="sp-rdone-w"><div class="sp-rdone"><span class="dot">${RP_IC.done}</span><div><b>${done.files?'Replaced '+rpS(done.matches,'match','matches')+' in '+rpS(done.files,'file','files'):'Nothing was replaced'}</b><small>${done.files?'The old text is kept until the next replace or until Nova closes':'The files changed since the review. Search again to see them as they are now'}</small></div><span class="sp"></span>${done.files?`<button class="mini undo" data-undo="1">${RP_IC.undo}${done.kept?'Undo '+rpS(done.kept,'file','files')+' left':'Undo all '+rpS(done.files,'file','files')}</button>`:''}</div></div>`+pane.replace(/^<div class="sp-rph">[\s\S]*?<\/span><\/span><\/div>/,'');
   el.innerHTML=`<div class="sp-rnav"><div class="sp-rl" role="listbox" aria-label="Files to change">${P.ok.map(row).join('')}${P.blk.length?`<div class="sp-rh">${done?'Not changed':'Cannot change'}</div>`+P.blk.map(brow).join(''):''}</div><div class="sp-rsum">${sum}</div></div><div class="sp-rpane">${pane}</div>`;
   const h2=el.querySelector('.sp-rhunks');if(h2)h2.scrollTop=sc;const n2=el.querySelector('.sp-rl');if(n2)n2.scrollTop=nsc;
   if(done){SP.hints.innerHTML='<span><kbd>Esc</kbd>Back to the matches</span>';spStatus(f?esc(rpNameOf(f.path))+': '+(f.st==='done'?nf(rpOn(f))+' of '+nf(f.n)+' replaced':'not changed'):'');}
@@ -252,7 +252,7 @@ function rpMove(d){const P=RP.plan;if(!P||!RP.sel)return;const all=[...P.ok.map(
 async function rpApply(via){
   if(!RP.on||RP.done||RP.busy||!RP.plan)return{error:'Nothing to apply.'};
   const P=RP.plan;
-  /* a file that got unsaved edits in Helm since the review is left alone */
+  /* a file that got unsaved edits in Nova since the review is left alone */
   for(const f of P.ok)if(f.on.size&&rpDirty(f.path)){f.lock='unsaved';f.on=new Set();}
   const moved=P.ok.filter(f=>f.lock);if(moved.length){P.ok=P.ok.filter(f=>!f.lock);P.blk.push(...moved);RP.sel=P.ok.length?{k:'f',i:0}:{k:'b',i:0};}
   const picks=P.ok.filter(f=>f.on.size).map(f=>({path:f.path,lines:[...f.on]}));
@@ -277,7 +277,7 @@ async function rpApply(via){
   return{ok:true,...res};
 }
 /* puts back what the last replace wrote: files changed since are named and left alone; files with unsaved edits in
-   Helm are named and skipped (Rust keeps their old text, as for one it could not write, so Undo again puts them back) */
+   Nova are named and skipped (Rust keeps their old text, as for one it could not write, so Undo again puts them back) */
 async function rpUndo(){
   if(RP.busy)return{error:'A replace is still running.'};
   const t0=performance.now();RP.busy=true;
@@ -290,19 +290,19 @@ async function rpUndo(){
   const names=l=>l.slice(0,3).join(', ')+(l.length>3?' and '+(l.length-3)+' more':'');
   log.info('replace','undone',{files:u.written,left:left.length,unsaved:unsaved.length,failed:failed.length,ms:Math.round(performance.now()-t0)});
   if(u.files.length)toast((u.written?'Undone: '+rpS(u.written,'file is','files are')+' back as '+(u.written===1?'it was.':'they were.'):'Nothing was put back.')+
-    (unsaved.length?' Unsaved edits in Helm, not undone yet: '+names(unsaved)+'. Save or close '+(unsaved.length===1?'it':'them')+', then Undo again.':'')+
-    (failed.length?' Helm could not write '+names(failed)+'; Undo again to try once more.':'')+
+    (unsaved.length?' Unsaved edits in Nova, not undone yet: '+names(unsaved)+'. Save or close '+(unsaved.length===1?'it':'them')+', then Undo again.':'')+
+    (failed.length?' Nova could not write '+names(failed)+'; Undo again to try once more.':'')+
     (left.length?' Changed since, left as they are: '+names(left)+'.':''),4200);
   else toast('Nothing to undo.');
   const kept=unsaved.length+failed.length;
   if(RP.done){if(kept){RP.done.kept=kept;rpDraw();}else rpExit();}
   return{ok:true,written:u.written,left:left.length,unsaved:unsaved.length,failed:failed.length};
 }
-/* Nova's review: the bar filled as asked, the search run to its end, then the review; {} when it is open */
+/* Nova AI's review: the bar filled as asked, the search run to its end, then the review; {} when it is open */
 const NOVA_RP_MS=15000;
 async function rpStart(o,rep,ctx){
   spBuild();if(SP.open&&SP.mention)spClose(true);
-  /* the review is the user's: it stays open through Nova's other calls (novaSearchDone) */
+  /* the review is the user's: it stays open through Nova AI's other calls (novaSearchDone) */
   NOVA.spMine=false;
   Object.assign(SP.st,{q:o.q,cs:o.cs,ww:o.ww,rx:o.rx,inc:o.inc,exc:'',scope:o.scope});spSyncFilters();
   SP.rpIn.value=rep;

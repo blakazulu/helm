@@ -5,14 +5,14 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
 import { sideCards, sideRow } from '../fixtures/deck';
-import { launchApp, type HelmApp } from '../fixtures/app';
+import { launchApp, type NovaApp } from '../fixtures/app';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
 /**
  * Clone from GitHub (round 48 A, a popup wizard; round 46 B, the bar's button and its status card): the folder menu,
  * Ctrl+Shift+I and a pasted repo open the wizard (Repository, Destination, Clone, then Done or an error); "Do it in
  * background" hands the clone to the bar's button. The demo fakes the clone; the app clones from a local folder
- * (HELM_E2E_CLONE_BASE stands in for github.com and gh's repo list and lookup; HELM_E2E_PICK_FOLDER for the folder picker).
+ * (NOVA_E2E_CLONE_BASE stands in for github.com and gh's repo list and lookup; NOVA_E2E_PICK_FOLDER for the folder picker).
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const state = (page: Page) => js<string>(page, `[...CLONES.values()].map(c=>c.state).join(',')`);
@@ -280,12 +280,12 @@ test.describe('@demo @clone clone from GitHub in the demo', () => {
 test.describe('@app @clone clone from GitHub in the app', () => {
   let root: string;
   let base: string;
-  let app: HelmApp;
+  let app: NovaApp;
   let stop: (() => Promise<void>) | undefined;
 
   test.beforeAll(async () => {
     root = makeSandbox();
-    base = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-clone-src-'));
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-clone-src-'));
     const repo = path.join(base, 'blakazulu', 'showcase');
     fs.mkdirSync(repo, { recursive: true });
     fs.writeFileSync(path.join(repo, 'README.md'), '# showcase\n');
@@ -295,7 +295,7 @@ test.describe('@app @clone clone from GitHub in the app', () => {
     git('commit', '-q', '-m', 'first');
     fs.mkdirSync(path.join(root, 'proj'));
     fs.mkdirSync(path.join(root, 'picked'));
-    ({ app, stop } = await launchApp(root, { HELM_E2E_CLONE_BASE: base, HELM_E2E_PICK_FOLDER: path.join(root, 'picked') }));
+    ({ app, stop } = await launchApp(root, { NOVA_E2E_CLONE_BASE: base, NOVA_E2E_PICK_FOLDER: path.join(root, 'picked') }));
     await expect.poll(() => js<boolean>(app.page, 'REAL_READY'), { timeout: 30_000 }).toBeTruthy();
   });
   test.afterAll(async () => {
@@ -398,7 +398,7 @@ test.describe('@app @clone clone from GitHub in the app', () => {
     await expect(r).toBeVisible();
     await js(page, `selectRow(${JSON.stringify(card)})`);
     await r.focus();
-    // the key is WebView2's DevTools key too: Helm's handler takes it (its default prevented), so nothing but the wizard opens
+    // the key is WebView2's DevTools key too: Nova's handler takes it (its default prevented), so nothing but the wizard opens
     await js(page, `(()=>{globalThis.__ciKey=null;const f=e=>{if(e.ctrlKey&&e.shiftKey&&e.code==='KeyI'){globalThis.__ciKey=e.defaultPrevented;removeEventListener('keydown',f);}};addEventListener('keydown',f);return true})()`);
     await page.keyboard.press('Control+Shift+KeyI');
     expect(await js(page, 'globalThis.__ciKey')).toBe(true);

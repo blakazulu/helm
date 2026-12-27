@@ -1,13 +1,13 @@
-//! Closing Helm: a safety net under the page's close prompt.
+//! Closing Nova: a safety net under the page's close prompt.
 //!
 //! The page listens for close requests (the strip's close, Alt+F4, the
 //! taskbar) so it can ask about unsaved files first; while it listens, Tauri
 //! always keeps the window open and leaves the decision to the page. A page
 //! that cannot answer (a long script, a crashed WebView2 renderer) would make
-//! Helm impossible to close. So the page acknowledges every request at once
+//! Nova impossible to close. So the page acknowledges every request at once
 //! (`close_ack`, sending the paths of its unsaved files), and a request that
 //! finds the previous one still unanswered after [`ANSWER_WITHIN`] closes
-//! Helm anyway. The kill-on-close job then ends every child process.
+//! Nova anyway. The kill-on-close job then ends every child process.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -71,7 +71,7 @@ impl CloseGuard {
     }
 }
 
-/// Window events: a close request the page has not answered in time closes Helm.
+/// Window events: a close request the page has not answered in time closes Nova.
 pub fn on_window_event<R: tauri::Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
     use tauri::Manager;
     if let tauri::WindowEvent::CloseRequested { .. } = event {

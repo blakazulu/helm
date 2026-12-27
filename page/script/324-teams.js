@@ -3,13 +3,13 @@
    (TEAM.plan); each goes to the builder, its result to the reviewer, the review back to the orchestrator, until the orchestrator
    says the goal is met. A member's window is started the first time it is needed, and shows only while it is at work:
    after that it is hidden, still running (teamSees says who shows, teamShow makes it so). The tasks sit between the two.
-   Their calls come through the agents' tool (part 136); here Helm passes the work on (TEAM.next holds what each is to
+   Their calls come through the agents' tool (part 136); here Nova passes the work on (TEAM.next holds what each is to
    get, teamGive hands it over once that member's call waits). One member works at a time (TEAM.turn). One team at a time.
    TEAM.st: run, paused, stuck (the same problem 3 times), limit (the rounds the user set are over), check (the project's check failed 3 times), cant (a member could
    not be started), met, stopped. TEAM.mode: open, fold (only its bar), fill (the whole board) or min (one button in the
-   bar of windows). Only the orchestrator can have the work committed and pushed (teamShip), and Helm asks the user first. */
+   bar of windows). Only the orchestrator can have the work committed and pushed (teamShip), and Nova asks the user first. */
 let TEAM=null;
-/* the orchestrator's inner key is 'manager': saved teams and HELM_TEAM_ROLE hold it. The last two: several of them (the setup) */
+/* the orchestrator's inner key is 'manager': saved teams and NOVA_TEAM_ROLE hold it. The last two: several of them (the setup) */
 const TM_ROLE={manager:['Orchestrator','Plans and decides what is next'],builder:['Builder','Writes the code and runs the tests','Builders','Write the code and run the tests'],reviewer:['Reviewer','Checks finished work, cannot change files','Reviewers','Check finished work, cannot change files']};
 const TM_KEYS=Object.keys(TM_ROLE),TM_BAR=74,TM_PAD=8,TM_STUCK=3,/* questions the builder may ask about one task */TM_ASKS=3,TM_GAP=10,/* the lowest it can be made */TM_LOW=320,/* from here on the tasks show with their titles, not only as dots */TM_WIDE=940;
 /* the team that has its group on the board, of either kind, and its windows. The group's place, size and modes are shared */
@@ -39,18 +39,18 @@ async function teamRuns(cwd){
   const [check,setup]=await Promise.all([of(TM_CHECKS,async()=>REAL?teamCheckGuess(cwd):''),of(TM_SETUPS,()=>teamSetupGuess(cwd))]);
   return{check,setup};}
 /* whether several builders can work in the project: {inner}, or {why} not. The demo's answers are made up */
-const teamCan=async cwd=>{if(!REAL)return{inner:0};try{return await desktop.helm.teamCan(cwd);}catch(e){return{why:ttSay(e)};}};
-const teamOwn=async cwd=>{if(!REAL)return{claude:'',codex:'on'};try{return await desktop.helm.teamOwn(cwd);}catch{return{claude:'',codex:'unknown'};}};
+const teamCan=async cwd=>{if(!REAL)return{inner:0};try{return await desktop.nova.teamCan(cwd);}catch(e){return{why:ttSay(e)};}};
+const teamOwn=async cwd=>{if(!REAL)return{claude:'',codex:'on'};try{return await desktop.nova.teamOwn(cwd);}catch{return{claude:'',codex:'unknown'};}};
 
 /* ---- the setup (round 95, mockups start-window.html and start-window-low-memory.html). What holds, what it says and what is
    kept for next time come from TMR.start and the functions around it; here it is only drawn ---- */
-/* fill: Nova opens it for the user (part 757), with {who, several} and maybe {custom, lim} or {rounds} picked */
+/* fill: Nova AI opens it for the user (part 757), with {who, several} and maybe {custom, lim} or {rounds} picked */
 function teamSheet(cwd,goal='',then,fill=null){
   if(TEAM||TT){toast('One team at a time. Close the open team first.');teamMode('open');return;}
   const on=aiOn();if(!on.length){toast('No agent is on. Turn one on in Settings > Agents.');return;}
   if(REAL&&teamKept()){teamClear().then(ok=>{if(ok)teamSheet(cwd,goal,then,fill);});return;}
   closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen=true;
-  /* who: the user's picks; several, free (off each time), custom, lim: their switches and team size; can, own and mem: what Helm looks up below */
+  /* who: the user's picks; several, free (off each time), custom, lim: their switches and team size; can, own and mem: what Nova looks up below */
   const S={...TMR.lastTime(store.get(TEAM_KEY),on.map(a=>a.id)),can:null,own:null,mem:0,...fill},gb=memTakes(),t0=Date.now();
   const scrim=document.createElement('div');scrim.className='peek-scrim dlg-scrim';
   const d=document.createElement('div');d.className='dlg tm-sheet';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','Start a team');
@@ -85,18 +85,18 @@ function teamSheet(cwd,goal='',then,fill=null){
     const sv=q('#tm-sv-s');put(sv,v.why||'Each builder works in its own copy of the project (a git worktree). The team opens its own agents.');sv.classList.toggle('tm-warn',!!v.why);
     q('.tm-more').hidden=!several;q('[data-rounds]').hidden=several;q('.tm-cus').hidden=!S.custom;put(q('[data-size]'),n.text);
     put(q('#tm-fr-s'),TMR.freeLine(S.free,v.who.builder,S.own?.claude));
-    put(q('[data-chk]'),`Helm runs it when ${several?'a':'the'} builder is done. Leave it empty for none.`);
+    put(q('[data-chk]'),`Nova runs it when ${several?'a':'the'} builder is done. Leave it empty for none.`);
     put(q('[data-rn]'),S.rounds?'Asks you after this many, even if there is more to fix':'Goes on until the orchestrator says the goal is met');
     const {manager,...who}=v.who,m=TMR.memLine(TMR.memory({orchestrator:manager,...who},several?n.lim:{builders:1,reviewers:1,all:3},gb,S.mem),several);
     q('.tm-mem').classList.toggle('low',m.low);q('.tm-mem .gauge i').style.width=m.part*100+'%';put(q('[data-mem]'),m.text);
-    const r=repoFor(cwd);put(q('.tm-n'),several?TMR.startNote(true,S.can,r?repoChanges(r).length:0):`Helm asks you when the same problem comes back ${TM_STUCK} times, and before anything is committed or pushed.`);ok();edge();}
+    const r=repoFor(cwd);put(q('.tm-n'),several?TMR.startNote(true,S.can,r?repoChanges(r).length:0):`Nova asks you when the same problem comes back ${TM_STUCK} times, and before anything is committed or pushed.`);ok();edge();}
   const ok=()=>go.disabled=!TMR.mayStart(ta.value,S.several,S.can);
   /* the foot has a line above it only while the rest is longer than the window */
   const body=q('.tm-body'),edge=()=>d.classList.toggle('long',body.scrollHeight>body.clientHeight+1);new ResizeObserver(edge).observe(body);
-  /* what Helm looks up: whether the project can have copies, what the agents' own settings say, and the free memory */
+  /* what Nova looks up: whether the project can have copies, what the agents' own settings say, and the free memory */
   const look=(f,done)=>f().then(done).then(()=>{if(d.isConnected)paint();});
   const mem=()=>look(memFree,m=>{S.mem=m;});
-  /* what Nova filled in is read before it starts: the field is as high as all of its text */
+  /* what Nova AI filled in is read before it starts: the field is as high as all of its text */
   const tall=()=>{if(!fill)return;ta.style.height='auto';ta.style.height=ta.scrollHeight+2+'px';edge();};
   ta.value=goal;go.textContent='Start in '+baseName(cwd);ta.oninput=()=>{ok();tall();};paint();
   const done=()=>{dialogOpen=false;document.removeEventListener('keydown',key,true);for(const e of [scrim,d])e.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);};
@@ -113,7 +113,7 @@ function teamSheet(cwd,goal='',then,fill=null){
     /* the switches are the user's yes: to agents that the team opens, and to builders that do not ask */
     else if(t&&(e.isTrusted||!IN_TAURI)){S[t]=!S[t];paint();if(t==='several'&&S[t])mem();}
     else if(a==='no')done();
-    /* the user did not open it when Nova did, so a click that was on its way to something else does not start it */
+    /* the user did not open it when Nova AI did, so a click that was on its way to something else does not start it */
     else if(a==='go'&&(e.isTrusted||!IN_TAURI)&&!(fill&&Date.now()-t0<TT_TWICE)){
       if(!TMR.mayStart(ta.value,S.several,S.can))return;const g=ta.value.trim(),s=now(),{git,...who}=s.who,{free,custom,lim,rounds}=S;
       store.set(TEAM_KEY,TMR.toKeep(S));const c=keep(ck,TM_CHECKS);
@@ -129,7 +129,7 @@ function teamSheet(cwd,goal='',then,fill=null){
   mem();look(()=>teamCan(cwd),r=>{S.can=r;});look(()=>teamOwn(cwd),r=>{S.own=r;});}
 
 /* ---- the work ---- */
-/* kept: a team from before Helm closed goes on (teamResume). several: the user allowed several builders, so the other engine
+/* kept: a team from before Nova closed goes on (teamResume). several: the user allowed several builders, so the other engine
    takes it (part 3241): {lim, free, setup} */
 async function teamStart(cwd,goal,who,max,check='',kept=null,several=null){
   if(TEAM||TT)return null;
@@ -141,7 +141,7 @@ async function teamStart(cwd,goal,who,max,check='',kept=null,several=null){
   const no=REAL&&TM_KEYS.find(k=>!aiHere(who[k]));
   if(no){toast(aiOf(who[no]).n+' is not on this PC, so the team did not start. Install it in Settings > Agents.',5000);return null;}
   if(TEAM||TT)return null;
-  if(REAL&&!await teamHold()){toast('A team of three is at work in another Helm window. One team at a time.',6000);return null;}
+  if(REAL&&!await teamHold()){toast('A team of three is at work in another Nova window. One team at a time.',6000);return null;}
   if(TEAM||TT){if(!TEAM)teamFree();return null;}
   const T=TEAM={cwd,goal,who,max,st:'run',mode:'open',t:{},next:{},turn:'manager',rd:0,plan:[],cur:-1,msg:null,task:null,review:null,ship:null,look:'',sees:'',quiet:0,rect:null,el:null,sig:'',check,fails:0,again:0,nudged:0,gaveAt:0,sids:{},brief:{},/* the builder's question that waits for the orchestrator */q:null,asks:0};
   if(kept)teamTake(T,kept);else{T.next.manager='The goal, from the user:\n\n'+goal;T.work={k:'manager',text:T.next.manager};}
@@ -201,7 +201,7 @@ function teamPass(from,k,text,line){const T=TEAM;T.work={k,text};T.next[from]=nu
 /* a member's window closes and the team goes on: the next one starts new */
 function teamDrop(k){const T=TEAM,t=T.t[k];delete T.t[k];if(T.rest)T.rest[k]=false;if(T.look===k)T.look='';t.tm=null;t.tmHold=null;tmStill(t);t.el.classList.remove('tm');closeTile(t);}
 /* a member that stopped when the goal was met is told to take its work again (T.rest) */
-function teamWake(k){const T=TEAM,t=T.t[k];if(!T.rest?.[k])return;T.rest[k]=false;if(!t||t.tmHold)return;tmType(t,'There is new work for the team. Call the helm tool get_work.');}
+function teamWake(k){const T=TEAM,t=T.t[k];if(!T.rest?.[k])return;T.rest[k]=false;if(!t||t.tmHold)return;tmType(t,'There is new work for the team. Call the nova tool get_work.');}
 /* a line and Enter for a member. Never into its program's own first prompt (tmPrompted), where Enter takes the marked choice and
    Claude's is "No, exit": it waits until that is gone. TM_ENTER: an Enter that comes within 120 ms after fast text is part of a
    paste for Codex, a new line and no Enter, and a busy PC brings the two closer together */
@@ -225,7 +225,7 @@ function tmMember(t,tool,x){
     if(tool==='give_task'&&text(x.task)||tool==='set_plan'&&tmList(x.tasks).length)teamMore(text(x.goal));
     else if(tool==='ship'){teamShip(t,text(x.message));return;}
     else{tmSay(t,'The goal is met. When the user asks you for more in this window, call set_plan or give_task and the team goes on.');return;}}
-  if(!T||T.t[k]!==t||teamOver()){tmSay(t,T?.st==='met'?'The goal is met. Stop here. Helm calls you when there is more.':'This team was stopped. Stop here. For more work the user starts a new team: right-click the project, Start a team.');return;}
+  if(!T||T.t[k]!==t||teamOver()){tmSay(t,T?.st==='met'?'The goal is met. Stop here. Nova calls you when there is more.':'This team was stopped. Stop here. For more work the user starts a new team: right-click the project, Start a team.');return;}
   /* an orchestrator that asks for work while a question waits gets the question again */
   if(tool==='get_work'){if(k==='manager'&&T.q&&T.turn===k&&T.next.manager==null)T.next.manager=T.q.say;teamGive(k);teamPaint();return;}
   if(k==='manager'&&T.turn!==k&&(tool==='give_task'||tool==='goal_met'||tool==='ship')){tmSay(t,TM_ROLE[T.turn][0]+' is still at work. Call get_work to wait for the review.',true);return;}
@@ -244,7 +244,7 @@ function tmMember(t,tool,x){
     T.next.manager=null;T.task={title:tmTitle(x.title)||'Next task',task:text(x.task)};
     const go=()=>{T.rd++;T.review=null;T.q=null;T.asks=0;const was=T.plan[T.cur];teamTask(n(x.number),T.task.title);T.fails=0;if(T.plan[T.cur]!==was)T.again=0;teamPass('manager','builder',T.task.title+'\n\n'+T.task.task,T.task.title);};
     const at=T.plan[n(x.number)-1]||T.plan.find(p=>p.title===T.task.title);
-    /* Helm's own count (teamHandIn, the review) beside the orchestrator's */
+    /* Nova's own count (teamHandIn, the review) beside the orchestrator's */
     if(n(x.same_problem)>=TM_STUCK||T.again>=TM_STUCK&&at&&at===T.plan[T.cur])teamAsk('stuck',()=>{T.again=0;go();});else if(T.max&&T.rd>=T.max)teamAsk('limit',()=>{T.max=0;go();});else go();
     return;}
   if(tool==='goal_met'&&k==='manager'){
@@ -253,7 +253,7 @@ function tmMember(t,tool,x){
     tmSay(t,'The user sees your summary. Stop here. The team stays: when the user asks you for more in this window, agree on it with them and call set_plan or give_task.');teamEnd('The goal is met. Stop here.');log.info('agents','team goal met',{rounds:T.rd});
     teamPaint();tmNote(t,'the team reached its goal');return;}
   if(tool==='finish_work'&&k==='builder'&&T.turn===k&&T.task){
-    if(T.handing){tmSay(t,'Helm is still looking at your work.',true);return;}
+    if(T.handing){tmSay(t,'Nova is still looking at your work.',true);return;}
     teamHandIn(text(x.result));return;}
   if(tool==='finish_work'&&k==='reviewer'&&T.report!=null){
     const p=n(x.problems),r=T.report;T.report=null;T.review={n:p,text:text(x.result),title:T.task.title};
@@ -272,7 +272,7 @@ function teamQuestion(t,q){
 function teamAnswer(t,a){
   const T=TEAM,q=T.q;if(!q){tmSay(t,'The builder asked nothing.',true);return;}if(!a){tmSay(t,'The answer is empty.',true);return;}
   T.q=null;const s='The orchestrator answers:\n\n'+a+'\n\nGo on with your task, then call finish_work.',whole=T.task.title+'\n\n'+T.task.task+'\n\nYou asked the orchestrator:\n'+q.text+'\n\n'+s;
-  /* a window that starts new (Helm was closed) knows nothing of its task */
+  /* a window that starts new (Nova was closed) knows nothing of its task */
   const had=!!T.t.builder;teamPass('manager','builder',had?s:whole,'the answer');if(TEAM===T)T.work={k:'builder',text:whole};}
 /* the builder hands in: the project's check first (T.check, the user's own command), then the review. What fails goes
    back to the builder, and after 3 in a row the user decides */
@@ -286,10 +286,10 @@ async function teamHandIn(result){
       log.info('agents','team check',{ok,seconds:Math.round((performance.now()-t0)/1000),fails:ok?0:T.fails+1});
       if(!ok){
         T.fails++;T.msg={from:'builder',line:'The check failed'};
-        const back=()=>{T.next.builder='Helm ran the check of this project ('+T.check+') on your work, and it failed. Fix that and hand in again. The end of its output:\n\n'+tailOf(out,80).slice(-8000);T.work={k:'builder',text:T.task.title+'\n\n'+T.task.task+'\n\n'+T.next.builder};T.handing=false;teamGive('builder');teamPaint();};
+        const back=()=>{T.next.builder='Nova ran the check of this project ('+T.check+') on your work, and it failed. Fix that and hand in again. The end of its output:\n\n'+tailOf(out,80).slice(-8000);T.work={k:'builder',text:T.task.title+'\n\n'+T.task.task+'\n\n'+T.next.builder};T.handing=false;teamGive('builder');teamPaint();};
         if(T.fails>=TM_STUCK)teamAsk('check',()=>{T.fails=0;back();});else back();
         return;}
-      T.fails=0;note='\n\nHelm ran the check of this project ('+T.check+') on it, and it passed.';}
+      T.fails=0;note='\n\nNova ran the check of this project ('+T.check+') on it, and it passed.';}
     /* a fix that changed no file is no fix */
     const r=REAL&&repoFor(T.cwd);let mark='';
     if(r){await refreshFor(T.cwd).catch(()=>{});if(!mine())return;const s=[...r.chg].map(([k,o])=>k+o.st+(o.mtime||'')).sort().join('|');let h=5381;for(let i=0;i<s.length;i++)h=h*33+s.charCodeAt(i)>>>0;mark=s.length+'.'+h;}
@@ -299,18 +299,18 @@ async function teamHandIn(result){
   }finally{T.handing=T.checking=false;if(TEAM===T)teamPaint();}}
 const tmList=v=>Array.isArray(v)?v.map(tmTitle).filter(Boolean).slice(0,30):[];
 
-/* ---- commit and push: only the orchestrator asks for it, only the user's own click does it, and Helm does the work the way
+/* ---- commit and push: only the orchestrator asks for it, only the user's own click does it, and Nova does the work the way
    Settings > Pushing says (part 490; never a force push). T.ship: {st: ask or run, top, branch, files, msg} ---- */
 async function teamShip(t,msg){
   const T=TEAM,no=x=>tmSay(t,x,true);
   if(!msg)return no('The commit message is empty.');
-  if(T.ship)return no('Helm already has a push of yours.');
+  if(T.ship)return no('Nova already has a push of yours.');
   if(!T.rd)return no('Nothing was built and reviewed yet.');
   if(T.review?.n)return no('The last review found problems. Give the builder a task to fix them first.');
   teamShipAsk(T,t,msg,()=>{if(T.look){T.lookOut=true;teamLookEnd();}},teamPaint);}
 /* the same for a team with several builders (part 3241). T: the team, t: the orchestrator's window */
 async function teamShipAsk(T,t,msg,first,paint){
-  const no=x=>tmSay(t,x,true),r=repoFor(T.cwd);if(!r)return no('This project has no git repository that Helm knows, so there is nothing to push to. Tell the user in goal_met.');
+  const no=x=>tmSay(t,x,true),r=repoFor(T.cwd);if(!r)return no('This project has no git repository that Nova knows, so there is nothing to push to. Tell the user in goal_met.');
   const S=T.ship={st:'wait',top:r.top,msg,n:t.tmHold?.n};await refreshFor(r.top).catch(()=>{});
   if((TEAM||TT)!==T||T.ship!==S)return;
   const files=repoChanges(r).map(c=>c.path);
@@ -337,7 +337,7 @@ function teamGo(){
   const T=TEAM;if(!T)return;const go=T.go;T.go=null;
   if(T.st!=='run'){if(teamOver())return;T.st='run';log.info('agents','team goes on');go?.();teamGive(T.turn);teamPaint();return;}
   /* the member whose turn it is stopped before it finished: told to go on, in its own window, by the user's click */
-  if(teamNeeds()==='quiet'){T.quiet=0;T.nudged=0;T.gaveAt=Date.now();tmType(T.t[T.turn],'Go on with your work, then call the helm tool again.');teamPaint();}}
+  if(teamNeeds()==='quiet'){T.quiet=0;T.nudged=0;T.gaveAt=Date.now();tmType(T.t[T.turn],'Go on with your work, then call the nova tool again.');teamPaint();}}
 function teamEnd(word){if(TEAM.ship?.st!=='run')TEAM.ship=null;for(const k of TM_KEYS){const t=TEAM.t[k];if(t?.tmHold)tmSay(t,word);TEAM.next[k]=null;}clearInterval(TEAM.timer);}
 /* Stop: the one at work is interrupted (Esc), the others are told */
 function teamStop(){
@@ -369,7 +369,7 @@ function teamNudge(){
   const T=TEAM,t=T.t[T.turn];if(!t||T.nudged>=2||teamNeeds()!=='quiet')return;
   if(!tmStopped(t,T.gaveAt)||tmKeys(t))return;
   T.nudged++;T.quiet=0;T.gaveAt=Date.now();log.info('agents','team member reminded',{role:T.turn,n:T.nudged});
-  tmType(t,T.turn==='builder'&&T.next.builder!=null?'The orchestrator answered you. Call the helm tool get_work.':T.turn==='manager'&&T.q?'Your turn ended, but the builder waits for your answer. Call answer_builder.':T.turn==='manager'?'Your turn ended, but the team waits for you. Go on: call give_task for the next task, or goal_met if the whole goal is met.':'Your turn ended without handing in. If your work is done, call the helm tool finish_work now. If not, go on with it.');}
+  tmType(t,T.turn==='builder'&&T.next.builder!=null?'The orchestrator answered you. Call the nova tool get_work.':T.turn==='manager'&&T.q?'Your turn ended, but the builder waits for your answer. Call answer_builder.':T.turn==='manager'?'Your turn ended, but the team waits for you. Go on: call give_task for the next task, or goal_met if the whole goal is met.':'Your turn ended without handing in. If your work is done, call the nova tool finish_work now. If not, go on with it.');}
 /* the program gave up on its call: a push that waited for the user is off */
 function tmMemberOff(t){if(TEAM?.t.manager===t&&TEAM.ship?.st!=='run')TEAM.ship=null;teamPaint();}
 function tmMemberGone(t){
@@ -396,13 +396,13 @@ async function teamCloseOne(t){
   if(!teamOver()){const r=await askChoice('Close the '+TM_ROLE[t.tm][0].toLowerCase()+'?','The team stops. The other windows stay open.',[['cancel','Keep it'],['close','Close and stop',true]]);if(r!=='close'||TEAM!==T)return;teamStop();}
   closeTile(t);}
 
-/* ---- a team goes on after Helm was closed: what it needs is kept in Helm's own settings while it works, and forgotten
+/* ---- a team goes on after Nova was closed: what it needs is kept in Nova's own settings while it works, and forgotten
    when the goal is met or the user stops or closes it. Nothing starts again without the user's yes. This is v 1; a team with
    several builders keeps v 2 under the same key (part 3242), so only one can wait to go on ---- */
 const TM_KEPT='canvas-terminal-team-kept',teamForget=()=>{clearTimeout(teamSave.t);if(store.get(TM_KEPT)?.v!==2)store.set(TM_KEPT,null);teamFree();};
-/* the team of three is at work in this Helm, so another Helm window, which has the same settings, does not offer it (ttHold,
+/* the team of three is at work in this Nova, so another Nova window, which has the same settings, does not offer it (ttHold,
    part 3242). It has no folders, so one name does for all, and no answer stops nothing */
-const TM_THREE='three',teamHold=()=>desktop.helm.teamHold(TM_THREE).catch(()=>true),teamFree=()=>{if(REAL)ttFree(TM_THREE);};
+const TM_THREE='three',teamHold=()=>desktop.nova.teamHold(TM_THREE).catch(()=>true),teamFree=()=>{if(REAL)ttFree(TM_THREE);};
 const teamKept=()=>{const r=store.get(TM_KEPT);if(r?.v===2)return ttKept();return r?.v===1&&r.cwd&&r.goal&&r.work&&TM_ROLE[r.work.k]&&TM_KEYS.every(k=>aiOf(r.who?.[k]))&&Array.isArray(r.plan)?r:null;};
 function teamSave(){clearTimeout(teamSave.t);teamSave.t=setTimeout(()=>{
   const T=TEAM;if(!T||!REAL||teamOver()||!T.work)return;const sids={...T.sids};
@@ -415,9 +415,9 @@ function teamTake(T,r){
   if(r.work.k!=='reviewer'&&T.revOf!==T.plan[T.cur])delete T.sids.reviewer;}
 /* what an orchestrator that starts new must know */
 function teamBrief(){
-  const T=TEAM;return 'This team was at work before, and Helm was restarted. The goal, from the user:\n'+T.goal+(T.plan.length?'\n\nThe plan so far:\n'+T.plan.map((p,i)=>`${i+1}. ${p.title} (${p.st==='done'?'done':p.st==='now'?'at work':'next'})`).join('\n'):'')+'\n\nGo on from here:';}
+  const T=TEAM;return 'This team was at work before, and Nova was restarted. The goal, from the user:\n'+T.goal+(T.plan.length?'\n\nThe plan so far:\n'+T.plan.map((p,i)=>`${i+1}. ${p.title} (${p.st==='done'?'done':p.st==='now'?'at work':'next'})`).join('\n'):'')+'\n\nGo on from here:';}
 const teamResume=async()=>{const r=teamKept();if(r?.v===2){const why=await ttResume(r);if(why)toast('The team could not go on. '+why,8000);return why?null:TT;}return r?teamStart(r.cwd,r.goal,r.who,r.max||0,r.check||'',r):Promise.resolve(null);};
-/* the question about the kept team: at the start of Helm; how: new, before another team starts, or asked, by Nova. One at a
+/* the question about the kept team: at the start of Nova; how: new, before another team starts, or asked, by Nova AI. One at a
    time: who asks meanwhile gets the same answer, or the next question when that one had nothing to show. shown: called when
    the question comes on the screen (teamAsked, part 757) */
 async function teamOffer(how=''){
@@ -429,7 +429,7 @@ async function teamOfferOne(why,how){
   if(!(await desktop.fs.exists(r.cwd).catch(()=>false))){teamForget();return;}
   if(!await teamHold()){if(how)toast(TT_ELSE+' One team at a time.',6000);return;}
   const off=()=>TEAM||TT||teamKept()?.v!==1,free=()=>{if(!TEAM)teamFree();};if(off()){free();return;}
-  teamOffer.shown?.();const n=r.plan.filter(p=>p.st==='done').length,a=await askChoice('Go on with the team?',`A team was at work in ${baseName(r.cwd)} when Helm closed${r.plan.length?`, with ${n} of ${r.plan.length} tasks done`:''}.${how==='new'?' Helm can keep only one team, so decide about this one before you start another.':''}`,[...(how==='new'?[['cancel','Not now']]:[]),['no','Let it go'],['go','Go on',true]]);
+  teamOffer.shown?.();const n=r.plan.filter(p=>p.st==='done').length,a=await askChoice('Go on with the team?',`A team was at work in ${baseName(r.cwd)} when Nova closed${r.plan.length?`, with ${n} of ${r.plan.length} tasks done`:''}.${how==='new'?' Nova can keep only one team, so decide about this one before you start another.':''}`,[...(how==='new'?[['cancel','Not now']]:[]),['no','Let it go'],['go','Go on',true]]);
   /* Esc keeps it for the next start */
   if(off())free();
   else if(a==='no'){teamForget();log.info('agents','kept team let go');}
@@ -437,7 +437,7 @@ async function teamOfferOne(why,how){
   return true;}
 /* only one team can be kept, so the user decides about that one before a new one starts. true: nothing is kept any more */
 async function teamClear(){if(REAL&&teamKept())await teamOffer('new');return!TEAM&&!TT&&!(REAL&&teamKept());}
-/* at the start of Helm: the kept team first, then the folders that earlier teams left */
+/* at the start of Nova: the kept team first, then the folders that earlier teams left */
 async function teamBack(){try{await teamOffer();}catch(e){log.warn('agents','kept team could not be offered',{kind:e?.name||'error'});}ttSweep();}
 
 /* ---- the group on the board ---- */
@@ -486,7 +486,7 @@ function teamRect(){
   const T=teamOn(),W=board.clientWidth,H=boardH();
   if(T.mode==='fill')return{x:8,y:8,w:W-16,h:H-16};
   let r=LAY.mode&&T.lay||T.rect;
-  /* Helm's window got smaller: the tree and its list of questions stay inside the board, and have their size back later */
+  /* Nova's window got smaller: the tree and its list of questions stay inside the board, and have their size back later */
   if(T.agents&&T.mode!=='fold'){const w=Math.min(r.w,W),h=Math.min(r.h,H);r={x:clamp(0,r.x,W-w),y:clamp(0,r.y,H-h),w,h};}else if(T.agents)r={...r,x:clamp(0,r.x,Math.max(0,W-r.w)),w:Math.min(r.w,W)};
   return T.mode==='fold'?{...r,h:teamBar(T)}:r;}
 /* the layout ended: the team stays where it is */
@@ -580,7 +580,7 @@ function teamPaint(){
   const T=TEAM;if(!T?.el)return;if(T.sees!==teamSees()||T.alone!==teamAlone()){teamShow();teamRaise();}
   const need=teamNeeds(),over=teamOver(),wait=need||T.st==='check'||T.st==='stuck'||T.st==='limit'||T.st==='cant',t=T.t[T.turn],name=TM_ROLE[T.turn][0];
   const ask=need==='ask'&&t.ag?.ask?.menu?t.ag.ask:null;
-  const now=need==='ship'?'The orchestrator wants to commit and push. Only you can say yes.':T.ship?.st==='run'?'Helm commits and pushes.':T.checking?'Helm runs the check: '+T.check:T.st==='check'?`The check failed ${TM_STUCK} times. Continue, or stop and look.`:T.st==='cant'?name+' could not be started. Continue tries again.':T.st==='met'?'Goal reached. '+(T.sum||''):T.st==='stopped'?'Stopped. Files already changed stay as they are.':T.st==='paused'?(t?.tmHold?'Paused.':'Paused. '+name+' finishes what it does now.')
+  const now=need==='ship'?'The orchestrator wants to commit and push. Only you can say yes.':T.ship?.st==='run'?'Nova commits and pushes.':T.checking?'Nova runs the check: '+T.check:T.st==='check'?`The check failed ${TM_STUCK} times. Continue, or stop and look.`:T.st==='cant'?name+' could not be started. Continue tries again.':T.st==='met'?'Goal reached. '+(T.sum||''):T.st==='stopped'?'Stopped. Files already changed stay as they are.':T.st==='paused'?(t?.tmHold?'Paused.':'Paused. '+name+' finishes what it does now.')
     :T.st==='stuck'?`The same problem came back ${TM_STUCK} times. Continue, or stop and look.`:T.st==='limit'?T.max+' rounds are over and there is more to do. Continue until done?'
     :need==='ask'?name+' asks you something. Only you can answer it.':need==='look'?name+' has not started yet. Look at its window: it may ask you something.':need==='quiet'?name+' stopped before it finished.':T.msg?.to?TM_ROLE[T.msg.from][0]+' to '+TM_ROLE[T.msg.to][0].toLowerCase()+': '+T.msg.line:'The orchestrator reads the project and plans.';
   const num=(T.plan.length?`${tmDone()} of ${T.plan.length} tasks`:'')+(T.rd?(T.plan.length?', ':'')+'round '+T.rd+(T.max?' of '+T.max:''):'');
@@ -599,7 +599,7 @@ function teamPaint(){
 function teamTasks(wait,over){
   const T=TEAM,ol=T.el.querySelector('.tm-plan ol'),wide=T.el.classList.contains('wide'),R=TM_ROLE[T.turn][0];
   const sub=(p,i)=>p.st==='done'?'Done and checked':p.st==='left'?'Left out':p.st==='next'?'Next':over?'Stopped here':wait?'Waits for you'
-    :T.checking?'Helm checks it':T.turn==='builder'?(T.fails?'The check failed, builder fixes it':p.tries>1?'Builder fixes it, try '+p.tries:'Builder works on it'):T.turn==='reviewer'?'Reviewer checks it':T.q?'Builder asked the orchestrator':p.n>0?p.n+(p.n===1?' problem':' problems')+' found':p.n===0?'Nothing to fix':'Orchestrator decides';
+    :T.checking?'Nova checks it':T.turn==='builder'?(T.fails?'The check failed, builder fixes it':p.tries>1?'Builder fixes it, try '+p.tries:'Builder works on it'):T.turn==='reviewer'?'Reviewer checks it':T.q?'Builder asked the orchestrator':p.n>0?p.n+(p.n===1?' problem':' problems')+' found':p.n===0?'Nothing to fix':'Orchestrator decides';
   ol.replaceChildren(...T.plan.map((p,i)=>{const li=document.createElement('li'),at=p.st==='now'&&!over;
     li.className=p.st+(at&&p.n>0&&!wait?' bad':'');if(at){li.setAttribute('aria-current','step');li.style.setProperty('--c',wait?'var(--amber)':aiOf(T.who[T.turn]).c);}
     li.innerHTML='<i></i><div><span></span><small></small></div>';li.firstChild.textContent=p.st==='done'?'✓':i+1;li.querySelector('span').textContent=p.title;li.querySelector('small').textContent=sub(p,i);
@@ -607,8 +607,8 @@ function teamTasks(wait,over){
   if(T.curAt!==T.cur){T.curAt=T.cur;const l=ol.children[T.cur],b=ol.parentNode;if(l)b.scrollTop=Math.max(0,l.offsetTop-b.clientHeight/2);}}
 /* the question about a push, and that one runs (both kinds of team). add(tag, class, text) makes an element */
 function teamShipSay(add,S){
-  if(S.st==='run'){add('h3','','Pushing');add('p','','Helm commits and pushes to '+S.branch+'.');return;}
-  add('h3','','Commit and push?');add('p','','To '+S.branch+' in '+baseName(S.top)+'. Helm does it as set in Settings > Pushing.');
+  if(S.st==='run'){add('h3','','Pushing');add('p','','Nova commits and pushes to '+S.branch+'.');return;}
+  add('h3','','Commit and push?');add('p','','To '+S.branch+' in '+baseName(S.top)+'. Nova does it as set in Settings > Pushing.');
   add('b','','Message');add('pre','',S.msg).dir='auto';
   add('b','',S.files.length?S.files.length+(S.files.length===1?' file':' files'):'No new changes, only commits that are not pushed yet');
   if(S.files.length){const root=S.top+FS.sep,ul=add('ul','');for(const f of S.files.slice(0,200)){const li=document.createElement('li');li.textContent=f.startsWith(root)?f.slice(root.length):f;ul.append(li);}if(S.files.length>200)add('p','','and '+(S.files.length-200)+' more');}

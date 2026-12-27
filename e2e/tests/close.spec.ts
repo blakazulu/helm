@@ -2,16 +2,16 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { launchApp, type HelmApp } from '../fixtures/app';
+import { launchApp, type NovaApp } from '../fixtures/app';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 import { expect, logFiles, sandboxLogs, test, typeText } from '../fixtures';
 
 /**
- * Closing Helm in the app. Every close request (the strip's close button,
+ * Closing Nova in the app. Every close request (the strip's close button,
  * Alt+F4, the taskbar's Close window, which all reach the window as the same
  * request) first asks about unsaved files, exactly like closing a file window;
- * Cancel keeps Helm open. After Don't save Helm exits, and the kill-on-close
- * job leaves none of the processes Helm started (shells and what they run).
+ * Cancel keeps Nova open. After Don't save Nova exits, and the kill-on-close
+ * job leaves none of the processes Nova started (shells and what they run).
  *
  * The tests share one app, run in order, and the last one closes it.
  */
@@ -40,11 +40,11 @@ function processes(): Proc[] {
 }
 
 /**
- * The processes Helm started, by parent ids from the app's own pid down (only
+ * The processes Nova started, by parent ids from the app's own pid down (only
  * these: never anything of the user's). WebView2 is left out: it is the page
  * itself, and its processes end on their own once the app has gone.
  */
-function helmChildren(appPid: number): Proc[] {
+function novaChildren(appPid: number): Proc[] {
   const all = processes();
   const found: Proc[] = [];
   const walk = (pid: number) => {
@@ -67,7 +67,7 @@ function stillRunning(procs: Proc[]): Proc[] {
 
 /**
  * Close requests from Windows, the way Alt+F4 and the taskbar's Close window send them:
- * WM_SYSCOMMAND / SC_CLOSE posted to Helm's window from outside the app. One Windows
+ * WM_SYSCOMMAND / SC_CLOSE posted to Nova's window from outside the app. One Windows
  * PowerShell serves the whole file (its C# helper compiles once), so a request goes out
  * within milliseconds of the call: the close rules count requests by their timing (1 s
  * apart, three within 5 s), and a new PowerShell per request took seconds to start when
@@ -85,12 +85,12 @@ class WindowsCloser {
         '-NonInteractive',
         '-Command',
         `$ErrorActionPreference='Stop';` +
-          `Add-Type -Namespace HelmE2E -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);';` +
+          `Add-Type -Namespace NovaE2E -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);';` +
           `[Console]::Out.WriteLine('ready');` +
           `while(($l=[Console]::In.ReadLine()) -ne $null){try{$a=$l.Split(' ');` +
-          `$h=(Get-Process -Id ([int]$a[0])).MainWindowHandle;if($h -eq 0){throw 'no Helm window'};` +
+          `$h=(Get-Process -Id ([int]$a[0])).MainWindowHandle;if($h -eq 0){throw 'no Nova window'};` +
           `for($i=0;$i -lt [int]$a[1];$i++){if($i -gt 0){Start-Sleep -Milliseconds ([int]$a[2])};` +
-          `if(-not [HelmE2E.W]::PostMessageW($h,0x0112,[IntPtr]0xF060,[IntPtr]0)){throw 'PostMessage failed'}};` +
+          `if(-not [NovaE2E.W]::PostMessageW($h,0x0112,[IntPtr]0xF060,[IntPtr]0)){throw 'PostMessage failed'}};` +
           `[Console]::Out.WriteLine('done')}catch{[Console]::Out.WriteLine('error '+$_.Exception.Message)}}`,
       ],
       { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true },
@@ -168,7 +168,7 @@ const termText = (page: Page, i: number) =>
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('closing Helm', { tag: ['@app', '@close'] }, () => {
+test.describe('closing Nova', { tag: ['@app', '@close'] }, () => {
   test('a file with unsaved changes to close with', async ({ app, sandbox }) => {
     const { page } = app;
     // startReal has run once its PowerShell terminal is on the board.
@@ -182,7 +182,7 @@ test.describe('closing Helm', { tag: ['@app', '@close'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test("the strip's close button asks about the unsaved file; Cancel keeps Helm open", async ({ app, sandbox }) => {
+  test("the strip's close button asks about the unsaved file; Cancel keeps Nova open", async ({ app, sandbox }) => {
     const { page } = app;
     await page.locator('#tb-close').click();
     const dlg = page.locator('.dlg.on');
@@ -201,7 +201,7 @@ test.describe('closing Helm', { tag: ['@app', '@close'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('a close request from Windows (Alt+F4, the taskbar) asks too; Cancel keeps Helm open', async ({ app }) => {
+  test('a close request from Windows (Alt+F4, the taskbar) asks too; Cancel keeps Nova open', async ({ app }) => {
     const { page } = app;
     await windowsClose(app.pid);
     const dlg = page.locator('.dlg.on');
@@ -232,7 +232,7 @@ test.describe('closing Helm', { tag: ['@app', '@close'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('a close request during a paste says so first: Wait keeps Helm open, Close anyway goes on', async ({ app, sandbox }) => {
+  test('a close request during a paste says so first: Wait keeps Nova open, Close anyway goes on', async ({ app, sandbox }) => {
     const { page } = app;
     const setPasting = (on: boolean) => page.evaluate((on) => (globalThis as any).eval(`pasting=${on}`), on);
     // A paste in progress (the flag pasteInto sets while Rust copies).
@@ -247,7 +247,7 @@ test.describe('closing Helm', { tag: ['@app', '@close'] }, () => {
       await page.waitForTimeout(1000);
       expect(alive(app.pid)).toBe(true);
 
-      // Close anyway moves on to the unsaved file; its Cancel still keeps Helm open.
+      // Close anyway moves on to the unsaved file; its Cancel still keeps Nova open.
       await windowsClose(app.pid);
       await expect(dlg).toContainText('A paste is in progress');
       await dlg.locator('button', { hasText: 'Close anyway' }).click();
@@ -264,11 +264,11 @@ test.describe('closing Helm', { tag: ['@app', '@close'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test("Don't save closes Helm, and nothing Helm started is left running", async ({ app, sandbox }) => {
+  test("Don't save closes Nova, and nothing Nova started is left running", async ({ app, sandbox }) => {
     test.setTimeout(120_000);
     const { page } = app;
     // More shells: Command Prompt and Git Bash (when installed) next to the PowerShell
-    // one, and a long-running program inside Command Prompt (a grandchild of Helm).
+    // one, and a long-running program inside Command Prompt (a grandchild of Nova).
     const ids: string[] = await page.evaluate(() => (globalThis as any).eval('SHELLS').map((s: any) => s.id));
     for (const id of ['cmd', 'gitbash'].filter((id) => ids.includes(id)))
       await page.evaluate(
@@ -287,7 +287,7 @@ test.describe('closing Helm', { tag: ['@app', '@close'] }, () => {
     await expect
       .poll(
         () => {
-          kids = helmChildren(app.pid);
+          kids = novaChildren(app.pid);
           return kids.map((k) => k.name.toLowerCase());
         },
         { timeout: 20_000 },
@@ -295,11 +295,11 @@ test.describe('closing Helm', { tag: ['@app', '@close'] }, () => {
       .toEqual(expect.arrayContaining(['pwsh.exe', 'cmd.exe', 'ping.exe']));
 
     // Shell startup runs short helpers (Git Bash especially): keep the ones that stay, so
-    // the check after closing is about Helm, not about a helper that ended on its own.
+    // the check after closing is about Nova, not about a helper that ended on its own.
     await page.waitForTimeout(2000);
     kids = stillRunning(kids);
     expect(kids.map((k) => k.name.toLowerCase())).toEqual(expect.arrayContaining(['pwsh.exe', 'cmd.exe', 'ping.exe']));
-    test.info().annotations.push({ type: 'Helm children', description: kids.map((k) => k.name).join(', ') });
+    test.info().annotations.push({ type: 'Nova children', description: kids.map((k) => k.name).join(', ') });
 
     await windowsClose(app.pid);
     const dlg = page.locator('.dlg.on');
@@ -310,12 +310,12 @@ test.describe('closing Helm', { tag: ['@app', '@close'] }, () => {
     // Don't save left the file as it was.
     expect(fs.readFileSync(path.join(sandbox, 'alpha', 'src', 'app.js'), 'utf8')).toBe("console.log('alpha');\n");
     expect(logText(sandbox)).toMatch(/closing .*unsaved=true/);
-    expect(logText(sandbox)).toContain('Helm closing');
+    expect(logText(sandbox)).toContain('Nova closing');
   });
 });
 
 /** A fresh app with one unsaved edit in alpha/src/app.js and its PowerShell terminal ready. */
-async function appWithUnsavedFile(): Promise<{ app: HelmApp; root: string; file: string; stop: () => Promise<void> }> {
+async function appWithUnsavedFile(): Promise<{ app: NovaApp; root: string; file: string; stop: () => Promise<void> }> {
   const root = makeSandbox();
   const { app, stop } = await launchApp(root);
   const { page } = app;
@@ -329,16 +329,16 @@ async function appWithUnsavedFile(): Promise<{ app: HelmApp; root: string; file:
   return { app, root, file, stop };
 }
 
-/** The processes Helm started that stay running (a shell's short startup helpers left out). */
-async function lastingChildren(app: HelmApp): Promise<Proc[]> {
+/** The processes Nova started that stay running (a shell's short startup helpers left out). */
+async function lastingChildren(app: NovaApp): Promise<Proc[]> {
   let kids: Proc[] = [];
-  await expect.poll(() => (kids = helmChildren(app.pid)).map((k) => k.name.toLowerCase()), { timeout: 20_000 }).toContain('pwsh.exe');
+  await expect.poll(() => (kids = novaChildren(app.pid)).map((k) => k.name.toLowerCase()), { timeout: 20_000 }).toContain('pwsh.exe');
   await new Promise((r) => setTimeout(r, 1500));
   return stillRunning(kids);
 }
 
-test.describe('closing Helm when the page cannot answer', { tag: ['@app', '@close'] }, () => {
-  test('a stuck page: the next close request after 3 s closes Helm, and its children go too', async () => {
+test.describe('closing Nova when the page cannot answer', { tag: ['@app', '@close'] }, () => {
+  test('a stuck page: the next close request after 3 s closes Nova, and its children go too', async () => {
     test.setTimeout(150_000);
     const { app, root, file, stop } = await appWithUnsavedFile();
     try {
@@ -374,7 +374,7 @@ test.describe('closing Helm when the page cannot answer', { tag: ['@app', '@clos
     }
   });
 
-  test('quick repeats keep the prompt; three deliberate requests close Helm while a save never finishes', async () => {
+  test('quick repeats keep the prompt; three deliberate requests close Nova while a save never finishes', async () => {
     test.setTimeout(150_000);
     const { app, root, file, stop } = await appWithUnsavedFile();
     try {
@@ -385,7 +385,7 @@ test.describe('closing Helm when the page cannot answer', { tag: ['@app', '@clos
       await expect(dlg).toContainText('Save changes to app.js?');
 
       // A held Alt+F4 or a quick burst: 5 requests within 1 s, and a triple click on the strip's
-      // close button. The prompt stays, Helm stays open.
+      // close button. The prompt stays, Nova stays open.
       await windowsClose(app.pid, 5, 200);
       await page.locator('#tb-close').click({ clickCount: 3, force: true });
       await page.waitForTimeout(1000);
@@ -401,7 +401,7 @@ test.describe('closing Helm when the page cannot answer', { tag: ['@app', '@clos
       });
       await dlg.locator('button', { hasText: 'Save' }).last().click();
       await expect(page.locator('.dlg')).toHaveCount(0);
-      // Three deliberate requests, 1.2 s apart: the first two only bring Helm to the front...
+      // Three deliberate requests, 1.2 s apart: the first two only bring Nova to the front...
       await windowsClose(app.pid);
       await page.waitForTimeout(1200);
       await windowsClose(app.pid);

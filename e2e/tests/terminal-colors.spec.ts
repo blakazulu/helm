@@ -4,7 +4,7 @@ import { expect, test } from '../fixtures';
 /**
  * Cells with the default background stay see-through on the GPU renderer, whatever flags they carry. xterm's WebGL
  * renderer used to paint a run of dim, italic, linked or curly-underlined cells as a box of the theme background at
- * full opacity: Helm's background is transparent, so Claude Code's prompt placeholder ("Try ..."), its status rows and
+ * full opacity: Nova's background is transparent, so Claude Code's prompt placeholder ("Try ..."), its status rows and
  * its /rc link sat on black boxes. Explicit backgrounds (ANSI, 256 and true color, black included), inverse video and
  * dim text on a color keep their boxes and colors.
  */

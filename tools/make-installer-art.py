@@ -61,7 +61,7 @@ def sidebar() -> Image.Image:
     img = Image.alpha_composite(img, sh.filter(ImageFilter.GaussianBlur(7)))
     img.alpha_composite(rounded_icon(64), (16, 24))
     d = ImageDraw.Draw(img)
-    d.text((16, 106), "Helm", font=font("segoeuib.ttf", 24), fill=(255, 255, 255))
+    d.text((16, 106), "Nova", font=font("segoeuib.ttf", 24), fill=(255, 255, 255))
     small = font("segoeui.ttf", 12)
     y = 142
     for line in wrap(d, "Terminals, files and Claude on one board.", small, w - 32):

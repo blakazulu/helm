@@ -12,7 +12,7 @@ svg.links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 9;animation:flow 1.4s linear infinite;opacity:.9}
 @keyframes flow{to{stroke-dashoffset:-20}}
 /* Settings > Link flow: the same flow in fewer steps a second (28 steps = 20 frames, 14 = 10 frames). Each step moves a dash about 1 px, and the
-   glass blur under the windows is redrawn once per step instead of every frame, which is most of Helm's idle cost */
+   glass blur under the windows is redrawn once per step instead of every frame, which is most of Nova's idle cost */
 html[data-flow=fps20] svg.links path{animation-timing-function:steps(28)}
 html[data-flow=fps10] svg.links path{animation-timing-function:steps(14)}
 .ghost{position:absolute;left:0;top:0;width:500px;height:120px;border-radius:14px;pointer-events:none;opacity:0;background:rgba(10,132,255,.12);box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.7);transition:opacity 160ms ease-out}

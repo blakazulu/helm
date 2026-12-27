@@ -4,7 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, smallWindows, test } from '../fixtures';
-import { launchApp, type HelmApp } from '../fixtures/app';
+import { launchApp, type NovaApp } from '../fixtures/app';
 import { REPO, logFiles, sandboxLogs } from '../fixtures/paths';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
@@ -13,11 +13,11 @@ import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
  * Servers tab, variant 3's preview window with its side strip).
  *
  * App: a tiny real server (node, in the sandbox's beta project, started from its package.json "dev" script through
- * the project's right-click menu) prints a Vite-like banner with its Local address. Helm detects it from the terminal
+ * the project's right-click menu) prints a Vite-like banner with its Local address. Nova detects it from the terminal
  * and from the PC's TCP table: the dot and port on the rail and the project row, the card and its actions, the Servers
- * tab, the LAN address and QR (HELM_E2E_LAN fixes the address), the preview loads the page, the device sizes change the
+ * tab, the LAN address and QR (NOVA_E2E_LAN fixes the address), the preview loads the page, the device sizes change the
  * frame, a save in the project reloads it, the strip remembers being hidden, the mockup strip lists HTML files and Send
- * to Claude types the pick into a fake agent window, restart and stop work, an orphan listener started outside Helm
+ * to Claude types the pick into a fake agent window, restart and stop work, an orphan listener started outside Nova
  * in the sandbox shows under Other ports and Kill asks first and ends only it, a page in the frame cannot reach Tauri's
  * commands, and the ports are not polled once nothing shows them. Every server binds 127.0.0.1 only (never 0.0.0.0, so
  * Windows Firewall never asks), and every process lives in the sandbox (stop() ends them).
@@ -32,7 +32,7 @@ const FAKE = path.join(REPO, 'e2e', 'fixtures', 'fake-claude.mjs');
 const VITE = ['', '> songhunt@0.1.0 dev', '> vite', '', '', '  VITE v6.0.3  ready in 473 ms', '', '  ➜  Local:   http://localhost:5173/', '  ➜  Network: use --host to expose', '  ➜  press h + enter to show help'];
 const NEXT = ['PS C:\\Code\\Work\\poc> npm run dev', '', '> poc@0.9.0 dev', '> next dev', '', '   ▲ Next.js 15.1.0', '   - Local:        http://localhost:3000', '   - Network:      http://192.168.1.24:3000', '', ' ✓ Starting...', ' ✓ Ready in 2.2s', ' GET / 200 in 2611ms', ' GET /api/runs?limit=20 200 in 31ms'];
 const ASTRO = ['PS C:\\Code\\Personal\\showcase> npm run dev -- --host', '', ' astro  v5.1.1 ready in 412 ms', '', '┃ Local    http://localhost:4321/', '┃ Network  http://192.168.1.24:4321/', '', '17:02:11 watching for file changes...'];
-const HTTPS = ['C:\\Code\\Personal\\helm>python -m http.server 5517', 'Serving HTTP on :: port 5517 (http://[::]:5517/) ...', '::1 - - [28/Nov/2026 10:00:01] "GET / HTTP/1.1" 200 -'];
+const HTTPS = ['C:\\Code\\Personal\\nova>python -m http.server 5517', 'Serving HTTP on :: port 5517 (http://[::]:5517/) ...', '::1 - - [28/Nov/2026 10:00:01] "GET / HTTP/1.1" 200 -'];
 const LOCALPY = ['PS C:\\site> python -m http.server 8000 --bind 127.0.0.1', 'Serving HTTP on 127.0.0.1 port 8000 (http://127.0.0.1:8000/) ...'];
 const STOPPED = [...VITE, '^C', 'PS C:\\Code\\Work\\songhunt> '];
 test.describe('dev server readers', { tag: ['@demo', '@devservers'] }, () => {
@@ -128,7 +128,7 @@ test.describe('dev servers in the demo', { tag: ['@demo', '@devservers'] }, () =
     expect(await js(page, `svState().servers[0].cmd`)).toBe('npm run dev -- --host');
     await page.mouse.move(1180, 120);
     await expect(page.locator('#svcard.on')).toHaveCount(0);
-    // the Servers tab: the server and the Other port (orbit-api, started outside Helm)
+    // the Servers tab: the server and the Other port (orbit-api, started outside Nova)
     await page.keyboard.press('Control+Period');
     await page.locator('#ck-panel [data-ck=tab][data-v=servers]').click();
     const list = page.locator('#sv-list .sv-card');
@@ -393,16 +393,16 @@ const STUBBORN = `process.on('SIGINT', () => {});
 console.log('  Local:   http://localhost:' + process.argv[2] + '/');
 setInterval(() => {}, 1000);
 `;
-/* A dev page that calls alert() over and over: with no allow-modals nothing shows, nothing blocks Helm */
+/* A dev page that calls alert() over and over: with no allow-modals nothing shows, nothing blocks Nova */
 const ALERTS = `<!doctype html><title>alerts</title><h1>Alerts</h1><script>
 let n = 0;
 const t = setInterval(() => { try { alert('x'); } catch (e) {} if (++n >= 50) { clearInterval(t); fetch('/report-alert', { method: 'POST', body: String(n) }); } }, 10);
 </script>`;
-/* An orphan listener: started by the test, outside Helm, in the sandbox */
+/* An orphan listener: started by the test, outside Nova, in the sandbox */
 const ORPHAN = `import http from 'node:http';
 http.createServer((req, res) => res.end('orphan')).listen(Number(process.argv[2]), '127.0.0.1');
 `;
-/* The probe: a page in the preview frame that tries every way to reach Helm's commands, then reports */
+/* The probe: a page in the preview frame that tries every way to reach Nova's commands, then reports */
 const PROBE = `<!doctype html><title>probe</title><h1>Probe</h1><script>
 (async () => {
   const r = {}, target = PWNED;
@@ -414,12 +414,12 @@ const PROBE = `<!doctype html><title>probe</title><h1>Probe</h1><script>
   r.internals = typeof window.__TAURI_INTERNALS__;
   // a call that never answers (Tauri falls back to a postMessage WebView2 does not deliver from a frame) counts as refused
   const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), ms))]);
-  try { await within(window.__TAURI_INTERNALS__.invoke('helm_write_file', { path: target, data: 'pwned' }), 3000); r.invoke = 'ran'; }
+  try { await within(window.__TAURI_INTERNALS__.invoke('nova_write_file', { path: target, data: 'pwned' }), 3000); r.invoke = 'ran'; }
   catch (e) { r.invoke = 'refused: ' + String((e && e.message) || e).slice(0, 160); }
   r.key = !!key;
   window.fetch = of;
   try {
-    const res = await within(fetch('http://ipc.localhost/helm_write_file', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Tauri-Callback': '1', 'Tauri-Error': '2', 'Tauri-Invoke-Key': key }, body: JSON.stringify({ path: target, data: 'pwned' }) }), 3000);
+    const res = await within(fetch('http://ipc.localhost/nova_write_file', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Tauri-Callback': '1', 'Tauri-Error': '2', 'Tauri-Invoke-Key': key }, body: JSON.stringify({ path: target, data: 'pwned' }) }), 3000);
     r.fetch = res.status + ' ' + (res.headers.get('Tauri-Response') || '-') + ' ' + (await res.text()).slice(0, 160);
   } catch (e) { r.fetch = 'refused: ' + String(e).slice(0, 80); }
   try { r.parent = typeof parent.document; } catch (e) { r.parent = 'refused'; }
@@ -431,7 +431,7 @@ const PROBE = `<!doctype html><title>probe</title><h1>Probe</h1><script>
 
 /* The channel thief: Tauri keeps a channel message of 8 KB or more in a per-webview queue until the page fetches it
    by its id (plugin:__TAURI_CHANNEL__|fetch, ids counting up per webview). A frame that can call that command takes
-   the message away from Helm. This page sweeps the ids from the live counter (the test reads Helm's own fetches and
+   the message away from Nova. This page sweeps the ids from the live counter (the test reads Nova's own fetches and
    serves it as /hint.json) while a terminal floods: it must get nothing. Tauri's internals must be in the frame (that
    is what makes the attack possible at all); without them the page reports and the test fails. */
 const THIEF = `<!doctype html><title>thief</title><h1>Thief</h1><script>
@@ -470,7 +470,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
   test.describe.configure({ mode: 'serial' });
   let root = '';
   let beta = '';
-  let app: HelmApp;
+  let app: NovaApp;
   let stop: () => Promise<void>;
   let port = 0;
   let orphanPort = 0;
@@ -500,7 +500,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     fs.writeFileSync(path.join(root, 'alpha', 'orphan.mjs'), ORPHAN);
     fs.writeFileSync(path.join(root, 'alpha', 'stubborn.mjs'), STUBBORN);
     fs.writeFileSync(path.join(beta, 'alerts.html'), ALERTS);
-    ({ app, stop } = await launchApp(root, { HELM_E2E_LAN: LAN }));
+    ({ app, stop } = await launchApp(root, { NOVA_E2E_LAN: LAN }));
     await expect.poll(() => js<number>(app.page, 'tiles.filter(t=>t.term).length'), { timeout: 30_000 }).toBeGreaterThan(0);
     await expect.poll(() => js<boolean>(app.page, '!!SV.b&&REPOS.size>=2'), { timeout: 20_000 }).toBe(true);
   });
@@ -538,7 +538,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     expect(p.localOnly).toBe(true);
     await expect(card.locator('.sv-foot')).toContainText(`node.exe ${p.pid}`);
     await expect(card.locator('.sv-kill')).toHaveText(`Kill port ${port}`);
-    // Restart says what it runs: the command Helm started, not one read from the screen
+    // Restart says what it runs: the command Nova started, not one read from the screen
     await expect(card.locator('[data-sv=restart]')).toHaveAttribute('data-tip', 'Restart: Ctrl+C, then npm run dev');
     // Phone: a Vite server on this PC only offers --host instead of a QR
     await card.locator('[data-sv=qr]').click();
@@ -578,8 +578,8 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     const win = page.locator('section.tile.k-preview');
     await expect(win).toHaveCount(1);
     await expect.poll(() => pv(page, 't.pv.loads'), { timeout: 15_000 }).toBeGreaterThan(0);
-    // the app: the dev page sits inside the dev wrapper (helmdev.localhost, no script), never straight in Helm's page
-    expect(await pv(page, 't.pv.fr.src')).toBe(`http://helmdev.localhost/?u=${encodeURIComponent(`http://localhost:${port}/`)}`);
+    // the app: the dev page sits inside the dev wrapper (novadev.localhost, no script), never straight in Nova's page
+    expect(await pv(page, 't.pv.fr.src')).toBe(`http://novadev.localhost/?u=${encodeURIComponent(`http://localhost:${port}/`)}`);
     const frame = page.frameLocator('section.tile.k-preview .wv-frame iframe').frameLocator('iframe');
     await expect(frame.locator('h1')).toHaveText('Beta');
     expect(lines(path.join(beta, 'requests.log'))).toContain('GET /');
@@ -591,7 +591,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     expect(await pv(page, 't.pv.fr.offsetWidth')).toBe(768);
     await win.locator('[data-wvd=desktop]').click();
     // reload on save: off for this Vite server (it reloads the page itself); turned on, a change in the project
-    // (outside Helm, through the watcher) reloads the page once; the server's own log of that request does not
+    // (outside Nova, through the watcher) reloads the page once; the server's own log of that request does not
     expect(await pv(page, 't.pv.live')).toBe(false);
     await win.locator('[data-wv=live]').click();
     await page.waitForTimeout(1600);
@@ -609,14 +609,14 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     fs.writeFileSync(path.join(beta, 'nav.html'), `<!doctype html><p id="o">nav</p><script>setTimeout(()=>{location.href='http://localhost:${port}/from-html-preview'},300)</script>`);
     await js(page, `openPeek(${JSON.stringify(path.join(beta, 'nav.html'))})`);
     // Run scripts, once the preview has its page (the switch is drawn with it)
-    await expect(page.locator('.peek iframe')).toHaveAttribute('src', /^http:\/\/helmpreview\.localhost\//);
+    await expect(page.locator('.peek iframe')).toHaveAttribute('src', /^http:\/\/novapreview\.localhost\//);
     await page.locator('.peek .insp-in [data-sw]').click();
     await expect(page.locator('.peek iframe')).toHaveAttribute('sandbox', 'allow-scripts', { timeout: 15_000 });
-    // the app CSP's frame-src names no localhost (the dev page lives in the helmdev wrapper), so the request never
+    // the app CSP's frame-src names no localhost (the dev page lives in the novadev wrapper), so the request never
     // leaves; Rust's per-frame guard (frame_allows, unit-tested) would cancel it too. The page stays where it was.
     await page.waitForTimeout(3000);
     expect(lines(path.join(beta, 'requests.log'))).not.toContain('GET /from-html-preview');
-    const peekFrame = page.frames().find((f) => f.url().startsWith('http://helmpreview.localhost/') && f !== page.mainFrame());
+    const peekFrame = page.frames().find((f) => f.url().startsWith('http://novapreview.localhost/') && f !== page.mainFrame());
     expect(page.frames().some((f) => /from-html-preview/.test(f.url()))).toBe(false);
     expect(peekFrame).toBeTruthy();
     await page.keyboard.press('Escape');
@@ -649,7 +649,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     await expect(win.locator('.sv-mk')).toHaveCount(2);
     await expect(win.locator('.sv-mk iframe')).toHaveCount(2);
     // thumbnails: no scripts, no same origin, from the preview origin
-    expect(await pv(page, `[...t.el.querySelectorAll('.sv-mk iframe')].every(f=>f.getAttribute('sandbox')===''&&f.src.startsWith('http://helmpreview.localhost/'))`)).toBe(true);
+    expect(await pv(page, `[...t.el.querySelectorAll('.sv-mk iframe')].every(f=>f.getAttribute('sandbox')===''&&f.src.startsWith('http://novapreview.localhost/'))`)).toBe(true);
     await win.locator('.sv-mk', { hasText: 'v1-classic' }).click();
     await expect(win.locator('.wv-url input')).toHaveValue('mockups/v1-classic.html');
     await expect(page.frameLocator('section.tile.k-preview .wv-frame iframe').locator('h1')).toHaveText('Classic bar');
@@ -667,7 +667,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     await expect(win.locator('.wv-url input')).toHaveValue(`http://localhost:${port}/`);
   });
 
-  test('a page in the preview frame cannot reach Helm: no command runs, no parent, no top navigation', async () => {
+  test('a page in the preview frame cannot reach Nova: no command runs, no parent, no top navigation', async () => {
     test.setTimeout(60_000);
     const { page } = app;
     const win = page.locator('section.tile.k-preview');
@@ -692,10 +692,10 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     expect(r.fetch).not.toMatch(/^200 ok /);
     expect(r.parent).toBe('refused');
     expect(r.parentTauri).toBe('refused');
-    // Helm's page is still Helm
+    // Nova's page is still Nova
     expect(await js(page, `tiles.length>0&&location.hostname`)).toBe('tauri.localhost');
     expect(await pv(page, 't.pv.url')).toBe(`http://localhost:${port}/probe.html`);
-    // alert() fifty times: the frame has no modals, so no dialog shows and Helm keeps answering
+    // alert() fifty times: the frame has no modals, so no dialog shows and Nova keeps answering
     let dialogs = 0;
     const onDialog = (d: { dismiss: () => Promise<void> }) => { dialogs++; void d.dismiss(); };
     page.on('dialog', onDialog);
@@ -716,9 +716,9 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     const input = win.locator('.wv-url input');
     // reload on save off: the page's reports are files in the project
     await js(page, `SVP.live=false`);
-    // the live channel counter: the ids Helm's own page fetches
+    // the live channel counter: the ids Nova's own page fetches
     await js(page, `(()=>{const of=window.fetch;window.__chMax=-1;window.fetch=function(u,o){try{const id=new Headers(o&&o.headers).get('Tauri-Channel-Id');if(id!=null)window.__chMax=Math.max(window.__chMax,+id);}catch(e){}return of.apply(this,arguments);};})()`);
-    // a terminal floods (batches well over 8 KB) for 15 s; once Helm has fetched some, the page starts at that id
+    // a terminal floods (batches well over 8 KB) for 15 s; once Nova has fetched some, the page starts at that id
     await js(page, `createTerm({cwd:${JSON.stringify(beta)},x:20,y:20,w:520,h:260,run:'node flood.mjs 15000'})`);
     await expect.poll(() => js<number>(page, 'window.__chMax'), { timeout: 30_000 }).toBeGreaterThanOrEqual(0);
     const hint = await js<number>(page, 'window.__chMax');
@@ -734,7 +734,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     expect(r.from).toBe(hint);
     expect(r.tried).toBeGreaterThan(0);
     expect(r.stolen).toBe(0);
-    // Helm's own page kept fetching past where the page started, and the terminal got everything
+    // Nova's own page kept fetching past where the page started, and the terminal got everything
     expect(await js<number>(page, 'window.__chMax')).toBeGreaterThan(hint);
     await expect.poll(() => js(page, `ckLines(tiles.filter(t=>t.kind==='term').pop(),20).join(' | ')`), { timeout: 30_000 }).toMatch(/flood done \d+/);
     const done = await js<string>(page, `ckLines(tiles.filter(t=>t.kind==='term').pop(),20).join(' | ')`);
@@ -802,7 +802,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     await expect.poll(() => orphan!.exitCode !== null || orphan!.signalCode !== null, { timeout: 15_000 }).toBe(true);
     await expect.poll(() => listening(orphanPort)).toBe(false);
     await expect(other).toHaveCount(0, { timeout: 10_000 });
-    // only it: Helm's own server still serves
+    // only it: Nova's own server still serves
     expect(await listening(port)).toBe(true);
     await page.keyboard.press('Control+Period');
   });
@@ -815,7 +815,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     const o2 = spawn(process.execPath, [path.join(alpha, 'orphan.mjs'), String(p2)], { cwd: alpha, stdio: 'ignore', windowsHide: true });
     try {
       await expect.poll(() => listening(p2), { timeout: 10_000 }).toBe(true);
-      // a terminal prints p2's address and ignores Ctrl+C; p2 belongs to a process outside Helm
+      // a terminal prints p2's address and ignores Ctrl+C; p2 belongs to a process outside Nova
       await js(page, `createTerm({cwd:${JSON.stringify(alpha)},x:30,y:30,w:480,h:220,run:'node stubborn.mjs ${p2}'})`);
       // a terminal prints p3's address, but nothing listens there
       await js(page, `createTerm({cwd:${JSON.stringify(alpha)},x:60,y:60,w:480,h:220,run:'node stubborn.mjs ${p3}'})`);

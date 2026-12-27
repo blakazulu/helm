@@ -1,6 +1,6 @@
-/* ==================== the Nova hub (round 73 C, mockups/round73/c-nova-hub.html) ====================
-   The bar, Nova and her chips as one dock seated on the board's bottom edge, centered on the window (hubCenter): the windows on
-   the left wing (today's #strip, moved in, so every bar function keeps its element), Nova in the middle (the hub
+/* ==================== the Nova AI hub (round 73 C, mockups/round73/c-nova-hub.html) ====================
+   The bar, Nova AI and her chips as one dock seated on the board's bottom edge, centered on the window (hubCenter): the windows on
+   the left wing (today's #strip, moved in, so every bar function keeps its element), Nova AI in the middle (the hub
    button), her chips on the right wing. The bar never floats (the user, 2026-12-14): the dock sits at the left, the
    center (the default) or the right of the board's bottom edge (HUB.pos, Dock: Left / Center / Right in the bar's
    menu); a saved float:true from before is docked. The dock reserves its height at the board's bottom (hubReserve):
@@ -21,9 +21,9 @@ function hubSave(){store.set(HUB_KEY,{pos:HUB.pos,size:HUB.size,noted:HUB.noted}
 function hubMount(){
   if(HUB.el)return HUB.el;
   const el=document.createElement('div');el.id='hub';el.className='hubdock';el.hidden=true;
-  el.setAttribute('role','group');el.setAttribute('aria-label','Windows and Nova');
+  el.setAttribute('role','group');el.setAttribute('aria-label','Windows and Nova AI');
   el.innerHTML='<div class="wing l"></div><span class="gap" aria-hidden="true"></span><div class="wing r"></div>'+
-    '<button class="hub" type="button" data-key="nova.talk" data-tl="Talk to Nova" aria-pressed="false"><span class="hl" aria-hidden="true">NOVA</span></button>';
+    '<button class="hub" type="button" data-key="nova.talk" data-tl="Talk to Nova AI" aria-pressed="false"><span class="hl" aria-hidden="true">NOVA</span></button>';
   board.after(el);
   HUB.el=el;HUB.wingL=el.querySelector('.wing.l');HUB.wingR=el.querySelector('.wing.r');HUB.core=el.querySelector('.hub');
   /* the windows wing is today's #strip, moved in once (every bar function keeps its element) */
@@ -32,7 +32,7 @@ function hubMount(){
   const b=HUB.core;
   /* a click leaves the keyboard focus where it was (the terminal), as NOVA AI does */
   b.addEventListener('mousedown',e=>e.preventDefault());
-  /* a drag takes Nova out of the hub onto the board (605, novaHubDown); its release is no click */
+  /* a drag takes Nova AI out of the hub onto the board (605, novaHubDown); its release is no click */
   b.addEventListener('pointerdown',e=>novaHubDown(e));
   b.addEventListener('click',()=>{if(HUB.dragged){HUB.dragged=false;return;}novaBtnClick('hub');});
   b.addEventListener('contextmenu',e=>novaMenuAt(e,b,'hub'));
@@ -43,8 +43,8 @@ function hubMount(){
 }
 /* the hub button's name says its key as bound */
 function hubLabel(){const b=HUB&&HUB.core;if(!b)return;const k=typeof hkSub==='function'?hkSub('nova.talk'):'';
-  const n='Nova. Click to talk'+(k?' ('+k+')':'');b.setAttribute('aria-label',n);b.dataset.tip=n;}
-/* the dock shows: there is a window to list, or Nova to sit in the middle */
+  const n='Nova AI. Click to talk'+(k?' ('+k+')':'');b.setAttribute('aria-label',n);b.dataset.tip=n;}
+/* the dock shows: there is a window to list, or Nova AI to sit in the middle */
 function hubOn(){return !!HUB&&!!HUB.el&&!HUB.el.hidden;}
 /* board px the dock takes at the board's bottom (0 while it is not shown) */
 /* shown but not fitted yet (its first fit waits for a frame): its height as drawn, so the first window of a run (made
@@ -60,7 +60,7 @@ function hubPt(){
   if(!hubOn()||HUB.core.hidden)return null;const r=HUB.core.getBoundingClientRect();
   return r.width?{x:r.left+r.width/2,y:r.top+r.height/2}:null;
 }
-/* whether the dock shows and Nova's part of it; cheap, called from renderStrip and applySettings */
+/* whether the dock shows and Nova AI's part of it; cheap, called from renderStrip and applySettings */
 function hubApply(){
   if(!HUB||!HUB.el)return;
   const nova=SET.nova!==false;
@@ -68,7 +68,7 @@ function hubApply(){
   HUB.el.classList.toggle('no-nova',!nova);
   const show=nova||!strip.hidden;
   if(HUB.el.hidden===show){HUB.el.hidden=!show;hubFitSoon();}
-  /* Nova rests in the hub while the dock shows (605); her chips sit in the right wing then (763) */
+  /* Nova AI rests in the hub while the dock shows (605); her chips sit in the right wing then (763) */
   novaHubSync();
   if(HUB.ns)nsHubSync();
 }
@@ -85,7 +85,7 @@ function hubFit(){
   if(typeof memChipFit==='function')memChipFit();
   const h=hubOn()?HUB.el.offsetHeight:0;
   /* on #app (the cockpit sits outside the surface): --hubh, the dock's height; --hubgap, where the cockpit and What
-     Nova did end (12 px above the dock's top at every Dock place; 0 while the dock is not shown) */
+     Nova AI did end (12 px above the dock's top at every Dock place; 0 while the dock is not shown) */
   if(h!==HUB.h){HUB.h=h;const a=$('#app');a.style.setProperty('--hubh',h+'px');a.style.setProperty('--hubgap',h?h+12+'px':'0px');if(tiles.length)clampAll();}
   hubCenter();
 }
@@ -102,8 +102,8 @@ function hubCenter(){
 /* the dock's place on the board's bottom edge: its class (none for the center) */
 function hubPosApply(){if(!HUB.el)return;HUB.el.classList.toggle('pos-l',HUB.pos==='l');HUB.el.classList.toggle('pos-r',HUB.pos==='r');}
 /* Dock: Left, Center or Right (p: 'l', 'c', 'r'; how: 'menu'). An instant move, as Dock size is (no motion of its own);
-   whatever stands on the dock follows: Nova at rest in the hub moves with it, the cards above their chips and the
-   risen Nova are placed again (hubPt, hubRect and novaBtnPt read the dock where it is) */
+   whatever stands on the dock follows: Nova AI at rest in the hub moves with it, the cards above their chips and the
+   risen Nova AI are placed again (hubPt, hubRect and novaBtnPt read the dock where it is) */
 function hubPosSet(p,how){
   if(!Object.hasOwn(HUB_POS,p)||p===HUB.pos)return;
   HUB.pos=p;hubSave();hubPosApply();hubFit();
@@ -170,11 +170,11 @@ function hubTools(){
   $('#files-btn').after(lay);
   const sep=document.createElement('span');sep.className='hub-sep';sep.setAttribute('aria-hidden','true');strip.querySelector('.items').after(sep);
 }
-/* the first start after the update: docked once, and one toast for people who used Helm before (new users start
+/* the first start after the update: docked once, and one toast for people who used Nova before (new users start
    with the dock and need no news of it) */
 function hubNote(){
   if(HUB.noted)return;HUB.noted=true;hubSave();
-  if(ONB_OLD)toast('The bar, Nova and her chips are now one dock at the bottom. Right-click it to move it left, center or right.',7000);
+  if(ONB_OLD)toast('The bar, Nova AI and her chips are now one dock at the bottom. Right-click it to move it left, center or right.',7000);
 }
 hubLoad();hubMount();hubTools();hubApply();
 setTimeout(hubNote,1500);

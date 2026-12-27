@@ -61,7 +61,7 @@ const GIT_STATUS_SLOW_MS: u128 = 3_000;
 const REMOTE_SLOW_MS: u128 = 30_000;
 
 #[tauri::command]
-pub async fn helm_readdir(path: String) -> Result<Vec<DirEntry>, String> {
+pub async fn nova_readdir(path: String) -> Result<Vec<DirEntry>, String> {
     blocking(move || {
         timed_maybe_missing("fs", "readdir", OkLevel::Debug, |kv| {
             kv.str("path", &path);
@@ -74,7 +74,7 @@ pub async fn helm_readdir(path: String) -> Result<Vec<DirEntry>, String> {
 }
 
 #[tauri::command]
-pub async fn helm_stat(path: String) -> Result<Stat, String> {
+pub async fn nova_stat(path: String) -> Result<Stat, String> {
     blocking(move || {
         timed_maybe_missing("fs", "stat", OkLevel::Debug, |kv| {
             kv.str("path", &path);
@@ -88,7 +88,7 @@ pub async fn helm_stat(path: String) -> Result<Stat, String> {
 /// in terminal output, asked as the pointer rests on its line. The word comes
 /// from the screen, so the log never gets it: only whether it was found.
 #[tauri::command]
-pub async fn helm_path_kind(path: String) -> Result<Option<String>, String> {
+pub async fn nova_path_kind(path: String) -> Result<Option<String>, String> {
     blocking(move || {
         timed_with("fs", "path kind", OkLevel::Silent, |kv| {
             let kind = fsops::stat(&path).ok().map(|s| {
@@ -104,7 +104,7 @@ pub async fn helm_path_kind(path: String) -> Result<Option<String>, String> {
 /// For the ends of paths and the file names in terminal output: the files in `dir`'s project each may be, newest first
 /// (pathtail.rs). The log gets only how many were found.
 #[tauri::command]
-pub async fn helm_path_tail(dir: String, tails: Vec<String>) -> Result<Vec<Vec<String>>, String> {
+pub async fn nova_path_tail(dir: String, tails: Vec<String>) -> Result<Vec<Vec<String>>, String> {
     blocking(move || {
         timed_with("fs", "path tail", OkLevel::Silent, |kv| {
             let got = crate::pathtail::find(std::path::Path::new(&dir), &tails);
@@ -116,7 +116,7 @@ pub async fn helm_path_tail(dir: String, tails: Vec<String>) -> Result<Vec<Vec<S
 }
 
 #[tauri::command]
-pub async fn helm_exists(path: String) -> Result<bool, String> {
+pub async fn nova_exists(path: String) -> Result<bool, String> {
     blocking(move || {
         timed_with("fs", "exists", OkLevel::Debug, |kv| {
             kv.str("path", &path);
@@ -131,7 +131,7 @@ pub async fn helm_exists(path: String) -> Result<bool, String> {
 /// Whether a path is there, gone, or cannot be asked about, and whether it
 /// is on a fixed disk. The log gets the answer, never the path.
 #[tauri::command]
-pub async fn helm_path_state(path: String) -> Result<fsops::PathState, String> {
+pub async fn nova_path_state(path: String) -> Result<fsops::PathState, String> {
     blocking(move || {
         timed_with("fs", "path_state", OkLevel::Debug, |kv| {
             let st = fsops::path_state(&path);
@@ -144,7 +144,7 @@ pub async fn helm_path_state(path: String) -> Result<fsops::PathState, String> {
 }
 
 #[tauri::command]
-pub async fn helm_read_file(path: String, encoding: String) -> Result<String, String> {
+pub async fn nova_read_file(path: String, encoding: String) -> Result<String, String> {
     blocking(move || {
         timed_with("fs", "read_file", OkLevel::Info, |kv| {
             kv.str("path", &path).str("encoding", &encoding);
@@ -160,7 +160,7 @@ pub async fn helm_read_file(path: String, encoding: String) -> Result<String, St
 /// no base64), for the PDF, Word, Excel and large CSV previews. The log gets
 /// the sizes and the time only, never the path or the contents.
 #[tauri::command]
-pub async fn helm_read_bytes(path: String, max: u64) -> Result<tauri::ipc::Response, String> {
+pub async fn nova_read_bytes(path: String, max: u64) -> Result<tauri::ipc::Response, String> {
     blocking(move || {
         timed_with("fs", "read_bytes", OkLevel::Info, |kv| {
             kv.num("max", max);
@@ -173,7 +173,7 @@ pub async fn helm_read_bytes(path: String, max: u64) -> Result<tauri::ipc::Respo
 }
 
 /// Keeps an HTML page for the preview frame and returns its id (the frame loads
-/// `helmpreview://<id>/<name>`). `dir`: the file's folder, whose CSS, images,
+/// `novapreview://<id>/<name>`). `dir`: the file's folder, whose CSS, images,
 /// fonts and media the page may load. Logged with the size only (never a path).
 #[tauri::command]
 pub fn preview_put(
@@ -192,7 +192,7 @@ pub fn preview_put(
 }
 
 /// A token for streaming one video or audio file to the preview
-/// (`http://helmmedia.localhost/<id>`, served in ranges by `media::Media`).
+/// (`http://novamedia.localhost/<id>`, served in ranges by `media::Media`).
 /// Logged with the type and size only.
 #[tauri::command]
 pub async fn media_open(
@@ -226,7 +226,7 @@ pub fn preview_drop(state: tauri::State<'_, crate::preview::Previews>, id: Strin
 /// A text file for the file view, with `lossy` set when it is not valid UTF-8
 /// (the page then shows it read-only, so a save cannot destroy its bytes).
 #[tauri::command]
-pub async fn helm_read_text(path: String) -> Result<TextFile, String> {
+pub async fn nova_read_text(path: String) -> Result<TextFile, String> {
     blocking(move || {
         timed_with("fs", "read_text", OkLevel::Info, |kv| {
             kv.str("path", &path);
@@ -239,7 +239,7 @@ pub async fn helm_read_text(path: String) -> Result<TextFile, String> {
 }
 
 #[tauri::command]
-pub async fn helm_write_file(path: String, data: String) -> Result<(), String> {
+pub async fn nova_write_file(path: String, data: String) -> Result<(), String> {
     blocking(move || {
         timed_with("fs", "write_file", OkLevel::Info, |kv| {
             kv.str("path", &path).num("bytes", data.len());
@@ -263,7 +263,7 @@ fn program_of(command: &str) -> String {
 }
 
 #[tauri::command]
-pub async fn helm_exec(
+pub async fn nova_exec(
     command: String,
     cwd: Option<String>,
     timeout_ms: Option<u64>,
@@ -367,7 +367,7 @@ pub async fn claude_recent(limit: Option<usize>) -> Result<claude::Recent, Strin
     .await?
 }
 
-/// What Claude did in a session's last turn (Nova's "What Claude did" card).
+/// What Claude did in a session's last turn (Nova AI's "What Claude did" card).
 /// The text goes to the page only: the log gets counts, never the id, a path
 /// or any words.
 #[tauri::command]
@@ -411,7 +411,7 @@ pub async fn watch_set(
 }
 
 #[tauri::command]
-pub async fn helm_open_path(path: String) -> Result<(), String> {
+pub async fn nova_open_path(path: String) -> Result<(), String> {
     blocking(move || {
         timed_with("os", "open_path", OkLevel::Info, |kv| {
             kv.str("path", &path);
@@ -429,14 +429,14 @@ pub fn os_scrollbars_always() -> bool {
 }
 
 #[tauri::command]
-pub fn helm_os() -> OsInfo {
+pub fn nova_os() -> OsInfo {
     timed("os", "info", || Ok(os::os_info())).expect("os_info cannot fail")
 }
 
 /// Sandbox mode for the end-to-end tests: the folder to use as the sidebar
 /// root, or `None` in normal use.
 #[tauri::command]
-pub fn helm_e2e() -> Option<E2eInfo> {
+pub fn nova_e2e() -> Option<E2eInfo> {
     timed_with("app", "e2e info", OkLevel::Debug, |kv| {
         let info = e2e::info();
         kv.num("sandbox", info.is_some());
@@ -447,7 +447,7 @@ pub fn helm_e2e() -> Option<E2eInfo> {
 
 // ---- Start as administrator ------------------------------------------------
 
-/// Whether Helm runs elevated, the Start as administrator setting (read from
+/// Whether Nova runs elevated, the Start as administrator setting (read from
 /// the settings file), and whether a wanted elevation was declined at launch.
 #[tauri::command]
 pub async fn admin_state() -> Result<AdminState, String> {
@@ -480,7 +480,7 @@ pub async fn set_start_admin(on: bool) -> Result<(), String> {
     .await?
 }
 
-/// Restart now: starts a new Helm, then exits this one (which ends its
+/// Restart now: starts a new Nova, then exits this one (which ends its
 /// shells). The page has already asked about unsaved files.
 #[tauri::command]
 pub async fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
@@ -498,7 +498,7 @@ pub async fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
 
 // ---- window frame (Tauri only) ------------------------------------------------
 
-/// The backdrop (Mica or none) and corners Windows draws for Helm's window.
+/// The backdrop (Mica or none) and corners Windows draws for Nova's window.
 /// Lets Settings > Reduce effects be checked end to end.
 #[tauri::command]
 pub fn window_frame(window: tauri::WebviewWindow) -> Result<FrameState, String> {
@@ -565,7 +565,7 @@ pub async fn open_web(url: String) -> Result<(), String> {
     blocking(move || {
         timed_with("remote", "open in browser", OkLevel::Info, |kv| {
             if !crate::remote::web_url_ok(&url) {
-                return Err("Helm only opens GitHub and Netlify pages from here".into());
+                return Err("Nova only opens GitHub and Netlify pages from here".into());
             }
             let u = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
             kv.str("host", u.host_str().unwrap_or(""));
@@ -591,7 +591,7 @@ pub async fn clip_text() -> Result<Option<String>, String> {
     .await?
 }
 
-/// The host `open_link` logs: none for a quiet open (a source of Nova's answer, whose host says what the user asked).
+/// The host `open_link` logs: none for a quiet open (a source of Nova AI's answer, whose host says what the user asked).
 fn link_log_host(u: &tauri::Url, quiet: bool) -> Option<&str> {
     if quiet {
         None
@@ -600,7 +600,7 @@ fn link_log_host(u: &tauri::Url, quiet: bool) -> Option<&str> {
     }
 }
 
-/// Opens a web link in the browser (a click on one a terminal printed, or `quiet`: a source on one of Nova's cards):
+/// Opens a web link in the browser (a click on one a terminal printed, or `quiet`: a source on one of Nova AI's cards):
 /// http or https only, no user name or password in it. Logged: the host only, and nothing of the link when quiet.
 #[tauri::command]
 pub async fn open_link(url: String, quiet: Option<bool>) -> Result<(), String> {
@@ -609,7 +609,7 @@ pub async fn open_link(url: String, quiet: Option<bool>) -> Result<(), String> {
         timed_with("terminal", "open link", OkLevel::Info, |kv| {
             let u = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
             if !matches!(u.scheme(), "http" | "https") || !u.username().is_empty() || u.password().is_some() {
-                return Err("Helm only opens http and https links".into());
+                return Err("Nova only opens http and https links".into());
             }
             if let Some(h) = link_log_host(&u, quiet) {
                 kv.str("host", h);
@@ -623,7 +623,7 @@ pub async fn open_link(url: String, quiet: Option<bool>) -> Result<(), String> {
     .await?
 }
 
-/// Saves the picture on the Windows clipboard (a screenshot) as a PNG in Helm's temp folder and returns its path, or
+/// Saves the picture on the Windows clipboard (a screenshot) as a PNG in Nova's temp folder and returns its path, or
 /// None when there is no picture (or the clipboard also holds text). Only whether there was one is logged.
 #[tauri::command]
 pub async fn clip_image_save() -> Result<Option<String>, String> {
@@ -632,7 +632,7 @@ pub async fn clip_image_save() -> Result<Option<String>, String> {
             let dir = if e2e::active() {
                 e2e::app_data_dir().join("paste")
             } else {
-                std::env::temp_dir().join("helm-paste")
+                std::env::temp_dir().join("nova-paste")
             };
             let file = clip::save_image(&dir)?;
             kv.num("image", usize::from(file.is_some()));
@@ -709,7 +709,7 @@ pub async fn transfer_run(
 /// Delete: the item goes to the Recycle Bin.
 #[tauri::command]
 pub async fn fs_recycle(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
-    // Helm's window owns any prompt Windows shows (0: none known).
+    // Nova's window owns any prompt Windows shows (0: none known).
     let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     blocking(move || {
         timed_names("files", "recycle", OkLevel::Info, |_kv| {
@@ -740,8 +740,8 @@ pub async fn fs_rename(path: String, name: String) -> Result<String, String> {
 }
 
 /// Creates "New folder" (or the next free "New folder (n)") in `dir`; with
-/// `name` (Nova's New folder), that folder, refused when the name is taken.
-/// Nova's is logged by its kind only (never the folder, the name or the path).
+/// `name` (Nova AI's New folder), that folder, refused when the name is taken.
+/// Nova AI's is logged by its kind only (never the folder, the name or the path).
 #[tauri::command]
 pub async fn fs_new_folder(dir: String, name: Option<String>) -> Result<String, String> {
     blocking(move || match &name {
@@ -751,7 +751,7 @@ pub async fn fs_new_folder(dir: String, name: Option<String>) -> Result<String, 
     .await?
 }
 
-/// Nova's New file and New folder, logged without the folder, the name, the
+/// Nova AI's New file and New folder, logged without the folder, the name, the
 /// path, the text or the refusal (whose words name the item): the kind, the
 /// text's size, ok and ms only.
 fn nova_made(
@@ -771,8 +771,8 @@ fn nova_made(
 }
 
 /// Creates an empty "New file" (or the next free "New file (n)") in `dir`; with
-/// `name` (Nova's New file), that file with `text` in it, refused when the name
-/// is taken (never written over). Nova's is logged by its kind and the text's
+/// `name` (Nova AI's New file), that file with `text` in it, refused when the name
+/// is taken (never written over). Nova AI's is logged by its kind and the text's
 /// size only (never the folder, the name, the path or the text).
 #[tauri::command]
 pub async fn fs_new_file(
@@ -920,14 +920,14 @@ pub async fn clone_lookup(text: String) -> Result<crate::clone::GhAnswer<crate::
 }
 
 /// Windows' folder picker for the wizard's "Change folder..." (`None`: closed without a pick).
-/// Sandbox mode never shows it: `HELM_E2E_PICK_FOLDER` is the pick (unset: none). Logs whether one was picked.
+/// Sandbox mode never shows it: `NOVA_E2E_PICK_FOLDER` is the pick (unset: none). Logs whether one was picked.
 #[tauri::command]
 pub async fn clone_pick_folder(window: tauri::WebviewWindow, start: Option<String>, projects: Option<bool>) -> Result<Option<String>, String> {
     let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     blocking(move || {
         timed_with("clone", "pick folder", OkLevel::Info, |kv| {
             let r = if crate::e2e::active() {
-                Ok(std::env::var("HELM_E2E_PICK_FOLDER").ok().filter(|s| !s.is_empty()))
+                Ok(std::env::var("NOVA_E2E_PICK_FOLDER").ok().filter(|s| !s.is_empty()))
             } else {
                 crate::clone::pick_folder(start.as_deref(), owner, if projects == Some(true) { "Your projects folder" } else { "Clone into this folder" })
             };
@@ -945,7 +945,7 @@ pub fn clone_cancel(state: tauri::State<'_, Arc<crate::clone::Clones>>, id: Stri
     state.cancel(&id);
 }
 
-/// Where hook state files go, for the shells' `HELM_AGENT_DIR`.
+/// Where hook state files go, for the shells' `NOVA_AGENT_DIR`.
 #[derive(serde::Serialize)]
 pub struct AgentsInfo {
     pub dir: String,
@@ -1290,13 +1290,13 @@ pub async fn team_left() -> Result<Vec<team_git::Left>, String> {
     .await?
 }
 
-/// The team is at work in this Helm: no other one can touch it. False: it is at work in another Helm.
+/// The team is at work in this Nova: no other one can touch it. False: it is at work in another Nova.
 #[tauri::command]
 pub async fn team_hold(team: String) -> Result<bool, String> {
     blocking(move || team_git::claim(&team)).await?
 }
 
-/// The team is over in this Helm.
+/// The team is over in this Nova.
 #[tauri::command]
 pub async fn team_release(team: String) -> Result<(), String> {
     blocking(move || team_git::unclaim(&team)).await
@@ -1399,7 +1399,7 @@ pub async fn team_result(top: String, team: String) -> Result<team_git::Outcome,
 }
 
 /// The hook state watcher: a change in the agents folder streams to
-/// `on_change`. Separate from the project watcher, which ignores Helm's own
+/// `on_change`. Separate from the project watcher, which ignores Nova's own
 /// data folder.
 pub struct AgentsWatcher(pub Watcher);
 
@@ -1424,14 +1424,14 @@ pub async fn agents_watch(
 }
 
 fn hook_exe() -> Result<std::path::PathBuf, String> {
-    std::env::current_exe().map_err(|e| format!("could not find Helm's own program: {e}"))
+    std::env::current_exe().map_err(|e| format!("could not find Nova's own program: {e}"))
 }
 
 fn claude_settings() -> Result<std::path::PathBuf, String> {
     agents::claude_settings().ok_or_else(|| "could not find Claude Code's folder".to_string())
 }
 
-/// The user installed or uninstalled the hooks: Helm never does it by itself again.
+/// The user installed or uninstalled the hooks: Nova never does it by itself again.
 fn note_hooks_choice() {
     if let Err(e) = settings::mark_hooks_chosen() {
         tracing::warn!(
@@ -1455,14 +1455,14 @@ pub async fn hooks_plan() -> Result<agents::HooksPlan, String> {
     .await?
 }
 
-/// After Helm's own install of Claude Code from Settings: the hooks go in (`auto_install`: never after an Uninstall).
+/// After Nova's own install of Claude Code from Settings: the hooks go in (`auto_install`: never after an Uninstall).
 #[tauri::command]
 pub async fn hooks_auto() -> Result<(), String> {
     blocking(|| agents::auto_install_here(true)).await
 }
 
 /// Settings > Agents > Install (only from the user's click): backs up
-/// Claude Code's settings.json and merges Helm's hooks into it.
+/// Claude Code's settings.json and merges Nova's hooks into it.
 #[tauri::command]
 pub async fn hooks_install() -> Result<agents::HooksDone, String> {
     blocking(move || {
@@ -1494,7 +1494,7 @@ fn codex_hooks_file() -> Result<std::path::PathBuf, String> {
     crate::codexhooks::file().ok_or_else(|| "Codex's folder was not found".into())
 }
 
-/// Live status of Codex windows (codexhooks.rs): whether Helm's hooks are in Codex's hooks.json.
+/// Live status of Codex windows (codexhooks.rs): whether Nova's hooks are in Codex's hooks.json.
 #[tauri::command]
 pub async fn codex_hooks_look() -> Result<bool, String> {
     blocking(|| crate::codexhooks::on(&codex_hooks_file()?, &hook_exe()?)).await?
@@ -1560,7 +1560,7 @@ pub fn codex_auto_gone(key: String) {
     crate::codexauto::gone(&key);
 }
 
-/// Helm's two Claude Code mods (mods.rs): in use, the user's own, or off.
+/// Nova's two Claude Code mods (mods.rs): in use, the user's own, or off.
 #[tauri::command]
 pub async fn mods_look() -> Result<Vec<crate::mods::Mod>, String> {
     mods_run("mods look", OkLevel::Debug, |home, _| crate::mods::look(home)).await
@@ -1572,7 +1572,7 @@ pub async fn mods_install() -> Result<Vec<crate::mods::Mod>, String> {
     mods_run("mods install", OkLevel::Info, crate::mods::install).await
 }
 
-/// Only from the user's click: takes exactly Helm's copies out again.
+/// Only from the user's click: takes exactly Nova's copies out again.
 #[tauri::command]
 pub async fn mods_remove() -> Result<Vec<crate::mods::Mod>, String> {
     mods_run("mods remove", OkLevel::Info, crate::mods::remove).await
@@ -1594,7 +1594,7 @@ async fn mods_run(
     .await?
 }
 
-/// Settings > Agents > Uninstall: removes exactly Helm's hooks (after a backup).
+/// Settings > Agents > Uninstall: removes exactly Nova's hooks (after a backup).
 #[tauri::command]
 pub async fn hooks_uninstall() -> Result<agents::HooksDone, String> {
     blocking(move || {
@@ -1612,7 +1612,7 @@ pub async fn hooks_uninstall() -> Result<agents::HooksDone, String> {
 
 /// A desktop notification (an agent finished, failed or waits). The text is
 /// shown, never logged. Sandbox mode logs it and shows nothing. A click on it
-/// brings Helm to the front and tells the page (`on_click`), which shows the
+/// brings Nova to the front and tells the page (`on_click`), which shows the
 /// window it was about.
 #[tauri::command]
 pub fn agent_notify(
@@ -1857,7 +1857,7 @@ pub async fn replace_apply(
 }
 
 /// Puts back what the last replace wrote (files changed since are left alone;
-/// `skip`, files with unsaved edits in Helm, are kept for a later Undo).
+/// `skip`, files with unsaved edits in Nova, are kept for a later Undo).
 #[tauri::command]
 pub async fn replace_undo(
     state: ReplaceState<'_>,
@@ -2139,7 +2139,7 @@ pub async fn jobs_log(state: TasksState<'_>, id: String) -> Result<Vec<String>, 
 
 // ---- dev servers (round 11) ------------------------------------------------
 
-/// The listening ports worth showing (dev servers, ports under a Helm terminal,
+/// The listening ports worth showing (dev servers, ports under a Nova terminal,
 /// processes in a project), asked only while the Servers tab, a server card or a
 /// preview window is open. Logs counts only: never command lines or folders.
 #[tauri::command]
@@ -2216,7 +2216,7 @@ pub async fn open_url(url: String) -> Result<(), String> {
 #[derive(serde::Serialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum UpdateCheck {
-    /// A newer Helm can be installed.
+    /// A newer Nova can be installed.
     Newer { offer: crate::update::Offer },
     /// This is the latest.
     Same,
@@ -2227,10 +2227,10 @@ pub enum UpdateCheck {
 }
 
 fn update_override() -> Option<String> {
-    crate::update::sandbox_only(e2e::active(), std::env::var("HELM_UPDATE_URL").ok())
+    crate::update::sandbox_only(e2e::active(), std::env::var("NOVA_UPDATE_URL").ok())
 }
 
-/// Asks GitHub whether a newer Helm exists. `manual`: the person pressed Check now, so it asks whatever the switch
+/// Asks GitHub whether a newer Nova exists. `manual`: the person pressed Check now, so it asks whatever the switch
 /// says. Logged: the outcome only (never the version, the notes or an address).
 #[tauri::command]
 pub async fn update_check(
@@ -2321,8 +2321,8 @@ pub fn update_cancel(state: tauri::State<'_, crate::update::UpdateState>) {
     state.cancel();
 }
 
-/// Uses the downloaded installer. `now`: starts it (silent, then Helm opens again) and ends Helm; the page has
-/// already asked about unsaved files. Not `now`: installs it when Helm closes, without opening Helm again.
+/// Uses the downloaded installer. `now`: starts it (silent, then Nova opens again) and ends Nova; the page has
+/// already asked about unsaved files. Not `now`: installs it when Nova closes, without opening Nova again.
 #[tauri::command]
 pub async fn update_install(
     now: bool,
@@ -2353,13 +2353,13 @@ pub fn update_unschedule(state: tauri::State<'_, crate::update::UpdateState>) {
     state.schedule(false);
 }
 
-/// Helm's past versions, from the changelog built into the program (Settings > What's new).
+/// Nova's past versions, from the changelog built into the program (Settings > What's new).
 #[tauri::command]
 pub fn changelog() -> Vec<crate::update::Release> {
     crate::update::changelog()
 }
 
-/// The "Check for updates when Helm starts" switch: sets it when `on` is given, and answers with its value.
+/// The "Check for updates when Nova starts" switch: sets it when `on` is given, and answers with its value.
 #[tauri::command]
 pub async fn update_settings(on: Option<bool>) -> Result<bool, String> {
     blocking(move || {
@@ -2378,9 +2378,9 @@ pub async fn update_settings(on: Option<bool>) -> Result<bool, String> {
     .await?
 }
 
-// ---- Nova's Google AI keys (nova.rs) ---------------------------------------------------
+// ---- Nova AI's Google AI keys (nova.rs) ---------------------------------------------------
 
-/// Nova's keys in failover order (id, label, last four characters, missing, unreadable). Never a secret.
+/// Nova AI's keys in failover order (id, label, last four characters, missing, unreadable). Never a secret.
 #[tauri::command]
 pub async fn nova_keys() -> Result<Vec<nova::KeyInfo>, String> {
     blocking(move || {
@@ -2435,7 +2435,7 @@ pub async fn nova_key_remove(
     .await?
 }
 
-/// Moves a key one place up in the failover order (Settings > Nova keys and usage's up arrow). Acts at once
+/// Moves a key one place up in the failover order (Settings > Nova AI keys and usage's up arrow). Acts at once
 /// (not part of Settings' Apply).
 #[tauri::command]
 pub async fn nova_key_up(id: String) -> Result<(), String> {
@@ -2474,7 +2474,7 @@ pub async fn nova_key_test(
 
 /// Checks whether a stored key can search the web (round 71 A; the user, 2026-12-13): one small
 /// `generateContent` with Google Search on the text rung's model (never in sandbox mode, where the
-/// secret's prefix answers). The answer, `yes`, `no` or `unknown`, is kept per key id in Helm's
+/// secret's prefix answers). The answer, `yes`, `no` or `unknown`, is kept per key id in Nova's
 /// settings file (yes or no only). A `yes` counts as one request in the usage meter. Logged as
 /// `key search checked` with the word only.
 #[tauri::command]
@@ -2518,7 +2518,7 @@ pub async fn nova_key_paste(
     .await?
 }
 
-// ---- Nova's Tavily search key (nova.rs, nova_web.rs) -----------------------------------
+// ---- Nova AI's Tavily search key (nova.rs, nova_web.rs) -----------------------------------
 // Logged as `nova search key` with `op` and `outcome` words only: never the key, its last four
 // characters or the clipboard.
 
@@ -2538,7 +2538,7 @@ pub async fn nova_search_key(state: tauri::State<'_, Arc<nova_session::Nova>>) -
     .await?
 }
 
-/// The Tavily key as Settings reads it, with what Helm saw of Google Search in this run (W22),
+/// The Tavily key as Settings reads it, with what Nova saw of Google Search in this run (W22),
 /// else the first usable key's search check (`nova::google_lane`: `on`, `refused`, `no`, `unknown`).
 fn key_view(session: &nova_session::Nova, info: nova::SearchKeyInfo) -> crate::nova_web::KeyView {
     let keys = nova::keys();
@@ -2628,7 +2628,7 @@ fn unix_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-/// Nova's web search through Tavily (`nova_web`): `{hits: [{title, uri, snippet, date}],
+/// Nova AI's web search through Tavily (`nova_web`): `{hits: [{title, uri, snippet, date}],
 /// credits}` or a fixed code (`EGROUNDED`, `ENOKEY`, `EQUERY`, `ECAP:minute|day`, `EUNREAD`,
 /// `EREFUSED`, `ELIMIT`, `ERATE`, `ENET`, `EFAILED`). Sandbox mode never calls out
 /// (`SandboxSearch`). Logged as `nova web search` with the outcome word, the HTTP status, the
@@ -2682,9 +2682,9 @@ pub async fn nova_web_search(
     result
 }
 
-// ---- Nova's voices and personality (nova.rs) -------------------------------------------
+// ---- Nova AI's voices and personality (nova.rs) -------------------------------------------
 
-/// Nova's voices: Google's 30 named Live voices (first key that has its secret; read once a
+/// Nova AI's voices: Google's 30 named Live voices (first key that has its secret; read once a
 /// run), else the built-in copy (no key, no network, sandbox mode). Logs the source and count.
 #[tauri::command]
 pub async fn nova_voices() -> Result<Vec<nova::Voice>, String> {
@@ -2701,13 +2701,13 @@ pub async fn nova_voices() -> Result<Vec<nova::Voice>, String> {
     .await?
 }
 
-/// Nova's voice and personality from Helm's settings file.
+/// Nova AI's voice and personality from Nova's settings file.
 #[tauri::command]
 pub async fn nova_prefs_get() -> Result<nova::NovaPrefs, String> {
     blocking(nova::prefs_get).await
 }
 
-/// Saves Nova's voice and personality. The log names which settings changed, never their values
+/// Saves Nova AI's voice and personality. The log names which settings changed, never their values
 /// (no voice, persona or device names, never the user's own text).
 #[tauri::command]
 pub async fn nova_prefs_set(
@@ -2730,9 +2730,9 @@ pub async fn nova_prefs_set(
     .await?
 }
 
-// ---- Nova's memory (nova_memory.rs) ---------------------------------------------------
+// ---- Nova AI's memory (nova_memory.rs) ---------------------------------------------------
 //
-// The vault's notes and profile for the Memory card, the "About you" form and Nova's memory
+// The vault's notes and profile for the Memory card, the "About you" form and Nova AI's memory
 // tools. Logged as area "memory" with the op, the outcome, counts or sizes and the time: never
 // a note's text, title, tags, a query, a folder or a file name (the vault's errors name none).
 
@@ -2818,7 +2818,7 @@ pub async fn memory_edit(id: String, text: String, tags: Vec<String>) -> Result<
 /// Forget: the note goes to the Recycle Bin (after the page asked).
 #[tauri::command]
 pub async fn memory_forget(window: tauri::WebviewWindow, id: String) -> Result<(), String> {
-    // Helm's window owns any prompt Windows shows (0: none known).
+    // Nova's window owns any prompt Windows shows (0: none known).
     let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     blocking(move || timed_with("memory", "forget", OkLevel::Info, |_kv| vault()?.forget(&id, owner))).await?
 }
@@ -2836,7 +2836,7 @@ pub async fn memory_list() -> Result<Vec<nova_memory::Note>, String> {
     .await?
 }
 
-/// Settings > Nova: the vault folder (also while memory is off), the switch, and whether the
+/// Settings > Nova AI: the vault folder (also while memory is off), the switch, and whether the
 /// "About you" form was shown.
 #[tauri::command]
 pub async fn memory_dir_get() -> Result<nova_memory::DirInfo, String> {
@@ -2850,7 +2850,7 @@ pub async fn memory_dir_get() -> Result<nova_memory::DirInfo, String> {
     .await?
 }
 
-/// Settings > Nova's Change folder, the switch, and marking the "About you" form shown
+/// Settings > Nova AI's Change folder, the switch, and marking the "About you" form shown
 /// (`None`: unchanged; a blank folder: the default again). Answers what is saved now.
 #[tauri::command]
 pub async fn memory_dir_set(dir: Option<String>, on: Option<bool>, asked: Option<bool>) -> Result<nova_memory::DirInfo, String> {
@@ -2883,12 +2883,12 @@ pub async fn memory_open_dir() -> Result<(), String> {
     .await?
 }
 
-// ---- Nova's voice sessions (nova_session) --------------------------------------------
+// ---- Nova AI's voice sessions (nova_session) --------------------------------------------
 
-/// Starts a Nova conversation: picks a key and rung, opens the speaker and the microphone,
+/// Starts a Nova AI conversation: picks a key and rung, opens the speaker and the microphone,
 /// then runs the session on Tauri's runtime, telling the page through `on_event`. `tools` is the
 /// page's tool catalog (`novaTools()`; checked by `nova_live::tool_list`, at most 32 KB): a catalog
-/// the check refuses starts Nova without tools, talking only (`nova_live::tools_or_talk` logs it).
+/// the check refuses starts Nova AI without tools, talking only (`nova_live::tools_or_talk` logs it).
 /// Errors: `EBUSY` (a talk runs; a sample or a said line in the slot is stopped and the talk
 /// starts held until it has ended, `Nova::claim`), `ENOKEY` (no usable key), `ENOMIC`.
 #[tauri::command]
@@ -2900,7 +2900,7 @@ pub async fn nova_start(
     tools: Option<serde_json::Value>,
     wake: Option<bool>,
 ) -> Result<(), String> {
-    // a warm-up going on (Settings > Nova) gives way to the talk, and so does a Play still waiting
+    // a warm-up going on (Settings > Nova AI) gives way to the talk, and so does a Play still waiting
     samples.stop_warm();
     samples.plays_off();
     let tools = crate::nova_live::tools_or_talk(tools.unwrap_or(serde_json::Value::Null));
@@ -2910,7 +2910,7 @@ pub async fn nova_start(
         timed_with("nova", "start", OkLevel::Info, |kv| {
             // `wake`: the page starts this talk because the phrase was heard (never for a click, so
             // a click soon after a wake is a talk like any other). Such a talk plays a chime, ends
-            // soon when nobody speaks to Nova, and gets what was said since the phrase when the
+            // soon when nobody speaks to Nova AI, and gets what was said since the phrase when the
             // listener still has that wake to hand over (nova_session's notes)
             let early = wake.then(|| {
                 let claim = listener.claim();
@@ -2926,7 +2926,7 @@ pub async fn nova_start(
     Ok(())
 }
 
-/// The page's answer to a Nova tool call (`id` is the one its `tool` event carried): the session
+/// The page's answer to a Nova AI tool call (`id` is the one its `tool` event carried): the session
 /// sends it to Gemini when that call is still pending, else drops it. False when no session runs.
 /// Never logged here (the session logs the tool's word, ok and ms).
 #[tauri::command]
@@ -2934,9 +2934,9 @@ pub fn nova_tool_result(state: tauri::State<'_, Arc<nova_session::Nova>>, id: St
     state.tool_result(id, result)
 }
 
-/// The voice and style just saved (Settings > Nova, or Nova's own `nova_settings`) for the running
-/// conversation: read from Helm's settings file (never from the page) and handed to the session,
-/// which reconnects with them after Nova's reply. False when no session runs. Logs only that.
+/// The voice and style just saved (Settings > Nova AI, or Nova AI's own `nova_settings`) for the running
+/// conversation: read from Nova's settings file (never from the page) and handed to the session,
+/// which reconnects with them after Nova AI's reply. False when no session runs. Logs only that.
 #[tauri::command]
 pub async fn nova_restyle(state: tauri::State<'_, Arc<nova_session::Nova>>, seq: Option<u64>) -> Result<bool, String> {
     let session = state.inner().clone();
@@ -2949,7 +2949,7 @@ pub async fn nova_restyle(state: tauri::State<'_, Arc<nova_session::Nova>>, seq:
     .await
 }
 
-/// Esc while Nova speaks: her voice stops at once and the rest of that reply is dropped; the talk
+/// Esc while Nova AI speaks: her voice stops at once and the rest of that reply is dropped; the talk
 /// goes on. Answers whether there was a voice to cut (the page then lets the Esc through when
 /// not). Logs only that.
 #[tauri::command]
@@ -2959,7 +2959,7 @@ pub async fn nova_hush(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Resu
     Ok(cut)
 }
 
-/// A typed turn for the running talk (the page's "Type to Nova"): cleaned and cut
+/// A typed turn for the running talk (the page's "Type to Nova AI"): cleaned and cut
 /// (`text_turn_text`; empty is `EINVAL: empty`), then `sent`, `queued` (the talk is connecting:
 /// it goes once the setup is answered), `busy` (a sample holds the talk, a goodbye is under way,
 /// or the text rung) or `none` (no talk). The session logs its length and outcome, never the text.
@@ -2969,9 +2969,9 @@ pub async fn nova_text_turn(state: tauri::State<'_, Arc<nova_session::Nova>>, te
     Ok(state.text_turn(t).await)
 }
 
-/// Helm's own cue into the running talk (a Claude window finished, failed or waits, a reminder
+/// Nova's own cue into the running talk (a Claude window finished, failed or waits, a reminder
 /// or a timer is due, a project's CI or deploy ended): Rust builds the sentence from its fixed table (`cue_line`, always
-/// English: `CUE_RULE` tells Nova to say it in the talk's language) with at most 8 window names
+/// English: `CUE_RULE` tells Nova AI to say it in the talk's language) with at most 8 window names
 /// looked at, each cleaned by `cue_name`; an unknown kind or `n` 0 is `EINVAL`. Then `sent`,
 /// `busy` (never queued: the page retries) or `none` (no talk). Logs counts only.
 #[tauri::command]
@@ -2981,8 +2981,8 @@ pub async fn nova_cue(state: tauri::State<'_, Arc<nova_session::Nova>>, kind: St
     Ok(state.cue(line, names.len()).await)
 }
 
-/// Nova's planner (slice 5): plans the user's request `ask` into tool calls with the plan
-/// catalog the page sends (`catalog`, Helm's own declarations) on the text rung's model, with
+/// Nova AI's planner (slice 5): plans the user's request `ask` into tool calls with the plan
+/// catalog the page sends (`catalog`, Nova's own declarations) on the text rung's model, with
 /// the key the ladder picks now; one request counted in the usage meter on that key and model.
 /// Sandbox mode answers with `nova_plan::SandboxPlan` (no key, no network). Errors: `EINVAL`
 /// (an empty request, a catalog over `CATALOG_MAX` characters), `ENOKEY`, `EOUT`, `ENET`,
@@ -3025,7 +3025,7 @@ pub fn nova_stop(state: tauri::State<'_, Arc<nova_session::Nova>>) -> bool {
     stopped
 }
 
-/// Today's Gemini use (Settings > Nova keys and usage, Nova's `nova_usage` tool): what Helm counted since
+/// Today's Gemini use (Settings > Nova AI keys and usage, Nova AI's `nova_usage` tool): what Nova counted since
 /// midnight Pacific per key (its place and label, never the key) and rung, with the free limits
 /// kept in code. Logs counts only.
 #[tauri::command]
@@ -3049,17 +3049,17 @@ pub async fn nova_usage(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Res
 
 // ---- "Hey Nova", the wake word (nova_wake.rs) ---------------------------------------------
 
-/// A sample runs, or a talk with its microphone on: they own the microphone, so the wake word listener lets go of it (not a talk paused because Helm is out of focus).
+/// A sample runs, or a talk with its microphone on: they own the microphone, so the wake word listener lets go of it (not a talk paused because Nova is out of focus).
 fn wake_busy(session: &Arc<nova_session::Nova>) -> nova_wake::Busy {
     let s = session.clone();
     Arc::new(move || s.busy_for_wake())
 }
 
-/// On a wake Helm's window comes to the front and maximizes (the user's decision, the Nova spec
+/// On a wake Nova's window comes to the front and maximizes (the user's decision, the Nova AI spec
 /// of 2026-12-06), before the page hears of the wake: restored when minimized, maximized, then
 /// focused the way Tauri does it (when Windows refuses the foreground to a background program,
-/// tao taps Alt and asks again). If Helm still is not in front a moment later, its taskbar
-/// button flashes; Nova answers by voice either way. Never in sandbox mode (a test window never
+/// tao taps Alt and asks again). If Nova still is not in front a moment later, its taskbar
+/// button flashes; Nova AI answers by voice either way. Never in sandbox mode (a test window never
 /// takes the focus). The calls run off the listener's thread; Tauri hands them to the main one.
 fn wake_front(window: &tauri::WebviewWindow) {
     if crate::e2e::active() {
@@ -3118,7 +3118,7 @@ pub async fn nova_wake_watch(
     .await?
 }
 
-/// Downloads the wake word's missing model files (Settings > Nova's Try again): one download at
+/// Downloads the wake word's missing model files (Settings > Nova AI's Try again): one download at
 /// a time, a second call joins the running one; its progress and end come on the wake channel.
 /// Nothing while the switch is off. Answers the switch, the files and the state.
 #[tauri::command]
@@ -3145,8 +3145,8 @@ pub async fn nova_wake_get(wake: tauri::State<'_, Arc<nova_wake::Wake>>) -> Resu
     blocking(move || wake.info()).await
 }
 
-/// Turns the wake word on or off (Settings > Nova's switch, Nova's own `nova_settings`): saved
-/// in Helm's settings file, and the listener starts or ends at once. Turned on without the model
+/// Turns the wake word on or off (Settings > Nova AI's switch, Nova AI's own `nova_settings`): saved
+/// in Nova's settings file, and the listener starts or ends at once. Turned on without the model
 /// files, they are downloaded first; turned off, a running download stops.
 #[tauri::command]
 pub async fn nova_wake_set(
@@ -3165,8 +3165,8 @@ pub async fn nova_wake_set(
     .await?
 }
 
-/// The page says the listener must not hear now (Claude's dictation records, Nova is switched
-/// off, the tour holds Nova) or may again. Logs only a change.
+/// The page says the listener must not hear now (Claude's dictation records, Nova AI is switched
+/// off, the tour holds Nova AI) or may again. Logs only a change.
 #[tauri::command]
 pub fn nova_wake_hold(wake: tauri::State<'_, Arc<nova_wake::Wake>>, on: bool) {
     if wake.hold(on) {
@@ -3174,7 +3174,7 @@ pub fn nova_wake_hold(wake: tauri::State<'_, Arc<nova_wake::Wake>>, on: bool) {
     }
 }
 
-/// Opens the folder Helm looks in for the wake word's model files (made when it is not there).
+/// Opens the folder Nova looks in for the wake word's model files (made when it is not there).
 #[tauri::command]
 pub async fn nova_wake_folder() -> Result<(), String> {
     blocking(move || {
@@ -3198,13 +3198,13 @@ pub fn nova_wake_feed(wake: tauri::State<'_, Arc<nova_wake::Wake>>, ms: u32, lev
     wake.feed(ms, level)
 }
 
-/// The audio devices for Settings > Nova (names; the log gets counts only).
+/// The audio devices for Settings > Nova AI (names; the log gets counts only).
 #[tauri::command]
 pub async fn nova_devices() -> Result<crate::nova_audio::Devices, String> {
     blocking(nova_session::devices).await
 }
 
-/// Nova check (round 81 B): the microphone privacy switches, the devices, what the ladder would
+/// Nova AI check (round 81 B): the microphone privacy switches, the devices, what the ladder would
 /// pick now, when today's counts reset and whether Google answers. Sandbox mode answers a fixed
 /// fake (no registry, no network). Logs the mic state word, the pick kind, the device counts and
 /// whether Google answered; never device names, key labels or the address.
@@ -3228,10 +3228,10 @@ pub async fn nova_check(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Res
     .await?
 }
 
-/// Nova check's slow mark: the connection check alone may take its whole timeout.
+/// Nova AI check's slow mark: the connection check alone may take its whole timeout.
 const NOVA_CHECK_SLOW_MS: u128 = nova_check::NET_TIMEOUT.as_millis() + 1_000;
 
-/// Opens Windows' microphone privacy page (Nova check's Fix). Takes nothing from the page; does
+/// Opens Windows' microphone privacy page (Nova AI check's Fix). Takes nothing from the page; does
 /// nothing in sandbox mode.
 #[tauri::command]
 pub async fn nova_mic_privacy() -> Result<(), String> {
@@ -3256,8 +3256,8 @@ fn sample_key(kind: &str, lang: &str, p: &settings::NovaPrefs, model: &str) -> S
     })
 }
 
-/// The prefs a sample plays with: the page's draft (Settings > Nova, round 44 A), else the saved
-/// ones; `voice` reads in the voice given. Blocking (reads Helm's settings file).
+/// The prefs a sample plays with: the page's draft (Settings > Nova AI, round 44 A), else the saved
+/// ones; `voice` reads in the voice given. Blocking (reads Nova's settings file).
 fn sample_prefs(kind: &str, voice: String, draft: Option<settings::NovaPrefs>) -> settings::NovaPrefs {
     let saved = nova::prefs_get();
     let mut p = match draft {
@@ -3302,7 +3302,7 @@ async fn sample_claim<T: Send + 'static>(
     }
 }
 
-/// One short session that speaks and closes (Settings > Nova's Play and Hear it): `kind` `voice`
+/// One short session that speaks and closes (Settings > Nova AI's Play and Hear it): `kind` `voice`
 /// (a fixed line) or `hear` (good morning in the personality), `lang` `en` or `he`, with the
 /// page's draft `prefs` (the saved ones when absent). A sample that played whole is kept
 /// (`nova_samples`): a replay plays from there at once with no request. `on` gets
@@ -3433,7 +3433,7 @@ pub async fn nova_sample(
     nova_session::sample_result(reason).map(|()| "miss".to_string())
 }
 
-/// One line in Nova's voice outside a talk (an event set to Speak in Settings > Nova "Tell me
+/// One line in Nova AI's voice outside a talk (an event set to Speak in Settings > Nova AI "Tell me
 /// when it is done": a Claude window, CI and deploys, a due reminder or timer): the sentence comes from `cue_line`'s fixed table (`lang`
 /// `he` is Hebrew, anything else English; at most 8 window names looked at, each cleaned by
 /// `cue_name`) and plays as a sample with `SAMPLE_SYSTEM` in the saved voice and speaker. Never
@@ -3488,7 +3488,7 @@ pub fn nova_sample_stop(state: tauri::State<'_, Arc<nova_session::Nova>>, sample
     state.stop_sample()
 }
 
-/// Fetches the draft's sample ahead (Settings > Nova: a voice, personality or humor picked), so
+/// Fetches the draft's sample ahead (Settings > Nova AI: a voice, personality or humor picked), so
 /// its Play sounds at once: `WARM_WAIT` after the last pick, one at a time (a newer pick stops
 /// the one going on), at most `WARM_PER_MIN` a minute, never during a talk or a sample, never
 /// without a key, never on the text rung, nothing when it is kept already. It never sounds and

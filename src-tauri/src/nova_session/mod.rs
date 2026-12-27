@@ -1,4 +1,4 @@
-//! Nova's session engine: one Gemini Live conversation at a time, run in Rust (microphone in,
+//! Nova AI's session engine: one Gemini Live conversation at a time, run in Rust (microphone in,
 //! voice out), told to the page as `NovaEvent`s over a `Channel`.
 //!
 //! `prepare` claims the one session slot (`EBUSY`), picks the key and rung (`Ladder`; `ENOKEY`),
@@ -18,20 +18,20 @@
 //! sends `State{resting}` and `Ended` last.
 //!
 //! Tool calls: `end_conversation` is Rust's own; a call of a tool the page declared (`nova_start`'s
-//! list) goes to the page as `Tool` with Helm's own id (state `working`) and is answered once:
+//! list) goes to the page as `Tool` with Nova's own id (state `working`) and is answered once:
 //! with the page's result (`nova_tool_result`), or `TOOL_SLOW_TEXT` after `TOOL_WAIT`. Gemini's
 //! cancel, the timeout and a dropped link send `ToolCancel` to the page; a dropped link's calls
 //! are never answered (not on the resumed link either), and a late answer is dropped. Any other
 //! name is answered "Not available yet." at once.
 //!
 //! Restyle (round 43 A): a voice or style the page saved mid-talk (`Nova::restyle`, `nova_restyle`)
-//! waits for a quiet moment after Nova's reply (listening, nothing playing or pending, the user
+//! waits for a quiet moment after Nova AI's reply (listening, nothing playing or pending, the user
 //! not talking; or `RESTYLE_WAIT` with no reply), then the link is closed and the session
 //! connects again at once on the same key and rung, fresh (never with the resumption handle: a
 //! resumed session keeps the voice it started with, the user heard the old voice until a
 //! restart, 2026-12-07), with the new voice and system text plus the talk's last lines as
 //! context (`CONTEXT_HEAD`, Rust's own caption text, never logged). Once that setup is answered
-//! Nova is asked for one short line in the new voice (`RESTYLE_SAY`) and the page hears
+//! Nova AI is asked for one short line in the new voice (`RESTYLE_SAY`) and the page hears
 //! `Restyled`. Words the user says while it reconnects are kept as on the first connect (the
 //! last `EARLY_MAX`, sent after the setup is answered); a drop of that reconnect throws them
 //! away and connects fresh again (up to `RECONNECTS`). The text rung keeps its style until the
@@ -44,12 +44,12 @@
 //! A talk the wake word started (`Env::wake`, from `nova_wake::Claim`): a soft chime plays first
 //! (`chime`, through the talk's own speaker, so the echo canceller knows it), what was said
 //! since the phrase comes in ahead of the microphone's first frame (`bridge`: the listener
-//! keeps hearing until the talk's own microphone brings sound), the system text tells Nova to end the
+//! keeps hearing until the talk's own microphone brings sound), the system text tells Nova AI to end the
 //! talk when nobody speaks to her (`WAKE_RULE`), and a talk in which Google heard no words
 //! within `WAKE_WAIT` of going live ends `quiet` (a false wake never streams the room for long).
 //!
 //! Logs: states of the session, rung, counts, timings, levels and failure kinds only; tool names
-//! only as Helm's fixed words (`nova_live::tool_word`); never transcripts, prompts, arguments,
+//! only as Nova's fixed words (`nova_live::tool_word`); never transcripts, prompts, arguments,
 //! results, device names or keys.
 
 use std::future::Future;
@@ -134,13 +134,13 @@ const GOODBYE_WAIT: Duration = Duration::from_millis(2_500);
 /// The longest the goodbye waits for its turn to complete before it ends once playback is done.
 const GOODBYE_CAP: Duration = Duration::from_secs(8);
 /// The user's goodbye (`bye_said`) counts once no more words came for this long and they are
-/// silent (or at once when Nova's reply begins): "bye Nova, and open Claude" is no goodbye.
+/// silent (or at once when Nova AI's reply begins): "bye Nova AI, and open Claude" is no goodbye.
 const BYE_SETTLE: Duration = Duration::from_millis(400);
-/// After it: no sound from Nova this long ends the talk at once ...
+/// After it: no sound from Nova AI this long ends the talk at once ...
 const BYE_SILENT: Duration = Duration::from_secs(1);
 /// ... and her goodbye line is cut at this (from when the goodbye was heard).
 const BYE_CAP: Duration = Duration::from_millis(2_500);
-/* A goodbye after a request in the same utterance ("open Claude in helm and fix the tests,
+/* A goodbye after a request in the same utterance ("open Claude in nova and fix the tests,
    thanks, bye Nova"): the microphone still stops when it counts, but the turn is done first:
    its calls (also ones that come after) run and are answered and her reply finishes. The talk
    ends once nothing is pending, no reply plays and nothing came for `BYE_QUIET`, at the latest
@@ -162,7 +162,7 @@ const NO_REPLY: Duration = Duration::from_secs(8);
 /* The stall watchdog (2026-12-08, docs/ROADMAP.md "Now" 1): a half-dead link takes what is
    sent and never answers, and nothing fails. `STALL_WAIT` after the user's last words reached
    the link (at least `STALL_VOICE` of voice since Google's last frame), or after a tool answer or
-   a text Helm sent, with no frame of any kind from Google since: the link is dropped and the
+   a text Nova sent, with no frame of any kind from Google since: the link is dropped and the
    talk reconnects with its resumption handle (`STALL_TEXT` beside NOVA AI once it is back). Shorter
    than `QUIET`, which would end the talk first. A second stall with nothing heard or said in
    between is the room (noise Google does not take as words), not the link: logged, no reconnect. */
@@ -177,7 +177,7 @@ const STALL_LEARN: Duration = Duration::from_secs(2);
 pub(crate) struct Diag {
     /// Microphone frames sent to Gemini (the talk's own and the wake's handed ones).
     pub sent: u32,
-    /// Kept back by the playback gate (Nova's voice playing, or its short tail).
+    /// Kept back by the playback gate (Nova AI's voice playing, or its short tail).
     pub gate: u32,
     /// Dropped while a sample holds the talk.
     pub hold: u32,
@@ -199,12 +199,12 @@ pub(crate) struct Diag {
     /// Missed-action nudges sent (`MissGuard`), and those a tool call followed.
     pub nudged: u32,
     pub rescued: u32,
-    /// Microphone frames dropped while Helm was not in focus.
+    /// Microphone frames dropped while Nova was not in focus.
     pub away: u32,
     /// Stall watchdog firings (`STALL_WAIT`), reconnected or not.
     pub stalled: u32,
 }
-/// The cleaned microphone kept while Nova speaks, sent before a barge's own frame.
+/// The cleaned microphone kept while Nova AI speaks, sent before a barge's own frame.
 const PREROLL: Duration = Duration::from_millis(320);
 /// The longest a sample runs.
 const SAMPLE_MAX: Duration = Duration::from_secs(15);
@@ -228,9 +228,9 @@ pub(crate) fn log_barge(raw: f32, clean: f32, echo: f32, aec: bool) {
 }
 
 
-/// Whether a talk's microphone is paused: Helm's window is `away` (not focused). A talk the wake
-/// word started from another app keeps listening until Helm has had the focus in it once
-/// (`seen_focus`): Windows may refuse to bring Helm to the front, and waking Helm from elsewhere
+/// Whether a talk's microphone is paused: Nova's window is `away` (not focused). A talk the wake
+/// word started from another app keeps listening until Nova has had the focus in it once
+/// (`seen_focus`): Windows may refuse to bring Nova to the front, and waking Nova from elsewhere
 /// is the wake's purpose.
 pub fn mic_paused(away: bool, wake: bool, seen_focus: bool) -> bool {
     away && (!wake || seen_focus)
@@ -240,7 +240,7 @@ pub fn mic_paused(away: bool, wake: bool, seen_focus: bool) -> bool {
 /// for the user's approval, and the guard keeps out of it (the page's `NOVA_APPROVE_MS`).
 pub(crate) const APPROVE_WAIT: Duration = Duration::from_secs(120);
 
-/// A tool answer that waits for the user: a spoken approval (`needs_approval`) or a yes to Nova's
+/// A tool answer that waits for the user: a spoken approval (`needs_approval`) or a yes to Nova AI's
 /// memory question (`needs_yes`). The eval keeps out the guard by the same rule.
 pub(crate) fn waits_for_user(result: &serde_json::Value) -> bool {
     ["needs_approval", "needs_yes"].iter().any(|k| result.get(*k).and_then(serde_json::Value::as_bool) == Some(true))
@@ -261,7 +261,7 @@ pub(crate) async fn hush_next(rx: &mut Option<mpsc::UnboundedReceiver<Hush>>) ->
     }
 }
 
-/// A line for the live talk: the user's typed turn (`Nova::text_turn`) or Helm's own cue
+/// A line for the live talk: the user's typed turn (`Nova::text_turn`) or Nova's own cue
 /// (`Nova::cue`, already a sentence of `cue_line`'s table).
 pub(super) enum Line {
     Typed(String),
@@ -280,8 +280,8 @@ pub(crate) async fn text_next(rx: &mut Option<TypedRx>) -> Option<Typed> {
 }
 
 /// The first sound of a reply: ms since the user's last voice frame.
-/// The page's declared tool that holds the map of Helm's rarer tools (part 710).
-const MAP_TOOL: &str = "helm_tool";
+/// The page's declared tool that holds the map of Nova's rarer tools (part 710).
+const MAP_TOOL: &str = "nova_tool";
 
 pub(crate) fn log_latency(last_voice: Instant) {
     tracing::info!(area = "nova", ms = last_voice.elapsed().as_millis() as u64, "nova reply latency");
@@ -381,7 +381,7 @@ enum Out {
     End(&'static str),
     /// Closed or dropped (`None`: no close reason, a setup that never came back, a goAway).
     Lost(Option<Fail>),
-    /// Closed by Helm for a new voice or style: connect again at once with the handle.
+    /// Closed by Nova for a new voice or style: connect again at once with the handle.
     Restyle,
 }
 
@@ -445,7 +445,7 @@ struct Session {
     restyle: Option<(NovaPrefs, Instant, u64)>,
     /// The names of the page's tools: only these calls go to the page.
     declared: HashSet<String>,
-    /// Tool calls the page runs, by Helm's call id. Cleared (never answered) when the link
+    /// Tool calls the page runs, by Nova's call id. Cleared (never answered) when the link
     /// drops, and with the session.
     pending: HashMap<String, Pending>,
     /// The size of the page's tool declarations (the `nova setup` log).
@@ -462,25 +462,25 @@ struct Session {
     /// The echo canceller and the barge gate, and the devices' key the canceller is kept under.
     ear: Ear,
     echo_key: String,
-    /// Esc while Nova speaks (`Nova::hush`); `None` once closed.
+    /// Esc while Nova AI speaks (`Nova::hush`); `None` once closed.
     hush_rx: Option<HushRx>,
     /// Typed turns (`Nova::text_turn`); `None` once closed.
     text_rx: Option<TypedRx>,
     /// A typed turn that came while the link was not live: sent right after the early words once
     /// the setup is answered (a newer one replaces it).
     typed: Option<String>,
-    /// The cleaned microphone held back while Nova speaks (the last `PREROLL`): a barge sends it
+    /// The cleaned microphone held back while Nova AI speaks (the last `PREROLL`): a barge sends it
     /// first, so the words that cut her short reach Gemini from their start.
     held: VecDeque<Vec<i16>>,
-    /// What the user said for the turn Nova answers or will answer (`stop_only`): late pieces
+    /// What the user said for the turn Nova AI answers or will answer (`stop_only`): late pieces
     /// that come after the reply began join it; cleared when a turn ends, a barge or a hush.
     utter: String,
-    /// What the user typed for the turn Nova answers or will answer (`on_text`), cleared with
+    /// What the user typed for the turn Nova AI answers or will answer (`on_text`), cleared with
     /// `utter`. Never part of `utter`: typed words never feed `bye_said`, `bye_alone` or
     /// `stop_only` (a typed goodbye or stop does not end the talk or cut her); the missed-action
     /// guard judges them as heard words (`nudge_maybe`).
     typed_words: String,
-    /// This reply answers only a stop word: it is dropped (Nova stays quiet).
+    /// This reply answers only a stop word: it is dropped (Nova AI stays quiet).
     hushed: bool,
     /// The first sound of the reply playing now (a late stop word still cuts it, `LATE_STOP`).
     reply_at: Option<Instant>,
@@ -515,8 +515,8 @@ struct Session {
     /// Google heard words of the user and no reply or call came yet: since when, and how many.
     no_reply: Option<(Instant, u32)>,
     /// The stall watchdog (`STALL_WAIT`): since when the link owes a frame (the user's last
-    /// words sent, or Helm's last answer or text), the voice sent since Google's last frame,
-    /// and whether Helm sent an answer or a text (no voice needed then).
+    /// words sent, or Nova's last answer or text), the voice sent since Google's last frame,
+    /// and whether Nova sent an answer or a text (no voice needed then).
     stall_at: Option<Instant>,
     stall_voice: Duration,
     stall_sent: bool,
@@ -533,7 +533,7 @@ struct Session {
     /// The user's words so far end with a goodbye (`bye_said`), from this piece on.
     bye_seen: Option<Instant>,
     /// The user's goodbye counted: nothing more of the microphone goes to Gemini, the talk ends
-    /// as `bye` once Nova's short line is done (`BYE_SILENT`, `BYE_CAP`).
+    /// as `bye` once Nova AI's short line is done (`BYE_SILENT`, `BYE_CAP`).
     bye_at: Option<Instant>,
     /// Reply audio came after it.
     bye_spoke: bool,
@@ -572,7 +572,7 @@ struct Session {
     /// The user's voice went to Gemini since the last reply began (the latency log).
     voiced: bool,
     peak: PlayPeak,
-    /// The dev talk record's microphone while Nova speaks (`nova_trace`): ms gathered and the
+    /// The dev talk record's microphone while Nova AI speaks (`nova_trace`): ms gathered and the
     /// loudest raw and cleaned levels, in 200 ms steps.
     tmic: (u32, f32, f32),
     /// The talk record's count of a reply's audio (samples, chunks) Gemini sent, for its turn end line.
@@ -605,7 +605,7 @@ struct Session {
     /// The talk's last finished lines (who, text), for a fresh connect mid-talk. Never logged.
     recent: VecDeque<(&'static str, String)>,
     /// A restyle's fresh connect (the page's save number, and whether the voice changed): once its
-    /// setup is answered the page hears `Restyled`, and Nova says one line (`RESTYLE_SAY`) only
+    /// setup is answered the page hears `Restyled`, and Nova AI says one line (`RESTYLE_SAY`) only
     /// when the voice changed; a style-only change goes on quietly.
     applying: Option<(u64, bool)>,
     /// A sample plays beside the talk (`Nova::claim`): true while it is held.
@@ -616,9 +616,9 @@ struct Session {
     guard: MissGuard,
     /// A tool answered `needs_approval` (the talk waits for the user's approval; `APPROVE_WAIT`).
     approval_at: Option<Instant>,
-    /// The microphone is paused because Helm is not in focus: since when (`mic_paused`).
+    /// The microphone is paused because Nova is not in focus: since when (`mic_paused`).
     paused: Option<Instant>,
-    /// Helm had the focus at some point of this talk (a wake's talk pauses only after that).
+    /// Nova had the focus at some point of this talk (a wake's talk pauses only after that).
     seen_focus: bool,
 }
 
@@ -847,7 +847,7 @@ impl Session {
             self.set_searching(false);
             self.rung = rung;
             self.connect_at = Instant::now();
-            // what Nova knows of the user, read again at each connect of a talk (it may have
+            // what Nova AI knows of the user, read again at each connect of a talk (it may have
             // changed in this talk): off the async threads, as it reads the vault's files, and
             // started now so a slow drive overlaps the connect
             let mut reading = matches!(self.mode, Mode::Talk).then(|| {
@@ -888,7 +888,7 @@ impl Session {
             // Google Search only in a talk with the page's tools (no `show`, no card for the
             // sources), only on the rungs that allow it, and not where Google refused it for this
             // key and rung in this run (`refuse_search`). Without it, a saved Tavily key gives web
-            // search through the page (`WEB_SEARCH_RULE`); else the system text says Nova cannot
+            // search through the page (`WEB_SEARCH_RULE`); else the system text says Nova AI cannot
             // search the web (`cannot_rule`)
             let search = matches!(self.mode, Mode::Talk)
                 && nova_ladder::grounded(rung)
@@ -1061,7 +1061,7 @@ impl Session {
         self.calls_settled(true);
     }
 
-    /// Answers one pending call on the link and logs it (Helm's word for the tool, ok, ms).
+    /// Answers one pending call on the link and logs it (Nova's word for the tool, ok, ms).
     fn answer(&mut self, link: &Link, p: Pending, result: serde_json::Value, timed_out: bool) {
         let ok = !timed_out && result.get("error").is_none();
         tracing::info!(
@@ -1103,7 +1103,7 @@ impl Session {
             self.approval_at = Some(Instant::now());
         }
         let result = if !result.is_object() {
-            json!({ "error": "Helm gave no answer." })
+            json!({ "error": "Nova gave no answer." })
         } else if result.to_string().len() > RESULT_MAX_BYTES {
             json!({ "error": RESULT_LONG_TEXT })
         } else {
@@ -1264,7 +1264,7 @@ impl Session {
                         self.typed_resolved("dropped");
                     }
                 }
-                // a restyle's fresh connect: the new voice and style are in use, and Nova says so
+                // a restyle's fresh connect: the new voice and style are in use, and Nova AI says so
                 // in one short line
                 if matches!(self.mode, Mode::Talk)
                     && let Some((seq, speak)) = self.applying.take()
@@ -1286,7 +1286,7 @@ impl Session {
             }
             ServerMsg::Audio(pcm) => {
                 self.sync_hold();
-                // a sample plays beside the talk: Nova does not answer over it
+                // a sample plays beside the talk: Nova AI does not answer over it
                 if self.holding && !self.muted {
                     self.mute(now);
                     self.heard_at = None;
@@ -1316,12 +1316,12 @@ impl Session {
                     self.diag.replies += 1;
                 }
                 self.no_reply = None;
-                // Nova answers: the user's turn is over, a goodbye in it counts
+                // Nova AI answers: the user's turn is over, a goodbye in it counts
                 self.bye_commit(now);
                 if self.bye_at.is_some() {
                     self.bye_spoke = true;
                 }
-                // a reply to only "stop" (or "enough", "די", ...): Nova stays quiet, the rest of
+                // a reply to only "stop" (or "enough", "די", ...): Nova AI stays quiet, the rest of
                 // the reply is dropped until its turn ends
                 if !self.in_turn {
                     self.reply_at = Some(now);
@@ -1531,8 +1531,8 @@ impl Session {
                         && (self.declared.contains(&c.name) || self.declared.contains(MAP_TOOL))
                     {
                         // the page runs it and answers through `nova_tool_result`. A name that is not
-                        // declared is often one of helm_tool's map entries called on its own
-                        // (2026-12-16: `web_search`): it goes to the page as helm_tool with that name,
+                        // declared is often one of nova_tool's map entries called on its own
+                        // (2026-12-16: `web_search`): it goes to the page as nova_tool with that name,
                         // which runs the entry or answers what the map has
                         let (name, args) = if self.declared.contains(&c.name) {
                             (c.name.clone(), c.args)
@@ -1645,7 +1645,7 @@ impl Session {
         self.heard_at = None;
     }
 
-    /// Applies Helm's focus to a talk's microphone (`mic_paused`): paused, no frame goes to
+    /// Applies Nova's focus to a talk's microphone (`mic_paused`): paused, no frame goes to
     /// Gemini and nothing ends the talk as quiet, while her reply plays on and the talk stays
     /// open (the NOVA AI button stays red); back in focus, it listens again. Each change shows a
     /// notice and logs its state (and the paused time) only.
@@ -1807,14 +1807,14 @@ impl Session {
         }
         self.sync_away(now);
         if self.paused.is_some() {
-            // Helm is not in focus: nothing of the room goes to Gemini (her reply plays on)
+            // Nova is not in focus: nothing of the room goes to Gemini (her reply plays on)
             self.diag.away += 1;
             self.mic_level = 0.0;
             self.mic_at = now;
             return;
         }
         let dt = (f.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE)) as u32;
-        // Nova's own voice taken out (once the canceller has the speaker's reference)
+        // Nova AI's own voice taken out (once the canceller has the speaker's reference)
         let snd = self.ear.clean(f, &*self.spk, dt);
         let lv = snd.level;
         self.mic_level = lv;
@@ -1862,7 +1862,7 @@ impl Session {
         match self.ear.gate(snd, dt) {
             Gate::Hold => {
                 self.diag.gate += 1;
-                // only the cleaned microphone is kept: the raw one is Nova's own voice
+                // only the cleaned microphone is kept: the raw one is Nova AI's own voice
                 if playing && self.ear.aec() {
                     self.held.push_back(f.to_vec());
                     let cap = (PREROLL.as_millis() as usize * nova_audio::MIC_RATE as usize / 1000).div_ceil(f.len().max(1));
@@ -1911,7 +1911,7 @@ impl Session {
         }
     }
 
-    /// The link owes a frame from now: the user's words (`voice`: how much) or Helm's answer or
+    /// The link owes a frame from now: the user's words (`voice`: how much) or Nova's answer or
     /// text (`None`) went out (`STALL_WAIT`).
     fn stall_arm(&mut self, voice: Option<Duration>) {
         self.stall_at = Some(Instant::now());
@@ -1928,7 +1928,7 @@ impl Session {
     }
 
     /// The stall watchdog's check, every tick: true when the link is to be dropped and resumed.
-    /// Not while a call runs on the page, a sample holds the talk, Helm is out of focus or the
+    /// Not while a call runs on the page, a sample holds the talk, Nova is out of focus or the
     /// talk is ending (the wait goes on after).
     fn stall_due(&mut self, now: Instant) -> bool {
         let Some(at) = self.stall_at else { return false };
@@ -1956,7 +1956,7 @@ impl Session {
         true
     }
 
-    /// Esc while Nova speaks (`Nova::hush`): her voice stops at once and the rest of the reply
+    /// Esc while Nova AI speaks (`Nova::hush`): her voice stops at once and the rest of the reply
     /// is dropped until Gemini ends it; the talk goes on. Nothing playing: nothing to do (false).
     fn cut(&mut self) -> bool {
         if !self.spk.playing() && !(self.in_turn && self.ui.state == "speaking") {
@@ -1998,7 +1998,7 @@ impl Session {
         let _ = tx.send(w);
     }
 
-    /// Helm's own cue (`Nova::cue`): `none` outside a talk; `busy` while a sample holds the talk,
+    /// Nova's own cue (`Nova::cue`): `none` outside a talk; `busy` while a sample holds the talk,
     /// a goodbye is under way, the link is not live, she speaks or a reply goes on, the user is
     /// mid-sentence, a call runs or an approval is awaited (`APPROVE_WAIT`); else `sent` under
     /// `CUE_PREFIX`. Never queued, never the user's words: it touches no guard, typed words,
@@ -2025,7 +2025,7 @@ impl Session {
 
     /// A typed turn: `busy` while a sample holds the talk or after a goodbye; `queued` while the
     /// link is not live (kept in `typed`, a newer one replacing it, sent after the setup); else
-    /// `sent` into the live talk (`text_send`). Helm never cuts her voice for it: Gemini decides.
+    /// `sent` into the live talk (`text_send`). Nova never cuts her voice for it: Gemini decides.
     fn on_text(&mut self, text: String, link: Option<&Link>) -> &'static str {
         self.sync_hold();
         if !matches!(self.mode, Mode::Talk) || self.holding || self.ending() {
@@ -2066,7 +2066,7 @@ impl Session {
     /// `asked`, the context lines) but never as heard ones (`typed_words`, never `utter`).
     fn text_send(&mut self, link: &Link, text: String) {
         let now = Instant::now();
-        // framed, so it is never taken for Helm's own notes (`TYPED_RULE`)
+        // framed, so it is never taken for Nova's own notes (`TYPED_RULE`)
         crate::nova_trace::line("typed", &text);
         self.send(link, nova_live::text_message(&format!("{TYPED_PREFIX}{text}")));
         self.guard.words();
@@ -2109,7 +2109,7 @@ impl Session {
 
     /// The waiting restyle may go now: the link is live and quiet (listening, nothing playing,
     /// no reply coming, no call pending, no goodbye, the user silent for `RESTYLE_HUSH`), and a
-    /// reply ended since it was asked for (Nova said it changed) or `RESTYLE_WAIT` passed.
+    /// reply ended since it was asked for (Nova AI said it changed) or `RESTYLE_WAIT` passed.
     fn restyle_due(&self, now: Instant) -> bool {
         let Some((_, at, _)) = &self.restyle else { return false };
         self.live
@@ -2175,7 +2175,7 @@ impl Session {
                 return Some(if self.first_audio { "quiet" } else { "silent" });
             }
         }
-        // the user said goodbye: once their words settled it counts; then Nova's short line
+        // the user said goodbye: once their words settled it counts; then Nova AI's short line
         // plays out (its turn done and drained), or nothing came within BYE_SILENT, or BYE_CAP
         if let Some(s) = self.bye_seen
             && now - s >= BYE_SETTLE
@@ -2352,7 +2352,7 @@ fn sandbox_mic() -> nova_audio::FakeMic {
 /// The words of a sample.
 pub fn sample_text(kind: &str, lang: &str) -> Option<&'static str> {
     Some(match (kind, lang) {
-        ("voice", "en") => "Hi, I'm Nova. This is how I sound.",
+        ("voice", "en") => "Hi, I'm Nova AI. This is how I sound.",
         ("voice", "he") => "שלום, כאן נובה. זה הקול שלי.",
         ("hear", "en") => "Good morning",
         ("hear", "he") => "בוקר טוב",
@@ -2367,7 +2367,7 @@ pub fn text_rung(rung: usize) -> bool {
     matches!(nova_ladder::LADDER.get(rung), Some((nova_ladder::Rung::Text(_), ..)))
 }
 
-/// A sample of the page's draft (Settings > Nova, round 44 A: Play and Hear it use the voice and
+/// A sample of the page's draft (Settings > Nova AI, round 44 A: Play and Hear it use the voice and
 /// personality picked there, applied or not). `kind` `voice` reads the fixed line with no style,
 /// `hear` says good morning in the draft's personality. `warm`: a warm-up (`nova_samples`) that
 /// leaves the slot free and answers its stop sender; otherwise it claims the slot as a sample.
@@ -2476,7 +2476,7 @@ pub fn sample_result(reason: &'static str) -> Result<(), String> {
     }
 }
 
-/// The devices for Settings > Nova (sandbox mode: two made-up ones).
+/// The devices for Settings > Nova AI (sandbox mode: two made-up ones).
 pub fn devices() -> nova_audio::Devices {
     if crate::e2e::active() {
         return nova_audio::Devices {

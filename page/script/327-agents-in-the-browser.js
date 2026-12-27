@@ -3,7 +3,7 @@
    Yes (this window, this session), Always on this site, No. Only the user's own click answers. An agent works in a tab of
    its own; its window fills the board beside the panel and goes back when it is done. Take over makes it wait.
    On a window: t.br {tab, site, mine (the user has the page), last} while it works, t.brTab its tab, t.brOk the sites
-   allowed for this session, t.brList {el, li, items} its list of steps, t.brNo the ones refused just now, t.brCard the open question, t.brFull filled by Helm. */
+   allowed for this session, t.brList {el, li, items} its list of steps, t.brNo the ones refused just now, t.brCard the open question, t.brFull filled by Nova. */
 const brTools=()=>SET.agentWeb!==false;
 const brColor=t=>t.kind==='agent'?CLAUDE:aiOf(t.ai)?.c||t.color||'var(--blue)';
 const brBusy=t=>!!t?.by?.br&&t.by.br.tab===t&&!t.by.br.mine;
@@ -24,7 +24,7 @@ async function brCall(t,tool,x){
     for(let i=0;i<5;i++){
       if(!await brMay(t,site,here)){say('The user did not allow '+site+'. Do not try it again; go on without it.',true);return;}
       if(!here())return;
-      const u=brBegin(t,site);if(!u){say('Too many tabs are open in Helm\'s browser.',true);return;}
+      const u=brBegin(t,site);if(!u){say('Too many tabs are open in Nova\'s browser.',true);return;}
       while(u.mine){await u.mine.p;if(!here()||t.br!==u)return;if(act.what!=='open')act={what:'read'};}
       if(!u.tab.id){await brUp();BR.wait.push(u.tab);try{u.tab.id=await brB().browserOpen();}finally{BR.wait=BR.wait.filter(z=>z!==u.tab);}brPaintNow();}
       if(BR.pt?.t===u.tab)await brPoint(false);
@@ -49,7 +49,7 @@ function brMay(t,site,here){
     const end=ok=>{el.remove();t.brCard=null;t.tmWait=false;ckDot(t);res(ok);};
     t.brCard=()=>end(false);
     el.addEventListener('pointerdown',e=>e.stopPropagation());
-    /* only the user's own click (Nova's press is refused too, NOVA_PRESS_NEVER) */
+    /* only the user's own click (Nova AI's press is refused too, NOVA_PRESS_NEVER) */
     el.addEventListener('click',e=>{const k=e.target.closest('[data-bk]')?.dataset.bk;if(!k||!e.isTrusted&&IN_TAURI)return;
       if(k==='always'){BR.ok.push(site);brSave();}else if(k==='yes')(t.brOk??=new Set()).add(site);else(t.brNo??=new Map()).set(site,Date.now());
       log.info('browser','an agent asked',{agent:tmAi(t),answer:k});end(k!=='no');});

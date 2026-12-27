@@ -2,13 +2,13 @@
    reopen takes REOPEN's newest entry (closeTile notes every terminal, Claude, file and preview window it closes): a
    terminal comes back as a fresh shell in its folder, a Claude window in its session (--resume, when its id passes
    plcOk; one already open in it comes to the front instead), a file or a preview; each at its old place, and the new
-   window pings itself. terminal: stop is helm_action's term.ctrlc (its approval and Claude checks); clear is xterm's
+   window pings itself. terminal: stop is nova_action's term.ctrlc (its approval and Claude checks); clear is xterm's
    own clear, nothing typed, no approval; both point at the window. git (app only): the window git menu's Pull and
    Switch branch (wgPull, wgSwitch; both ask the spoken approval first, keyed with the project and the branch, so one
    approval never runs on another project or branch; never while Ship runs there; wgDo's outcome is the answer: a
    failed, cancelled or refused one answers an error, and a switch counts only once the project is on that branch)
    and the local branches. Logs:
-   helm_tool's line only; never a folder, file, project or branch name. */
+   nova_tool's line only; never a folder, file, project or branch name. */
 /* a window put at rect e (a file window opens at its own size) */
 function novaReopenAt(t,e){
   if(e.w==null||e.h==null)return;
@@ -43,11 +43,11 @@ async function novaMapReopen(a,ctx){
 async function novaMapTerminal(a,ctx){
   const w=novaWins(novaStr(a.window)||null,false);if(w.error)return w;
   const t=w.ts[0];
-  /* term.ctrlc on that window by its id: its approval key and its checks are helm_action's own */
+  /* term.ctrlc on that window by its id: its approval key and its checks are nova_action's own */
   if(a.action==='stop')return novaAction({id:'term.ctrlc',window:t.wid},ctx);
   if(ctx)ctx.win=t;
   if(!t.term)return{error:novaWinsSay([t])+' is not a terminal.'};
-  if(t.kind==='agent')return{error:'Nova clears terminals only; Claude draws its own window.'};
+  if(t.kind==='agent')return{error:'Nova AI clears terminals only; Claude draws its own window.'};
   t.term.clear();
   return{ok:true};
 }
@@ -69,7 +69,7 @@ async function novaMapGit(a,ctx){
   if(!r.branch)return{error:name+' is not on a branch now.'};
   let list=null;
   if(a.action!=='pull'){
-    try{list=await wgBranches(r);}catch{return{error:'Helm could not list the branches of '+name+'.'};}
+    try{list=await wgBranches(r);}catch{return{error:'Nova could not list the branches of '+name+'.'};}
     if(ctx.cancelled)return novaOff;}
   if(a.action==='branches'){const items=list.local.slice(0,10).map(b=>b.name+(b.cur?' (current)':''));
     return{ok:true,said:name+' is on '+r.branch+'. Its local branches, newest first.',items,count:list.local.length};}
@@ -87,7 +87,7 @@ async function novaMapGit(a,ctx){
   /* the key holds the project and the branch: an approval for another branch of this project is dropped, never used */
   const pre='git|'+a.action+'|'+r.top+'|',key=pre+br;
   if(NAP.apr&&NAP.apr.key!==key&&String(NAP.apr.key).startsWith(pre))NAP.apr=null;
-  const g=await novaApprove(ctx,{tool:'helm_tool',key,act,words:novaSubject(novaWordsOf(act,[name,...(a.action==='switch'?[br]:[])]),1)});if(g)return g;
+  const g=await novaApprove(ctx,{tool:'nova_tool',key,act,words:novaSubject(novaWordsOf(act,[name,...(a.action==='switch'?[br]:[])]),1)});if(g)return g;
   if(dialogOpen)return{error:novaBusy};
   {const busy=novaGitBusy(r,name);if(busy)return busy;}
   if(w&&ctx)ctx.win=w;

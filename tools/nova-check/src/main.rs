@@ -1,4 +1,4 @@
-//! nova-check: a go/no-go probe of the Gemini Live API for Nova, Helm's voice assistant.
+//! nova-check: a go/no-go probe of the Gemini Live API for Nova AI, Nova's voice assistant.
 //!
 //! Runs a few short Live sessions (speak Hebrew, speak English, hear a WAV, call a tool),
 //! saves each spoken reply as a WAV in `out/` and appends a report to `out/report.txt`.
@@ -23,8 +23,8 @@ const IN_RATE: u32 = 16_000;
 const CHUNK_MS: u32 = 40;
 /// Output audio is 24 kHz unless the server's mimeType says otherwise.
 const OUT_RATE: u32 = 24_000;
-const PROJECTS: [&str; 3] = ["helm", "dagi", "Prism"];
-const SYSTEM_PROMPT: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. \
+const PROJECTS: [&str; 3] = ["nova", "dagi", "Prism"];
+const SYSTEM_PROMPT: &str = "You are Nova AI, the voice assistant inside Nova, a desktop terminal. \
 Answer briefly, in one or two spoken sentences, in the language the user speaks or asks for. \
 When the user asks about their projects, call list_projects.";
 

@@ -1,12 +1,12 @@
 /* ---- the move and copy (round 55 B, mockups/round55/b-thread.html + fx.js; the user, 2026-12-09) ----
-   When Nova moves or copies files (files move and copy), a thread of flowing gold dots (round 52 A's look) grows from
+   When Nova AI moves or copies files (files move and copy), a thread of flowing gold dots (round 52 A's look) grows from
    her and splits in two, one end at the file's row and one at the target folder's row; a copy of the row
    (.nova-ghost.nova-mv, as the black hole's copies) slides along the thread to the folder, shrinking a little, and
    sinks into it: about 1.15 s. A copy slides a translucent twin while the original stays (it glows gold for a moment).
    On a move the row's item is held in its place (li._hole, as round 51 A's; patchDir keeps it marked _gone) and hidden
    while its copy stands in; once the copy is on its way and the move has dropped the item, it goes and the rows under
    it close the gap (novaHoleTake, 220 ms). The folder row glows gold as the row arrives (.nova-mvhl, .nova-mvon, a CSS
-   transition) and Nova brightens a little (NOVA.bright). Helm's sidebar shows no item counts, so no count goes up
+   transition) and Nova AI brightens a little (NOVA.bright). Nova's sidebar shows no item counts, so no count goes up
    (the mockup's folders had them).
    The move or copy never waits: novaTransfer calls novaMove (the layout read once) just before it starts transferInto,
    which moves or copies the files at once and opens the target folder as a sidebar drag does, but only once the run
@@ -21,20 +21,20 @@
    - The file's row not in sight: its copy comes out of the nearest folder row in sight (fading in), or out of the
      sidebar's edge when that is scrolled away.
    - The sidebar hidden or folded to the rail: no run, only the NOVA AI button's short gold ring (round 55's proposal;
-     Nova's answer says where the file went).
-   - Nova hidden: the thread starts at the NOVA AI button (over the top bar).
+     Nova AI's answer says where the file went).
+   - Nova AI hidden: the thread starts at the NOVA AI button (over the top bar).
    - Reduced motion: no thread and no sliding; the row fades out of its place (a copy keeps it) and a copy of it fades
-     in just under the target folder's row and out again (about 1 s); the folder's glow fades in and out; Nova unchanged.
+     in just under the target folder's row and out again (about 1 s); the folder's glow fades in and out; Nova AI unchanged.
    - A move that fails shows its row again (novaMoveSettle, novaHoleKeep).
    It shares the queue and frame loop with the other effects (novaFxAdd, novaFxStep, novaFxEnd): one run at a time, the
-   next waits with its rows held as they are; a hide or show flight, Nova hidden or off, or Helm out of sight ends it at
+   next waits with its rows held as they are; a hide or show flight, Nova AI hidden or off, or Nova out of sight ends it at
    once (the rows just go). Rects are read once when a run starts; a frame writes only the copies' transform and
    opacity (their style strings) and draws the dots from fixed arrays (NOVA_MV, alpha steps as the close's).
    NOVA.fx {kind:'move'|'copy', from:'nova'|'button'|'row', t, n, rm, gs, to, dur}. */
 const NOVA_MV_DUR=1.15,NOVA_MV_RM=.98,NOVA_MV_STAG=.07,NOVA_MV_SPAN=.5,NOVA_MV_GHOSTS=8,NOVA_MV_BRIGHT=.25,NOVA_MV_CAP=256;
 /* this frame's thread dots (x, y, r and their alpha step), made on first use */
 const NOVA_MV={s:null,b:null,m:0,cap:NOVA_MV_CAP};
-/* items ({path, dir}) Nova moves (cut) or copies into dest now: the run starts (or waits). Returns the job or null */
+/* items ({path, dir}) Nova AI moves (cut) or copies into dest now: the run starts (or waits). Returns the job or null */
 function novaMove(items,dest,cut){
   if(SET.nova===false||!NOVA.ready||document.hidden||!items.length)return null;
   const kind=cut?'move':'copy';
@@ -125,7 +125,7 @@ function novaMoveStart(J){
   const E={kind:J.kind,from:rm?'row':shown?'nova':'button',t:0,n,st,dl,rm,gs,rows:J.rows,to:D.k==='edge'?'edge':D.back?'back':D.k==='root'?'root':D.exact?'folder':'parent',
     glow,edge,gOn:false,eOn:false,rang:false,dur:rm?NOVA_MV_RM:NOVA_MV_DUR+dl,job:J,drew:false,t0:performance.now()};
   if(!rm){
-    /* the thread: from Nova's edge (or NOVA AI) to a joint between the rows and the folder, pulled toward her, where it
+    /* the thread: from Nova AI's edge (or NOVA AI) to a joint between the rows and the folder, pulled toward her, where it
        splits along one curve from the rows (A) to the folder (B) that passes through the joint (the mockup's B) */
     let N;
     if(shown){if(!NOVA.org)novaOrigin();const o=NOVA.org||{x:0,y:0};N={x:o.x+NOVA.x,y:o.y+NOVA.y,r:(NOVA.cur||NOVA.size)*.12};}
@@ -185,7 +185,7 @@ function novaMoveStep(dt){
     if(E.drew){c.clearRect(E.L,E.T,E.W,E.H);E.drew=false;}
     const env=1-NOVA_OUT(novaSeg(e,.78+dl,1.05+dl));
     if(env>.003){
-      /* the thread grows from Nova to the joint, then splits to the rows and to the folder */
+      /* the thread grows from Nova AI to the joint, then splits to the rows and to the folder */
       const e1=NOVA_OUT(novaSeg(e,0,.3)),e2=NOVA_OUT(novaSeg(e,.1,.4));NOVA_MV.m=0;
       novaMvLine(E.tq,0,e1,e,env,0);novaMvLine(E.q,.5,.5-.5*e2,e,env,1);novaMvLine(E.q,.5,.5+.5*e2,e,env,2);
       novaMvPut(E.tq.bx,E.tq.by,2.6,.85*env*e1);
@@ -223,7 +223,7 @@ function novaMvFill(c,M=NOVA_MV){
   }
   c.globalCompositeOperation='source-over';
 }
-/* the run is over (cut: at once, from a flight, Nova hidden or off, or Helm out of sight; its rows just go) */
+/* the run is over (cut: at once, from a flight, Nova AI hidden or off, or Nova out of sight; its rows just go) */
 function novaMoveEnd(cut){
   const E=NOVA.fx;if(!E||(E.kind!=='move'&&E.kind!=='copy'))return;
   NOVA.fx=null;if(E.from==='nova')NOVA.bright=0;
@@ -236,7 +236,7 @@ function novaMoveEnd(cut){
   log.info('nova','effect',{kind:E.kind,from:E.from,rows:E.n,to:E.to,rm:E.rm,ms:Math.round(performance.now()-E.t0),cut:!!cut});
   novaFxNext(cut);
 }
-/* Nova's move or copy into dir lists and opens the folder (showPasted, fn) only once its run has brought the rows in,
+/* Nova AI's move or copy into dir lists and opens the folder (showPasted, fn) only once its run has brought the rows in,
    so the rows the run reads stay where they are meanwhile; false when no run for dir plays or waits (fn now) */
 function novaMvAfter(dir,fn){
   const k=FS.norm(dir),J=[NOVA.fx?.job,...(NOVA.fxW||[])].find(j=>j&&(j.kind==='move'||j.kind==='copy')&&!j.dead&&FS.norm(j.dest)===k);

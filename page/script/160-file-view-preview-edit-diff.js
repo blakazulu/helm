@@ -14,7 +14,7 @@ function fileView(path,opts={}){
   wrapBox.innerHTML=`<button class="ib"${hkAttrs('file.wrap','Word wrap')} aria-label="Word wrap" aria-pressed="${WRAP.on}">${pic('wrap')}</button>`;
   wrapBox.firstChild.onclick=()=>setWrap(!WRAP.on);
   v.wrapSync=()=>{wrapBox.firstChild.setAttribute('aria-pressed',String(WRAP.on));v.edWrap?.();};
-  /* Alt+Z and Nova: only where the editor shows */
+  /* Alt+Z and Nova AI: only where the editor shows */
   v.wrapKey=()=>{if(v.tab!=='Edit'||!body.querySelector('.ed'))return false;setWrap(!WRAP.on);return true;};
   /* kind "doc": a file shown only as a preview (PDF, Word, Excel, the head of a large CSV) */
   const tabs=()=>v.kind==='doc'?['Preview']:v.kind!=='text'?[]:[...(md||pk?['Preview']:[]),'Edit',...(v.orig!=null&&chgOf(path)?['Diff']:[])];
@@ -23,11 +23,11 @@ function fileView(path,opts={}){
     v.bytes=null;v.partial=false;
     v.why=null;
     try{if(pk==='image'&&ext!=='svg'){const r=await FS.bytes(path,IMG_MAX);v.size=r.size;if(r.kind==='large')v.kind='large';else{v.kind='doc';v.bytes=r.bytes;
-          const d=imgDims(r.bytes,ext);if(d&&d.w*d.h>IMG_PIXELS){v.kind='large';v.bytes=null;v.why=`This image is ${nf(d.w)} x ${nf(d.h)} pixels, more than Helm previews.`;log.warn('preview','image refused',{type:ext,bytes:r.size,mp:Math.round(d.w*d.h/1e6)});}}}
-      /* video and audio: a stream (the Helm app) or a data URL; the token is closed with the view or on reload */
+          const d=imgDims(r.bytes,ext);if(d&&d.w*d.h>IMG_PIXELS){v.kind='large';v.bytes=null;v.why=`This image is ${nf(d.w)} x ${nf(d.h)} pixels, more than Nova previews.`;log.warn('preview','image refused',{type:ext,bytes:r.size,mp:Math.round(d.w*d.h/1e6)});}}}
+      /* video and audio: a stream (the Nova app) or a data URL; the token is closed with the view or on reload */
       else if(pk==='video'||pk==='audio'){v.media?.close();v.media=null;const r=await FS.media(path);v.size=r.size;if(r.kind==='large')v.kind='large';else{v.kind='doc';v.media=r;}}
       else if(pk&&PV_MAX[pk]){const r=await FS.bytes(path,PV_MAX[pk]);v.size=r.size;if(r.kind==='large')v.kind='large';else{v.kind='doc';v.bytes=r.bytes;}
-        if(v.kind==='doc'&&pk!=='pdf'){const z=zipSafe(v.bytes);if(!z.ok){v.kind='large';v.bytes=null;v.why='This file unpacks to '+fmtSize(z.us)+', more than Helm previews.';
+        if(v.kind==='doc'&&pk!=='pdf'){const z=zipSafe(v.bytes);if(!z.ok){v.kind='large';v.bytes=null;v.why='This file unpacks to '+fmtSize(z.us)+', more than Nova previews.';
           log.warn('preview','zip refused',{type:pk,bytes:v.size,unpacked:z.us});}}}
       else{const r=await FS.load(path);v.kind=r.kind;v.info=r.info;v.src=r.src;v.size=r.size;
       /* a CSV or TSV too large to edit: its first part as a table */
@@ -48,7 +48,7 @@ function fileView(path,opts={}){
     if(v.tab==='Preview'&&pk&&(v.kind==='doc'||v.kind==='text')){stat.classList.remove('ro');stat.textContent=v.pv?v.pv.stat():'';stat.dataset.tip=stat.textContent;return;}
     if(v.kind!=='text'){stat.textContent='';return;}
     stat.classList.toggle('ro',!!v.lossy);stat.dataset.tip='';
-    if(v.lossy){stat.textContent='Not UTF-8: open it in its app to edit';stat.dataset.tip='This file is not UTF-8 text, so Helm shows it read-only: saving it here would change its characters.';return;}
+    if(v.lossy){stat.textContent='Not UTF-8: open it in its app to edit';stat.dataset.tip='This file is not UTF-8 text, so Nova shows it read-only: saving it here would change its characters.';return;}
     const o=chgOf(path),st=o?({M:'modified',U:'new file',A:'added',D:'deleted'}[o.st]):'';
     stat.textContent=cur().split('\n').length+' lines'+(st?'  ·  '+st:'')+(v.dirty?'  ·  unsaved':'');}
   function message(text,withOpen){const w=document.createElement('div');w.className='msg';w.innerHTML='<span></span>';w.firstChild.textContent=text;
@@ -57,7 +57,7 @@ function fileView(path,opts={}){
   /* the large-file card: icon, size, Open in its app (in the demo it says where that works) */
   function bigView(){const w=pvDiv('big');w.innerHTML=`<div class="bigic">${fileIcon(baseName(path),false)}</div><b></b><span></span><button class="mini pri"${REAL?hkAttrs('file.app','Open in its app'):''}>Open in its app</button>`;
     w.querySelector('b').textContent=v.why||'This file is too large to preview ('+fmtSize(v.size)+').';w.querySelector('span').textContent=(ext?ext.toUpperCase()+' file':'File')+'  ·  '+fmtSize(v.size);
-    w.querySelector('button').onclick=()=>REAL?v.openApp():toast('Files open in their own apps in the installed Helm.');return w;}
+    w.querySelector('button').onclick=()=>REAL?v.openApp():toast('Files open in their own apps in the installed Nova.');return w;}
   /* Preview of a PDF, Word, HTML, CSV or Excel file: the viewer next to the Inspector */
   let split=null;
   const iwFull=()=>Math.round(300*sk());

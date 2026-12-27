@@ -6,7 +6,7 @@
    - the windows: a status strip under each agent's title bar, an answer tray inside a waiting one, the pills (Needs you,
      Running, Ship; Ctrl+J cycles through waiting windows) and Ship as a sheet like Settings.
    State is read from the terminal's own buffer (AGP below): on output-quiet edges, and every 1.5 s for working agents
-   in view while Helm has the focus; never per output chunk. Claude Code hooks (Settings > Agents, Helm app) write a
+   in view while Nova has the focus; never per output chunk. Claude Code hooks (Settings > Agents, Nova app) write a
    small state file per window that wins when it is newer. Nothing here logs terminal text or anything typed. */
 
 /* @agp-start: the pure screen reader (no DOM, no globals); e2e/tests/cockpit-parser.spec.ts runs it on captured screens */
@@ -315,7 +315,7 @@ function ckApply(t,p){
   /* what you typed in the tray is yours: the question going away for a moment (Claude starting a turn on its own when a
      background task finished) keeps the picks for it, and the note stays until it is sent (ckAnswer clears both) */
   const ak0=a.askKey,ak=a.ask?JSON.stringify([a.ask.kind,a.ask.head||'',a.ask.cmd||'',a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;if(ak&&ak!==a.pickKey){a.pickKey=ak;a.picks=[];}}
-  /* Nova's digest: the key changed while the window stayed waiting (no new note): its ask row follows (part 7693) */
+  /* Nova AI's digest: the key changed while the window stayed waiting (no new note): its ask row follows (part 7693) */
   if(prev==='waiting'&&st==='waiting'&&ak!==ak0)dgRekey(t,ak0,ak);
   if(st!==prev){
     a.st=st;a.since=now;clearTimeout(a.doneT);
@@ -336,11 +336,11 @@ function ckApply(t,p){
     if(st==='ended'){CK.sess.delete(t.aid);slEnd(t);}
     ckDot(t);
   }
-  /* Nova's pad: the to-dos sent to this window follow it (a state change only) */
+  /* Nova AI's pad: the to-dos sent to this window follow it (a state change only) */
   if(a.st!==prev)nsAgentState(t,prev,a.st);
-  /* Nova's task card: the tasks handed to this window follow it (part 76991; a state change only) */
+  /* Nova AI's task card: the tasks handed to this window follow it (part 76991; a state change only) */
   if(a.st!==prev)tkAgentState(t,prev,a.st);
-  /* Nova's digest: a question answered marks its row (part 7693) */
+  /* Nova AI's digest: a question answered marks its row (part 7693) */
   if(a.st!==prev)dgState(t,prev,a.st,ak0);
   /* repaint only when something shown changed */
   if(ckSigOf(a)!==sig0){ckPaint();tkSeen(t);}
@@ -354,12 +354,12 @@ function ckDot(t){
   if(b){b.querySelector('.state').className='state '+t.state+(t.state==='dead'?'':extra||'');b.classList.toggle('waiting',wait);b.classList.toggle('failed',a?.st==='failed');}
   t.el.classList.toggle('need',wait);
 }
-/* ---- hooks (Helm app): one state file per window under the agents folder, watched ---- */
+/* ---- hooks (Nova app): one state file per window under the agents folder, watched ---- */
 async function ckHooksRead(){
-  if(!IN_TAURI||!desktop?.helm?.agentsStates)return;
+  if(!IN_TAURI||!desktop?.nova?.agentsStates)return;
   /* a window's hooks belong to the first Claude session that reported there: a nested claude (claude -p run by
-     that Claude inherits HELM_AGENT_ID) writes the same file with another session id, which is ignored */
-  try{const list=await desktop.helm.agentsStates(),next=new Map();
+     that Claude inherits NOVA_AGENT_ID) writes the same file with another session id, which is ignored */
+  try{const list=await desktop.nova.agentsStates(),next=new Map();
     for(const s of list){const known=CK.sess.get(s.id);
       if(!known&&s.session)CK.sess.set(s.id,s.session);
       /* another session id: a nested claude while this one works is ignored; a new session after /clear (the
@@ -378,16 +378,16 @@ async function ckHooksRead(){
 async function ckHooksStart(){
   if(!IN_TAURI)return;
   cxStart();
-  try{const i=await desktop.helm.agentsInfo();CK.dir=i.dir;SL.path=i.settings||'';await tmStart();
+  try{const i=await desktop.nova.agentsInfo();CK.dir=i.dir;SL.path=i.settings||'';await tmStart();
     amRead();const read=async()=>{tmRead();await ckHooksRead();slRead();wkRead();};
-    let t=0;await desktop.helm.agentsWatch(()=>{clearTimeout(t);t=setTimeout(read,60);});read();}
+    let t=0;await desktop.nova.agentsWatch(()=>{clearTimeout(t);t=setTimeout(read,60);});read();}
   catch(e){log.warn('agents','hook watcher failed',{reason:e?.message??String(e)});}
 }
-/* ---- the status row (Claude Code's status line, drawn by Helm) ----
-   A Claude window Helm opens starts with `claude --settings <file>` (slCmd): that file's status line is this Helm
-   (helm.exe --status-line, statusline.rs). It writes the window's numbers to <agents dir>\<id>.status, runs the user's
+/* ---- the status row (Claude Code's status line, drawn by Nova) ----
+   A Claude window Nova opens starts with `claude --settings <file>` (slCmd): that file's status line is this Nova
+   (nova.exe --status-line, statusline.rs). It writes the window's numbers to <agents dir>\<id>.status, runs the user's
    own status line unseen, and prints nothing. The hook watcher sees the file. t.sl is the window's newest reading; the
-   limits are the account's, so every row shows the newest reading of any window. Git comes from what Helm already knows. */
+   limits are the account's, so every row shows the newest reading of any window. Git comes from what Nova already knows. */
 const SL={path:'',lim:null,timer:0};
 const SL_SHELLS=new Set(['pwsh','powershell','cmd','gitbash','vsps','vscmd']);
 /* the line typed to start Claude. Only a plain `claude ...` with no --settings of its own, in a shell that takes a
@@ -400,14 +400,14 @@ function slCmd(cmd,sh,role=''){
   return cmd.replace(/^\S+/,m=>`${m} --settings "${p}"`);
 }
 /* ---- the mic button beside Claude's prompt (round 23, variant 3) ----
-   Helm's window settings turn Claude Code's voice dictation on in tap mode, so a click types the Space that starts and
+   Nova's window settings turn Claude Code's voice dictation on in tap mode, so a click types the Space that starts and
    stops it. What the window shows is read from the screen, only while the button is in use. It comes with the status row
-   (the sign that Claude runs with Helm's settings) and goes when Claude ends. */
+   (the sign that Claude runs with Nova's settings) and goes when Claude ends. */
 const MIC_SVG='<span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>';
 /* MIC_BUSY: dictation writing down what was said. Claude's own spinner ("Processing... (12s, esc to interrupt)") is
    not it: that kept the button on Writing, refusing clicks, for up to 30 s (the user, 2026-12-07) */
 const MIC_REC=/\bREC\b[^\n]{0,6}tap to send|listening\u2026[^\n]{0,6}tap to send/i,MIC_BUSY=/(?:Transcribing|processing)\u2026(?!\s*\()/i,MIC_WAIT=4000;
-/* a click on Talk while Nova's talk is live or starting ends it, and dictation starts once her microphone is let go
+/* a click on Talk while Nova AI's talk is live or starting ends it, and dictation starts once her microphone is let go
    (the user, 2026-12-07), at most this long after the click */
 const MIC_NOVA_MS=2000;
 function micScreen(t){
@@ -452,8 +452,8 @@ function micShow(t,st){
 function micRefuse(reason,msg,ms){log.info('agents','mic refused',{reason});toast(msg,ms);}
 function micClick(t){
   const m=t.mic;if(!m||t.state==='dead'){micRefuse('ended','Talk is not ready in this window');return;}
-  /* one microphone at a time: a click here ends Nova's talk and dictation starts after it (the user, 2026-12-07) */
-  if(m.nova){micRefuse('nova-stopping','Nova is stopping. Dictation starts in a moment');return;}
+  /* one microphone at a time: a click here ends Nova AI's talk and dictation starts after it (the user, 2026-12-07) */
+  if(m.nova){micRefuse('nova-stopping','Nova AI is stopping. Dictation starts in a moment');return;}
   if(IN_TAURI&&(NOVA.live||NOVA.starting)){micAfterNova(t);return;}
   if(m.st==='wait'){micRefuse('starting','The microphone is still starting');return;}
   if(m.st==='busy'){micRefuse('writing','Claude is still writing down what you said');return;}
@@ -463,7 +463,7 @@ function micClick(t){
   }else{m.since=Date.now();micShow(t,'busy');log.info('agents','mic send',{});}
   t.sess.write(' ');t.term.focus();micWatch(t);
 }
-/* Nova's talk ends (her voice stops at once) and dictation starts when Rust has let her microphone go (her ended
+/* Nova AI's talk ends (her voice stops at once) and dictation starts when Rust has let her microphone go (her ended
    event), or says why not after MIC_NOVA_MS */
 function micAfterNova(t){
   const m=t.mic,t0=performance.now();m.nova=true;log.info('agents','mic ends nova',{starting:!!NOVA.starting});
@@ -473,7 +473,7 @@ function micAfterNova(t){
     if(t.mic!==m||!tiles.includes(t))return;
     if(t.state==='dead'){m.nova=false;return;}
     if(!NOVA.live&&!NOVA.starting){m.nova=false;log.info('agents','mic after nova',{ms:Math.round(performance.now()-t0)});micClick(t);return;}
-    if(performance.now()-t0>MIC_NOVA_MS){m.nova=false;micRefuse('nova','Nova did not stop in time. Click Talk again',4000);return;}
+    if(performance.now()-t0>MIC_NOVA_MS){m.nova=false;micRefuse('nova','Nova AI did not stop in time. Click Talk again',4000);return;}
     setTimeout(step,50);};
   setTimeout(step,50);
 }
@@ -506,7 +506,7 @@ function slTake(list){
 }
 async function slRead(){
   if(!IN_TAURI||!SL.path)return;
-  try{slTake(await desktop.helm.agentsStatus());}catch(e){log.warn('agents','status could not be read',{reason:e?.message??String(e)});}
+  try{slTake(await desktop.nova.agentsStatus());}catch(e){log.warn('agents','status could not be read',{reason:e?.message??String(e)});}
 }
 /* Claude ended: the row goes, and an older reading never brings it back */
 function slEnd(t){t.slFrom=Date.now();t.sl=null;wkClear(t);micRemove(t);}
@@ -552,10 +552,10 @@ const slDemo=id=>{const now=Date.now();return{id,ts:now,cache:Math.floor(now/100
    mockups/round17: 2-drawer, moving as 2b and 2a together: the crabs live in the row; open the drawer and they leap
    out, each onto the line of its own card, and walk to where their work is; close it and they leap back.
    t.wk is the window's newest reading, from one of two sources (work.rs reads both):
-   - a Claude Code mod (the watch mod). Helm sets HELM_WORK=1 in the windows that have a row, so the mod leaves its
+   - a Claude Code mod (the watch mod). Nova sets NOVA_WORK=1 in the windows that have a row, so the mod leaves its
      pane and band closed and writes <id>.<session>.work; clicks go back through <id>.<session>.do (agents_click).
      Its file is written at least every 30 s; after WK.STALE without one it no longer counts.
-   - else Helm's own hooks: which subagents run, and Claude Code's list of background work after each reply. No
+   - else Nova's own hooks: which subagents run, and Claude Code's list of background work after each reply. No
      steps, no cache switch, nothing to stop.
    t.wkList are the cards (one object each, with its elements); wkSync brings them in line. Nothing here is logged
    but counts. A click plays the drawer, a key opens it at once, and reduced motion only fades. */
@@ -698,14 +698,14 @@ function wkSet(t,wk){
 }
 async function wkRead(){
   if(!IN_TAURI||!SL.path)return;
-  try{wkTake(await desktop.helm.agentsWork());}catch(e){log.warn('agents','work could not be read',{reason:e?.message??String(e)});}
+  try{wkTake(await desktop.nova.agentsWork());}catch(e){log.warn('agents','work could not be read',{reason:e?.message??String(e)});}
 }
 /* a click for the mod; its time is its number, and the mod never acts on an old one */
 function wkClick(t,c){
   if(!REAL)return wkDemoClick(t,c);
   if(!wkLive(t))return;
   t.wkNo=Math.max(Date.now(),(t.wkNo||0)+1);t.wkClicks=[...(t.wkClicks||[]),{...c,n:t.wkNo}].slice(-10);
-  desktop.helm.agentsClick(t.aid,t.wk.session,t.wkClicks).catch(e=>{log.warn('agents','click not sent',{reason:e?.message??String(e)});toast('Could not reach Claude');});
+  desktop.nova.agentsClick(t.aid,t.wk.session,t.wkClicks).catch(e=>{log.warn('agents','click not sent',{reason:e?.message??String(e)});toast('Could not reach Claude');});
 }
 
 /* ---- the row's cells ---- */
@@ -719,7 +719,7 @@ function wkCell(t,el,state,html,title,off){
   const pend=t.wkPend?.[el.dataset.wk];el.hidden=!html;el.disabled=off||!!pend;el.classList.toggle('pend',!!pend);el.setAttribute('aria-busy',String(!!pend));
   if(el.dataset.tip!==title)el.dataset.tip=title;
   const sig=state+html;if(el._h===sig)return;const turned=el._s!==undefined&&el._s!==state;el._h=sig;el._s=state;
-  /* the name keeps what the button shows (its state, its count): Nova reads the name, not the pixels */
+  /* the name keeps what the button shows (its state, its count): Nova AI reads the name, not the pixels */
   {const d=document.createElement('div');d.innerHTML=html;const tx=seeClean(d.textContent);el.setAttribute('aria-label',WK_NAMES[el.dataset.wk]+(tx?': '+tx:''));}
   el.className='wk-c wk-'+el.dataset.wk+(state==='on'?' on':state==='cold'?' cold':'')+(pend?' pend':'');
   if(state==='on'||state==='off')el.setAttribute('aria-pressed',String(state==='on'));else el.removeAttribute('aria-pressed');

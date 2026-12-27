@@ -2,12 +2,12 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /*
- * Nova's chips in the hub (round 73 C, mockups/round73/c-nova-hub.html): docked, the dock of chips is the hub's right
+ * Nova AI's chips in the hub (round 73 C, mockups/round73/c-nova-hub.html): docked, the dock of chips is the hub's right
  * wing, one slim row in the user's order with the "N hidden" tray at its end. A chip opens its card straight above
  * it, its bottom 38 px over the dock's top; a card nobody pinned, moved or keeps live closes the other such card
  * (the user's answer to question 9). Hiding the chips collapses the right wing with the FLIP glide and shows no tab;
  * Ctrl+Shift+, brings them back. The bar never floats (the user, 2026-12-14), so there is no other dock. The risen
- * Nova and her captions never sit under a card the lanes placed.
+ * Nova AI and her captions never sit under a card the lanes placed.
  */
 
 type World = 'app' | 'demo';
@@ -23,7 +23,7 @@ const KINDS = ['__a', '__b', '__c', '__d'];
 const NO_ALWAYS = `for(const [k,d] of Object.entries(NS_KINDS))if(d.always&&NS.chips.has(k)){const c=NS.chips.get(k);c.card?.remove();c.btn.remove();NS.chips.delete(k);}
     NS.S.order=NS.S.order.filter(k=>!NS_KINDS[k]?.always);NS.S.hide=NS.S.hide.filter(k=>!NS_KINDS[k]?.always);if(NS.el)nsRender();`;
 
-/** Docked with Nova resting in the hub, the test kinds registered and their chips made (asked, so no gold dot). */
+/** Docked with Nova AI resting in the hub, the test kinds registered and their chips made (asked, so no gold dot). */
 async function docked(page: Page, kinds = KINDS) {
   await expect.poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&NOVA.ready&&typeof nsChip==='function'"), { timeout: 30_000 }).toBe(true);
   await js(page, "(()=>{closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();NOVA.saying=false;novaTalkEdge();novaMic(false);if(SET.nova===false){SET.nova=true;applySettings();}novaShow(false);novaSetState('resting');return 1})()");
@@ -189,7 +189,7 @@ const bodies: [string, Body][] = [
     },
   ],
   [
-    'the risen Nova and her captions never sit under a card the lanes placed',
+    'the risen Nova AI and her captions never sit under a card the lanes placed',
     async (page, errors, w) => {
       await docked(page, ['__a', '__b']);
       try {
@@ -215,9 +215,9 @@ const bodies: [string, Body][] = [
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe("Nova hub: Nova's chips in the right wing (app)", { tag: ['@app', '@hub', '@novasurface'] }, () => {
+test.describe("Nova AI hub: Nova AI's chips in the right wing (app)", { tag: ['@app', '@hub', '@novasurface'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe("Nova hub: Nova's chips in the right wing (demo)", { tag: ['@demo', '@hub', '@novasurface'] }, () => {
+test.describe("Nova AI hub: Nova AI's chips in the right wing (demo)", { tag: ['@demo', '@hub', '@novasurface'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

@@ -1,7 +1,7 @@
 /* ==================== the inner browser: a side panel on the right (round 91 D) ====================
    One panel for all projects, opened and closed from the globe in the top bar. In the app each website is a view of its
-   own (browser.rs): its own process and storage, no way to Helm, files or terminals, and always drawn over Helm's page.
-   So while something of Helm's lies over the panel (brOver), a picture of the page takes its place and the view hides.
+   own (browser.rs): its own process and storage, no way to Nova, files or terminals, and always drawn over Nova's page.
+   So while something of Nova's lies over the panel (brOver), a picture of the page takes its place and the view hides.
    A tab: {k, id (the view's; 0 on a new tab page), url, title, back, fwd, loading, dead, by (the agent it belongs to)}.
    Agents in the browser are in part 327. Never logged: addresses, titles, what is on a page. */
 const BR_KEY='canvas-terminal-browser',BR_MIN=340,BR_BOARD=420,BR_TABS=20,BR_REC=40;
@@ -13,12 +13,12 @@ const brSave=()=>{clearTimeout(BR.saveT);BR.saveT=setTimeout(()=>store.set(BR_KE
 const brSite=u=>{try{const x=new URL(u);return /^https?:$/.test(x.protocol)?x.origin:'';}catch{return '';}};
 const brHost=u=>{try{return new URL(u).host.replace(/^www\./,'');}catch{return '';}};
 const brWhy=e=>e?.message??String(e);
-/* while a website has the keyboard Helm's own page does not, but the user is still in Helm */
+/* while a website has the keyboard Nova's own page does not, but the user is still in Nova */
 {const own=document.hasFocus.bind(document);document.hasFocus=()=>own()||BR.keys;
  BR.own=own;}
 
 /* ---- the views: the app's (browser.rs), or the demo's made-up pages ---- */
-const brB=()=>IN_TAURI?desktop.helm:BR_DEMO;
+const brB=()=>IN_TAURI?desktop.nova:BR_DEMO;
 function brUp(){return BR.up??=brB().browserStart(brEv,brKeyList()).catch(e=>{BR.up=null;throw e;});}
 async function brGo(t,url){
   t.url=url;t.title='';t.loading=true;t.dead=false;brPaint();
@@ -106,7 +106,7 @@ const brStill=()=>RM.matches||document.documentElement.classList.contains('lite'
 /* The panel slides as the sidebar does (the user, 2026-12-24): one spring drives the room it takes (BR.sx, from nothing
    to its width and the gap), its contents keep their full width and ride in from the right edge, and the windows move on
    the sidebar's own offset springs. Meanwhile side.br holds the board's refit back, and the website, which Windows draws
-   over Helm's page and cannot slide along, comes once the panel stands still (brPlace). */
+   over Nova's page and cannot slide along, comes once the panel stands still (brPlace). */
 /* tuned in brSlide: the sidebar's tune() is defined further down the page */
 const BRS={x:0,v:0};
 let brRaf=0,brLast=0;
@@ -150,7 +150,7 @@ function brOpen(on){
     if(!side.br)BR.el.style.flexBasis=BR.w+'px';
     for(const h of [document.body,app]){BR.mo.observe(h,{childList:true});for(const c of h.children)if(brAbove(c))brWatch(c);}
     if(!BR.cur){if(!BR.tabs.length)brTab();BR.cur=BR.tabs[0];}
-  }else{BR.mo.disconnect();if(BR.pt)brPoint(false);BR.keys=false;BR.cover=false;brPic(null);if(IN_TAURI&&BR.up)desktop.helm.browserBlur().catch(()=>{});
+  }else{BR.mo.disconnect();if(BR.pt)brPoint(false);BR.keys=false;BR.cover=false;brPic(null);if(IN_TAURI&&BR.up)desktop.nova.browserBlur().catch(()=>{});
     brAgentsFit();}
   brSlide(on);
   /* the windows ride along on their own springs: pulled in as the panel comes, back where they were as it goes */
@@ -170,7 +170,7 @@ function brClick(e){
   else if(k==='back'||k==='fwd')brDo(t,k);
   else if(k==='reload')brDo(t,t?.loading?'stop':'reload');
   else if(k==='again'){if(t.id){t.dead=false;brDo(t,'reload');brPaint();}else brGo(t,t.url);}
-  else if(k==='out'){if(t?.url){if(IN_TAURI)desktop.helm.openLink(t.url,false).catch(x=>toast('Could not open: '+brWhy(x)));else window.open(t.url,'_blank','noopener,noreferrer');}}
+  else if(k==='out'){if(t?.url){if(IN_TAURI)desktop.nova.openLink(t.url,false).catch(x=>toast('Could not open: '+brWhy(x)));else window.open(t.url,'_blank','noopener,noreferrer');}}
   else if(k==='point')brPoint(!BR.pt);
   else if(k==='mine')brMine();}
 /* what shows of the tabs, once a frame */
@@ -200,23 +200,23 @@ function brNewPage(nw){
   const row=(u,n,d)=>`<button data-br="open" data-u="${esc(u)}" style="--fc:${hashColor(brHost(u))}"><i></i><span>${esc(n)}</span><small>${esc(d)}</small></button>`;
   const run=SV.b?svState().servers.filter(s=>s.st==='running'&&brSite(s.url)).slice(0,8):[],rec=BR.rec.slice(0,8);
   const h=(run.length?`<h3>Running now</h3>${run.map(s=>row(s.url,s.name,'localhost:'+s.port)).join('')}`:'')+(rec.length?`<h3>Recent</h3>${rec.map(r=>row(r.u,r.t||brHost(r.u),brHost(r.u))).join('')}`:'');
-  const out=h||'<p>Type an address or a search above. A dev server you start in Helm shows up here.</p>';if(nw._h!==out){nw._h=out;nw.innerHTML=out;}}
+  const out=h||'<p>Type an address or a search above. A dev server you start in Nova shows up here.</p>';if(nw._h!==out){nw._h=out;nw.innerHTML=out;}}
 /* the globe: pressed while the panel is open; a dot in the agent's color while one works behind a closed panel */
 function brGlobe(){
   const w=tiles.find(t=>t.br&&!t.br.mine);
   for(const id of ['tb-web','web-btn','rail-web']){const b=document.getElementById(id);if(!b)continue;b.setAttribute('aria-pressed',String(BR.open));
     b.classList.toggle('busy',!!w&&!BR.open);if(w)b.style.setProperty('--ag',brColor(w));}}
 
-/* ---- the view's place, and Helm's own things over it (the app) ---- */
+/* ---- the view's place, and Nova's own things over it (the app) ---- */
 function brPlace(){
   if(!IN_TAURI||!BR.up||!BR.stage)return;const c=BR.cur,r=BR.stage.getBoundingClientRect(),d=devicePixelRatio,p=v=>Math.round(v*d);
   if(BR.open&&!side.br&&r.width>1)BR.box={x:p(r.left),y:p(r.top),w:p(r.right)-p(r.left),h:p(r.bottom)-p(r.top),r:p(10)};
   const show=BR.open&&!side.br&&!!c?.id&&!c.dead&&!BR.cover&&!BR.pt?.info,at={id:c?.id||0,...(BR.box||{x:0,y:0,w:900,h:700,r:0}),show,live:BR.tabs.filter(t=>t.id&&brBusy(t)).map(t=>t.id)};
   const s=JSON.stringify(at);if(s===BR.sent)return;BR.sent=s;
-  desktop.helm.browserPlace(at).catch(e=>{BR.sent='';log.warn('browser','place failed',{reason:brWhy(e)});});}
+  desktop.nova.browserPlace(at).catch(e=>{BR.sent='';log.warn('browser','place failed',{reason:brWhy(e)});});}
 const brAbove=c=>!(c===app||c===surface||c===BR.el||c===BR.edge||c.id==='side'||c.id==='side-edge'||c.id==='topbar'||/^(SCRIPT|STYLE|CANVAS)$/.test(c.tagName)||c.matches('.tip,.brw'));
 const brWatch=c=>BR.mo.observe(c,{attributes:true,attributeFilter:['class','style','hidden']});
-/* does something of Helm's lie over the page's place? */
+/* does something of Nova's lie over the page's place? */
 function brOver(){
   const a=BR.stage.getBoundingClientRect();if(a.width<2)return false;
   for(const h of [document.body,app])for(const c of h.children){if(!brAbove(c))continue;
@@ -236,7 +236,7 @@ async function brCover(on){
 const brShot=t=>t?.id?brB().browserShot(t.id).catch(()=>null):Promise.resolve(null);
 function brPic(b){const i=BR.el?.querySelector('.br-pic');if(!i)return;i.hidden=!b;if(b)i.src='data:image/jpeg;base64,'+b;else i.removeAttribute('src');}
 
-/* ---- keys: Helm's own work while a website has the keyboard, and the browser's own in the panel ---- */
+/* ---- keys: Nova's own work while a website has the keyboard, and the browser's own in the panel ---- */
 const BR_VK={Comma:188,Period:190,Slash:191,Semicolon:186,Quote:222,BracketLeft:219,BracketRight:221,Backslash:220,Minus:189,Equal:187,Backquote:192,Tab:9,Enter:13,Space:32,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,Home:36,End:35,PageUp:33,PageDown:34,Insert:45,Delete:46,Backspace:8};
 const brVk=c=>/^Key[A-Z]$/.test(c)?c.charCodeAt(3):/^Digit\d$/.test(c)?c.charCodeAt(5):/^F\d+$/.test(c)?111+ +c.slice(1):BR_VK[c]||0;
 const BR_FIX=['F11','Ctrl+Comma','Ctrl+Period','Ctrl+Shift+KeyM','Ctrl+Shift+KeyF','Ctrl+Shift+KeyJ','Ctrl+KeyL','Ctrl+KeyT','Ctrl+KeyW'];
@@ -244,10 +244,10 @@ const brCombos=()=>[...HK_BOUND.map(x=>x[1]),...BR_FIX].flatMap(c=>c.endsWith('+
   return{code,vk:brVk(code),mods:(p.includes('Ctrl')?1:0)|(p.includes('Shift')?2:0)|(p.includes('Alt')?4:0)};}).filter(c=>c.vk);
 const brKeyList=()=>brCombos().map(c=>[c.vk,c.mods]);
 /* a shortcut was changed */
-function brKeysNew(){if(IN_TAURI&&BR.up)desktop.helm.browserKeys(brKeyList()).catch(()=>{});}
+function brKeysNew(){if(IN_TAURI&&BR.up)desktop.nova.browserKeys(brKeyList()).catch(()=>{});}
 async function brKeyFrom(m){
   const c=brCombos().find(c=>c.vk===m.vk&&c.mods===m.mods);if(!c)return;
-  await desktop.helm.browserBlur().catch(()=>{});BR.keys=false;
+  await desktop.nova.browserBlur().catch(()=>{});BR.keys=false;
   if(m.mods===1&&brOwn(c.code))return;
   document.body.dispatchEvent(new KeyboardEvent('keydown',{code:c.code,key:/^Key/.test(c.code)?c.code[3].toLowerCase():/^Digit/.test(c.code)?c.code[5]:c.code,ctrlKey:!!(m.mods&1),shiftKey:!!(m.mods&2),altKey:!!(m.mods&4),bubbles:true,cancelable:true}));}
 /* keys: br.address br.new br.close */
@@ -292,7 +292,7 @@ async function brPicked(t,node){
   n.querySelector('select')?.addEventListener('change',e=>{pt.to=who[+e.target.value];name();});
   n.addEventListener('click',e=>{const a=e.target.closest('[data-n]')?.dataset.n;if(a==='no')brPoint(false);else if(a==='go'&&(e.isTrusted||!IN_TAURI))brSend();});
   s.append(hl,n);const nh=n.offsetHeight,nw=n.offsetWidth;n.style.left=clamp(8,x,Math.max(8,W-nw-8))+'px';n.style.top=(y+h+12+nh<H?y+h+12:y-nh-12>0?y-nh-12:Math.max(8,H-nh-8))+'px';
-  brPlace();if(IN_TAURI)await desktop.helm.browserBlur().catch(()=>{});n.querySelector('textarea').focus();}
+  brPlace();if(IN_TAURI)await desktop.nova.browserBlur().catch(()=>{});n.querySelector('textarea').focus();}
 /* who can get it: the agents of the page's own project first, then the one in front */
 function brWho(t){
   const port=(()=>{try{return +new URL(t.url).port;}catch{return 0;}})(),top=port&&SV.b?svState().servers.find(s=>s.port===port)?.top:null,z=a=>+a.el.style.zIndex||0;
@@ -324,9 +324,9 @@ const BR_DEMO=(()=>{
     async browserNode(id){const e=BR_DEMO.at,r=e.getBoundingClientRect(),s=BR.stage.getBoundingClientRect();return{x:r.x-s.x,y:r.y-s.y,w:r.width,h:r.height,vw:s.width,vh:s.height,sel:e.tagName.toLowerCase()+(e.className?'.'+e.className:''),text:(e.innerText||'').trim().slice(0,160),url:P.get(id).h[P.get(id).i]};},
     async browserAct(id,ok,a){if(a.what==='open')await this.browserGo(id,'url',a.url);return{text:'Page: Nebula',at:ok};},async browserClear(){},
     paint(el,t){const p=t&&P.get(t.id);el.hidden=!p;if(!p)return;const s=t.id+':'+p.v;if(el._s===s)return;el._s=s;const r=el.shadowRoot||el.attachShadow({mode:'open'}),u=p.h[p.i]||'';
-      r.innerHTML=css+'<div class="pg">'+(/localhost|127\.0\.0\.1/.test(u)?app_:'<main><h1></h1><p>This is a demo of Helm, so it does not open websites. The installed Helm does.</p></main>')+'</div>';if(!/localhost|127\.0\.0\.1/.test(u))r.querySelector('h1').textContent=brHost(u);}};})();
+      r.innerHTML=css+'<div class="pg">'+(/localhost|127\.0\.0\.1/.test(u)?app_:'<main><h1></h1><p>This is a demo of Nova, so it does not open websites. The installed Nova does.</p></main>')+'</div>';if(!/localhost|127\.0\.0\.1/.test(u))r.querySelector('h1').textContent=brHost(u);}};})();
 /* Settings > Browser: everything websites and the panel kept */
 async function brClear(){
-  if(await askChoice('Clear browsing data?','You are signed out of every website in Helm\'s browser, and its saved passwords and Recent are deleted. Your own browser is not touched.',[['cancel','Cancel'],['clear','Clear',true]],PF.el||surface)!=='clear')return;
-  try{if(IN_TAURI){await brUp();await desktop.helm.browserClear();}BR.rec=[];brSave();brPaint();toast('Browsing data cleared');log.info('browser','data cleared');}
+  if(await askChoice('Clear browsing data?','You are signed out of every website in Nova\'s browser, and its saved passwords and Recent are deleted. Your own browser is not touched.',[['cancel','Cancel'],['clear','Clear',true]],PF.el||surface)!=='clear')return;
+  try{if(IN_TAURI){await brUp();await desktop.nova.browserClear();}BR.rec=[];brSave();brPaint();toast('Browsing data cleared');log.info('browser','data cleared');}
   catch(e){toast('Could not clear it: '+brWhy(e),5000);log.warn('browser','clear failed',{reason:brWhy(e)});}}

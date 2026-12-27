@@ -13,7 +13,7 @@ import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
  *
  * App: agent windows run a fake Claude Code (e2e/fixtures/fake-claude.mjs) that
  * draws Claude Code's screens and logs every key it receives, so the tests check
- * what Helm read from the screen and exactly what it typed: states, the amber
+ * what Nova read from the screen and exactly what it typed: states, the amber
  * bar button, the hover card, focus and highlight, the answer tray, the Needs
  * you pill and Ctrl+J, the panel and Stop, notifications and mute, the hooks
  * (installed into the sandbox's own Claude settings, never the user's), and
@@ -58,12 +58,12 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     const { page } = app;
     // real mode is up (agent windows run a real shell from then on)
     await expect.poll(() => js(page, `REAL&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')`), { timeout: 30_000 }).toBe(true);
-    const logA = path.join(sandbox, '.helm-e2e', 'fake-a.jsonl');
+    const logA = path.join(sandbox, '.nova-e2e', 'fake-a.jsonl');
     await useFake(page, logA);
     const a = await openFake(page, path.join(sandbox, 'alpha'));
     await expect.poll(() => records(logA).some((r) => r.ev === 'start'), { timeout: 30_000 }).toBe(true);
     await expect.poll(() => st(page, a), { timeout: 15_000 }).toBe('idle');
-    // a prompt (the test types it; Helm never does on its own)
+    // a prompt (the test types it; Nova never does on its own)
     await js(page, `${agent(a)}.term.input('go\\r')`);
     await expect.poll(() => st(page, a), { timeout: 15_000 }).toBe('working');
     await expect.poll(() => js(page, `${agent(a)}.ag.task`)).toBe('Reading the spec');
@@ -132,8 +132,8 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
   test('Needs you pill counts every waiting window, Ctrl+J cycles through them; the panel tabs; Stop', async ({ app, sandbox }) => {
     test.setTimeout(150_000);
     const { page } = app;
-    const logB = path.join(sandbox, '.helm-e2e', 'fake-b.jsonl');
-    const ctrlB = path.join(sandbox, '.helm-e2e', 'fake-b.ctrl');
+    const logB = path.join(sandbox, '.nova-e2e', 'fake-b.jsonl');
+    const ctrlB = path.join(sandbox, '.nova-e2e', 'fake-b.ctrl');
     await useFake(page, logB, { FAKE_CLAUDE_CTRL: ctrlB, FAKE_CLAUDE_FIRST_CMD: 'rm -rf dist' });
     const b = await openFake(page, path.join(sandbox, 'beta'));
     await expect.poll(() => st(page, b), { timeout: 30_000 }).toBe('idle');
@@ -148,7 +148,7 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     // the handle's own evaluate runs in a world the page's CSP can refuse eval in: mark the tray and work in the page
     await stale!.evaluate((el: HTMLElement) => el.setAttribute('data-stale-tray', '1'));
     // The click is armed in the page before the fake is told to swap, and runs in the very write that puts the new
-    // command on Helm's terminal: Helm's own next read of the screen (a timer after that write) replaces the old tray,
+    // command on Nova's terminal: Nova's own next read of the screen (a timer after that write) replaces the old tray,
     // and waiting out here for the fake's record first let that read win under load.
     await page.evaluate(
       ([term, lines]) => {
@@ -197,7 +197,7 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     expect(second).not.toBe(first);
     await expect(page.locator('#ck-need .of')).toHaveText('2 of 2');
     // Ctrl+J puts the focus on the tray, not on an answer: Enter right after it answers nothing
-    const logA = path.join(sandbox, '.helm-e2e', 'fake-a.jsonl');
+    const logA = path.join(sandbox, '.nova-e2e', 'fake-a.jsonl');
     const ka = records(logA).length, kb = records(logB).length;
     await page.keyboard.press('Enter');
     await page.waitForTimeout(700);
@@ -222,7 +222,7 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     await page.keyboard.press('Control+Period');
     await expect(page.locator('#ck-panel')).not.toHaveClass(/\bon\b/);
     // Stop: Ctrl+C reaches the agent; one that keeps working is ended after asking
-    const logS = path.join(sandbox, '.helm-e2e', 'fake-s.jsonl');
+    const logS = path.join(sandbox, '.nova-e2e', 'fake-s.jsonl');
     await useFake(page, logS, { FAKE_CLAUDE_SCENARIO: 'stubborn' });
     const s = await openFake(page, path.join(sandbox, 'notes'));
     await expect.poll(() => st(page, s), { timeout: 30_000 }).toBe('idle');
@@ -250,7 +250,7 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     await expect.poll(() => js(page, `tiles[${tIdx}].dev`)).toBe('');
     await page.keyboard.press('Control+Period');
     // a keep-alive window (it only ever gets "hi") stays out of the counts and notifications
-    const logK = path.join(sandbox, '.helm-e2e', 'fake-k.jsonl');
+    const logK = path.join(sandbox, '.nova-e2e', 'fake-k.jsonl');
     await useFake(page, logK);
     const k = await openFake(page, path.join(sandbox, 'notes'));
     await expect.poll(() => st(page, k), { timeout: 30_000 }).toBe('idle');
@@ -283,7 +283,7 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     await expect(dlg.locator('pre')).toContainText('--agent-hook');
     await expect(dlg.locator('pre')).toContainText('UserPromptSubmit');
     await dlg.getByRole('button', { name: 'Install' }).click();
-    // the backup goes with Helm's own data (the sandbox's), never next to Claude Code's settings
+    // the backup goes with Nova's own data (the sandbox's), never next to Claude Code's settings
     const backups = path.join(sandboxData(sandbox), 'backups');
     await expect.poll(() => fs.existsSync(backups) && fs.readdirSync(backups).some((f) => f.startsWith('claude-settings-'))).toBe(true);
     const backup = fs.readdirSync(backups).find((f) => f.startsWith('claude-settings-'))!;
@@ -295,21 +295,21 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     expect(merged.hooks.Stop).toHaveLength(2);
     expect(merged.hooks.Stop[0].hooks[0].command).toBe('echo mine');
     for (const ev of ['Notification', 'Stop', 'UserPromptSubmit', 'SessionStart', 'SubagentStart', 'SubagentStop']) expect(JSON.stringify(merged.hooks[ev])).toContain('--agent-hook');
-    // the hook's own program: a Claude that starts in a Helm window is told where mockups go, one elsewhere is not
+    // the hook's own program: a Claude that starts in a Nova window is told where mockups go, one elsewhere is not
     const run = (event: string, env: Record<string, string>) =>
-      execFileSync(APP_EXE, ['--agent-hook'], { input: JSON.stringify({ hook_event_name: event, session_id: 's' }), env: { ...process.env, HELM_AGENT_ID: '', HELM_AGENT_DIR: '', ...env }, encoding: 'utf8' });
-    const inHelm = { HELM_AGENT_ID: 'e2e-note', HELM_AGENT_DIR: path.join(sandboxData(sandbox), 'note') };
+      execFileSync(APP_EXE, ['--agent-hook'], { input: JSON.stringify({ hook_event_name: event, session_id: 's' }), env: { ...process.env, NOVA_AGENT_ID: '', NOVA_AGENT_DIR: '', ...env }, encoding: 'utf8' });
+    const inNova = { NOVA_AGENT_ID: 'e2e-note', NOVA_AGENT_DIR: path.join(sandboxData(sandbox), 'note') };
     for (const ev of ['SessionStart', 'SubagentStart']) {
-      const out = JSON.parse(run(ev, inHelm)).hookSpecificOutput;
+      const out = JSON.parse(run(ev, inNova)).hookSpecificOutput;
       expect(out.hookEventName).toBe(ev);
       expect(out.additionalContext).toContain('mockups/ at the project root');
       expect(run(ev, {})).toBe('');
     }
-    expect(fs.existsSync(inHelm.HELM_AGENT_DIR)).toBe(false); // no agent id in these: nothing to keep
+    expect(fs.existsSync(inNova.NOVA_AGENT_DIR)).toBe(false); // no agent id in these: nothing to keep
     // the others would reach Claude too, so they print nothing
-    expect(run('UserPromptSubmit', inHelm)).toBe('');
+    expect(run('UserPromptSubmit', inNova)).toBe('');
     // a fake Claude that runs the hooks the way Claude Code does
-    const logH = path.join(sandbox, '.helm-e2e', 'fake-h.jsonl');
+    const logH = path.join(sandbox, '.nova-e2e', 'fake-h.jsonl');
     await useFake(page, logH, { FAKE_CLAUDE_HOOKS: settings });
     const h = await openFake(page, path.join(sandbox, 'alpha'));
     await expect.poll(() => st(page, h), { timeout: 30_000 }).toBe('idle');
@@ -329,7 +329,7 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     await expect.poll(() => fs.readFileSync(stateFile, 'utf8'), { timeout: 10_000 }).toContain('"Stop"');
     fs.writeFileSync(stateFile, JSON.stringify({ id: aid, event: 'UserPromptSubmit', kind: '', session: 'fake-session-1', ts: Date.now() + 1000 }));
     await expect.poll(() => js(page, `${agent(h)}.ag.st+'/'+${agent(h)}.ag.src`), { timeout: 15_000 }).toBe('working/hooks');
-    // a nested claude (claude -p inside this one, same HELM_AGENT_ID) writes another session: ignored while it works
+    // a nested claude (claude -p inside this one, same NOVA_AGENT_ID) writes another session: ignored while it works
     fs.writeFileSync(stateFile, JSON.stringify({ id: aid, event: 'Stop', kind: '', session: 'nested-run', ts: Date.now() + 2000 }));
     await page.waitForTimeout(1200);
     expect(await js(page, `[CK.sess.get(${JSON.stringify(aid)}),CK.hooks.get(${JSON.stringify(aid)}).session,${agent(h)}.ag.st]`)).toEqual(['fake-session-1', 'fake-session-1', 'working']);
@@ -339,7 +339,7 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     fs.writeFileSync(stateFile, JSON.stringify({ id: aid, event: 'UserPromptSubmit', kind: '', session: 'after-clear', ts: Date.now() + 4000 }));
     await expect.poll(() => js(page, `CK.sess.get(${JSON.stringify(aid)})`), { timeout: 10_000 }).toBe('after-clear');
     // a wait known only from the hooks (nothing to answer on screen): the tray offers only Show
-    const logH2 = path.join(sandbox, '.helm-e2e', 'fake-h2.jsonl');
+    const logH2 = path.join(sandbox, '.nova-e2e', 'fake-h2.jsonl');
     await useFake(page, logH2);
     const h2 = await openFake(page, path.join(sandbox, 'beta'));
     await expect.poll(() => st(page, h2), { timeout: 30_000 }).toBe('idle');
@@ -380,21 +380,21 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     await expect(sheet.locator('.ck-flow')).toContainText('staging');
     await expect(sheet.locator('.ck-files')).toContainText('README.md');
     await expect(sheet.locator('.ck-files')).toContainText('notes.txt');
-    // no message: the commit step stops (never a commit Helm made up)
+    // no message: the commit step stops (never a commit Nova made up)
     await sheet.locator('[data-sh=ship]').click();
     await expect(sheet.locator('.ck-step.fail')).toContainText('Fetch origin', { timeout: 20_000 });
     git(alpha, 'remote', 'set-url', 'origin', bare);
     await sheet.locator('.ck-step.fail [data-sh=retry]').click();
     await expect(sheet.locator('.ck-step.fail')).toContainText('type a commit message', { timeout: 20_000 });
-    await sheet.locator('[data-sh-msg]').fill('feat: shipped from Helm');
+    await sheet.locator('[data-sh-msg]').fill('feat: shipped from Nova');
     await sheet.locator('.ck-step.fail [data-sh=retry]').click();
     await expect(sheet.locator('.ck-step').last()).toHaveClass(/\bok\b/, { timeout: 40_000 });
     await expect(sheet.locator('.ck-zz')).toHaveText(['main 0 0', 'staging 0 0']);
     // the order: commit all, then pull, then push (the pull is a no-op here: origin has nothing new)
     await expect(sheet.locator('.ck-step b')).toHaveText(['Changelog has an [Unreleased] entry', 'Fetch origin', 'On main', 'Commit', 'Pull main', 'Push main', 'Merge main into staging', 'Push staging', 'Verify 0 0']);
     await expect(sheet.locator('.ck-step', { hasText: 'Pull main' })).toHaveClass(/\bok\b/);
-    expect(git(bare, 'log', '-1', '--format=%s', 'main').trim()).toBe('feat: shipped from Helm');
-    expect(git(bare, 'log', '-1', '--format=%s', 'staging').trim()).toMatch(/feat: shipped from Helm|Merge branch/);
+    expect(git(bare, 'log', '-1', '--format=%s', 'main').trim()).toBe('feat: shipped from Nova');
+    expect(git(bare, 'log', '-1', '--format=%s', 'staging').trim()).toMatch(/feat: shipped from Nova|Merge branch/);
     expect(git(bare, 'merge-base', '--is-ancestor', 'main', 'staging') === '').toBe(true);
     expect(git(alpha, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('main');
     expect(git(alpha, 'status', '--porcelain').trim()).toBe('');
@@ -419,7 +419,7 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     // Hand to Claude: an agent window in the project gets the request to pull, commit all and push
     await js(page, `refreshFor(${JSON.stringify(alpha)})`);
     await expect(sheet.locator('[data-sh=ship]')).toHaveText('Ship', { timeout: 15_000 });
-    const logP = path.join(sandbox, '.helm-e2e', 'fake-p.jsonl');
+    const logP = path.join(sandbox, '.nova-e2e', 'fake-p.jsonl');
     await useFake(page, logP);
     await sheet.locator('[data-sh=mode][data-v=agent]').click();
     await sheet.locator('[data-sh=ship]').click();
@@ -428,18 +428,18 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     // the log: commands and exit codes, never the commit message
     const logs = fs.readdirSync(path.join(sandboxData(sandbox), 'logs')).map((f) => fs.readFileSync(path.join(sandboxData(sandbox), 'logs', f), 'utf8')).join('');
     expect(logs).toContain('command="git push"');
-    expect(logs).not.toContain('shipped from Helm');
+    expect(logs).not.toContain('shipped from Nova');
     expect(app.consoleErrors).toEqual([]);
   });
 });
 
 test.describe('Claude Code hooks on a first start', { tag: ['@app', '@cockpit'] }, () => {
-  test('a new Helm adds no hooks by itself; what its own uninstall took out comes back, a removal in Settings does not', async () => {
+  test('a new Nova adds no hooks by itself; what its own uninstall took out comes back, a removal in Settings does not', async () => {
     test.setTimeout(120_000);
     const root = makeSandbox();
     const claude = path.join(root, '.claude', 'settings.json');
     const own = path.join(sandboxData(root), 'settings.json');
-    const env = { HELM_E2E_HOOKS_AUTO: '1' };
+    const env = { NOVA_E2E_HOOKS_AUTO: '1' };
     const count = () => (fs.readFileSync(claude, 'utf8').match(/--agent-hook/g) ?? []).length;
     const started = (page: Page) => expect.poll(() => js<number>(page, 'tiles.filter(t=>t.term).length'), { timeout: 20_000 }).toBeGreaterThan(0);
     const start = async (then?: (page: Page) => Promise<void>) => {
@@ -457,15 +457,15 @@ test.describe('Claude Code hooks on a first start', { tag: ['@app', '@cockpit'] 
       fs.writeFileSync(claude, JSON.stringify({ model: 'opus' }));
       await start(async (page) => {
         expect(count()).toBe(0);
-        await js(page, 'desktop.helm.hooksInstall().then(()=>1)');
+        await js(page, 'desktop.nova.hooksInstall().then(()=>1)');
         expect(count()).toBe(6);
       });
-      execFileSync(APP_EXE, ['--remove-hooks'], { env: { ...process.env, HELM_E2E: '1', HELM_E2E_ROOT: root, ...env } });
+      execFileSync(APP_EXE, ['--remove-hooks'], { env: { ...process.env, NOVA_E2E: '1', NOVA_E2E_ROOT: root, ...env } });
       expect(count()).toBe(0);
       await start(async (page) => {
         expect(count()).toBe(6);
         expect(JSON.parse(fs.readFileSync(own, 'utf8'))).toMatchObject({ hooks_auto: true, hooks_back: false });
-        await js(page, 'desktop.helm.hooksUninstall().then(()=>1)');
+        await js(page, 'desktop.nova.hooksUninstall().then(()=>1)');
       });
       await start(async () => expect(count()).toBe(0));
     } finally {
@@ -487,7 +487,7 @@ test.describe('Ship conventions in the app', { tag: ['@app', '@ship'] }, () => {
     }
     git(bare, 'init', '--quiet', '--bare', '--initial-branch=main');
     git(dir, 'init', '--quiet', '--initial-branch=main');
-    for (const [k, v] of [['user.name', 'Helm E2E'], ['user.email', 'e2e@helm.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git(dir, 'config', k, v);
+    for (const [k, v] of [['user.name', 'Nova E2E'], ['user.email', 'e2e@nova.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git(dir, 'config', k, v);
     git(dir, 'add', '-A');
     git(dir, 'commit', '--quiet', '--no-verify', '-m', 'first');
     git(dir, 'remote', 'add', 'origin', bare);
@@ -591,7 +591,7 @@ test.describe('Ship conventions in the app', { tag: ['@app', '@ship'] }, () => {
     git(sandbox, 'clone', '--quiet', bare, other);
     fs.writeFileSync(path.join(other, file), text);
     git(other, 'add', '-A');
-    git(other, '-c', 'user.name=Else', '-c', 'user.email=else@helm.invalid', 'commit', '--quiet', '--no-verify', '-m', subject);
+    git(other, '-c', 'user.name=Else', '-c', 'user.email=else@nova.invalid', 'commit', '--quiet', '--no-verify', '-m', subject);
     git(other, 'push', '--quiet', 'origin', 'main');
   }
 
@@ -662,7 +662,7 @@ test.describe('Ship conventions in the app', { tag: ['@app', '@ship'] }, () => {
     await expect(sheet.locator('.ck-step [data-sh=hand]')).toHaveCount(1);
     // Hand to Claude from the failed step: a new Claude window gets the request, and the sheet closes
     // a log of its own: fake-k.jsonl is an earlier test's in this file's sandbox, with a start of its own
-    const logK = path.join(sandbox, '.helm-e2e', 'fake-kpull.jsonl');
+    const logK = path.join(sandbox, '.nova-e2e', 'fake-kpull.jsonl');
     await useFake(page, logK);
     await failed.locator('[data-sh=hand]').click();
     await expect.poll(() => records(logK).find((r) => r.ev === 'start')?.args, { timeout: 30_000 }).toEqual(['pull the latest changes, commit all changes, then push']);
@@ -703,7 +703,7 @@ test.describe('Ship conventions in the app', { tag: ['@app', '@ship'] }, () => {
     const eta = repoWithRemote(sandbox, 'eta', { 'e.txt': 'e\n' });
     fs.writeFileSync(path.join(zeta.dir, 'z2.txt'), 'z2\n');
     fs.writeFileSync(path.join(eta.dir, 'e2.txt'), 'e2\n');
-    const logZ = path.join(sandbox, '.helm-e2e', 'fake-z.jsonl');
+    const logZ = path.join(sandbox, '.nova-e2e', 'fake-z.jsonl');
     await useFake(page, logZ, { FAKE_CLAUDE_SCENARIO: 'stubborn' });
     const z = await openFake(page, zeta.dir);
     await expect.poll(() => st(page, z), { timeout: 30_000 }).toBe('idle');

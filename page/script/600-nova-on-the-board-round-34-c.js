@@ -1,4 +1,4 @@
-/* ==================== Nova on the board (round 34 C) ====================
+/* ==================== Nova AI on the board (round 34 C) ====================
    The voice assistant on the board. Its look is round 82 B, the star (mockups/round82/b-star-better.html, our own code):
    a swarm of dots whose shape and color show her state, flowing into the next shape when it changes (novaTarget,
    novaRender below; round 42 A's random shapes went on 2026-12-20); the
@@ -7,20 +7,20 @@
    above the windows, below the bar, menus, popovers, Settings, dialogs and the tour. Its place is in the board's
    visible area (not scrolled with the board): NOVA.x / NOVA.y are its center, NOVA.size its size (NOVA.want is the
    size the user picked, NOVA.size that size fitted to the board), kept in canvas-terminal-nova 300 ms after the last
-   change; SET.novaShow (Settings > Nova, Ctrl+Shift+Y) shows it and SET.nova turns Nova off. Drag it (a press moves
+   change; SET.novaShow (Settings > Nova AI, Ctrl+Shift+Y) shows it and SET.nova turns Nova AI off. Drag it (a press moves
    4 px before it drags), wheel over it to resize (420 to 1280, never so big that the ball would not fit the board: novaSizes; the place keeps the
    ball inside the board and may put the box over its edge: novaKeep), a click without a drag
    calls novaOnTalk. Only the round middle (.nova-hit) takes the mouse, so the windows around the sphere stay usable.
-   Cost: no frame at all while it is hidden, while Helm is not visible, or while it rests and Helm is unfocused
+   Cost: no frame at all while it is hidden, while Nova is not visible, or while it rests and Nova is unfocused
    (mxAway) or reduced motion is on; 30 fps at rest, at most 60 otherwise; the dots' constants are built once, at mount
    (novaGeo). Reduced motion: no morph travel (the new shape at once), no flare rays, the radar held still, a slow spin, no pulse, no jitter; the colors and the glow still change (a fade). Under automation (the e2e sandbox, a
    browser under webdriver) it starts hidden until something shows it, as the tour does, unless a place was kept.
-   The tour's Nova step shows it while the tour runs (NOVA.held, novaHold) and keeps nothing of that.
-   Phase 2 (round 37 A): a click talks to Nova (novaOnTalk, a Rust voice session; novaEvent follows its events,
+   The tour's Nova AI step shows it while the tour runs (NOVA.held, novaHold) and keeps nothing of that.
+   Phase 2 (round 37 A): a click talks to Nova AI (novaOnTalk, a Rust voice session; novaEvent follows its events,
    captions in two lines (SET.novaCaps off hides them) and a notice line). Round 43 A: the NOVA AI button in the
    middle of the top bar talks too and is red while the microphone is open to Google (novaBtn*); hiding and showing
-   fly the dots into the button and out of it (novaFly*); a hidden Nova keeps talking, its captions under the button.
-   Turning Nova off or the tour's hold end the session; a Claude window's dictation and Nova never use the microphone
+   fly the dots into the button and out of it (novaFly*); a hidden Nova AI keeps talking, its captions under the button.
+   Turning Nova AI off or the tour's hold end the session; a Claude window's dictation and Nova AI never use the microphone
    at once. Logs: shown, hidden, the build time, counts, event and notice kinds and end reasons, never what was said. */
 const NOVA_MIN=420,NOVA_MAX=1280,NOVA_KEY='canvas-terminal-nova',NOVA_SIZE=480,NOVA_CAP_MS=6000;
 const NOVA_STATES=['resting','listening','thinking','working','speaking','error'];
@@ -28,63 +28,63 @@ const NOVA_STATES=['resting','listening','thinking','working','speaking','error'
    speaking gold, listening cyan, thinking amber, working violet. HOT is the heart's bright middle */
 const NOVA_COL={resting:[255,190,26],listening:[0,229,255],thinking:[255,145,0],working:[124,77,255],speaking:[255,190,26],error:[255,69,58]};
 const NOVA_HOT={resting:[255,234,128],listening:[128,255,255],thinking:[255,192,128],working:[212,160,255],speaking:[255,234,128],error:[255,150,140]};
-/* the demo's scripted conversation (the mockup's, with Nova's name): state, seconds, caption (plain text) and who
-   says it ('You' or 'Nova', the caption line; none: the notice line; an empty caption leaves the lines as they are);
-   tool: a call What Nova did shows for that step (ndDemo), with its answer r (done when none) */
+/* the demo's scripted conversation (the mockup's, with Nova AI's name): state, seconds, caption (plain text) and who
+   says it ('You' or 'Nova AI', the caption line; none: the notice line; an empty caption leaves the lines as they are);
+   tool: a call What Nova AI did shows for that step (ndDemo), with its answer r (done when none) */
 const NOVA_DEMO=[
  {s:'listening',d:2.3,w:'You',c:'Hey Nova, good morning.'},
  {s:'thinking',d:1.2,c:''},
- {s:'speaking',d:5.0,w:'Nova',c:'Good morning. Two Claude sessions finished overnight, and helm has three uncommitted files.'},
- {s:'listening',d:3.0,w:'You',c:'תפתח את הסשן של helm ותגיד לו להריץ את הטסטים.'},
+ {s:'speaking',d:5.0,w:'Nova AI',c:'Good morning. Two Claude sessions finished overnight, and nova has three uncommitted files.'},
+ {s:'listening',d:3.0,w:'You',c:'תפתח את הסשן של nova ותגיד לו להריץ את הטסטים.'},
  {s:'thinking',d:.9,c:''},
- {s:'working',d:3.6,c:'נשלח ל-Claude ב-helm: "להריץ את הטסטים"',tool:{name:'send_to_claude',args:{target:'helm'}}},
- {s:'speaking',d:3.0,w:'Nova',c:'בוצע. Claude מריץ עכשיו את הטסטים ב-helm.'},
+ {s:'working',d:3.6,c:'נשלח ל-Claude ב-nova: "להריץ את הטסטים"',tool:{name:'send_to_claude',args:{target:'nova'}}},
+ {s:'speaking',d:3.0,w:'Nova AI',c:'בוצע. Claude מריץ עכשיו את הטסטים ב-nova.'},
  {s:'listening',d:2.2,w:'You',c:'Switch back to English.'},
- {s:'speaking',d:2.4,w:'Nova',c:'Sure, English from here on.'},
- /* round 65 B: Nova's surface; run:true makes the step call the tool for real (the to-do's due date is the coming Friday) */
+ {s:'speaking',d:2.4,w:'Nova AI',c:'Sure, English from here on.'},
+ /* round 65 B: Nova AI's surface; run:true makes the step call the tool for real (the to-do's due date is the coming Friday) */
  {s:'listening',d:2.4,w:'You',c:'Add renew the TLS certificate to my list, due Friday.'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:()=>({kind:'pad',args:JSON.stringify({add:['Renew the TLS certificate'],due:novaDemoFriday()})}),run:true}},
- {s:'speaking',d:2.2,w:'Nova',c:'Added, due Friday.'},
+ {s:'speaking',d:2.2,w:'Nova AI',c:'Added, due Friday.'},
  {s:'listening',d:2.0,w:'You',c:'Timer, ten minutes for tea.'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'time',args:'{"minutes":10,"label":"Tea"}'},run:true}},
- {s:'speaking',d:2.2,w:'Nova',c:'Ten minutes, starting now.'},
+ {s:'speaking',d:2.2,w:'Nova AI',c:'Ten minutes, starting now.'},
  /* round 67 B and C: a web answer with its sources, then the news (the sample data is DEMO_ANSWER and DEMO_NEWS, in the demo world) */
  {s:'listening',d:2.4,w:'You',c:'What is the current Node LTS?'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'answer',open:true,args:'{"q":"what is the current Node LTS?","a":"Node.js 26 is the Active LTS.","more":"It became the LTS line in October 2026 [1][2]. Node 24 is in maintenance and still gets security fixes until April 2028 [3].","next":["when does Node 26 stop getting fixes?","which version should I use?"]}'},run:true}},
- {s:'speaking',d:2.6,w:'Nova',c:'Node 26 is the active LTS. The sources are on the card.'},
+ {s:'speaking',d:2.6,w:'Nova AI',c:'Node 26 is the active LTS. The sources are on the card.'},
  {s:'listening',d:2.0,w:'You',c:'And the tech news?'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:()=>({kind:'news',args:JSON.stringify({topic:'Tech',stories:DEMO_NEWS})}),run:true}},
- {s:'speaking',d:3.0,w:'Nova',c:'Six stories. The top one: chip makers agree on one standard.'},
+ {s:'speaking',d:3.0,w:'Nova AI',c:'Six stories. The top one: chip makers agree on one standard.'},
  /* round 67 F: the digest of last night (the demo's invented events, dgDemoSeed in 7693; none under automation) */
  {s:'listening',d:2.2,w:'You',c:'What happened while I was away?'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'digest',open:true},run:true}},
- {s:'speaking',d:2.6,w:'Nova',c:'Two sessions finished and one failed. It is all on the card.'},
+ {s:'speaking',d:2.6,w:'Nova AI',c:'Two sessions finished and one failed. It is all on the card.'},
  /* round 68 B and C: the error card and What Claude did, each a read then a fill (the invented data is DEMO_ERROR and
     DEMO_CLAUDE, in the demo world); the picture card waits on the capture spike */
  {s:'listening',d:2.4,w:'You',c:"What's this error in orbit-api?"},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'error',open:true},run:true}},
  {s:'working',d:1.4,c:'',tool:{name:'show',args:{kind:'error',open:true,args:JSON.stringify({explain:'The linter wants the error that http.ListenAndServe returns to be checked. If port 8080 is taken, the server quits without a word.',cause:1,fix_minus:'http.ListenAndServe(":8080", nil)',fix_plus:'log.Fatal(http.ListenAndServe(":8080", nil))',file:'main.go',line:9})},run:true}},
- {s:'speaking',d:3.0,w:'Nova',c:'An unchecked error on line 9 of main.go. Wrap it in log.Fatal; the fix is on the card.'},
+ {s:'speaking',d:3.0,w:'Nova AI',c:'An unchecked error on line 9 of main.go. Wrap it in log.Fatal; the fix is on the card.'},
  {s:'listening',d:2.4,w:'You',c:'What did Claude do in nebula-app?'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'claude',open:true},run:true}},
  {s:'working',d:1.4,c:'',tool:{name:'show',args:{kind:'claude',open:true,args:JSON.stringify({summary:'Claude added a rate limit to the login route: five tries a minute, then a 429. It put the limiter in its own file and wrote tests; 12 pass and one fails.'})},run:true}},
- {s:'speaking',d:3.0,w:'Nova',c:'Three files changed and one test fails. The diffs are on the card.'},
+ {s:'speaking',d:3.0,w:'Nova AI',c:'Three files changed and one test fails. The diffs are on the card.'},
  /* round 68 D and E: the plan checklist (the invented planner answer is DEMO_PLAN, in the demo world; left in review
     for the visitor's click) and the command block (a real call: the card waits for the visitor's approval) */
  {s:'listening',d:2.4,w:'You',c:'Get nebula-app ready for review.'},
  {s:'working',d:1.4,c:'',tool:{name:'show',args:{kind:'plan',args:'{"ask":"Get nebula-app ready for review."}'},run:true}},
- {s:'speaking',d:3.0,w:'Nova',c:'Three steps; stopping the terminal asks you first. Approve the plan on the card.'},
+ {s:'speaking',d:3.0,w:'Nova AI',c:'Three steps; stopping the terminal asks you first. Approve the plan on the card.'},
  {s:'listening',d:2.2,w:'You',c:'Run git status in orbit-api.'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'command',args:'{"command":"git status","project":"orbit-api"}'},run:true}},
- {s:'speaking',d:2.6,w:'Nova',c:'The command is on the card. It runs when you approve it.'},
- /* round 68 F: a hand-off Nova tracks (a real open_claude call on the demo's Claude in nebula-app; its task card follows it) */
+ {s:'speaking',d:2.6,w:'Nova AI',c:'The command is on the card. It runs when you approve it.'},
+ /* round 68 F: a hand-off Nova AI tracks (a real open_claude call on the demo's Claude in nebula-app; its task card follows it) */
  {s:'listening',d:2.6,w:'You',c:'Open Claude in nebula-app, ask it to tidy the rate limiter, and tell me when it is done.'},
  {s:'working',d:1.4,c:'',tool:{name:'open_claude',args:{project:'nebula-app',instructions:'Tidy the rate limiter'},run:true}},
- {s:'speaking',d:2.6,w:'Nova',c:'Sent to Claude in nebula-app. I will tell you when it is done.'},
- /* Claude's limits by voice (a real helm_tool call: claude_usage reads the demo's status row) */
+ {s:'speaking',d:2.6,w:'Nova AI',c:'Sent to Claude in nebula-app. I will tell you when it is done.'},
+ /* Claude's limits by voice (a real nova_tool call: claude_usage reads the demo's status row) */
  {s:'listening',d:2.4,w:'You',c:'How much of my 5-hour limit is left?'},
- {s:'working',d:1.2,c:'',tool:{name:'helm_tool',args:{tool:'claude_usage'},run:true}},
- {s:'speaking',d:2.6,w:'Nova',c:'You have used 2% of it. It starts over in about two and a half hours.'}];
+ {s:'working',d:1.2,c:'',tool:{name:'nova_tool',args:{tool:'claude_usage'},run:true}},
+ {s:'speaking',d:2.6,w:'Nova AI',c:'You have used 2% of it. It starts over in about two and a half hours.'}];
 /* the coming Friday as YYYY-MM-DD in local time (a Friday today gives the next one) */
 function novaDemoFriday(){const d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
@@ -109,11 +109,11 @@ Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,ctx:null,tctx:null
      demo/sandbox-only test hooks */
   bh:0,fx:null,fxQ:null,fxN:0,fxLast:null,hole:(...a)=>novaHoleHook(...a),
   fxW:null,fxShim:0,point:(...a)=>novaPointHook(...a),send:(...a)=>novaSendHook(...a),
-  /* round 54 A: the close into Nova: how much she brightens as the dots arrive (bright, 0 to 1), the windows closed in
+  /* round 54 A: the close into Nova AI: how much she brightens as the dots arrive (bright, 0 to 1), the windows closed in
      this task and not yet started (clP), whether their start is queued (clT), reduced-motion fades in this task (clRm).
      Round 55 B: the move and copy (novaMove, kinds 'move' and 'copy') use fx, fxW and bright too; files move and
      copy run in both worlds, so they need no hook. Round 56 B: the search ripple (kind 'search') uses fx, fxW and
-     bright too; srWant notes that Nova's search opened the bar (its first rows start the run); search_files (names
+     bright too; srWant notes that Nova AI's search opened the bar (its first rows start the run); search_files (names
      and text) runs in both worlds, so they need no hook */
   bright:0,clP:null,clT:false,clRm:0,srWant:null,
   /* round 57 B: the failure scatter (novaFail), outside the queue: its run (ff), how many ran and the last one (ffN,
@@ -167,7 +167,7 @@ const NOVA_K=.31;
    size), so up to 2.83 px more (novaJit). The front dot's radius
    (r0 x 1.36 x that perspective) and the bloom's blur (2.5 px) come on top (novaBall). The box, its glow and its
    corners may hang over the board's edge: #surface clips them (overflow:clip), so nothing paints over the sidebar or
-   the top bar, and the bar of windows sits above Nova. novaKeep keeps the ball NOVA_EDGE px (at the default text size)
+   the top bar, and the bar of windows sits above Nova AI. novaKeep keeps the ball NOVA_EDGE px (at the default text size)
    inside the board; novaSizes keeps a size whose ball fits it */
 const NOVA_CAM=4.2,NOVA_PULSE=.04,NOVA_EDGE=8,NOVA_JIT=.005,NOVA_JIT_PX=2;
 const NOVA_PERSP=(1+NOVA_PULSE)*NOVA_CAM/Math.sqrt(NOVA_CAM**2-(1+NOVA_PULSE)**2);
@@ -177,7 +177,7 @@ const novaJit=S=>Math.min(S*NOVA_JIT,NOVA_JIT_PX);
 /* the ball's visible radius in a box of S px */
 const novaBall=S=>S*NOVA_REACH+Math.max(.75,S/1000)*1.36*NOVA_PERSP+novaJit(S)*Math.SQRT2+2.5;
 const novaEdge=()=>NOVA_EDGE*(SET.size||13)/13;
-/* the sizes Nova may take on a board of W x H: up to the largest whose ball (and its margin) fits the board's smaller
+/* the sizes Nova AI may take on a board of W x H: up to the largest whose ball (and its margin) fits the board's smaller
    side, never over NOVA_MAX; never under NOVA_MIN unless even that ball would not fit */
 function novaSizes(W,H){
   /* the jitter's reach is its 2 px cap (every size from 400 px up; under that it only keeps a little more room) */
@@ -300,7 +300,7 @@ function novaMorphHook(name){
   if(IN_TAURI&&!E2E_ROOT)return false;
   const ok=novaMorph(name);novaSync();return ok;
 }
-/* Helm heard "Hey Nova" or a talk starts: the flare (NOVA.wake 1 to 0 over NOVA_WAKE_S); an error state gives way */
+/* Nova heard "Hey Nova" or a talk starts: the flare (NOVA.wake 1 to 0 over NOVA_WAKE_S); an error state gives way */
 function novaWake(){
   if(NOVA.state==='error'){NOVA.state='resting';ntkState('resting');}
   if(!(NOVA.wake>0))NOVA.wakeIn=0;NOVA.wake=1;NOVA.endErr=false;novaSync();
@@ -496,12 +496,12 @@ function novaTick(now,dt){
   if(D&&now>=D.end){
     if(++D.i>=NOVA_DEMO.length){NOVA.demo=null;NOVA.state='resting';ntkState('resting');novaCapFade();novaBtnPaint();ndEnd('demo');}
     else{const s=NOVA_DEMO[D.i];D.end=now+s.d;NOVA.state=s.s;
-      /* your new words start a turn: Nova's answer and a notice from the last one go */
+      /* your new words start a turn: Nova AI's answer and a notice from the last one go */
       if(s.w==='You')novaTurn();
       if(s.c)novaCaption(s.c,s.w);
       /* the step's tool args may be made when the step runs (a date); run:true calls the tool for real, in the demo too */
       const st=s.tool&&typeof s.tool.args==='function'?{...s,tool:{...s.tool,args:s.tool.args()}}:s;
-      /* What Nova did fills from the script too, and the thinking pill (652) its step and state */
+      /* What Nova AI did fills from the script too, and the thinking pill (652) its step and state */
       ndDemo(st);if(st.tool)ntkStep(st.tool.name,st.tool.args);ntkState(s.s);
       /* demo:true: the kinds take away what an earlier play of the script added, so a replay never piles up */
       if(st.tool?.run)novaRunTool(st.tool.name,st.tool.args,{cancelled:false,demo:true}).catch(()=>{});
@@ -523,12 +523,12 @@ function novaTick(now,dt){
   const src=NOVA.demo?(st==='listening'?m:st==='speaking'?v:0):(st==='listening'||st==='speaking'?NOVA.lvIn:0);
   NOVA.level+=(src-NOVA.level)*(1-Math.exp(-dt/.04));
   NOVA.ease+=(NOVA.size-NOVA.ease)*(1-Math.exp(-dt/.07));if(Math.abs(NOVA.size-NOVA.ease)<.5)NOVA.ease=NOVA.size;
-  /* hidden and not in flight (the demo's talk stepping): nothing to draw of Nova (a black hole delete or a thread
+  /* hidden and not in flight (the demo's talk stepping): nothing to draw of Nova AI (a black hole delete or a thread
      plays at NOVA AI) */
   if(!NOVA.fly&&!novaVisible()&&!NOVA.inHub){if(NOVA.fx)novaFxStep(dt);return;}
   /* in the hub (605) her canvases sit in the hub button: no place of her own to write */
   novaFit();if(!NOVA.inHub)novaPlace();
-  /* a hide or show in flight: v moves toward its goal over NOVA_FLY_S; the frame that lands draws in Nova's own box */
+  /* a hide or show in flight: v moves toward its goal over NOVA_FLY_S; the frame that lands draws in Nova AI's own box */
   const F=NOVA.fly;
   if(F){
     F.v=F.goal>F.v?Math.min(F.goal,F.v+dt/NOVA_FLY_S):Math.max(F.goal,F.v-dt/NOVA_FLY_S);
@@ -537,7 +537,7 @@ function novaTick(now,dt){
     if(F.v!==F.goal){novaRender(dt,RM.matches,F);return;}
     novaFlyEnd();if(!novaVisible())return;
   }
-  /* the black hole delete (round 51 A) or a thread (rounds 52 A, 53 C): its step before the swarm is drawn, Nova
+  /* the black hole delete (round 51 A) or a thread (rounds 52 A, 53 C): its step before the swarm is drawn, Nova AI
      drawn at the black hole's place after */
   if(NOVA.fx)novaFxStep(dt);
   /* round 57 B: a failure's scatter and tint, beside whatever effect runs */
@@ -550,11 +550,11 @@ function novaTick(now,dt){
 const novaResting=()=>NOVA.state==='resting'&&!(NOVA.wake>0)&&NOVA.w.resting>.98&&Math.abs(NOVA.glow-NOVA.glowT)<.005&&NOVA.ease===NOVA.size&&!NOVA.drag&&!NOVA.demo&&!NOVA.fly&&!NOVA.ff&&!(NOVA.fx&&NOVA.fx.kind!=='fade')&&!(NOVA.geo&&(NOVA.geo.mt<NOVA_MORPH||NOVA.geo.sf<1));
 const novaVisible=()=>!!NOVA.el&&!NOVA.el.hidden;
 function novaRun(){
-  /* a flight draws at 60 until it lands, also while Nova is hidden (it is on its way into the button) */
+  /* a flight draws at 60 until it lands, also while Nova AI is hidden (it is on its way into the button) */
   if(NOVA.fly)return !document.hidden;
-  /* a black hole delete or a thread plays to its end, also while Nova is hidden (at NOVA AI) */
+  /* a black hole delete or a thread plays to its end, also while Nova AI is hidden (at NOVA AI) */
   if(NOVA.fx&&NOVA.fx.kind!=='fade')return !document.hidden;
-  /* the demo's scripted talk goes on while Nova is hidden (its captions under the button): it steps, nothing is drawn */
+  /* the demo's scripted talk goes on while Nova AI is hidden (its captions under the button): it steps, nothing is drawn */
   if(NOVA.demo&&NOVA.el?.hidden)return !document.hidden;
   if(!(novaVisible()||NOVA.inHub)||document.hidden)return false;
   return !(novaResting()&&(mxAway()||RM.matches));
@@ -570,7 +570,7 @@ function novaFrame(ts){
   else NOVA.raf=requestAnimationFrame(novaFrame);
 }
 function novaSync(){
-  /* Helm went out of sight mid-flight: it lands at once */
+  /* Nova went out of sight mid-flight: it lands at once */
   if(NOVA.fly&&document.hidden)novaFlyEnd();
   if(NOVA.fx&&document.hidden)novaFxEnd(true);
   if(NOVA.ff&&document.hidden)novaFailEnd(true);
@@ -598,7 +598,7 @@ function novaClampAll(moved){
   if(NOVA.el.hidden)return;
   if(moved||!NOVA.org)novaOrigin();
   novaPlace();novaCapFit(true);
-  /* not drawing (resting while Helm is unfocused): one frame at the new size and place */
+  /* not drawing (resting while Nova is unfocused): one frame at the new size and place */
   if(!NOVA.raf&&!NOVA.tm&&!document.hidden){NOVA.ease=NOVA.size;novaTick(performance.now()/1000,0);}
 }
 /* the place, size and shown, 300 ms after the last change (and at once when the page goes) */
@@ -610,7 +610,7 @@ function novaWrite(){
   const k=NOVA.risen&&NOVA.riseKeep||NOVA;
   store.set(NOVA_KEY,{x:r(k.x),y:r(k.y),size:Math.round(NOVA.want),shown:SET.novaShow!==false});
 }
-/* the captions under Nova (round 37 A): who 'You' is your last words (blue label), 'Nova' (or any other label) Nova's
+/* the captions under Nova AI (round 37 A): who 'You' is your last words (blue label), 'Nova AI' (or any other label) Nova AI's
    answer (teal label), none a notice (the orange line). Text and label go in as text, never as HTML; each line is
    dir=auto (the label has its own dir, so a Hebrew line reads right to left). An empty text hides that line; an
    empty text with no who hides them all at once. While a session (or the demo) is live the lines stay; otherwise they
@@ -627,7 +627,7 @@ function novaCaption(text,who){
   novaCapFit(true);
   if(!NOVA.live&&!NOVA.demo)novaCapFade();
 }
-/* The captions under Nova stay inside the board (2026-12-07; the ball may now sit at the board's edge with its box
+/* The captions under Nova AI stay inside the board (2026-12-07; the ball may now sit at the board's edge with its box
    over it): under the ball as before (84% down the box) when they fit, else above it, else as low as fits; sideways
    shifted in. Placed at once, no motion of their own (their fade stays). measure: the text changed, so their size is
    read again (once per caption update, at most 10 a second); a move or resize uses the size kept (NOVA.capWH) */
@@ -647,8 +647,8 @@ function novaCapFit(measure){
   const [l,t]=pos.split('|');c.style.left=l;c.style.top=t;
   ntkFit();
 }
-/* a new turn (your words after Nova's answer): the answer and any notice go */
-/* a new user turn; Nova's memory (part 7695, memTurn) spends the last turn's remember word and lapses an old question */
+/* a new turn (your words after Nova AI's answer): the answer and any notice go */
+/* a new user turn; Nova AI's memory (part 7695, memTurn) spends the last turn's remember word and lapses an old question */
 function novaTurn(){memTurn();if(!NOVA.cap)return;NOVA.capSay.classList.add('off');NOVA.capNtc.classList.add('off');}
 function novaCapHide(){
   clearTimeout(NOVA.capT);NOVA.capT=0;const c=NOVA.cap;if(!c)return;
@@ -661,16 +661,16 @@ function novaCapFade(){
 }
 /* ---- the NOVA AI button (round 43 A, mockups/round43/a-gather.html; it replaces round 37's "Mic on" chip) ----
    In the middle of the app's top bar (built there by buildTopbar; the demo gets it at the top middle of the page),
-   hidden while Nova is off. A click is a talk: it starts one when none runs and ends the one that runs (novaBtnClick,
-   as Ctrl+Shift+Q; Nova may stay hidden). Red (.on, aria-pressed) while the microphone is open to Google (Rust's mic
+   hidden while Nova AI is off. A click is a talk: it starts one when none runs and ends the one that runs (novaBtnClick,
+   as Ctrl+Shift+Q; Nova AI may stay hidden). Red (.on, aria-pressed) while the microphone is open to Google (Rust's mic
    events; the demo: while its scripted talk plays), grey otherwise. Only the button turns red: the swarm keeps its
    state colors. The bar and its parts are watched (window width, text size, the pills): without room in the middle
    it moves into the free gap, and with too little room there its label goes (novaBtnFit) */
 function novaBtnMount(){
   if(NOVA.btn)return NOVA.btn;
   let b=document.getElementById('nova-ai');
-  if(!b){b=document.createElement('button');b.id='nova-ai';b.setAttribute('aria-pressed','false');b.setAttribute('aria-label','NOVA AI: talk to Nova');
-    b.dataset.key='nova.talk';b.dataset.tl='Talk to Nova';b.innerHTML='<i aria-hidden="true"></i><span>NOVA AI</span>';
+  if(!b){b=document.createElement('button');b.id='nova-ai';b.setAttribute('aria-pressed','false');b.setAttribute('aria-label','NOVA AI: talk to Nova AI');
+    b.dataset.key='nova.talk';b.dataset.tl='Talk to Nova AI';b.innerHTML='<i aria-hidden="true"></i><span>NOVA AI</span>';
     /* a click leaves the keyboard focus where it was (the terminal), as the top bar's buttons do */
     b.addEventListener('mousedown',e=>e.preventDefault());document.body.appendChild(b);hkHint(b);}
   NOVA.btn=b;b.onclick=novaBtnClick;b.oncontextmenu=e=>novaMenuAt(e,b,'btn');
@@ -682,7 +682,7 @@ function novaBtnMount(){
 }
 /* red while the microphone is open (the demo: its scripted talk); one write, only on a change */
 function novaBtnPaint(){
-  /* a talk started or ended: Nova rises out of the hub or settles back (605) */
+  /* a talk started or ended: Nova AI rises out of the hub or settles back (605) */
   novaTalkEdge();
   const b=NOVA.btn;if(!b)return;
   const off=SET.nova===false;if(b.hidden!==off){b.hidden=off;if(!off)novaBtnFit();}
@@ -701,7 +701,7 @@ function novaBtnLand(){
 }
 /* via: 'key' from nova.talk, else the button's click (the click handler passes its event) */
 function novaBtnClick(via){
-  if(SET.nova===false){toast('Nova is off. Turn it on in Settings > Nova');return;}
+  if(SET.nova===false){toast('Nova AI is off. Turn it on in Settings > Nova AI');return;}
   if(ONB)return;
   novaMount();novaOnTalk(false,typeof via==='string'?via:'button');
 }
@@ -749,14 +749,14 @@ function novaBtnPt(){
   const b=NOVA.btn;if(!b||b.hidden)return null;
   const r=b.getBoundingClientRect();return r.width?{x:r.left+r.width/2,y:r.top+r.height/2}:null;
 }
-/* ---- hide and show (round 43 A "gather", mockups/round43/r43.js): Nova's dots stream up into the NOVA AI button
+/* ---- hide and show (round 43 A "gather", mockups/round43/r43.js): Nova AI's dots stream up into the NOVA AI button
    along soft curves, shrinking, staggered, and the button takes a short gold ring as the last ones land; showing is
    the reverse, out of the button into the shape. The swarm is drawn as it is (its shape, state, spin and morph go
    on) on a canvas over the flight's area (.nova-fly: the box, the button and the curves' room, at most the window),
-   made for the flight and removed when it lands; Nova's own canvases wait hidden meanwhile. NOVA.fly: v (1 shown,
+   made for the flight and removed when it lands; Nova AI's own canvases wait hidden meanwhile. NOVA.fly: v (1 shown,
    0 in the button), goal, the canvas, its rect (L, T, W, H, page px), the box's corner (ox, oy) and the button (bx,
    by). A new hide or show mid-flight turns it round from where it is. It runs in the swarm's own loop at 60 fps and
-   nothing runs once it lands. Reduced motion: a fade in place. Helm out of sight, Nova turned off or the tour's hold:
+   nothing runs once it lands. Reduced motion: a fade in place. Nova out of sight, Nova AI turned off or the tour's hold:
    it lands at once. */
 const NOVA_FLY_S=1.25,NOVA_FLY_LAG=.32,NOVA_FLY_A=6,NOVA_FLY_PAD=140;
 function novaFlyStart(show){
@@ -786,7 +786,7 @@ function novaFlyStart(show){
   novaSync();
   return true;
 }
-/* the flight is over (landed, or cut short): its canvas goes and Nova's own canvases show again. The loop stops by
+/* the flight is over (landed, or cut short): its canvas goes and Nova AI's own canvases show again. The loop stops by
    itself when nothing is left to draw (novaFrame checks novaRun), so this never starts or stops a frame */
 function novaFlyEnd(){
   const F=NOVA.fly;if(!F)return;

@@ -1,4 +1,4 @@
-//! Nova check (round 81 B): what Rust sees of what Nova needs. Windows' microphone privacy
+//! Nova AI check (round 81 B): what Rust sees of what Nova AI needs. Windows' microphone privacy
 //! switches, the audio devices, the key and model the ladder would pick now, when today's
 //! counts reset, and whether Google's API answers at all. Runs only when the page asks (the
 //! card opens, or Check again), never on a timer. Nothing here is logged; the command logs the
@@ -26,7 +26,7 @@ pub struct PickState {
     pub model: Option<String>,
 }
 
-/// What the page's Nova check card gets.
+/// What the page's Nova AI check card gets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Check {
     /// `device_off`, `apps_off`, `desktop_off` or `allowed` (`mic_access`).
@@ -158,7 +158,7 @@ mod tests {
     #[test] fn pick_live() { let p = pick_state(&Pick::Use { key_id: "k".into(), rung: 0 }); assert_eq!((p.kind, p.model.as_deref()), ("live", Some("Gemini 4 Live"))); }
     #[test] fn pick_text() { let last = LADDER.len() - 1; assert_eq!(pick_state(&Pick::Use { key_id: "k".into(), rung: last }).kind, "text"); }
     #[test] fn pick_out_and_none() { assert_eq!(pick_state(&Pick::OutForToday).kind, "out"); assert_eq!(pick_state(&Pick::NoKeys).kind, "none"); }
-    /// Hands-on aid, not part of the suite: prints what Helm reads from this PC's real registry.
+    /// Hands-on aid, not part of the suite: prints what Nova reads from this PC's real registry.
     /// Run: cargo test --lib nova_check::tests::real_registry -- --ignored --nocapture
     #[test] #[ignore] fn real_registry() {
         let (m, u, d) = consent();

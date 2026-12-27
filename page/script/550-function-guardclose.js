@@ -14,8 +14,8 @@ function guardClose(){
     if(!unsaved.length&&!pasting&&!novaChanged().length&&!cloneRun().length){log.info('window','closing');await log.flush();return;}
     asking=true;let ok=true;
     try{await front();
-      /* a paste still running would stop partway: say so first (Wait keeps Helm open) */
-      if(pasting){ok=(await askChoice('A paste is in progress','Closing Helm now stops it partway, so some items may not be pasted yet.',[['wait','Wait',true],['close','Close anyway']]))==='close';
+      /* a paste still running would stop partway: say so first (Wait keeps Nova open) */
+      if(pasting){ok=(await askChoice('A paste is in progress','Closing Nova now stops it partway, so some items may not be pasted yet.',[['wait','Wait',true],['close','Close anyway']]))==='close';
         if(ok)log.warn('window','closing during a paste');}
       if(ok)ok=await confirmUnsavedAll();}
     catch(err){log.error('window','close prompt failed',{reason:err?.message??String(err)});}
@@ -25,13 +25,13 @@ function guardClose(){
   /* a held Alt+F4: only the first press asks to close (Windows may still repeat it; the 1 s rule covers that) */
   addEventListener('keydown',e=>{if(e.repeat&&e.altKey&&e.key==='F4')e.preventDefault();},true);
 }
-/* the Helm app is an app, not a browser tab:
+/* the Nova app is an app, not a browser tab:
    - F5, Ctrl+R, Ctrl+Shift+R and Ctrl+F5 would reload the page and end every shell and unsaved edit. Their
      default is blocked (Rust also turns WebView2's browser keys off) but the keys still go on, so a terminal
      gets Ctrl+R for its reverse search.
    - The browser's own right-click menu (Back, Reload, Print...) does not show; text fields keep theirs.
    - Files dragged in from Explorer onto a spot that does not take them do nothing (a webview would open
-     the file in place of Helm). Helm's own drop spots handle their drops before this. */
+     the file in place of Nova). Nova's own drop spots handle their drops before this. */
 /* keys: app.reload */
 function guardPage(){
   addEventListener('keydown',e=>{const k=e.key;

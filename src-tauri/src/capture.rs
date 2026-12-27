@@ -1,4 +1,4 @@
-//! Look at Helm (Nova's picture card): one picture of Helm's own WebView, never the
+//! Look at Nova (Nova AI's picture card): one picture of Nova's own WebView, never the
 //! desktop, as a JPEG whose long side is at most `MAX_SIDE` px. The picture stays in
 //! memory (never a file, never the log: sizes and times only).
 
@@ -141,7 +141,7 @@ fn hr(e: windows::core::Error) -> String {
     format!("ECAPTURE: {:#010x}", e.code().0 as u32)
 }
 
-/// Runs `start` on the main thread with Helm's WebView and waits (never there) for the
+/// Runs `start` on the main thread with Nova's WebView and waits (never there) for the
 /// answer its completion handler gives, 5 s at most.
 async fn on_main<T, F>(main: &tauri::WebviewWindow, start: F) -> Result<T, String>
 where
@@ -169,7 +169,7 @@ where
     }
 }
 
-/// One picture of Helm's own WebView (never the desktop): the WebView's DevTools call
+/// One picture of Nova's own WebView (never the desktop): the WebView's DevTools call
 /// `Page.captureScreenshot` (JPEG at `QUALITY`, scaled by `clip.scale` so the long side is
 /// at most `MAX_SIDE`), one call that scales. The bytes stay in memory. Errors:
 /// `ECAPTURE: <hresult or word>`, `ETIMEOUT` after 5 s.

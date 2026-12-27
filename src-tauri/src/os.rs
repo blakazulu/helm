@@ -33,10 +33,10 @@ pub fn os_info() -> OsInfo {
 /// How "Open in its app" starts the default app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenVia {
-    /// ShellExecute from Helm itself: the app runs as Helm runs.
+    /// ShellExecute from Nova itself: the app runs as Nova runs.
     Shell,
     /// Through Explorer, started with the desktop user's token: an elevated
-    /// Helm must not hand its admin rights to whatever app opens the file.
+    /// Nova must not hand its admin rights to whatever app opens the file.
     DesktopUser,
 }
 
@@ -69,7 +69,7 @@ fn explorer_exe() -> PathBuf {
         .join("explorer.exe")
 }
 
-/// Opens a file or folder with its default app. When Helm runs elevated the
+/// Opens a file or folder with its default app. When Nova runs elevated the
 /// app is started as the desktop user (through Explorer), never elevated.
 pub fn open_path(path: &str) -> Result<(), String> {
     if !Path::new(path).exists() {
@@ -86,7 +86,7 @@ pub fn open_path(path: &str) -> Result<(), String> {
 }
 
 /// Opens an http address in the default browser (the caller has checked it is
-/// one): ShellExecute, or Explorer started as the desktop user when Helm runs
+/// one): ShellExecute, or Explorer started as the desktop user when Nova runs
 /// elevated, so the browser never runs as administrator.
 pub fn open_url(url: &str, elevated: bool) -> Result<(), String> {
     match open_via(elevated) {
@@ -181,7 +181,7 @@ mod tests {
     }
 
     #[test]
-    fn an_elevated_helm_opens_files_as_the_desktop_user() {
+    fn an_elevated_nova_opens_files_as_the_desktop_user() {
         assert_eq!(open_via(true), OpenVia::DesktopUser);
         assert_eq!(open_via(false), OpenVia::Shell);
     }

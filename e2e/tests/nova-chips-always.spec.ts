@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /*
- * Always-present chips (the user, 2026-12-14): the To-dos (pad), Time (time), Web (web: Nova's answers and news in one card) and
- * Digest (digest) chips always sit in Nova's dock, also when they hold nothing. A click opens their card (the To-dos and Time
+ * Always-present chips (the user, 2026-12-14): the To-dos (pad), Time (time), Web (web: Nova AI's answers and news in one card) and
+ * Digest (digest) chips always sit in Nova AI's dock, also when they hold nothing. A click opens their card (the To-dos and Time
  * cards' add field lets the user add the first item; an empty Web or Digest card says so in one line, and their
  * chips' labels are quiet: the plain name, never "0 new"); their card's Close only closes the card and never takes the
  * chip away, nor does the end of a talk. Real content fills the chip that is there (no second chip). They can still be
@@ -11,7 +11,7 @@ import { expect, test } from '../fixtures';
  */
 const ALWAYS = ['pad', 'time', 'web', 'digest'];
 const EMPTY: Record<string, { label: string; line: string }> = {
-  web: { label: 'Web', line: 'Nothing from the web yet. Ask Nova a question.' },
+  web: { label: 'Web', line: 'Nothing from the web yet. Ask Nova AI a question.' },
   digest: { label: 'Digest', line: 'Nothing new while you were away.' },
 };
 
@@ -110,7 +110,7 @@ const chips: [string, Body][] = [
       const ctx = w === 'demo' ? { cancelled: false, demo: true } : { cancelled: false, turn: 3 };
       await js(page, "window.__btns={web:NS.chips.get('web').btn,digest:NS.chips.get('digest').btn};true");
       try {
-        // the answer: Nova's show opens the card on the chip there
+        // the answer: Nova AI's show opens the card on the chip there
         await js(page, `novaRunTool('show',${JSON.stringify({ kind: 'answer', args: JSON.stringify({ q: 'what is it?', a: 'It is this.' }), open: true })},${JSON.stringify(ctx)})`);
         await expect(page.locator('.ns-card[data-kind="web"] .ns-an-a')).toHaveText('It is this.');
         await expect(page.locator('.ns-card[data-kind="web"] .ns-empty')).toBeHidden();
@@ -138,9 +138,9 @@ const chips: [string, Body][] = [
 ];
 
 test.describe.configure({ mode: 'serial' });
-test.describe('Nova: the always-present chips (app)', { tag: ['@app', '@hub', '@novasurface'] }, () => {
+test.describe('Nova AI: the always-present chips (app)', { tag: ['@app', '@hub', '@novasurface'] }, () => {
   for (const [name, body] of chips) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('Nova: the always-present chips (demo)', { tag: ['@demo', '@hub', '@novasurface'] }, () => {
+test.describe('Nova AI: the always-present chips (demo)', { tag: ['@demo', '@hub', '@novasurface'] }, () => {
   for (const [name, body] of chips) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

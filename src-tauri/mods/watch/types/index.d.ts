@@ -1,4 +1,4 @@
-/** The repo this session works in, for the pane's header. CI, the live site, PRs and the changelog live in Helm. */
+/** The repo this session works in, for the pane's header. CI, the live site, PRs and the changelog live in Nova. */
 export type RepoStatus = {
   path: string
   name: string

@@ -1,5 +1,5 @@
-/* ==================== Nova's error card: read and fill (round 68 B) ====================
-   The kind 'error' of Nova's surface (plan docs/superpowers/plans/2026-12-11-nova-surface-slice-4.md, Task 4; spec
+/* ==================== Nova AI's error card: read and fill (round 68 B) ====================
+   The kind 'error' of Nova AI's surface (plan docs/superpowers/plans/2026-12-11-nova-surface-slice-4.md, Task 4; spec
    docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Error split card"). Only when the user asks: show
    {kind:'error'} with no args, or only window, reads the last output of the named terminal (else the front one,
    novaTfDef) through tfOutput (the output since the user's last Enter; a full-screen program or no Enter yet refuses with
@@ -10,19 +10,19 @@
    the page, never sent to Gemini, and only when it stays inside the terminal's project, has no '..' segment, its base
    name is in the excerpt and it loads as text under ER_FILE_MAX (erFile; ruling F5): then lines line-ER_SRC to
    line+ER_SRC. ER is memory only (no store key; a reload starts empty), so nsInit skips the kind. Everything from the
-   terminal, the file or Nova is set as text with dir="auto"; the body is .ns-q, so see_helm names its controls by their
+   terminal, the file or Nova AI is set as text with dir="auto"; the body is .ns-q, so see_app names its controls by their
    labels only. Logs error {op, lines}: counts and fixed words only, never output, a path or a window name.
    The card is round 68 B's split card (Task 5): the command row (nsLkTop), the excerpt and the cited lines on the left
-   with the gold pointer between their cause lines (erPtr), Nova's words (nsNovaSaid) and the fix (nsDiff) on the right,
+   with the gold pointer between their cause lines (erPtr), Nova AI's words (nsNovaSaid) and the fix (nsDiff) on the right,
    and Send to Claude (erSend: tfSend with a src, so the paste goes as terminal Send's does, never with Enter; only the
-   user's click, data-er="send", which use_helm refuses: NOVA_PRESS_NEVER) and Copy. The pointer is measured when the
+   user's click, data-er="send", which use_app refuses: NOVA_PRESS_NEVER) and Copy. The pointer is measured when the
    left column is first laid out and when it changes size (one ResizeObserver, each column observed once: ER_SEEN),
    never per frame or per output chunk. Logs error {op, lines} also for sent and copied. The demo's scripted step
    (ctx.demo) reads DEMO_ERROR (the demo world) in place of a terminal; a real call in the demo reads a demo terminal. */
 const ER_MAX=60,ER_LINE=300,ER_SRC=2,ER_FILE_MAX=2e6,ER_EXPLAIN=600,ER_FIX=300;
-const ER_NOT='The file is not in this project, so Helm did not open it.';
-const ER_UNREAD='Helm could not read that file as text, so it shows no lines from it.';
-const ER_NOLINE='That line is not in the file, so Helm shows no lines from it.';
+const ER_NOT='The file is not in this project, so Nova did not open it.';
+const ER_UNREAD='Nova could not read that file as text, so it shows no lines from it.';
+const ER_NOLINE='That line is not in the file, so Nova shows no lines from it.';
 /* x: the error read last, {id, sess, wid, name, cmd, at, lines:[{n, s, e}], badge, cause, explain, fix, src, srcWhy}
    plus top and cwd (the terminal's project and folder at the read, for erFile) */
 const ER={x:null,seq:0};
@@ -103,7 +103,7 @@ const erFixAt=f=>f?.file?f.file+(f.line?':'+f.line:''):'';
    lines, the explanation and (withFix) the fix */
 function erText(withFix){
   const x=ER.x;if(!x)return '';
-  let s="Helm: an error in "+x.name+" and Nova's suggestion. Check it before you send.\nOutput of "+(x.cmd||'the last command')+':\n'+x.lines.map(l=>l.s).join('\n');
+  let s="Nova: an error in "+x.name+" and Nova AI's suggestion. Check it before you send.\nOutput of "+(x.cmd||'the last command')+':\n'+x.lines.map(l=>l.s).join('\n');
   if(x.explain)s+='\n\n'+x.explain;
   if(withFix&&x.fix){const at=erFixAt(x.fix);s+='\n\nSuggested fix'+(at?' ('+at+')':'')+':\n- '+x.fix.minus+'\n+ '+x.fix.plus;}
   return s;
@@ -111,7 +111,7 @@ function erText(withFix){
 /* why: a fixed word for the card's Send and Copy (closed, gone, prompt, claude, busy, sent, clipboard), never text */
 const erRefused=(r,why)=>{log.info('nova','error',why?{op:'refused',why}:{op:'refused'});return r;};
 
-/* ---- what Nova does (show error): a read without explain, a fill with it ---- */
+/* ---- what Nova AI does (show error): a read without explain, a fill with it ---- */
 /* a read into ER.x: ex the excerpt, o where it came from {wid, name, top, cwd, sh, shc, wc}, say the window in words */
 function erTake(ex,o,say){
   const N=ex.lines.length;
@@ -158,7 +158,7 @@ async function erAct(a,ctx){
 
 /* ---- the split card (round 68 B, mockups/round68/b-look-split.html; style part 272) ---- */
 const erEl=(tag,cls,text,dir)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(dir)e.setAttribute('dir','auto');return e;};
-/* the mockup's icons: Nova's mic, Send's prompt arrow, Copy, the tick after it */
+/* the mockup's icons: Nova AI's mic, Send's prompt arrow, Copy, the tick after it */
 const ER_BI={mic:nsSv('<rect x="6" y="2" width="4" height="7.5" rx="2"/><path d="M3.8 8a4.2 4.2 0 0 0 8.4 0M8 12.2V14"/>'),
   cli:nsSv('<path d="M2.5 8h8M7.5 4.5L11 8l-3.5 3.5M13.5 3v10"/>'),
   copy:nsSv('<rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/>'),
@@ -175,10 +175,10 @@ function nsLkTop(o){
   if(o.at)top.append(erEl('span','ns-lk-tm',o.at));
   return top;
 }
-/* the gold "Nova" box in el: her words as text */
+/* the gold "Nova AI" box in el: her words as text */
 function nsNovaSaid(el,text){
   el.classList.add('ns-lk-nv');
-  const h=erEl('span','ns-lk-nvh');h.innerHTML=ER_BI.mic;h.append('Nova');
+  const h=erEl('span','ns-lk-nvh');h.innerHTML=ER_BI.mic;h.append('Nova AI');
   el.replaceChildren(h,erEl('p','',text,true));
   return el;
 }
@@ -220,7 +220,7 @@ function erPtr(sec){
    read again right before the paste: a new read in the meantime sends nothing ---- */
 const ER_CLOSED='The terminal has closed, so nothing was sent';
 async function erSend(at){
-  const x=ER.x;if(!x)return erRefused(tfNo('Nothing to send: Nova has not read an error yet'),'gone');
+  const x=ER.x;if(!x)return erRefused(tfNo('Nothing to send: Nova AI has not read an error yet'),'gone');
   /* pasted once: the button is off until the card is read or filled again; nothing is pasted twice */
   if(x.sent)return erRefused({error:'It is already pasted in Claude. Read or fill the card again to send it once more.'},'sent');
   const t=tiles.find(o=>o.wid===x.wid&&o.term);
@@ -251,7 +251,7 @@ function erWire(b){
     },()=>{erRefused(null,'clipboard');toast('Copy was blocked',4000);});
   });
 }
-/* the body is .ns-q (see_helm names its controls by their aria-label only): every button has a fixed one */
+/* the body is .ns-q (see_app names its controls by their aria-label only): every button has a fixed one */
 function erBody(b){
   b.classList.add('ns-q');erWire(b);
   const x=ER.x;
@@ -278,9 +278,9 @@ function erBody(b){
     L.append(sl);
     L.insertAdjacentHTML('beforeend','<svg class="ns-lb-ptr" aria-hidden="true"><path class="ns-lb-pl"/><path class="ns-lb-pa"/><circle class="ns-lb-pd" r="3"/></svg>');
   }else if(x.srcWhy)L.append(erEl('p','ns-lb-why',x.srcWhy));
-  /* right: Nova's words (the sweep while she reads), the fix, Send and Copy, and what was read */
+  /* right: Nova AI's words (the sweep while she reads), the fix, Send and Copy, and what was read */
   R.append(head('What happened'));
-  const nv=nsNovaSaid(erEl('div',''),x.explain||'Nova is reading the lines.');
+  const nv=nsNovaSaid(erEl('div',''),x.explain||'Nova AI is reading the lines.');
   if(!x.explain)nv.classList.add('wait');
   R.append(nv);
   if(x.fix){

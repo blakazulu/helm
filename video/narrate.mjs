@@ -1,4 +1,4 @@
-/* Renders the Helm video's narration, one WAV per scene, from video/script.json with VoiceStudio.
+/* Renders the Nova video's narration, one WAV per scene, from video/script.json with VoiceStudio.
 
    node video/narrate.mjs <profile-id> <output-folder> [seed]
 

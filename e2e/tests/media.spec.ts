@@ -10,7 +10,7 @@ import { bigWav, MEDIA_NAMES, mediaFiles, type MediaName } from '../fixtures/med
  * view, controls float in a capsule, the Inspector holds the facts. Images: zoom, pan with rubber-banded edges,
  * fit and actual size, backdrops; SVG only ever as an <img> (its script never runs); GIF frames; ICO sizes; WebP.
  * Video and audio: play, pause, seek, speed, loop, volume, frame steps, the waveform. In the app, media streams
- * from helmmedia://<token> in ranges (a 200 MB file plays and seeks without the app's memory growing), and the
+ * from novamedia://<token> in ranges (a 200 MB file plays and seeks without the app's memory growing), and the
  * scheme refuses anything but a live token. Both worlds run the same checks on the same files; no console errors.
  */
 
@@ -137,7 +137,7 @@ async function checkSvg(w: World) {
   const img = peek.locator('.imv img');
   await expect(img).toBeVisible();
   await expect(img).toHaveAttribute('src', /^data:image\/svg\+xml/);
-  // only ever an image: no SVG markup in Helm's page, the script and onload never ran
+  // only ever an image: no SVG markup in Nova's page, the script and onload never ran
   await expect(peek.locator('.imv svg, .main svg:not(.cap svg)')).toHaveCount(0);
   expect(await page.locator('svg script').count()).toBe(0);
   await page.waitForTimeout(500);
@@ -226,7 +226,7 @@ async function checkVideo(w: World, file: string) {
   await expect(kv(peek)).toContainText('Frame size160 x 90');
   await expect(kv(peek)).toContainText('Duration0:02.00');
   await expect(peek.locator('.fv-stat')).toHaveText(/^160 x 90  ·  0:02  ·  \d+ KB$/);
-  if (w.app) expect(await media(page, 'm.src')).toMatch(/^http:\/\/helmmedia\.localhost\/[0-9a-f]{32}$/);
+  if (w.app) expect(await media(page, 'm.src')).toMatch(/^http:\/\/novamedia\.localhost\/[0-9a-f]{32}$/);
   // loop on, play: the frame rate is measured from the frames it shows
   await capClick(peek, 'Loop (L)');
   await capClick(peek, 'Play (Space)');
@@ -306,7 +306,7 @@ async function checkHugeImage(w: World) {
   await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
   await page.evaluate((p) => (globalThis as any).eval('openPeek')(p), w.files['huge.png']);
   const peek = page.locator('.peek');
-  await expect(peek.locator('.big b')).toHaveText('This image is 30,000 x 30,000 pixels, more than Helm previews.');
+  await expect(peek.locator('.big b')).toHaveText('This image is 30,000 x 30,000 pixels, more than Nova previews.');
   await expect(peek.locator('.big button')).toHaveText('Open in its app');
   await expect(peek.locator('.imv')).toHaveCount(0);
   clean(w);
@@ -352,7 +352,7 @@ test.describe('media previews', { tag: ['@app', '@media'] }, () => {
       const priv = () => Number(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${app.pid}).PrivateMemorySize64`], { encoding: 'utf8', windowsHide: true }).trim());
       const ranges: string[] = [];
       page.on('response', (r) => {
-        if (r.url().startsWith('http://helmmedia.localhost/')) ranges.push(`${r.status()} ${r.headers()['content-range'] ?? ''}`);
+        if (r.url().startsWith('http://novamedia.localhost/')) ranges.push(`${r.status()} ${r.headers()['content-range'] ?? ''}`);
       });
       const before = priv();
       const peek = await open({ page, errors: app.consoleErrors, files: {} as any, app: true }, big);
@@ -395,9 +395,9 @@ test.describe('media previews', { tag: ['@app', '@media'] }, () => {
     await expect(peek.locator('.vidv video')).toBeVisible();
     const first: string = await media(page, 'm.src');
     // the token goes away behind the player's back (as when the app drops the least recently used one)
-    await page.evaluate((id) => (globalThis as any).eval('desktop').helm.mediaClose(id), first.split('/').pop());
+    await page.evaluate((id) => (globalThis as any).eval('desktop').nova.mediaClose(id), first.split('/').pop());
     await pv(page, `(pv.p.el.src=pv.p.el.src+'?gone',pv.p.seek(1))`);
-    await expect.poll(() => media(page, 'm.src'), { timeout: 10_000 }).toMatch(/^http:\/\/helmmedia\.localhost\/[0-9a-f]{32}$/);
+    await expect.poll(() => media(page, 'm.src'), { timeout: 10_000 }).toMatch(/^http:\/\/novamedia\.localhost\/[0-9a-f]{32}$/);
     expect(await media(page, 'm.src')).not.toBe(first);
     await expect.poll(() => media(page, 'm.readyState'), { timeout: 10_000 }).toBeGreaterThan(0);
     await capClick(peek, 'Play (Space)');
@@ -431,7 +431,7 @@ test.describe('media previews', { tag: ['@app', '@media'] }, () => {
       page.evaluate(
         async ({ fn, arg }) => {
           try {
-            return { ok: await (globalThis as any).eval('desktop').helm[fn](arg) };
+            return { ok: await (globalThis as any).eval('desktop').nova[fn](arg) };
           } catch (e: any) {
             return { err: String(e?.message ?? e) };
           }
@@ -441,13 +441,13 @@ test.describe('media previews', { tag: ['@app', '@media'] }, () => {
     const o: any = await call('mediaOpen', tone);
     expect(o.ok.id).toMatch(/^[0-9a-f]{32}$/);
     expect(o.ok.mime).toBe('audio/wav');
-    const url = 'http://helmmedia.localhost/' + o.ok.id;
+    const url = 'http://novamedia.localhost/' + o.ok.id;
     expect(await load(url)).toBe('meta');
     // other tokens, other paths, a path in place of a token
-    expect(await load('http://helmmedia.localhost/' + '0'.repeat(32))).toMatch(/^error/);
+    expect(await load('http://novamedia.localhost/' + '0'.repeat(32))).toMatch(/^error/);
     expect(await load(url + '/x')).toMatch(/^error/);
-    expect(await load('http://helmmedia.localhost/' + encodeURIComponent(tone))).toMatch(/^error/);
-    expect(await load('http://helmmedia.localhost/' + o.ok.id.slice(0, 31))).toMatch(/^error/);
+    expect(await load('http://novamedia.localhost/' + encodeURIComponent(tone))).toMatch(/^error/);
+    expect(await load('http://novamedia.localhost/' + o.ok.id.slice(0, 31))).toMatch(/^error/);
     // only video and audio files can get a token at all
     expect((await call('mediaOpen', path.join(sandbox, 'alpha', 'README.md'))).err).toMatch(/^EINVAL/);
     expect((await call('mediaOpen', path.join(sandbox, 'notes', 'media', 'alpha.png'))).err).toMatch(/^EINVAL/);
@@ -459,7 +459,7 @@ test.describe('media previews', { tag: ['@app', '@media'] }, () => {
     // the page itself cannot fetch from the scheme (connect-src): only media elements load it
     const fetched = await page.evaluate(async (u) => { try { await fetch(u); return 'fetched'; } catch { return 'blocked'; } }, url);
     expect(fetched).toBe('blocked');
-    app.consoleErrors.splice(0, app.consoleErrors.length, ...app.consoleErrors.filter((e) => !/helmmedia\.localhost|status of 404 \(Not Found\)/.test(e)));
+    app.consoleErrors.splice(0, app.consoleErrors.length, ...app.consoleErrors.filter((e) => !/novamedia\.localhost|status of 404 \(Not Found\)/.test(e)));
     expect(app.consoleErrors).toEqual([]);
   });
 });

@@ -133,7 +133,7 @@ pub fn exists(path: &str) -> bool {
     long_path(path).try_exists().unwrap_or(false)
 }
 
-/// Whether a path is there, as far as Helm can tell. `exists` answers false
+/// Whether a path is there, as far as Nova can tell. `exists` answers false
 /// for a path it could not ask about; this keeps the difference, for callers
 /// that forget something when it is gone (a project leaves the rail).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -313,7 +313,7 @@ pub fn write_file(path: &str, data: &str) -> Result<(), String> {
     // Longer than the file's own name, so it may need the long-path prefix where the file did not.
     let tmp = long_path(
         &dir.join(format!(
-            ".{}.helm-{}-{}.tmp",
+            ".{}.nova-{}-{}.tmp",
             name.to_string_lossy(),
             std::process::id(),
             TMP.fetch_add(1, Ordering::Relaxed)
@@ -449,7 +449,7 @@ mod tests {
         assert_eq!(root_of(r"a\b"), None);
         // a drive letter nothing is mounted on: nobody can tell, and it is no fixed disk
         if let Some(free) = ('D'..='Z').map(|c| format!(r"{c}:\")).find(|r| !Path::new(r).exists()) {
-            let st = path_state(&format!(r"{free}helm-nope\x"));
+            let st = path_state(&format!(r"{free}nova-nope\x"));
             assert_eq!(st.state, Presence::Unknown);
             assert!(!st.fixed);
         }
@@ -516,12 +516,12 @@ mod tests {
         );
     }
 
-    /// Names in `dir` that are Helm temporary files.
+    /// Names in `dir` that are Nova temporary files.
     fn temps(dir: &std::path::Path) -> Vec<String> {
         fs::read_dir(dir)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|n| n.contains(".helm-"))
+            .filter(|n| n.contains(".nova-"))
             .collect()
     }
 

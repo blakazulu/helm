@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Nova check (round 81 B; plan .superpowers/sdd/2026-12-19-nova-check): the rows the check card shows, one per thing
- * Nova needs (the Google AI key, web search, the microphone, the speaker, Hey Nova, today's Gemini use, the connection).
+ * Nova AI check (round 81 B; plan .superpowers/sdd/2026-12-19-nova-check): the rows the check card shows, one per thing
+ * Nova AI needs (the Google AI key, web search, the microphone, the speaker, Hey Nova, today's Gemini use, the connection).
  * nkRows is pure: it turns what the run read (keys, the Tavily key, Rust's nova_check, the wake word state and the picked
  * devices) into rows {id, s, n, t, pct?, fix?}. Each test starts from an input where all is fine and changes one thing.
  * Every test runs in the app and the demo.
@@ -86,7 +86,7 @@ bodies.push(['picked mic unplugged', async (page, errors) => {
   i.check.inputs = ['Mic (Sandbox)'];
   const mic = row(await rows(page, i), 'mic');
   expect(mic.s).toBe('warn');
-  expect(mic.t).toBe('USB Mic is not connected. Nova uses Mic (Sandbox).');
+  expect(mic.t).toBe('USB Mic is not connected. Nova AI uses Mic (Sandbox).');
   expect(errors).toEqual([]);
 }]);
 
@@ -126,7 +126,7 @@ bodies.push(['offline', async (page, errors) => {
 bodies.push(['demo', async (page, errors) => {
   await ready(page);
   const rs = await rows(page, { ...base(), demo: true });
-  for (const id of ['mic', 'spk', 'wake']) expect(row(rs, id).t, id).toBe('In the Helm app.');
+  for (const id of ['mic', 'spk', 'wake']) expect(row(rs, id).t, id).toBe('In the Nova app.');
   expect(errors).toEqual([]);
 }]);
 
@@ -139,12 +139,12 @@ bodies.push(['check failed', async (page, errors) => {
   for (const id of ['mic', 'spk', 'use']) {
     const r = row(rs, id);
     expect(r.s, id).toBe('warn');
-    expect(r.t, id).toBe('Helm could not check this.');
+    expect(r.t, id).toBe('Nova could not check this.');
     expect(r.fix, id).toBeUndefined();
   }
   const net = row(rs, 'net');
   expect(net.s).toBe('bad');
-  expect(net.t).toBe('Helm cannot reach Google. Check the internet connection.');
+  expect(net.t).toBe('Nova cannot reach Google. Check the internet connection.');
   expect(net.fix?.act).toBe('again');
   expect(row(rs, 'key').t).not.toBe('Google refused every key.');
   expect(errors).toEqual([]);
@@ -157,7 +157,7 @@ bodies.push(['keys not read', async (page, errors) => {
   for (const id of ['key', 'use']) {
     const r = row(rs, id);
     expect(r.s, id).toBe('warn');
-    expect(r.t, id).toBe('Helm could not check this.');
+    expect(r.t, id).toBe('Nova could not check this.');
     expect(r.fix, id).toBeUndefined();
   }
   // a list that came back (keysFailed with keys) reads as usual
@@ -171,11 +171,11 @@ bodies.push(['wake state not read', async (page, errors) => {
   const rs = await page.evaluate((i) => (globalThis as any).nkRows({ ...i, wakeUnknown: true }), base());
   const wake = row(rs, 'wake');
   expect(wake.s).toBe('warn');
-  expect(wake.t).toBe('Helm could not check this.');
+  expect(wake.t).toBe('Nova could not check this.');
   expect(wake.fix).toBeUndefined();
   // the demo says the app has it, whatever the state
   const demo = await page.evaluate((i) => (globalThis as any).nkRows({ ...i, wakeUnknown: true, demo: true }), base());
-  expect(row(demo, 'wake').t).toBe('In the Helm app.');
+  expect(row(demo, 'wake').t).toBe('In the Nova app.');
   expect(errors).toEqual([]);
 }]);
 
@@ -194,7 +194,7 @@ const demoBodies: [string, Body][] = [['the run (demo)', async (page, errors) =>
 }]];
 
 /**
- * The card (Task 3): the kind 'check', its three ways in (Nova's menu, a talk that cannot start, Nova's show tool) and
+ * The card (Task 3): the kind 'check', its three ways in (Nova AI's menu, a talk that cannot start, Nova AI's show tool) and
  * Check again. Runs in the app (sandbox mode: everything is fine) and the demo.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -221,7 +221,7 @@ const STUB_ROWS = [
   { id: 'mic', s: 'bad', n: 'Microphone', t: 'Windows blocks desktop apps from using the microphone.', fix: { label: 'Open Windows settings', act: 'mic' } },
   { id: 'spk', s: 'ok', n: 'Speaker', t: 'Speakers (Sandbox).' },
   { id: 'wake', s: 'ok', n: 'Hey Nova', t: 'Off.' },
-  { id: 'use', s: 'warn', n: "Today's Gemini use", t: 'Voice talk is used up on this key for now. Nova answers in text mode meanwhile.', fix: { label: 'Add a second key', act: 'keys' } },
+  { id: 'use', s: 'warn', n: "Today's Gemini use", t: 'Voice talk is used up on this key for now. Nova AI answers in text mode meanwhile.', fix: { label: 'Add a second key', act: 'keys' } },
   { id: 'net', s: 'ok', n: 'Connection', t: 'Google answers in 42 ms.' },
 ];
 /** In the app the card shows the Hey Nova row as NWK says (nkView): this sets NWK for a test (kept once, put back by
@@ -235,26 +235,26 @@ const stub = (page: Page, rows: object[] = STUB_ROWS) =>
 
 /**
  * In the app the sandbox starts with no Google AI key (a fresh settings file) and Hey Nova on with no model to download
- * (no HELM_E2E_WAKE_SRC: it fails as offline), so "all good" needs both set first. A key whose secret starts with ok- is
+ * (no NOVA_E2E_WAKE_SRC: it fails as offline), so "all good" needs both set first. A key whose secret starts with ok- is
  * one that searches in sandbox mode (nova::search_check_with) and nova_key_search keeps that yes, so novaKeys lists it with
- * search:true; it is moved to the top so it is the key the rows read. Nova check's sandbox answer (nova_check::sandbox)
+ * search:true; it is moved to the top so it is the key the rows read. Nova AI check's sandbox answer (nova_check::sandbox)
  * is fixed: mic allowed, one input and one output, pick live, net_ms 42. With Hey Nova off its row is "Off." (ok).
  * The demo needs neither: its run uses the demo's check, key list and Tavily key, and its device and wake rows say
- * "In the Helm app.".
+ * "In the Nova app.".
  */
 async function allFine(page: Page) {
   await js(page, `(async()=>{if(!IN_TAURI)return true;
     globalThis.__nkWake=NWK.on;
     if(!(await novaWakeSet(false)))throw new Error('wake switch');
-    const k=await desktop.helm.novaKeyAdd('Check','ok-check-1');globalThis.__nkKey=k.id;
-    if(await desktop.helm.novaKeySearch(k.id)!=='yes')throw new Error('key search');
-    let l=await desktop.helm.novaKeys();
-    for(let i=0;i<10&&l[0]?.id!==k.id;i++){await desktop.helm.novaKeyUp(k.id);l=await desktop.helm.novaKeys();}
+    const k=await desktop.nova.novaKeyAdd('Check','ok-check-1');globalThis.__nkKey=k.id;
+    if(await desktop.nova.novaKeySearch(k.id)!=='yes')throw new Error('key search');
+    let l=await desktop.nova.novaKeys();
+    for(let i=0;i<10&&l[0]?.id!==k.id;i++){await desktop.nova.novaKeyUp(k.id);l=await desktop.nova.novaKeys();}
     NOVA.keys=l;return true})()`);
 }
 async function allFineUndo(page: Page) {
   await js(page, `(async()=>{if(!IN_TAURI)return true;
-    if(globalThis.__nkKey){await desktop.helm.novaKeyRemove(__nkKey).catch(()=>{});delete globalThis.__nkKey;NOVA.keys=await desktop.helm.novaKeys().catch(()=>NOVA.keys);}
+    if(globalThis.__nkKey){await desktop.nova.novaKeyRemove(__nkKey).catch(()=>{});delete globalThis.__nkKey;NOVA.keys=await desktop.nova.novaKeys().catch(()=>NOVA.keys);}
     if(globalThis.__nkWake){await novaWakeSet(true);}delete globalThis.__nkWake;return true})()`);
 }
 
@@ -269,7 +269,7 @@ cardBodies.push(['opens from the menu', async (page, errors) => {
     await expect(page.locator(CARD)).toBeVisible({ timeout: 3000 });
     await expect(page.locator(`${CARD} .ns-meta`)).toHaveText('all good');
     await expect(page.locator(`${CARD} .nk-bad li`)).toHaveCount(1);
-    await expect(page.locator(`${CARD} .nk-bad li b`)).toHaveText('Nova is ready');
+    await expect(page.locator(`${CARD} .nk-bad li b`)).toHaveText('Nova AI is ready');
     await expect(page.locator(`${CARD} .nk-fold`)).toHaveText('7 things are fine');
     await expect(page.locator(`${CARD} [data-nk-at]`)).toHaveText(/^Checked \d\d:\d\d$/);
     expect(await js<boolean>(page, 'NOVA.live')).toBe(false);
@@ -351,7 +351,7 @@ cardBodies.push(['ENOKEY keeps opening the keys', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
-cardBodies.push(['use_helm refuses a Fix', async (page, errors) => {
+cardBodies.push(['use_app refuses a Fix', async (page, errors) => {
   await cardReady(page);
   await cardReset(page);
   try {
@@ -359,8 +359,8 @@ cardBodies.push(['use_helm refuses a Fix', async (page, errors) => {
     await js(page, 'globalThis.__nfn=0;globalThis.__nf0=nkFix;nkFix=function(...a){__nfn++;return __nf0(...a)};true');
     await js(page, "nsOpen('check');true");
     await expect(page.locator(`${CARD} [data-nk-fix]`).first()).toBeVisible();
-    const u = await js<Ans>(page, `(()=>{NOVA_SEE.refs.set('b9981',document.querySelector('${CARD} [data-nk-fix]'));return novaRunTool('use_helm',{action:'press',ref:'b9981'});})()`);
-    expect(u).toEqual({ error: 'Only you fix that: click the button on the Nova check card.' });
+    const u = await js<Ans>(page, `(()=>{NOVA_SEE.refs.set('b9981',document.querySelector('${CARD} [data-nk-fix]'));return novaRunTool('use_app',{action:'press',ref:'b9981'});})()`);
+    expect(u).toEqual({ error: 'Only you fix that: click the button on the Nova AI check card.' });
     // a click that is not the user's own does nothing either
     await js(page, `document.querySelector('${CARD} [data-nk-fix]').click();true`);
     expect(await js<number>(page, '__nfn')).toBe(0);
@@ -370,7 +370,7 @@ cardBodies.push(['use_helm refuses a Fix', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
-cardBodies.push(["Nova's show says the short version", async (page, errors) => {
+cardBodies.push(["Nova AI's show says the short version", async (page, errors) => {
   await cardReady(page);
   await cardReset(page);
   try {
@@ -385,13 +385,13 @@ cardBodies.push(["Nova's show says the short version", async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
-cardBodies.push(['the wake row updates in place and Nova never says a device name', async (page, errors) => {
+cardBodies.push(['the wake row updates in place and Nova AI never says a device name', async (page, errors) => {
   await cardReady(page);
   await cardReset(page);
   try {
     // a picked microphone that is unplugged (its name in the row) and the wake word downloading
     const rows = STUB_ROWS.map((r) =>
-      r.id === 'mic' ? { ...r, s: 'warn', t: 'USB Mic is not connected. Nova uses Mic (Sandbox).', fix: { label: 'Open Settings', act: 'nova' } }
+      r.id === 'mic' ? { ...r, s: 'warn', t: 'USB Mic is not connected. Nova AI uses Mic (Sandbox).', fix: { label: 'Open Settings', act: 'nova' } }
       : r.id === 'wake' ? { id: 'wake', s: 'busy', n: 'Hey Nova', t: 'Downloading the wake word model, 10%.', pct: 10 } : r);
     // in the app the card shows the Hey Nova row from NWK while it downloads (nkView): NWK says the same, put back after
     await stub(page, rows);
@@ -426,7 +426,7 @@ cardBodies.push(['an open card checks again from a failed start and the menu', a
     await expect.poll(() => js<number>(page, '__nkn')).toBe(2);
     await expect(page.locator(`${CARD} .nk-bad li`)).toHaveCount(1);
     await expect(page.locator(`${CARD} .ns-meta`)).toHaveText('1 to look at');
-    // and so does Check Nova from the menu
+    // and so does Check Nova AI from the menu
     await js(page, "novaMenu(300,300,'btn');true");
     await page.locator('.menu.on [data-mid="nova.check"]').click();
     await expect.poll(() => js<number>(page, '__nkn')).toBe(3);
@@ -437,13 +437,13 @@ cardBodies.push(['an open card checks again from a failed start and the menu', a
   expect(errors).toEqual([]);
 }]);
 
-cardBodies.push(["Nova never says a key's last four", async (page, errors) => {
+cardBodies.push(["Nova AI never says a key's last four", async (page, errors) => {
   await cardReady(page);
   await cardReset(page);
   try {
-    await stub(page, STUB_ROWS.map((r) => (r.id === 'key' ? { ...r, s: 'bad', t: 'Helm cannot read the key ending in a9F2 from Credential Manager.', fix: { label: 'Add a key', act: 'keys' } } : r)));
+    await stub(page, STUB_ROWS.map((r) => (r.id === 'key' ? { ...r, s: 'bad', t: 'Nova cannot read the key ending in a9F2 from Credential Manager.', fix: { label: 'Add a key', act: 'keys' } } : r)));
     const a = await js<Ans>(page, "novaRunTool('show',{kind:'check'})");
-    expect(a.said).toBe('3 things to look at: Google AI key. Helm cannot read the key from Credential Manager.');
+    expect(a.said).toBe('3 things to look at: Google AI key. Nova cannot read the key from Credential Manager.');
     expect(a.said).not.toContain('a9F2');
   } finally {
     await cardReset(page);
