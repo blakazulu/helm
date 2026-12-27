@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-27
+
 ### Added
 - Start a team has a new switch, "Allow multiple builders". The orchestrator then splits your goal into tasks, and several builders work at the same time, each in its own copy of the project. Each builder opens reviewers for its work, and Helm merges what was approved, one builder at a time. If two builders' changes clash, a git reviewer opens to bring them together. At the end the work is in your project as changes that are not committed. If you changed the same lines meanwhile, nothing of yours is written over: both are brought together first.
 - You choose how many agents such a team may open, or keep the default of 3 builders with 1 reviewer each and 8 agents in all. The switch is off until you turn it on, and Helm remembers it and the team size for next time. It needs a Git project with at least one commit. When a project cannot use it, the window says why.
