@@ -37,7 +37,7 @@ const SU_STEPS=[
   sum:()=>SET.nova===false?'Off':nwzKey()?'On, key saved':'On, needs a key'},
  {id:'voice',also:['alerts'],n:'Voice and alerts',h:'How Nova AI sounds and speaks up',l:'Pick a voice and what she tells you about without being asked.',off:()=>SET.nova===false,
   body:()=>nwzVoice()+nwzAlerts(),sum:()=>novaVName(novaPrefs().voice)+(nwzWakeOn()?', Hey Nova on':'')},
- {id:'nova',n:'Look and terminals',h:'Make Nova yours',l:'These already have good defaults.',
+ {id:'look',n:'Look and terminals',h:'Make Nova yours',l:'These already have good defaults.',
   body:()=>`<div class="card">${suRow('Mode','Light, dark, or as Windows is set.',suSeg('mode',LOOK_OPTS.mode,SET.mode,'Mode'))}
    ${suRow('Style','Glass has soft colors behind it. Quiet and flat is plain.',suSeg('look',LOOK_OPTS.look,SET.look,'Style'))}
    ${suRow('Terminals','Agent windows too.',suSeg('term',LOOK_OPTS.term,SET.term,'Terminals'))}</div>
@@ -81,8 +81,8 @@ function suClick(e){
   else if(k in LOOK_OPTS){SET[k]=b.dataset.v;applySettings(true);}
   else if(k==='size'){SET.size=+b.dataset.v;applySettings(true);}
   else if(k==='shell')store.set('canvas-terminal-shell',b.dataset.v);
-  else if(k==='update'){const on=!UPS.on;UPS.on=on;desktop.nova.updateSettings(on).catch(x=>{UPS.on=!on;suAgain('nova');toast('Could not save the setting: '+(x.message||x));});}
-  else if(k==='admin'){const on=!ADMIN.start;ADMIN.start=on;ADMIN.saving=ADMIN.saving.then(()=>desktop.nova.setStartAdmin(on)).catch(x=>{ADMIN.start=!on;suAgain('nova');toast('Could not save the setting: '+(x.message||x));});}
+  else if(k==='update'){const on=!UPS.on;UPS.on=on;desktop.nova.updateSettings(on).catch(x=>{UPS.on=!on;suAgain('look');toast('Could not save the setting: '+(x.message||x));});}
+  else if(k==='admin'){const on=!ADMIN.start;ADMIN.start=on;ADMIN.saving=ADMIN.saving.then(()=>desktop.nova.setStartAdmin(on)).catch(x=>{ADMIN.start=!on;suAgain('look');toast('Could not save the setting: '+(x.message||x));});}
   else if(k==='folder'){suFolder();return true;}
   else if(k==='tour'){SU.tour=true;nwzEnd('done');return true;}
   else if(k==='back'){suBack();return true;}

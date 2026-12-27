@@ -648,6 +648,34 @@ pub fn auto_install(
     Ok(done)
 }
 
+/// True when a Helm (this app until 2026-12-27) has its hooks in this file.
+fn helm_hooks(path: &Path) -> Result<bool, String> {
+    let (v, _) = read_settings(path)?;
+    let events = v.get("hooks").and_then(Value::as_object);
+    Ok(events.into_iter().flat_map(|m| m.values()).filter_map(Value::as_array).flatten().filter_map(|g| g.get("hooks")?.as_array()).flatten().any(|h| {
+        h.get("command").and_then(Value::as_str).is_some_and(|c| {
+            let c = c.trim_end().to_lowercase();
+            (c.ends_with(HOOK_ARG) || c.ends_with(codexhooks::ARG)) && c.contains("helm.exe")
+        })
+    }))
+}
+
+/// Once: Nova shares Helm's settings, which say that the hooks were dealt with, but those hooks run `helm.exe` and
+/// work only in Helm's windows. Where Helm's are in, Nova puts its own beside them; Helm's stay, for its uninstaller.
+fn from_helm(claude: Option<&Path>, codex: Option<&Path>, app: &mut settings::AppSettings) -> Result<(), String> {
+    if app.from_helm {
+        return Ok(());
+    }
+    let (in_claude, in_codex) = (claude.map_or(Ok(false), helm_hooks)?, codex.map_or(Ok(false), helm_hooks)?);
+    if in_claude {
+        app.hooks_auto = false;
+        app.hooks_back = true;
+    }
+    app.codex_hooks_back |= in_codex;
+    app.from_helm = true;
+    Ok(())
+}
+
 /// Auto-install runs in a release build (an installed Nova), or when an
 /// end-to-end test asks for it. Never in a debug build otherwise: `cargo tauri
 /// dev` shares Nova's settings and Claude Code's with the installed app and
@@ -668,6 +696,9 @@ pub fn auto_install_here(fresh: bool) {
     let asked = std::env::var_os("NOVA_E2E_HOOKS_AUTO").is_some();
     if !auto_allowed(e2e::active(), cfg!(debug_assertions), asked) {
         return;
+    }
+    if let Err(e) = settings::update(|app| from_helm(claude_settings().as_deref(), codexhooks::file().as_deref(), app)) {
+        tracing::warn!(area = "agents", reason = e.as_str(), "hooks of the app's old name not looked at");
     }
     if let (Some(path), Ok(exe)) = (codexhooks::file(), std::env::current_exe())
         && let Err(e) = settings::update(|app| codexhooks::keep(&path, &exe, &backups_dir(), app))
@@ -1069,6 +1100,36 @@ mod tests {
     }
 
     #[test]
+    fn hooks_a_helm_put_in_bring_novas_beside_them_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = auto_setup(dir.path());
+        let codex = dir.path().join("codex-hooks.json");
+        let helm = |arg: &str| json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": format!("\"C:/Users/me/AppData/Local/Helm/helm.exe\" {arg}")}]}]}});
+        std::fs::write(&path, helm("--agent-hook").to_string()).unwrap();
+        std::fs::write(&codex, helm("--codex-hook").to_string()).unwrap();
+        let mut app = crate::settings::AppSettings { hooks_auto: true, hooks_set: HOOKS_SET, ..Default::default() };
+        from_helm(Some(&path), Some(&codex), &mut app).unwrap();
+        assert!(app.codex_hooks_back);
+        assert!(auto_install(&path, exe, &bk, &mut app, false).unwrap().is_some());
+        assert!(plan(&path, exe).unwrap().installed);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("helm.exe"), "Helm's own hook stays");
+        // the user takes Nova's out: they stay out
+        uninstall(&path, &bk).unwrap();
+        from_helm(Some(&path), None, &mut app).unwrap();
+        assert!(auto_install(&path, exe, &bk, &mut app, false).unwrap().is_none());
+        assert!(std::fs::read_to_string(&path).unwrap().contains("helm.exe"));
+
+        // no Helm, or a file that cannot be read: nothing changes
+        let mut app = crate::settings::AppSettings { hooks_auto: true, hooks_set: HOOKS_SET, ..Default::default() };
+        from_helm(Some(&dir.path().join("none.json")), None, &mut app).unwrap();
+        assert!(app.hooks_auto && !app.hooks_back && !app.codex_hooks_back && app.from_helm);
+        std::fs::write(&codex, "{ nope").unwrap();
+        let mut app = crate::settings::AppSettings::default();
+        assert!(from_helm(None, Some(&codex), &mut app).is_err() && !app.from_helm);
+    }
+
+    #[test]
     fn auto_install_respects_an_uninstall() {
         let dir = tempfile::tempdir().unwrap();
         let (path, bk, exe) = auto_setup(dir.path());
@@ -1115,7 +1176,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let bk = dir.path().join("backups");
         let path = dir.path().join("settings.json");
-        let exe = Path::new(r"C:\Users\me\AppData\Local\Helm\nova.exe");
+        let exe = Path::new(r"C:\Users\me\AppData\Local\Nova\nova.exe");
         let original = r#"{
   "model": "opus",
   "hooks": {

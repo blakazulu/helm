@@ -161,6 +161,8 @@ pub fn wake_slow() -> std::time::Duration {
     std::time::Duration::from_millis(ms.min(2000))
 }
 
+/// The data folder. It keeps the name the app had before (Helm), so the user's settings and memory carry over.
+const DATA_FOLDER: &str = "Helm";
 /// The data folder of a debug build outside sandbox mode.
 const DEV_FOLDER: &str = "Helm-dev";
 
@@ -172,7 +174,7 @@ fn data_dir_for(sandbox: Option<&Sandbox>, local_app_data: Option<&OsStr>, debug
         None => local_app_data
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
-            .join(if debug { DEV_FOLDER } else { "Nova" }),
+            .join(if debug { DEV_FOLDER } else { DATA_FOLDER }),
     }
 }
 
@@ -257,7 +259,7 @@ unsafe fn prepare_dev() {
     unsafe { std::env::set_var(ENV_WEBVIEW_DATA, &webview) };
     if let (true, Some(lad)) = (first, std::env::var_os("LOCALAPPDATA")) {
         let lad = PathBuf::from(lad);
-        let _ = DEV_SEED.set(seed_dev(&lad.join("Helm"), &lad.join("com.helm.app"), &dev));
+        let _ = DEV_SEED.set(seed_dev(&lad.join(DATA_FOLDER), &lad.join("com.helm.app"), &dev));
     }
 }
 

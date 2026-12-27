@@ -1657,7 +1657,7 @@ test.describe('Nova AI acts: search and files (app)', { tag: ['@app', '@nova', '
     fs.mkdirSync(box, { recursive: true });
     expect(await run(page, 'files', { action: 'new_folder', to: 'nova-names', name: 'made-by-nova' })).toEqual({ ok: true, said: 'Created made-by-nova in nova-names.' });
     expect(fs.statSync(path.join(box, 'made-by-nova')).isDirectory()).toBe(true);
-    expect((await run(page, 'files', { action: 'new_folder', to: 'nova-names', name: 'Made-By-Nova AI' })).error).toContain('already there');
+    expect((await run(page, 'files', { action: 'new_folder', to: 'nova-names', name: 'Made-By-Nova' })).error).toContain('already there');
     expect((await run(page, 'files', { action: 'new_folder', to: 'nova-names', name: 'a/b' })).error).toBeTruthy();
     expect((await run(page, 'files', { action: 'new_folder', to: 'nova-names', name: 'a:b' })).error).toBeTruthy();
     expect(fs.readdirSync(box)).toEqual(['made-by-nova']);

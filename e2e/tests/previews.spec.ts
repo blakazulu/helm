@@ -158,7 +158,7 @@ async function checkDocx(w: World) {
   const outline = peek.locator('.insp-in .is-item');
   await expect(outline).toHaveText(['1. Definitions', '2. Payment', '2.1 Late payment', '3. Signatures']);
   await expect(peek.locator('.insp-in .is-item.l2')).toHaveText(['2.1 Late payment']);
-  await expect(peek.locator('.insp-in .kv')).toContainText('Nova E2E');
+  await expect(peek.locator('.insp-in .kv')).toContainText('Helm E2E') /* the author in the sample file, made before the rename */;
   await outline.filter({ hasText: '3. Signatures' }).click();
   await expect(outline.filter({ hasText: '3. Signatures' })).toHaveAttribute('aria-current', 'true');
   await expect(peek.locator('.dpage h1', { hasText: '3. Signatures' })).toBeInViewport();

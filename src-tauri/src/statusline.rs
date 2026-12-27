@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn a_window_gets_novas_status_line_and_the_users_refresh() {
-        let exe = Path::new(r"C:\Users\me\AppData\Local\Helm\nova.exe");
+        let exe = Path::new(r"C:\Users\me\AppData\Local\Nova\nova.exe");
         let v = window_settings(exe, None);
         let want = "\"C:/Users/me/AppData/Local/Nova/nova.exe\" --status-line";
         assert_eq!(

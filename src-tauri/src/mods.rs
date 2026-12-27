@@ -2,7 +2,7 @@
 //! Nova what runs under a Claude window). They ship inside Nova (`src-tauri/mods`), go into
 //! `<Claude Code's folder>\mods\<name>` only when the user asks, and are named in `CLAUDE_CODE_PLUGIN_DIRS` in the
 //! `env` of Claude Code's settings, so they load in every session. A folder Nova writes holds a marker
-//! (`.nova.json`: a hash of each file). A mod folder without it is the user's own and is never written, listed or
+//! (`.helm.json`: a hash of each file). A mod folder without it is the user's own and is never written, listed or
 //! removed, and neither is a file changed since. Logs states and counts only.
 
 use std::collections::BTreeMap;
@@ -15,7 +15,8 @@ use sha2::{Digest, Sha256};
 use crate::{agents, settings};
 
 const ENV: &str = "CLAUDE_CODE_PLUGIN_DIRS";
-const MARKER: &str = ".nova.json";
+/// Helm's name for it, so the mods a Helm put in are still known and updated.
+const MARKER: &str = ".helm.json";
 
 type Files = &'static [(&'static str, &'static str)];
 

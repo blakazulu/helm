@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-27
+
 ### Changed
 - The app is called Nova. Its assistant is called Nova AI, so the two names no longer mean the same thing. The window, the installer, the Start menu entry and the project on GitHub (github.com/blakazulu/nova) all say Nova now.
-- Your settings, your agents and Nova AI's memory notes are kept where they were: the app still reads its data from the Helm folder, and the Memory folder in Documents stays Helm\Memory. Nothing is copied or moved.
+- Your settings, your agents and Nova AI's memory notes are kept where they were: the app still reads its data from the Helm folder, and the Memory folder in Documents stays Helm\Memory. Nothing is copied or moved. Your saved API keys stay too.
 - New app icon: a violet speech bubble with a command line in it. The window, the taskbar, the installer and the top bar all show it.
+- If Helm's live status for Claude Code or Codex was on, Nova turns its own on at its first start. Helm's stays until you uninstall Helm.
+- Nova AI also understands its full name: "bye Nova AI" ends a talk just like "bye Nova".
 - The installer puts Nova in its own folder (LOCALAPPDATA\Nova), so Helm and Nova can be installed side by side. Uninstalling Helm with "Delete the application data" ticked removes the Helm data folder, which Nova uses too.
 
 ## [0.21.1] - 2026-12-27

@@ -115,8 +115,9 @@ const CLAIM_WAIT: Duration = Duration::from_secs(5);
 /// How long the talk waits for the listener's last samples (the listener answers within its
 /// next step, `TAIL_POLL`; this is the limit when it does not).
 const TAKE_WAIT: Duration = Duration::from_millis(100);
-/// The mutex of the one listening Nova on this PC (per Windows session).
-const LEASE_NAME: &str = "Local\\Nova.NovaWake";
+/// The mutex of the one listening Nova on this PC (per Windows session). The name is Helm's, so a Helm that is still
+/// installed and Nova never both answer the same "Hey Nova".
+const LEASE_NAME: &str = "Local\\Helm.NovaWake";
 /// A Nova that is not the listening one tries again this often.
 const LEASE_RETRY: Duration = Duration::from_secs(3);
 

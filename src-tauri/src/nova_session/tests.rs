@@ -1197,7 +1197,7 @@ async fn a_late_stop_transcript_still_cuts_the_reply() {
 
 #[test]
 fn stop_words() {
-    for t in ["stop", "Stop.", "Nova AI, stop!", "stop please", "STOP", "enough", "ok enough", "be quiet", "quiet",
+    for t in ["stop", "Stop.", "Nova, stop!", "Nova AI, stop!", "stop please", "STOP", "enough", "ok enough", "be quiet", "quiet",
         "wait", "stop talking", "shut up", "just stop", "עצור", "עצרי", "די", "די כבר", "נובה, די", "מספיק", "שקט", "רגע"] {
         assert!(stop_only(t), "{t}");
     }
@@ -1232,7 +1232,7 @@ fn no_persona_stops_her_acting() {
 
 #[test]
 fn bye_words_end_the_talk_only_at_the_end() {
-    for t in ["bye Nova AI", "Bye, Nova AI.", "bye nova!", "goodbye Nova AI", "Good bye, Nova AI", "good-bye nova", "bye bye Nova AI",
+    for t in ["bye Nova", "Nova, bye.", "bye Nova AI", "Bye, Nova AI.", "bye nova!", "goodbye Nova AI", "Good bye, Nova AI", "good-bye nova", "bye bye Nova AI",
         "Bye-bye, Nova AI.", "by Nova AI", "buy nova", "Okay, thanks. Bye Nova AI.", "ok thanks bye nova", "thank you, goodbye Nova AI",
         "Nova AI, bye.", "Nova AI bye bye", "I need to check something. Bye Nova AI", "ביי נובה", "ביי ביי נובה", "להתראות נובה",
         "טוב, תודה. ביי נובה", "תודה רבה להתראות נובה", "נובה, ביי", "בסדר וביי נובה", "בַּיי נוֹבָה",

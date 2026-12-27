@@ -1032,6 +1032,6 @@ The user found another app's settings better organized and cleaner, and picked r
 ## The app is called Nova (the user, 2026-12-27)
 
 - **The app, until now Helm, is Nova; its assistant, until now Nova, is Nova AI.** The user did not like the name Helm. Write Nova for the app and Nova AI for the assistant. The wake phrase stays "Hey Nova" (its model is trained on it).
-- **The data stays where it was** (the user agreed): the bundle id `com.helm.app`, `%LOCALAPPDATA%\Helm` and `Documents\Helm\Memory` keep the old name, so nothing is lost or copied. The app itself installs to `%LOCALAPPDATA%\Nova`.
+- **The data stays where it was** (the user agreed): the bundle id `com.helm.app`, `%LOCALAPPDATA%\Helm` and `Documents\Helm\Memory` keep the old name, so nothing is lost or copied. So do the names other programs or an older Helm know: the Credential Manager service `Helm Nova` (the saved API keys), the wake word's lock `Local\Helm.NovaWake` (a Helm and a Nova never both answer) and the mods' marker `.helm.json`. Hooks a Helm put in stay, and Nova puts its own beside them once (`agents::from_helm`). The app itself installs to `%LOCALAPPDATA%\Nova`.
 - **Old records keep the name Helm:** released changelog entries, dated specs, plans and research. The user handles the website's name and domain.
 - **Icon: the wisp**, a violet speech bubble with a command line in it, on a transparent background. Round 97 (three options) was rejected; the pick is `wisp.html` of round 98, four directions made by Codex.

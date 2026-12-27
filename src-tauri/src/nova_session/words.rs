@@ -8,7 +8,7 @@ const STOP_WORDS: &[&str] = &[
 /// Words that may come with them: Nova AI's name, please, "be quiet", "stop talking", "shut up",
 /// "די כבר". Never "is", "that", "it": "is that enough", "wait, is that it" are questions.
 const STOP_FILL: &[&str] = &[
-    "nova", "please", "ok", "okay", "hey", "now", "just", "be", "talking", "up", "נובה", "בבקשה", "היי", "אוקיי",
+    "nova", "ai", "please", "ok", "okay", "hey", "now", "just", "be", "talking", "up", "נובה", "בבקשה", "היי", "אוקיי",
     "כבר", "לדבר", "עכשיו",
 ];
 
@@ -58,16 +58,24 @@ const BYE_LEAD: &[&str] = &[
 ];
 
 /// Words of a transcript: lower case, Hebrew points dropped, split on anything but letters,
-/// digits and an apostrophe.
+/// digits and an apostrophe. Her whole name counts as one word ("Nova AI" as "Nova").
 fn bye_words(s: &str) -> Vec<String> {
-    s.to_lowercase()
+    let mut ws: Vec<String> = s
+        .to_lowercase()
         .chars()
         .filter(|c| !('\u{0591}'..='\u{05C7}').contains(c))
         .collect::<String>()
         .split(|c: char| !(c.is_alphanumeric() || c == '\''))
         .map(|w| w.trim_matches('\'').to_string())
         .filter(|w| !w.is_empty())
-        .collect()
+        .collect();
+    let mut named = false;
+    ws.retain(|w| {
+        let keep = !(named && w == "ai");
+        named = BYE_NAME.contains(&w.as_str());
+        keep
+    });
+    ws
 }
 
 /// The goodbye's words that end at `end` (exclusive) of `ws`: how many.
@@ -137,7 +145,7 @@ const ACT_EN: &[&str] = &[
 /// Words before the verb that keep it a request ("Nova AI, could you please open ...", "I want you to
 /// open ...", "now go ahead and open ...").
 const ACT_FILL: &[&str] = &[
-    "nova", "hey", "hi", "ok", "okay", "please", "pls", "now", "then", "and", "so", "just", "also", "quickly", "can",
+    "nova", "ai", "hey", "hi", "ok", "okay", "please", "pls", "now", "then", "and", "so", "just", "also", "quickly", "can",
     "could", "would", "will", "you", "u", "i", "i'd", "want", "need", "like", "to", "ahead", "alright", "right", "yes",
     "yeah", "lets", "let's", "maybe", "kindly",
 ];

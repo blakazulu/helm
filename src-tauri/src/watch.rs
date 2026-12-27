@@ -628,7 +628,7 @@ mod tests {
             changed(&[
                 r"C:\Users\me\AppData\Local\Helm\logs\nova-2026-11-26.log",
                 r"C:\Users\me\AppData\Local\com.helm.app\EBWebView\Default\Cache\x",
-                r"c:\users\me\appdata\local\nova",
+                r"c:\users\me\appdata\local\helm",
             ]),
         );
         assert!(drain(&rx, Duration::from_millis(100)).is_empty());

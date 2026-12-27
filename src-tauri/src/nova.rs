@@ -4,7 +4,7 @@
 //! persona's system instruction (`persona_prompt`) for phase 2's sessions.
 //!
 //! The secret of each key lives in Windows Credential Manager (service
-//! `Nova Nova AI`, user = the key's id); Nova's settings file (`settings.rs`,
+//! `Helm Nova`, user = the key's id); Nova's settings file (`settings.rs`,
 //! `nova_keys`) holds only the id and the label, in failover order. In sandbox
 //! mode (`e2e::active()`) the secrets go to `<data dir>\nova-keys.json` instead
 //! and a key test never touches the network: a secret starting `ok-` tests Ok,
@@ -30,8 +30,8 @@ use crate::e2e;
 pub use crate::settings::NovaPrefs;
 use crate::settings::{self, NovaKey};
 
-/// Credential Manager service name.
-const SERVICE: &str = "Nova Nova AI";
+/// Credential Manager service name. Never change it: the user's saved keys are under it, from when the app was called Helm.
+const SERVICE: &str = "Helm Nova";
 /// Most characters kept of a label.
 const LABEL_MAX: usize = 60;
 /// Google's model list: any valid key may read it, and it costs no quota.

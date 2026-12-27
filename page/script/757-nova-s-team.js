@@ -86,7 +86,7 @@ Object.assign(NOVA_MAP,{
       parameters:{type:'object',properties:{mode:{type:'string',enum:['light','dark','auto']},style:{type:'string',enum:['glass','flat']},terminals:{type:'string',enum:['same','light','dark']}}}},
     run:async a=>{
       for(const [k,v] of [['mode',a.mode],['look',a.style],['term',a.terminals]])if(v)SET[k]=v;
-      if(a.mode||a.style||a.terminals){applySettings(true);if(NWZ.su&&NWZ.el&&nwzHas('nova'))suAgain('nova');}
+      if(a.mode||a.style||a.terminals){applySettings(true);if(NWZ.su&&NWZ.el&&nwzHas('look'))suAgain('look');}
       return{ok:true,mode:SET.mode,style:SET.look,terminals:SET.term};}},
   team:{line:'a team of AI agents on a goal: start, status, pause, continue, stop',nd:'Team',main:'action',
     decl:{description:'A team is an orchestrator, a builder and a reviewer: AI agents that work on one goal in a project until it is met. No action says how it is doing: each agent\'s step, who waits for the user and what is asked. start needs project and goal, in the user\'s own words; name an agent for a role only when the user did. multiple_builders, only when the user wants several builders at once: the first call answers needs_approval with read. Read all of it out, ask for the phrase, then make the same call again. pause holds it, and only the user goes on. You never answer an agent.',

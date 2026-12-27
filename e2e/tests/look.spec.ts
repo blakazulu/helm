@@ -43,7 +43,7 @@ for (const w of ['app', 'demo'] as const)
 
       // the setup's look step
       expect(await js(page, 'suOpen()')).toBe(true);
-      await js(page, "(nwzGo(SU_STEPS.findIndex(s=>s.id==='nova'),0),1)");
+      await js(page, "(nwzGo(SU_STEPS.findIndex(s=>s.id==='look'),0),1)");
       const su = (k: string, v: string) => page.locator(`.nwz.su [data-su=${k}][data-v=${v}]`);
       await su('look', 'glass').click();
       await su('term', 'light').click();

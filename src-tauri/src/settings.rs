@@ -32,6 +32,8 @@ pub struct AppSettings {
     /// The same for Nova's hooks in Claude Code (agents.rs) and in Codex (codexhooks.rs).
     pub hooks_back: bool,
     pub codex_hooks_back: bool,
+    /// The hooks a Helm (this app's name until 2026-12-27) had put in were looked at once (`agents::from_helm`).
+    pub from_helm: bool,
     /// The first-run setup was opened on this PC: what it did not put in stays out.
     pub setup_seen: bool,
     /// Ask GitHub for a newer Nova at start (update.rs). On by default; Settings > About and logs switches it.
@@ -159,6 +161,7 @@ impl Default for AppSettings {
             mods_back: false,
             hooks_back: false,
             codex_hooks_back: false,
+            from_helm: false,
             setup_seen: false,
             update_check: true,
             nova_keys: Vec::new(),
