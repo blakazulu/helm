@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 
 use crate::admin::{self, AdminState};
+use crate::agent_backup::{self, Backup};
 use crate::agents;
 use crate::aicli;
 use crate::automodel;
@@ -3607,4 +3608,94 @@ async fn warm_run(
         bytes = blocking(move || c.cache.put(&k, pcm)).await?;
     }
     Ok((reason, bytes, t0.elapsed().as_millis() as u64))
+}
+
+// ---- the backup of the Claude Code and Codex setup (agent_backup) --------------------------------
+
+/// A save with an upload, a restore or a question to GitHub takes seconds, and skills take minutes.
+const BACKUP_SLOW_MS: u128 = 10 * 60_000;
+
+/// One call of the backup on a worker thread. Logged: the action and its time, never a name or a repo.
+async fn backup<T: Send + 'static>(
+    state: tauri::State<'_, Arc<Backup>>,
+    action: &'static str,
+    ok: OkLevel,
+    f: impl FnOnce(&Backup) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let b = state.inner().clone();
+    blocking(move || timed_slow("backup", action, ok, BACKUP_SLOW_MS, |_| f(&b))).await?
+}
+
+/// What Settings > Backup shows. Reads the kept state only.
+#[tauri::command]
+pub async fn agent_backup_look(state: tauri::State<'_, Arc<Backup>>) -> Result<agent_backup::Status, String> {
+    backup(state, "look", OkLevel::Debug, |b| Ok(b.look())).await
+}
+
+/// Turns a part, or the whole backup (`part` null), on or off.
+#[tauri::command]
+pub async fn agent_backup_set(
+    state: tauri::State<'_, Arc<Backup>>,
+    part: Option<agent_backup::files::Part>,
+    on: bool,
+) -> Result<agent_backup::Status, String> {
+    backup(state, "set", OkLevel::Info, move |b| b.set(part, on)).await
+}
+
+/// Saves now. `anyway`: the click was on Save anyway, for many files that are gone; else it is only another try.
+#[tauri::command]
+pub async fn agent_backup_save(state: tauri::State<'_, Arc<Backup>>, anyway: bool) -> Result<agent_backup::Status, String> {
+    backup(state, "save", OkLevel::Info, move |b| b.save_now(anyway)).await
+}
+
+/// The user's own private repos on GitHub, to pick one from.
+#[tauri::command]
+pub async fn agent_backup_repos(state: tauri::State<'_, Arc<Backup>>) -> Result<Vec<crate::clone::RepoItem>, String> {
+    backup(state, "repo list", OkLevel::Info, Backup::repos).await
+}
+
+/// Uploads to `repo` from now on; null makes a private one.
+#[tauri::command]
+pub async fn agent_backup_connect(state: tauri::State<'_, Arc<Backup>>, repo: Option<String>) -> Result<agent_backup::Status, String> {
+    backup(state, "connect", OkLevel::Info, move |b| b.connect(repo.as_deref())).await
+}
+
+/// The connected backup is this PC's from now on.
+#[tauri::command]
+pub async fn agent_backup_use_this_pc(state: tauri::State<'_, Arc<Backup>>) -> Result<agent_backup::Status, String> {
+    backup(state, "use this pc", OkLevel::Info, Backup::use_this_pc).await
+}
+
+/// Deletes the copy on this PC, while the backup is off.
+#[tauri::command]
+pub async fn agent_backup_delete_copy(state: tauri::State<'_, Arc<Backup>>) -> Result<agent_backup::Status, String> {
+    backup(state, "delete copy", OkLevel::Info, Backup::delete_copy).await
+}
+
+/// What a restore would change. Changes nothing.
+#[tauri::command]
+pub async fn agent_backup_restore_plan(state: tauri::State<'_, Arc<Backup>>) -> Result<agent_backup::restore::Plan, String> {
+    backup(state, "restore plan", OkLevel::Info, Backup::restore_plan).await
+}
+
+/// Restores what the plan `id` showed (`ECHANGED`: it is not what would be restored any more).
+#[tauri::command]
+pub async fn agent_backup_restore(state: tauri::State<'_, Arc<Backup>>, id: String) -> Result<agent_backup::restore::Done, String> {
+    backup(state, "restore", OkLevel::Info, move |b| b.restore(&id)).await
+}
+
+/// Where a file that is left out is on this PC, for Show file. `rel` is its name in the backup, one of those the last
+/// look left out; anything else is refused.
+#[tauri::command]
+pub async fn agent_backup_place(state: tauri::State<'_, Arc<Backup>>, rel: String) -> Result<String, String> {
+    backup(state, "show file", OkLevel::Debug, move |b| Ok(b.place(&rel)?.to_string_lossy().into_owned())).await
+}
+
+/// Tests only (sandbox mode; `EPERM` otherwise): one look for changes, as the timer makes, which never runs there.
+#[tauri::command]
+pub async fn agent_backup_tick_e2e(state: tauri::State<'_, Arc<Backup>>) -> Result<agent_backup::Status, String> {
+    if !e2e::active() {
+        return Err("EPERM: only in sandbox mode".into());
+    }
+    backup(state, "tick", OkLevel::Debug, |b| b.tick().map(|()| b.look())).await
 }

@@ -54,6 +54,14 @@
     ; copies of Claude Code's settings and the hook state files
     RMDir /r "$LOCALAPPDATA\Helm\backups"
     RMDir /r "$LOCALAPPDATA\Helm\agents"
+    ; the backup of the Claude Code and Codex setup (Settings > Backup): the local copy, half a restore, and what Nova
+    ; notes about them (a repo on GitHub stays). Copies from before a restore are in backups, above.
+    RMDir /r "$LOCALAPPDATA\Helm\agent-backup"
+    RMDir /r "$LOCALAPPDATA\Helm\agent-backup-out"
+    Delete "$LOCALAPPDATA\Helm\agent-backup.json"
+    Delete "$LOCALAPPDATA\Helm\agent-backup-seen.json"
+    Delete "$LOCALAPPDATA\Helm\.agent-backup*.nova-replace-*.tmp"
+    Delete "$LOCALAPPDATA\Helm\agent-backup.lock"
     ; the "Hey Nova" model files
     RMDir /r "$LOCALAPPDATA\Helm\wake"
     ; Nova AI's kept voice samples (Settings > Nova AI's Play and Hear it)
@@ -62,4 +70,62 @@
     ; Only if it is now empty (the uninstaller has already removed Nova's files).
     RMDir "$LOCALAPPDATA\Helm"
   ${EndIf}
+!macroend
+;
+; Nova was called Helm until 0.21.1, and Helm's own update check installs Nova (the release holds the installer under
+; Helm's file name too). So after Nova's files are in, Helm goes: its own uninstaller runs silently, which takes out its
+; hooks and shortcuts and keeps the data (the data box is never ticked there), the folder Nova uses. The settings note
+; that hooks and mods were in, so Nova's next start puts its own in.
+; Never while Helm runs: its uninstaller would end it, with the terminals in it. An update started by Helm waits for it
+; to close (30 s at most); otherwise Helm stays, and the next Nova installer or update tries again.
+!ifndef HELM_DIR
+  !define HELM_DIR "$LOCALAPPDATA\Helm"
+!endif
+!macro NOVA_REMOVE_HELM
+  Push $0
+  Push $1
+  Push $2
+  ${If} ${FileExists} "${HELM_DIR}\helm.exe"
+  ${AndIf} ${FileExists} "${HELM_DIR}\uninstall.exe"
+    ; a program that runs cannot be opened for writing
+    StrCpy $1 0
+    ${Do}
+      ClearErrors
+      FileOpen $0 "${HELM_DIR}\helm.exe" a
+      ${IfNot} ${Errors}
+        FileClose $0
+        StrCpy $1 free
+        ${ExitDo}
+      ${EndIf}
+      ${IfNot} ${Silent}
+      ${OrIf} $1 >= 60
+        ${ExitDo}
+      ${EndIf}
+      IntOp $1 $1 + 1
+      Sleep 500
+    ${Loop}
+    ${If} $1 == free
+      ; an update makes no shortcuts, but these people have none for Nova yet
+      ${IfNot} ${FileExists} "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+        CreateShortcut "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+        !insertmacro SetLnkAppUserModelId "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+      ${EndIf}
+      ${If} ${FileExists} "$DESKTOP\Helm.lnk"
+      ${AndIfNot} ${FileExists} "$DESKTOP\${PRODUCTNAME}.lnk"
+        CreateShortcut "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+        !insertmacro SetLnkAppUserModelId "$DESKTOP\${PRODUCTNAME}.lnk"
+      ${EndIf}
+      ; _?= makes it run in place, so ExecWait really waits; it then cannot delete itself
+      ExecWait '"${HELM_DIR}\uninstall.exe" /S _?=${HELM_DIR}' $2
+      ${IfNot} ${FileExists} "${HELM_DIR}\helm.exe"
+        Delete "${HELM_DIR}\uninstall.exe"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  Pop $2
+  Pop $1
+  Pop $0
+!macroend
+!macro NSIS_HOOK_POSTINSTALL
+  !insertmacro NOVA_REMOVE_HELM
 !macroend

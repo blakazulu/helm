@@ -65,7 +65,7 @@ async function startReal(){
   setRoot(root);
   /* a terminal opened before this moment starts its real shell now */
   REAL_READY=true;realUp();
-  aiLook();
+  aiLook();abWatch();
   /* the last terminals come back only when the user says so, and the board never starts with a blank one (the
      end-to-end sandbox still gets one: its tests start from a terminal) */
   const saved=E2E_ROOT?null:store.get('canvas-terminal-layout');

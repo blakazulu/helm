@@ -27,9 +27,9 @@ const NOVA_USE_ACTS=['press','type','pick','toggle','scroll','menu'];
 const SEE_CTRL='button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button],[role=switch],[role=checkbox],[role=tab],[role=menuitem],[role=menuitemcheckbox],[role=option],[role=radio],[role=link]';
 /* never read: terminals (screen text), the key tips overlay, what is hidden from screen readers */
 const SEE_OUT='.xterm,#keytips,[aria-hidden="true"]';
-/* Claude's own words (its question, its last lines, what runs under it, Ship's steps), and those of a team's agents (their
-   questions and the tree): named by their label only */
-const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x,.ns-q,.ns-qt,.ns-pl,.tt-calls,.tt-tree';
+/* Claude's own words (its question, its last lines, what runs under it, Ship's steps), those of a team's agents (their
+   questions and the tree), and the files and repos of Settings > Backup: named by their label only */
+const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x,.ns-q,.ns-qt,.ns-pl,.tt-calls,.tt-tree,.ab-q';
 /* the answers to Claude's question: counted, never listed (only the user answers Claude) */
 const SEE_ANSWER='[data-ck="answer"],[data-ck="pick"],[data-ck="wk-pick"],[data-ck="wk-send"],[data-ck="send-picks"],[data-ck-ans],[data-ck-note],.tmg [data-g="tta"]';
 /* fields whose value is never said */
@@ -136,7 +136,7 @@ function seeCtrl(c){
   /* alt: another name a call may use (a field's placeholder, a button's title), matched, never said */
   const alt=kind==='row'||c.closest(SEE_QUIET)?'':seeClean(c.getAttribute('placeholder')||c.dataset.tip);
   /* ctx: a Settings row's label beside a short button ("Show", "Reset"), said in brackets after the name */
-  const name=seeName(c,kind),lb=kind!=='field'&&kind!=='select'&&kind!=='slider'&&kind!=='switch'?seeClean(c.closest('.pf-row')?.querySelector('.lb')?.firstChild?.textContent):'';
+  const name=seeName(c,kind),lb=kind!=='field'&&kind!=='select'&&kind!=='slider'&&kind!=='switch'&&!c.closest(SEE_QUIET)?seeClean(c.closest('.pf-row')?.querySelector('.lb')?.firstChild?.textContent):'';
   /* key: the control's shortcut id (data-key), said after its name: nova_action runs it */
   const key=c.dataset.key&&hkItem(c.dataset.key)?c.dataset.key:'';
   return{el:c,kind,name,ctx:lb&&lb.toLowerCase()!==name.toLowerCase()?ndCut(lb,40):'',alt:alt.length<=NOVA_SEE_NAME?alt:'',st,val,raw,key};
@@ -277,6 +277,8 @@ const NOVA_PRESS_NEVER=[
   /* the agents list's Install runs the maker's installer (part 135); it acts only on a trusted click too */
   {sel:'[data-act="mods-install"],[data-act="mods-remove"],[data-act="codex-hooks"],.nwz.su button',why:'Only you change what Nova adds to your agents and set Nova up: click it yourself.'},
   {sel:'[data-ai="install"]',why:'Only you install a program: click Install yourself.'},
+  /* Settings > Backup (part 082): what is saved, uploaded and restored; its buttons act only on a trusted click too */
+  {sel:'[data-ab]',why:'Only you decide what is saved, uploaded and restored: click it yourself in Settings > Backup.'},
   /* the setup wizard's key buttons (round 71 A): the Google key's Paste, Save and test, Test and Use another key, the Tavily
      key's Paste, Save and test and Use another key; they act only on the user's own click or key (nwzClick, e.isTrusted) */
   {sel:'[data-nwz-key]',why:'Only you add or test your keys: click it yourself in the setup.'},

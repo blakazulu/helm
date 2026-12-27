@@ -90,12 +90,9 @@ function fileView(path,opts={}){
     else if(n==='Preview'&&pk&&(v.kind==='doc'||v.kind==='text'))pvMount();
     else if(n==='Preview'){const w=document.createElement('div');w.className='md';body.appendChild(w);const m=mmAdd({box:w,sc:w,draw:MM_MD});mdMount(w,cur(),path,()=>w.isConnected,()=>m.redraw());}
     else if(n==='Diff'){
-      /* side by side: before on the left, now on the right; removed and added runs are paired line by line */
-      const w=document.createElement('div');w.className='sbs';const a=v.orig?v.orig.split('\n'):[];
-      const cell=(c,side)=>c?`<span class="ln ${c[2]}">${c[0]}</span><span class="tx ${c[2]}">${hl(c[1],ext)||' '}</span>`:`<span class="ln nil"></span><span class="tx nil"></span>`;
-      let html=`<div class="sbs-h"><span>${REAL?'Last commit':'Before'}${v.orig===''?' (new file)':''}</span><span>Now${v.dirty?' (unsaved)':''}</span></div>`;
-      for(const r of sideRows(diffLines(a,cur().split('\n'))))html+=r[0]==='gap'?`<div class="sr gap">${r[1]} unchanged lines</div>`:`<div class="sr">${cell(r[0])}${cell(r[1])}</div>`;
-      w.innerHTML=html;body.appendChild(w);mmAdd({box:w,sc:w,draw:MM_DIFF});}
+      /* side by side: before on the left, now on the right */
+      const w=document.createElement('div');w.className='sbs';
+      w.innerHTML=sbsHTML(v.orig?v.orig.split('\n'):[],cur().split('\n'),ext,(REAL?'Last commit':'Before')+(v.orig===''?' (new file)':''),'Now'+(v.dirty?' (unsaved)':''));body.appendChild(w);mmAdd({box:w,sc:w,draw:MM_DIFF});}
     else{const ed=editor();body.appendChild(ed);tools.replaceChildren(wrapBox);const ta=ed.querySelector('textarea'),rows=ed.querySelector('.ed-rows');
       v.mmEd=mmAdd({box:ed.querySelector('.ed-main'),sc:ta,draw:mmText(()=>ta.value,ta,()=>ed.classList.contains('wrap')?rows.children:null),watch:false});}
     updStat();}

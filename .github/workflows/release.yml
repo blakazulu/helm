@@ -73,7 +73,10 @@ jobs:
           Copy-Item $found[0].FullName $out
           Copy-Item (Join-Path $env:RUNNER_TEMP 'notes.md') $out
           $hash = (Get-FileHash (Join-Path $out $name) -Algorithm SHA256).Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText((Join-Path $out 'SHA256SUMS.txt'), "$hash  $name`n")
+          # the same file under the app's old name: the update check of an installed Helm looks for it
+          $old = "Helm_$($env:NOVA_VERSION)_x64-setup.exe"
+          Copy-Item $found[0].FullName (Join-Path $out $old)
+          [IO.File]::WriteAllText((Join-Path $out 'SHA256SUMS.txt'), "$hash  $name`n$hash  $old`n")
           "$hash  $name"
 
       # any signed-in GitHub user can download this for 7 days, also from a trial
@@ -110,14 +113,16 @@ jobs:
         run: |
           set -euo pipefail
           name="Nova_${TAG#v}_x64-setup.exe"
-          expected="$(printf '%s\n' "./$name" ./SHA256SUMS.txt ./notes.md | LC_ALL=C sort)"
+          old="Helm_${TAG#v}_x64-setup.exe"
+          expected="$(printf '%s\n' "./$name" "./$old" ./SHA256SUMS.txt ./notes.md | LC_ALL=C sort)"
           found="$(find . -mindepth 1 | LC_ALL=C sort)"
           if [ "$found" != "$expected" ]; then
             echo "unexpected files:"; echo "$found"; exit 1
           fi
-          if [ "$(cut -c67- SHA256SUMS.txt)" != "$name" ]; then
-            echo "SHA256SUMS.txt does not list only $name"; exit 1
+          if [ "$(cut -c67- SHA256SUMS.txt)" != "$name"$'\n'"$old" ]; then
+            echo "SHA256SUMS.txt does not list only $name and $old"; exit 1
           fi
+          cmp "$name" "$old"
           sha256sum --strict --check SHA256SUMS.txt
 
       # drafts cannot be found by tag, so this reads the whole list
@@ -140,7 +145,7 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "$TAG" --draft --verify-tag --title "Nova ${TAG#v}" --notes-file notes.md \
-            "Nova_${TAG#v}_x64-setup.exe" SHA256SUMS.txt
+            "Nova_${TAG#v}_x64-setup.exe" "Helm_${TAG#v}_x64-setup.exe" SHA256SUMS.txt
 
       # public and permanent, so it comes last: from here on there is a draft, and a rerun for this tag stops at the
       # check above. If this step fails, never publish that draft, and never delete it just to run again: a failed

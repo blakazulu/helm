@@ -1,4 +1,5 @@
 mod admin;
+mod agent_backup;
 mod agents;
 mod android;
 mod automodel;
@@ -372,8 +373,12 @@ pub fn run() {
     std::thread::spawn(agents::auto_install_at_start);
     // Installers left by an earlier update check are not kept.
     std::thread::spawn(|| update::clean(&e2e::app_data_dir().join("updates")));
+    // The backup of the Claude Code and Codex setup: a look every 5 minutes, on its own thread.
+    let backup = std::sync::Arc::new(agent_backup::Backup::real());
+    agent_backup::start(&backup);
     tauri::Builder::default()
         .manage(pty::Ptys::default())
+        .manage(backup)
         .manage(closing::CloseGuard::default())
         .manage(update::UpdateState::default())
         .manage(preview::Previews::default())
@@ -658,6 +663,17 @@ pub fn run() {
             commands::codex_auto_window,
             commands::codex_auto_gone,
             commands::set_codex_model,
+            commands::agent_backup_look,
+            commands::agent_backup_set,
+            commands::agent_backup_save,
+            commands::agent_backup_repos,
+            commands::agent_backup_connect,
+            commands::agent_backup_use_this_pc,
+            commands::agent_backup_delete_copy,
+            commands::agent_backup_restore_plan,
+            commands::agent_backup_restore,
+            commands::agent_backup_place,
+            commands::agent_backup_tick_e2e,
             browser::browser_start,
             browser::browser_open,
             browser::browser_go,

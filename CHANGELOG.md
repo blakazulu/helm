@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-27
+
+### Added
+- Settings > Backup: Nova saves your Claude Code and Codex setup by itself. That is your rules and settings, connected tools, hooks and mods, your own skills, a list of the installed skills, and Claude's memory notes. It is on by default and keeps the copy on this PC. A switch for each part turns it off.
+- The page shows the two places side by side: On this PC brings back a broken setting or a deleted file, and On GitHub survives a dead disk and brings your setup to a new PC.
+- Nothing leaves your PC until you click Choose a repo and pick one of your private repos, or a new one, in the list that opens. Nova checks that the repo is private before every upload. The first upload holds only today's files of the parts that are switched on: what was saved before stays on your PC.
+- Change repo opens the same list and moves the backup to another private repo. The old one keeps what it has, and nothing else from it goes along.
+- Sign-ins, chats, `.env` files, logs, databases and Python's `venv` folders are never saved. A file that looks like it holds a password or a key is left out, and the page names it, with a button that shows you the file. A skill that is only a link to another folder is named too.
+- With the backup off, Delete copy removes what was saved on this PC. Your Claude and Codex files and the GitHub repo stay. Uninstalling Nova with its data removes the copy as well.
+- When the copy on GitHub cannot be kept up to date, Backup in the Settings list gets a dot, and after a day Nova says so once.
+- Restore, on the same page, first lists every new and changed file and each skill it would install. Everything in the settings that runs, or changes what runs, and is not on this PC yet is always in view, for Claude Code and Codex: hooks, the status line, helpers, connected tools, Codex's notify, variables, plugins and where they come from. Nothing changes until you click Restore, and each file it replaces is copied first. That also brings your setup to a new PC. If your Windows user name is another one there, Claude does not find the memory notes of projects inside your user folder.
+
+### Changed
+- Helm is now called Nova, with a new icon, and its assistant is called Nova AI. Your settings, projects, API keys and memory notes stay.
+- An installed Helm offers Nova as its next update. The installer then removes Helm and keeps your data. If Helm is open while you run the installer yourself, Helm stays, and Nova's next update removes it.
+
+### Fixed
+- The dot by Nova AI in the Settings list is at the end of its row again, not over the icon.
+
 ## [0.22.0] - 2026-12-27
 
 ### Changed

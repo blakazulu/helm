@@ -438,6 +438,12 @@ static TMP: AtomicU64 = AtomicU64::new(0);
 /// rename over it, so the file is either the old or the new one, never half; the
 /// old file's permissions are kept.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_atomic_if(path, bytes, || true).map(drop)
+}
+
+/// The same for a file that another program may write, too: `still` is asked when
+/// the new file is ready and only the rename is left. False: nothing was replaced.
+pub fn write_atomic_if(path: &Path, bytes: &[u8], still: impl FnOnce() -> bool) -> std::io::Result<bool> {
     let dir = path
         .parent()
         .ok_or_else(|| std::io::Error::other("no folder"))?;
@@ -460,9 +466,12 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         if let Ok(m) = fs::metadata(path) {
             let _ = fs::set_permissions(&tmp, m.permissions());
         }
-        fs::rename(&tmp, path)
+        if !still() {
+            return Ok(false);
+        }
+        fs::rename(&tmp, path).map(|()| true)
     })();
-    if res.is_err() {
+    if !matches!(res, Ok(true)) {
         let _ = fs::remove_file(&tmp);
     }
     res

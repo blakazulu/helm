@@ -1,0 +1,61 @@
+/* ---- Settings > Backup (round 99 C, part 082): rows and switches are the sheet's own (130), the diff is the file view's (120) ---- */
+.ab-w{color:var(--orange-t)}
+.ab-ln{display:block}
+.ab .mini[aria-disabled=true],.ab-bar .mini[aria-disabled=true]{opacity:.55;cursor:default}
+.ab .mini,.ab-bar .mini{flex:none}
+.ab .switch{margin-left:0}
+/* the two places (round 100 B): side by side, one under the other in a narrow sheet */
+.ab-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(250px*var(--k))),1fr));gap:12px;margin-top:12px}
+.ab-tile{display:flex;flex-direction:column;align-items:flex-start;gap:calc(5px*var(--k));min-width:0;padding:calc(12px*var(--k)) 14px;border-radius:12px;background:var(--i045);box-shadow:inset 0 0 0 .5px var(--i060)}
+.ab-tile b{display:flex;align-items:center;gap:calc(8px*var(--k));font-size:calc(12.5px*var(--k))}
+.ab-tile .ic{display:grid;place-items:center;flex:none;width:calc(20px*var(--k));height:calc(20px*var(--k));border-radius:6px;background:var(--i090)}
+.ab-tile .ic svg{width:calc(13px*var(--k));height:calc(13px*var(--k))}
+.ab-tile small,.ab-st{color:var(--dim);font-size:calc(11px*var(--k));line-height:1.4}
+.ab-st{margin-bottom:calc(5px*var(--k))}
+.ab-st .ok{color:var(--green-t)}
+.ab-st .ab-tx{color:var(--text)}
+/* both buttons on one line, whatever the texts take */
+.ab-tile .mini{margin-top:auto}
+/* the choice of a repo: Settings' own dialog (130), wider, and its list scrolls */
+.ab-pop{display:flex;flex-direction:column;width:calc(460px*var(--k));max-width:calc(100% - 32px);max-height:calc(100% - 32px)}
+.nv-dlg-scrim:has(.ab-pop){grid-template:100%/100%;overflow:hidden}
+.ab-pop:focus{outline:none}
+.ab-pop>*{flex:none}
+.ab-find{height:calc(28px*var(--k));margin-top:8px;padding:0 10px;border:0;border-radius:8px;background:var(--w250);box-shadow:inset 0 0 0 .5px var(--i120);outline:0;font-size:calc(12px*var(--k))}
+.ab-find:focus{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.75)}
+.ab-pop .ab-pick{flex:0 1 auto;min-height:calc(60px*var(--k));max-height:calc(270px*var(--k));margin-top:10px;overflow:auto;border-radius:10px;background:var(--i045)}
+.ab-pop [hidden]{display:none}
+.ab-it{display:flex;align-items:center;gap:10px;width:100%;padding:calc(8px*var(--k)) 12px;border:0;background:none;text-align:left}
+.ab-it+.ab-it{box-shadow:inset 0 .5px 0 var(--hair)}
+button.ab-it{cursor:pointer}
+button.ab-it:hover{background:var(--i060)}
+.ab-pop button.ab-it:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;border-radius:10px}
+.ab-it .lb{flex:1;min-width:0;font-size:calc(12.5px*var(--k))}
+.ab-it .lb small{display:block;color:var(--dim);font-size:calc(11px*var(--k))}
+.ab-it .ab-tx{user-select:none}
+.ab-it>svg{flex:none;width:calc(12px*var(--k));height:calc(12px*var(--k));color:var(--faint)}
+.ab-tag{flex:none;padding:1px 8px;border-radius:99px;background:rgba(48,209,88,.16);color:var(--green-t);font-size:calc(10.5px*var(--k));font-weight:600;white-space:nowrap}
+.ab-tag.new{background:rgba(10,132,255,.16);color:light-dark(#056bc3,#7CC2FF)}
+.ab-pop .ab-none:not(:empty){margin-top:10px}
+.ab-pop .bt{align-items:center;margin-top:14px}
+.ab-pop .bt small{flex:1;color:var(--dim);font-size:calc(11px*var(--k));line-height:1.4}
+.ab-say{position:absolute;top:0;left:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* the focus goes there after Show all; it is no control */
+.ab-set:focus,.ab-diff:focus{outline:none}
+/* a narrow sheet: the buttons go under the text before the text gets one word wide */
+.ab .pf-row{flex-wrap:wrap}
+.ab .pf-row>.lb{flex:1 1 calc(230px*var(--k))}
+/* names, commands and texts out of a backup: never turned around, never past the edge */
+.ab-tx{overflow-wrap:anywhere;user-select:text}
+.ab-u{padding:0 calc(3px*var(--k));border-radius:4px;background:light-dark(rgba(222,126,0,.18),rgba(255,159,10,.22));color:var(--orange-t);font:600 .85em var(--mono);white-space:nowrap}
+.ab-set{margin:0 0 calc(10px*var(--k));padding:calc(8px*var(--k)) calc(12px*var(--k));border-radius:10px;background:var(--w220);font-size:calc(11px*var(--k));line-height:1.5}
+.ab-set p{margin:0}
+.ab-set p+p,.ab-set .ab-cmd{margin-top:calc(5px*var(--k))}
+.ab-cmd{font:calc(11.5px*var(--k))/1.5 var(--mono);white-space:pre-wrap}
+.ab-cmd>span:not(.ab-u){display:inline-block;margin-right:calc(8px*var(--k));color:var(--dim)}
+.ab-diff{position:relative;margin:0 0 calc(10px*var(--k));border-radius:10px;overflow:hidden;background:var(--w220)}
+.ab-diff .sbs{height:auto;max-height:calc(380px*var(--k))}
+.ab-diff p{margin:0;padding:calc(8px*var(--k)) calc(12px*var(--k));font-size:calc(11px*var(--k));color:var(--dim)}
+.ab-diff .sr.gap .mini{margin-left:calc(8px*var(--k))}
+.ab-bar{flex:none;display:flex;align-items:center;gap:calc(10px*var(--k));padding:calc(12px*var(--k)) calc(34px*var(--k));box-shadow:inset 0 .5px 0 var(--hair)}
+.ab-bar span{flex:1;min-width:0;color:var(--dim);font-size:calc(11px*var(--k))}

@@ -3104,7 +3104,7 @@ dependencies = [
 
 [[package]]
 name = "nova"
-version = "0.22.0"
+version = "0.23.0"
 dependencies = [
  "base64 0.23.1",
  "cpal",
@@ -3121,6 +3121,7 @@ dependencies = [
  "nvml-wrapper",
  "png",
  "portable-pty",
+ "regex",
  "rubato",
  "serde",
  "serde_json",

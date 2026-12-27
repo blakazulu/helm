@@ -92,7 +92,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .nv-mk.draft::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--draft)}
 .nv-dotc{width:7px;height:7px;border-radius:50%;background:var(--draft);flex:none;display:none}
 .nv-dotc.has{display:inline-block}
-.pf-it .nd{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--orange);display:none;flex:none}
+.pf-nav .pf-it .nd{position:static;box-shadow:none;backdrop-filter:none;margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--orange);display:none;flex:none}
 .pf-it .nd.on,.pf-it .nd.draft{display:block}
 .pf-it .nd.draft{background:var(--draft)}
 .pf-it[aria-current=true] .nd{box-shadow:0 0 0 2px rgba(10,132,255,.85)}

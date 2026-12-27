@@ -48,7 +48,7 @@ const LONG_MS: u64 = 600_000;
 const CAP: usize = 256 * 1024 * 1024;
 
 /// Variables that would point Git at another repository, index or config (Nova may be started from a Git hook).
-const NOT_OURS: &[&str] = &[
+pub(crate) const NOT_OURS: &[&str] = &[
     "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_ATTR_SOURCE", "GIT_CEILING_DIRECTORIES", "GIT_COMMON_DIR", "GIT_CONFIG",
     "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_DIR", "GIT_EXTERNAL_DIFF", "GIT_GLOB_PATHSPECS", "GIT_GRAFT_FILE",
     "GIT_ICASE_PATHSPECS", "GIT_IMPLICIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_INDEX_VERSION", "GIT_INTERNAL_SUPER_PREFIX",

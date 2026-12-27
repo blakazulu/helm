@@ -1033,5 +1033,27 @@ The user found another app's settings better organized and cleaner, and picked r
 
 - **The app, until now Helm, is Nova; its assistant, until now Nova, is Nova AI.** The user did not like the name Helm. Write Nova for the app and Nova AI for the assistant. The wake phrase stays "Hey Nova" (its model is trained on it).
 - **The data stays where it was** (the user agreed): the bundle id `com.helm.app`, `%LOCALAPPDATA%\Helm` and `Documents\Helm\Memory` keep the old name, so nothing is lost or copied. So do the names other programs or an older Helm know: the Credential Manager service `Helm Nova` (the saved API keys), the wake word's lock `Local\Helm.NovaWake` (a Helm and a Nova never both answer) and the mods' marker `.helm.json`. Hooks a Helm put in stay, and Nova puts its own beside them once (`agents::from_helm`). The app itself installs to `%LOCALAPPDATA%\Nova`.
+- **Helm updates to Nova, and Nova's installer removes Helm** (the user, 2026-12-27): each release also holds the installer as `Helm_<version>_x64-setup.exe`, the name Helm's update check looks for. The installer runs Helm's own uninstaller silently, which keeps the data, and never while Helm runs (`NOVA_REMOVE_HELM` in `windows/hooks.nsh`). 0.22.0 stays unpublished; 0.23.0 is the first public Nova (0.22.1 was built for a test and never released).
 - **Old records keep the name Helm:** released changelog entries, dated specs, plans and research. The user handles the website's name and domain.
 - **Icon: the wisp**, a violet speech bubble with a command line in it, on a transparent background. Round 97 (three options) was rejected; the pick is `wisp.html` of round 98, four directions made by Codex.
+
+## Backup of the agent setup (the user, 2026-12-27)
+
+Settings > Backup saves the Claude Code and Codex setup. Design: `docs/superpowers/specs/2026-12-27-agent-backup-design.md`.
+
+- **Look: page C of round 99** (what is saved, one card for each agent), over A (rows in Agents) and B (a page with its history).
+- **Built into Nova**, in place of running the user's own backup scripts: it works for everyone who installs Nova.
+- **On by default.** Saving on this PC needs no click.
+- **The top of the page: B of round 100** (the user, 2026-12-27, after using the first build). Two tiles, On this PC and On GitHub, each say what they are for and how they stand. The repo is chosen in a popup over Settings, not in a list on the page; one click on a repo starts. The page never says "connect": it is a copy on GitHub, in a repo the user chooses.
+- **One click before anything is uploaded:** a repo in that popup. Nova is public and memory notes are private, so only a private repo is used, and that is checked before each upload.
+- **One PC for each backup.** A repo that holds another PC's backup, or one made by the scripts, asks first: Restore, or Use this PC from now on. The other PC then stops uploading and says why. The restore list says so when a restore takes the backup over.
+- **A Change repo button** in the GitHub tile (the user, 2026-12-27). It opens the same popup, with the repo in use marked. The old repo stays as it is on GitHub, and an empty new one starts with a first commit of the backup's own files only.
+- **The first upload to a repo holds only today's files of the parts that are on**, in one new commit, checked for keys and passwords again. What was saved before a repo was chosen is never uploaded: it stays on this PC. A part that is off is never uploaded; what GitHub already has of it stays there untouched.
+- **Never saved:** sign-ins, chats, `.env` files, backups of settings files, logs, databases, temporary files, `node_modules`, Python's `venv` and cache folders, and links. A file that looks like it holds a key or a password is left out and named, and so is an own skill that is only a link.
+- **Limits:** 5 MB for a file, 20,000 files and 300 MB for the whole backup (the same as a restore takes). Above them nothing is saved, and the page says so. Many files gone (at least 5, and over 30%) pauses saving.
+- **Delete copy** shows while the backup is off: it deletes what is on this PC after a question. The copy on GitHub, the chosen repo and whose backup it is stay.
+- **When the backup to GitHub stops:** a dot by Backup in the Settings list, and one toast after a day. Nothing for a user who never chose a repo.
+- **A part that is off is not saved and not restored.** Its last saved copy stays in the backup.
+- **Skills that were installed come back only for Claude Code and Codex**, with the `npx skills add` commands that the list shows before the click. The version of that tool is fixed (`skills@1.12.2`), so a restore never runs a newer one that nobody looked at.
+- **Known limit:** Claude names a project's memory folder by its full path. On a PC with another Windows user name it does not find the memory of projects inside the home folder.
+- Builder's calls: the restore list opens in the page itself; the popup does not say which repo holds a backup, because Nova only knows after the click, and the page then asks; a search shows above 10 repos; a file whose text cannot be shown says so and why; hidden and direction-changing characters in a backup's texts show as their number (U+202E); the setting changes, and everything in the settings of Claude Code and Codex that runs or changes what runs, are always in view (hooks, status line, helpers, connected tools, `notify`, every variable, plugins and marketplaces; only what is not on this PC like that); Nova AI may not press anything on this page.

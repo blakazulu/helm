@@ -216,7 +216,7 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       await expect(sheet(page)).toHaveAttribute('role', 'dialog');
       await expect(page.locator(settingsBtn(w))).toHaveAttribute('aria-expanded', 'true');
       const names = await page.locator('.prefs .pf-it').allTextContents();
-      expect(names).toEqual(['General', 'Appearance', 'Shortcuts', 'Terminals', 'Browser', 'Pushing', 'Agents', 'Nova AI', 'Nova AI keys and usage', 'About and logs']);
+      expect(names).toEqual(['General', 'Appearance', 'Shortcuts', 'Terminals', 'Browser', 'Pushing', 'Agents', 'Backup', 'Nova AI', 'Nova AI keys and usage', 'About and logs']);
       for (const n of names) {
         // the whole name (Nova AI and Nova AI keys and usage both hold "Nova AI")
         await page.locator('.prefs .pf-it', { hasText: new RegExp(`^${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).click();

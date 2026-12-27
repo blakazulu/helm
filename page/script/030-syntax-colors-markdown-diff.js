@@ -41,4 +41,15 @@ function sideRows(rows){
   }
   return out;
 }
+/* the inside of a side by side diff (.sbs) of two lists of lines, removed and added runs paired line by line: the file view's
+   Diff tab and the restore list of Settings > Backup. mark works on a line's HTML; most: only so many rows, and a button
+   for all (0: all) */
+function sbsHTML(a,b,ext,left,right,mark=h=>h,most=0){
+  const cell=c=>c?`<span class="ln ${c[2]}">${c[0]}</span><span class="tx ${c[2]}">${mark(hl(c[1],ext))||' '}</span>`:`<span class="ln nil"></span><span class="tx nil"></span>`;
+  const all=sideRows(diffLines(a,b)),rows=most&&all.length>most?all.slice(0,most):all;
+  let html=`<div class="sbs-h"><span>${left}</span><span>${right}</span></div>`;
+  for(const r of rows)html+=r[0]==='gap'?`<div class="sr gap">${r[1]} unchanged lines</div>`:`<div class="sr">${cell(r[0])}${cell(r[1])}</div>`;
+  if(rows!==all)html+=`<div class="sr gap">${(all.length-rows.length).toLocaleString('en-US')} more rows are not shown<button class="mini" data-ab="lines" data-k="">Show all</button></div>`;
+  return html;
+}
 

@@ -119,6 +119,13 @@ function tauriDesktop(){
       /* auto-model for Codex (codexauto.rs) */
       codexAutoSet:cfg=>call('codex_auto_set',{cfg}),codexAutoPort:()=>call('codex_auto_port'),codexAutoWindow:(key,window)=>call('codex_auto_window',{key,window}),codexAutoGone:key=>call('codex_auto_gone',{key}),
       setupSeen:()=>call('setup_seen'),
+      /* the backup of the Claude Code and Codex setup (agent_backup/, Settings > Backup). part: null is the whole backup; repo:
+         null is a new private one; save's anyway is for a click on Save anyway only; plan gives what a restore would change, and restore takes its id (ECHANGED: it is another by
+         now); place gives where a file that was left out is, for a name the status has; deleteCopy works only while the backup is off */
+      backup:{look:()=>call('agent_backup_look'),set:(part,on)=>call('agent_backup_set',{part,on}),save:anyway=>call('agent_backup_save',{anyway}),
+        repos:()=>call('agent_backup_repos'),connect:repo=>call('agent_backup_connect',{repo}),useThisPc:()=>call('agent_backup_use_this_pc'),
+        plan:()=>call('agent_backup_restore_plan'),restore:id=>call('agent_backup_restore',{id}),place:rel=>call('agent_backup_place',{rel}),
+        deleteCopy:()=>call('agent_backup_delete_copy')},
       modsLook:()=>call('mods_look'),modsInstall:()=>call('mods_install'),modsRemove:()=>call('mods_remove'),
       /* Nova AI's Google AI keys (Settings > Nova AI keys and usage's Google AI keys): the list ([{id,label,last4,missing}]), adding one (the key goes to
          Credential Manager, only its KeyInfo comes back), removing one, a test ({reason,status}) and one place up in the order */

@@ -14,6 +14,7 @@ style/100-shell-picker.css
 style/110-claude-drop-target.css
 style/120-side-by-side-diff.css
 style/130-settings-sheet.css
+style/132-agent-backup.css
 style/140-mission-control-strip.css
 style/145-the-nova-hub.css
 style/150-agent-cockpit-round-7.css
@@ -64,6 +65,7 @@ script/070-hold-ctrl-key-tips-round-39-b.js
 script/075-one-tooltip-for-every-control.js
 script/080-settings-sheet.js
 script/081-codex-models.js
+script/082-agent-backup.js
 script/090-keys-app-sections.js
 script/100-settings-nova-google-ai-keys-round-44-a.js
 script/105-settings-nova-api-round-69-e.js

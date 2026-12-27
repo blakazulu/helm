@@ -54,6 +54,7 @@
   "rust": {
     "admin.rs": { "tags": ["@admin"] },
     "agents.rs": { "tags": ["@cockpit"] },
+    "agent_backup/": { "tags": ["@settings", "@agents"] },
     "browser.rs": { "tags": ["@browser"] },
     "automodel.rs": { "tags": ["@cockpit", "@settings"] },
     "capture.rs": { "tags": ["@novasurface"] },
@@ -142,6 +143,7 @@
       { "file": "style/110-claude-drop-target.css", "tags": ["@sidebar"] },
       { "file": "style/120-side-by-side-diff.css", "tags": ["@files", "@git"] },
       { "file": "style/130-settings-sheet.css", "tags": ["@settings"] },
+      { "file": "style/132-agent-backup.css", "tags": ["@settings", "@agents"] },
       { "file": "style/140-mission-control-strip.css", "tags": ["@windows", "@cockpit"] },
       { "file": "style/145-the-nova-hub.css", "tags": ["@hub", "@windows"] },
       { "file": "style/150-agent-cockpit-round-7.css", "tags": ["@cockpit", "@ship"] },
@@ -192,6 +194,7 @@
       { "file": "script/075-one-tooltip-for-every-control.js", "tags": ["@tooltips", "@hotkeys"] },
       { "file": "script/080-settings-sheet.js", "tags": ["@settings", "@admin"] },
       { "file": "script/081-codex-models.js", "tags": ["@settings", "@agents"] },
+      { "file": "script/082-agent-backup.js", "tags": ["@settings", "@agents"] },
       { "file": "script/090-keys-app-sections.js", "tags": ["@hotkeys", "@settings", "@machine"] },
       { "file": "script/100-settings-nova-google-ai-keys-round-44-a.js", "tags": ["@settings", "@nova"] },
       { "file": "script/105-settings-nova-api-round-69-e.js", "tags": ["@settings", "@nova"] },

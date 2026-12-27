@@ -40,6 +40,8 @@ const SEE_SCROLLS=[
   {sel:'.ck-body',name:()=>'cockpit tab'},
   /* the Inspector's body is clipped to nothing while the panel is closed */
   {sel:'.insp-in',minor:true,name:()=>'Inspector',ok:el=>el.parentElement.offsetWidth>8},
+  {sel:'.ab-pick',name:()=>'private repos'},
+  {sel:'.ab-diff .sbs',minor:true,name:()=>'what a restore changes'},
   {sel:'.md,.diff,.sbs,.docv,.grid',name:()=>'file'},
   {sel:'.dk-body',name:()=>'dock window'},
   {sel:'.nd-b',name:()=>'What Nova AI did'}];

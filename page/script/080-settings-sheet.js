@@ -1,5 +1,5 @@
 /* ==================== Settings sheet ====================
-   One glass sheet centered over a dimmed board (round 86 A, mockups/round86/a-grouped.html): nine sections in four
+   One glass sheet centered over a dimmed board (round 86 A, mockups/round86/a-grouped.html): eleven sections in four
    groups on the left, the chosen one on the right as plain rows with one short line each (the rest behind More). Built when it opens and removed when it closes, so nothing of
    it runs while it is shut. Opened from the top bar (the app) or the sidebar header and the rail (the
    demo), and with Ctrl+, (Settings) or Ctrl+/ (Keyboard shortcuts). Escape or a click on the dimmed
@@ -23,6 +23,7 @@ const PF_IC={
  key:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="12" r="4.4"/><path d="M12.4 12H22M18 12v4M21.2 12v2.8"/></svg>',
  nova:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c.8 5 4 8.2 9 9-5 .8-8.2 4-9 9-.8-5-4-8.2-9-9 5-.8 8.2-4 9-9Z"/></svg>',
  about:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg>',
+ cloud:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 19h10.2a3.9 3.9 0 0 0 .6-7.75 5.9 5.9 0 0 0-11.4-1.2A4.5 4.5 0 0 0 7 19z"/><path d="M12 16v-4.5M9.9 13.4 12 11.3l2.1 2.1"/></svg>',
  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>',
  ship:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>'};
 /* g: its group in the list. k: words the search finds a section by */
@@ -34,6 +35,7 @@ const PF_SECTIONS=[
  {id:'browser',name:'Browser',g:'Work',ic:'web',k:'browser web links websites sites agents allowed always cookies sign in clear browsing data history'},
  {id:'ship',name:'Pushing',g:'Work',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
  {id:'agents',name:'Agents',g:'AI',ic:'spark',k:'agents auto-model mods watch codex opencode openai team together help orchestrator builder reviewer install opens first default claude code hooks cockpit install uninstall effort slider models gpt status row'},
+ {id:'backup',name:'Backup',g:'AI',ic:'cloud',k:'backup back up restore save saved upload github repo private claude-config new pc other pc computer setup copy claude codex rules hooks skills memory'},
  {id:'nova',name:'Nova AI',g:'AI',ic:'nova',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text wake word hey nova hands free background listening apply sample samples chime done finished tell do not disturb quiet hours memory remember notes profile about you folder'},
  {id:'novaapi',name:'Nova AI keys and usage',g:'AI',ic:'key',k:'nova api google ai key keys gemini free paid credential manager studio usage used today limit limits quota tokens minutes tavily web search answers internet browse'},
  {id:'about',name:'About and logs',g:'Help',ic:'about',k:'about version nova source code github link reset defaults update updates check latest detailed logs log files folder copy debug what is new changelog changes release notes history versions welcome tour'}];
@@ -129,6 +131,8 @@ function pfVersion(){
 /* a choice of two or three, all in view: data-seg is the SET key */
 const pfSeg=(k,l,name)=>`<span class="pf-seg" role="group" aria-label="${name}">${l.map(([v,n])=>`<button data-seg="${k}" data-v="${v}" aria-pressed="${SET[k]===v}">${n}</button>`).join('')}</span>`;
 const PF_ROW={
+ /* Settings > Backup (part 082): the page draws itself */
+ abPage:()=>'<div class="ab" data-ab-box><div role="alert" data-ab-err></div><div data-ab-in></div></div><div class="ab-say" role="status" data-ab-say></div>',
  mode:()=>`<div class="pf-row"><div class="lb">Mode<small>Match Windows follows the light or dark setting of this PC</small></div>${pfSeg('mode',LOOK_OPTS.mode,'Mode')}</div>`,
  look:()=>`<div class="pf-row"><div class="lb">Style<small>Glass has soft colors behind it. Quiet and flat is plain</small></div>${pfSeg('look',LOOK_OPTS.look,'Style')}</div>`,
  term:()=>`<div class="pf-row"><div class="lb">Terminals${pfHint('Claude, Codex and OpenCode windows too','A program that is already running may keep its old colors until you start it again.')}</div>${pfSeg('term',LOOK_OPTS.term,'Terminals')}</div>`,
@@ -247,7 +251,7 @@ function pfGroups(id){
     news:[['',['news']]],
     browser:[['',['webIn','agentWeb']],['Sites agents may always use',['webSites']],['Privacy',['webClear']]],
     agents:[['Your agents',['ais']],...pfAgentGroups()],
-    ship:[['Rules for each project',['conv','convBtns']]],nova:[[null,['novaPage']]],novaapi:[[null,['novaApi']]],
+    backup:[[null,['abPage']]],ship:[['Rules for each project',['conv','convBtns']]],nova:[[null,['novaPage']]],novaapi:[[null,['novaApi']]],
     about:[['',['about']],['Nova',[...(IN_TAURI?['updateNow','newsRow']:[]),'tour','aboutUrl']],['Logs',['logs','dlog']],['Reset',['reset']]]}[id];
 }
 /* the sheet is at least 1024 x 768 (less only when the window is smaller) and grows from a corner grip; it stays centered, so a drag changes each side by half. Kept in canvas-terminal-prefs-size */
@@ -271,7 +275,7 @@ function pfSync(){
   const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,codexAuto:!!SET.codexAuto,agentHelp:SET.agentHelp!==false,agentWeb:SET.agentWeb!==false,webIn:!!SET.webIn,nova:SET.nova!==false,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
   for(const b of el.querySelectorAll('[data-sw]'))if(Object.hasOwn(on,b.dataset.sw))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   /* Nova AI's page: its switches show the draft, which follows what changed outside where the user did not touch it */
-  novaPaint();novaNavDot();
+  novaPaint();novaNavDot();abNavDot();
   for(const n of el.querySelectorAll('[data-out=adminNote]'))n.textContent=adminNote();
   for(const b of el.querySelectorAll('[data-act=restart]'))b.hidden=!adminMismatch();
   const def=defaultShell().id;
@@ -279,7 +283,7 @@ function pfSync(){
 }
 /* ---- the search over all sections: the rows that match, under their section's name, and they work right there. A
    section with a page of its own (Nova AI's, the shortcuts, the push rules, the models) gives a row that opens it */
-const PF_FIND_OUT=['ais','sample','about','conv','convBtns','autoModels','codexAuto','codexModels','news','novaPage','novaApi'];
+const PF_FIND_OUT=['ais','sample','about','conv','convBtns','autoModels','codexAuto','codexModels','news','novaPage','novaApi','abPage'];
 const pfText=h=>{const d=document.createElement('template');d.innerHTML=h;return d.content.textContent.toLowerCase();};
 function pfFind(q){
   return pfSections().map(s=>{
@@ -299,7 +303,7 @@ function pfButtons(){
 }
 function pfShow(id,anim,q){
   id=PF_WAS[id]||id;
-  const el=PF.el,sec=PF_SECTIONS.find(s=>s.id===id)||PF_MORE.find(s=>s.id===id),at=sec.at??id;PF.cur=id;novaUsageStop();if(id!=='keys'&&at)PF.last=at;PF.rec=PF.msg=null;
+  const el=PF.el,sec=PF_SECTIONS.find(s=>s.id===id)||PF_MORE.find(s=>s.id===id),at=sec.at??id;PF.cur=id;novaUsageStop();abStop();if(id!=='keys'&&at)PF.last=at;PF.rec=PF.msg=null;
   for(const b of el.querySelectorAll('.pf-it'))b.setAttribute('aria-current',String(b.dataset.sec===at));
   el.querySelector('.pf-head h2').textContent=sec.name;
   el.setAttribute('aria-label',id==='keys'?'Keyboard shortcuts':'Settings');
@@ -324,7 +328,8 @@ function pfShow(id,anim,q){
   if(id==='terminal')shellsDetect();
   if(id==='nova'){novaStudioLoad();mcdLoad();novaListScroll();if(NOVA.fold)requestAnimationFrame(()=>{if(PF.el&&PF.cur==='nova'&&NOVA.fold)novaFoldGo(NOVA.fold);});}
   if(id==='novaapi')novaApiPaint();
-  novaNavDot();
+  if(id==='backup')abOpen();
+  novaNavDot();abNavDot();
   pfButtons();
 }
 /* which: 'keys' opens Keyboard shortcuts, anything else Settings at the last section shown;
@@ -349,7 +354,7 @@ function openPrefs(which,now){
   const scrim=document.createElement('div');scrim.className='pf-scrim';
   const el=document.createElement('div');el.className='prefs set';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
   el.innerHTML=`<nav class="pf-nav" aria-label="Settings sections"><label class="pf-search">${PF_IC.search}<input data-navq placeholder="Search settings" aria-label="Search settings" spellcheck="false" autocomplete="off"></label>`+
-    pfSections().map((s,i,l)=>(s.g!==l[i-1]?.g?`<div class="pf-ng">${s.g}</div>`:'')+`<button class="pf-it" data-sec="${s.id}" aria-current="false"><span class="sq">${PF_IC[s.ic]}</span>${esc(s.name)}${s.id==='nova'?'<span class="nd"></span>':''}</button>`).join('')+
+    pfSections().map((s,i,l)=>(s.g!==l[i-1]?.g?`<div class="pf-ng">${s.g}</div>`:'')+`<button class="pf-it" data-sec="${s.id}" aria-current="false"><span class="sq">${PF_IC[s.ic]}</span>${esc(s.name)}${s.id==='nova'||s.id==='backup'?'<span class="nd"></span>':''}</button>`).join('')+
     `</nav><div class="pf-main"><div class="pf-head"><h2></h2><span class="pf-hsw"></span><label class="pf-search" hidden>${PF_IC.search}<input data-keyq placeholder="Search shortcuts" aria-label="Search shortcuts" spellcheck="false" autocomplete="off"></label><button class="pf-x" data-close data-tip="Close (Esc)" aria-label="Close Settings">${PF_IC.x}</button></div>`+
     `<div class="pf-body"></div><div class="toast" role="status"></div></div>`;
   const grip=document.createElement('div');grip.className='pf-grip';grip.setAttribute('aria-hidden','true');el.append(grip);pfGrip(el,grip);
@@ -366,6 +371,7 @@ function openPrefs(which,now){
     if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.target.matches?.('[data-nv-custom]')){e.preventDefault();novaApplyDraft();return;}
     if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey&&e.target.matches?.('[data-nova=key]')){e.preventDefault();if(e.isTrusted)novaSave(e.target);}});
   document.body.append(scrim,el);
+  if(id!=='backup')abCheck();
   /* the app behind it takes no clicks, focus or keys while it is open (the app's top bar stays usable) */
   $('#app').inert=true;
   pfShow(id,false);
@@ -385,7 +391,7 @@ function closePrefs(now){
      shows it with the Apply bar. A question still open is answered Keep editing */
   NOVA.ask?.done('keep');const kept=novaChanged().length>0;
   NOVA.confirm='';NOVA.kmsg='';WS.confirm=false;WS.msg='';WS.cls='';NOVA.done=false;clearTimeout(NOVA.doneT);novaPlayStop();
-  const el=PF.el,sc=PF.scrim,back=PF.back;PF.el=PF.scrim=PF.back=null;PF.rec=PF.msg=null;cancelAnimationFrame(PF.raf);novaUsageStop();
+  const el=PF.el,sc=PF.scrim,back=PF.back;PF.el=PF.scrim=PF.back=null;PF.rec=PF.msg=null;cancelAnimationFrame(PF.raf);novaUsageStop();abStop();
   $('#app').inert=false;
   if(now){el.remove();sc.remove();}
   else{el.classList.add('out');el.classList.remove('on');sc.classList.remove('on');
@@ -436,7 +442,7 @@ function pfClick(e){
     return;}
   const cx=t.closest('[data-cxm]');if(cx){cxmClick(cx.dataset.cxm);return;}
   const am=t.closest('[data-am-m]');if(am){amAllClick(am.dataset.amM);return;}
-  if(novaStudioClick(t,e))return;
+  if(novaStudioClick(t,e)||abClick(t,e))return;
   const sg=t.closest('[data-seg]');if(sg){SET[sg.dataset.seg]=sg.dataset.v;applySettings(true);return;}
   const sw=t.closest('[data-sw]');
   if(sw){const k=sw.dataset.sw;

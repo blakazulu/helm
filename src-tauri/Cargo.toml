@@ -1,6 +1,6 @@
 [package]
 name = "nova"
-version = "0.22.0"
+version = "0.23.0"
 description = "Nova, a desktop terminal board"
 edition = "2024"
 
@@ -15,7 +15,8 @@ tauri-build = { version = "2.7.6", features = [] }
 tauri = { version = "2.12.7", features = [] }
 tauri-plugin-notification = "2.8.1"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.154", features = ["preserve_order"] }
+# raw_value: MCP servers go into .claude.json without a change to the rest of it (agent_backup/restore.rs).
+serde_json = { version = "1.0.154", features = ["preserve_order", "raw_value"] }
 base64 = "0.23.1"
 # Clipboard pictures (a screenshot) are saved as PNG for Claude windows.
 png = "0.18.1"
@@ -53,6 +54,8 @@ sonora = "0.3.0"
 tract-onnx = "0.23.11"
 # Codex's config.toml: one line changes, the rest of the file stays byte for byte (codexmodels.rs).
 toml_edit = "0.25.22"
+# The check for keys and passwords before a backup, and home paths in it (agent_backup/files.rs).
+regex = "1.13.2"
 
 [target.'cfg(windows)'.dependencies]
 # The same version wry uses, so its WebView2 types are Nova's (browser keys off, lib.rs).

@@ -52,7 +52,7 @@ export function notes(changelog, version) {
 
 ## Check your download
 
-In PowerShell, in the folder with the download, compare this hash with the one in \`SHA256SUMS.txt\` below. Capital and small letters do not matter:
+In PowerShell, in the folder with the download, compare this hash with the one in \`SHA256SUMS.txt\` below. The file named \`Helm_...\` is the same installer: an installed Helm, the app's old name, needs it to update. Capital and small letters do not matter:
 
 \`\`\`powershell
 Get-FileHash .\\${file}

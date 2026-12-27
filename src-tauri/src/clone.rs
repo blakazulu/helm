@@ -344,7 +344,7 @@ pub struct GhAnswer<T> {
     pub data: Option<T>,
 }
 
-fn gh_state(r: &crate::remote::Out) -> &'static str {
+pub(crate) fn gh_state(r: &crate::remote::Out) -> &'static str {
     let err = format!("{} {}", r.stderr, r.stdout).to_ascii_lowercase();
     if r.code.is_none() && (err.contains("not found") || err.contains("cannot find") || err.contains("could not start")) {
         "no_gh"
