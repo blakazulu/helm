@@ -12,7 +12,7 @@ Helm is built with Rust and Tauri 2. It is not affiliated with Anthropic.
 
 ## Links
 
-- [Website, with a demo that runs in the browser](https://helm.esekpo.co.il/)
+- [Website, with a demo that runs in the browser](https://nova.esekpo.co.il/)
 - [Download for Windows (latest release)](https://github.com/blakazulu/helm/releases/latest)
 - [Source code](https://github.com/blakazulu/helm)
 - [README, with how to get Helm](https://github.com/blakazulu/helm#readme)

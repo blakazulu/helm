@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://helm.esekpo.co.il/sitemap.xml
+Sitemap: https://nova.esekpo.co.il/sitemap.xml
