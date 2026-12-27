@@ -29,7 +29,7 @@ const tmWrote=x=>x?{plan:novaUntrusted(x,'from the agents'),planMax:x.length+100
 /* a team with several builders, in the words of the tree (TMR.spoken) */
 function ttSays(){
   const x=TMR.spoken(TT),wrote=[x.asks,x.work&&'What each one works on:\n'+x.work].filter(Boolean).join('\n\n');
-  return{ok:true,said:[x.line,x.waits,x.waits&&'Read out what is asked. Only the user answers, by a click in the team.',wrote&&NOVA_UNTRUSTED_NOTE].filter(Boolean).join(' '),
+  return{ok:true,said:[x.line,TMR.won(TT)&&TMR.NEXT,x.waits,x.waits&&'Read out what is asked. Only the user answers, by a click in the team.',wrote&&NOVA_UNTRUSTED_NOTE].filter(Boolean).join(' '),
     items:x.steps,count:x.steps.length,cap:30,project:baseName(TT.cwd),...tmWrote(wrote)};}
 function teamSays(){
   if(TT)return ttSays();const T=TEAM;if(!T){const r=teamKept();return{ok:true,said:'No team is open.'+(r?` One was at work in ${baseName(r.cwd)} when Helm closed; ${r.v===2?'continue asks the user on screen whether it goes on':'continue brings it back'}, unless it is at work in another Helm window.`:'')};}const n=teamNeeds(),who=TM_ROLE[T.turn][0];

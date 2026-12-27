@@ -4,7 +4,8 @@
 const stillRunning=(t,key)=>t.state!=='dead'&&(t.kind==='agent'?key||t.ag?.st==='working':t.ai?key||t.state==='busy':key&&t.kind==='term'&&t.state==='busy');
 async function requestClose(t,key,nova){
   if(t.tm&&TEAM)return teamCloseOne(t);
-  if(ttOf(t)?.role==='orchestrator'&&!ttOver()){if(await ttCloseOne(t)&&tiles.includes(t))closeTile(t);return;}
+  /* also at the end of the team, when the user typed a next goal. Nova's close of that window asks further down */
+  if(ttOf(t)?.role==='orchestrator'&&(!ttOver()||!(nova||NOVA.pressing)&&ttTyped(TT))){if(await ttCloseOne(t)&&tiles.includes(t))closeTile(t);return;}
   /* another agent of that team: its work ends with its window, so Nova asks first, also when it only waits */
   if((nova||NOVA.pressing)&&!ttOver()&&TMR.live(ttOf(t))){if(await ttStopOne(ttOf(t))&&tiles.includes(t))closeTile(t,true);return;}
   /* the last window of a team that is over closes the team, and "Put it in the project" with it */

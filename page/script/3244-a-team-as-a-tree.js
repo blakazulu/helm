@@ -94,9 +94,9 @@ async function ttStopOne(a){
 
 /* the rows and the questions of this moment, and the row that shows after them */
 const ttSee=T=>({rows:TMR.flat(TMR.tree(T,!ttWideOn(T))),asks:TMR.asks(T)});
-/* keys: whether the window gets the keys (the second click on its row) */
+/* keys: whether the window gets the keys (the second click on its row), or the popup that lies over it */
 function ttPick(id,keys){
-  const T=TT;T.ui=TMR.click(T.ui,id,ttSee(T));ttNow();const t=ttAgentOf(T.side)?.t;if(keys&&t)t.term?.focus();}
+  const T=TT;T.ui=TMR.click(T.ui,id,ttSee(T));ttNow();const t=ttAgentOf(T.side)?.t;if(keys&&t&&!ttPopKeys(t))t.term?.focus();}
 /* window t of a member is wanted: from its button in a card, a notification, or the bar */
 function ttLook(t,keys){
   const T=TT,a=ttOf(t);if(!T?.el||!a)return;if(T.mode==='fold'||T.mode==='min')teamMode('open');

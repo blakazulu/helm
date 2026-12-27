@@ -928,6 +928,7 @@ The popup and Stay:
 - The field sends only by its button, and Enter makes a new line. If wrong: a shortcut to add.
 - Esc is Stay only with the keys in the popup or nowhere, so an Esc in a terminal stays there. If wrong: one click more.
 - Keys that come to the team at its goal, from the bar of windows, a window shortcut or a jump, go to the popup's field and never to a button. If wrong: who wants a button by keyboard presses Tab first.
+- With a next goal typed in the popup, closing the team or the orchestrator's window asks first, with the question Helm already had. Without text it closes at once. If wrong: one click more.
 - Nova presses and types nothing in the popup, and may press "What is next?", which only opens it. If wrong: the user has to click.
 - A team that stays is not kept when Helm closes; its work is in the project. If wrong: the orchestrator's conversation is lost with a restart.
 

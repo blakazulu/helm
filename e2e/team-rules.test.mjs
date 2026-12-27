@@ -741,6 +741,7 @@ test('finished: a stopped team never says that the goal is reached', () => {
   const S = drawn({ st: 'stopped', work: ['a'] }); S.tasks[0].st = 'done';
   assert.equal(TMR.finished(S).title, 'Stopped'); has(JSON.stringify(TMR.finished(S)), "the team's own folder", 'not merged stays');
   has(JSON.stringify(TMR.finished({ ...S, how: 'put' })), 'puts the merged work into your project');
+  const pushed = JSON.stringify(TMR.finished({ ...S, st: 'met', put: ['a', 'b'], pushed: { ok: true, to: 'main' } })); has(pushed, "The team's work is in your project: 2 files. Committed and pushed (main)."); assert.ok(!pushed.includes('not committed'));
   const f = TMR.finished({ ...S, st: 'met', halted: true, put: ['a'] }); assert.equal(f.title, 'Stopped'); has(JSON.stringify(f), '1 file, not committed');
   assert.ok(!JSON.stringify(TMR.finished({ ...S, how: 'drop' })).includes('own folder'));
 });
@@ -817,6 +818,8 @@ test('spoken: a push, a silent agent and many questions; a long question is cut,
 test('spoken: at the end where the work is, without the folder\'s path, and the summary as the orchestrator\'s words', () => {
   const S = drawn({ st: 'met', put: ['a', 'b'], sum: 'Login is limited.' }); let r = TMR.spoken(S);
   has(r.line, 'Goal reached', '2 files, not committed'); has(r.asks, 'Login is limited.'); assert.ok(!r.steps.some((x) => x.startsWith('Result')));
+  /* after a push the words of the popup, and nothing against them */
+  r = TMR.spoken({ ...S, pushed: { ok: true, to: 'main' } }); has(r.line, "The team's work is in your project: 2 files. Committed and pushed (main)."); assert.ok(!/not committed/.test(r.line));
   r = TMR.spoken(drawn({ st: 'stopped', how: 'keep', work: ['a'], m: 'C:\\w\\t1\\m' })); has(r.line, 'Stopped', 'You kept the merged work', 'It stays there'); assert.ok(!JSON.stringify(r).includes('w\\\\t1'));
 });
 test('readBack: all that Nova reads out before she starts several builders, and startKey: what may not change until the yes', () => {

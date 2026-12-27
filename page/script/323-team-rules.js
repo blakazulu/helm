@@ -448,8 +448,8 @@ const TMR=(()=>{
         +(T.cut?' Helm was closed while it wrote them, so a part of them may be in your project already, and stays there.':T.put.length?` ${T.put.length===1?'1 file is':T.put.length+' files are'} in your project already and stay there.`:'')
         +` Helm can put it into your project as changes that are not committed, or keep it in the team's own folder. Throwing it away deletes ${T.old?'this work':'the work of '+tasks} in ${many(f,'file')} for good.`+(over?'':' Work that is not merged stays in its folders.'),
       buttons:[['cancel',over?'Not now':'Keep working',false,true],['drop','Throw it away',false,false,true],['keep','Keep it',false,false,true],['put','Put it in the project',true,false,true]]};}
-  /* what became of merged work that was put in after the team was stopped. dir: the merge folder */
-  const putLine=(n,why,dir)=>!why?`The team's work is in your project: ${many(n,'file')}, not committed.`:`${n?'Only a part of the team\'s work':'The team\'s work'} ${n?`is in your project: ${many(n,'file')}`:'is not in your project'}. ${why} ${n?'The rest':'It'} is still in ${dir}.`;
+  /* what became of merged work that was put in after the team was stopped. dir: the merge folder; sent: its push, when that went through */
+  const putLine=(n,why,dir,sent='')=>!why?`The team's work is in your project: ${many(n,'file')}${sent?'. '+sent:', not committed.'}`:`${n?'Only a part of the team\'s work':'The team\'s work'} ${n?`is in your project: ${many(n,'file')}`:'is not in your project'}. ${why} ${n?'The rest':'It'} is still in ${dir}.`;
   /* the merge folder (dir) does not have all of the merged work any more */
   const shortLine=dir=>`Something outside Helm changed the team's merge folder, so it may not have all of the merged work any more. Helm puts nothing more from it into your project. The folder is ${dir}.`;
   /* the same when Helm wrote it before it was closed, and nobody was told: what the user did with it since is not known */
@@ -501,6 +501,8 @@ const TMR=(()=>{
   /* its word then. A team that was stopped, with its work put in after that, takes no more */
   const rest=S=>won(S)?'Waiting for your next goal':STEPS.git.done;
   const won=S=>S.st==='met'&&!S.halted;
+  /* for Nova, while it waits for that goal */
+  const NEXT='Only the user sends the next goal, with "What is next?" in the team\'s window. You may open that popup for them.';
   const flat=l=>l.flatMap(r=>[r,...flat(r.kids)]);
   /* what a row shows: it is drawn again only when this changes */
   const sig=(r,on)=>JSON.stringify([on,r.name,r.step,r.small,r.at,r.busy,r.user,r.dim,r.open,r.agent]);
@@ -567,18 +569,18 @@ const TMR=(()=>{
   /* the goal is met, for the popup that asks what is next (part 3245): {text, put, rest}, only what Helm knows. put, the files in the
      project: {l, more, small}; rest: {head, l}, its lines. S.took: 0 when the time is not known; S.pushed: {ok, to}, how the last push
      went. After one that failed Helm does not know whether there is a commit */
-  const PUT=8;
+  const PUT=8,sent=S=>S.pushed?.ok?`Committed and pushed (${S.pushed.to}).`:'';
   function goalMet(S){
     const n=S.put.length,rest=[],some=(head,l)=>{l=l.filter(Boolean);if(l.length)rest.push({head,l});},run=S.ship?.st==='run',p=S.pushed,ok=!run&&p?.ok,left=S.tasks.filter(t=>t.left).length;
     if(S.check&&S.work.length)some('Checked',[`"${S.check}" passed on all the work together.`]);
     if(S.took)some('Time',[lasted(S.took)+', '+many(S.n?.b||S.agents.filter(a=>a.role==='builder').length,'builder')]);
-    if(ok)some('Pushed',[`Committed and pushed (${p.to}).`]);
+    if(ok)some('Pushed',[sent(S)]);
     some('Not done',[ok?'':run?'Pushing now.':p?'The push did not go through.':'Nothing is pushed.',left?many(left,'task')+(left===1?' was':' were')+' accepted with problems. The result says which.':'']);
     return{text:S.sum||'',put:{l:S.put.slice(0,PUT),more:n>PUT?`and ${n-PUT} more`:'',small:!n?'Nothing in your project had to change.':run||p?'':'Not committed.'},rest};}
   /* the end, for the user: {title, text, parts}, a part being {head, l}, its lines */
   function finished(S){
     const over=won(S),parts=[],put=S.put.length,some=(head,l)=>{l=l.filter(Boolean);if(l.length)parts.push({head,l});},t1=l=>l.map(o=>o.file+': '+o.reason),open=S.tasks.some(t=>t.st!=='done');
-    some('',[S.st==='met'?(put?putLine(put,''):S.work.length?'Your project has all of the work already.':'Nothing in your project had to change.')
+    some('',[S.st==='met'?(put?putLine(put,'','',sent(S)):S.work.length?'Your project has all of the work already.':'Nothing in your project had to change.')
       :S.how==='put'?'Helm puts the merged work into your project.':S.how==='drop'?'The merged work is thrown away.'
       :S.how==='keep'&&S.work.length?`You kept the merged work in the team's own folder: ${S.m}. It stays there when you close the team. Helm can put it into your project until you close it.`:S.work.length?'The merged work is in the team\'s own folder. When you close the team, Helm asks what to do with it.':'',
       S.st!=='met'&&put?many(put,'file')+(put===1?' is':' are')+' in your project already.':'',!over&&open?'Work that is not merged stays in its folders.':'']);
@@ -642,7 +644,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

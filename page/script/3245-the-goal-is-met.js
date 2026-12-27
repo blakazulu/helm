@@ -4,7 +4,7 @@
    result brings it back with what was typed. Its words are TMR's (goalMet, unasking), a push is asked by the same code as in the
    result (teamShipSay) and answered by the same handler (ttClick), and Send is ttNextGoal. It is an element of the board, since the
    team's windows lie over the group's frame. It brings nothing to the front and never takes the keyboard by itself. A push, a next
-   goal and the end of the team are one click here, so a click counts only when it is the user's, and aimed at what shows now
+   goal and the end of the team are one click here (with text in the field Close asks first, ttTyped), so a click counts only when it is the user's, and aimed at what shows now
    (ttPopTakes); Nova presses and types nothing in it (NOVA_PRESS_NEVER). On TT, for the view only: pop, the element, which keeps the
    field with its text; popAt (ms), when it came, moved or changed; popOff, the user chose Stay. On the element: _at, _told, _ship,
    what is drawn; _own, Claude Code's own permission mode, null until Helm knows it */

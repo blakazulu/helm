@@ -152,16 +152,23 @@ async function ttAskStop(a=null,own=true){
     try{r=await askChoice('Stop the team?','It is still at work. Work that is not merged stays in its folders.',[['cancel','Keep working',false,true],['tt-stop','Stop the team',true,false,true]]);}finally{T.asking=false;}
     if(r!=='tt-stop'||TT!==T||ttOver())return;T.clicked=Date.now();}
   const how=await ttEndAsk(true);if(how!==null&&TT===T&&!ttOver())ttStop(null,undefined,how);}
+/* the user's next goal, typed in the popup and not sent (part 3245). It goes with the team, or with the orchestrator's window */
+const ttTyped=T=>!!T.pop?.querySelector('textarea').value.trim();
+/* true: the user closes team T */
+async function ttCloseSure(T){
+  const r=await askChoice('Close the team?',!ttOver()?'It is still at work. This closes all its windows. Work that is not merged stays in its folders.'
+    :'This closes its windows and its result.'+(T.how==='keep'&&ttLoose(T)?' The merged work stays in the team\'s own folder, but Helm cannot put it into your project after that.':''),[['cancel','Keep it',false,true],['tt-close','Close team',true,false,true]]);
+  return r==='tt-close'&&TT===T;}
 /* Close. end: what ttClose gives; it can take as long as a command that still runs, so the view never waits for it. own: as in
-   ttAskStop; without it a team that is over asks too, as work that was kept can be put in only until then */
+   ttAskStop; without it a team that is over asks too, as work that was kept can be put in only until then. So does
+   a typed next goal, while there is a window to go back to */
 async function ttAskClose(own=true){
   const T=TT;if(!T)return null;if(T.st==='back'){toast('The team is getting back in order. Close it in a moment.');return null;}const asks=!T.how&&ttLoose(T),how=await ttEndAsk(false);if(how===null||TT!==T)return null;
-  const over=ttOver();if(!asks&&(!over||!own)){const r=await askChoice('Close the team?',!over?'It is still at work. This closes all its windows. Work that is not merged stays in its folders.'
-    :'This closes its windows and its result.'+(T.how==='keep'&&ttLoose(T)?' The merged work stays in the team\'s own folder, but Helm cannot put it into your project after that.':''),[['cancel','Keep it',false,true],['tt-close','Close team',true,false,true]]);if(r!=='tt-close'||TT!==T)return null;}
+  if(!asks&&(!ttOver()||!own||ttTyped(T)&&T.agents.some(a=>a.t))&&!await ttCloseSure(T))return null;
   return{end:ttClose(how)};}
-/* the close light of a member's window: without the orchestrator the team stops. true: close it */
+/* the close light of a member's window: without the orchestrator the team stops, and one that is over closes. true: close it */
 async function ttCloseOne(t){
-  const T=TT,a=ttOf(t);if(a.role!=='orchestrator'||ttOver())return true;
+  const T=TT,a=ttOf(t);if(a.role!=='orchestrator')return true;if(ttOver())return!ttTyped(T)||ttCloseSure(T);
   if(!T.how&&ttLoose(T)){await ttAskStop();return TT===T&&ttOver();}
   return await askChoice('Close the orchestrator?','The team stops. The other windows stay open.',[['cancel','Keep it'],['tt-close','Close and stop',true,false,true]])==='tt-close'&&TT===T;}
 /* the user hears it at once, or with the rest when the team closes */

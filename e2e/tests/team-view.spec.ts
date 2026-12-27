@@ -243,6 +243,18 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await page.keyboard.press('Enter');
       await expect(pop).toBeVisible();
       await expect(field).toHaveValue(/Add a search\s+and a filter/);
+      // Tab and Enter after typing land on Close: it asks first, over the popup, and No keeps the popup and the text
+      await settle(page);
+      await field.focus();
+      await page.keyboard.press('Tab');
+      await expect(pop.getByRole('button', { name: 'Close the team' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      const sure = page.getByRole('alertdialog', { name: 'Close the team?' }), keep = sure.getByRole('button', { name: 'Keep it' });
+      await expect(keep).toBeFocused();
+      await keep.click();
+      await expect(sure).toHaveCount(0);
+      await expect(pop).toBeVisible();
+      await expect(field).toHaveValue(/Add a search\s+and a filter/);
       // in the flat look its ground is that of Helm's questions
       const look = await js<string>(page, 'SET.look');
       await js(page, "(SET.look='flat',applySettings(),1)");
