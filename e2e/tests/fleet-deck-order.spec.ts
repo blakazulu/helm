@@ -153,8 +153,11 @@ const bodies: [string, Body][] = [
       await page.keyboard.press('Enter');
       await expect(header(page, w.group)).toHaveAttribute('aria-expanded', 'true');
       // within 300 ms of a step a click does nothing
-      await js(page, 'DECK.guard=Date.now()');
-      await header(page, w.group).click();
+      // (the step and the click in one go: on a busy PC a click from here can come after the 300 ms)
+      await header(page, w.group).evaluate((h) => {
+        (globalThis as any).eval('DECK.guard=Date.now()');
+        (h as HTMLElement).click();
+      });
       await expect(header(page, w.group)).toHaveAttribute('aria-expanded', 'true');
       // a double-click folds once
       await unguarded(page);

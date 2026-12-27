@@ -499,6 +499,12 @@ bodies.push(['an ask row refuses a changed question', async (page, errors) => {
     // the card holds still from here (no repaint), so the click lands on the button drawn for the first question, whether
     // or not the cockpit read the new screen before it (it refuses either way)
     await js(page, "globalThis.__nps0=nsPaintSoon;nsPaintSoon=k=>{if(k!=='digest')__nps0(k);};true");
+    // a repaint asked for before that, and the card's move 400 ms after its tile opened, come first: a click during
+    // either is lost
+    await js(page, 'new Promise(ok=>setTimeout(ok,450)).then(()=>true)');
+    await expect.poll(() => js<number>(page, 'NS.raf')).toBe(0);
+    // the toast keeps the text of an earlier test
+    await js(page, "document.querySelector('#toast').textContent='';true");
     const old = await q.locator('[data-ck=answer][data-opt="2"]').elementHandle();
     // another question on screen: the cockpit reads it again on the click and refuses
     await put(page, i, screen(editPermission));
