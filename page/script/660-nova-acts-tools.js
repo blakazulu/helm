@@ -362,9 +362,11 @@ function novaWinInfo(t){
 function novaTools(all){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl==='function'?t.decl(all):t.decl).filter(Boolean);}
 
 /* ---- spoken approval (the user, 2026-12-07: "if an action requires user approval - ask for it specifically") ----
-   Only three actions need it (the user, 2026-12-08): delete (files delete), paste into a terminal and Ctrl+C in a
-   terminal (NOVA_ACTS' approve). Closing windows, terminals, previews and panels, move, copy, rename and saving a
-   file run at once (their own checks stay: unsaved changes, a running window's question, never over a taken name).
+   The user's three (2026-12-08): delete (files delete), paste into a terminal and Ctrl+C in a terminal (NOVA_ACTS'
+   approve). Later actions ask too, each where novaApprove is called: a commit, a push, a git pull, a switch of branch,
+   Replace in files, stopping a dev server, a text that waits for Claude, some presses in Helm, and a command or a plan
+   on a card. Closing windows, terminals, previews and panels, move, copy, rename and saving a file run at once
+   (their own checks stay: unsaved changes, a running window's question, never over a taken name).
    A team with several builders asks too (part 757; the user, 2026-12-26), with all that she must read out first (read).
    An action that needs approval never runs on its first call: novaApprove answers {needs_approval, phrase, said}
    and keeps ONE pending approval (NAP.apr: the tool, its key, the phrase, the words that name the action, when,
