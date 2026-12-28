@@ -14,13 +14,13 @@ const task = (id, files, needs = [], text = 'Do ' + id) => ({ id, title: 'T' + i
 /* of part 324 (the team of three) what goes on after a restart, the start, and what Nova AI can do (part 757) */
 const three = part('324-teams.js'), cut = (from, to) => three.slice(three.indexOf(from), three.indexOf(to));
 const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function teamSheet(', '  closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen') + 'sheetOpens(cwd,goal,fill);}\n' + cut('function teamUngroup(', 'function teamClose(') + cut('async function teamRuns(', '/* whether several builders can') + cut('async function teamStart(', '/* starts a member') + cut('/* ---- a team goes on after', '/* ---- the group on the board') + part('757-nova-s-team.js');
-/* the tree on the board (part 3244), and the popup at the end (part 3245), with the engine, as in the page: with the place, the frame, the
+/* the map on the board (part 3244), and the popup at the end (part 3245), with the engine, as in the page: with the place, the frame, the
    order and the modes of the group (part 324), the word in a window's bar (part 136) and what shows a window and gives it the keys (310, 390). Of bringToFront (part 240) only what it does to the order. Drawn into the stand-in of team-dom.mjs */
 /* every call as part 136 takes it, for the tests of two calls at once (wired) */
 const taking = part('136-agents-ask.js').match(/^function tmCall\([^]*?\n(?=\/\*)/m)[0];
 /* the close of a window, by its light or by the shortcut */
 const closing = part('340-closing-a-working-claude-window-always-a.js').match(/^const stillRunning=.*$/m)[0] + part('340-closing-a-working-claude-window-always-a.js').match(/^async function requestClose\([^]*?\n}\n/m)[0];
-const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + '\n' + three.match(/^const teamOn=.*$/m)[0] + '\n' + cut('function teamGrip(', '/* d: the edge or corner') + cut('/* what shows of a folded group */', '/* the layout ended') + cut('function tmSwap(', '/* the frame under its windows') + cut('function teamRaise(', '/* words and colors, only what changed') + cut('async function teamPushOf(', '/* the team waits for the user: what Continue does').replace('teamPushOf(', 'pushReal(') + part('3244-a-team-as-a-tree.js') + part('3245-the-goal-is-met.js')
+const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + '\n' + three.match(/^const teamOn=.*$/m)[0] + '\n' + cut('function teamGrip(', '/* d: the edge or corner') + cut('/* what shows of a folded group */', '/* the layout ended') + cut('function tmSwap(', '/* the frame under its windows') + cut('function teamRaise(', '/* words and colors, only what changed') + cut('async function teamPushOf(', '/* the team waits for the user: what Continue does').replace('teamPushOf(', 'pushReal(') + part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js')
   + part('310-mission-control-strip.js').match(/^function jump\(.*$/m)[0] + part('390-keys-app-bigger-app-smaller-app-size0-ap.js').match(/^function hkFocus\(.*$/m)[0]
   + closing + ';let z=1;function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;t.el.style.zIndex=++z;front=t;if(t.tm)teamRaise();}';
 /* the captured screens of the cockpit's own tests, without a warning about the type of that file */
@@ -151,10 +151,11 @@ function world(opts = {}) {
   /* opts.view: the windows are real enough to be drawn, and what a draw throws fails the test */
   const doc = opts.view && makeDom(), make = (html) => { const e = doc.createElement('div'); e.innerHTML = html; return e; };
   const V = !opts.view ? {} : {
-    NOVA: (w.her = {}), document: doc, board: make(''), strip: make(''), front: null, boardH: () => 900, TM_GAP: 10, TM_BAR: 74, LAY: {}, SET: { size: 13 }, RZ_DIRS: ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'],
+    NOVA: (w.her = {}), document: doc, board: make(''), strip: make(''), front: null, boardH: () => 900, TM_GAP: 10, TM_BAR: 74, aiMark: (a) => '<span class="ai-mk">' + a.n + '</span>',
+    /* it lays nothing out, so no size ever changes */ ResizeObserver: class { observe() {} disconnect() {} }, LAY: {}, SET: { size: 13 }, RZ_DIRS: ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'],
     esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
     requestAnimationFrame: (f) => setImmediate(() => { if (gen !== w.gen) return; try { f(); w.draws = (w.draws ?? 0) + 1; } catch (e) { rule(false, 'a draw threw: ' + e.message); } }), cancelAnimationFrame: clearImmediate,
-    addEventListener: (n, f) => { (w.win ??= {})[n] = f; }, place() {}, minimize: (t) => { t.mz = true; }, restore: (t) => { t.mz = false; }, canMin: () => true, hkCovered: () => !!w.covers, shipOf: () => ({ st: '', steps: [{ t: 'Push', out: 'refused' }], i: 0 }), shipRun: async () => { await w.shipping; return !w.shipFails; }, ping() {}, openShip() {}, teamShipSay: new Function('document', 'baseName', 'FS', three.match(/^function teamShipSay\([^]*?\n(?=\/\*)/m)[0] + ';return teamShipSay;')(doc, (p) => p.split('/').pop(), { sep: '/' }), ckOf: () => ({}), ckPaint() {}, teamDrag() {},
+    addEventListener: (n, f) => { (w.win ??= {})[n] = f; }, place() {}, minimize: (t) => { t.mz = true; }, restore: (t) => { t.mz = false; }, canMin: () => true, hkCovered: () => !!w.covers, shipOf: () => ({ st: '', steps: [{ t: 'Push', out: 'refused' }], i: 0 }), shipRun: async () => { await w.shipping; return !w.shipFails; }, ping() {}, openShip() {}, teamShipSay: new Function('document', 'baseName', 'FS', three.match(/^function teamShipSay\([^]*?\n(?=\/\*)/m)[0] + ';return teamShipSay;')(doc, (p) => p.split('/').pop(), { sep: '/' }), ckOf: (t) => t.ck ?? {}, ckPaint() {}, teamDrag() {},
   };
   const P = {
     TMR, tiles, REAL: !opts.demo, IN_TAURI: true, TEAM: null, TM: { free: false }, TM_STUCK: 3, SESSION_ID: /^s\d+$/, desktop: { nova: mine, fs: { exists: async () => !w.away } },
@@ -2176,9 +2177,9 @@ const presses = (act = 'press') => {
   };
 };
 test('Nova AI presses only the buttons of a team that change nothing: every one of them is named here', () => {
-  const never = presses(), tree = part('3244-a-team-as-a-tree.js') + part('3245-the-goal-is-met.js') + three.slice(three.indexOf('function teamShipSay('), three.indexOf('function teamRead(')), all = new Set([...tree.matchAll(/data-g="(\w+)"/g), ...tree.matchAll(/(?<![\w.])b\('(\w+)'/g), ...tree.matchAll(/\w+:\['(\w+)','[A-Z]/g)].map((m) => m[1]));
+  const never = presses(), tree = part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js') + three.slice(three.indexOf('function teamShipSay('), three.indexOf('function teamRead(')), all = new Set([...tree.matchAll(/data-g="(\w+)"/g), ...tree.matchAll(/(?<![\w.])b\('(\w+)'/g), ...tree.matchAll(/\w+:\['(\w+)','[A-Z]/g)].map((m) => m[1]));
   /* stop and close ask the user (ttAskStop and ttAskClose, tested above) */
-  const may = ['row', 'close', 'min', 'fill', 'fold', 'stop', 'pause', 'diff', 'mock', 'own', 'goto', 'next'], pop = ['stay', 'nextsend'], no = ['go', 'tta', 'ttsend', 'push', 'nopush', 'putin'];
+  const may = ['orch', 'close', 'min', 'fill', 'fold', 'stop', 'pause', 'diff', 'mock', 'own', 'goto', 'next'], pop = ['stay', 'nextsend'], no = ['go', 'tta', 'ttsend', 'push', 'nopush', 'putin'];
   assert.deepEqual([...all].sort(), [...may, ...pop, ...no].sort()); for (const g of may) assert.ok(!never(['tmg', 'ttg'], 'button', ['mini'], { g }), g); for (const g of no) assert.ok(never(['tmg', 'ttg'], 'button', ['mini'], { g }), g);
   assert.ok(never(['tmg', 'ttg'], 'input', ['tt-own']) && never(['tile'], 'button', ['mini', 'tt-stop']));
   /* in the popup at the end she presses nothing and types nothing, also not what she may press in the group */
@@ -2192,7 +2193,7 @@ test('Nova AI presses only the buttons of a team that change nothing: every one 
   assert.ok(never(['tile'], 'button', ['mini', 'cl'], { wv: 'send' })); assert.ok(!never(['tile'], 'button', ['ib'], { wv: 'target' }));
 });
 test('every question about such a team has buttons that only the user can press', () => {
-  const l = [...(part('3242-a-team-after-a-restart.js') + part('3244-a-team-as-a-tree.js') + part('323-team-rules.js')).matchAll(/\['([\w-]+)','[A-Z][^'\]]*',(?:true|false)[^\]]*\]/g)].filter((m) => m[1] !== 'cancel');
+  const l = [...(part('3242-a-team-after-a-restart.js') + part('3244-a-team-as-a-map.js') + part('323-team-rules.js')).matchAll(/\['([\w-]+)','[A-Z][^'\]]*',(?:true|false)[^\]]*\]/g)].filter((m) => m[1] !== 'cancel');
   assert.ok(l.length >= 8, l.length + ' buttons'); for (const [x, id] of l) { assert.match(x, /,true\]$/, x); assert.match(id, /^(?:tt-(?:go|no|stop|close)|drop|keep|put)$/, x); assert.equal(x.split(',').length, 5, x); }
 });
 test('Nova AI presses none of the answers about a team', () => {
@@ -2360,9 +2361,9 @@ test('Nova AI says what is so: a start behind an open window, a stop that cannot
 });
 test('see_app names the parts of a team in Nova\'s words, and only counts the answers', () => {
   const src = at(690), quiet = src.match(/^const SEE_QUIET='([^']*)'/m)[1].split(','), ans = src.match(/^const SEE_ANSWER='([^']*)'/m)[1];
-  assert.ok(quiet.includes('.tt-calls') && quiet.includes('.tt-tree')); assert.ok(ans.includes('.tmg [data-g="tta"]'));
+  assert.ok(quiet.includes('.tt-calls') && quiet.includes('.tt-map')); assert.ok(ans.includes('.tmg [data-g="tta"]'));
   /* there a button without a label has no name: Nova's own ones have one */
-  assert.match(part('3244-a-team-as-a-tree.js'), /g==='tta'\?'':` aria-label="\$\{esc\(l\)\}"`/);
+  assert.match(part('3244-a-team-as-a-map.js'), /g==='tta'\?'':` aria-label="\$\{esc\(l\)\}"`/);
 });
 
 test('folders count as named only when the user could read them', async () => {
@@ -2461,7 +2462,7 @@ test('the goal is met, but git says that the project does not have all of it: th
   const end = await w.E.ttClose(); assert.deepEqual([w.trees.has('m'), end.stay], [true, ['m']]); has(w.toasts.at(-1), m);
 });
 
-/* ---- what the tree on the board needs (part 3244) ---- */
+/* ---- what the view needs of the engine (part 3244) ---- */
 test('waiting for memory keeps its word: it never turns to waiting for a place and back', async () => {
   const w = world(), seen = []; w.E.fits(async () => { await new Promise((r) => setImmediate(r)); return false; });
   await w.start([task('1', 'a'), task('2', 'b')]); assert.equal(step(w, 'b2'), 'Waiting for memory');
@@ -2528,7 +2529,7 @@ test('with the group on the board the time counts from the draw, and a question 
 });
 /* the cockpit's card in a window of the team: its click handler with stand-ins (part 450) */
 test("a window's card takes no answer in the first moment after its question, or the card itself, came", () => {
-  const src = part('450-the-drawer-and-its-cards.js').match(/function ckClick\(e\)[^]*?\n}/)[0], tree = part('3244-a-team-as-a-tree.js'), hold = tree.match(/^function ttCard\([^]*?\n(?=\/\*|const|function)/m)[0] + tree.match(/^const ttCardHeld=.*$/m)[0];
+  const src = part('450-the-drawer-and-its-cards.js').match(/function ckClick\(e\)[^]*?\n}/)[0], tree = part('3244-a-team-as-a-map.js'), hold = tree.match(/^function ttCard\([^]*?\n(?=\/\*|const|function)/m)[0] + tree.match(/^const ttCardHeld=.*$/m)[0];
   let now = 1000; const sent = [], t = { tm: 'b1', ag: { st: 'waiting', askKey: 'a' }, ckTray: { contains: () => true } }, TT = { id: 't' };
   const { ckClick, ttCard } = new Function('TT', 'tiles', 'ckLock', 'ckTryAnswer', 'wkSend', 'ckPaint', 'ckFocus', 'log', 'Date', 'TT_TWICE', src + hold + ';return{ckClick,ttCard};')(TT, [t], () => sent.push('lock'), (t, k) => sent.push(k), () => sent.push('own'), () => {}, () => {}, { info() {} }, { now: () => now }, 600);
   const press = (ck = 'answer') => { sent.length = 0; ckClick({ target: { closest: () => ({ dataset: { ck, opt: '1' }, closest: (s) => (s === '.ck-ask' ? { dataset: { key: 'a' } } : null) }) }, stopPropagation() {} }); return sent.join(); };
@@ -2557,7 +2558,7 @@ test('merged work that the user kept can still be put in while the team is open,
   const x = await half(); assert.equal(x.E.ttPutNow(click), false); x.picks = ['drop']; await x.E.ttAskStop(); await x.rest(); assert.equal(x.E.ttPutNow(click), false);
 });
 test('what is typed, and the open field, go along when the question is drawn again', () => {
-  const src = part('3244-a-team-as-a-tree.js').match(/^function ttCarry\([^]*?\n(?=\/\*|const|function)/m)[0], doc = { activeElement: null }, ttCarry = new Function('document', src + ';return ttCarry;')(doc);
+  const src = part('3244-a-team-as-a-map.js').match(/^function ttCarry\([^]*?\n(?=\/\*|const|function)/m)[0], doc = { activeElement: null }, ttCarry = new Function('document', src + ';return ttCarry;')(doc);
   const el = (own) => { const x = { attr: {}, input: { value: '', selectionStart: 0, selectionEnd: 0, focus() { doc.activeElement = this; }, setSelectionRange(a, b) { this.at = [a, b]; } } }; x.btn = { setAttribute: (k, v) => (x.attr[k] = v) }; x.field = own && { hidden: true, querySelector: () => x.input, replaceWith(f) { x.field = f; } }; x.querySelector = (s) => (s === '.tt-field' ? x.field : s === '[data-g=own]' ? x.btn : null); return x; };
   const a = el(true), b = el(true); a.field.hidden = false; Object.assign(a.input, { value: 'newest first', selectionStart: 3, selectionEnd: 5 }); doc.activeElement = a.input;
   const back = ttCarry(a, b); doc.activeElement = null; back(); assert.equal(b.field, a.field); assert.deepEqual([b.attr['aria-expanded'], doc.activeElement, a.input.at], ['true', a.input, [3, 5]]);
@@ -2597,7 +2598,7 @@ function writes() {
   /* of part 324 only what both kinds of team use: the functions that take the team, or ask which one is open */
   const both = plain('324-teams.js').split(/\n(?=(?:async )?function |const |let )/).filter((f) => /^(?:async )?function \w+\(T[,)]/.test(f) && !/^function team(?:Take|Demo)\(/.test(f) || /T=teamOn\(\)/.test(f));
   for (const f of ['teamGrip', 'teamDrag', 'teamRoom', 'teamMode', 'teamShipAsk', 'teamPushOf']) assert.ok(both.some((x) => x.includes(`function ${f}(`)), f);
-  const src = { rules: [plain('323-team-rules.js'), 'S', 'a|to|x'], both: [both.join('\n'), 'T', 'a'], engine: [plain('3241-a-team-with-several-builders.js'), 'T|TT', 'a|b|g|o|r|x|back|one|was'], restart: [plain('3242-a-team-after-a-restart.js'), 'T|TT|N', 'a|b|g|o'], memory: [plain('3243-what-an-agent-takes.js'), 'T', 'a|x'], view: [plain('3244-a-team-as-a-tree.js') + plain('3245-the-goal-is-met.js'), 'T|TT|N', 'a'] };
+  const src = { rules: [plain('323-team-rules.js'), 'S', 'a|to|x'], both: [both.join('\n'), 'T', 'a'], engine: [plain('3241-a-team-with-several-builders.js'), 'T|TT', 'a|b|g|o|r|x|back|one|was'], restart: [plain('3242-a-team-after-a-restart.js'), 'T|TT|N', 'a|b|g|o'], memory: [plain('3243-what-an-agent-takes.js'), 'T', 'a|x'], view: [plain('3244-a-team-as-a-map.js') + plain('3245-the-goal-is-met.js'), 'T|TT|N', 'a'] };
   /* the names in an object that is written out, from its first brace on */
   const names = (s, i) => {
     const out = []; let deep = 0, key = true;
@@ -2632,19 +2633,43 @@ test('no two parts give a field of the team, or of an agent, each their own mean
 /* a team that is drawn: what a draw throws fails the test (world), and no window of it may be logged as not opened */
 const seen = (o, plan = [task('1', 'a'), task('2', 'b')]) => world({ view: true }).start(plan, o);
 const calm = (w) => assert.deepEqual(w.calls.filter((c) => c.startsWith('WARN')), []);
-const rowsOf = (w) => w.E.TT.el.querySelectorAll('.ag').map((b) => b.querySelector('b').textContent + ': ' + b.querySelector('.st').textContent);
+const cardsOf = (w) => w.E.TT.el.querySelectorAll('.tt-task').map((b) => b.querySelector('b').textContent + ': ' + b.querySelector('.st').textContent);
+/* the windows of the team that show */
+const showing = (w) => w.E.TT.agents.filter((a) => a.t && !a.t.mz).map((a) => a.id);
+const orch = async (w, more = {}) => { w.E.TT.el.querySelector('[data-g=orch]').fire('click', true, more); await w.rest(); };
 test('drawn on the board: a merge, a restart after it, and on to the goal', async () => {
   const w = await seen(); await w.get('b2'); const el = w.E.TT.el; assert.ok(el && w.draws > 0);
-  assert.deepEqual(rowsOf(w), ['Builder 1: Building', 'Builder 2: Building']);
+  assert.deepEqual(cardsOf(w), ['T1: Building', 'T2: Building']);
   await w.whole('b1', 'v1', ['a']); await tick(w, 2); assert.equal(w.st('1'), 'done'); calm(w);
-  assert.deepEqual([rowsOf(w)[0], el.querySelector('.tm-num').textContent], ['Builder 1: Merged', '1 of 2 tasks merged, 2 of 8 agents']);
-  /* a second click on a row gives its window the keys */
-  const row = el.querySelector('[data-id=t:2]'); row.fire('click'); w.keys = null; row.fire('click'); assert.equal(w.keys, w.a('b2').t);
+  assert.deepEqual([cardsOf(w)[0], el.querySelector('.tm-num').textContent], ['T1: Merged', '1 of 2 tasks merged, 2 of 8 agents']);
+  /* only the orchestrator's window can show, after a click on its button, and goes with the next one */
+  assert.deepEqual(showing(w), []); const b = el.querySelector('[data-g=orch]'); await orch(w); assert.deepEqual([showing(w), b.getAttribute('aria-pressed'), el.querySelector('.tt-map').inert], [['o'], 'true', true]);
+  await tick(w, 1); assert.deepEqual(showing(w), ['o']); await orch(w); assert.deepEqual([showing(w), b.getAttribute('aria-pressed'), el.querySelector('.tt-map').inert], [[], 'false', false]);
   await goOn(w); calm(w); assert.equal(w.E.TT.st, 'run'); assert.notEqual(w.E.TT.el, el);
-  assert.ok(w.a('o').t && w.a('b2').t); assert.deepEqual(rowsOf(w), ['Builder 1: Merged', 'Builder 2: Building']);
-  await play(w); calm(w); assert.deepEqual([w.E.TT.st, w.E.TT.el.classList.contains('met'), rowsOf(w)[0]], ['met', true, 'Result: Goal reached']);
-  has(w.E.TT.el.querySelector('.tm-read').textContent, 'Goal reached', 'not committed');
+  assert.ok(w.a('o').t && w.a('b2').t); assert.deepEqual([cardsOf(w), showing(w)], [['T1: Merged', 'T2: Building'], []]);
+  await play(w); calm(w); assert.deepEqual([w.E.TT.st, w.E.TT.el.classList.contains('met'), cardsOf(w)[0], showing(w)], ['met', true, 'T1: Merged', []]);
   const last = w.E.TT.el; assert.deepEqual((await w.E.ttClose()).stay, []); assert.equal(last.parentElement, null);
+});
+test('drawn on the board: the plan as a map, whose cards and lines are only changed', async () => {
+  const w = await seen({}, [task('1', 'a'), task('2', 'b'), task('3', 'c', ['1', '2'])]), T = w.E.TT, el = T.el, cols = () => el.querySelectorAll('.tt-col').map((c) => c.children.map((x) => x.dataset.id).join()), lines = () => el.querySelectorAll('.tt-lines path').map((p) => p.getAttribute('class')).join();
+  assert.deepEqual([cols(), lines(), T.cards.size], [['t:1,t:2', 't:3'], 'wait,wait', 3]); const one = el.querySelector('[data-id=t:1]'), path = el.querySelector('.tt-lines path');
+  assert.deepEqual([one.className, one.getAttribute('role'), one.getAttribute('aria-label'), one.dataset.tip, one.querySelectorAll('.trk i').map((i) => i.className).join()], ['tt-task run', 'listitem', 'T1. Building. Step 1 of 4: build. Builder 1: Building', 'Do 1', 'on,,,']);
+  assert.equal(el.querySelectorAll('.tt-map button, .tt-map [tabindex]').length, 0, 'nothing in it to press');
+  await w.whole('b1', 'v1', ['a']); await tick(w, 2); assert.deepEqual([one === el.querySelector('[data-id=t:1]'), one.className, one.querySelector('.trk').hidden, path === el.querySelector('.tt-lines path'), lines()], [true, 'tt-task done', true, true, 'done,wait']);
+  /* another plan with one task less */
+  T.tasks = T.tasks.filter((t) => t.id !== '2'); T.tasks.at(-1).needs = ['1']; await tick(w, 1); assert.deepEqual([cols(), lines(), T.cards.size, [...T.cards.keys()].includes('t:2')], [['t:1', 't:3'], 'flow', 2, false]); calm(w);
+});
+test('drawn on the board: a card says after its line what the cockpit says that agent does', async () => {
+  const w = await seen(), now = () => w.E.TT.el.querySelector('[data-id=t:1] .now').textContent; await w.get('b1'); await tick(w, 1); assert.equal(now(), 'claudeBuilder 1: Building');
+  const t = w.a('b1').t; t.kind = 'agent'; t.ck = { st: 'working', task: 'Reading the tests' }; await tick(w, 1); assert.equal(now(), 'claudeBuilder 1: Building. Reading the tests');
+  t.ck.st = 'idle'; await tick(w, 1); assert.equal(now(), 'claudeBuilder 1: Building'); calm(w);
+});
+test('drawn on the board: while there is no plan the window of the orchestrator is all there is', async () => {
+  const w = world({ view: true }); await w.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await w.rest(); const el = w.E.TT.el, map = el.querySelector('.tt-map');
+  assert.deepEqual([showing(w), el.classList.contains('alone'), map.inert, el.querySelector('[data-g=orch]')], [['o'], true, true, null]);
+  await w.get('o'); await w.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', 'a')] }); await w.rest(); assert.deepEqual([showing(w), el.classList.contains('alone'), map.inert, !!el.querySelector('[data-g=orch]')], [[], false, false, true]);
+  /* folded there is no body for it */
+  w.E.mode('fold'); await w.rest(); assert.deepEqual([map.inert, el.querySelector('[data-g=orch]')], [true, null]); w.E.look(w.a('b1').t); await w.rest(); assert.deepEqual([w.E.TT.mode, showing(w)], ['open', []]); calm(w);
 });
 test('drawn on the board: a reviewer more really opens after a merge, and the work waits for both', async () => {
   const w = await seen({ lim: { builders: 2, reviewers: 2, all: 8 } }); await w.whole('b1', 'v1', ['a']); assert.equal(w.st('1'), 'done');
@@ -2774,14 +2799,14 @@ test("an older Claude's numbered prompt gives no buttons either, whatever the co
   const tries = (first) => { const sent = []; new Function('ttFirst', 'ckScan', 'ckAnswer', 'toast', 'log', 'ckPaint', s.match(/^function ckTryAnswer\([^]*?\n}\n/m)[0] + ';return ckTryAnswer;')(() => first, () => {}, () => sent.push(1), () => {}, { info() {} }, () => {})(t, 'k', { opt: '1' }); return sent.length; };
   assert.deepEqual([tries(true), tries(false)], [0, 1]);
 });
-test("the orchestrator's own first prompt: the question is there while the team has no plan, and the window comes forward", async () => {
+test("the orchestrator's own first prompt: the question is there while the team has no plan, and no builder comes forward", async () => {
   const w = world({ view: true }); await w.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await w.rest();
   w.a('o').t.scr = SCR.claudeTrust; await tick(w, 2); const el = w.E.TT.el;
   assert.deepEqual(callOf(w, 'o').map((c) => c.title), ['The orchestrator waits for you.']); has(el.querySelector('.tt-calls').textContent, 'Claude asks whether to trust this folder', 'Go to its window');
   assert.equal(el.querySelectorAll('.tt-calls [data-g=tta], .tt-calls [data-g=own]').length, 0); await tick(w, 150); assert.equal(callOf(w, 'o').length, 1); assert.deepEqual(w.typed, []);
-  w.keys = null; el.querySelector('[data-g=goto]').fire('click'); assert.equal(w.keys, w.a('o').t);
-  /* a builder that shows its prompt comes forward by the rule of any question */
-  await w.get('o'); await w.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', 'a'), task('2', 'b')] }); await w.get('b1'); await tick(w, 1); w.a('b2').t.scr = SCR.codexTrust; await tick(w, 2); assert.equal(w.E.TT.side, 'b2');
+  el.querySelector('[data-g=goto]').fire('click'); await w.rest(); assert.deepEqual(showing(w), ['o']);
+  /* a builder that shows its prompt is in the list, and its window stays away */
+  await w.get('o'); await w.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', 'a'), task('2', 'b')] }); await w.get('b1'); await tick(w, 1); w.a('b2').t.scr = SCR.codexTrust; await tick(w, 2); assert.deepEqual([callOf(w, 'b2').length, showing(w)], [1, []]);
 });
 /* the real tmType, with a clock of its own: run(n) lets n of its waits pass, each as long as it asked for */
 const typer = () => {
@@ -2868,17 +2893,14 @@ test("the user's own Send, from the mockup preview or the browser panel, does no
   await send(SCR.codexTrust); assert.deepEqual(typed, []); has(toasts[0], 'Codex is asking you something'); await send(''); assert.equal(typed.length, 2);
 });
 
-/* ---- the result beside the question about a push, and one word for one state ---- */
-test('drawn on the board: the summary stays beside the question about a push, and after it is answered', async () => {
-  const w = await seen(); await play(w, 80, 'Both parts are done, and 12 tests pass.'); assert.equal(w.E.TT.st, 'met');
-  const read = () => w.E.TT.el.querySelector('.tm-read'), sum = 'Both parts are done, and 12 tests pass.'; has(read().textContent, 'Goal reached', sum); read().scrollTop = 40;
-  await w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); has(read().textContent, 'Goal reached', sum, 'Commit and push?', 'Add both parts'); assert.equal(read().scrollTop, 40, 'what is read stays where it is');
-  /* the result comes first, and the question is there once */
-  assert.ok(read().textContent.indexOf(sum) < read().textContent.indexOf('Commit and push?')); assert.equal(read().querySelectorAll('[data-g=push]').length, 1);
-  w.clock += 1000; read().querySelector('[data-g=nopush]').fire('click'); await w.rest(); assert.deepEqual(w.pushes, [false]);
-  has(read().textContent, 'Goal reached', sum); assert.ok(!read().textContent.includes('Commit and push?')); assert.equal(read().scrollTop, 40);
+/* ---- the question about a push, and one word for one state ---- */
+test('drawn on the board: a push is asked in the popup, once, beside the summary, and Look at it brings that back after Stay', async () => {
+  const sum = 'Both parts are done, and 12 tests pass.', w = await seen(); await play(w, 80, sum); await w.rest(); assert.equal(w.E.TT.st, 'met'); await press(w, 'stay');
+  await w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); assert.ok(!shows(w)); const look = () => w.E.TT.el.querySelector('.tt-calls [data-g=goto]'); assert.ok(look()); assert.equal(w.E.TT.el.querySelectorAll('[data-g=push]').length, 0);
+  look().fire('click'); await w.rest(); assert.ok(shows(w)); has(pop(w).textContent, sum, 'Commit and push?', 'Add both parts'); assert.equal(pop(w).querySelectorAll('[data-g=push]').length, 1);
+  await press(w, 'nopush'); assert.deepEqual(w.pushes, [false]); has(pop(w).textContent, sum); assert.ok(!pop(w).textContent.includes('Commit and push?')); assert.equal(look(), null); calm(w);
 });
-test("the state in an agent's window has the tree's word, whatever its screen looks like; other windows keep the cockpit's", async () => {
+test("the state in an agent's window has the word of its step, whatever its screen looks like; other windows keep the cockpit's", async () => {
   const w = await seen(); await w.get('b1'); await w.get('o'); const T = w.E.TT, s = part('450-the-drawer-and-its-cards.js'), LABEL = new Function(cockpit.match(/^const CK_LABEL=[^;]*;/m)[0] + 'return CK_LABEL;')();
   const strip = (t, ag) => { t.ag = { since: 0, ...ag }; const h = new Function('ttWord', 'CK_LABEL', 'esc', 'ckTimeHTML', 'ckRing', s.match(/^function ckStripHTML\([^]*?\n}\n/m)[0] + ';return ckStripHTML;')((x) => (w.E.TT && w.E.word(x)), LABEL, String, () => '', () => '')(t); return [/class="ck-lb ([\w ]+)"[^>]*>([^<]*)</.exec(h).slice(1).join(' '), /class="tk">([^<]*)</.exec(h)[1]]; };
   const o = w.a('o').t; assert.equal(step(w, 'o'), 'Watching');
@@ -3177,12 +3199,12 @@ test('Pause and Resume in one place take one click each', async () => {
   assert.equal(w.E.ttGoOn({ isTrusted: true, detail: 1 }), false, 'right after the pause'); assert.equal(await resume(w, { isTrusted: false, detail: 1 }), false); assert.equal(await resume(w, { isTrusted: true, detail: 2 }), false); assert.equal(await resume(w, undefined ?? {}), false); assert.equal(w.E.TT.paused, true);
   assert.equal(await resume(w), true); assert.equal(await resume(w), false); w.E.ttStop(); assert.equal(w.E.ttPause(), false);
 });
-test('drawn on the board: Pause and Resume change places, keep the focus, and the tree says who is held', async () => {
+test('drawn on the board: Pause and Resume change places, keep the focus, and the map says who is held', async () => {
   const w = await seen(), el = w.E.TT.el, acts = () => el.querySelectorAll('.tm-acts button').map((b) => b.textContent).join(', '), b = (g) => el.querySelector(`.tm-acts [data-g=${g}]`); await w.get('b1'); await w.get('b2'); await tick(w, 1);
-  assert.equal(acts(), 'Pause, Stop, Fold'); b('pause').focus(); b('pause').fire('click', true, { detail: 2 }); assert.equal(w.E.TT.paused, false); b('pause').fire('click'); await w.rest();
-  assert.equal(acts(), 'Resume, Stop, Fold'); assert.equal(w.P.document.activeElement, b('go')); await w.call('b1', 'finish_work', { result: 'x' });
-  assert.deepEqual([rowsOf(w), el.querySelector('.tm-num').textContent], [['Builder 1: Paused', 'Builder 2: Building'], 'Paused, 0 of 2 tasks merged']);
-  b('go').fire('click'); assert.equal(w.E.TT.paused, true, 'too soon'); w.clock += 1000; b('go').fire('click', false); assert.equal(w.E.TT.paused, true); b('go').fire('click'); await w.rest(); assert.equal(acts(), 'Pause, Stop, Fold'); assert.equal(w.P.document.activeElement, b('pause'));
+  assert.equal(acts(), 'Orchestrator, Pause, Stop, Fold'); b('pause').focus(); b('pause').fire('click', true, { detail: 2 }); assert.equal(w.E.TT.paused, false); b('pause').fire('click'); await w.rest();
+  assert.equal(acts(), 'Orchestrator, Resume, Stop, Fold'); assert.equal(w.P.document.activeElement, b('go')); await w.call('b1', 'finish_work', { result: 'x' });
+  assert.deepEqual([cardsOf(w), el.querySelector('.tm-num').textContent], [['T1: Paused', 'T2: Building'], 'Paused, 0 of 2 tasks merged']);
+  b('go').fire('click'); assert.equal(w.E.TT.paused, true, 'too soon'); w.clock += 1000; b('go').fire('click', false); assert.equal(w.E.TT.paused, true); b('go').fire('click'); await w.rest(); assert.equal(acts(), 'Orchestrator, Pause, Stop, Fold'); assert.equal(w.P.document.activeElement, b('pause'));
   b('stop').focus(); w.E.ttPause(); await w.rest(); assert.equal(w.P.document.activeElement, b('stop'), 'the focus stays where it was'); calm(w);
 });
 test('Nova AI pauses a team with several builders, and never goes on with it', async () => {
@@ -3196,7 +3218,7 @@ test('Nova AI pauses a team with several builders, and never goes on with it', a
   w.E.ttStop(); await w.rest(); has((await run({ action: 'pause' })).error, 'Stopped');
 });
 test('the demo holds its made-up run while it is paused', () => {
-  const s = part('3244-a-team-as-a-tree.js'); has(s.slice(s.indexOf('const step=async()=>{'), s.indexOf('TMR.demoNext(T,steps)')), 'if(T.paused){T.dt=setTimeout(step,TT_DEMO_MS);return;}');
+  const s = part('3244-a-team-as-a-map.js'); has(s.slice(s.indexOf('const step=async()=>{'), s.indexOf('TMR.demoNext(T,steps)')), 'if(T.paused){T.dt=setTimeout(step,TT_DEMO_MS);return;}');
 });
 
 /* ---- more work for a team whose goal is met ---- */
@@ -3330,8 +3352,8 @@ test('drawn on the board: the group stays where it is, with one frame, one windo
     assert.deepEqual([groups.length, groups[0] === N.el, T.el, N.rect, N.mode, N.lay, N.down === down, T.down], [1, true, null, { x: 40, y: 50, w: 900, h: 500 }, mode, { x: 1, y: 2, w: 800, h: 400 }, true, null], mode);
     assert.deepEqual([t.el.querySelectorAll('.tt-ab').length, t.el.querySelectorAll('.tm-role').length, t.tm, t.el.classList.contains('ttw')], [1, 1, 'o', true]);
     const at = w.P.document.activeElement; assert.ok(!t.el.contains(at) && at !== b && w.keys !== t); if (mode !== 'min') assert.ok(N.el.contains(at), mode);
-    has(N.el.querySelector('.tt-goal').textContent, 'Add a search'); assert.ok(!N.el.querySelector('.tm-read').textContent.includes('Goal reached')); assert.equal(N.el.classList.contains('met'), false);
-    if (mode !== 'open') continue; await w.get('o'); w.plan = [task('1', 'c')]; await play(w); calm(w); assert.deepEqual([w.E.TT.st, rowsOf(w)[0]], ['met', 'Result: Goal reached']); assert.equal(B.querySelectorAll('.ttg').length, 1);
+    has(N.el.querySelector('.tt-goal').textContent, 'Add a search'); assert.ok(!N.el.textContent.includes('Goal reached')); assert.equal(N.el.classList.contains('met'), false);
+    if (mode !== 'open') continue; await w.get('o'); w.plan = [task('1', 'c')]; await play(w); calm(w); assert.deepEqual([w.E.TT.st, cardsOf(w)[0]], ['met', 'T1: Merged']); assert.equal(B.querySelectorAll('.ttg').length, 1);
   }
   /* the keys were elsewhere: they stay there */
   const v = await seen(); await play(v); const own = v.P.document.createElement('input'); own.focus(); await next(v); assert.equal(v.P.document.activeElement, own);
@@ -3434,11 +3456,11 @@ test('the popup lies over the team without passing the windows above it', async 
   /* the user is in it while the result is written */
   w.E.front(other); g.go(); await p; await w.rest(); assert.ok(shows(w) && over(w) > 0); assert.ok(+other.el.style.zIndex > +pop(w).style.zIndex);
 });
-test('Stay leaves the orchestrator, the tree and the result', async () => {
+test('Stay leaves the orchestrator, the map and What is next?', async () => {
   const w = await atEnd(); await write(w, 'Add a search'); await press(w, 'stay'); assert.ok(!shows(w)); assert.deepEqual(w.P.tiles.map((t) => t.role), ['lead']);
   await tick(w, 2); w.E.TT.kept.push({ file: 'a', at: 'b' }); await w.call('o', 'get_work'); w.E.front(w.a('o').t); assert.ok(!shows(w), 'it stays away');
-  const read = w.E.TT.el.querySelector('.tm-read'); has(read.textContent, 'Goal reached', 'Both parts are done.', 'What is next?'); assert.ok(!/write to the orchestrator|start a new one/.test(read.textContent)); assert.equal(step(w, 'o'), 'Finishing'); assert.equal(TMR.word(w.E.TT, w.a('o')).w, 'Waiting for your next goal');
-  await again(w); assert.ok(shows(w)); assert.equal(field(w).value, 'Add a search'); assert.equal(w.P.document.activeElement, field(w), 'their own click: the keys go to the field');
+  const read = w.E.TT.el.querySelector('.tm-acts'), acts = () => read.querySelectorAll('button').map((b) => b.textContent).join(', '); assert.equal(acts(), 'Orchestrator, See changes, What is next?, Fold'); assert.equal(step(w, 'o'), 'Finishing'); assert.equal(TMR.word(w.E.TT, w.a('o')).w, 'Waiting for your next goal');
+  await again(w); assert.ok(shows(w)); assert.equal(acts(), 'Orchestrator, See changes, Fold'); assert.equal(field(w).value, 'Add a search'); assert.equal(w.P.document.activeElement, field(w), 'their own click: the keys go to the field');
   /* Esc is Stay, with the keys in the popup or nowhere */
   w.clock += 1000; assert.equal(await key(w, 'Escape'), true); assert.ok(!shows(w)); assert.equal(w.P.document.activeElement, read.querySelector('[data-g=next]')); assert.equal(await key(w, 'Escape'), false);
   await again(w); w.P.document.activeElement = null; w.clock += 1000; await key(w, 'Escape'); assert.ok(!shows(w)); assert.equal(w.P.document.activeElement, null);
@@ -3467,13 +3489,13 @@ test('a key that is held down acts once', async () => {
   assert.equal(held(its(w, 'nextsend')), true); assert.equal(held(its(w, 'stay'), { repeat: false }), false);
   /* one that began on the button that opened the popup writes no lines in the field; one that began in the field does */
   assert.equal(held(field(w)), true); assert.equal(held(field(w), { repeat: false }), false); assert.equal(held(field(w)), false);
-  assert.equal(held(w.E.TT.el.querySelector('[data-g=next]')), true);
+  await press(w, 'stay'); assert.equal(held(w.E.TT.el.querySelector('[data-g=next]')), true);
 });
 test('a push question that comes in leaves the field alone', async () => {
   const w = await atEnd(), f = field(w); await write(w, 'Add a search'); f.focus(); has(pop(w).textContent, 'Nothing is pushed.');
   w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); assert.ok(shows(w)); assert.deepEqual([field(w) === f, f.value, w.P.document.activeElement === f], [true, 'Add a search', true]); has(pop(w).textContent, 'Commit and push?', 'Add both parts');
-  assert.ok(pop(w).textContent.indexOf('Nothing is pushed.') < pop(w).textContent.indexOf('Commit and push?')); has(w.E.TT.el.querySelector('.tm-read').textContent, 'Commit and push?');
-  /* the text in the result came only now too: that holds nothing back here */
+  assert.ok(pop(w).textContent.indexOf('Nothing is pushed.') < pop(w).textContent.indexOf('Commit and push?'));
+  /* the bar of the group moved only now: that holds nothing back here */
   let go; w.shipping = new Promise((r) => (go = r)); w.clock += 1000; w.E.TT.readAt = w.clock; its(w, 'push').focus(); its(w, 'push').fire('click'); await w.rest(); has(pop(w).textContent, 'Pushing now.', 'Nova commits and pushes to main.'); assert.ok(!pop(w).textContent.includes('Not committed.'));
   assert.equal(its(w, 'nextsend').disabled, true, 'while a push runs'); assert.ok(pop(w).contains(w.P.document.activeElement)); go(); await w.rest();
   has(pop(w).textContent, 'Pushed', 'Committed and pushed (main).'); assert.ok(!/Commit and push\?|Pushing|Nothing is pushed/.test(pop(w).textContent)); assert.deepEqual([w.pushes, field(w) === f, f.value, its(w, 'nextsend').disabled], [[true], true, 'Add a search', false]);
@@ -3522,7 +3544,7 @@ test('how long the team was at it: without its pauses, and nothing after a resta
 });
 test('the keyboard comes from the bar of windows to the popup, and Look at it to the question in it', async () => {
   const w = await atEnd(); w.E.keys(); assert.equal(w.P.document.activeElement, field(w), 'never a button'); w.call('o', 'ship', { message: 'x' }); await w.rest(); w.E.TT.el.querySelector('[data-g=goto]').fire('click'); await w.rest(); assert.ok(inPop(w, '.tt-told').contains(w.P.document.activeElement));
-  await press(w, 'stay'); w.E.TT.el.querySelector('[data-g=goto]').fire('click'); await w.rest(); assert.equal(w.P.document.activeElement, w.E.TT.el.querySelector('.tm-read'));
+  await press(w, 'stay'); w.E.TT.el.querySelector('[data-g=goto]').fire('click'); await w.rest(); assert.ok(shows(w) && inPop(w, '.tt-told').contains(w.P.document.activeElement));
 });
 test('two presses of Enter on the bar of windows close nothing', async () => {
   const w = await atEnd(), T = w.E.TT; await write(w, 'Add a search'); w.clock += 1000; w.E.keys(); w.clock += 200;
@@ -3560,16 +3582,13 @@ test('without a next goal typed a team whose goal is met closes as before: no qu
   /* Nova AI's close asks as it did, once, with a text or without */
   for (const text of ['', 'Add a search']) { const w = await atEnd(), n = w.asked.length, t = w.a('o').t; await write(w, text); w.picks = ['cancel']; await w.E.requestClose(t, true, true); await w.rest(); assert.deepEqual([!!w.E.TT, w.asked.length - n], [true, 1]); }
 });
-test("Enter twice on the orchestrator's row under the popup never reaches its terminal", async () => {
-  const w = await atEnd(), t = w.a('o').t; let keys = 0; t.term.focus = () => { keys++; }; w.E.TT.rect = { ...w.E.TT.rect, w: 700 }; w.E.fit(); await w.rest();
-  const row = () => w.E.TT.el.querySelector('.ag[data-id=o]'), twice = async () => { for (let i = 0; i < 2; i++) { w.clock += 200; row().focus(); row().fire('click', true, { detail: 0 }); await w.rest(); } };
-  assert.ok(row(), 'a narrow group'); await twice(); assert.deepEqual([keys, w.P.document.activeElement === field(w), shows(w)], [0, true, true]);
-  /* with the popup away the second one gives it the keys, as before */
-  await press(w, 'stay'); w.E.TT.el.querySelector('.ag[data-id=end]').fire('click'); await w.rest(); await twice(); assert.equal(keys, 1); calm(w);
+test("Enter twice on Orchestrator under the popup never reaches its terminal", async () => {
+  const w = await atEnd(), t = w.a('o').t; let keys = 0; t.term.focus = () => { keys++; };
+  for (let i = 0; i < 2; i++) { w.clock += 200; w.E.TT.el.querySelector('[data-g=orch]').focus(); await orch(w, { detail: 0 }); } assert.deepEqual([keys, shows(w), showing(w)], [0, true, []]); assert.ok(over(w) > 0); calm(w);
 });
-test('after a push the result says so too, with the words of the popup', async () => {
-  const w = await atEnd(), read = () => w.E.TT.el.querySelector('.tm-read').textContent; has(read(), 'not committed'); w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); await press(w, 'push');
-  has(pop(w).textContent, 'Committed and pushed (main).'); has(read(), "The team's work is in your project: ", 'Committed and pushed (main).'); assert.ok(!/not committed/i.test(read())); const r = await nova(w)(); has(r.said, 'Committed and pushed (main).'); assert.ok(!/not committed/.test(r.said)); calm(w);
+test('after a push the popup and Nova AI say so', async () => {
+  const w = await atEnd(); has(pop(w).textContent, 'Not committed.'); w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); await press(w, 'push');
+  has(pop(w).textContent, 'Committed and pushed (main).'); assert.ok(!/not committed/i.test(pop(w).textContent)); const r = await nova(w)(); has(r.said, 'Committed and pushed (main).'); assert.ok(!/not committed/.test(r.said)); calm(w);
 });
 test('Nova AI hears that only the user gives a team that stays its next goal', async () => {
   const w = await met(), run = nova(w); for (const a of [{}, { action: 'pause' }, { action: 'continue' }, { action: 'stop' }]) { const r = await run(a); has(r.said ?? r.error, TMR.NEXT); }
@@ -3577,25 +3596,25 @@ test('Nova AI hears that only the user gives a team that stays its next goal', a
   const v = await two(); assert.ok(!(await nova(v)()).said.includes(TMR.NEXT)); v.E.ttStop(); await v.rest(); assert.ok(!(await nova(v)()).said.includes(TMR.NEXT));
   const u = await half(); u.picks = ['put']; await u.E.ttAskStop(); await u.rest(); assert.equal(u.E.TT.st, 'met'); assert.ok(!(await nova(u)()).said.includes(TMR.NEXT));
 });
-test('a jump to the orchestrator under the popup brings the keys to the field, and to its terminal when the popup is away', async () => {
+test('a jump to the orchestrator under the popup brings the keys to the field, and to its terminal when that shows', async () => {
   const w = await atEnd(), t = w.a('o').t; let keys = 0; t.term.focus = () => { keys++; };
-  for (const [how, go] of [['jump', () => w.E.jump(t)], ['look', () => w.E.look(t, true)], ['by key', () => w.E.hkFocus(t)]]) {
+  for (const [how, go] of [['jump', () => w.E.jump(t)], ['by key', () => w.E.hkFocus(t)]]) {
     w.P.document.activeElement = null; w.clock += 1000; go(); await w.rest(); assert.deepEqual([keys, w.P.document.activeElement === field(w)], [0, true], how); its(w, 'close').fire('click'); await w.rest(); assert.ok(shows(w), how); }
   /* its program asks something, and the user jumps to that: the question is under the popup too */
   const tray = w.P.document.createElement('div'), focus = new Function('tiles', 'jump', 'ckPaint', 'requestAnimationFrame', 'ttPopKeys', part('450-the-drawer-and-its-cards.js').match(/^function ckFocus\([^]*?\n}\n/m)[0] + ';return ckFocus;')([t], w.E.jump, () => {}, (f) => f(), w.E.popKeys);
   t.ag = { st: 'waiting' }; const { querySelector } = t.el; t.el.querySelector = () => tray; focus(t); t.el.querySelector = querySelector; t.ag = null; assert.equal(w.P.document.activeElement, field(w));
   /* another window is no member */
   let other = 0; w.P.document.activeElement = null; w.E.hkFocus({ term: { focus() { other++; } } }); assert.deepEqual([other, w.P.document.activeElement], [1, null]);
-  await press(w, 'stay'); w.E.jump(t); w.E.look(t, true); w.E.hkFocus(t); assert.equal(keys, 3); assert.ok(!shows(w)); calm(w);
+  await press(w, 'stay'); await orch(w); keys = 0; w.E.jump(t); w.E.hkFocus(t); assert.equal(keys, 2); assert.ok(!shows(w)); calm(w); keys = 0;
   /* the notification of a team whose end came while Nova was hidden: the popup is there for the keys */
-  const h = await seen(); await tick(h, 1); h.P.document.hidden = true; await play(h); await h.rest(); const o = h.a('o').t; o.term.focus = () => { keys++; }; h.E.jump(o); assert.ok(shows(h)); assert.equal(h.P.document.activeElement, field(h)); assert.equal(keys, 3);
+  const h = await seen(); await tick(h, 1); h.P.document.hidden = true; await play(h); await h.rest(); const o = h.a('o').t; o.term.focus = () => { keys++; }; h.E.jump(o); assert.ok(shows(h)); assert.equal(h.P.document.activeElement, field(h)); assert.equal(keys, 0);
 });
 test('what moves or changes under the pointer takes no click yet', async () => {
   const none = async (w, g, why) => { const T = w.E.TT; its(w, g).fire('click'); await w.rest(); assert.ok(w.E.TT === T && shows(w) && !T.nexting && w.pushes.length === 0, why); };
   /* shown again at the same place, here by Nova AI, who moves no keys */
   const w = await atEnd(); await press(w, 'stay'); w.clock += 1000; w.E.TT.el.querySelector('[data-g=next]').fire('click', false); await w.rest(); await none(w, 'stay', 'shown again');
   /* the facts changed, and nothing else did */
-  const v = await atEnd(); v.clock += 1000; v.E.TT.pushed = { ok: true, to: 'main' }; /* Nova AI's click only draws it again */ v.E.TT.el.querySelector('[data-g=next]').fire('click', false); await v.rest(); has(pop(v).textContent, 'Committed and pushed'); await none(v, 'stay', 'other facts');
+  const v = await atEnd(); v.clock += 1000; v.E.TT.pushed = { ok: true, to: 'main' }; v.E.popKeys(); await v.rest(); has(pop(v).textContent, 'Committed and pushed'); await none(v, 'stay', 'other facts');
   /* Look at it scrolls to the question */
   const u = await atEnd(); u.call('o', 'ship', { message: 'x' }); await u.rest(); u.clock += 1000; u.E.TT.el.querySelector('[data-g=goto]').fire('click'); await none(u, 'push', 'scrolled');
 });
@@ -3618,5 +3637,5 @@ test('only the strip of an orchestrator whose goal is met makes place for its lo
   has(strip(w.a('o').t), '<div class="r1 tt-long"><span class="ck-lb done" data-tip="Waiting for your next goal">WAITING FOR YOUR NEXT GOAL<');
   /* a team that was stopped, with its work put in after that, waits for nothing */
   w.E.TT.halted = true; has(strip(w.a('o').t), '<div class="r1"><span class="ck-lb done">');
-  const css = readFileSync(new URL('../page/style/2031-team-tree.css', import.meta.url), 'utf8'); assert.ok(css.includes('.r1.tt-long')); assert.ok(!/\.r1(?!\.tt-long)/.test(css), 'no other strip is touched');
+  const css = readFileSync(new URL('../page/style/2031-team-map.css', import.meta.url), 'utf8'); assert.ok(css.includes('.r1.tt-long')); assert.ok(!/\.r1(?!\.tt-long)/.test(css), 'no other strip is touched');
 });

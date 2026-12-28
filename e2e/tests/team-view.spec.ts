@@ -2,12 +2,20 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * The tree of a team with several builders (round 95 A, part 3244) in the demo, which plays a made-up run (ttDemo): its rows, the
- * question over it, the one window beside it, the narrow and the folded group, and the end with its popup (part 3245). What the rows and questions say is
+ * The plan of a team with several builders as a map (round 103 C, part 3244) in the demo, which plays a made-up run (ttDemo): its cards
+ * and lines, the question over it, the window of the orchestrator, the narrow and the folded group, and the end with its popup (part 3245). What the cards and questions say is
  * decided in TMR (e2e/team-rules.test.mjs). The same view with the real engine: team-tree.spec.ts.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
-const row = (page: Page, name: string) => page.locator('.tt-tree .ag').filter({ has: page.locator('b', { hasText: name }) });
+const card = (page: Page, title: string) => page.locator('.tt-task').filter({ has: page.locator('b', { hasText: title }) });
+/** the windows of the team that show */
+const shown = (page: Page) => js<string>(page, 'TT.agents.filter(a=>a.t&&!a.t.mz).map(a=>a.id).join()');
+/** a longer plan in place of the made-up one: six tasks in four columns, with one line that passes a column. The run waits for its question meanwhile */
+const PLAN = `((a,b)=>{const mk=(id,title,needs,st)=>({by:'',round:0,fails:0,twice:0,id,title,task:'The text of '+title,files:['f'+id],needs,st});
+  TT.tasks=[mk('0','Choose the look',[],'done'),Object.assign(a,{needs:['0']}),Object.assign(b,{needs:['0']}),mk('3','Build the page',['0'],'done'),mk('4','Edit the film',['1','2'],'next'),mk('5','Check it all',['3','4'],'next')];return 1;})(...TT.tasks)`;
+/** the cards by column, the lines with their looks, and what TMR.map says of both */
+const MAP = `[...TT.el.querySelectorAll('.tt-col')].map(c=>[...c.children].map(e=>e.dataset.id).join()).join('|')+' '+[...TT.el.querySelectorAll('.tt-lines path')].map(p=>p.getAttribute('class')).sort().join()`;
+const WANT = `(m=>m.cols.map(c=>c.map(x=>x.id).join()).join('|')+' '+m.lines.map(l=>l.st).sort().join())(TMR.map(TT))`;
 
 /** the run up to builder 2's question; answered, it goes on to the end */
 async function toQuestion(page: Page) {
@@ -44,31 +52,28 @@ const stay = async (page: Page) => {
   await expect(page.locator('.tt-pop')).toBeHidden();
 };
 
-test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board'] }, () => {
+test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] }, () => {
   // a draw that throws shows only as an error of the page
   test.afterEach(({ preview }) => { expect(preview.consoleErrors).toEqual([]); });
 
-  test('a run: the tree, a question that is answered once, and the end', async ({ preview }) => {
+  test('a run: the map, a question that is answered once, and the end', async ({ preview }) => {
     const { page } = preview;
-    const size = page.viewportSize()!;
     try {
-      // a board wide enough for the orchestrator's own window beside the tree (TT_WIDE); at 1280 it is a row of the tree
-      await page.setViewportSize({ width: 1600, height: 900 });
       await toQuestion(page);
-      const g = page.locator('.tmg.ttg'), ask = page.locator('.tt-ask');
+      const g = page.locator('.tmg.ttg'), ask = page.locator('.tt-ask'), two = card(page, 'Login history page');
       await expect(g).toHaveClass(/\bneed\b/);
       await expect(ask).toContainText('Builder 2 waits for you. Should the history be a table or a timeline?');
       await expect(ask.getByRole('button')).toHaveText(['A table', 'A timeline', 'Write an answer']);
-      await expect(row(page, 'Builder 2').locator('.st')).toHaveText('Waits for you');
+      await expect(two).toHaveClass(/\bneed\b/);
+      await expect(two.locator('.st')).toHaveText('Waits for you');
+      await expect(two.locator('.now')).toHaveText('Builder 2 waits for you');
       // the strip of a window at work is the cockpit's own
       const strip = () => js<(string | null)[]>(page, "(e=>[e.className,getComputedStyle(e.firstChild).letterSpacing,e.firstChild.dataset.tip??null])(TT.agents[0].t.el.querySelector('.ck-st .r1'))");
       expect(await strip()).toEqual(['r1', expect.not.stringMatching(/^(0px|normal)$/), null]);
-      // the one who asks is beside the tree by itself; the user picks another one, and the one window changes
-      const shown = () => js<string>(page, 'TT.agents.filter(a=>a.t&&!a.t.mz).map(a=>a.id).join()');
-      await expect.poll(shown).toBe('o,b2');
-      await row(page, 'Builder 1').click();
-      await expect.poll(shown).not.toContain('b2');
-      await expect(row(page, 'Builder 1')).toHaveAttribute('aria-pressed', 'true');
+      // no window comes by itself, not for a question either, and a click on a card opens none
+      expect(await js(page, 'tiles.filter(t=>t.tm&&!t.mz).length')).toBe(0);
+      await two.click();
+      expect(await shown(page)).toBe('');
       // a click made by a script answers nothing; a double click answers once
       await ask.getByRole('button', { name: 'A table' }).evaluate((b) => (b as HTMLElement).click());
       await expect(ask).toHaveCount(1);
@@ -76,15 +81,95 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await expect(ask).toHaveCount(0);
       await expect(g).toHaveClass(/\bmet\b/, { timeout: 20_000 });
       await expect(g.locator('.tm-num')).toHaveText('Goal reached, waiting for your next goal');
-      await expect(row(page, 'Result')).toHaveAttribute('aria-pressed', 'true');
-      await expect(g.locator('.tm-read')).toContainText('not committed');
-      await expect(g.locator('.tm-acts button')).toHaveText(['See changes', 'Fold']);
-      await expect(row(page, 'Orchestrator')).toHaveCount(0);
+      await expect(g.locator('.tt-task.done')).toHaveCount(2);
+      await expect(g.locator('.tm-acts button')).toHaveText(['Orchestrator', 'See changes', 'Fold']);
+      expect(await shown(page)).toBe('');
       await expect(page.locator('.tt-pop')).toBeVisible();
       // only now the strip of its window makes place for the long word, and says all of it in a tip
-      expect(await strip()).toEqual(['r1 tt-long', 'normal', 'Waiting for your next goal']);
+      await expect.poll(strip).toEqual(['r1 tt-long', 'normal', 'Waiting for your next goal']);
     } finally {
-      await page.setViewportSize(size);
+      await over(page);
+    }
+  });
+
+  test('the plan as a map: columns, lines, another plan, a narrow group, and every look', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      const g = page.locator('.tmg.ttg'), cards = g.locator('.tt-task');
+      await expect(cards).toHaveCount(2);
+      await expect(g.locator('.tm-acts button')).toHaveText(['Orchestrator', 'Pause', 'Stop', 'Fold']);
+      await js(page, PLAN);
+      await drawn(page);
+      await expect(cards).toHaveCount(6);
+      const map = await js<string>(page, WANT);
+      expect(map).toMatch(/^t:0\|t:1,t:2,t:3\|t:4\|t:5 /);
+      await expect.poll(() => js(page, MAP)).toBe(map);
+      await expect(card(page, 'Edit the film').locator('.st')).toHaveText(/^Waits for task/);
+      // a list without buttons or tab stops, each item in words
+      await expect(g.getByRole('list', { name: 'The plan' }).getByRole('listitem')).toHaveCount(6);
+      expect(await js(page, "TT.el.querySelectorAll('.tt-map :is(button,a,[tabindex])').length")).toBe(0);
+      await expect(card(page, 'Login history page')).toHaveAttribute('aria-label', 'Login history page. Waits for you. Step 1 of 4: build. Builder 2 waits for you');
+      // the line that passes a column runs under the cards of that column
+      expect(await js(page, "(l=>Math.max(...l.map(p=>{const b=p.getBBox();return b.y+b.height;}))>Math.max(...[...TT.cards.values()].map(x=>x.el.offsetTop+x.el.offsetHeight)))([...TT.el.querySelectorAll('.tt-lines path')])")).toBe(true);
+      // another plan with one task less: its card and its lines go, and the others stay the same elements
+      await js(page, "(globalThis.__c=TT.cards.get('t:4').el,TT.tasks=TT.tasks.filter(t=>t.id!=='5'),1)");
+      await drawn(page);
+      await expect(cards).toHaveCount(5);
+      await expect(card(page, 'Check it all')).toHaveCount(0);
+      await expect.poll(() => js(page, MAP)).toBe(await js<string>(page, WANT));
+      expect(await js(page, "__c===TT.cards.get('t:4').el&&__c.isConnected")).toBe(true);
+      // a group of 700 px: the buttons stay in it, and the map scrolls
+      await js(page, '(TT.rect.w=700,TT.tasks.push({...TT.tasks[0],id:"5",title:"Check it all",needs:["4"],st:"next"}),teamFit(),1)');
+      await drawn(page);
+      expect(await js(page, "(r=>[...TT.el.querySelectorAll('.tm-acts button')].every(b=>{const x=b.getBoundingClientRect();return x.left>=r.left&&x.right<=r.right;}))(TT.el.getBoundingClientRect())")).toBe(true);
+      expect(await js(page, "(m=>m.scrollWidth>m.clientWidth)(TT.el.querySelector('.tt-map'))")).toBe(true);
+      // light: each word on its ground. With reduced effects, and with less motion, all is there and nothing moves
+      const moving = () => js<number>(page, "TT.el.querySelector('.tt-map').getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations===Infinity).length");
+      const dark = (light: boolean) => card(page, 'Login history page').locator('b').evaluate((e, light) => getComputedStyle(e).color.match(/[\d.]+/g)!.slice(0, 3).map(Number).every((n) => (light ? n < 90 : n > 200)), light);
+      expect(await dark(false)).toBe(true);
+      expect(await moving()).toBeGreaterThan(0);
+      await js(page, "(SET.mode='light',applySettings(),1)");
+      expect(await dark(true)).toBe(true);
+      await expect(cards).toHaveCount(6);
+      await js(page, '(SET.lite=true,applySettings(),1)');
+      expect(await moving()).toBe(0);
+      await expect(cards.first()).toBeVisible();
+      await js(page, '(SET.lite=false,applySettings(),1)');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      expect(await moving()).toBe(0);
+    } finally {
+      await page.emulateMedia({ reducedMotion: null });
+      await js(page, "(SET.lite=false,SET.mode='dark',applySettings(),1)");
+      await over(page);
+    }
+  });
+
+  test('Orchestrator brings its window over the map, and puts it away again', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      const b = page.locator('.tm-acts [data-g=orch]'), on = (what: string) => js(page, `(r=>!!document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('${what}'))(TT.el.querySelector('.tt-map').getBoundingClientRect())`);
+      // another window lies under the group: it does not come up when the orchestrator's goes
+      await js(page, "(globalThis.__w=createTerm({cwd:DEMO_TOP+'/pixel-notes',x:0,y:0}),fillBoard(__w),bringToFront(__w),teamRaise(),1)");
+      await expect(b).toHaveAttribute('aria-pressed', 'false');
+      await b.click();
+      await expect(b).toHaveAttribute('aria-pressed', 'true');
+      expect(await shown(page)).toBe('o');
+      await expect.poll(() => on('.tile.ttw')).toBe(true);
+      // the question stays in reach over it
+      await expect(page.locator('.tt-ask')).toBeVisible();
+      // it shrinks into its button
+      await b.click();
+      expect(await shown(page)).toBe('');
+      await expect.poll(() => js(page, "TT.agents[0].t.el.classList.contains('mz')")).toBe(true);
+      await expect.poll(() => on('.tt-map')).toBe(true);
+      expect(await js(page, '!!__w.mz')).toBe(false);
+      // with a key at once
+      await b.focus();
+      await page.keyboard.press('Enter');
+      expect(await js(page, '[TT.ui.open,!!TT.agents[0].t.mzA].join()')).toBe('o,false');
+    } finally {
       await over(page);
     }
   });
@@ -104,10 +189,8 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await page.keyboard.type('A table, newest first');
       await page.keyboard.press('Enter');
       await expect(page.locator('.tt-ask')).toHaveCount(0);
-      // the keys go to the chosen row, and from there into its window
-      await expect(row(page, 'Builder 2')).toBeFocused();
-      await page.keyboard.press('Enter');
-      await expect.poll(() => js(page, "document.activeElement.closest('.tile')===TT.agents.find(a=>a.id==='b2').t.el")).toBe(true);
+      // the keys go to the map, which scrolls with them
+      await expect(page.locator('.tt-map')).toBeFocused();
     } finally {
       await over(page);
     }
@@ -148,7 +231,7 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await expect(look).toHaveCount(0);
       await js(page, "(TT.asks.find(q=>q.st==='open').text='A long question. '.repeat(60),1)");
       await drawn(page);
-      const out = () => js<string[]>(page, `(b=>['.tt-calls','.tt-tree','.tm-read','.tile.ttw:not(.mz)'].filter(s=>[...document.querySelectorAll(s)].some(e=>e.getBoundingClientRect().bottom>b+1)))(TT.el.getBoundingClientRect().bottom)`);
+      const out = () => js<string[]>(page, `(b=>['.tt-calls','.tt-map','.tile.ttw:not(.mz)'].filter(s=>[...document.querySelectorAll(s)].some(e=>e.getBoundingClientRect().bottom>b+1)))(TT.el.getBoundingClientRect().bottom)`);
       for (const h of [600, 'TM_LOW']) {
         await js(page, `(TT.rect.h=${h},teamFit(),1)`);
         expect(await out(), String(h)).toEqual([]);
@@ -163,9 +246,8 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
     try {
       await toQuestion(page);
       await toEnd(page);
-      await stay(page);
       await js(page, '(globalThis.__push=ttPush,globalThis.__got=[],ttPush=y=>{__got.push(y);},1)');
-      const read = page.locator('.tm-read'), got = () => js(page, '__got.join()');
+      const read = page.locator('.tt-pop'), got = () => js(page, '__got.join()');
       await still(page, async () => {
         await js(page, "(TT.ship={st:'ask',n:1,msg:'Limit logins',files:[],branch:'main',top:TT.cwd},1)");
         await drawn(page);
@@ -217,13 +299,13 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await page.setViewportSize(size);
       await js(page, '(TT.rect.h=600,teamFit(),1)');
       await settle(page);
-      // Stay keeps the orchestrator, the tree and the result; the button there brings back what was typed. Enter is a new line
+      // Stay keeps the orchestrator and the map; a button in the bar brings back what was typed. Enter is a new line
       await field.click();
       await page.keyboard.type('Add a search');
       await page.keyboard.press('Enter');
       await page.keyboard.type('and a filter');
       await stay(page);
-      const again = page.locator('.tm-read').getByRole('button', { name: 'What is next?' });
+      const again = page.locator('.tm-acts').getByRole('button', { name: 'What is next?' });
       await expect(again).toBeFocused();
       expect(await js(page, 'TT.agents.filter(a=>a.t).map(a=>a.id).join()')).toBe('o');
       await again.click();
@@ -294,7 +376,7 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await page.waitForTimeout(600);
       expect(await ring()).toEqual(['tt-ring 0px', 'tt-ring 0px']);
       await stay(page);
-      await page.locator('.tm-read').getByRole('button', { name: 'What is next?' }).click();
+      await page.locator('.tm-acts').getByRole('button', { name: 'What is next?' }).click();
       expect(await ring()).toEqual(['none 0px', 'none 0px']);
       await over(page);
       await js(page, '(SET.lite=true,applySettings(),1)');
@@ -315,7 +397,7 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
     }
   });
 
-  test('Stop ends the run, and the result says that it was stopped', async ({ preview }) => {
+  test('Stop ends the run, and the bar says that it was stopped', async ({ preview }) => {
     const { page } = preview;
     try {
       await toQuestion(page);
@@ -323,32 +405,10 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await expect(page.locator('.tm-num')).toHaveText(/^Stopped, \d of 2 tasks merged$/);
       await expect(page.locator('.tt-ask')).toHaveCount(0);
       await expect(page.locator('.tmg.ttg')).not.toHaveClass(/\b(met|need)\b/);
-      await expect(row(page, 'Result')).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator('.tm-read')).toContainText('Stopped');
-      await expect(page.locator('.tm-read')).not.toContainText('Goal reached');
+      await expect(page.locator('.tt-pop')).toHaveCount(0);
+      await expect(page.locator('.tt-map')).toBeVisible();
+      expect(await shown(page)).toBe('');
       await expect(page.locator('.tm-acts button').last()).toHaveText('Fold');
-    } finally {
-      await over(page);
-    }
-  });
-
-  test('another window on the board never covers the text that takes the place of a window', async ({ preview }) => {
-    const { page } = preview;
-    try {
-      await toQuestion(page);
-      // narrow: no window of the group is left when the text shows
-      await expect(row(page, 'Orchestrator')).toBeVisible();
-      await js(page, "(globalThis.__w=createTerm({cwd:DEMO_TOP+'/pixel-notes',x:0,y:0}),fillBoard(__w),bringToFront(__w),bringToFront(TT.agents.find(a=>a.id==='b2').t),1)");
-      const onTop = () => js(page, "(r=>!!document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.tm-read'))(document.querySelector('.tm-read').getBoundingClientRect())");
-      await page.locator('.tm-acts [data-g=stop]').click();
-      await expect(page.locator('.tm-read')).toContainText('Stopped');
-      expect(await js(page, '[!!__w.mz,TT.agents.some(a=>a.t&&!a.t.mz)]')).toEqual([false, false]);
-      expect(await onTop()).toBe(true);
-      // from there a window of the team comes back, and goes again
-      await row(page, 'Orchestrator').click();
-      await expect(page.locator('.tm-read')).not.toHaveClass(/\bon\b/);
-      await row(page, 'Result').click();
-      await expect.poll(onTop).toBe(true);
     } finally {
       await over(page);
     }
@@ -363,18 +423,17 @@ test.describe('The tree of a team (demo)', { tag: ['@demo', '@agents', '@board']
       await page.locator('.tm-acts [data-g=fold]').click();
       await expect(page.locator('.tm-acts button')).toHaveText(['Pause', 'Stop', 'Open']);
       await expect(page.locator('.tt-ask')).toBeVisible();
-      await expect(page.locator('.tt-tree')).toBeHidden();
+      await expect(page.locator('.tt-map')).toBeHidden();
       await page.locator('.tm-acts [data-g=fold]').click();
-      await expect(page.locator('.tt-tree')).toBeVisible();
-      // too narrow for three: the orchestrator is a row, and nothing is outside the board
+      await expect(page.locator('.tt-map')).toBeVisible();
+      // a narrow window of Nova: nothing is outside the board
       await page.setViewportSize({ width: 640, height: 900 });
-      await expect(row(page, 'Orchestrator')).toBeVisible();
-      await expect(page.locator('.tt-goal')).toBeVisible();
+      await expect(card(page, 'Login history page')).toBeVisible();
       await expect.poll(() => js(page, '(r=>r.x>=0&&r.x+r.w<=board.clientWidth)(teamRect())')).toBe(true);
-      await expect.poll(() => js(page, 'TT.agents.filter(a=>a.t&&!a.t.mz).length')).toBe(1);
+      expect(await shown(page)).toBe('');
       // each word on its ground, light too
       await js(page, "(SET.mode='light',applySettings(),1)");
-      const dark = await row(page, 'Builder 2').locator('b').evaluate((e) => getComputedStyle(e).color.match(/[\d.]+/g)!.slice(0, 3).map(Number).every((n) => n < 90));
+      const dark = await card(page, 'Login history page').locator('b').evaluate((e) => getComputedStyle(e).color.match(/[\d.]+/g)!.slice(0, 3).map(Number).every((n) => n < 90));
       expect(dark).toBe(true);
     } finally {
       await js(page, "(SET.mode='dark',applySettings(),1)");

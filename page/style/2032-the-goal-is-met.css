@@ -13,7 +13,7 @@
 .tt-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px 18px;margin-top:16px;padding:14px 16px;border-radius:13px;background:var(--i060)}.slim .tt-cols{grid-template-columns:minmax(0,1fr)}
 .tt-cols h4{margin:0 0 3px;font-size:calc(11px*var(--k));font-weight:600;color:var(--dim)}.tt-cols p+h4{margin-top:12px}
 .tt-put ul{margin:0 0 6px;padding:0;list-style:none;font:calc(11px*var(--k))/1.6 var(--mono)}.tt-put li{overflow-wrap:anywhere}.tt-put p{color:var(--dim)}
-/* the question about a push, the same as in the result (.tm-read) */
+/* the question about a push, the same as that of the team of three (.tm-read) */
 .tt-ship{margin-top:16px;padding-top:14px;border-top:1px solid var(--hair)}.tt-ship[hidden]{display:none}
 .tt-ship h3{margin:0 0 4px;font-size:calc(13.5px*var(--k));font-weight:600}.tt-ship b{display:block;margin:10px 0 4px;font-weight:600}
 .tt-ship pre{margin:0;padding:9px 12px;border-radius:10px;background:var(--i060);font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}

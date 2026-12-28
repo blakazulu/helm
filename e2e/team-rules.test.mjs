@@ -540,7 +540,7 @@ test('ended and putLine: each folder and version once, and nothing to say is no 
   has(TMR.putLine(1, '', 'D'), '1 file, not committed'); has(TMR.putLine(0, 'In use.', 'D'), 'is not in your project', 'In use.', 'still in D'); has(TMR.putLine(2, 'In use.', 'D'), 'Only a part', '2 files');
 });
 
-/* ---- the tree on the board (part 3244) ---- */
+/* ---- the tree: who works for whom, for the map and for Nova AI ---- */
 const say = (id, role, step, more = {}) => ({ id, role, opener: id === 'o' ? '' : role === 'reviewer' ? 'b1' : 'o', step, waits: '', task: '', round: 0, t: { w: id }, ...more });
 /* the picked mockup's team: builder 1 in review with two reviewers, builder 2 waits for the user, builder 3 builds, task 4 waits */
 const drawn = (more = {}) => ({ id: 't1', st: 'run', lim: { builders: 3, reviewers: 2, all: 8 }, asks: [], work: [], put: [], kept: [], modes: [], shown: [],
@@ -579,13 +579,6 @@ test('tree: a git reviewer is under the builder it works for, or alone for what 
   assert.deepEqual([TMR.tree(S)[1].kids.map((r) => r.name), TMR.tree(S).at(-1).id], [['Git reviewer'], 'a:g2']);
   for (const id of ['a:g1', 'a:g2']) assert.ok(row(S, id).small && !row(S, id).small.includes('undefined'));
 });
-test('a row\'s signature changes with what shows, and with nothing else', () => {
-  const S = drawn(), at = () => TMR.sig(row(S, 't:1'), false), was = at();
-  Object.assign(S.agents[1], { quiet: 9, box: [1], told: 1, t: { other: 1 } }); assert.equal(at(), was);
-  assert.notEqual(TMR.sig(row(S, 't:1'), true), was);
-  S.agents[1].round = 2; assert.notEqual(at(), was); S.agents[1].round = 1; S.tasks[0].title = 'New'; assert.notEqual(at(), was);
-  S.tasks[0].title = 'Limit login'; S.agents[1].waits = 'user'; assert.notEqual(at(), was);
-});
 
 /* ---- the plan as a map, and the one popup for what needs the user ---- */
 /* a team with this plan and nobody at work; st of a task: next unless said */
@@ -605,7 +598,7 @@ test('the map: a card has the words of the task\'s row in the tree', () => {
   const S = drawn(), l = TMR.map(S).cols.flat();
   assert.deepEqual(l.map((c) => [c.id, c.task, c.title, c.st, c.agent, c.tip]), [['t:1', '1', 'Limit login', 'run', 'b1', 'do 1'], ['t:2', '2', 'Login history page', 'need', 'b2', 'do 2'], ['t:3', '3', 'Mail', 'run', 'b3', 'do 3'], ['t:4', '4', 'Docs', 'wait', '', 'do 4']]);
   assert.deepEqual(l.map((c) => [c.word, c.at]), TMR.tree(S).map((r) => [r.step, r.at]));
-  assert.deepEqual(Object.keys(l[0]).sort(), ['agent', 'at', 'id', 'now', 'st', 'task', 'tip', 'title', 'word']);
+  assert.deepEqual(Object.keys(l[0]).sort(), ['agent', 'at', 'by', 'id', 'now', 'st', 'task', 'tip', 'title', 'word']);
 });
 test('the map: a line flows from a done task to one at work, and is done between two done ones', () => {
   const S = planned(['1', [], { st: 'done' }], ['2', ['1'], { st: 'done' }], ['3', ['1'], { st: 'now' }], ['4', ['1']], ['5', ['3']]);
@@ -644,6 +637,15 @@ test('the map: the one that waits for the user is named before anyone else, and 
   r1.waits = r2.waits = ''; b1.step = 'merging'; S.agents.push(say('g1', 'git', 'solving', { task: '1', waits: 'user' })); is('Git reviewer waits for you');
   b1.waits = 'user'; is('Builder 1 waits for you');
 });
+test('the map: a card names the one agent its line is about, for its program and its word; none when they are several', () => {
+  const S = drawn(), by = (id) => card(S, id).by, [, b1, , , r1, r2] = S.agents;
+  assert.deepEqual([by('1'), by('2'), by('3'), by('4')], ['r1', 'b2', 'b3', '']); r2.step = 'reading'; assert.equal(by('1'), '');
+  r2.waits = 'user'; assert.equal(by('1'), 'r2'); r1.gone = r2.gone = true; assert.equal(by('1'), 'b1');
+  S.agents.push(say('g1', 'git', 'solving', { task: '1' })); assert.equal(by('1'), 'g1'); assert.equal(b1.id, 'b1');
+});
+test('part: how far a task at work is, in words', () => {
+  assert.deepEqual([null, 0, 1, 2, 3, 4, 5].map((n) => TMR.part(n)), ['', '', 'Step 1 of 4: build', 'Step 2 of 4: check', 'Step 3 of 4: review', 'Step 4 of 4: merge', '']);
+});
 test('the map: a chain of six and a need three columns back keep every card in the column after its last need', () => {
   const S = planned(['1'], ['2', ['1']], ['3', ['2']], ['4', ['3']], ['5', ['4']], ['6', ['5']], ['7'], ['8', ['7']], ['9', ['1', '7']], ['10', ['3', '9']], ['11', ['4', '1']], ['12', ['8']]), m = TMR.map(S);
   assert.deepEqual(m.cols.map((c) => c.map((x) => x.task)), [['1', '7'], ['2', '8', '9'], ['3', '12'], ['4', '10'], ['5', '11'], ['6']]);
@@ -665,7 +667,7 @@ test('the map: a git reviewer without a task is a loose line, and none when ther
 test('a card\'s signature changes with what it shows, and with nothing else', () => {
   const S = drawn(), at = () => TMR.sigCard(card(S, '1')), was = at();
   Object.assign(S.agents[1], { quiet: 9, box: [1], told: 1, t: { other: 1 } }); S.tasks[1].title = 'Other'; assert.equal(at(), was);
-  const c = card(S, '1'); for (const k of ['title', 'st', 'word', 'at', 'agent', 'now', 'tip']) assert.notEqual(TMR.sigCard({ ...c, [k]: 'x' }), was, k);
+  const c = card(S, '1'); for (const k of ['title', 'st', 'word', 'at', 'agent', 'now', 'by', 'tip']) assert.notEqual(TMR.sigCard({ ...c, [k]: 'x' }), was, k);
 });
 test('need: the oldest call, how many more, and the word of its button', () => {
   const S = drawn({ asks: [ask('q2', 'b3'), ask('q1', 'b2')] }), n = () => { const { c, more, go } = TMR.need(S); return [c.id, more, go]; };
@@ -683,30 +685,6 @@ test('need: null when nothing waits, and at the end of the team', () => {
   S.agents[1].looked = true; assert.ok(TMR.need(S)); for (const st of ['met', 'stopped']) assert.equal(TMR.need({ ...S, st }), null);
   /* the orchestrator can ask for a push after the goal is met too, and only the user can say yes */
   assert.equal(TMR.need({ ...S, st: 'met', ship: { st: 'ask' } }).c.kind, 'push');
-});
-
-test('choose: the one that waits for the user is chosen by itself, not while the user types', () => {
-  const S = drawn(), go = (s, x = {}) => TMR.choose(s, { rows: TMR.flat(TMR.tree(S)), asks: TMR.asks(S), typing: false, over: false, ...x });
-  let s = go({}); assert.equal(s.pick, 't:1');
-  S.asks = [ask('q1', 'b2'), ask('q2', 'b3')];
-  assert.equal(go(s, { typing: true }).pick, 't:1');
-  s = go(go(s, { typing: true })); assert.equal(s.pick, 't:2');
-  /* a second one does not take it away; after the answer it comes by itself */
-  s = go(go(s)); assert.equal(s.pick, 't:2');
-  S.asks[0].st = 'done'; s = go(s); assert.equal(s.pick, 't:3');
-});
-test('choose: what the user clicked stays, until a new question comes', () => {
-  const S = drawn({ asks: [ask('q1', 'b2')] }), rows = () => TMR.flat(TMR.tree(S)), go = (s, x = {}) => TMR.choose(s, { rows: rows(), asks: TMR.asks(S), typing: false, over: false, ...x });
-  let s = TMR.click(go({}), 't:4', { rows: rows(), asks: TMR.asks(S) }); assert.equal(s.pick, 't:4');
-  s = go(go(s)); assert.equal(s.pick, 't:4');
-  S.asks.push(ask('q2', 'b3')); s = go(s); assert.equal(s.pick, 't:3');
-  /* its row is gone: another one that is at work; and at the end nothing, so that the result shows */
-  S.asks = []; S.tasks = S.tasks.filter((t) => t.id !== '3'); S.agents = S.agents.filter((a) => a.id !== 'b3'); assert.equal(go(s).pick, 't:1');
-  assert.equal(go({}, { over: true }).pick, '');
-  assert.equal(go(TMR.click({}, 't:2', { rows: rows(), asks: [] }), { over: true }).pick, 't:2');
-  /* one that nobody clicked is left when its window goes */
-  S.agents[1].t = null; assert.notEqual(go({ pick: 't:1', hand: false, seen: [] }).pick, 't:1');
-  assert.equal(go({ pick: 't:1', hand: true, seen: [] }).pick, 't:1');
 });
 
 test('calls: one list, the oldest first, with who asks, what, and who goes on meanwhile', () => {

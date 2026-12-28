@@ -1,4 +1,4 @@
-// A small stand-in for the page's DOM, for the Node tests that draw the tree of a team (page/script/3244) without a browser:
+// A small stand-in for the page's DOM, for the Node tests that draw the map of a team (page/script/3244) without a browser:
 // the elements, the markup and the selectors that part uses, and nothing else. It lays nothing out: every size is a fixed number.
 // What it does not know throws, so a test never passes because something was quietly left out.
 const VOID = new Set(['input', 'br', 'img']);
@@ -35,11 +35,11 @@ function matches(e, sel) {
 }
 
 export function makeDom() {
-  const doc = { activeElement: null, hidden: false, listeners: {}, addEventListener(n, f) { (this.listeners[n] ??= []).push(f); }, hasFocus: () => true, createElement: (tag) => new El(tag) };
+  const doc = { activeElement: null, hidden: false, listeners: {}, addEventListener(n, f) { (this.listeners[n] ??= []).push(f); }, hasFocus: () => true, createElement: (tag) => new El(tag), createElementNS: (ns, tag) => new El(tag) };
   class Txt { constructor(s) { this.text = s; this.parentElement = null; } get textContent() { return this.text; } }
   class El {
     constructor(tag) {
-      Object.assign(this, { tag, childNodes: [], parentElement: null, attrs: {}, dataset: {}, listeners: {}, className: '', hidden: false, disabled: false, inert: false, value: '', scrollTop: 0, offsetLeft: 0, offsetTop: 0, offsetHeight: 40, clientHeight: 600, clientWidth: 1400 });
+      Object.assign(this, { tag, childNodes: [], parentElement: null, attrs: {}, dataset: {}, listeners: {}, className: '', hidden: false, disabled: false, inert: false, value: '', scrollTop: 0, offsetLeft: 0, offsetTop: 0, offsetHeight: 40, offsetWidth: 200, clientHeight: 600, clientWidth: 1400 });
       this.style = { setProperty(k, v) { this[k] = v; } };
       const el = this, list = () => el.className.split(/\s+/).filter(Boolean), set = (l) => { el.className = [...new Set(l)].join(' '); };
       this.classList = { contains: (c) => list().includes(c), add: (...c) => set([...list(), ...c]), remove: (...c) => set(list().filter((x) => !c.includes(x))),
@@ -50,6 +50,9 @@ export function makeDom() {
     get children() { return this.childNodes.filter((n) => n instanceof El); }
     get firstChild() { return this.childNodes[0] ?? null; }
     get lastChild() { return this.childNodes.at(-1) ?? null; }
+    get firstElementChild() { return this.children[0] ?? null; }
+    get lastElementChild() { return this.children.at(-1) ?? null; }
+    get nextElementSibling() { const l = this.parentElement?.children ?? []; return l[l.indexOf(this) + 1] ?? null; }
     get textContent() { return this.childNodes.map((n) => n.textContent).join(''); }
     set textContent(s) { this.replaceChildren(...(String(s) ? [new Txt(String(s))] : [])); }
     set innerHTML(s) { this.replaceChildren(...parse(s)); }

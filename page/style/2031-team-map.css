@@ -1,0 +1,74 @@
+/* the group of a team with several builders (round 103 C, part 3244): its list of questions, the plan as a map, and the bars of its
+   windows. The frame and its lights are the other team's (203) */
+.ttg>.tm-bar{height:48px;gap:12px;padding:0 10px 0 14px}.ttg>.tm-bar>b{flex:none;font-weight:600;font-size:calc(12.5px*var(--k))}
+.tt-goal{flex:1 1 0;min-width:0;color:var(--dim);font-size:calc(12.25px*var(--k));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttg .tm-num{flex:0 1 auto;font-size:calc(11px*var(--k));font-variant-numeric:tabular-nums}
+.tmg.ttg.met .tm-num{color:light-dark(#187837,#5fe38a)}
+.tt-say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* what waits for the user */
+.tt-calls{position:absolute;left:10px;right:10px;top:48px;overflow:auto;border-radius:13px;background:light-dark(#fdf3e2,#33291b);box-shadow:inset 0 0 0 1.5px light-dark(rgba(190,115,0,.5),rgba(255,179,64,.65))}.tt-calls[hidden]{display:none}
+.tt-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 14px;font-size:calc(12.25px*var(--k))}.tt-ask+.tt-ask{box-shadow:inset 0 .5px 0 var(--i150)}
+.tt-ask p{flex:1 1 calc(230px*var(--k));min-width:0;margin:0;overflow-wrap:anywhere}.tt-ask p b{font-weight:600}.tt-ask p span{white-space:pre-wrap}
+.tt-ask small{display:block;color:var(--dim);font-size:calc(10.5px*var(--k))}.tt-ask small:empty,.tt-ask small[hidden]{display:none}.tt-ask .miss{color:light-dark(#985a04,#ffc069)}
+.tt-acts{display:flex;flex:0 1 auto;flex-wrap:wrap;gap:7px;min-width:0;max-width:100%}.tt-acts .mini{max-width:calc(230px*var(--k));overflow:hidden;text-overflow:ellipsis}
+.tt-field{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:7px}.tt-field small{flex:1 1 100%}.tt-field[hidden]{display:none}.tt-field .tt-own{flex:1;min-width:0;height:calc(26px*var(--k));padding:0 10px;border:0;border-radius:8px;background:var(--w280);box-shadow:inset 0 0 0 1px var(--i150);font-size:calc(12px*var(--k))}
+/* how much of the plan is merged */
+.tt-far{position:absolute;left:14px;right:14px;top:43px;height:3px;border-radius:9px;background:var(--i090);overflow:hidden;pointer-events:none}
+.tt-far::after{content:"";position:absolute;inset:0;border-radius:9px;background:var(--green);transform-origin:0 0;scale:var(--far,0 1);transition:scale .5s var(--out)}
+.tmg.ttg:is(.fold,.alone) .tt-far{display:none}
+.ttg .tm-acts [aria-pressed=true]{background:var(--text);color:light-dark(#fff,#15151c)}
+/* the plan as a map. --run, somebody is at work: a violet between Nova's indigo and purple. The cards cover the lines behind them,
+   so their ground is never see-through */
+.tt-map{--run:light-dark(color-mix(in srgb,var(--indigo),var(--purple)),color-mix(in srgb,color-mix(in srgb,var(--indigo),var(--purple)) 60%,#fff));--on:light-dark(#fff,#1e1e27);
+  position:absolute;display:grid;grid-template-columns:repeat(var(--n,1),minmax(calc(190px*var(--s)),calc(330px*var(--s))));grid-template-rows:1fr auto;justify-content:safe center;gap:0 38px;padding:20px 18px;border-radius:0 0 16px 16px;overflow:auto}
+.tmg.ttg:is(.fold,.alone) .tt-map{visibility:hidden}
+.tt-col{display:grid;align-content:safe center;gap:14px;min-width:0}
+.tt-map.under{padding-bottom:36px}
+.tt-lines{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.tt-lines path{fill:none;stroke:var(--i140);stroke-width:2;stroke-linecap:round;transition:stroke .5s}.tt-lines .done{stroke:color-mix(in srgb,var(--green) 70%,transparent)}
+/* the dashes of a link between two windows (040) */
+.tt-lines .flow{stroke:var(--run);stroke-dasharray:1 9;opacity:.9}
+.tt-task{position:relative;display:grid;grid-template-columns:26px minmax(0,1fr);gap:0 11px;align-content:start;padding:13px 14px;border-radius:14px;background:var(--on);box-shadow:inset 0 0 0 1px var(--hair);transition:background-color .35s,box-shadow .35s}
+.tt-task>b{padding-top:3px;font-size:calc(12.25px*var(--k));font-weight:600;line-height:1.3;text-wrap:balance;overflow-wrap:anywhere}
+.tt-task .st{grid-column:2;color:var(--dim);font-size:calc(11px*var(--k));overflow-wrap:anywhere}
+.tt-task.wait{background:light-dark(#f3f3f6,#1c1c25)}.tt-task.wait :is(b,.st){color:light-dark(#666877,rgba(235,235,245,.5))}
+.tt-task.done{background:color-mix(in srgb,var(--green) 9%,var(--on))}
+.tt-task.run{background:color-mix(in srgb,var(--run) 15%,var(--on));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--run) 58%,transparent),0 0 30px color-mix(in srgb,var(--run) 16%,transparent)}
+.tt-task.run .st{color:light-dark(color-mix(in srgb,var(--run) 82%,#10121c),color-mix(in srgb,var(--run) 70%,#fff))}
+.tt-task.need{background:color-mix(in srgb,var(--amber) 14%,var(--on));box-shadow:inset 0 0 0 1.5px light-dark(rgba(190,115,0,.6),rgba(255,179,64,.75))}
+.tt-task.need .st{color:light-dark(#985a04,#ffc069);font-weight:600}
+/* its state: a ring while it waits, one that turns while somebody is at work, a question mark, a check */
+.tt-task .gl{position:relative;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;color:var(--t400)}
+.tt-task .gl::before{content:"";position:absolute;inset:3px;border-radius:50%;box-shadow:inset 0 0 0 1.8px currentColor}
+.tt-task .gl svg{position:relative;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform:scale(.6);transition:transform .35s var(--out),opacity .2s}
+.tt-task.done .gl{color:light-dark(#fff,#0f2716)}.tt-task.done .gl::before{inset:2px;background:var(--green);box-shadow:none}.tt-task.done .gl svg{opacity:1;transform:none}
+.tt-task.run .gl{color:var(--run)}.tt-task.run .gl::before{box-shadow:none;background:conic-gradient(from 0deg,transparent 12%,currentColor);mask:radial-gradient(farthest-side,transparent calc(100% - 2.6px),#000 calc(100% - 2.2px))}
+.tt-task.run .gl::after{content:"";position:absolute;width:7px;height:7px;border-radius:50%;background:currentColor}
+.tt-task.need .gl{color:var(--amber)}.tt-task.need .gl::before{inset:2px;background:currentColor;box-shadow:none}.tt-task.need .gl svg{display:none}
+.tt-task.need .gl::after{content:"?";position:relative;color:#2a1a00;font:700 14px/1 var(--ui)}
+/* build, check, review, merge */
+.tt-task .trk{grid-column:1/3;display:flex;gap:4px;margin-top:11px}.tt-task .trk[hidden],.tt-task .now[hidden]{display:none}
+.tt-task .trk i{flex:1;height:4px;border-radius:9px;background:var(--i140);transition:background-color .4s}.tt-task .trk .ok{background:var(--green)}.tt-task .trk .on{background:var(--run)}.tt-task.need .trk .on{background:var(--amber)}
+.tt-task .now{grid-column:1/3;display:flex;gap:9px;margin:10px 0 0;color:var(--dim);font-size:calc(11px*var(--k));line-height:1.35}
+.tt-task .now .ai-mk{font-size:12.5px}.tt-task .now>:last-child{min-width:0;padding-top:.1em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.tt-loose{grid-column:1/-1;margin-top:16px;color:var(--dim);font-size:calc(11px*var(--k));text-align:center}.tt-loose[hidden]{display:none}.tt-loose p{margin:0}
+.ttg :is(.mini,.tt-own,.tt-map):focus-visible,.tt-stop:focus-visible{outline:2px solid var(--blue);outline-offset:1px}.tt-map:focus-visible{outline-offset:-3px}
+/* its windows: the name first, then what it may do */
+.tile.ttw .bar :is(b,.sh,.adm,.ai-mk,.ck-tag,.wg-w,.state,.ck-bell){display:none}.tile.ttw .bar{gap:9px}
+.tile.ttw .tm-role{padding:0;background:none;color:var(--text);font-size:calc(11.5px*var(--k));font-weight:600}
+/* the orchestrator's long word at the end leaves the time its place */
+.r1.tt-long>:is(.tk,.ck-cx):empty{display:none}.r1.tt-long .ck-tm{margin-left:auto}.r1.tt-long .ck-lb{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;padding:1px 5px}.ck-st .r1.tt-long{gap:5px}
+.tt-mk{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}
+.tt-ab{flex:1 1 0;min-width:0;color:var(--dim);font-size:calc(10.5px*var(--k));text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt-stop{flex:none;height:calc(20px*var(--k));padding:0 9px;font-size:calc(10.5px*var(--k))}
+/* what moves on the map: only while the team is at work, and never with reduced motion or reduced effects */
+@media (prefers-reduced-motion:no-preference){
+  html:not(.lite) .ttg:not(.held) .tt-lines .flow{animation:flow 1.4s linear infinite}
+  html[data-flow=fps20]:not(.lite) .ttg:not(.held) .tt-lines .flow{animation-timing-function:steps(28)}html[data-flow=fps10]:not(.lite) .ttg:not(.held) .tt-lines .flow{animation-timing-function:steps(14)}
+  html:not(.lite) .ttg:not(.held) .tt-task.run .gl::before{animation:tt-turn 1.5s linear infinite}
+  html:not(.lite) .ttg:not(.held) .tt-task.run .gl::after{animation:tt-beat 2.4s ease-in-out infinite}
+  html:not(.lite) .ttg:not(.held) .tt-task .trk .on{animation:tt-beat 1.6s ease-in-out infinite}
+  html:not(.lite) .tt-task .now{animation:tt-rise .35s var(--out)}
+  @keyframes tt-turn{to{transform:rotate(1turn)}}@keyframes tt-beat{50%{opacity:.35}}@keyframes tt-rise{from{opacity:0;transform:translateY(5px)}}}
+@media (prefers-reduced-motion:reduce){.tt-far::after,.tt-task,.tt-task :is(svg,.trk i),.tt-lines path{transition:none}}
+.lite :is(.tt-task,.tt-task svg,.tt-task .trk i,.tt-lines path){transition:none}.lite .tt-far::after{transition:none}

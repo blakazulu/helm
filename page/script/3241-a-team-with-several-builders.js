@@ -89,7 +89,7 @@ function ttTalk(a,tool,x){
    A task also: by, round, fails, review, decide, twice, held (nobody works on it until the orchestrator says so), touched
    (the files its work changed), left ({why, text}: accepted with these problems), out ({file, reason}: what the git reviewer left out) ---- */
 const TT_AGAIN=2,TT_DUE=3,/* failed tries of the git reviewer */TT_TRY=2,/* ms */TT_MS={pause:1500,check:600000,setup:1200000};
-/* the tree on the board (part 3244) draws from here, at most once a frame. ttUndraw: the team is gone. ttSpot: where a new
+/* the map on the board (part 3244) draws from here, at most once a frame. ttUndraw: the team is gone. ttSpot: where a new
    agent's window goes (for aiOpen); ttSeat: that window is there */
 let ttDraw=()=>{},ttUndraw=()=>{},ttSpot=a=>({}),ttSeat=a=>{};
 /* the group of T, whose goal is met, becomes that of N, which goes on with the same orchestrator */
@@ -187,7 +187,7 @@ async function ttStart(x){
   }catch(e){log.warn('agents','team with several builders could not start',{kind:e?.name||'error'});for(const a of T.agents)ttShut(a);return no('The team did not start. '+ttSay(e));}}
 /* the user cancels a start, which is possible until the orchestrator's window is there. true: it is cancelled */
 function ttStartOff(){const T=TT;if(!T?.starting||T.agents.some(a=>a.t))return false;TT=null;TM.free=false;ttUndraw(T);log.info('agents','team start cancelled');return true;}
-/* starts an agent's window. The tree shows it (part 3244) */
+/* starts an agent's window. The group takes it (part 3244) */
 async function ttWindow(a,sid=''){
   const T=TT;await ttGate(T);if(TT!==T||ttOver()||!TMR.live(a))return TT===T&&!TMR.live(a);
   const t=await aiOpen(T.who[a.role],a.dir||T.cwd,{...ttSpot(a),role:TMR.ROLES[a.role].env,sid}).catch(()=>null);

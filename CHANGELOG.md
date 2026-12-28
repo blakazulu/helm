@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- A team with several builders shows its plan as a map: a card for each task with how far it is and who is on it, and lines to the tasks that wait for it. The windows of its agents stay out of the way, and Orchestrator in the team's bar brings the orchestrator's window back.
 - Claude, Codex and OpenCode windows now start without asking for permission before they run a command or change a file. Settings > Agents turns it off. A team has its own switch.
 - The minimized sidebar shows a small card for each project: its letters, its name and one line with what matters most now, such as "Needs you", "CI failed", "Working" or the port of its dev server. Before, it showed only letters with small dots around them.
 - Nova's new homepage includes a one-minute film. A separate guide covers features and their limits. The film also comes in vertical and landscape formats for social posts.

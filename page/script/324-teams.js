@@ -468,7 +468,7 @@ function teamGrip(T,el){
   el.querySelector('.tm-bar').addEventListener('dblclick',e=>{if(!e.target.closest('button'))teamMode(T.mode==='fill'?'open':'fill');});
   for(const h of el.querySelectorAll('.wrz'))h.addEventListener('pointerdown',e=>teamDrag(e,h.dataset.d));
   board.appendChild(el);
-  const W=board.clientWidth,H=boardH(),free=!tiles.some(t=>!t.mz&&!t.tm&&t.kind!=='watch'),w=free?W-24:Math.round(clamp(Math.min(T.agents?TT_WIDE+20:760,W-24),W*.68,W-24)),h=H-24;
+  const W=board.clientWidth,H=boardH(),free=!tiles.some(t=>!t.mz&&!t.tm&&t.kind!=='watch'),w=free?W-24:Math.round(clamp(Math.min(T.agents?1030:760,W-24),W*.68,W-24)),h=H-24;
   T.rect={x:Math.round((W-w)/2),y:12,w,h};}
 /* d: the edge or corner it is sized by ('' moves it); the opposite edges stay put */
 function teamDrag(e,d=''){
@@ -494,7 +494,7 @@ function teamRect(){
   const T=teamOn(),W=board.clientWidth,H=boardH();
   if(T.mode==='fill')return{x:8,y:8,w:W-16,h:H-16};
   let r=LAY.mode&&T.lay||T.rect;
-  /* Nova's window got smaller: the tree and its list of questions stay inside the board, and have their size back later */
+  /* Nova's window got smaller: the map and its list of questions stay inside the board, and have their size back later */
   if(T.agents&&T.mode!=='fold'){const w=Math.min(r.w,W),h=Math.min(r.h,H);r={x:clamp(0,r.x,W-w),y:clamp(0,r.y,H-h),w,h};}else if(T.agents)r={...r,x:clamp(0,r.x,Math.max(0,W-r.w)),w:Math.min(r.w,W)};
   return T.mode==='fold'?{...r,h:teamBar(T)}:r;}
 /* the layout ended: the team stays where it is */
@@ -504,7 +504,7 @@ function teamStay(){const T=teamOn();if(T?.lay){T.rect=T.lay;T.lay=null;}}
 function teamRoom(a,n){
   const T=teamOn();if(!T||T.mode==='min'||T.mode==='fill')return a;const g=10;
   if(T.mode==='fold'){T.lay={x:a.x,y:a.y,w:a.w,h:a.h};teamFit();const b=teamBar(T);return{x:a.x,y:a.y+b+g,w:a.w,h:Math.max(170,a.h-b-g)};}
-  const w=n?Math.round(Math.max(Math.min(T.agents?TT_WIDE:640,a.w-310),a.w*.68)):a.w;T.lay={x:a.x,y:a.y,w,h:a.h};teamFit();
+  const w=n?Math.round(Math.max(Math.min(T.agents?1010:640,a.w-310),a.w*.68)):a.w;T.lay={x:a.x,y:a.y,w,h:a.h};teamFit();
   return{x:a.x+w+g,y:a.y,w:Math.max(300,a.w-w-g),h:a.h};}
 /* ---- who shows: the orchestrator always, over the whole group until there are tasks; beside it the tasks and the member at
    work, or the review, the question about a push or the summary as text ---- */

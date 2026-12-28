@@ -28,8 +28,8 @@ const SEE_CTRL='button,a[href],input:not([type=hidden]),select,textarea,summary,
 /* never read: terminals (screen text), the key tips overlay, what is hidden from screen readers */
 const SEE_OUT='.xterm,#keytips,[aria-hidden="true"]';
 /* Claude's own words (its question, its last lines, what runs under it, Ship's steps), those of a team's agents (their
-   questions and the tree), and the files and repos of Settings > Backup: named by their label only */
-const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x,.ns-q,.ns-qt,.ns-pl,.tt-calls,.tt-tree,.ab-q';
+   questions and the map), and the files and repos of Settings > Backup: named by their label only */
+const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x,.ns-q,.ns-qt,.ns-pl,.tt-calls,.tt-map,.ab-q';
 /* the answers to Claude's question: counted, never listed (only the user answers Claude) */
 const SEE_ANSWER='[data-ck="answer"],[data-ck="pick"],[data-ck="wk-pick"],[data-ck="wk-send"],[data-ck="send-picks"],[data-ck-ans],[data-ck-note],.tmg [data-g="tta"]';
 /* fields whose value is never said */

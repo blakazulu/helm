@@ -153,6 +153,8 @@ const away=t=>!!t.mz||t.el.classList.contains('min');
 const MZ_MS=280,MZ_EASE='cubic-bezier(.77,0,.175,1)';
 const canMin=t=>t.kind!=='watch';
 function mzButton(t){
+  /* the orchestrator's of a team with several builders: its button in the group's bar (part 3244) */
+  if(t.tm)return ttOrch(t);
   if(strip.hidden)return null;
   const b=t.kind==='file'?$('#files-btn'):[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);
   if(b&&b.offsetParent)return b;

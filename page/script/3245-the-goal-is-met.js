@@ -1,8 +1,8 @@
 /* ==================== the goal is met: what is next? ====================
    Round 96 B (mockups/round96/b-result-and-next.html): over the group of a team with several builders whose goal is met lies a
    popup with what was done, a field for the next goal, and Close, Stay and Send. Stay puts it away, and "What is next?" in the
-   result brings it back with what was typed. Its words are TMR's (goalMet, unasking), a push is asked by the same code as in the
-   result (teamShipSay) and answered by the same handler (ttClick), and Send is ttNextGoal. It is an element of the board, since the
+   bar of the group brings it back with what was typed. Its words are TMR's (goalMet, unasking), a push is asked by the same code as in the
+   team of three (teamShipSay) and answered by the same handler as the bar (ttClick), and Send is ttNextGoal. It is an element of the board, since the
    team's windows lie over the group's frame. It brings nothing to the front and never takes the keyboard by itself. A push, a next
    goal and the end of the team are one click here (with text in the field Close asks first, ttTyped), so a click counts only when it is the user's, and aimed at what shows now
    (ttPopTakes); Nova AI presses and types nothing in it (NOVA_PRESS_NEVER). On TT, for the view only: pop, the element, which keeps the
@@ -67,11 +67,11 @@ function ttPopOver(T){const n=e=>+e.style.zIndex||0,top=Math.max(n(T.el),...team
 function ttPopKeys(t){
   const T=TT;if(t&&!ttOf(t))return false;ttPopDraw(true);if(!ttPopOn(T))return false;
   const f=T.pop.querySelector('textarea');T.popAt=Date.now();f.focus({preventScroll:true});f.scrollIntoView({block:'nearest'});return true;}
-/* "What is next?" in the result. own: the user's click, which brings the keys to the field */
-function ttPopOpen(own){const T=TT;T.popOff=false;if(T.pop)ttPopOwn(T);ttPopDraw();if(own)ttPopKeys();}
+/* "What is next?" in the bar. own: the user's click, which brings the keys to the field */
+function ttPopOpen(own){const T=TT;T.popOff=false;if(T.pop)ttPopOwn(T);ttNow();if(own)ttPopKeys();}
 function ttPopStay(){
-  const T=TT,had=T.pop.contains(document.activeElement);T.popOff=true;ttPopFit(teamRect());
-  if(had){const b=T.el.querySelector('.tm-read.on [data-g=next]');if(b)b.focus({preventScroll:true});else ttKeys();}}
+  const T=TT,had=T.pop.contains(document.activeElement);T.popOff=true;ttNow();
+  if(had){const b=T.el.querySelector('.tm-acts [data-g=next]');if(b)b.focus({preventScroll:true});else ttKeys();}}
 /* refused, the text is still there, and a toast says why */
 async function ttPopSend(e){
   const T=TT,b=T.pop.querySelector('[data-g=nextsend]'),f=T.pop.querySelector('textarea');

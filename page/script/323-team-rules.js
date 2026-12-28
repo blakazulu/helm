@@ -509,41 +509,29 @@ const TMR=(()=>{
   const flat=l=>l.flatMap(r=>[r,...flat(r.kids)]);
   /* ---- the plan as a map: cols, the cards from left to right, each in the column after the last task it needs; lines, one for each
      need, from and to being ids of cards; loose, what a git reviewer without a task does. A card has the words of its row in tree
-     and st: wait (nobody is at work on it), run, need (an agent of it waits for the user) or done; now, who is on it, or '' ---- */
+     and st: wait (nobody is at work on it), run, need (an agent of it waits for the user) or done; now, who is on it, or '', and by,
+     the one agent it is about, or '' ---- */
   function map(S){
     const l=tree(S),by=id=>S.agents.find(a=>a.id===id),needs=t=>[...new Set(t.needs)].map(n=>S.tasks.find(x=>x.id===n)).filter(Boolean),col=new Map();
     const depth=t=>{if(!col.has(t.id)){col.set(t.id,0);col.set(t.id,Math.max(0,...needs(t).map(n=>depth(n)+1)));}return col.get(t.id);};
-    /* a reviewer that reported is not looking any more; asks: the agent of the task that waits for the user */
+    /* [now, by]. A reviewer that reported is not looking any more; asks: the agent of the task that waits for the user */
     const now=(r,asks)=>{
       const kids=r.kids.map(k=>by(k.agent)),rev=kids.filter(a=>a.role==='reviewer'&&a.step!=='reported');
-      if(asks)return short(asks)+' waits for you';
-      if(kids.some(a=>a.role==='git'))return'The git reviewer brings it together';
-      if(rev.length)return rev.length>1?rev.length+' reviewers look at it':short(rev[0])+(rev[0].look?' looks at: '+rev[0].look.replace(/\s+/g,' '):'');
-      return live(by(r.agent))?r.name+': '+r.step:'';};
+      const git=kids.find(a=>a.role==='git'),own=by(r.agent);
+      if(asks)return[short(asks)+' waits for you',asks.id];
+      if(git)return['The git reviewer brings it together',git.id];
+      if(rev.length)return rev.length>1?[rev.length+' reviewers look at it','']:[short(rev[0])+(rev[0].look?' looks at: '+rev[0].look.replace(/\s+/g,' '):''),rev[0].id];
+      return live(own)?[r.name+': '+r.step,own.id]:['',''];};
     const cards=S.tasks.map(t=>{
-      const r=l.find(r=>r.id==='t:'+t.id),asks=S.agents.find(a=>live(a)&&a.task===t.id&&a.waits==='user');
-      return{id:r.id,task:t.id,title:t.title,st:asks?'need':t.st==='done'?'done':r.dim?'wait':'run',word:r.step,at:r.at,agent:r.agent,now:now(r,asks),tip:t.task};});
+      const r=l.find(r=>r.id==='t:'+t.id),asks=S.agents.find(a=>live(a)&&a.task===t.id&&a.waits==='user'),[on,who]=now(r,asks);
+      return{id:r.id,task:t.id,title:t.title,st:asks?'need':t.st==='done'?'done':r.dim?'wait':'run',word:r.step,at:r.at,agent:r.agent,now:on,by:who,tip:t.task};});
     const cols=[];S.tasks.forEach((t,i)=>(cols[depth(t)]??=[]).push(cards[i]));
     return{cols,lines:S.tasks.flatMap((t,i)=>needs(t).map(n=>({from:'t:'+n.id,to:'t:'+t.id,st:n.st!=='done'?'wait':['run','need'].includes(cards[i].st)?'flow':'done'}))),
       loose:l.filter(r=>{const a=by(r.agent);return a?.role==='git'&&!a.task;}).map(r=>'The '+lower(by(r.agent))+' '+r.small[0].toLowerCase()+r.small.slice(1)+'.')};}
   /* what a card shows: it is drawn again only when this changes */
-  const sigCard=c=>JSON.stringify([c.title,c.st,c.word,c.at,c.agent,c.now,c.tip]);
-  /* what a row shows: it is drawn again only when this changes */
-  const sig=(r,on)=>JSON.stringify([on,r.name,r.step,r.small,r.at,r.busy,r.user,r.dim,r.open,r.agent]);
-  /* which row's window is shown. s: {pick, hand, seen, over}; hand, the user clicked it; seen, the questions that brought their
-     agent to the front, or that the user clicked away from. An agent that asks comes by itself, unless another one that asks is
-     shown or the user is typing. '' at the end: the result */
-  function choose(s,{rows,asks,typing,over}){
-    let {pick='',hand=false,seen=[]}=s;const at=id=>rows.find(r=>r.id===id),of=q=>rows.find(r=>r.agent===q.agent),open=asks.filter(of);
-    seen=seen.filter(id=>open.some(q=>q.id===id));if(over&&s.over===false)hand=false;
-    const now=at(pick),here=!!now&&open.some(q=>q.agent===now.agent),next=open.find(q=>!seen.includes(q.id));
-    if(!over&&next&&!here&&!(typing&&now)){pick=of(next).id;hand=false;}
-    else if(!now||!hand&&(over||!now.open&&!here)){hand=false;pick=over?'':(of(open[0]||{agent:'-'})||rows.find(r=>r.open&&r.id!=='o'&&r.busy)||rows.find(r=>r.open&&r.id!=='o')||rows.find(r=>r.open)||(now||rows[0]))?.id||'';}
-    const it=at(pick);if(it)seen=[...seen,...open.filter(q=>q.agent===it.agent&&!seen.includes(q.id)).map(q=>q.id)];
-    return{pick,hand,seen,over:!!over};}
-  function click(s,id,{rows,asks}){
-    const r=rows.find(r=>r.id===id),asking=asks.some(q=>q.agent&&q.agent===r?.agent);
-    return{...s,pick:id==='end'?'':id,hand:id!=='end',seen:asking?s.seen||[]:asks.map(q=>q.id)};}
+  const sigCard=c=>JSON.stringify([c.title,c.st,c.word,c.at,c.agent,c.now,c.by,c.tip]);
+  /* how far a task at work is (at), in words */
+  const PARTS=['build','check','review','merge'],part=at=>PARTS[at-1]?`Step ${at} of ${PARTS.length}: ${PARTS[at-1]}`:'';
   /* what waits for the user, as it is drawn: a push, the questions with the oldest first, and the agents whose window only the
      user can read. go: there is something to see in its window (or, for a push, in the result). While the team is paused nobody goes
      on, and an agent that does nothing is no news */
@@ -672,7 +660,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time: when that one has its answer, make this call again.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */
