@@ -312,7 +312,9 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
 
       // the question has them in place of the agent's window: the first one large, a small picture of each, and no preview beside it
       let card = await t.card('b1');
-      const small = card.locator('.tt-pi'), large = card.locator('.tt-big iframe'), use = card.locator('.tt-use'), round = card.getByRole('button', { name: 'Ask for another round' }), full = card.getByRole('button', { name: 'Open full size' });
+      // in the question that is open, whichever that is: one shows at a time, and each has a card of its own
+      const shows = page.locator('.tt-over .tt-ask');
+      const small = shows.locator('.tt-pi'), large = shows.locator('.tt-big iframe'), use = shows.locator('.tt-use'), round = shows.getByRole('button', { name: 'Ask for another round' }), full = shows.getByRole('button', { name: 'Open full size' });
       const hold = async () => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
       await expect(small.locator('b')).toHaveText(['one.html', 'two.html']);
       await expect(use).toHaveText('Use one.html');
@@ -528,8 +530,18 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await t.at('b1', 'Waits for you');
       // nor does she type into an agent at work, also while it rests. The orchestrator is a Claude window here: any other is refused as one
       expect((await nova('send_to_claude', { target: await js(page, 'ttLead().t.wid'), instructions: '/exit' })).error).toContain('is an agent at work in a team');
-      // the Stop of the bar, by her and by her tool: the user is asked, and only their own click ends it
       const dlg = page.locator('.dlg.on');
+      // the keys are in the opened question: she takes them from there neither with a press nor with her tool
+      expect(await js(page, "document.querySelector('.tt-over').contains(document.activeElement)")).toBe(true);
+      for (const g of ['stop', 'pause', 'close'])
+        expect((await nova('use_app', { action: 'press', ref: await js(page, `seeRef(document.querySelector('.ttg [data-g=${g}]'))`) })).error, g).toContain('The user is typing in a window of the team');
+      expect((await say({ action: 'stop' })).error).toContain('Nothing was stopped: the user is typing');
+      expect((await say({ action: 'pause' })).error).toContain('Nothing was paused: the user is typing');
+      await expect(page.locator('.dlg')).toHaveCount(0);
+      expect(await js(page, "[TT.st,!!TT.paused,document.querySelector('.tt-over').contains(document.activeElement)]")).toEqual(['run', false, true]);
+      // the user goes back to the plan. The Stop of the bar, by her and by her tool: the user is asked, and only their own click ends it
+      await page.locator('.tt-over [data-g=back]').click();
+      await expect(page.locator('.tt-over')).toBeHidden();
       expect((await nova('use_app', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tm-acts [data-g=stop]'))") })).said).toContain('Stop the team?');
       expect((await nova('use_app', { action: 'press', name: 'Stop the team' })).error).toContain('Only you');
       await dlg.getByRole('button', { name: 'Keep working' }).click();
@@ -565,7 +577,8 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
     const s = page.locator('.tm-sheet');
     try {
       await expect(s.locator('[data-t=several]')).toHaveAttribute('aria-checked', 'true');
-      await expect(s.locator('[data-t=free]')).toHaveAttribute('aria-checked', 'false');
+      // the user reads this and starts it, so "Work without asking me for permission" is as for every new team; a start by her alone has it off (below)
+      await expect(s.locator('[data-t=free]')).toHaveAttribute('aria-checked', 'true');
       for (const [k, v] of [['builders', '4'], ['reviewers', '1'], ['all', '12']]) await expect(s.locator(`[data-k=${k}][data-v="${v}"]`)).toHaveAttribute('aria-pressed', 'true');
       await expect(s.locator('textarea')).toHaveValue('All good');
       await expect(s.locator('textarea')).toBeFocused();
