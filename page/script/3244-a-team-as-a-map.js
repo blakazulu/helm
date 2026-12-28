@@ -2,20 +2,24 @@
    Round 103 C (docs/superpowers/specs/2026-12-28-team-map-design.md): the plan as a map. One card for each task, in columns from left
    to right, with a line from each task to the ones that need it. No window of an agent shows by itself: while there is no task yet
    the orchestrator's fills the group, and when the plan comes it shrinks into the button Orchestrator, which brings it back over
-   the map. The others run hidden. What waits for the user is one list above all of it, the oldest first.
+   the map. The others run hidden. What waits for the user is one popup under the map, for the oldest question (ttNeed). A click on it
+   opens the agent over the map, with its window and its question (ttOpen), and after the answer that goes away again (ttShut).
    The words, the cards, their columns and lines are TMR's (part 323); the engine calls ttDraw (part 3241); the bar has
    Pause, and Resume in its place while the team is paused (ttPause, ttGoOn), before Stop and Fold; the
    group's frame, place and modes are shared with the team of three (part 324). On TT, none of it kept: el, rect, mode and lay
-   as there; ui.open, what lies over the map ('o', the orchestrator's window, or ''); cards, the drawn ones by id ({el, sig}); lineSig,
-   the lines as drawn; calls, the drawn questions by id; askH, the height of the list, and askW, for what sizes it was read; list, the calls as drawn;
+   as there; cards, the drawn ones by id ({el, sig}); lineSig, the lines as drawn; list, the calls as drawn; calls, the same by id ({c, sig, el}: el,
+   the question's card, made when it is opened and kept while it waits, with what is typed in it); askH, the height of the popup with the gap under it, and
+   askW, for what sizes that and the place of the opened window were read; ui: open, what lies over the map (the id of a call, 'o' for the orchestrator's
+   window, or ''), who, whose window that is, kind, of that call, had, that window showed, last, the one that showed last, at, its place there, head, its name as drawn, call and
+   words, what the popup shows, need, since when it is what and where it is (TMR.fresh), down, what it said when the pointer went down on it, paused and over, how the team was at the last draw;
    demoMark, the demo's own step after a draw. The popup at the end is part 3245. The engine and the restart write on the same TT: no name here may be one of theirs
    (FIELDS in e2e/team-engine.test.mjs) */
 const TT_BAR=48,TT_PAD=10;
-/* what is under the list of questions is never lower than this: the least height of a window (.tile) */
-const TT_LEAST=170;
+
 /* the width the group likes, when there is room beside other windows: three columns of cards of about 300 px, with the lines between them */
 const TT_WIDE=1010;
-const ttBar=T=>T.mode==='min'?TT_BAR:TT_BAR+(T.askH||0);
+/* folded, it is the bar with the popup under it */
+const ttBar=T=>T.mode==='fold'?TT_BAR+(T.askH||0):TT_BAR;
 const ttAlone=T=>!T.tasks.length&&!ttOver()&&!T.agents.some(a=>a.t&&a.role!=='orchestrator');
 const ttAgentOf=id=>TT.agents.find(a=>a.id===id);
 
@@ -38,7 +42,7 @@ ttDraw=()=>{
 /* TT is not this team any more. Was it in front, the next window takes that and the keys, however the team was closed */
 ttUndraw=T=>{
   cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);if(!T.el)return;const up=ttUp(T);ttMapOff(T.el);T.el.remove();T.el=null;T.pop?.remove();T.pop=null;
-  for(const t of tiles)if(t.tm){t.tm=null;t.el.classList.remove('tm','ttw','tm-need');}
+  for(const t of tiles)if(t.tm){t.tm=null;t.el.classList.remove('tm','ttw','tt-in','tm-need');}
   for(const t of T.down||[])if(tiles.includes(t))restore(t);T.down=null;renderStrip();drawLinks();layRefitSoon();if(up)hkNext();};
 /* no window of T changes: only the orchestrator's is left, and it stays as it is. Its terminal never gets the keys here, or Nova could not
    type its line there (tmKeys) */
@@ -48,23 +52,27 @@ ttPass=(T,N)=>{
   ttFrame(N);Object.assign(N,{rect,mode,lay,down});teamRaise();ttNow();if(keys)ttKeys();};
 
 function ttFrame(T){
-  const el=T.el=document.createElement('section');T.mode='open';T.lay=null;T.askH=0;T.ui={open:''};T.cards=new Map();T.lineSig='';T.calls=new Map();
+  const el=T.el=document.createElement('section');T.mode='open';T.lay=null;T.askH=0;T.askW='';T.ui={open:'',who:'',last:''};T.cards=new Map();T.lineSig='';T.calls=new Map();
   el.className='tmg ttg';el.setAttribute('aria-label','Team in '+baseName(T.cwd));
-  el.innerHTML=`<div class="tm-bar"><div class="lights"><button class="l-close" data-g="close" aria-label="Close the team" data-tip="Close the team">×</button><button class="l-min" data-g="min" aria-label="Minimize the team" data-tip="Minimize the team">−</button><button class="l-max" data-g="fill" aria-label="Fill the board with the team" data-tip="Fill the board with the team, again to restore">+</button></div><b>Team</b><span class="tt-goal"></span><span class="tm-num" role="status"></span><div class="tm-acts"></div></div><div class="tt-calls" role="group" aria-label="What waits for you" hidden></div><span class="tt-say" role="status"></span><i class="tt-far" aria-hidden="true"></i><div class="tt-map" role="list" aria-label="The plan" tabindex="0"><svg class="tt-lines" aria-hidden="true"></svg><div class="tt-loose" id="tt-loose" hidden></div></div>`+RZ_DIRS.map(d=>`<div class="wrz" data-d="${d}" aria-hidden="true"></div>`).join('');
+  el.innerHTML=`<div class="tm-bar"><div class="lights"><button class="l-close" data-g="close" aria-label="Close the team" data-tip="Close the team">×</button><button class="l-min" data-g="min" aria-label="Minimize the team" data-tip="Minimize the team">−</button><button class="l-max" data-g="fill" aria-label="Fill the board with the team" data-tip="Fill the board with the team, again to restore">+</button></div><b>Team</b><span class="tt-goal"></span><span class="tm-num" role="status"></span><div class="tm-acts"></div></div><span class="tt-say" role="status"></span><i class="tt-far" aria-hidden="true"></i><div class="tt-map" role="list" aria-label="The plan" tabindex="0"><svg class="tt-lines" aria-hidden="true"></svg><div class="tt-loose" id="tt-loose" hidden></div></div><button class="tt-need" data-g="need" hidden><span class="tt-nm"></span><span class="tt-nt"><b></b><span dir="auto"></span><small></small></span><span class="tt-ng"></span></button><div class="tt-over" role="group" tabindex="-1" hidden><div class="tt-oh"><span class="tt-nm"></span><b></b><span class="tt-ot" dir="auto"></span><button class="mini" data-g="back"></button></div><div class="tt-place"></div></div>`+RZ_DIRS.map(d=>`<div class="wrz" data-d="${d}" aria-hidden="true"></div>`).join('');
   const goal=el.querySelector('.tt-goal');goal.textContent=goal.dataset.tip=T.goal;
   el.addEventListener('click',ttClick);
   /* keys: agent.send app.escape */
   el.addEventListener('keydown',e=>{
     /* a key that is held down presses once: the button that has the keys after that is another one */
     if(e.repeat&&e.key==='Enter'&&e.target.closest('button'))e.preventDefault();
-    const f=e.target.closest('.tt-own');if(!f)return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing&&!e.repeat)ttSendOwn(e,f);else if(e.key==='Escape'){e.preventDefault();ttField(f.closest('.tt-ask'),false);}});
+    const f=e.target.closest('.tt-own');if(!f)return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing&&!e.repeat)ttSendOwn(e,f);else if(e.key==='Escape'&&!e.isComposing){e.preventDefault();ttShut();}});
+  /* the popup may show another question by the time the button of the mouse comes up */
+  el.addEventListener('pointerdown',e=>{T.ui.down=e.target.closest('.tt-need')?T.ui.call||'':'';},true);
   const map=el.querySelector('.tt-map');map._ro=new ResizeObserver(()=>ttLines(T));map._ro.observe(map);
   teamGrip(T,el);el.addEventListener('pointerdown',ttFront,true);}
 function ttClick(e){
   const T=TT,b=e.target.closest('[data-g]');if(!T||!b)return;const g=b.dataset.g,call=b.closest('.tt-ask'),c=call&&T.calls.get(call.dataset.q)?.c,pop=!!b.closest('.tt-pop');
   if(pop&&!ttPopTakes(e))return;
   /* its window over the map, and away again. A key does it at once, and a double click counts once */
-  if(g==='orch'){if(e.detail>1)return;T.ui.open=T.ui.open==='o'?'':'o';ttNow(!e.detail);const t=ttLead()?.t;if(T.ui.open&&t)bringToFront(t);}
+  if(g==='orch'){if(e.detail>1)return;if(T.ui.open==='o')ttShut(!e.detail);else ttOpen('o',e);}
+  else if(g==='need')ttNeedOpen(e);
+  else if(g==='back'){if(!(e.detail>1))ttShut(!e.detail);}
   /* never waits for what it gives: that can take as long as a command that still runs */
   else if(g==='close')ttAskClose(e.isTrusted===true);
   else if(g==='stop')ttAskStop(null,e.isTrusted===true);
@@ -72,25 +80,58 @@ function ttClick(e){
   else if(g==='pause'){if(!(e.detail>1))ttPause();}else if(g==='go')ttGoOn(e);
   else if(g==='min'||g==='fill'||g==='fold')ttMode(g);
   else if(g==='diff')openShip(T.cwd);
-  /* only in the popup, which took this click as the user's own (ttPopTakes) */
-  else if(g==='push'||g==='nopush'){if(pop)ttPush(g==='push');}
+  /* in the popup at the end, which took this click as the user's own (ttPopTakes), or with an opened call, under the same rules */
+  else if(g==='push'||g==='nopush'){if(pop)ttPush(g==='push');else if(c?.kind==='push'&&ttTakes(e,c.id)){ttPush(g==='push');ttShut();}}
   /* only opens the popup. The other two are in it */
   else if(g==='next'){if(!(e.detail>1))ttPopOpen(e.isTrusted===true);}else if(g==='stay')ttPopStay();else if(g==='nextsend')ttPopSend(e);
   else if(g==='putin'){if(!(e.detail>1)&&Date.now()-T.readAt>=TT_TWICE)ttPutNow(e);}
   else if(!c)return;
-  /* with what the user wrote beside it. An agent's own program takes one of the two */
-  else if(g==='tta'){const f=call.querySelector('.tt-field');ttAnswer(e,c.id,{pick:+b.dataset.i,text:f&&!f.hidden&&c.kind!=='program'?f.querySelector('input').value:''});}
+  /* with what the user wrote under it. One that was taken takes the agent away again */
+  else if(g==='tta'){if(ttAnswer(e,c.id,{pick:+b.dataset.i,text:call.querySelector('.tt-own')?.value||''}))ttShut();}
   else if(g==='ttsend')ttSendOwn(e,call.querySelector('.tt-own'));
-  else if(g==='own')ttField(call,true);
-  else if(g==='mock'){const p=[T.cwd,...c.open.split('/')].join(FS.sep);svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}
-  else if(g==='goto'){if(c.kind==='push'){if(T.mode==='fold')teamMode('open');if(!ttPopOn(T))ttPopOpen();if(ttPopOn(T))ttPopShip(T,true);}else{const t=ttAgentOf(c.agent)?.t;if(t)ttLook(t);}}}
+  else if(g==='mock'){const p=[T.cwd,...c.open.split('/')].join(FS.sep);svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}}
 /* the user's own words. In a list of mockups they are its last choice, "Something else" */
-function ttSendOwn(e,f){const c=TT.calls.get(f.closest('.tt-ask').dataset.q).c;if(!f.value.trim()){f.focus();return;}ttAnswer(e,c.id,{pick:c.kind==='mockups'?c.tips.length-1:null,text:f.value});}
-function ttField(el,on){
-  const f=el.querySelector('.tt-field');f.hidden=!on;el.querySelector('[data-g=own]').setAttribute('aria-expanded',String(on));TT.askW='';ttNow();
-  (on?f.querySelector('input'):el.querySelector('[data-g=own]')).focus({preventScroll:true});
-  /* in a low group the field can be under the edge of the list; then the others move */
-  const box=el.parentElement,top=box.scrollTop;if(on)f.scrollIntoView({block:'nearest'});if(box.scrollTop!==top){TT.drawn=null;ttFit();}}
+function ttSendOwn(e,f){const c=TT.calls.get(f.closest('.tt-ask').dataset.q).c;if(!f.value.trim()){f.focus();return;}if(ttAnswer(e,c.id,{pick:c.kind==='mockups'?c.tips.length-1:null,text:f.value}))ttShut();}
+/* click e is the user's own, once, on the opened call id as it was drawn a moment ago */
+const ttTakes=(e,id)=>e.isTrusted===true&&!(e.detail>1)&&!e.repeat&&TT.ui.open===id&&Date.now()-(TT.drawn?.[id]?.at??Infinity)>=TT_TWICE;
+
+/* ---- an agent over the map: its window and, under it, what it asks. The only way to see a window of the team, but for the orchestrator's
+   while there is no plan ---- */
+/* call id, or 'o', the orchestrator's window alone. e: the click. The keys go to the question, never to a button of it, and into the window only
+   after a click of the mouse: a second Enter could answer something there */
+function ttOpen(id,e){
+  const T=TT;if(!T?.el)return;if(T.mode==='fold'||T.mode==='min')teamMode('open');
+  const c=T.list?.find(c=>c.id===id);if(id==='o'?ttAlone(T)||!ttWinOf(ttLead()):!c)return;
+  Object.assign(T.ui,{open:id,who:id==='o'?ttLead().id:c.agent,kind:c?.kind||'',had:false});const t=ttWinOf(ttAgentOf(T.ui.who));if(t?.ag)t.ag.trayOff=false;
+  ttNow(e?.detail===0);if(t&&!t.mz)bringToFront(t);else ttFront();if(id==='o'||e?.isTrusted!==true)return;
+  const card=T.el.querySelector('.tt-over .tt-ask');if(!card&&e.detail&&t?.term)t.term.focus();else(card||T.el.querySelector('.tt-over')).focus({preventScroll:true});}
+/* away again, however it is closed: the window goes back out of sight, and the keys that were there go to the map. still: at once */
+function ttShut(still){
+  const T=TT;if(!T?.el||!T.ui.open)return;const keys=ttHasKeys(T)||[null,document.body].includes(document.activeElement);T.ui.open='';ttNow(still);if(keys)ttKeys(true);}
+/* the window of a that is there */
+const ttWinOf=a=>a?.t&&!a.t.el.classList.contains('closing')?a.t:null;
+const ttHasKeys=T=>{const f=document.activeElement;return!!f&&(T.el.querySelector('.tt-over').contains(f)||!!ttAgentOf(T.ui.who)?.t?.el.contains(f));};
+/* what is open has no reason to be any more: the call is gone, its window is, or the team was paused, ended, folded or minimized. The user still
+   writes in the window of one that needed a look, or whose program asked: it stays until the agent is at work again */
+function ttMustShut(T,calls,over){
+  const u=T.ui,a=ttAgentOf(u.who),t=ttWinOf(a),had=u.had,c=calls.find(c=>c.id===u.open);u.had=!!t;
+  if(T.mode==='fold'||T.mode==='min'||had&&!t||T.paused&&!u.paused||over&&!u.over)return true;
+  if(u.open==='o')return!t||ttAlone(T);
+  if(c)return c.kind==='push'&&TMR.won(T);
+  return!(t&&(u.kind==='look'||u.kind==='program')&&document.activeElement?.closest?.('.xterm')&&t.el.contains(document.activeElement)&&!t.tmHold&&!(a.busy>=TT_WORKS));}
+/* the popup was clicked. It opens what it says, and that only: not one that just came to its place. The push of a team that met its goal is asked in
+   the popup at the end (part 3245) */
+function ttNeedOpen(e){
+  const T=TT,u=T.ui,id=u.call,c=T.list?.find(c=>c.id===id),down=u.down;u.down='';
+  if(!c||e.detail>1||e.detail&&down&&down!==id||Date.now()-(u.need?.[id]?.at??Infinity)<TT_TWICE)return;
+  if(c.kind!=='push'||!TMR.won(T)){ttOpen(id,e);return;}
+  if(T.mode==='fold')teamMode('open');if(!ttPopOn(T))ttPopOpen();if(ttPopOn(T))ttPopShip(T,true);}
+/* Esc is Back to the plan. One in a terminal is meant for that, and what lies over the group takes it first: this is the last place it comes to */
+/* keys: app.escape */
+addEventListener('keydown',e=>{
+  const T=TT,f=document.activeElement;if(e.key!=='Escape'||!T?.el||!T.ui.open||ttPopOn(T)||e.defaultPrevented||e.isComposing||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||hkCovered())return;
+  const t=ttAgentOf(T.ui.who)?.t;if(f&&f!==document.body&&!T.el.contains(f)&&!(t?.el.contains(f)&&!f.closest('.xterm,input,textarea')))return;
+  e.preventDefault();ttShut(true);});
 async function ttStopOne(a){
   const T=TT;if(!T||ttOver()||!TMR.live(a))return;const x=TMR.stopAsk(T,a);
   if(await askChoice(x.title,x.text,[['cancel','Keep it',false,true],['tt-stop','Stop it',true,false,true]])==='tt-stop'&&TT===T&&TMR.live(a)){ttAskStop(a);return true;}}
@@ -119,60 +160,67 @@ function ttMode(m){
    press that), or to the map, which scrolls with the arrows. under: to that also under the popup, which takes no keys by itself */
 function ttKeys(under){
   const T=TT;if(under!==true&&ttPopKeys())return;const q=s=>T?.el?.querySelector(s),map=q('.tt-map');
-  (map&&!map.inert?map:q('.tm-acts button'))?.focus({preventScroll:true});}
+  (T?.ui?.open?q('.tt-over .tt-ask')||q('.tt-over'):map&&!map.inert?map:q('.tm-acts button'))?.focus({preventScroll:true});}
 
-/* ---- the place under the bar and the list, for the map and for the window that lies over it ---- */
-function ttBody(T,r){const y=ttBar(T);return[TT_PAD,y,r.w-2*TT_PAD,Math.max(60,r.h-y-TT_PAD)];}
+/* ---- the place of a window: what the opened agent has between its name and its question, or all under the bar and over the popup ---- */
+function ttBody(T,r){
+  const p=T.ui.open&&T.ui.at;if(p)return[TT_PAD,TT_BAR+p.y,r.w-2*TT_PAD,Math.max(60,p.h)];
+  return[TT_PAD,TT_BAR,r.w-2*TT_PAD,Math.max(60,r.h-TT_BAR-TT_PAD-(T.askH||0))];}
+/* the window of a that shows, if one does */
+const ttInSight=(T,a)=>(T.mode==='open'||T.mode==='fill')&&(T.ui.open?a.id===T.ui.who:a.role==='orchestrator'&&ttAlone(T));
 /* the frame, and everything in its place. A hidden window gets its size when it comes back */
 function ttFit(){
-  const T=TT;if(!T?.el)return;const el=T.el,q=s=>el.querySelector(s),calls=q('.tt-calls');let r=teamRect();
-  el.hidden=T.mode==='min';if(T.mode==='min'){T.askW='';T.drawn=null;ttPopFit(r);drawLinks();return;}
+  const T=TT;if(!T?.el)return;const el=T.el,q=s=>el.querySelector(s),need=q('.tt-need'),u=T.ui;let r=teamRect();
+  el.hidden=T.mode==='min';if(T.mode==='min'){T.askW='';T.drawn=u.need=null;ttPopFit(r);drawLinks();return;}
   el.style.width=r.w+'px';
-  /* how high the list of questions is, and where its buttons are, depend on the size of the group and of the text: read only when
-     one of them, or the list, changed. It takes less than half of the group, and leaves the map its place */
-  const full=T.mode==='fold'?(LAY.mode&&T.lay||T.rect).h:r.h,size=[r.w,full,SET.size].join();
+  /* how high the popup is, and what the question leaves the window over it, depend on the size of the group and of the text: read only when
+     one of them, or the words, changed */
+  const size=[r.w,T.mode==='fold'||r.h,SET.size,u.open].join();
   if(T.askW!==size){
-    T.askW=size;calls.style.maxHeight=Math.max(60,Math.min(Math.round(full*.45),full-TT_BAR-2*TT_PAD-TT_LEAST))+'px';T.askH=calls.hidden?0:calls.offsetHeight+TT_PAD;r=teamRect();
-    for(const x of T.calls.values()){const b=x.el.querySelector('.tt-acts');x.at=[b.offsetLeft,b.offsetTop].join();}
-    if(T.askTop!=null&&T.askTop!==calls.scrollTop)T.drawn=null;T.askTop=null;
+    T.askW=size;T.askH=need.hidden?0:need.offsetHeight+TT_PAD;r=teamRect();el.style.height=r.h+'px';
+    if(u.open){const o=q('.tt-over'),p=o.querySelector('.tt-place');o.style.bottom=T.askH?T.askH+'px':'';u.at={y:p.offsetTop||0,h:p.offsetHeight||0};}
     /* the cards are as high as their text */
     ttLines(T);}
-  T.drawn=TMR.fresh(T.drawn,(T.list||[]).map(c=>{const x=T.calls.get(c.id);return[c.id,[x.sig,x.at,r.x,r.y].join('|')];}),Date.now());
+  /* the opened one first: one that comes or goes behind it moves nothing of it. The preview can answer one that is not open (part 470) */
+  const l=T.list||[],at=[r.x,r.y,r.w,r.h,SET.size].join(),now=Date.now();
+  T.drawn=TMR.fresh(T.drawn,[...l.filter(c=>c.id===u.open),...l.filter(c=>c.id!==u.open)].map(c=>[c.id,T.calls.get(c.id).sig+(c.id===u.open?[at,u.at.y,u.at.h].join():'')]),now);
+  u.need=TMR.fresh(u.need,need.hidden?[]:[[u.call,[u.words,at,T.mode].join('|')]],now);
   const alone=ttAlone(T),[x,y,w,h]=ttBody(T,r),map=q('.tt-map');for(const [k,on] of [['fold',T.mode==='fold'],['fill',T.mode==='fill'],['alone',alone]])el.classList.toggle(k,on);
   /* nothing in it takes the keys while it is out of sight */
-  map.inert=T.mode==='fold'||alone||T.ui.open==='o';
+  map.inert=T.mode==='fold'||alone||!!u.open;
   el.style.transform=`translate(${r.x}px,${r.y}px)`;el.style.height=r.h+'px';
   /* the buttons of the bar moved with it */
-  const at=[r.x,r.y,r.w].join();if(T.readXY!==at){T.readXY=at;T.readAt=Date.now();}
+  const xy=[r.x,r.y,r.w].join();if(T.readXY!==xy){T.readXY=xy;T.readAt=now;}
   ttPopFit(r);if(T.mode==='fold'){drawLinks();return;}
-  for(const a of T.agents){const t=a.t;if(!t||t.saved)continue;const big=t.w!==w||t.h!==h;if(big||t.x!==r.x+x||t.y!==r.y+y)ttCard(t,true);
+  /* one that goes out of sight now goes as it is */
+  for(const a of T.agents){const t=a.t;if(!t||t.saved||!t.mz&&!ttInSight(T,a))continue;const big=t.w!==w||t.h!==h;if(big||t.x!==r.x+x||t.y!==r.y+y)ttCard(t,true);
     t.stop.forEach(s=>s());t.stop=[];Object.assign(t,{x:r.x+x,y:r.y+y,w,h});
     if(big){t.el.style.width=w+'px';t.el.style.height=h+'px';}place(t);if(big&&!t.mz)t.onFit();}
   /* the map goes to the edges of the group, so a card that is scrolled away ends there */
-  Object.assign(map.style,{left:'2px',top:y+'px',width:r.w-4+'px',height:Math.max(60,r.h-y-2)+'px'});
+  Object.assign(map.style,{left:'2px',top:TT_BAR+'px',width:r.w-4+'px',height:Math.max(60,r.h-TT_BAR-2-T.askH)+'px'});
   drawLinks();}
-/* the cockpit's card in window t of the team: since when its question is there, and the card in its place (ttAt). Like the
-   questions in the list, it takes no answer in the first moment (ckClick) */
+/* the cockpit's card in window t of the team: since when its question is there, and the card in its place (ttAt). Like
+   Nova's own questions, it takes no answer in the first moment (ckClick) */
 function ttCard(t,moved){const k=t.ag?.st==='waiting'?t.ag.askKey||'':'';if(moved||t.ttKey!==k){t.ttKey=k;t.ttAt=Date.now();}}
 const ttCardHeld=t=>!!TT&&!!t.tm&&Date.now()-(t.ttAt||0)<TT_TWICE;
 /* nothing is drawn while Nova is hidden: what came meanwhile is seen only now */
-document.addEventListener('visibilitychange',()=>{const T=TT;if(document.hidden||!T?.el)return;T.drawn=null;T.readAt=Date.now();for(const a of T.agents)if(a.t)ttCard(a.t,true);ttFit();
+document.addEventListener('visibilitychange',()=>{const T=TT;if(document.hidden||!T?.el)return;T.drawn=T.ui.need=null;T.readAt=Date.now();for(const a of T.agents)if(a.t)ttCard(a.t,true);ttFit();
   if(T.pop){T.popAt=Date.now();ttPopOwn(T);}ttPopDraw();});
-/* the one window that can show is the orchestrator's: over all of the group while there is no plan, and over the map after a click on its
-   button. It shrinks into that button and comes back out of it (ttOrch); still: at once, as when the group itself opens or shuts */
-const ttOrch=t=>TT?.el&&t.tm&&ttOf(t)?.role==='orchestrator'?TT.el.querySelector('.tm-acts [data-g=orch]'):null;
+/* one window at most shows: the orchestrator's over all of the group while there is no plan, and that of the opened agent. The orchestrator's comes
+   out of its button and shrinks back into it, any other one's out of the card of its task; still: at once, as when the group itself opens or shuts */
+const ttOrch=t=>{const T=TT,a=T?.el&&t.tm&&ttOf(t);return!a?null:a.role==='orchestrator'?T.el.querySelector('.tm-acts [data-g=orch]'):T.cards.get('t:'+a.task)?.el||null;};
 function ttShow(still){
-  const T=TT;if(!T?.el)return;const up=T.mode==='open'||T.mode==='fill',alone=ttAlone(T);ttFit();
-  const on=a=>up&&a.role==='orchestrator'&&(alone||T.ui.open==='o'),l=T.agents.filter(a=>a.t&&!a.t.el.classList.contains('closing'));
+  const T=TT;if(!T?.el)return;const up=T.mode==='open'||T.mode==='fill',u=T.ui;ttFit();
+  const l=T.agents.filter(a=>a.t&&!a.t.el.classList.contains('closing')),was=u.last;u.last=u.open?u.who:'';
   still=!!still||document.hidden||T.el._up!==up;T.el._up=up;
   tmSwap(()=>{
-    for(const a of l)if(on(a)&&a.t.mz){ttCard(a.t,true);restore(a.t,still||alone);}
-    for(const a of l)if(!on(a)&&!a.t.mz){a.t.saved=null;minimize(a.t,still||a.role!=='orchestrator');}});}
+    for(const a of l){a.t.el.classList.toggle('tt-in',!!u.open&&a.id===u.who);if(ttInSight(T,a)&&a.t.mz){ttCard(a.t,true);restore(a.t,still||!u.open);}}
+    for(const a of l)if(!ttInSight(T,a)&&!a.t.mz){a.t.saved=null;minimize(a.t,still||a.role!=='orchestrator'&&a.id!==was);}});}
 
 /* ---- the draw: only what changed ---- */
 function ttNow(still){
   const T=TT;if(!T?.el)return;const el=T.el,q=s=>el.querySelector(s),over=ttOver(),put=(e,x)=>{if(e.textContent!==x)e.textContent=x;};
-  const calls=TMR.calls(T),plan=!ttAlone(T),up=T.mode!=='fold',o=ttLead();if(!plan||!o?.t)T.ui.open='';
+  const calls=TMR.calls(T),plan=!ttAlone(T),up=T.mode!=='fold',o=ttLead(),u=T.ui,gone=!!u.open&&ttMustShut(T,calls,over),keys=gone&&ttHasKeys(T);if(gone)u.open='';u.paused=T.paused;u.over=over;
   put(q('.tm-num'),TMR.line(T));
   /* "What is next?" after the popup was put away, and what a team that was stopped kept */
   const acts=[up&&plan&&o?.t?'orch':'',T.st==='run'&&!T.starting?T.paused?'go':'pause':'',T.st==='run'?'stop':'',over&&T.put.length?'diff':'',up&&TMR.won(T)&&T.popOff?'next':'',up&&T.how==='keep'&&ttLoose(T)?'putin':'',T.mode==='fold'?'open':'fold'].filter(Boolean).join();
@@ -183,8 +231,8 @@ function ttNow(still){
   q('.tm-acts [data-g=orch]')?.setAttribute('aria-pressed',String(T.ui.open==='o'));
   const need=calls.length>0,met=TMR.won(T)&&!need;el.classList.toggle('need',need);el.classList.toggle('met',met);el.classList.toggle('held',T.paused||over);
   const n=T.tasks.length,far=(n?T.tasks.filter(t=>t.st==='done').length/n:0)+' 1';if(el._far!==far){el._far=far;q('.tt-far').style.setProperty('--far',far);}
-  if(ttCallsDraw(T,calls))T.askW='';
-  ttShow(still);ttMap(T);
+  ttCallsDraw(T,calls);if([ttNeed(T),ttOverDraw(T)].includes(true))T.askW='';
+  ttShow(still);ttMap(T);if(keys)ttKeys(true);
   for(const a of T.agents){const t=a.t;if(!t)continue;const c=t.el.classList,ab=t.el.querySelector('.tt-ab'),x=TMR.about(T,a);
     if(ab&&ab.textContent!==x)ab.textContent=ab.dataset.tip=x;c.toggle('tm-need',a.waits==='user'||calls.some(k=>k.kind==='look'&&k.agent===a.id));
     const s=t.el.querySelector('.tt-stop');if(s)s.hidden=T.st!=='run';
@@ -201,7 +249,7 @@ function ttMap(T){
   m.cols.forEach((l,i)=>l.forEach((c,k)=>{
     let x=T.cards.get(c.id);const a=ttAgentOf(c.by),ck=c.st==='run'&&!T.paused&&a?.t?.kind==='agent'?ckOf(a.t):null,did=ck?.st==='working'&&ck.task||'',sig=TMR.sigCard(c)+did;
     if(!x){const el=document.createElement('div');el.setAttribute('role','listitem');el.setAttribute('id','tt-card-'+ ++ttCardNo);el.dataset.id=c.id;
-      el.innerHTML='<span class="gl" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></span><b dir="auto"></b><span class="st"></span><span class="trk" aria-hidden="true"><i></i><i></i><i></i><i></i></span><p class="now"><span></span><span dir="auto"></span></p>';
+      el.innerHTML='<span class="gl" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></span><b dir="auto"></b><span class="st"></span><span class="trk" aria-hidden="true"><i></i><i></i><i></i><i></i></span><p class="now"><span></span><span dir="auto"></span></p><p class="said" dir="auto"></p>';
       T.cards.set(c.id,x={el,sig:''});}
     if(cols[i].children[k]!==x.el){cols[i].insertBefore(x.el,cols[i].children[k]||null);news=true;}
     if(x.sig!==sig){x.sig=sig;ttMapCard(T,x.el,c,a,did);news=true;}}));
@@ -215,10 +263,10 @@ function ttMap(T){
 /* one card: its state's mark, the title, the word, how far it is while somebody is at work on it, and who that is. a: the agent it is
    about, did: what the cockpit says that one does */
 function ttMapCard(T,el,c,a,did){
-  const [,name,st,trk,now]=el.children,on=c.st==='run'||c.st==='need',who=c.st==='done'?'':c.now,does=who&&who+(did?'. '+did:'');el.className='tt-task '+c.st;el.dataset.tip=c.tip;
-  el.setAttribute('aria-label',[c.title,c.word,on?TMR.part(c.at):'',does].filter(Boolean).join('. '));
+  const [,name,st,trk,now,said]=el.children,on=c.st==='run'||c.st==='need',who=c.st==='done'?'':c.now,does=who&&who+(did?'. '+did:'');el.className='tt-task '+c.st;el.dataset.tip=c.tip;
+  el.setAttribute('aria-label',[c.title,c.word,on?TMR.part(c.at):'',does,c.said].filter(Boolean).join('. '));
   name.textContent=c.title;st.textContent=c.word;trk.hidden=!on;[...trk.children].forEach((s,i)=>s.className=i<c.at-1||c.at===5?'ok':i===c.at-1?'on':'');
-  now.hidden=!who;if(who){now.firstElementChild.innerHTML=aiMark(aiOf(T.who[a?a.role:'reviewer']));now.lastElementChild.textContent=does;}}
+  said.hidden=!c.said;said.textContent=c.said;now.hidden=!who;if(who){now.firstElementChild.innerHTML=aiMark(aiOf(T.who[a?a.role:'reviewer']));now.lastElementChild.textContent=does;}}
 
 /* ---- the lines, drawn from where the cards are: at most once a frame, and only after a card, a line or the size of the map changed ---- */
 function ttLines(T){const box=T.el?.querySelector('.tt-map');if(box&&!box._raf)box._raf=requestAnimationFrame(()=>{box._raf=0;if(TT===T&&T.el?.contains(box)&&T.mode!=='min')ttLinesNow(T,box);});}
@@ -239,34 +287,54 @@ function ttLinesNow(T,box){
   for(const [key,e] of was)if(!seen.has(key)){e.remove();was.delete(key);}
   /* its place under the columns. That moves the cards, so the lines are drawn once more */
   if(box.classList.contains('under')!==under){box.classList.toggle('under',under);ttLines(T);}}
-/* a question is drawn again: the field goes along as it is, open or not, with what is typed in it. Gives what puts the keys back */
+/* a question is drawn again: the field goes along with what is typed in it. Gives what puts the keys back: in the field, or on the card, never on a button */
 function ttCarry(was,el){
-  const f=was.querySelector('.tt-field'),to=el.querySelector('.tt-field');if(!f||!to)return()=>{};
-  const i=f.querySelector('.tt-own'),keys=document.activeElement===i,at=[i.selectionStart,i.selectionEnd];
-  to.replaceWith(f);el.querySelector('[data-g=own]').setAttribute('aria-expanded',String(!f.hidden));
-  return()=>{if(keys){i.focus({preventScroll:true});i.setSelectionRange(...at);}};}
-/* what waits for the user. One that is there stays as it is, with what is typed in it. true: the list changed */
+  const i=was.querySelector('.tt-own'),to=el.querySelector('.tt-own'),keys=was.contains(document.activeElement),own=!!i&&document.activeElement===i,at=own?[i.selectionStart,i.selectionEnd]:[];
+  if(i&&to)to.replaceWith(i);
+  return()=>{if(own&&to){i.focus({preventScroll:true});i.setSelectionRange(...at);}else if(keys)el.focus({preventScroll:true});};}
+/* what waits for the user, the oldest first. A card that was opened before stays as it is, with what is typed in it */
 function ttCallsDraw(T,list){
-  const box=T.el.querySelector('.tt-calls'),ids=new Set(list.map(c=>c.id)),had=box.contains(document.activeElement),top=T.calls.size?box.scrollTop:0;let news=false;T.list=list;
-  for(const [id,x] of T.calls)if(!ids.has(id)){x.el.remove();T.calls.delete(id);news=true;}
-  list.forEach((c,i)=>{
-    const {small,...rest}=c,sig=JSON.stringify(rest);let x=T.calls.get(c.id);
-    if(x?.sig!==sig){
-      const el=document.createElement('div'),b=(g,l,cls='',more='')=>`<button class="mini ${cls}" data-g="${g}"${more}${g==='tta'?'':` aria-label="${esc(l)}"`}>${esc(l)}</button>`,last=c.kind==='mockups'?c.choices.length-1:-1;
-      el.className='tt-ask';el.dataset.q=c.id;el.setAttribute('role','group');el.setAttribute('aria-label',c.title);
-      el.innerHTML='<p><b></b> <span></span><small class="miss"></small><small></small></p><div class="tt-acts">'+(c.open?b('mock','Open the mockups','pri'):'')
-        +c.choices.map((x,i)=>i===last?'':b('tta',x,'',` data-i="${i}" data-tip="${esc(c.tips[i])}"`)).join('')+(c.own?b('own','Write an answer','',' aria-expanded="false"'):'')+(c.go?b('goto',c.kind==='push'?'Look at it':'Go to its window',c.choices.length?'':'pri'):'')
-        +'</div>'+(c.own?`<div class="tt-field" hidden><input class="tt-own" type="text" maxlength="4000" autocomplete="off" aria-label="Your answer" placeholder="Your answer">${b('ttsend','Send')}${c.choices.length&&c.kind!=='program'?'<small>A choice above sends these words too.</small>':''}</div>`:'');
-      const [t,s,m]=[el.querySelector('p b'),el.querySelector('p span'),el.querySelector('.miss')];t.textContent=c.title;s.textContent=c.text;m.textContent=c.miss;m.hidden=!c.miss;
-      const back=x&&ttCarry(x.el,el);if(x)x.el.replaceWith(el);back?.();T.calls.set(c.id,x={el,sig,c});news=true;}
-    x.c=c;const sm=x.el.querySelector('p small:last-child');if(sm.textContent!==small){sm.textContent=small;news=true;}
-    if(box.children[i]!==x.el)box.insertBefore(x.el,box.children[i]||null);});
-  box.hidden=!list.length;
-  /* the keys were in one that is gone: they go to the map, not to the next question */
-  if(had&&!box.contains(document.activeElement))requestAnimationFrame(()=>ttKeys(true));
+  const say=T.el.querySelector('.tt-say'),news=list.filter(c=>!T.calls.has(c.id)).at(-1);T.list=list;
+  for(const id of T.calls.keys())if(!list.some(c=>c.id===id))T.calls.delete(id);
+  for(const c of list){
+    const {small,...rest}=c,S=c.kind==='push'?T.ship:null,sig=JSON.stringify(S?[rest,S.n,S.msg,S.files,S.top,S.branch,TMR.finished(T)]:rest);let x=T.calls.get(c.id);if(!x)T.calls.set(c.id,x={sig,el:null});
+    if(x.sig!==sig){x.sig=sig;if(x.el){const el=ttAskCard(T,c),back=ttCarry(x.el,el);if(x.el.parentElement)x.el.replaceWith(el);x.el=el;back();T.askW='';}}
+    x.c=c;}
   /* told once, for who does not see it */
-  if(news){T.askTop=top;const c=list.at(-1),say=T.el.querySelector('.tt-say');say.textContent=c?c.title+' '+c.text:'';}
+  if(news)say.textContent=news.title+' '+(TMR.parted(news)[0]||news.small);else if(!list.length)say.textContent='';}
+/* the popup under the map: the oldest call, and how many wait after it. All of it is one button. true: its words changed. Not while a call is open */
+function ttNeed(T){
+  const u=T.ui,el=T.el.querySelector('.tt-need'),x=u.open&&u.open!=='o'?null:TMR.need(T),c=x?.c,words=x?JSON.stringify([c.title,x.line,x.after,x.go]):'';
+  if(u.call===c?.id&&u.words===words)return false;u.call=c?.id;u.words=words;const had=document.activeElement===el;el.hidden=!x;
+  if(x){const [mark,text,go]=el.children;mark.innerHTML=aiMark(aiOf(T.who[ttAgentOf(c.agent)?.role||'orchestrator']));[c.title,x.line,x.after].forEach((s,i)=>text.children[i].textContent=s);go.textContent=x.go;el.setAttribute('aria-label',[c.title,x.after&&x.after+'.',x.go].filter(Boolean).join(' '));}
+  if(had&&!x&&!u.open)ttKeys(true);return true;}
+/* what lies over the map: whose window it is, and the question under that. true: its height can have changed */
+function ttOverDraw(T){
+  const u=T.ui,el=T.el.querySelector('.tt-over'),on=!!u.open,was=el.querySelector('.tt-ask');let news=el.hidden===on;if(news)el.hidden=!on;
+  if(!on){was?.remove();return news;}
+  const x=T.calls.get(u.open),c=x?.c,a=ttAgentOf(u.who),t=ttWinOf(a),k=a||ttLead(),name=k?TMR.short(k):'Orchestrator',sub=T.tasks.find(t=>t.id===k?.task)?.title||'',head=JSON.stringify([name,sub,ttAlone(T),!t]);
+  if(u.head!==head){
+    u.head=head;news=true;const [mark,b,s,back]=el.firstElementChild.children;mark.innerHTML=aiMark(aiOf(T.who[k?.role||'orchestrator']));b.textContent=name;s.textContent=s.dataset.tip=sub;back.textContent=ttAlone(T)?'Back':'Back to the plan';
+    el.setAttribute('aria-label',name);el.classList.toggle('bare',!t);}
+  /* the cockpit's own card in the window has the question of its program */
+  const card=!c||c.kind==='look'||c.kind==='program'&&t?.kind==='agent'&&t.ag?.st==='waiting'&&t.ag.ask?null:x.el??=ttAskCard(T,c);
+  if(was!==card){if(was&&card)was.replaceWith(card);else if(card)el.append(card);else was.remove();news=true;}
+  const sm=card?.querySelector('.tt-sm');if(sm&&sm.textContent!==c.small){sm.textContent=c.small;news=true;}
   return news;}
+/* the card of call c: what it asks, the choices, one in a row, and the user's own words. A push has what the team did, and the question of both kinds of team */
+function ttAskCard(T,c){
+  const el=document.createElement('div');el.className='tt-ask';el.dataset.q=c.id;el.tabIndex=-1;el.setAttribute('role','group');el.setAttribute('aria-label',c.title);const add=ttAdd(el);
+  if(c.kind==='push'){
+    const x=TMR.finished(T);el.classList.add('tt-push');add('b','',x.title);if(x.text)add('p','',x.text).setAttribute('dir','auto');
+    for(const p of x.parts){if(p.head)add('b','',p.head);for(const l of p.l)add('p','',l);}
+    teamShipSay(ttAdd(add('div','tt-ship')),T.ship);return el;}
+  if(c.kind==='program'){add('p','',c.text||TMR.INSIDE);return el;}
+  const [first,rest]=TMR.parted(c),last=c.kind==='mockups'?c.choices.length-1:-1,b=(g,l,cls='',more='',no='')=>`<button class="mini ${cls}" data-g="${g}"${more}${g==='tta'?'':` aria-label="${esc(l)}"`}>${no}${g==='tta'?`<span dir="auto">${esc(l)}</span>`:esc(l)}</button>`;
+  add('b','',first).setAttribute('dir','auto');if(rest)add('p','',rest).setAttribute('dir','auto');if(c.miss)add('small','miss',c.miss);add('small','tt-sm',c.small);
+  const acts=add('div','tt-acts');
+  acts.innerHTML=(c.open?b('mock','Open the mockups','pri'):'')+c.choices.map((x,i)=>i===last?'':b('tta',x,'tt-ch',` data-i="${i}"${c.tips[i]===x?'':` data-tip="${esc(c.tips[i])}"`}`,`<i aria-hidden="true">${i+1}</i>`)).join('')
+    +(c.own?`<div class="tt-field"><input class="tt-own" type="text" maxlength="4000" autocomplete="off" dir="auto" aria-label="Your answer" placeholder="Your answer">${b('ttsend','Send')}</div>`+(c.choices.length-(last<0?0:1)>0?'<small>A choice above sends these words too.</small>':''):'');
+  return el;}
 /* makes elements in el: their words are set as text only */
 const ttAdd=el=>(tag,cls,x)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(x!=null)e.textContent=x;el.append(e);return e;};
 /* ---- the demo: a made-up run (TMR.demo), drawn as a real one. No program, no git, and nothing is kept ---- */

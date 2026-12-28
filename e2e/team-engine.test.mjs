@@ -2274,7 +2274,7 @@ const presses = (act = 'press') => {
 test('Nova AI presses only the buttons of a team that change nothing: every one of them is named here', () => {
   const never = presses(), tree = part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js') + three.slice(three.indexOf('function teamShipSay('), three.indexOf('function teamRead(')), all = new Set([...tree.matchAll(/data-g="(\w+)"/g), ...tree.matchAll(/(?<![\w.])b\('(\w+)'/g), ...tree.matchAll(/\w+:\['(\w+)','[A-Z]/g)].map((m) => m[1]));
   /* stop and close ask the user (ttAskStop and ttAskClose, tested above) */
-  const may = ['orch', 'close', 'min', 'fill', 'fold', 'stop', 'pause', 'diff', 'mock', 'own', 'goto', 'next'], pop = ['stay', 'nextsend'], no = ['go', 'tta', 'ttsend', 'push', 'nopush', 'putin'];
+  const may = ['orch', 'close', 'min', 'fill', 'fold', 'stop', 'pause', 'diff', 'mock', 'need', 'back', 'next'], pop = ['stay', 'nextsend'], no = ['go', 'tta', 'ttsend', 'push', 'nopush', 'putin'];
   assert.deepEqual([...all].sort(), [...may, ...pop, ...no].sort()); for (const g of may) assert.ok(!never(['tmg', 'ttg'], 'button', ['mini'], { g }), g); for (const g of no) assert.ok(never(['tmg', 'ttg'], 'button', ['mini'], { g }), g);
   assert.ok(never(['tmg', 'ttg'], 'input', ['tt-own']) && never(['tile'], 'button', ['mini', 'tt-stop']));
   /* in the popup at the end she presses nothing and types nothing, also not what she may press in the group */
@@ -2316,7 +2316,7 @@ const TYPES = {
    close does; other, a team of three or a window that is no agent's */
 const ENDS = {
   '136 tmGo 1': 'engine', '260 makeWindow 1': 'ask', '270 createTerm 1': 'close', '310 renderStrip 1': 'ask', '310 winItems 1': 'ask', '310 stripMenu 2': 'ask', '324 teamStart 1': 'engine', '324 teamOpen 1': 'engine', '324 teamDrop 1': 'engine', '324 teamClose 1': 'engine',
-  '324 teamAskClose 1': 'other', '324 teamCloseOne 2': 'other', '324 teamFrame 1': 'other', '3241 ttWindow 1': 'engine', '3241 ttLost 1': 'engine', '3241 ttShut 1': 'engine', '3241 ttEmpty 1': 'engine', '3241 ttClose 1': 'engine', '3241 ttWindowGone 2': 'engine', '3242 ttLetGo 1': 'ask',
+  '324 teamAskClose 1': 'other', '324 teamCloseOne 2': 'other', '324 teamFrame 1': 'other', '3241 ttWindow 1': 'engine', '3241 ttLost 1': 'engine', '3241 ttShutWindow 1': 'engine', '3241 ttEmpty 1': 'engine', '3241 ttClose 1': 'engine', '3241 ttWindowGone 2': 'engine', '3242 ttLetGo 1': 'ask',
   '3242 ttAskStop 2': 'ask', '3242 ttAskClose 1': 'ask', '3242 ttCloseOne 1': 'ask', '3244 ttSeat 1': 'user', '3244 ttClick 2': 'ask', '3244 ttStopOne 1': 'ask', '3244 ttDemo 1': 'engine', '340 requestClose 5': 'ask', '370 deleteNow 1': 'other', '390 hkClose 2': 'ask',
   '450 ckEnd 1': 'press', '450 ckStop 1': 'press', '450 ckClick 1': 'press', '460 svStop 1': 'other', '660 win.close 2': 'ask', '757 ttDoes 1': 'ask', '757 team 1': 'other', '760 novaMediaStep 1': 'other', '790 wtRemove 1': 'other', '800 dockRestore 2': 'other' };
 /* who calls the functions above that type into the window they are given, and the answer of the cockpit */
@@ -2456,7 +2456,7 @@ test('Nova AI says what is so: a start behind an open window, a stop that cannot
 });
 test('see_app names the parts of a team in Nova\'s words, and only counts the answers', () => {
   const src = at(690), quiet = src.match(/^const SEE_QUIET='([^']*)'/m)[1].split(','), ans = src.match(/^const SEE_ANSWER='([^']*)'/m)[1];
-  assert.ok(quiet.includes('.tt-calls') && quiet.includes('.tt-map')); assert.ok(ans.includes('.tmg [data-g="tta"]'));
+  for (const s of ['.tt-need', '.tt-over', '.tt-map']) assert.ok(quiet.includes(s), s); assert.ok(!src.includes('tt-calls')); assert.ok(ans.includes('.tmg [data-g="tta"]'));
   /* there a button without a label has no name: Nova's own ones have one */
   assert.match(part('3244-a-team-as-a-map.js'), /g==='tta'\?'':` aria-label="\$\{esc\(l\)\}"`/);
 });
@@ -2652,13 +2652,14 @@ test('merged work that the user kept can still be put in while the team is open,
   /* a team at work, and one that threw it away, have nothing to put in */
   const x = await half(); assert.equal(x.E.ttPutNow(click), false); x.picks = ['drop']; await x.E.ttAskStop(); await x.rest(); assert.equal(x.E.ttPutNow(click), false);
 });
-test('what is typed, and the open field, go along when the question is drawn again', () => {
-  const src = part('3244-a-team-as-a-map.js').match(/^function ttCarry\([^]*?\n(?=\/\*|const|function)/m)[0], doc = { activeElement: null }, ttCarry = new Function('document', src + ';return ttCarry;')(doc);
-  const el = (own) => { const x = { attr: {}, input: { value: '', selectionStart: 0, selectionEnd: 0, focus() { doc.activeElement = this; }, setSelectionRange(a, b) { this.at = [a, b]; } } }; x.btn = { setAttribute: (k, v) => (x.attr[k] = v) }; x.field = own && { hidden: true, querySelector: () => x.input, replaceWith(f) { x.field = f; } }; x.querySelector = (s) => (s === '.tt-field' ? x.field : s === '[data-g=own]' ? x.btn : null); return x; };
-  const a = el(true), b = el(true); a.field.hidden = false; Object.assign(a.input, { value: 'newest first', selectionStart: 3, selectionEnd: 5 }); doc.activeElement = a.input;
-  const back = ttCarry(a, b); doc.activeElement = null; back(); assert.equal(b.field, a.field); assert.deepEqual([b.attr['aria-expanded'], doc.activeElement, a.input.at], ['true', a.input, [3, 5]]);
-  /* it had no keys: it takes none. The new one has no field: nothing happens */
-  doc.activeElement = null; ttCarry(b, el(true))(); assert.equal(doc.activeElement, null); const c = el(false); ttCarry(b, c)(); assert.equal(c.field, false);
+test('what is typed goes along when the question is drawn again, and the keys never come to a button', () => {
+  const src = part('3244-a-team-as-a-map.js').match(/^function ttCarry\([^]*?\n(?=\/\*|const|function)/m)[0], doc = makeDom(), ttCarry = new Function('document', src + ';return ttCarry;')(doc);
+  const card = (own = true) => { const x = doc.createElement('div'); x.innerHTML = '<button data-g="tta">A</button>' + (own ? '<input class="tt-own">' : ''); const f = x.querySelector('.tt-own'); if (f) Object.assign(f, { selectionStart: 0, selectionEnd: 0, setSelectionRange(a, b) { this.at = [a, b]; } }); return x; }, field = (x) => x.querySelector('.tt-own');
+  const a = card(), b = card(), f = field(a); Object.assign(f, { value: 'newest first', selectionStart: 3, selectionEnd: 5 }); f.focus();
+  const back = ttCarry(a, b); doc.activeElement = null; back(); assert.equal(field(b), f); assert.deepEqual([doc.activeElement, f.at], [f, [3, 5]]);
+  /* it had no keys: it takes none. They were on a button: the card gets them. The new one has no field: the card too */
+  doc.activeElement = null; const c = card(); ttCarry(b, c)(); assert.deepEqual([doc.activeElement, field(c)], [null, f]);
+  c.querySelector('button').focus(); const d = card(); ttCarry(c, d)(); assert.deepEqual([doc.activeElement, field(d)], [d, f]); f.focus(); const e = card(false); ttCarry(d, e)(); assert.equal(doc.activeElement, e);
 });
 test('a cancelled start says so: only one that is still possible to cancel', async () => {
   const w = world(), h = slow(w, 'teamCan'), p = w.E.ttStart(goal); await spin(() => h.in); assert.equal(w.E.ttStartOff(), true); assert.equal(w.E.ttStartOff(), false); h.go(); await p; await w.E.ttStart(goal); assert.equal(w.E.ttStartOff(), false);
@@ -2782,8 +2783,8 @@ test('fold, fill and minimize by a key are the group\'s while it is in front, an
   E.HK['win.max'](); assert.deepEqual([T.mode, state(), a.mz], ['fill', was, true]); E.HK['win.max'](); assert.deepEqual([T.mode, state(), a.mz], ['open', was, false]);
   /* minimized: the next window takes the front, and the key brings the group back */
   E.HK['win.minimize'](); assert.deepEqual([T.mode, E.front2, E.up(), state()], ['min', a, false, was]); E.HK['win.next'](); assert.deepEqual([T.mode, E.front2, E.up()], ['open', null, true]);
-  /* the same with the orchestrator's window over the map */
-  await orch(w); assert.equal(E.front2, w.a('o').t); E.HK['win.fold'](); assert.deepEqual([T.mode, w.a('o').t.el.classList.contains('min')], ['fold', false]); E.HK['win.fold'](); assert.deepEqual([T.mode, showing(w)], ['open', ['o']]);
+  /* the orchestrator's window over the map goes away with the fold */
+  await orch(w); assert.equal(E.front2, w.a('o').t); E.HK['win.fold'](); assert.deepEqual([T.mode, w.a('o').t.el.classList.contains('min')], ['fold', false]); E.HK['win.fold'](); assert.deepEqual([T.mode, showing(w), E.up()], ['open', [], true]);
   /* another window in front: they are its own again */
   E.jump(a); E.HK['win.minimize'](); assert.deepEqual([a.mz, T.mode], [true, 'open']); calm(w);
 });
@@ -2960,10 +2961,10 @@ test("an older Claude's numbered prompt gives no buttons either, whatever the co
 test("the orchestrator's own first prompt: the question is there while the team has no plan, and no builder comes forward", async () => {
   const w = world({ view: true }); await w.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await w.rest();
   w.a('o').t.scr = SCR.claudeTrust; await tick(w, 2); const el = w.E.TT.el;
-  assert.deepEqual(callOf(w, 'o').map((c) => c.title), ['The orchestrator waits for you.']); has(el.querySelector('.tt-calls').textContent, 'Claude asks whether to trust this folder', 'Go to its window');
-  assert.equal(el.querySelectorAll('.tt-calls [data-g=tta], .tt-calls [data-g=own]').length, 0); await tick(w, 150); assert.equal(callOf(w, 'o').length, 1); assert.deepEqual(w.typed, []);
-  el.querySelector('[data-g=goto]').fire('click'); await w.rest(); assert.deepEqual(showing(w), ['o']);
-  /* a builder that shows its prompt is in the list, and its window stays away */
+  assert.deepEqual(callOf(w, 'o').map((c) => c.title), ['The orchestrator waits for you.']); has(need(w).textContent, 'The orchestrator waits for you.', 'Claude asks whether to trust this folder', 'Answer');
+  await tick(w, 150); assert.equal(callOf(w, 'o').length, 1); assert.deepEqual(w.typed, []);
+  await needs(w); assert.deepEqual([showing(w), el.querySelectorAll('[data-g=tta], .tt-own').length, el.querySelector('.tt-over [data-g=back]').textContent], [['o'], 0, 'Back']); has(el.querySelector('.tt-over .tt-ask').textContent, 'whether to trust this folder'); await back(w); assert.deepEqual([showing(w), need(w).hidden], [['o'], false]);
+  /* a builder that shows its prompt is in the popup, and its window stays away */
   await w.get('o'); await w.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', 'a'), task('2', 'b')] }); await w.get('b1'); await tick(w, 1); w.a('b2').t.scr = SCR.codexTrust; await tick(w, 2); assert.deepEqual([callOf(w, 'b2').length, showing(w)], [1, []]);
 });
 /* the real tmType, with a clock of its own: run(n) lets n of its waits pass, each as long as it asked for */
@@ -3052,11 +3053,95 @@ test("the user's own Send, from the mockup preview or the browser panel, does no
 });
 
 /* ---- the question about a push, and one word for one state ---- */
+/* the popup under the map, and what a click on it opens: an agent's window with its question under it */
+const need = (w) => w.E.TT.el.querySelector('.tt-need'), open = (w) => w.E.TT.ui.open, overlay = (w) => w.E.TT.el.querySelector('.tt-over'), inOver = (w, s) => overlay(w).querySelector(s);
+const needs = async (w, more = {}, trusted = true) => { w.clock += more.ms ?? 1000; need(w).fire('click', trusted, more); await w.rest(); };
+const back = async (w) => { inOver(w, '[data-g=back]').fire('click'); await w.rest(); };
+const asks = async (w, id, x = { question: 'Which one?\n\nA is small.', choices: ['Table', 'List'] }) => { w.call(id, 'ask_user', x); await w.rest(); };
+const esc = async (w, more = {}) => { const e = { key: 'Escape', isTrusted: true, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...more }; w.win.keydown(e); await w.rest(); return e.defaultPrevented; };
+const active = (w) => w.P.document.activeElement;
+/* no window shows, nothing lies over the map, and the keys are there */
+const shut = (w, why) => { assert.deepEqual([open(w), showing(w), overlay(w).hidden, inOver(w, '.tt-ask'), w.E.TT.agents.some((a) => a.t?.el.classList.contains('tt-in'))], ['', [], true, null, false], why); calm(w); };
+
+test('what needs the user is one popup for the oldest call, and a click opens that agent with its question, no other window', async () => {
+  const w = await seen(), T = w.E.TT; assert.equal(need(w).hidden, true); await asks(w, 'b2'); await asks(w, 'b1', { question: 'Red or blue?', choices: [] });
+  const words = () => need(w).querySelectorAll('.tt-nt b, .tt-nt span, .tt-nt small, .tt-ng').map((e) => e.textContent); assert.deepEqual([need(w).hidden, need(w).tag, words()], [false, 'button', ['Builder 2 waits for you.', 'Which one?', '1 more waits after this', 'Answer']]);
+  assert.equal(need(w).getAttribute('aria-label'), 'Builder 2 waits for you. 1 more waits after this. Answer'); assert.equal(T.el.querySelectorAll('[data-g=tta]').length, 0);
+  await needs(w); assert.deepEqual([open(w), showing(w), need(w).hidden, T.el.querySelector('.tt-map').inert, w.E.front2], ['q1', ['b2'], true, true, w.a('b2').t]); assert.equal(active(w), inOver(w, '.tt-ask'), 'the keys are at the question, on no button');
+  has(overlay(w).textContent, 'Builder 2', 'T2', 'Back to the plan', 'Which one?', 'A is small.', 'Table', 'List'); assert.deepEqual(inOver(w, '.tt-ask').querySelectorAll('[data-g=tta]').map((b) => [b.dataset.i, b.querySelector('span').textContent, b.dataset.tip ?? null]), [['0', 'Table', null], ['1', 'List', null]]);
+  /* a choice answers once, and all of it goes away: the next one is only the popup */
+  w.clock += 1000; const b = inOver(w, '[data-g=tta]'); b.fire('click'); b.fire('click', true, { detail: 2 }); await w.rest(); shut(w); assert.equal(active(w), T.el.querySelector('.tt-map'));
+  assert.deepEqual([T.asks.filter((q) => q.st === 'open').map((q) => q.from), words()], [['b1'], ['Builder 1 waits for you.', 'Red or blue?', '', 'Answer']]); assert.equal(w.a('b2').said, 'Table'); has(T.cards.get('t:2').el.querySelector('.said').textContent, 'You said: Table');
+  /* words of the user's own; what is not told is not kept, logged or said to Nova AI */
+  await needs(w); const f = inOver(w, '.tt-own'); f.value = 'A quiet  green ' + 'x'.repeat(100); inOver(w, '[data-g=ttsend]').fire('click'); await w.rest(); assert.equal(open(w), 'q2', 'it came a moment ago'); w.clock += 1000; inOver(w, '[data-g=ttsend]').fire('click'); await w.rest(); shut(w);
+  assert.equal(w.a('b1').said, 'A quiet green ' + 'x'.repeat(66)); assert.ok(!JSON.stringify([w.logs, TMR.spoken(T)]).includes('green') && !JSON.stringify(w.kept).includes('A quiet green'));
+});
+test('Back to the plan and Esc close it without an answer, what is typed stays, and Esc in the terminal is for that', async () => {
+  const w = await seen(); await asks(w, 'b1'); await needs(w); const f = inOver(w, '.tt-own'); f.value = 'half a th'; await back(w); shut(w); assert.equal(active(w), w.E.TT.el.querySelector('.tt-map'));
+  await needs(w); assert.equal(inOver(w, '.tt-own').value, 'half a th'); assert.equal(await esc(w), true); shut(w); assert.equal(TMR.calls(w.E.TT).length, 1); assert.equal(await esc(w), false, 'nothing is open');
+  /* the keys are in the terminal, in another window, or something that lies over the group took it */
+  await needs(w); const t = w.a('b1').t, x = w.P.document.createElement('div'), y = w.P.document.createElement('div'); x.className = 'xterm'; t.el.append(x, y); x.focus(); assert.deepEqual([await esc(w), open(w)], [false, 'q1']);
+  w.P.document.activeElement = plain(w).el; assert.deepEqual([await esc(w), open(w)], [false, 'q1']); inOver(w, '.tt-ask').focus(); assert.deepEqual([await esc(w, { defaultPrevented: true }), open(w)], [true, 'q1']);
+  w.covers = true; assert.deepEqual([await esc(w), open(w)], [false, 'q1']); w.covers = false; y.focus(); assert.equal(await esc(w), true); shut(w);
+  /* in the field it closes too, and the text is there again */
+  await needs(w); inOver(w, '.tt-own').fire('keydown', true, { key: 'Escape' }); await w.rest(); shut(w); await needs(w); assert.equal(inOver(w, '.tt-own').value, 'half a th');
+});
+test('the popup opens only what it said when the click began, and nothing in its first moment', async () => {
+  const w = await seen(); await asks(w, 'b1'); need(w).fire('click'); await w.rest(); assert.equal(open(w), '', 'it just came'); await needs(w, { detail: 2 }); assert.equal(open(w), '', 'the second half of a double click');
+  /* the first one is answered in its window while the button of the mouse is down: the next one stands in its place */
+  await asks(w, 'b2'); w.clock += 1000; need(w).fire('pointerdown'); w.E.typed(w.a('b1').t); await w.rest(); has(need(w).textContent, 'Builder 2'); await needs(w); assert.equal(open(w), '', 'another one than the click was for');
+  need(w).fire('pointerdown'); await needs(w); assert.equal(open(w), 'q2'); await back(w);
+  /* it moved: the group did */
+  w.clock += 1000; w.E.TT.rect.x += 40; w.E.fit(); need(w).fire('click'); await w.rest(); assert.equal(open(w), ''); await needs(w); assert.equal(open(w), 'q2'); await back(w);
+  /* Nova AI may open it, and moves no keys */
+  const f = active(w); await needs(w, {}, false); assert.deepEqual([open(w), showing(w), active(w) === f || active(w) === null], ['q2', ['b2'], true]); w.clock += 1000; inOver(w, '[data-g=tta]').fire('click', false); await w.rest(); assert.equal(open(w), 'q2'); assert.equal(TMR.calls(w.E.TT).length, 1); calm(w);
+});
+test('it closes by itself when there is no reason for it any more: the agent is stopped, the team paused, folded, minimized or stopped', async () => {
+  const opened = async () => { const w = await seen(); await asks(w, 'b1'); await needs(w); assert.deepEqual(showing(w), ['b1']); return w; };
+  let w = await opened(); w.E.ttAskStop(w.a('b1')); await w.rest(); shut(w, 'the agent is stopped');
+  /* its question outlives its window, and can be answered without one: then only the question is there */
+  w = await opened(); w.a('b1').t.el.classList.add('closing'); w.E.fit(); w.E.ttTick(); await w.rest(); assert.equal(open(w), '', 'its window is closed'); await needs(w); assert.deepEqual([open(w), overlay(w).classList.contains('bare')], ['q1', true]); calm(w);
+  w = await opened(); w.E.ttPause(); await w.rest(); shut(w, 'paused'); await needs(w); assert.deepEqual(showing(w), ['b1'], 'it can be answered in the pause'); w.E.ttTick(); await w.rest(); assert.equal(open(w), 'q1');
+  w = await opened(); w.E.mode('fold'); await w.rest(); shut(w, 'folded'); assert.equal(need(w).hidden, false); await needs(w); assert.deepEqual([w.E.TT.mode, showing(w)], ['open', ['b1']]);
+  w = await opened(); w.E.mode('min'); await w.rest(); shut(w, 'minimized'); w.E.mode('open'); await w.rest(); shut(w);
+  w = await opened(); w.E.ttStop(); await w.rest(); assert.deepEqual([open(w), overlay(w).hidden], ['', true]);
+  /* the user answered in the window itself */
+  w = await opened(); w.clock += 1000; w.E.typed(w.a('b1').t); await w.rest(); shut(w, 'answered in its window'); assert.equal(w.a('b1').said ?? '', '');
+});
+test('an answer of the user is on the card until the task is done, or the agent leaves', async () => {
+  const w = await seen(); await asks(w, 'b1'); await needs(w); w.clock += 1000; inOver(w, '[data-g=tta]').fire('click'); await w.rest(); const said = () => w.E.TT.cards.get('t:1').el.querySelector('.said'); assert.deepEqual([said().hidden, said().textContent], [false, 'You said: Table']);
+  const b = w.a('b1'); await w.whole('b1', 'v1', ['a']); await tick(w, 1); assert.deepEqual([w.st('1'), b.said, said().hidden], ['done', '', true]);
+  await asks(w, 'b2'); await needs(w); w.clock += 1000; inOver(w, '[data-g=tta]').fire('click'); await w.rest(); const c = w.a('b2'); assert.equal(c.said, 'Table'); w.E.ttAskStop(c); await w.rest(); assert.equal(c.said, ''); calm(w);
+});
+test('a program that asks, and an agent that does nothing: its window, and a line only where the window has no card of the cockpit', async () => {
+  const w = await seen(); await w.get('b2'); await w.get('o'); w.a('b1').t.scr = SCR.codexTrust; w.a('b1').t.ai = 'codex'; await tick(w, 2); await needs(w); const t = w.a('b1').t;
+  assert.deepEqual([showing(w), overlay(w).querySelectorAll('[data-g=tta], .tt-own').length], [['b1'], 0]); has(inOver(w, '.tt-ask').textContent, 'Codex asks whether to trust this folder'); assert.equal(active(w), inOver(w, '.tt-ask'));
+  Object.assign(t, { kind: 'agent', ag: { st: 'waiting', ask: { q: 'x' }, trayOff: true } }); w.E.ttTick(); await w.rest(); assert.equal(inOver(w, '.tt-ask'), null, 'the cockpit has the question'); await back(w); await needs(w); assert.equal(t.ag.trayOff, false); await back(w); calm(w);
+  /* one that needs a look: it is let go with the first key there, and stays open for as long as the user writes in it */
+  const v = await seen(), a = v.a('b1'), x = v.P.document.createElement('div'); x.className = 'xterm'; a.t.el.append(x); a.looked = v.clock; v.E.ttTick(); await v.rest(); has(need(v).textContent, 'Builder 1 needs you.', 'Look at it'); await needs(v); assert.deepEqual([showing(v), inOver(v, '.tt-ask')], [['b1'], null]); assert.equal(active(v), a.t.el);
+  x.focus(); v.clock += 1000; a.t.tmKeyAt = v.clock; await tick(v, 1); assert.deepEqual([TMR.calls(v.E.TT).length, open(v)], [0, 'look:b1']); await tick(v, 3); assert.equal(open(v), 'look:b1'); a.t.state = 'busy'; await tick(v, 6); shut(v, 'it works again');
+});
+test("the orchestrator's window over the map has no question, and a jump brings no other window", async () => {
+  const w = await seen(); await orch(w); assert.deepEqual([open(w), showing(w), inOver(w, '.tt-ask'), inOver(w, 'b').textContent], ['o', ['o'], null, 'Orchestrator']); w.E.jump(w.a('b1').t); await w.rest(); assert.deepEqual([open(w), showing(w)], ['o', ['o']]);
+  /* what needs the user stands under it, and opens in its place */
+  await asks(w, 'b2'); assert.equal(need(w).hidden, false); await needs(w); assert.deepEqual([open(w), showing(w)], ['q1', ['b2']]); w.E.jump(w.a('b1').t); await w.rest(); assert.deepEqual([open(w), showing(w), active(w)], ['q1', ['b2'], inOver(w, '.tt-ask')]); w.E.jump(w.a('b2').t); assert.equal(w.keys, w.a('b2').t);
+  await back(w); shut(w); await orch(w); await back(w); shut(w); await orch(w); active(w)?.blur(); assert.equal(await esc(w), true); shut(w); calm(w);
+});
+/* found in the review of the map: such a team waited for good, since the popup at the end is only for one that met its goal */
+test('a push that a stopped team asks for after its work was put in is asked over the map, and can be answered', async () => {
+  const halted = async () => { const w = await seen(); await w.whole('b1', 'v1', ['a']); await w.rest(); w.picks = ['keep']; w.E.ttAskStop(null, true); await w.rest(); w.clock += 1000; const T = w.E.TT; assert.equal(T.how, 'keep'); w.picks = ['put']; T.el.querySelector('[data-g=putin]').fire('click'); await w.rest(); assert.deepEqual([T.st, T.halted, TMR.won(T)], ['met', true, false]);
+    w.call('o', 'ship', { message: 'Add part one' }); await w.rest(); assert.ok(w.a('o').t.tmHold && !shows(w)); has(need(w).textContent, 'The orchestrator asks to push the work.', 'Look at it'); return w; };
+  let w = await halted(); await needs(w); assert.deepEqual([open(w), showing(w), overlay(w).classList.contains('bare')], ['push', [], true]); has(overlay(w).textContent, 'Commit and push?', 'Add part one'); assert.equal(overlay(w).querySelectorAll('[data-g=push]').length, 1);
+  /* the same rules as in the popup at the end: late, single and the user's own */
+  const no = () => inOver(w, '[data-g=nopush]'); no().fire('click'); await w.rest(); w.clock += 1000; no().fire('click', false); no().fire('click', true, { detail: 2 }); await w.rest(); assert.deepEqual([w.pushes, open(w)], [[], 'push']);
+  no().fire('click'); await w.rest(); assert.deepEqual(w.pushes, [false]); shut(w); assert.ok(!w.a('o').t.tmHold); has(w.a('o').t.said.at(-1).text, 'not now'); assert.equal(need(w).hidden, true);
+  w = await halted(); await needs(w); w.clock += 1000; inOver(w, '[data-g=push]').fire('click'); await w.rest(); assert.deepEqual(w.pushes, [true]); shut(w);
+});
 test('drawn on the board: a push is asked in the popup, once, beside the summary, and Look at it brings that back after Stay', async () => {
   const sum = 'Both parts are done, and 12 tests pass.', w = await seen(); await play(w, 80, sum); await w.rest(); assert.equal(w.E.TT.st, 'met'); await press(w, 'stay');
-  await w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); assert.ok(!shows(w)); const look = () => w.E.TT.el.querySelector('.tt-calls [data-g=goto]'); assert.ok(look()); assert.equal(w.E.TT.el.querySelectorAll('[data-g=push]').length, 0);
-  look().fire('click'); await w.rest(); assert.ok(shows(w)); has(pop(w).textContent, sum, 'Commit and push?', 'Add both parts'); assert.equal(pop(w).querySelectorAll('[data-g=push]').length, 1);
-  await press(w, 'nopush'); assert.deepEqual(w.pushes, [false]); has(pop(w).textContent, sum); assert.ok(!pop(w).textContent.includes('Commit and push?')); assert.equal(look(), null); calm(w);
+  await w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); assert.ok(!shows(w)); assert.deepEqual([need(w).hidden, need(w).querySelector('.tt-ng').textContent], [false, 'Look at it']); assert.equal(w.E.TT.el.querySelectorAll('[data-g=push]').length, 0);
+  await needs(w); assert.ok(shows(w) && !open(w)); has(pop(w).textContent, sum, 'Commit and push?', 'Add both parts'); assert.equal(pop(w).querySelectorAll('[data-g=push]').length, 1);
+  await press(w, 'nopush'); assert.deepEqual(w.pushes, [false]); has(pop(w).textContent, sum); assert.ok(!pop(w).textContent.includes('Commit and push?')); assert.equal(need(w).hidden, true); calm(w);
 });
 test("the state in an agent's window has the word of its step, whatever its screen looks like; other windows keep the cockpit's", async () => {
   const w = await seen(); await w.get('b1'); await w.get('o'); const T = w.E.TT, s = part('450-the-drawer-and-its-cards.js'), LABEL = new Function(cockpit.match(/^const CK_LABEL=[^;]*;/m)[0] + 'return CK_LABEL;')();
@@ -3701,8 +3786,8 @@ test('how long the team was at it: without its pauses, and nothing after a resta
   await write(v, 'More'); await press(v, 'nextsend'); assert.ok(v.E.TT.began > 0);
 });
 test('the keyboard comes from the bar of windows to the popup, and Look at it to the question in it', async () => {
-  const w = await atEnd(); w.E.keys(); assert.equal(w.P.document.activeElement, field(w), 'never a button'); w.call('o', 'ship', { message: 'x' }); await w.rest(); w.E.TT.el.querySelector('[data-g=goto]').fire('click'); await w.rest(); assert.ok(inPop(w, '.tt-told').contains(w.P.document.activeElement));
-  await press(w, 'stay'); w.E.TT.el.querySelector('[data-g=goto]').fire('click'); await w.rest(); assert.ok(shows(w) && inPop(w, '.tt-told').contains(w.P.document.activeElement));
+  const w = await atEnd(); w.E.keys(); assert.equal(w.P.document.activeElement, field(w), 'never a button'); w.call('o', 'ship', { message: 'x' }); await w.rest(); await needs(w); assert.ok(inPop(w, '.tt-told').contains(w.P.document.activeElement));
+  await press(w, 'stay'); await needs(w); assert.ok(shows(w) && inPop(w, '.tt-told').contains(w.P.document.activeElement));
 });
 test('two presses of Enter on the bar of windows close nothing', async () => {
   const w = await atEnd(), T = w.E.TT; await write(w, 'Add a search'); w.clock += 1000; w.E.keys(); w.clock += 200;
@@ -3774,7 +3859,7 @@ test('what moves or changes under the pointer takes no click yet', async () => {
   /* the facts changed, and nothing else did */
   const v = await atEnd(); v.clock += 1000; v.E.TT.pushed = { ok: true, to: 'main' }; v.E.popKeys(); await v.rest(); has(pop(v).textContent, 'Committed and pushed'); await none(v, 'stay', 'other facts');
   /* Look at it scrolls to the question */
-  const u = await atEnd(); u.call('o', 'ship', { message: 'x' }); await u.rest(); u.clock += 1000; u.E.TT.el.querySelector('[data-g=goto]').fire('click'); await none(u, 'push', 'scrolled');
+  const u = await atEnd(); u.call('o', 'ship', { message: 'x' }); await u.rest(); await needs(u); await none(u, 'push', 'scrolled');
 });
 test('Nova AI never reads what is typed in the popup', async () => {
   const w = await atEnd(), see = part('690-nova-sees-and-uses-app.js'), ok = (x = see) => new Function(['SEE_QUIET', 'SEE_SECRET', 'seeValOk'].map((n) => x.match(new RegExp('^const ' + n + '=.*$', 'm'))[0]).join('\n') + ';return seeValOk;')(); field(w).placeholder = field(w).getAttribute('placeholder');

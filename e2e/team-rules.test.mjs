@@ -662,7 +662,35 @@ test('the map: a card has the words of the task\'s row in the tree', () => {
   const S = drawn(), l = TMR.map(S).cols.flat();
   assert.deepEqual(l.map((c) => [c.id, c.task, c.title, c.st, c.agent, c.tip]), [['t:1', '1', 'Limit login', 'run', 'b1', 'do 1'], ['t:2', '2', 'Login history page', 'need', 'b2', 'do 2'], ['t:3', '3', 'Mail', 'run', 'b3', 'do 3'], ['t:4', '4', 'Docs', 'wait', '', 'do 4']]);
   assert.deepEqual(l.map((c) => [c.word, c.at]), TMR.tree(S).map((r) => [r.step, r.at]));
-  assert.deepEqual(Object.keys(l[0]).sort(), ['agent', 'at', 'by', 'id', 'now', 'st', 'task', 'tip', 'title', 'word']);
+  assert.deepEqual(Object.keys(l[0]).sort(), ['agent', 'at', 'by', 'id', 'now', 'said', 'st', 'task', 'tip', 'title', 'word']);
+});
+test('the map: an agent that waits for a place or for memory is not at work on its task', () => {
+  for (const no of [{ waits: 'place' }, { waits: 'memory' }, { low: true }]) {
+    const S = drawn(), now = () => card(S, '1').now, [, b1, , , r1, r2] = S.agents, word = no.waits === 'place' ? 'Waiting for a place' : 'Waiting for memory'; r2.step = 'reading'; assert.equal(now(), '2 reviewers look at it');
+    Object.assign(r2, no); assert.deepEqual([now(), card(S, '1').by], ['Reviewer 1 looks at: does it do what the task says', 'r1']);
+    Object.assign(r1, no); assert.deepEqual([now(), card(S, '1').by, card(S, '1').st], ['Builder 1: In review, round 1 of 3', 'b1', 'run']);
+    r1.gone = r2.gone = true; b1.step = 'merging'; S.agents.push(say('g1', 'git', 'solving', { task: '1', ...no })); assert.equal(now(), 'Builder 1: Merging');
+    /* nobody else is there: it says what it waits for, and the task waits */
+    b1.gone = true; assert.deepEqual([now(), card(S, '1').by, card(S, '1').st], ['Git reviewer: ' + word, 'g1', 'wait']);
+    S.agents.push(say('g2', 'git', 'solving', no)); assert.deepEqual(TMR.map(S).loose, []);
+  }
+});
+test('the map: a task waits only when nobody of it is at work', () => {
+  const S = drawn(), [, b1, , , r1] = S.agents; b1.low = true; assert.deepEqual([card(S, '1').st, lineOf(S, '1', '4')], ['run', 'wait']);
+  r1.step = 'reported'; assert.equal(card(S, '1').st, 'wait'); r1.step = 'reading'; r1.waits = 'place'; assert.equal(card(S, '1').st, 'wait');
+  S.agents.push(say('g1', 'git', 'solving', { task: '1' })); assert.equal(card(S, '1').st, 'run');
+});
+test('the map: what a reviewer looks at is one line on a card, and as it was written in the tree', () => {
+  const S = drawn(); S.agents[4].look = 'the limit\nthe page'; assert.equal(card(S, '1').now, 'Reviewer 1 looks at: the limit the page'); assert.equal(row(S, 'a:r1').small, 'Looks at: the limit\nthe page');
+  S.agents[4].look = ''; assert.deepEqual([card(S, '1').now, row(S, 'a:r1').small], ['Reviewer 1', '']);
+});
+test('the map: a card says what the user answered, until its task is done, and nothing else ever has it', () => {
+  const S = drawn(), [o, b1, b2, , r1] = S.agents; assert.deepEqual(TMR.map(S).cols.flat().map((c) => c.said), ['', '', '', '']);
+  const was = TMR.sigCard(card(S, '1')); b1.said = 'In the header'; assert.equal(card(S, '1').said, 'You said: In the header'); assert.notEqual(TMR.sigCard(card(S, '1')), was);
+  r1.said = 'By IP'; assert.equal(card(S, '1').said, 'You said: By IP'); r1.gone = true; assert.equal(card(S, '1').said, 'You said: In the header');
+  /* one that asks again shows its question; the orchestrator has no card */
+  b2.said = o.said = 'Before'; assert.equal(card(S, '2').said, ''); b2.waits = ''; assert.equal(card(S, '2').said, 'You said: Before'); S.tasks[1].st = 'done'; assert.equal(card(S, '2').said, '');
+  b1.said = o.said = 'zebra'; assert.ok(!JSON.stringify(TMR.spoken(S)).includes('zebra')); assert.ok(!JSON.stringify(TMR.keep({ ...S, trees: new Set(), queue: [], job: null }, () => '')).includes('zebra'));
 });
 test('the map: a line flows from a done task to one at work, and is done between two done ones', () => {
   const S = planned(['1', [], { st: 'done' }], ['2', ['1'], { st: 'done' }], ['3', ['1'], { st: 'now' }], ['4', ['1']], ['5', ['3']]);
@@ -731,7 +759,7 @@ test('the map: a git reviewer without a task is a loose line, and none when ther
 test('a card\'s signature changes with what it shows, and with nothing else', () => {
   const S = drawn(), at = () => TMR.sigCard(card(S, '1')), was = at();
   Object.assign(S.agents[1], { quiet: 9, box: [1], told: 1, t: { other: 1 } }); S.tasks[1].title = 'Other'; assert.equal(at(), was);
-  const c = card(S, '1'); for (const k of ['title', 'st', 'word', 'at', 'agent', 'now', 'by', 'tip']) assert.notEqual(TMR.sigCard({ ...c, [k]: 'x' }), was, k);
+  const c = card(S, '1'); for (const k of ['title', 'st', 'word', 'at', 'agent', 'now', 'by', 'said', 'tip']) assert.notEqual(TMR.sigCard({ ...c, [k]: 'x' }), was, k);
 });
 test('need: the oldest call, how many more, and the word of its button', () => {
   const S = drawn({ asks: [ask('q2', 'b3'), ask('q1', 'b2')] }), n = () => { const { c, more, go } = TMR.need(S); return [c.id, more, go]; };
@@ -743,6 +771,13 @@ test('need: the oldest call, how many more, and the word of its button', () => {
   Object.assign(S.asks[0], { kind: 'mockups', files: [{ file: 'mockups/a.html', at: '' }] }); assert.deepEqual(n(), ['q2', 0, 'Look at them']);
   S.ship = { st: 'ask' }; assert.deepEqual(n(), ['push', 1, 'Look at it']);
   S.ship = null; S.asks = []; S.agents[1].looked = true; assert.deepEqual(n(), ['look:b1', 0, 'Look at it']);
+});
+test('need: its first line, and how many more wait, in words', () => {
+  const S = drawn({ asks: [ask('q1', 'b2', { text: 'Which one?\n\nA is small.\nB is fast.' })] }), n = () => { const { line, after } = TMR.need(S); return [line, after]; };
+  assert.deepEqual(n(), ['Which one?', '']); assert.deepEqual(TMR.parted(TMR.need(S).c), ['Which one?', 'A is small.\nB is fast.']); assert.deepEqual(TMR.parted({ text: 'One' }), ['One', '']);
+  S.asks.push(ask('q2', 'b3')); assert.equal(n()[1], '1 more waits after this'); S.asks.push(ask('q3', 'o')); assert.equal(n()[1], '2 more wait after this');
+  /* a push has no text of its own */
+  S.ship = { st: 'ask' }; assert.deepEqual(n(), ['Look at the files and the message first.', '3 more wait after this']);
 });
 test('need: null when nothing waits, and at the end of the team', () => {
   const S = drawn(); assert.equal(TMR.need(S), null);

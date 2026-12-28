@@ -455,7 +455,7 @@ const TMR=(()=>{
   const KEPT='id cwd goal who lim free setup check facts tasks asks n m start head was mark work finish refused sum put before kept modes short shown old out paused earlier'.split(' ');
   /* the team as plain data, v 2 (the team of three keeps v 1). sid: an agent's session. Of one that is gone only what names it */
   function keep(T,sid){
-    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,busy,off,since,mark,due,opens,looked,stalled,low,paused,...x}=a;
+    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,busy,off,since,mark,due,opens,looked,stalled,low,paused,said,...x}=a;
       return live(a)?{...x,sid:sid(a)}:{id:a.id,role:a.role,opener:a.opener,task:a.task,dir:a.dir,step:a.step,gone:!!a.gone,round:a.round,waits:'',box:[],out:[]};};
     return{v:2,...Object.fromEntries(KEPT.map(k=>[k,T[k]])),agents:T.agents.map(agent),trees:[...T.trees],queue:T.queue.map(id),job:T.job&&{kind:T.job.kind,a:id(T.job.a),g:id(T.job.g)}};}
   /* whether r is such a team */
@@ -517,6 +517,8 @@ const TMR=(()=>{
     if(t.held||t.decide)return'Waits for the orchestrator';
     const l=t.needs.filter(n=>S.tasks.find(x=>x.id===n)?.st!=='done'),n=l.map(Number),row=n.length>2&&n.every((x,i)=>Number.isInteger(x)&&(!i||x===n[i-1]+1));
     return!l.length?WAITS.place:'Waits for '+(l.length>1?'tasks ':'task ')+(row?l[0]+' to '+l.at(-1):list(l));}
+  /* what reviewer a looks at; who: its name goes before that */
+  const looks=(a,who='')=>!a.look?who:(who?who+' looks at: ':'Looks at: ')+(who?a.look.replace(/\s+/g,' '):a.look);
   const row=(id,a,more)=>({id,agent:a?.id||'',name:a?short(a):'',step:a?step(a):'',small:'',at:null,busy:!!a&&live(a)&&!a.waits&&!a.low&&!a.lost&&!a.paused&&!['reported','merged','done'].includes(a.step),
     user:a?.waits==='user',dim:!!a&&(a.step==='stopped'||a.waits==='place'||a.waits==='memory'||!!a.low),open:!!a?.t,kids:[],...more});
   /* one row for each task, in the plan's order: its builder, or why it has none. lead: with the orchestrator, when its
@@ -528,7 +530,7 @@ const TMR=(()=>{
       const r=a?row('t:'+t.id,a,{small:t.title,at:done?5:(AT[a.step]??0),...(done&&a.waits!=='user'?{step:STEPS.builder.merged,dim:false,busy:false}:{})})
         :row('t:'+t.id,null,{name:'Task '+t.id,step:done?STEPS.builder.merged:taskWait(S,t),small:t.title,at:done?5:null,dim:!done});
       for(const x of S.agents)if(live(x)&&!seen.has(x)&&(x.role==='reviewer'&&a&&x.opener===a.id||x.role==='git'&&x.task===t.id)){seen.add(x);
-        r.kids.push(x.role==='git'?git(x):row('a:'+x.id,x,{small:x.look?'Looks at: '+x.look:'',...(x.step==='reported'&&x.report&&!x.waits&&!x.paused?{step:step(x)+', '+problems(x.report.n)}:{})}));}
+        r.kids.push(x.role==='git'?git(x):row('a:'+x.id,x,{small:looks(x),...(x.step==='reported'&&x.report&&!x.waits&&!x.paused?{step:step(x)+', '+problems(x.report.n)}:{})}));}
       return r;});
     for(const x of S.agents)if(x.role==='git'&&live(x)&&!seen.has(x))l.push(git(x));
     if(lead&&S.agents[0])l.unshift(row('o',S.agents[0],rests(S,S.agents[0])?{step:rest(S),busy:false}:{}));
@@ -545,26 +547,28 @@ const TMR=(()=>{
   /* ---- the plan as a map: cols, the cards from left to right, each in the column after the last task it needs; lines, one for each
      need, from and to being ids of cards; loose, what a git reviewer without a task does. A card has the words of its row in tree
      and st: wait (nobody is at work on it), run, need (an agent of it waits for the user) or done; now, who is on it, or '', and by,
-     the one agent it is about, or '' ---- */
+     the one agent it is about, or ''; said, the user's last answer to an agent of it, until the task is done ---- */
   function map(S){
     const l=tree(S),by=id=>S.agents.find(a=>a.id===id),needs=t=>[...new Set(t.needs)].map(n=>S.tasks.find(x=>x.id===n)).filter(Boolean),col=new Map();
     const depth=t=>{if(!col.has(t.id)){col.set(t.id,0);col.set(t.id,Math.max(0,...needs(t).map(n=>depth(n)+1)));}return col.get(t.id);};
-    /* [now, by]. A reviewer that reported is not looking any more; asks: the agent of the task that waits for the user */
+    /* it has no window yet, or none any more until there is memory: not at work. on: those under a task that are, without a reviewer
+       that reported, which is not looking any more */
+    const held=a=>a.waits==='place'||a.waits==='memory'||!!a.low,on=r=>r.kids.map(k=>by(k.agent)).filter(a=>!held(a)&&a.step!=='reported');
+    /* [now, by]. asks: the agent of the task that waits for the user. With nobody else, one that is held says what it waits for */
     const now=(r,asks)=>{
-      const kids=r.kids.map(k=>by(k.agent)),rev=kids.filter(a=>a.role==='reviewer'&&a.step!=='reported');
-      const git=kids.find(a=>a.role==='git'),own=by(r.agent);
+      const kids=on(r),rev=kids.filter(a=>a.role==='reviewer'),git=kids.find(a=>a.role==='git'),own=by(r.agent),wait=r.kids.map(k=>by(k.agent)).find(held);
       if(asks)return[short(asks)+' waits for you',asks.id];
       if(git)return['The git reviewer brings it together',git.id];
-      if(rev.length)return rev.length>1?[rev.length+' reviewers look at it','']:[short(rev[0])+(rev[0].look?' looks at: '+rev[0].look.replace(/\s+/g,' '):''),rev[0].id];
-      return live(own)?[r.name+': '+r.step,own.id]:['',''];};
+      if(rev.length)return rev.length>1?[rev.length+' reviewers look at it','']:[looks(rev[0],short(rev[0])),rev[0].id];
+      return live(own)?[r.name+': '+r.step,own.id]:wait?[short(wait)+': '+step(wait),wait.id]:['',''];};
     const cards=S.tasks.map(t=>{
-      const r=l.find(r=>r.id==='t:'+t.id),asks=S.agents.find(a=>live(a)&&a.task===t.id&&a.waits==='user'),[on,who]=now(r,asks);
-      return{id:r.id,task:t.id,title:t.title,st:asks?'need':t.st==='done'?'done':r.dim?'wait':'run',word:r.step,at:r.at,agent:r.agent,now:on,by:who,tip:t.task};});
+      const r=l.find(r=>r.id==='t:'+t.id),asks=S.agents.find(a=>live(a)&&a.task===t.id&&a.waits==='user'),[line,who]=now(r,asks),done=t.st==='done',said=!asks&&!done&&S.agents.findLast(a=>live(a)&&a.task===t.id&&a.said)?.said;
+      return{id:r.id,task:t.id,title:t.title,st:asks?'need':done?'done':r.dim&&!on(r).length?'wait':'run',word:r.step,at:r.at,agent:r.agent,now:line,by:who,said:said?`You said: ${said}`:'',tip:t.task};});
     const cols=[];S.tasks.forEach((t,i)=>(cols[depth(t)]??=[]).push(cards[i]));
     return{cols,lines:S.tasks.flatMap((t,i)=>needs(t).map(n=>({from:'t:'+n.id,to:'t:'+t.id,st:n.st!=='done'?'wait':['run','need'].includes(cards[i].st)?'flow':'done'}))),
-      loose:l.filter(r=>{const a=by(r.agent);return a?.role==='git'&&!a.task;}).map(r=>'The '+lower(by(r.agent))+' '+r.small[0].toLowerCase()+r.small.slice(1)+'.')};}
+      loose:l.filter(r=>{const a=by(r.agent);return a?.role==='git'&&!a.task&&!held(a);}).map(r=>'The '+lower(by(r.agent))+' '+r.small[0].toLowerCase()+r.small.slice(1)+'.')};}
   /* what a card shows: it is drawn again only when this changes */
-  const sigCard=c=>JSON.stringify([c.title,c.st,c.word,c.at,c.agent,c.now,c.by,c.tip]);
+  const sigCard=c=>JSON.stringify([c.title,c.st,c.word,c.at,c.agent,c.now,c.by,c.said,c.tip]);
   /* how far a task at work is (at), in words */
   const PARTS=['build','check','review','merge'],part=at=>PARTS[at-1]?`Step ${at} of ${PARTS.length}: ${PARTS[at-1]}`:'';
   /* what waits for the user, as it is drawn: a push, the questions with the oldest first, and the agents whose window only the
@@ -583,10 +587,15 @@ const TMR=(()=>{
     if(S.st==='run'&&!S.paused)for(const a of S.agents)if((a.looked||a.stalled)&&live(a)&&a.t&&!qs.some(q=>q.agent===a.id))
       out.push({id:'look:'+a.id,kind:'look',agent:a.id,title:The(a)+' needs you.',text:'It does nothing, and Nova cannot see why. Its window may show a sign-in or a limit.',small:'',choices:[],tips:[],own:false,open:'',miss:'',go:true});
     return out;}
-  /* the one call that shows now, the oldest: c; more, how many wait after it; go, the word of its button. null: nothing waits */
+  /* the one call that shows now, the oldest: c; more, how many wait after it, and after, that in words; line, the first line of what it
+     asks; go, the word of its button. null: nothing waits */
   function need(S){
-    const [c,...rest]=calls(S);
-    return c?{c,more:rest.length,go:c.open||c.kind==='mockups'?'Look at them':['push','look'].includes(c.kind)?'Look at it':'Answer'}:null;}
+    const [c,...rest]=calls(S),n=rest.length;
+    return c?{c,more:n,after:n?`${n} more ${n===1?'waits':'wait'} after this`:'',line:parted(c)[0]||c.small,go:c.open||c.kind==='mockups'?'Look at them':['push','look'].includes(c.kind)?'Look at it':'Answer'}:null;}
+  /* what call c asks: its first line, and the rest of it */
+  const parted=c=>{const [a,...l]=c.text.split('\n');return[a,l.join('\n').trim()];};
+  /* what stands under the window of an agent whose program asks where Nova cannot read it, when Nova has no more to say about it */
+  const INSIDE='It asks in its window.';
   /* since when each question is what and where it is. l: [id, key] in their order, key being all that a click there would mean.
      One that just came, moved or changed takes no answer yet, and nor do those after it: they may have moved with it */
   function fresh(was,l,now){let news=false;
@@ -695,7 +704,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time: when that one has its answer, make this call again.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,mockPick,answerFirst,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,parted,INSIDE,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,mockPick,answerFirst,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

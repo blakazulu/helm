@@ -17,7 +17,7 @@ function ttTake(a,fresh=false){
   const s=TMR.take(a,h.n,fresh);if(s===null)return false;
   /* it has something new: what it owes from here on is told again (ttDue) */
   a.due=0;a.words=false;tmSay(a.t,s);return true;}
-const ttOpen=a=>TMR.open(TT,a);
+const ttStill=a=>TMR.open(TT,a);
 /* the user wrote to a in its own window, and a's call only waits, for work or for another agent. Its program shows a the words when
    that call ends, so it ends now. In a pause, or while Nova looks for mockups, it ends after that (words; late: what is left from then).
    What a asked stays open, and the answer comes with get_work. true: it ended */
@@ -58,7 +58,7 @@ function ttTalk(a,tool,x){
   else if(tool==='ask_opener'){const r=TMR.ask(TT,a,n,text(x.question));if(!r.ok)bad(r.why);else if(r.say)tmSay(t,r.say);else{ttTake(r.to);ttWords(a,true);}}
   else if(tool==='answer'){const r=TMR.answer(TT,a,text(x.id),text(x.text));if(r.ok){tmSay(t,'Your answer is on its way. Go on, or call get_work.');ttReply(r);}else bad(r.why);}
   else if(tool==='tell'){const r=TMR.tell(TT,a,text(x.agent),text(x.text));if(r.ok){tmSay(t,'It gets your note with its next call. Go on, or call get_work.');ttTake(r.to);}else bad(r.why);}
-  else{const l=tool==='finish_work'||tool==='goal_met'?ttOpen(a):[];if(!l.length)return false;bad(TMR.still(l));}
+  else{const l=tool==='finish_work'||tool==='goal_met'?ttStill(a):[];if(!l.length)return false;bad(TMR.still(l));}
   return true;}
 
 /* ---- the engine: the plan, who opens, the check, the review, the merge, the result. Rust does the git work (team_git.rs);
@@ -79,7 +79,8 @@ function ttTalk(a,tool,x){
    what it does, by TMR.fresh; drawn: the same on the board, with its place there (part 3244). starting: the
    orchestrator has no window yet. began (ms): when it was started, or got this goal; took, how long it was at it without its pauses,
    0 when that is not known (after a restart). pushed: {ok, to}, how the last push of its work went (teamPushOf, part 324). halted: it was stopped, also when its work was put in after that. allWait: nothing goes on before the user answers.
-   An agent also: stalled, it waits and owes something, and nothing Nova tells it helps.
+   An agent also: stalled, it waits and owes something, and nothing Nova tells it helps; said, the user's last answer to it, for its card on
+   the map: at most 80 characters, in memory only (never kept, logged or told to Nova AI), and gone when its task is done or it leaves.
    Pause holds the team, and st stays run, so that what runs can end: a git call, a command, a merge. paused: it is held now;
    heldAt (ms), since when; heldMs, how long all pauses were; heldSaid, the user knows that answers wait; gate: {p, open}, what
    waits before a window opens, a command runs or something is written into the project (ttGate). An agent's next call is held
@@ -184,7 +185,7 @@ async function ttStart(x){
   ttWork(o,`The goal, from the user:\n\n${T.goal}\n\nAt most ${T.lim.builders} builders work at the same time. Tasks beyond that wait.`);
   if(!await ttWindow(o))return no(aiOf(w.orchestrator).n+' could not be started, so the team did not start.');
   T.starting=false;T.timer=setInterval(ttTick,1000);log.info('agents','team with several builders started',{...w,...T.lim,free:T.free});ttPaint();return T;
-  }catch(e){log.warn('agents','team with several builders could not start',{kind:e?.name||'error'});for(const a of T.agents)ttShut(a);return no('The team did not start. '+ttSay(e));}}
+  }catch(e){log.warn('agents','team with several builders could not start',{kind:e?.name||'error'});for(const a of T.agents)ttShutWindow(a);return no('The team did not start. '+ttSay(e));}}
 /* the user cancels a start, which is possible until the orchestrator's window is there. true: it is cancelled */
 function ttStartOff(){const T=TT;if(!T?.starting||T.agents.some(a=>a.t))return false;TT=null;TM.free=false;ttUndraw(T);log.info('agents','team start cancelled');return true;}
 /* starts an agent's window. The group takes it (part 3244) */
@@ -271,7 +272,7 @@ function ttTaskText(a){
 /* ---- an agent that stops: its window or program is gone, or it does nothing any more. Opened again twice, with its task
    and its folder as they were; after that the one who opened it goes on without it ---- */
 function ttLost(a){
-  const T=TT,t=a.t;if(t){a.sid=SESSION_ID.test(t.sid||'')?t.sid:'';ttShut(a);}
+  const T=TT,t=a.t;if(t){a.sid=SESSION_ID.test(t.sid||'')?t.sid:'';ttShutWindow(a);}
   TMR.lost(T,a);
   if(a.step==='merged'&&!TMR.holds(T,a)||a.step==='reported'&&!ttCounts(a)){ttLeave(a);ttFill();return;}
   /* the user can take as long as they want: that is no crash to count. The question stays, and the answer opens it again, or
@@ -303,11 +304,11 @@ function ttWhere(a){
   if(a.role!=='builder')return head+a.last;
   const full=ttTaskText(a);return head+full+(a.last.endsWith(full)?'':'\n\nThe last thing Nova told you:\n'+a.last)+(a.step==='building'||a.step==='fixing'||a.ask?'':'\n\nYour work is handed in. Call get_work and wait.');}
 /* closes a's window. What its call waited for does not come any more */
-function ttShut(a,word='Stop here.'){
+function ttShutWindow(a,word='Stop here.'){
   const t=a.t;if(!t)return;tmSay(t,word);a.t=null;if(tiles.includes(t)&&!t.el.classList.contains('closing'))setTimeout(()=>{if(tiles.includes(t)&&!t.el.classList.contains('closing'))closeTile(t);});}
 /* a has nothing left to do: its window closes and its place is free. A builder's folder goes too, when its work is merged */
 function ttLeave(a){
-  const T=TT;if(!TMR.live(a))return;a.gone=true;a.waits='';a.mark++;ttGone(a);ttShut(a,'Your work is done. Stop here.');
+  const T=TT;if(!TMR.live(a))return;a.gone=true;a.waits=a.said='';a.mark++;ttGone(a);ttShutWindow(a,'Your work is done. Stop here.');
   if(a.role==='builder')(T.leaving??=[]).push(ttTree(T,a.id));ttPaint();}
 /* a git reviewer from before a restart, whose merge did not clash this time or does not come any more */
 function ttSpare(T){for(const g of T.agents)if(g.role==='git'&&TMR.live(g)&&T.job?.g!==g&&!(g.task?T.queue.some(b=>b.task===g.task):T.finish))ttLeave(g);}
@@ -321,7 +322,7 @@ function ttEnd(a,why,crash=false){
   const T=TT;if(!TMR.live(a))return;
   /* stopping a builder stops its reviewers */
   for(const r of ttReviewers(a))ttEnd(r,'');
-  const t=ttTask(a),b=T.agents.find(x=>x.id===a.opener),name=TMR.who(a);a.step='stopped';a.waits='';a.lost=a.low=a.ask=false;a.mark++;ttGone(a);ttShut(a,'You were stopped. Stop here.');
+  const t=ttTask(a),b=T.agents.find(x=>x.id===a.opener),name=TMR.who(a);a.step='stopped';a.waits=a.said='';a.lost=a.low=a.ask=false;a.mark++;ttGone(a);ttShutWindow(a,'You were stopped. Stop here.');
   log.info('agents','a team agent ended',{role:a.role,crash});
   if(a.role==='git'){if(why&&T.job?.g===a)ttJobFail(T,T.job,'The git reviewer is gone. '+why);return;}
   if(a.role==='builder'){
@@ -356,7 +357,7 @@ async function ttMergeOut(T){
    not have, unless how says else (put, drop; ttAskClose asked, part 3242). stay: their names, dirs: the folders; kept and
    before: for the user, nothing tells them again. It waits for a command that still runs in the merge folder */
 async function ttClose(how=''){
-  const T=TT;if(!T)return null;const over=ttOver();if(!over)ttStop(null,undefined,how);else if(how&&how!==T.how){T.how=how;if(how==='put')T.ending=Promise.resolve(T.ending).then(()=>ttPutEnd(T));}ttForget(T);TT_CLOSING.add(T.id);for(const a of T.agents)ttShut(a,'The user closed the team. Stop here.');clearInterval(T.timer);TM.free=false;TT=null;ttUndraw(T);
+  const T=TT;if(!T)return null;const over=ttOver();if(!over)ttStop(null,undefined,how);else if(how&&how!==T.how){T.how=how;if(how==='put')T.ending=Promise.resolve(T.ending).then(()=>ttPutEnd(T));}ttForget(T);TT_CLOSING.add(T.id);for(const a of T.agents)ttShutWindow(a,'The user closed the team. Stop here.');clearInterval(T.timer);TM.free=false;TT=null;ttUndraw(T);
   return ttOut(T);}
 /* the folders of T, which is over and is not TT any more */
 async function ttOut(T){
@@ -493,8 +494,12 @@ function ttAsk(a,x,fresh){
    another question may be in the same place by then. Nor does one that comes right after the question came, moved or changed: what
    it was aimed at was something else. On the board that time runs from the draw. true: it is on its way */
 const TT_TWICE=600;
+/* that answer as its card says it: the words of the choice as they are on its button, or the user's own */
+function ttSaid(id,{pick,text}){
+  const c=TMR.calls(TT).find(c=>c.id===id),one=Number.isInteger(pick)&&c?.choices[pick]||'',own=ttText(text);return(c?.kind==='mockups'&&pick===c.choices.length-1&&own||one||own).replace(/\s+/g,' ').slice(0,80).trim();}
 function ttAnswer(e,id,x={}){
   const T=TT;if(!T||T.st!=='run'||e?.isTrusted!==true)return false;
+  const words=ttSaid(id,x);
   if(e.detail>1||Date.now()-Math.max(T.answered||0,T.asked?.[id]?.at||0,T.el?T.drawn?.[id]?.at??Infinity:0)<TT_TWICE){log.info('agents','repeat answer ignored');return false;}
   const q=T.asks.find(q=>q.id===id&&q.to==='user'),a=q&&T.agents.find(a=>a.id===q.from);
   if(q?.kind==='program'&&q.st==='open'){
@@ -503,10 +508,10 @@ function ttAnswer(e,id,x={}){
     const own=ttText(x.text),said=own||(Number.isInteger(x.pick)?q.choices[x.pick]:'')||'';
     if(own&&!q.own){toast('Pick one of the choices, or answer in its window.',4000);return false;}
     const ok=!!said&&!!q.key&&!!a.t&&ckTryAnswer(a.t,q.key,own?{text:own,words:true}:{opt:q.keys[x.pick]});
-    if(ok){T.answered=Date.now();ttProgram(a,said);}return ok;}
+    if(ok){a.said=words;T.answered=Date.now();ttProgram(a,said);}return ok;}
   const kind=q?.kind,since=q?.at,r=TMR.settle(T,id,x);if(!r.ok){toast(r.why,4000);return false;}
   log.info('agents','the user answered a team agent',{role:a.role,kind,seconds:Math.round((Date.now()-since)/1000)});
-  ttAnswered(a,q,r,`The user answered ${TMR.who(a)}:\n${r.said}`);return true;}
+  a.said=words;ttAnswered(a,q,r,`The user answered ${TMR.who(a)}:\n${r.said}`);return true;}
 /* q, a's question, is settled (r, what settle gave): it goes to a, and says to those who know of it */
 function ttAnswered(a,q,r,says){
   const T=TT;T.answered=Date.now();a.quiet=a.told=0;ttTell(q,'notice',says);ttReply(r);
@@ -550,7 +555,7 @@ function ttProgram(a,said=''){
   /* while a call waits, a question in the words of its last reply is none, nor is one from before a next goal that it did not read */
   const is=tmAsking(t)&&!(t.tmHold&&!hook&&!k.menu)&&!(ttUnread(a)&&!tmMenu(t)),key=is&&!hook?t.ag.askKey||'':'',own=!!key&&!k.menu;
   if(!is&&!was||is&&was&&(was.key===key||!key))return;
-  const opts=key&&!k.items?k.opts||[]:[],x={kind:'program',text:key&&k.q||'Its program asks something in its window.',choices:opts.map(o=>String(o.t||o.label||o.k)),keys:opts.map(o=>String(o.k)),key,own,at:Date.now()};
+  const opts=key&&!k.items?k.opts||[]:[],x={kind:'program',text:key&&k.q||TMR.INSIDE,choices:opts.map(o=>String(o.t||o.label||o.k)),keys:opts.map(o=>String(o.k)),key,own,at:Date.now()};
   /* now it can be read: still the same one */
   if(is&&was&&!was.key){Object.assign(was,{text:x.text,choices:x.choices,keys:x.keys,key,own});ttPaint();return;}
   if(was){TMR.end(T,was);a.quiet=a.told=0;ttTell(was,'notice',said?`The user answered what the program of ${TMR.who(a)} asked:\n${said}`:`${TMR.who(a)} goes on: what its program asked is answered.`);}
@@ -783,7 +788,7 @@ async function ttSolved(g,x){
 async function ttJobGood(T,J){
   const b=J.a,g=J.g,t=b&&ttTask(b);T.was=b?'':T.head;T.mark=b?b.id:'';T.head=J.head;
   /* at once: it is merged, also when its builder is stopped now */
-  if(b){Object.assign(t,{st:'done',touched:b.files,out:J.left||[],refused:0});b.step='merged';}
+  if(b){Object.assign(t,{st:'done',touched:b.files,out:J.left||[],refused:0});b.step='merged';b.said='';}
   T.work=TMR.add(T.work,b?b.files:J.came||J.files,TMR.path);
   /* merged again, it changes nothing, but from here on an undo goes back to this head and never behind it. What the builder
      changed since is not reviewed: out again */

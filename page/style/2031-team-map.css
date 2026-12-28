@@ -1,17 +1,34 @@
-/* the group of a team with several builders (round 103 C, part 3244): its list of questions, the plan as a map, and the bars of its
-   windows. The frame and its lights are the other team's (203) */
+/* the group of a team with several builders (round 103 C, part 3244): the plan as a map, the popup under it for what needs the user, the
+   opened agent over it, and the bars of its windows. The frame and its lights are the other team's (203) */
 .ttg>.tm-bar{height:48px;gap:12px;padding:0 10px 0 14px}.ttg>.tm-bar>b{flex:none;font-weight:600;font-size:calc(12.5px*var(--k))}
 .tt-goal{flex:1 1 0;min-width:0;color:var(--dim);font-size:calc(12.25px*var(--k));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ttg .tm-num{flex:0 1 auto;font-size:calc(11px*var(--k));font-variant-numeric:tabular-nums}
 .tmg.ttg.met .tm-num{color:light-dark(#187837,#5fe38a)}
 .tt-say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-/* what waits for the user */
-.tt-calls{position:absolute;left:10px;right:10px;top:48px;overflow:auto;border-radius:13px;background:light-dark(#fdf3e2,#33291b);box-shadow:inset 0 0 0 1.5px light-dark(rgba(190,115,0,.5),rgba(255,179,64,.65))}.tt-calls[hidden]{display:none}
-.tt-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 14px;font-size:calc(12.25px*var(--k))}.tt-ask+.tt-ask{box-shadow:inset 0 .5px 0 var(--i150)}
-.tt-ask p{flex:1 1 calc(230px*var(--k));min-width:0;margin:0;overflow-wrap:anywhere}.tt-ask p b{font-weight:600}.tt-ask p span{white-space:pre-wrap}
-.tt-ask small{display:block;color:var(--dim);font-size:calc(10.5px*var(--k))}.tt-ask small:empty,.tt-ask small[hidden]{display:none}.tt-ask .miss{color:light-dark(#985a04,#ffc069)}
-.tt-acts{display:flex;flex:0 1 auto;flex-wrap:wrap;gap:7px;min-width:0;max-width:100%}.tt-acts .mini{max-width:calc(230px*var(--k));overflow:hidden;text-overflow:ellipsis}
-.tt-field{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:7px}.tt-field small{flex:1 1 100%}.tt-field[hidden]{display:none}.tt-field .tt-own{flex:1;min-width:0;height:calc(26px*var(--k));padding:0 10px;border:0;border-radius:8px;background:var(--w280);box-shadow:inset 0 0 0 1px var(--i150);font-size:calc(12px*var(--k))}
+/* what needs the user: one popup at the bottom of the group, all of it one button */
+.tt-need{position:absolute;left:10px;right:10px;bottom:10px;display:flex;align-items:center;gap:13px;padding:11px 14px;border:0;border-radius:14px;color:var(--text);font:inherit;font-size:calc(11.5px*var(--k));line-height:1.35;text-align:left;cursor:pointer;
+  background:light-dark(#fdf3e2,#33291b);box-shadow:inset 0 0 0 1.5px light-dark(rgba(190,115,0,.5),rgba(255,179,64,.65)),0 8px 24px light-dark(rgba(190,115,0,.12),rgba(255,150,20,.12));transition:background-color .15s,scale .1s ease-out}.tt-need[hidden]{display:none}
+.tt-need:hover{background:light-dark(#faeacf,#3d3120)}.tt-need:active{scale:.99}
+.tt-nm{display:flex;flex:none}.tt-need .ai-mk{font-size:calc(16px*var(--k))}
+.tt-nt{flex:1;min-width:0}.tt-nt>*{display:block;overflow-wrap:anywhere}.tt-nt b{font-size:calc(12.5px*var(--k));font-weight:600}
+.tt-nt span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.tt-nt small{color:var(--dim);font-size:calc(10.5px*var(--k))}.tt-nt small:empty{display:none}
+.tt-ng{flex:none;padding:calc(5px*var(--k)) calc(12px*var(--k));border-radius:9px;background:var(--amber);color:#2a1a00;font-weight:600;white-space:nowrap}
+/* an agent over the map: its name, its window (an element of the board, over .tt-place) and what it asks. The ground covers the map */
+.tt-over{position:absolute;left:2px;right:2px;top:48px;bottom:2px;display:flex;flex-direction:column;border-radius:0 0 16px 16px;background:light-dark(#fbfbfc,#1b1b24)}.tt-over[hidden]{display:none}.tt-over:focus{outline:none}
+.tt-oh{display:flex;flex:none;align-items:center;gap:10px;padding:8px 12px;font-size:calc(12.25px*var(--k))}.tt-oh .ai-mk{font-size:calc(13px*var(--k))}.tt-oh b{flex:none;font-weight:600}
+.tt-ot{flex:1;min-width:0;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt-place{flex:1 1 0;min-height:110px;margin-bottom:10px}.tt-over.bare .tt-place{display:none}
+.tt-ask{display:flex;flex:0 1 auto;flex-direction:column;min-height:0;margin:0 8px 8px;padding:12px 14px;overflow:auto;border-radius:13px;font-size:calc(12.25px*var(--k));background:light-dark(#fdf3e2,#33291b);box-shadow:inset 0 0 0 1.5px light-dark(rgba(190,115,0,.5),rgba(255,179,64,.65))}
+.tt-ask:focus{outline:none}.tt-ask:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.tt-ask>*{flex:none}.tt-ask>b{font-weight:600;overflow-wrap:anywhere}.tt-ask p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.tt-ask small{display:block;margin-top:3px;color:var(--dim);font-size:calc(10.5px*var(--k))}.tt-ask small:empty{display:none}.tt-ask .miss{color:light-dark(#985a04,#ffc069)}
+.tt-acts{display:flex;flex-direction:column;align-items:stretch;gap:7px;margin-top:10px}.tt-acts>.pri{align-self:flex-start}
+/* a choice is a row with its number; long words wrap */
+.tt-ch{display:flex;align-items:center;gap:10px;width:100%;height:auto;min-height:calc(32px*var(--k));padding:6px 11px;border-radius:10px;font-size:calc(12px*var(--k));font-weight:500;text-align:left;white-space:normal}.tt-ch span{min-width:0;overflow-wrap:anywhere}
+.tt-ch i{display:grid;flex:none;place-items:center;width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:6px;background:var(--i140);font:600 calc(10.5px*var(--k))/1 var(--ui)}
+.tt-field{display:flex;gap:7px}.tt-field .mini{height:auto}.tt-field .tt-own{flex:1;min-width:0;height:calc(29px*var(--k));padding:0 11px;border:0;border-radius:9px;background:light-dark(#fff,var(--w280));box-shadow:inset 0 0 0 1px var(--i150);font-size:calc(12px*var(--k))}
+/* a push has no window: what the team did, and the question, whose buttons always show */
+.tt-over.bare .tt-ask{flex:0 1 auto}.tt-push>b:not(:first-child){margin-top:10px}.tt-push .tt-ship .tm-b{position:sticky;bottom:-10px;margin-bottom:-10px;padding:8px 0 10px;background:light-dark(#fdf3e2,#33291b)}
 /* how much of the plan is merged */
 .tt-far{position:absolute;left:14px;right:14px;top:43px;height:3px;border-radius:9px;background:var(--i090);overflow:hidden;pointer-events:none}
 .tt-far::after{content:"";position:absolute;inset:0;border-radius:9px;background:var(--green);transform-origin:0 0;scale:var(--far,0 1);transition:scale .5s var(--out)}
@@ -47,14 +64,17 @@
 .tt-task.need .gl{color:var(--amber)}.tt-task.need .gl::before{inset:2px;background:currentColor;box-shadow:none}.tt-task.need .gl svg{display:none}
 .tt-task.need .gl::after{content:"?";position:relative;color:#2a1a00;font:700 calc(11.4px*var(--k))/1 var(--ui)}
 /* build, check, review, merge */
-.tt-task .trk{grid-column:1/3;display:flex;gap:4px;margin-top:11px}.tt-task .trk[hidden],.tt-task .now[hidden]{display:none}
+.tt-task .trk{grid-column:1/3;display:flex;gap:4px;margin-top:11px}.tt-task :is(.trk,.now,.said)[hidden]{display:none}
 .tt-task .trk i{flex:1;height:4px;border-radius:9px;background:var(--i140);transition:background-color .4s}.tt-task .trk .ok{background:var(--green)}.tt-task .trk .on{background:var(--run)}.tt-task.need .trk .on{background:var(--amber)}
 .tt-task .now{grid-column:1/3;display:flex;gap:9px;margin:10px 0 0;color:var(--dim);font-size:calc(11px*var(--k));line-height:1.35}
 .tt-task .now .ai-mk{font-size:calc(10.2px*var(--k))}.tt-task .now>:last-child{min-width:0;padding-top:.1em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.tt-task .said{grid-column:1/3;margin:6px 0 0;color:var(--dim);font-size:calc(11px*var(--k));line-height:1.35;overflow-wrap:anywhere}
 .tt-loose{grid-column:1/-1;margin-top:16px;color:var(--dim);font-size:calc(11px*var(--k));text-align:center}.tt-map.under .tt-loose{margin-top:36px}.tt-loose[hidden]{display:none}.tt-loose p{margin:0}
-.ttg :is(.mini,.tt-own,.tt-map):focus-visible,.tt-stop:focus-visible{outline:2px solid var(--blue);outline-offset:1px}.tt-map:focus-visible{outline-offset:-3px}
+.ttg :is(.mini,.tt-own,.tt-map,.tt-need):focus-visible,.tt-stop:focus-visible{outline:2px solid var(--blue);outline-offset:1px}.tt-map:focus-visible{outline-offset:-3px}
 /* its windows: the name first, then what it may do */
 .tile.ttw .bar :is(b,.sh,.adm,.ai-mk,.ck-tag,.wg-w,.state,.ck-bell){display:none}.tile.ttw .bar{gap:9px}
+/* over the map: it can be lower than another window, and its name stands above it */
+.tile.ttw.tt-in{min-height:100px}.tile.ttw.tt-in .bar :is(.tm-role,.tt-mk){display:none}
 .tile.ttw .tm-role{padding:0;background:none;color:var(--text);font-size:calc(11.5px*var(--k));font-weight:600}
 /* the orchestrator's long word at the end leaves the time its place */
 .r1.tt-long>:is(.tk,.ck-cx):empty{display:none}.r1.tt-long .ck-tm{margin-left:auto}.r1.tt-long .ck-lb{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;padding:1px 5px}.ck-st .r1.tt-long{gap:5px}
@@ -68,7 +88,7 @@
   html:not(.lite) .ttg:not(.held) .tt-task.run .gl::before{animation:tt-turn 1.5s linear infinite}
   html:not(.lite) .ttg:not(.held) .tt-task.run .gl::after{animation:tt-beat 2.4s ease-in-out infinite}
   html:not(.lite) .ttg:not(.held) .tt-task .trk .on{animation:tt-beat 1.6s ease-in-out infinite}
-  html:not(.lite) .tt-task .now{animation:tt-rise .35s var(--out)}
+  html:not(.lite) :is(.tt-task .now,.tt-task .said,.tt-need,.tt-over>.tt-ask){animation:tt-rise .35s var(--out)}
   @keyframes tt-turn{to{transform:rotate(1turn)}}@keyframes tt-beat{50%{opacity:.35}}@keyframes tt-rise{from{opacity:0;transform:translateY(5px)}}}
-@media (prefers-reduced-motion:reduce){.tt-far::after,.tt-task,.tt-task :is(svg,.trk i),.tt-lines path{transition:none}}
-.lite :is(.tt-task,.tt-task svg,.tt-task .trk i,.tt-lines path){transition:none}.lite .tt-far::after{transition:none}
+@media (prefers-reduced-motion:reduce){.tt-need,.tt-far::after,.tt-task,.tt-task :is(svg,.trk i),.tt-lines path{transition:none}}
+.lite :is(.tt-need,.tt-task,.tt-task svg,.tt-task .trk i,.tt-lines path){transition:none}.lite .tt-far::after{transition:none}

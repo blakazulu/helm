@@ -214,7 +214,7 @@ test('an agent that is gone is not at work, whatever its last step was', () => {
 const page = () => {
   const said = [];
   const tmSay = (t, text, error = false) => { if (!t.tmHold) return; said.push([t.id, t.tmHold.n, text, error]); t.tmHold = null; };
-  const P = new Function('TMR', 'tmSay', part('3241-a-team-with-several-builders.js') + ';function ttSave(){}return{set:x=>{TT=x;},ttOf,ttSend,ttTake,ttOpen,ttTalk,ttOff,ttGone,ttCall};')(TMR, tmSay);
+  const P = new Function('TMR', 'tmSay', part('3241-a-team-with-several-builders.js') + ';function ttSave(){}return{set:x=>{TT=x;},ttOf,ttSend,ttTake,ttOpen:ttStill,ttTalk,ttOff,ttGone,ttCall};')(TMR, tmSay);
   const x = team();
   for (const a of x.S.agents) a.t = { id: a.id, tmHold: null };
   P.set(x.S);

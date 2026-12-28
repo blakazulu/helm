@@ -32,7 +32,7 @@ const KEYS=[
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
   {id:'app.size0',k:['Ctrl','0'],d:'Default text size (16px)'},
-  {id:'app.escape',k:['Esc'],d:'Close the open menu, popover, peek, Settings, the Control center, the Machine dropdown or the usage card',s:'Also the sidebar\'s folder filter, a problem card, the Captain\'s log, a Nova AI card and the popup when a team\'s goal is met (Stay, I will say later)'},
+  {id:'app.escape',k:['Esc'],d:'Close the open menu, popover, peek, Settings, the Control center, the Machine dropdown or the usage card',s:'Also the sidebar\'s folder filter, a problem card, the Captain\'s log, a Nova AI card, the opened agent of a team (Back to the plan) and the popup when a team\'s goal is met (Stay, I will say later)'},
   {id:'app.menu-keys',k:['↑','|','↓'],d:'Move through an open menu'},
   {id:'app.sections',k:['↑','|','↓'],d:'Previous or next section',s:'In the list of sections of Settings or the Control center, while it has the keys'},
   {id:'app.dialog',k:['Enter'],d:'Answer a question with its highlighted button',s:'Esc cancels. A held key never answers the next question'},

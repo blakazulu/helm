@@ -3,7 +3,7 @@ import { expect, test } from '../fixtures';
 
 /**
  * The plan of a team with several builders as a map (round 103 C, part 3244) in the demo, which plays a made-up run (ttDemo): its cards
- * and lines, the question over it, the window of the orchestrator, the narrow and the folded group, and the end with its popup (part 3245). What the cards and questions say is
+ * and lines, the popup for what needs the user and the agent that it opens, the window of the orchestrator, the narrow and the folded group, and the end with its popup (part 3245). What the cards and questions say is
  * decided in TMR (e2e/team-rules.test.mjs). The same view with the real engine: team-tree.spec.ts.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -21,8 +21,14 @@ const WANT = `(m=>m.cols.map(c=>c.map(x=>x.id).join()).join('|')+' '+m.lines.map
 async function toQuestion(page: Page) {
   await js(page, `(TT_DEMO_MS=150,document.querySelector('.banner')?.remove(),[...tiles].forEach(t=>closeTile(t)),
     teamStart(DEMO_TOP+'/pixel-notes','A login that holds',{manager:'claude',builder:'claude',reviewer:'claude'},0,'',null,{lim:{builders:2,reviewers:1,all:6}}).then(()=>1))`);
-  await expect(page.locator('.tt-ask')).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.locator('.tt-need')).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+}
+/** a click on the popup: the agent with its question, whose buttons take a click now */
+async function openAsk(page: Page) {
+  await page.locator('.tt-need').click();
+  await expect(page.locator('.tt-over .tt-ask')).toBeVisible();
+  await settle(page);
 }
 const over = async (page: Page) => {
   await js(page, 'Promise.resolve(TT&&ttClose()).then(()=>(TT_DEMO_MS=3200,1))');
@@ -42,6 +48,7 @@ const drawn = (page: Page) => js(page, 'new Promise(r=>{ttPaint();requestAnimati
 const settle = async (page: Page) => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
 /** the run to its end, where the popup comes */
 async function toEnd(page: Page) {
+  await openAsk(page);
   await page.locator('.tt-ask').getByRole('button', { name: 'A table' }).click();
   await expect(page.locator('.tmg.ttg')).toHaveClass(/\bmet\b/, { timeout: 20_000 });
   await expect(page.locator('.tt-pop')).toBeVisible();
@@ -56,14 +63,14 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
   // a draw that throws shows only as an error of the page
   test.afterEach(({ preview }) => { expect(preview.consoleErrors).toEqual([]); });
 
-  test('a run: the map, a question that is answered once, and the end', async ({ preview }) => {
+  test('a run: the map, one popup that opens the agent with its question, an answer once, and the end', async ({ preview }) => {
     const { page } = preview;
     try {
       await toQuestion(page);
-      const g = page.locator('.tmg.ttg'), ask = page.locator('.tt-ask'), two = card(page, 'Login history page');
+      const g = page.locator('.tmg.ttg'), need = g.getByRole('button', { name: 'Builder 2 waits for you. Answer' }), ask = page.locator('.tt-over .tt-ask'), two = card(page, 'Login history page');
       await expect(g).toHaveClass(/\bneed\b/);
-      await expect(ask).toContainText('Builder 2 waits for you. Should the history be a table or a timeline?');
-      await expect(ask.getByRole('button')).toHaveText(['A table', 'A timeline', 'Write an answer']);
+      await expect(need).toContainText(/Builder 2 waits for you\.\s*Should the history be a table or a timeline\?/);
+      await expect(ask).toHaveCount(0);
       await expect(two).toHaveClass(/\bneed\b/);
       await expect(two.locator('.st')).toHaveText('Waits for you');
       await expect(two.locator('.now')).toHaveText('Builder 2 waits for you');
@@ -74,11 +81,30 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       expect(await js(page, 'tiles.filter(t=>t.tm&&!t.mz).length')).toBe(0);
       await two.click();
       expect(await shown(page)).toBe('');
-      // a click made by a script answers nothing; a double click answers once
+      // under the map, inside the group. A click brings the one window of that agent, between its name and its question
+      expect(await js(page, "(r=>r('.tt-map').bottom<=r('.tt-need').top+1&&r('.tt-need').bottom<r('.tmg').bottom)(s=>document.querySelector(s).getBoundingClientRect())")).toBe(true);
+      await need.click();
+      await expect(need).toBeHidden();
+      expect(await shown(page)).toBe('b2');
+      await expect(page.locator('.tt-oh')).toContainText(/Builder 2\s*Login history page\s*Back to the plan/);
+      await expect(ask).toContainText('Should the history be a table or a timeline?');
+      await expect(ask.locator('[data-g=tta] span')).toHaveText(['A table', 'A timeline']);
+      await expect(ask.getByRole('textbox', { name: 'Your answer' })).toBeVisible();
+      await expect(ask).toBeFocused();
+      await expect.poll(() => js(page, "(r=>{const w=r('.tile.ttw:not(.mz)');return w.top>=r('.tt-oh').bottom-1&&w.bottom<=r('.tt-over .tt-ask').top;})(s=>document.querySelector(s).getBoundingClientRect())")).toBe(true);
+      await settle(page);
+      // a click made by a script answers nothing; a double click answers once, and all of it goes away
       await ask.getByRole('button', { name: 'A table' }).evaluate((b) => (b as HTMLElement).click());
       await expect(ask).toHaveCount(1);
+      // the made-up run stands still, so what is on the card can be read
+      await js(page, '(TT_DEMO_MS=4000,1)');
+      await settle(page);
       await ask.getByRole('button', { name: 'A table' }).dblclick();
       await expect(ask).toHaveCount(0);
+      expect(await shown(page)).toBe('');
+      await expect(page.locator('.tt-map')).toBeFocused();
+      await expect(two.locator('.said')).toHaveText('You said: A table');
+      await js(page, '(TT_DEMO_MS=150,1)');
       await expect(g).toHaveClass(/\bmet\b/, { timeout: 20_000 });
       await expect(g.locator('.tm-num')).toHaveText('Goal reached, waiting for your next goal');
       await expect(g.locator('.tt-task.done')).toHaveCount(2);
@@ -157,8 +183,10 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await expect(b).toHaveAttribute('aria-pressed', 'true');
       expect(await shown(page)).toBe('o');
       await expect.poll(() => on('.tile.ttw')).toBe(true);
-      // the question stays in reach over it
-      await expect(page.locator('.tt-ask')).toBeVisible();
+      // what needs the user stays in reach under it, and it has no question of its own
+      await expect(page.locator('.tt-need')).toBeVisible();
+      await expect(page.locator('.tt-ask')).toHaveCount(0);
+      expect(await js(page, "(r=>r('.tile.ttw:not(.mz)').bottom<=r('.tt-need').top)(s=>document.querySelector(s).getBoundingClientRect())")).toBe(true);
       // it shrinks into its button
       await b.click();
       expect(await shown(page)).toBe('');
@@ -222,17 +250,37 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
     const { page } = preview;
     try {
       await toQuestion(page);
-      const own = page.locator('.tt-ask [data-g=own]'), field = page.locator('.tt-own');
-      await own.focus();
+      const need = page.locator('.tt-need'), ask = page.locator('.tt-over .tt-ask'), field = page.locator('.tt-own');
+      await need.focus();
       await page.keyboard.press('Enter');
-      await expect(field).toBeFocused();
+      // on no button: a second Enter answers nothing
+      await expect(ask).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(ask).toHaveCount(1);
+      // Esc is Back to the plan, also from the field, and what was typed is there again
+      await field.focus();
+      await page.keyboard.type('A table, ');
       await page.keyboard.press('Escape');
-      await expect(field).toBeHidden();
-      await expect(own).toBeFocused();
+      await expect(ask).toHaveCount(0);
+      expect(await shown(page)).toBe('');
+      await expect(page.locator('.tt-map')).toBeFocused();
+      await settle(page);
+      await need.focus();
       await page.keyboard.press('Enter');
-      await page.keyboard.type('A table, newest first');
+      await expect(field).toHaveValue('A table, ');
+      await page.keyboard.press('Escape');
+      await expect(ask).toHaveCount(0);
+      await settle(page);
+      await openAsk(page);
+      // one in the terminal is for the program there
+      await js(page, "(TT.agents.find(a=>a.id==='b2').t.term.focus(),1)");
+      await page.keyboard.press('Escape');
+      await expect(ask).toHaveCount(1);
+      await field.focus();
+      await page.keyboard.press('End');
+      await page.keyboard.type('newest first');
       await page.keyboard.press('Enter');
-      await expect(page.locator('.tt-ask')).toHaveCount(0);
+      await expect(ask).toHaveCount(0);
       // the keys go to the map, which scrolls with them
       await expect(page.locator('.tt-map')).toBeFocused();
     } finally {
@@ -244,8 +292,17 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
     const { page } = preview;
     try {
       await toQuestion(page);
-      const ask = page.locator('.tt-ask');
-      await ask.getByRole('button', { name: 'Write an answer' }).click();
+      const ask = page.locator('.tt-over .tt-ask');
+      // nor does the popup in its first moment
+      await still(page, async () => {
+        await js(page, "(TT.asks.find(q=>q.st==='open').text='A table, or what?',1)");
+        await drawn(page);
+        await page.locator('.tt-need').click();
+        await expect(ask).toHaveCount(0);
+      });
+      await settle(page);
+      await openAsk(page);
+      await page.locator('.tt-own').click();
       await page.keyboard.type('newest first');
       await expect(ask).toContainText('A choice above sends these words too.');
       await still(page, async () => {
@@ -268,17 +325,38 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
     const { page } = preview;
     try {
       await toQuestion(page);
-      const look = page.locator('.tt-ask').filter({ hasText: 'The orchestrator needs you.' });
+      await js(page, '(TT_DEMO_MS=600000,1)');
+      await settle(page);
+      // it waits behind the question, which is older
+      const need = page.locator('.tt-need');
       await js(page, '(TT.agents[0].looked=1,ttPaint(),1)');
-      await expect(look.getByRole('button')).toHaveText(['Go to its window']);
-      await js(page, '(TT.agents[0].looked=false,ttPaint(),1)');
-      await expect(look).toHaveCount(0);
+      await expect(need.locator('small')).toHaveText('1 more waits after this');
+      await js(page, "(globalThis.__q=TT.asks.splice(0),ttPaint(),1)");
+      await expect(need).toContainText('The orchestrator needs you.');
+      await expect(need.locator('.tt-ng')).toHaveText('Look at it');
+      // only its window: there is nothing to answer here
+      await settle(page);
+      await need.click();
+      expect(await shown(page)).toBe('o');
+      await expect(page.locator('.tt-ask')).toHaveCount(0);
+      await page.locator('.tt-over [data-g=back]').click();
+      expect(await shown(page)).toBe('');
+      await js(page, '(TT.agents[0].looked=false,TT.asks.push(...__q),ttPaint(),1)');
+      await expect(need.locator('small')).toBeHidden();
       await js(page, "(TT.asks.find(q=>q.st==='open').text='A long question. '.repeat(60),1)");
       await drawn(page);
-      const out = () => js<string[]>(page, `(b=>['.tt-calls','.tt-map','.tile.ttw:not(.mz)'].filter(s=>[...document.querySelectorAll(s)].some(e=>e.getBoundingClientRect().bottom>b+1)))(TT.el.getBoundingClientRect().bottom)`);
+      const out = () => js<string[]>(page, `(b=>['.tt-need','.tt-map','.tt-over .tt-ask','.tile.ttw:not(.mz)'].filter(s=>[...document.querySelectorAll(s)].some(e=>e.getBoundingClientRect().bottom>b+1)))(TT.el.getBoundingClientRect().bottom)`);
       for (const h of [600, 'TM_LOW']) {
         await js(page, `(TT.rect.h=${h},teamFit(),1)`);
         expect(await out(), String(h)).toEqual([]);
+        await settle(page);
+        await openAsk(page);
+        await expect.poll(out, String(h)).toEqual([]);
+        // the window and the question do not cover each other, and the last button can be scrolled to
+        expect(await js(page, "document.querySelector('.tile.ttw:not(.mz)').getBoundingClientRect().bottom<=document.querySelector('.tt-over .tt-ask').getBoundingClientRect().top"), String(h)).toBe(true);
+        await page.locator('.tt-ask [data-g=ttsend]').scrollIntoViewIfNeeded();
+        await expect(page.locator('.tt-ask [data-g=ttsend]')).toBeInViewport();
+        await page.locator('.tt-over [data-g=back]').click();
       }
     } finally {
       await over(page);
@@ -304,6 +382,33 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await read.getByRole('button', { name: 'Not now' }).click();
       await read.getByRole('button', { name: 'Push' }).click();
       expect(await got()).toBe('false,true');
+    } finally {
+      await js(page, '(globalThis.__push&&(ttPush=__push),1)');
+      await over(page);
+    }
+  });
+
+  test('a push that a stopped team asks for is asked over the map', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      await page.locator('.tm-acts [data-g=stop]').click();
+      await expect(page.locator('.tt-need')).toBeHidden();
+      await js(page, "(globalThis.__push=ttPush,globalThis.__got=[],ttPush=y=>{__got.push(y);},Object.assign(TT,{st:'met',halted:true,ship:{st:'ask',n:1,msg:'Limit logins',files:[],branch:'main',top:TT.cwd}}),ttPaint(),1)");
+      await expect(page.locator('.tt-need')).toContainText('The orchestrator asks to push the work.');
+      await expect(page.locator('.tt-pop')).toHaveCount(0);
+      const ask = page.locator('.tt-over .tt-ask'), got = () => js(page, '__got.join()');
+      for (const [name, want] of [['Not now', 'false'], ['Push', 'false,true']]) {
+        await settle(page);
+        await openAsk(page);
+        await expect(ask.getByRole('heading', { name: 'Commit and push?' })).toBeVisible();
+        expect(await shown(page)).toBe('');
+        await ask.getByRole('button', { name, exact: true }).evaluate((b) => (b as HTMLElement).click());
+        await expect(ask).toHaveCount(1);
+        await ask.getByRole('button', { name, exact: true }).click();
+        await expect(ask).toHaveCount(0);
+        expect(await got()).toBe(want);
+      }
     } finally {
       await js(page, '(globalThis.__push&&(ttPush=__push),1)');
       await over(page);
@@ -400,7 +505,7 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await expect(page.locator('.tt-goal')).toHaveText(/Add a search\s+and a filter/);
       expect(await js(page, 'TT.agents[0].t===__o&&TT.st')).toBe('run');
       // the made-up run plays again
-      await expect(page.locator('.tt-ask')).toHaveCount(1, { timeout: 20_000 });
+      await expect(page.locator('.tt-need')).toBeVisible({ timeout: 20_000 });
       await settle(page);
       await toEnd(page);
       await expect(field).toHaveValue('');
@@ -447,7 +552,7 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await toQuestion(page);
       await page.locator('.tm-acts [data-g=stop]').click();
       await expect(page.locator('.tm-num')).toHaveText(/^Stopped, \d of 2 tasks merged$/);
-      await expect(page.locator('.tt-ask')).toHaveCount(0);
+      await expect(page.locator('.tt-need')).toBeHidden();
       await expect(page.locator('.tmg.ttg')).not.toHaveClass(/\b(met|need)\b/);
       await expect(page.locator('.tt-pop')).toHaveCount(0);
       await expect(page.locator('.tt-map')).toBeVisible();
@@ -463,12 +568,18 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
     const size = page.viewportSize()!;
     try {
       await toQuestion(page);
-      // a folded group keeps its question
+      // the opened agent goes away with the fold, and a folded group keeps the popup, which opens the group again
+      await openAsk(page);
       await page.locator('.tm-acts [data-g=fold]').click();
       await expect(page.locator('.tm-acts button')).toHaveText(['Pause', 'Stop', 'Open']);
-      await expect(page.locator('.tt-ask')).toBeVisible();
+      await expect(page.locator('.tt-over')).toBeHidden();
+      expect(await shown(page)).toBe('');
+      await expect(page.locator('.tt-need')).toBeVisible();
       await expect(page.locator('.tt-map')).toBeHidden();
-      await page.locator('.tm-acts [data-g=fold]').click();
+      await settle(page);
+      await openAsk(page);
+      expect(await js(page, 'TT.mode')).toBe('open');
+      await page.locator('.tt-over [data-g=back]').click();
       await expect(page.locator('.tt-map')).toBeVisible();
       // a narrow window of Nova: nothing is outside the board
       await page.setViewportSize({ width: 640, height: 900 });

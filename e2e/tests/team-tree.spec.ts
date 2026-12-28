@@ -77,13 +77,21 @@ async function team(page: Page, sandbox: string, name: string, lim: object, mana
     // its window may close before the answer can be read
     await ask(r, 'finish_work', { result: 'Good', problems: 0, still: 0 });
   };
-  /** an agent's question in the list over the map; its buttons take real clicks only, and none in its first moment */
+  /** an agent's question, opened by a click on the popup under the map (it has the oldest one only); its buttons take real clicks only, and none in its first moment */
   const card = async (id: string) => {
     const q = () => js<string>(page, `TMR.calls(TT).find(c=>c.agent==='${id}')?.id??''`);
     await expect.poll(q, { timeout: 60_000 }).not.toBe('');
-    const c = page.locator(`.tt-ask[data-q="${await q()}"]`);
+    const n = await q(), c = page.locator(`.tt-over .tt-ask[data-q="${n}"]`), wait = async () => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+    if ((await js(page, 'TT.ui.open')) !== n) {
+      // a preview that opened can lie over the group
+      await js(page, '(ttFront(),1)');
+      await expect(page.locator('.tt-need')).toBeVisible();
+      await wait();
+      if ((await js(page, 'TT.ui.call')) === n) await page.locator('.tt-need').click();
+      else await js(page, `(ttOpen('${n}'),1)`);
+    }
     await expect(c).toBeVisible();
-    await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+    await wait();
     return c;
   };
   /** the last answer a waiting call got */
@@ -276,7 +284,9 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await t.at('b1', 'Building');
       // an agent that rests for a minute gets a card of its own, which is no question of b1
       expect(await js(page, "TMR.asks(TT).filter(q=>q.agent==='b1').length")).toBe(0);
-      await expect(page.locator('.tt-ask:not([data-q^="look:"])')).toHaveCount(0);
+      await expect(page.locator('.tt-ask')).toHaveCount(0);
+      expect(await js(page, 'TT.agents.filter(a=>a.t&&!a.t.mz).length')).toBe(0);
+      await expect(onMap(page, 'Task 1')).toContainText('You said: Blue');
       expect(await t.call('o', 'get_work')).toMatch(/The user answered Builder 1 \(b1\)[^]*Blue/);
     });
   });
@@ -312,10 +322,9 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await js(page, `(${send}.click(),1)`);
       await t.at('b1', 'Waits for you');
       const card = await t.card('b1');
-      await expect(card.getByRole('button')).toHaveText(['Open the mockups', 'one.html', 'two.html', 'Write an answer']);
+      await expect(card.getByRole('button')).toHaveText(['Open the mockups', /one\.html$/, /two\.html$/, 'Send']);
       // the preview opened over the whole board: the team's button in the bar brings the team back over it
       await page.locator('.tm-sb').click();
-      await card.getByRole('button', { name: 'Write an answer' }).click();
       await card.getByRole('textbox').fill('but rounder');
       await card.getByRole('button', { name: 'two.html' }).click();
       expect(await t.reply(out)).toMatch(/mockups\/two\.html[^]*but rounder[^]*finish_work was not carried out/);
@@ -326,7 +335,8 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await t.write('b1', 'mockups/four.html', '<p>four</p>\n');
       const again = await t.ask('b1', 'finish_work', { result: 'Done' });
       await t.at('b1', 'Waits for you');
-      await expect((await t.card('b1')).getByRole('button')).toHaveText(['Open the mockups', 'four.html', 'three.html', 'Write an answer']);
+      await expect((await t.card('b1')).getByRole('button')).toHaveText(['Open the mockups', /four\.html$/, /three\.html$/, 'Send']);
+      await js(page, '(jump(svPreviews()[0],true),1)');
       expect(fs.readdirSync(path.join(t.dir, 'mockups', 'Task-1')).sort()).toEqual(['2', 'four.html', 'one.html', 'three.html']);
       await expect.poll(() => js(page, `!!${three}&&!${three}.classList.contains('cur')`)).toBe(true);
       await pick(three);
@@ -442,6 +452,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect(r.plan).toContain('A table or a list?');
       expect(r.plan).toContain('1. A table; 2. A list');
       // her press is refused, and one that a script makes counts for nothing
+      await t.card('b1');
       await expect(page.locator('.tt-ask [data-g=tta]')).toHaveCount(2);
       expect((await nova('use_app', { action: 'press', ref: await js(page, "seeRef(document.querySelector('.tt-ask [data-g=tta]'))") })).error).toContain('only you do');
       expect((await nova('use_app', { action: 'press', name: 'A table' })).ok).toBeFalsy();
@@ -563,7 +574,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await expect.poll(() => js(page, 'TT?.st'), { timeout: 60_000 }).toBe('run');
       await t.merged('1');
       expect(await t.call('o', 'get_work')).toMatch(/All parts are done[^]*task 1/);
-      // the question is back in the list, also while its agent has no window
+      // the question is back, also while its agent has no window
       const card = await t.card('b2');
       await card.getByRole('button', { name: 'Blue' }).click();
       expect(await t.call('b2', 'get_work')).toMatch(/Do part 2[^]*Which color\?[^]*Blue/);
@@ -602,10 +613,10 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
       for (const id of ['b1', 'b2']) await t.at(id, 'Waits for you');
       const card = await t.card('b1');
-      await expect(card).toContainText('Builder 1 waits for you. Codex asks whether to trust this folder. Answer in its window.');
-      await expect(card.getByRole('button')).toHaveText(['Go to its window']);
-      await card.getByRole('button').click();
-      // the group stays as it is: no window of an agent comes by itself. The question stays too, and on a reminder or a Stop nothing goes there
+      // its window, with what Nova knows under it and nothing to answer here. It stays, and on a reminder or a Stop nothing goes there
+      await expect(card).toContainText('Codex asks whether to trust this folder. Answer in its window.');
+      await expect(card.getByRole('button')).toHaveCount(0);
+      expect(await js(page, 'TT.agents.filter(a=>a.t&&!a.t.mz).map(a=>a.id).join()')).toBe('b1');
       await js(page, "(tmType(TT.agents.find(a=>a.id==='b1').t,'Go on.'),1)");
       await page.waitForTimeout(5000);
       await expect(card).toBeVisible();
@@ -614,6 +625,7 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       await js(page, "(TT.agents.find(a=>a.id==='b1').t.term.input('\\r'),1)");
       await t.at('b1', 'Building');
       await expect(card).toHaveCount(0);
+      expect(await js(page, 'TT.agents.filter(a=>a.t&&!a.t.mz).length')).toBe(0);
       await expect.poll(() => got('b1'), { timeout: 20_000 }).toBe('\rGo on.\r');
       await t.at('b2', 'Waits for you');
       await js(page, '(ttStop(),1)');
@@ -657,7 +669,8 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       await pop.getByRole('button', { name: 'Stay, I will say later' }).click();
       await expect(pop).toBeHidden();
       // "Look at it" brings the popup back, with the question in view and what was typed
-      await page.locator('.tt-ask').getByRole('button', { name: 'Look at it' }).click();
+      await wait();
+      await page.getByRole('button', { name: 'The orchestrator asks to push the work. Look at it' }).click();
       await expect(pop).toContainText(/Part 1 is written\.[^]*All 12 tests pass\.[^]*Commit and push\?[^]*Add part 1/);
       await expect(pop.getByRole('heading', { name: 'Commit and push?' })).toBeInViewport();
       await expect(field).toHaveValue('Add part 2');
