@@ -559,14 +559,32 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     await expect(gp.locator('.g-head b')).toHaveText('alpha');
     await hoverAway(page);
     await expect(gp).not.toHaveClass(/\bon\b/);
-    // folded: one chip per project in use (beta is clean, so it needs a window), a dot on alpha only
+    // folded: one card per project in use (beta is clean, so it needs a window)
     await expect(page.locator('#rail-chips .chip')).toHaveCount(1);
     await read(page, `createTerm({cwd:${JSON.stringify(path.join(sandbox, 'beta'))},x:60,y:60})`);
     await page.locator('#side-btn').click();
     await settledWidth(page);
     const chips = page.locator('#rail-chips .chip');
-    await expect(chips).toHaveText(['AL', 'BE']);
-    expect(await chips.evaluateAll((cs) => cs.map((c) => !!c.querySelector('.dot')))).toEqual([true, false]);
+    await expect(chips.locator('.rm')).toHaveText(['AL', 'BE']);
+    await expect(chips.locator('.rn')).toHaveText(['alpha', 'beta']);
+    // the line: alpha's changed files (no window is in it), beta's one window
+    await expect(chips.locator('.rs .rt')).toHaveText(['2 changed', '1 open']);
+    await expect(chips.nth(0)).toHaveAttribute('aria-label', 'alpha, 2 changed');
+    await expect(chips.nth(1)).toHaveAttribute('aria-label', 'beta, 1 open');
+    // the mark for changes, the orange dot before the line, is on alpha only
+    await expect(chips.locator('.rs')).toHaveClass(['rs chg', 'rs idle']);
+    const orange = await page.evaluate(() => {
+      const p = document.body.appendChild(document.createElement('i'));
+      p.style.background = 'var(--orange)';
+      const c = getComputedStyle(p).backgroundColor;
+      p.remove();
+      return c;
+    });
+    const marks = chips.locator('.rs > i');
+    await expect(marks).toHaveCount(2);
+    await expect(marks.nth(0)).toBeVisible();
+    await expect(marks.nth(0)).toHaveCSS('background-color', orange);
+    await expect(marks.nth(1)).not.toHaveCSS('background-color', orange);
     // alpha: 1 modified + 1 untracked, on main, no remote
     await chips.nth(0).hover();
     await expect(gp).toHaveClass(/\bon\b/);
