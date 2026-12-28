@@ -34,7 +34,7 @@ test.describe('AI agents (app)', { tag: ['@app', '@agents'] }, () => {
     const dir = path.join(sandbox, '.codex', 'sessions', '2026', '12', '24');
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `rollout-${id}.jsonl`), JSON.stringify({ timestamp: ts, type: 'session_meta', payload: { id, cwd, timestamp: ts, source: 'cli' } }) + '\n');
-    await js(page, '(__t.aiAsk=0,aiSession(__t))');
+    await js(page, '(__t.aiSidAt=0,aiSession(__t))');
     expect(await js(page, '__t.sid')).toBe(id);
     await expect.poll(() => js<string>(page, "JSON.stringify((store.get('canvas-terminal-layout')||[]).filter(s=>s.ai).map(s=>[s.ai,s.sid]))")).toBe(JSON.stringify([['codex', id]]));
     await js(page, "aiOpen('codex',rootPath,{sid:__t.sid}).then(t=>{window.__r=t;return 1})");
@@ -75,4 +75,63 @@ for (const w of ['app', 'demo'] as const)
     };
     if (w === 'app') test('the + menu and the cards', async ({ app }) => flow(app.page));
     else test('the + menu and the cards', async ({ preview }) => flow(preview.page));
+  });
+
+for (const w of ['app', 'demo'] as const)
+  test.describe(`AI agents: a Codex window that waits for you (${w})`, { tag: [`@${w}`, '@agents'] }, () => {
+    // Codex has no hook for the answer: its title says "Action Required", blinking, for as long as it waits
+    const flow = async (page: Page) => {
+      await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&tiles.length>0'), { timeout: 30_000 }).toBe(true);
+      const ready = (name: string) =>
+        expect.poll(() => js<boolean>(page, `(t=>t.state==='idle'&&!!t.term.buffer.active.getLine(0)?.translateToString(true))(${name})`), { timeout: 20_000 }).toBe(true);
+      const title = (name: string, text: string) => js(page, `new Promise(r=>${name}.term.write('\\x1b]0;${text}\\x07',()=>r(1)))`);
+      const hook = (event: string) => js(page, `(aiHook(__t,{event:'${event}',ts:Math.max(Date.now(),(__t.aiTs||0)+1),session:''}),1)`);
+      const now = () => js<string>(page, "[__t.aiSt||'',__t.state].join()");
+      await js(page, "(window.__t=createTerm({cwd:rootPath,x:40,y:40,w:480,h:260,ai:'codex'}),1)");
+      await ready('__t');
+      // busy from here to the end, so no new busy edge can end the waiting (aiEdge)
+      await js(page, "(setState(__t,'busy'),1)");
+
+      // a title without the words changes nothing by itself
+      await hook('UserPromptSubmit');
+      await title('__t', '* nebula-app');
+      expect(await now()).toBe('working,busy');
+
+      // it waits through every blink, and goes on with the first title without the words
+      await hook('PermissionRequest');
+      expect(await now()).toBe('waiting,busy');
+      for (const x of ['[ ! ] Action Required | nebula-app', '[ . ] Action Required | nebula-app', '[ ! ] Action Required | nebula-app']) {
+        await title('__t', x);
+        expect(await now()).toBe('waiting,busy');
+      }
+      await title('__t', '* nebula-app');
+      expect(await now()).toBe('working,busy');
+
+      // a second question, whose title comes before its hook
+      await title('__t', '[ ! ] Action Required | nebula-app');
+      expect(await now()).toBe('working,busy');
+      await hook('PermissionRequest');
+      expect(await now()).toBe('waiting,busy');
+      await title('__t', '* nebula-app');
+      expect(await now()).toBe('working,busy');
+
+      // a turn that is over stays over
+      await title('__t', '[ ! ] Action Required | nebula-app');
+      await hook('Stop');
+      await title('__t', '* nebula-app');
+      expect(await now()).toBe('done,busy');
+      // only whether the words are there is kept, never the title
+      expect(await js(page, "[__t.aiAsk,Object.values(__t).some(v=>typeof v==='string'&&v.includes('Action Required'))]")).toEqual([false, false]);
+
+      // a Claude window, an OpenCode window and a plain terminal ignore titles
+      await js(page, "(window.__c=openAgent(rootPath,{cmd:'echo hi'}),window.__o=createTerm({cwd:rootPath,x:80,y:80,w:480,h:260,ai:'open'}),window.__p=createTerm({cwd:rootPath,x:120,y:120,w:480,h:260}),1)");
+      for (const name of ['__c', '__o', '__p']) {
+        await js(page, `(${name}.aiSt='waiting',1)`);
+        await title(name, '[ ! ] Action Required | nebula-app');
+        await title(name, '* nebula-app');
+        expect(await js(page, `[${name}.aiSt,'aiAsk' in ${name}]`)).toEqual(['waiting', false]);
+      }
+    };
+    if (w === 'app') test('goes on when its title no longer asks', async ({ app }) => flow(app.page));
+    else test('goes on when its title no longer asks', async ({ preview }) => flow(preview.page));
   });

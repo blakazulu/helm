@@ -55,6 +55,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   if(t.elevated){const a=document.createElement('span');a.className='adm';a.textContent='ADMIN';a.dataset.tip='Running as administrator';tag.after(a);}
   wgChip(t);capWin(t);if(!agent&&!ai)tfBarBtn(t);
   sess.onState(s=>{setState(t,s);if(ai==='codex'){aiEdge(t,s);if(s==='idle')aiSession(t);}});
+  if(ai==='codex')term.onTitleChange(x=>aiTitle(t,x));
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */
   /* each chunk is acknowledged once xterm has parsed it (the Nova app's flow control; elsewhere ack is absent) */
   let ran=!run;sess.onData(d=>{if(sess.ack)term.write(d,()=>sess.ack(d.byteLength??d.length));else term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(async()=>{const line=await run;if(t.state==='dead'||!tiles.includes(t))return;tfMark(t,'\r',true);sess.write(line+'\r');},REAL?500:300);}});

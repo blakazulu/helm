@@ -69,9 +69,9 @@ function aiItems(label,cwd,at,keyed){
 /* Codex writes its session once it is used: asked when the window goes quiet, until it is known. Two windows of one folder
    without one cannot be told apart, so neither asks (it then reopens as a new session) */
 async function aiSession(t){
-  if(!IN_TAURI||t.ai!=='codex'||t.sid||t.aiAsk>Date.now()-4000)return;
+  if(!IN_TAURI||t.ai!=='codex'||t.sid||t.aiSidAt>Date.now()-4000)return;
   if(tiles.some(o=>o!==t&&o.ai==='codex'&&!o.sid&&o.state!=='dead'&&FS.norm(o.cwd)===FS.norm(t.cwd)))return;
-  t.aiAsk=Date.now();
+  t.aiSidAt=Date.now();
   const id=await desktop.nova.codexSession(t.cwd,t.aiAt,tiles.filter(o=>o.ai==='codex'&&o.sid).map(o=>o.sid)).catch(()=>null);
   if(SESSION_ID.test(id||'')&&!t.sid&&tiles.includes(t)){t.sid=id;saveLayout();}}
 
@@ -139,7 +139,13 @@ function aiHook(t,s){
 function aiState(t,st){
   const was=t.aiSt||'';if(was===st)return;t.aiSt=st;ckDot(t);svPaint();log.debug('agents','codex state',{from:was,to:st});
   if(st==='waiting'||st==='done'&&was)aiNote(t,st);}
-/* its question is answered in its own window: the terminal goes on, and so does the state */
+/* Codex has no hook for the user's answer, but its title says "Action Required" for as long as it waits: once the words go, it
+   is at work again. A working Codex changes its title ten times a second, so this stays one look at the text. Only whether
+   the words are there is kept (t.aiAsk): the title itself is never kept or logged */
+function aiTitle(t,title){
+  if(t.ai!=='codex')return;const ask=title.includes('Action Required');if(ask===!!t.aiAsk)return;
+  t.aiAsk=ask;if(!ask&&t.aiSt==='waiting')aiState(t,'working');}
+/* the same without a title (the user can turn it off in Codex): the terminal was quiet while it asked, and goes on */
 function aiEdge(t,s){if(s==='busy'&&t.aiSt==='waiting'&&Date.now()-t.aiTs>1500)aiState(t,'working');}
 function aiNote(t,st){
   ckPing(t,st);if(SET.notify===false||!(document.hidden||!document.hasFocus()||!ckSeen(t)))return;
