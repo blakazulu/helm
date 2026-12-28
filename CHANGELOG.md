@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.25.0] - 2026-12-28
+## [0.25.1] - 2026-12-28
 
 ### Changed
 - A team with several builders shows its plan as a map: a card for each task with how far it is and who is on it, and lines to the tasks that wait for it. The windows of its agents stay out of the way, and Orchestrator in the team's bar brings the orchestrator's window back.
@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When an agent of a team made mockups, you pick one inside the team: one large live view, a small picture of each, and a button for each answer. The preview window no longer opens by itself for them; Open full size opens it. In the field for your wish, Enter goes to the Use button and Shift+Enter asks for another round.
 - A team's agents use Nova's own browser when they need one. The team asks you about a website in that popup, and with "Work without asking me for permission" on its agents open websites there without asking. Pages on your own PC (localhost) need no question. When an agent leaves the team, its pages close, but a page that you took over stays open for you.
 - The window shortcuts and every jump to a window treat a team as one window: they bring the whole team, and fold, fill, minimize and close act on it while it is in front. When a team in front closes, the next window comes to the front and gets the keyboard. An agent that opens in a team no longer comes before the window you work in. No button that Nova AI presses in a team hides a window you are typing in. While you type in the team, none takes the keyboard from you either, and the same goes when you ask her to pause or stop the team. While you type somewhere else, her Close, Stop and See changes can: they open a question or a sheet, which gets the keyboard.
-- Claude, Codex and OpenCode windows now start without asking for permission before they run a command or change a file. Settings > Agents turns it off. A team has its own switch.
+- Claude, Codex and OpenCode windows now start without asking for permission before they run a command or change a file. Settings > Agents has a switch for this under each agent, so Claude Code can work without asking while Codex asks, or the other way round. A team has its own switch.
 - A team's "Work without asking me for permission" (before: "Builders do not ask for permission") now covers every agent: the orchestrator, the builders and the reviewers. It is on at first, and Nova remembers your choice. With it on, Codex reviewers run without Codex's sandbox, so they can run your project's tests. A team that Nova AI starts by voice still has it off.
 - In a team, Codex agents are now held back from the Git commands that belong to Nova, such as a commit or a push, as Claude agents are. This comes with Codex live status. If Settings > Agents says that it is not installed, click Install there. Codex asks you once to review the new hook.
 - The minimized sidebar shows a small card for each project: its letters, its name and one line with what matters most now, such as "Needs you", "CI failed", "Working" or the port of its dev server. Before, it showed only letters with small dots around them.

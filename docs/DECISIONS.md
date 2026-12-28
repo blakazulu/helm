@@ -1109,7 +1109,7 @@ Design: `docs/superpowers/specs/2026-12-28-team-map-design.md`. Mockups: `mockup
 7. **Codex reviewers may run programs** (Playwright, FFmpeg) to check the work. The user was told that they then run outside Codex's sandbox, so only their instructions keep them from changing files.
 8. **When a team needs a browser, it uses Nova's inner browser.**
 9. **Three faults of that run are fixed together with the view:** mockups that kept coming back, Codex agents that kept asking for permission, and "waits for you" that stayed after the answer.
-10. **His own Claude, Codex and OpenCode windows also start without asking,** as a saved setting that is on at first. "For my personal settings that should be saved, I want permission-free work by default as well"; asked again, he said yes.
+10. (Since the same day each agent has a switch of its own for this, under its row in Settings > Agents, at the user's request; the team's stays separate.) **His own Claude, Codex and OpenCode windows also start without asking,** as a saved setting that is on at first. "For my personal settings that should be saved, I want permission-free work by default as well"; asked again, he said yes.
 11. **With the switch on, a team's agents open any website in Nova's browser without the question.** The user was told that the browser has his sign-ins, so an agent could act on a site as him, and that this cannot always be undone.
 12. **The design is approved.**
 

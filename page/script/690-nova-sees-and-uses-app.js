@@ -260,7 +260,7 @@ const NOVA_PRESS_NEVER=[
   /* the inner browser (parts 326 and 327): which site an agent may use, what Point sends, Take over, and what is allowed or kept in Settings */
   {sel:'.br-ask button,.br-note button,.br-note textarea,.br-drive button,[data-sw="agentWeb"],[data-act^="web-"]',why:'Only you decide what agents do in the browser: click it yourself.'},
   /* Settings > Agents: whether the user's own agent windows ask before they act (part 135, agFree) */
-  {sel:'[data-sw="agentFree"]',why:'Only you decide whether agents ask for permission: click it yourself in Settings > Agents.'},
+  {sel:'[data-ai="free"]',why:'Only you decide whether agents ask for permission: click it yourself in Settings > Agents.'},
   /* the task card's Keep waiting (slice 6, Task 3): after a restart a stored task goes into Claude only by the user's click */
   {sel:'[data-tk="keep"]',why:'Only you let a task wait again after Nova restarted: click Keep waiting.'},
   /* NOVA AI, its key and Nova AI's menu item "Start a talk" / "End the talk" */

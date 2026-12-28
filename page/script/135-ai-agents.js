@@ -42,14 +42,19 @@ function aiCmd(id,sh,sid,more=''){
 /* the line for a Claude window: 'claude' as given, unless a terminal would not find or run it by that name (an install made
    while Nova runs, npm's .ps1). A Linux shell has a Claude of its own */
 const aiClaudeCmd=(cmd,sh)=>shellBase(sh.id)==='wsl'?cmd:cmd.replace(/^claude(?=\s|$)/,()=>aiCmd('claude',sh));
-/* the user's own windows start without asking for permission (Settings > Agents, SET.agentFree, on unless turned off): cmd with
+/* the user's own windows start without asking for permission (a switch under each agent in Settings > Agents, on unless turned off).
+   SET.agentFree is true or false for all (as it was first saved), or {id: on}. agFree: cmd with
    the program's flag right after its name. Never for a team's window or a helper: those have the team's own switch (TMR.flags,
    part 323). A command that is not the program's plain name, or that says itself how it asks, stays as it is */
 const AG_FREE={claude:'--dangerously-skip-permissions',codex:'--dangerously-bypass-approvals-and-sandbox',open:'--auto'};
 const AG_FREE_SAY={n:'Agents work without asking for permission',s:'They run commands and change files without asking.'};
+/* what each program calls it */
+const AG_FREE_AS={claude:'Bypass permissions',codex:'YOLO mode',open:'Auto mode'};
+const agFreeOn=id=>{const f=SET.agentFree;return f&&typeof f==='object'?f[id]!==false:f!==false;};
+function agFreeSet(id,on){SET.agentFree=Object.fromEntries(AIS.map(a=>[a.id,a.id===id?on:agFreeOn(a.id)]));applySettings(true);}
 function agFree(id,cmd){
   const f=AG_FREE[id],bin=aiOf(id)?.bin,has=x=>new RegExp('\\s'+x+'(?=[\\s=]|$)').test(cmd);
-  if(SET.agentFree===false||!f||cmd.trim().split(/\s/)[0]!==bin||has(f)||id==='claude'&&has('--permission-mode'))return cmd;
+  if(!agFreeOn(id)||!f||cmd.trim().split(/\s/)[0]!==bin||has(f)||id==='claude'&&has('--permission-mode'))return cmd;
   return cmd.replace(bin,()=>bin+' '+f);}
 /* opens an agent's window; null when it is not on this PC (a toast says so) */
 /* role: a helper or a team's member (parts 136 and 324) */
@@ -117,25 +122,32 @@ function aiSays(a){
   if(i.signed===true)return '<span class="ok">Installed, signed in</span>';
   if(i.signed===false||i.fresh)return `<span class="ok">Installed.</span> <span class="no">It asks for ${a.acc} when it first opens</span>`;
   return '<span class="ok">Installed</span>';}
-function aiRows(){
+/* free: with the switch for permission under each agent that is on (Settings only) */
+function aiRows(free){
   return AIS.map(a=>{const on=AIC.on.includes(a.id),many=AIC.on.length>1;
     const end=AIC.inst[a.id]?'<button class="mini" data-ai="show">Show</button>'
       /* an agent that is on keeps its switch while it is missing, so it can be turned off */
       :(aiHere(a.id)||!AIC.info?'':`<button class="mini" data-ai="install">Install</button>`)
        +(aiHere(a.id)||on?(on&&many?`<button class="ai-1st" data-ai="first" aria-pressed="${AIC.first===a.id}">${AIC.first===a.id?'Opens first':'Open this first'}</button>`:'')
        +`<button class="switch" role="switch" data-ai="on" aria-label="${a.n}" aria-checked="${on}"></button>`:'');
-    return `<div class="ai-ln" data-id="${a.id}">${aiMark(a)}<div class="lb"><b>${a.n}</b><small>${aiSays(a)}</small></div>${end}</div>`;}).join('');}
+    return `<div class="ai-ln" data-id="${a.id}">${aiMark(a)}<div class="lb"><b>${a.n}</b><small>${aiSays(a)}</small></div>${end}${free&&on?`<div class="ai-free"><div class="lb">Work without asking for permission<small>${AG_FREE_AS[a.id]}: runs commands and changes files without asking</small></div><button class="switch" role="switch" data-ai="free" aria-label="${a.n}: work without asking for permission" aria-checked="${agFreeOn(a.id)}"></button></div>`:''}</div>`;}).join('');}
+/* a switch for permission was turned: only that switch changes, so it keeps its movement and the keys */
+function aiFreeSync(){
+  for(const el of PF.el?.querySelectorAll('[data-ai-list]')||[]){
+    for(const b of el.querySelectorAll('[data-ai=free]'))b.setAttribute('aria-checked',String(agFreeOn(b.closest('.ai-ln').dataset.id)));
+    if(el._h)el._h=aiRows(true);}}
 /* repaints every list on screen, and keeps the keys on the control that had them */
 function aiPaint(){
-  for(const el of document.querySelectorAll('[data-ai-list]')){const h=aiRows();if(el._h===h)continue;
+  for(const el of document.querySelectorAll('[data-ai-list]')){const h=aiRows(!!PF.el?.contains(el));if(el._h===h)continue;
     const f=el.contains(document.activeElement)?document.activeElement:null,id=f?.closest('.ai-ln')?.dataset.id,k=f?.dataset.ai;
     el._h=h;el.innerHTML=h;
-    /* the permission switch is under it (pfFreeTakes) */
+    /* the permission switches are in it (pfFreeTakes) */
     if(PF.el?.contains(el))PF.freeAt=Date.now();
     if(id)(el.querySelector(`.ai-ln[data-id="${id}"] [data-ai="${k}"]`)||el.querySelector(`.ai-ln[data-id="${id}"] button`))?.focus({preventScroll:true});}}
 document.addEventListener('click',e=>{
   const b=e.target.closest?.('[data-ai-list] [data-ai]');if(!b)return;const id=b.closest('.ai-ln').dataset.id,k=b.dataset.ai;
   if(k==='on')aiSet(id,!AIC.on.includes(id));
+  else if(k==='free'){if(pfFreeTakes(e))agFreeSet(id,!agFreeOn(id));}
   else if(k==='first'){AIC.first=id;aiSaved();}
   /* it runs the maker's installer: only the user's own click (Nova AI's press is refused too, NOVA_PRESS_NEVER) */
   else if(k==='install'){if(e.isTrusted)aiInstall(id);}

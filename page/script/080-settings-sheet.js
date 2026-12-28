@@ -7,7 +7,7 @@
    keyboard). Every change applies at once (applySettings) and is kept as before (canvas-terminal-settings,
    canvas-terminal-shell; Start as administrator in the app's settings file). */
 const NOVA_REPO='https://github.com/blakazulu/nova';
-const PF={el:null,scrim:null,cur:'appearance',last:'appearance',back:null,raf:0,version:null,closing:null,rec:null,msg:null,/* when the row of agentFree was last drawn or moved */freeAt:0};
+const PF={el:null,scrim:null,cur:'appearance',last:'appearance',back:null,raf:0,version:null,closing:null,rec:null,msg:null,/* when the permission switches (agentFree) were last drawn or moved */freeAt:0};
 /* the permission switch takes only the user's own click, once for a double click, and not one that was meant for what stood
    there before (TT_TWICE, part 3241) */
 const pfFreeTakes=e=>e.isTrusted===true&&!(e.detail>1)&&Date.now()-PF.freeAt>=TT_TWICE;
@@ -37,7 +37,7 @@ const PF_SECTIONS=[
  {id:'terminal',name:'Terminals',g:'Work',ic:'term',k:'terminal history scrollback lines search find file names contents shift twice terminal index ripgrep default shell new terminal powershell cmd command prompt bash git wsl'},
  {id:'browser',name:'Browser',g:'Work',ic:'web',k:'browser web links websites sites agents allowed always cookies sign in clear browsing data history'},
  {id:'ship',name:'Pushing',g:'Work',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
- {id:'agents',name:'Agents',g:'AI',ic:'spark',k:'agents auto-model mods watch codex opencode openai team together help orchestrator builder reviewer install opens first default claude code hooks cockpit install uninstall effort slider models gpt status row'},
+ {id:'agents',name:'Agents',g:'AI',ic:'spark',k:'agents asking for permission without asking bypass permissions skip yolo auto-model mods watch codex opencode openai team together help orchestrator builder reviewer install opens first default claude code hooks cockpit install uninstall effort slider models gpt status row'},
  {id:'backup',name:'Backup',g:'AI',ic:'cloud',k:'backup back up restore save saved upload github repo private claude-config new pc other pc computer setup copy claude codex rules hooks skills memory'},
  {id:'nova',name:'Nova AI',g:'AI',ic:'nova',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text wake word hey nova hands free background listening apply sample samples chime done finished tell do not disturb quiet hours memory remember notes profile about you folder'},
  {id:'novaapi',name:'Nova AI keys and usage',g:'AI',ic:'key',k:'nova api google ai key keys gemini free paid credential manager studio usage used today limit limits quota tokens minutes tavily web search answers internet browse'},
@@ -169,14 +169,14 @@ const PF_ROW={
  notifyText:()=>`<div class="pf-row"><div class="lb">Show the message in notifications${pfHint('Adds the question itself, not only the project name',"Off: a notification says only the project and what happened (\"alpha needs you\"). On: it also shows the question or the last line from that Claude's screen (for a watch, its new output), which Windows may keep in its notification list.")}</div>${pfSwitch('notifyText','Show the message in notifications',SET.notifyText)}</div>`,
  /* only with the auto-model mod (AM.all): the choice for every session */
  autoModels:()=>`<div data-am="all">${AM.all?amRows(AM.all):''}</div><p class="am-n">For every Claude session. The gear in a Claude window changes only that one. <button class="pf-more" data-more aria-expanded="false">More</button></p><p class="am-n long" hidden>This applies right away, to subagents too, and also to a session that has its own choice. ${AM_MORE}</p>`,
- ais:()=>{aiLook(true);return `<div class="ai-list" data-ai-list>${aiRows()}</div>`;},
+ ais:()=>{aiLook(true);return `<div class="ai-list" data-ai-list>${aiRows(true)}</div>`;},
  claudeRow:()=>`<div class="pf-row"><div class="lb">Claude status in Nova${pfHint('Model, context and what is running, under each Claude window',"It takes the place of Claude Code's status line, and your limits are at the top of Nova. Your own status line command still runs, unseen, in case it does more than draw. Claude Code outside Nova, and its settings, stay as they are. Applies to new Claude windows.")}</div>${pfSwitch('claudeRow','Claude status in Nova',SET.claudeRow!==false)}</div>`,
  hooks:()=>IN_TAURI?`<div class="pf-row top"><div class="lb">Claude Code hooks${pfHint('Claude tells Nova the moment it needs you',"Claude Code tells Nova when it starts, waits and stops (a small file per window, never your prompts). The hooks also say which subagents and background commands run, and tell each Claude in a Nova window to save HTML mockups in the project's mockups folder, where Nova shows them. Install adds six entries to Claude Code's settings.json, after a backup (kept with Nova's own data); nothing else changes. Applies to new Claude sessions.")}<small data-out="hooks">Checking…</small></div><button class="mini" data-act="hooks-install" hidden>Install…</button><button class="mini" data-act="hooks-uninstall" hidden>Uninstall</button></div>`
   :`<div class="pf-row top"><div class="lb">Claude Code hooks<small>In the Nova desktop app, Claude Code hooks can tell Nova when an agent waits. Here Nova reads each Claude window's screen.</small></div></div>`,
  /* only with more than one agent on (part 136) */
  agentHelp:()=>`<div class="pf-row"><div class="lb">Agents can ask each other for help${pfHint('Tell one agent to get help from another, and Nova opens it','Nova asks you before a second agent starts. Each agent window Nova opens gets a small tool for this; the settings of the agents themselves do not change. Applies to new windows.')}</div>${pfSwitch('agentHelp','Agents can ask each other for help',SET.agentHelp!==false)}</div>`,
- /* the user's own agent windows (agFree, part 135) */
- agentFree:()=>`<div class="pf-row"><div class="lb">${AG_FREE_SAY.n}${pfHint(AG_FREE_SAY.s,'A command could reach anything on this PC. It holds for the Claude, Codex and OpenCode windows you open from now on, not for a team, which has its own switch.')}</div>${pfSwitch('agentFree',AG_FREE_SAY.n,SET.agentFree!==false)}</div>`,
+ /* under the agents and their permission switches (aiRows, agFree, part 135) */
+ freeNote:()=>`<p class="am-n">A permission switch counts for the windows you open from now on. <button class="pf-more" data-more aria-expanded="false">More</button></p><p class="am-n long" hidden>With it on, a command could reach anything on this PC. A team does not follow these switches: it has its own, in the window that starts it.</p>`,
  /* the inner browser (parts 326 and 327) */
  webIn:()=>`<div class="pf-row"><div class="lb">Open web links in Nova<small>Off: they open in your own browser</small></div>${pfSwitch('webIn','Open web links in Nova',SET.webIn)}</div>`,
  agentWeb:()=>`<div class="pf-row"><div class="lb">Agents can use the browser${pfHint('They ask you first for each site, except in a team that works without asking','This is for Claude, Codex and OpenCode. A team with "Work without asking me for permission" on opens websites without a question. Agents open pages, read them, click and type, in a tab of their own beside their window. You can take over at any time. Applies to new windows.')}</div>${pfSwitch('agentWeb','Agents can use the browser',SET.agentWeb!==false)}</div>`,
@@ -255,7 +255,7 @@ function pfGroups(id){
     terminal:[['',['history']],[REAL?'Shells on this computer':'Shells',REAL?['shells','shellsFind']:['shells']],['Search',['shiftSearch','index']]],
     news:[['',['news']]],
     browser:[['',['webIn','agentWeb']],['Sites agents may always use',['webSites']],['Privacy',['webClear']]],
-    agents:[['Your agents',['ais','agentFree']],...pfAgentGroups()],
+    agents:[['Your agents',['ais','freeNote']],...pfAgentGroups()],
     backup:[[null,['abPage']]],ship:[['Rules for each project',['conv','convBtns']]],nova:[[null,['novaPage']]],novaapi:[[null,['novaApi']]],
     about:[['',['about']],['Nova',[...(IN_TAURI?['updateNow','newsRow']:[]),'tour','aboutUrl']],['Logs',['logs','dlog']],['Reset',['reset']]]}[id];
 }
@@ -277,8 +277,9 @@ function pfSync(){
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
   for(const b of el.querySelectorAll('[data-seg]'))b.setAttribute('aria-pressed',String(SET[b.dataset.seg]===b.dataset.v));
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,codexAuto:!!SET.codexAuto,agentHelp:SET.agentHelp!==false,agentWeb:SET.agentWeb!==false,agentFree:SET.agentFree!==false,webIn:!!SET.webIn,nova:SET.nova!==false,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,codexAuto:!!SET.codexAuto,agentHelp:SET.agentHelp!==false,agentWeb:SET.agentWeb!==false,webIn:!!SET.webIn,nova:SET.nova!==false,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
   for(const b of el.querySelectorAll('[data-sw]'))if(Object.hasOwn(on,b.dataset.sw))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
+  aiFreeSync();
   /* Nova AI's page: its switches show the draft, which follows what changed outside where the user did not touch it */
   novaPaint();novaNavDot();abNavDot();
   for(const n of el.querySelectorAll('[data-out=adminNote]'))n.textContent=adminNote();
@@ -288,7 +289,7 @@ function pfSync(){
 }
 /* ---- the search over all sections: the rows that match, under their section's name, and they work right there. A
    section with a page of its own (Nova AI's, the shortcuts, the push rules, the models) gives a row that opens it */
-const PF_FIND_OUT=['ais','sample','about','conv','convBtns','autoModels','codexAuto','codexModels','news','novaPage','novaApi','abPage'];
+const PF_FIND_OUT=['ais','freeNote','sample','about','conv','convBtns','autoModels','codexAuto','codexModels','news','novaPage','novaApi','abPage'];
 const pfText=h=>{const d=document.createElement('template');d.innerHTML=h;return d.content.textContent.toLowerCase();};
 function pfFind(q){
   return pfSections().map(s=>{
@@ -457,7 +458,6 @@ function pfClick(e){
     else if(k==='codexAuto')cxaSwitch(!SET.codexAuto);
     else if(k==='agentHelp'){SET.agentHelp=SET.agentHelp===false;applySettings(true);}
     else if(k==='agentWeb'){SET.agentWeb=SET.agentWeb===false;applySettings(true);if(!brTools())ttSitesOff();}
-    else if(k==='agentFree'){if(!pfFreeTakes(e))return;SET.agentFree=SET.agentFree===false;applySettings(true);}
     else if(k==='webIn'){SET.webIn=!SET.webIn;applySettings(true);}
     else if(k==='claudeRow'){SET.claudeRow=SET.claudeRow===false;applySettings(true);ugPaint();}
     else if(k==='nova'){SET.nova=SET.nova===false;applySettings(true);}
@@ -488,7 +488,7 @@ function pfClick(e){
   else if(a==='openrepo')desktop.nova.openWeb(NOVA_REPO).catch(e=>toast('Could not open: '+e.message));
   else if(a==='tour'){closePrefs(true);onbStart(true);}
   else if(a==='nova-setup'){closePrefs(true);nwzOpen({via:'settings'});}
-  /* whether agents ask is no part of it: only its own switch changes that, and Nova AI may press Reset */
+  /* whether agents ask is no part of it: only their own switches change that, and Nova AI may press Reset */
   else if(a==='reset'){Object.assign(SET,SET_DEFAULT,{agentFree:SET.agentFree});applySettings(true);toast('Settings reset to defaults');}
   else if(a==='keys-reset'){HKB={};hkSaved();hkApply();PF.rec=PF.msg=null;hkPaint();toast('Shortcuts reset to defaults');}
   else if(a==='restart')restartApp();

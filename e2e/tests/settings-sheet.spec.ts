@@ -732,11 +732,11 @@ bodies.push(["hkCheck takes nova.chime's default", async (page, errors) => {
       expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Agents work without asking for permission: on at first, and only a real click changes it', async (page, errors, w) => {
+bodies.push(['Each agent works without asking for permission by a switch of its own: on at first, and only a real click changes it', async (page, errors, w) => {
       await ready(page);
-      const SW = '.prefs [data-sw="agentFree"]', sw = page.locator(SW);
-      const now = () => read<boolean>(page, 'SET.agentFree!==false');
-      const saved = () => read<boolean | undefined>(page, "store.get('canvas-terminal-settings')?.agentFree");
+      const SW = '.prefs .ai-ln[data-id="codex"] [data-ai="free"]', sw = page.locator(SW);
+      const now = () => read<boolean>(page, "agFreeOn('codex')");
+      const saved = () => read<unknown>(page, "store.get('canvas-terminal-settings')?.agentFree");
       // the switch takes a click only some time after its row was drawn or moved
       const settled = () => expect.poll(() => read<boolean>(page, 'Date.now()-PF.freeAt>=TT_TWICE')).toBe(true);
       /** what is drawn in f, and the click after it, are at the same moment for Nova */
@@ -750,22 +750,24 @@ bodies.push(['Agents work without asking for permission: on at first, and only a
       };
       // a look for the agents would draw their list again at any moment
       await expect.poll(() => read<boolean>(page, '!!AIC.info||!IN_TAURI'), { timeout: 30_000 }).toBe(true);
-      await read(page, '(globalThis.__look=aiLook,aiLook=async()=>{},1)');
+      await read(page, "(globalThis.__look=[aiLook,AIC.on,AIC.first],aiLook=async()=>{},AIC.on=['claude','codex'],AIC.first='claude',1)");
       try {
         expect(await read<boolean>(page, 'SET_DEFAULT.agentFree')).toBe(true);
         await openSettings(page, w);
         await section(page, 'agents');
-        const row = page.locator('.prefs .pf-row', { has: page.locator('[data-sw="agentFree"]') });
-        await expect(row).toContainText('Agents work without asking for permission');
-        await expect(row).toContainText('They run commands and change files without asking.');
-        await expect(row.locator('.long')).toBeHidden();
-        await row.locator('[data-more]').click();
-        await expect(row.locator('.long')).toHaveText('A command could reach anything on this PC. It holds for the Claude, Codex and OpenCode windows you open from now on, not for a team, which has its own switch.');
+        const row = page.locator('.prefs .ai-ln[data-id="codex"] .ai-free');
+        await expect(row).toContainText('Work without asking for permission');
+        await expect(row).toContainText('YOLO mode: runs commands and changes files without asking');
+        // an agent that is off has none
+        await expect(page.locator('.prefs [data-ai="free"]')).toHaveCount(2);
+        const more = page.locator('.prefs .am-n', { hasText: 'A permission switch counts' });
+        await more.locator('[data-more]').click();
+        await expect(more.locator('+ .long')).toHaveText('With it on, a command could reach anything on this PC. A team does not follow these switches: it has its own, in the window that starts it.');
         await expect(sw).toHaveAttribute('aria-checked', 'true');
         // a script's click, and Nova AI, change nothing
         await read(page, `(document.querySelector('${SW}').click(),1)`);
         expect(await now()).toBe(true);
-        expect(await read<object>(page, "novaRunTool('use_app',{action:'toggle',name:'Agents work without asking for permission',on:false})")).toEqual({
+        expect(await read<object>(page, "novaRunTool('use_app',{action:'toggle',name:'Codex: work without asking for permission',on:false})")).toEqual({
           error: 'Only you decide whether agents ask for permission: click it yourself in Settings > Agents.',
         });
         expect(await now()).toBe(true);
@@ -785,24 +787,27 @@ bodies.push(['Agents work without asking for permission: on at first, and only a
         await settled();
         await sw.click();
         await expect(sw).toHaveAttribute('aria-checked', 'false');
-        expect([await now(), await saved()]).toEqual([false, false]);
+        expect([await now(), await saved()]).toEqual([false, { claude: true, codex: false, open: true }]);
+        // Claude's stays, and so do the start lines
+        await expect(page.locator('.prefs .ai-ln[data-id="claude"] [data-ai="free"]')).toHaveAttribute('aria-checked', 'true');
+        expect(await read<string[]>(page, "[agFree('claude','claude'),agFree('codex','codex')]")).toEqual(['claude --dangerously-skip-permissions', 'codex']);
+        // the first form, one choice for all, still counts
+        expect(await read<boolean[]>(page, "(()=>{const k=SET.agentFree;SET.agentFree=false;const r=AIS.map(a=>agFreeOn(a.id));SET.agentFree=k;return r;})()")).toEqual([false, false, false]);
         // a double click counts once
         await sw.dblclick();
         await expect(sw).toHaveAttribute('aria-checked', 'true');
-        expect([await now(), await saved()]).toEqual([true, true]);
-        // the search finds it, under its section, and it works there; the keyboard too
-        await still(async () => {
-          await page.locator('.prefs [data-navq]').fill('asking for permission');
-          await expect(page.locator('.prefs .pf-body .pf-card-t')).toHaveText(['Agents']);
-          await sw.press('Space');
-          expect(await now()).toBe(true);
-        });
+        expect([await now(), await saved()]).toEqual([true, { claude: true, codex: true, open: true }]);
+        // the keyboard too
         await settled();
         await sw.press('Space');
         await expect(sw).toHaveAttribute('aria-checked', 'false');
-        expect(await now()).toBe(false);
+        await expect(sw).toBeFocused();
+        // the search leads to the page
+        await page.locator('.prefs [data-navq]').fill('asking for permission');
+        await page.locator('.prefs .pf-body [data-sec="agents"]').click();
+        await expect(sw).toBeVisible();
       } finally {
-        await read(page, '(aiLook=__look,SET.agentFree=true,applySettings(true),closePrefs(true),1)');
+        await read(page, '([aiLook,AIC.on,AIC.first]=__look,SET.agentFree=true,applySettings(true),closePrefs(true),1)');
       }
       expect(errors).toEqual([]);
 }]);
