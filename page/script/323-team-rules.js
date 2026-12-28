@@ -579,7 +579,7 @@ const TMR=(()=>{
   /* how far a task at work is (at), in words */
   const PARTS=['build','check','review','merge'],part=at=>PARTS[at-1]?`Step ${at} of ${PARTS.length}: ${PARTS[at-1]}`:'';
   /* what waits for the user, as it is drawn: a push, the questions with the oldest first (the browser's about a site, kind site, among them), and
-     the agents whose window only the user can read. go: there is something to see in its window (or, for a push, in the popup). While the team is paused nobody goes
+     the agents whose window only the user can read. go: there is something to see in its window (or, for a push, in the card that asks about it). While the team is paused nobody goes
      on, and an agent that does nothing is no news */
   /* what a yes to a site means, also in the window of an agent that is in no such team (brMay) */
   const SITE=['Yes','Always on this site','No'],SITE_MAY='It can click, type and read on this site only, also where you are signed in.';

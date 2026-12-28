@@ -641,7 +641,7 @@ const teamShort=()=>'Team: '+(TEAM.st==='met'?'goal reached':TEAM.st==='stopped'
 /* its button in the bar of windows, in place of its three windows' */
 function teamStrip(box){
   const T=teamOn();if(!T)return;const b=document.createElement('button');b.className='tm-sb'+(T.mode==='min'?' mz':'')+(T.el.classList.contains('need')?' waiting':'');b.style.setProperty('--c',aiOf(T.who[T.agents?'orchestrator':T.turn]).c);
-  b.innerHTML='<span class="g">⇄</span><span></span>';b.lastChild.textContent=T.agents?TMR.brief(T):teamShort();b.dataset.tip='The team';b.onclick=()=>{if(T.mode==='min')teamMode('open');if(T.agents){ttFront();ttKeys();}else teamRaise();};box.prepend(b);}
+  b.innerHTML='<span class="g">⇄</span><span></span>';b.lastChild.textContent=T.agents?TMR.brief(T):teamShort();b.dataset.tip='The team';b.onclick=e=>{if(T.mode==='min')teamMode('open');if(T.agents){ttFront();if(e.isTrusted===true)ttKeys();}else teamRaise();};box.prepend(b);}
 /* the demo: a made-up run of the whole loop */
 function teamDemo(T){
   const say=(k,s)=>T.t[k]?.term?.write('\r\n'+s+'\r\n'),call=(k,tool,x)=>{T.t[k].tmHold={n:0,tool};tmMember(T.t[k],tool,x);};

@@ -87,7 +87,7 @@ function ttEndFit(T,r,over){
   const el=[...T.el.querySelectorAll('.tt-end')].find(e=>!e.hidden);if(!el||T.mode==='fold')return 0;
   const room=r.h-TT_BAR-2*TT_PAD-over,max=Math.max(140,Math.round(room-clamp(60,room*.3,180)));
   el.style.maxHeight=max+'px';el.classList.toggle('slim',r.w<640);const low=max<SET.size*20;if(el===T.pop&&el.classList.contains('low')!==low)el._seen=null;el.classList.toggle('low',low);return el.offsetHeight+TT_PAD;}
-/* the question about the push in it. keys: "Look at it" was clicked */
+/* the question about the push in it. keys: the user clicked "Look at it" */
 function ttPopShip(T,keys){const b=T.pop.querySelector('.tt-told');/* in a low group all of the card scrolls */for(const e of [b,T.pop])e.scrollTop=T.pop.querySelector('.tt-ship').offsetTop-12;T.popAt=Date.now();if(keys)b.focus({preventScroll:true});}
 /* a question that came must be seen, when all has its place: here it lies under the list that names it */
 function ttPopSeen(T){const S=T.ship;if(S?.st==='ask'&&ttPopOn(T)&&T.pop._seen!==S){T.pop._seen=S;ttPopShip(T,false);}}

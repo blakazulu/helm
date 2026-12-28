@@ -36,7 +36,7 @@ ttSeat=a=>{
   const stop=t.el.querySelector('.tt-stop');for(const n of ['pointerdown','dblclick'])stop?.addEventListener(n,e=>e.stopPropagation());
   stop?.addEventListener('click',e=>{e.stopPropagation();if(e.isTrusted===true)ttStopOne(a);});
   /* over the map its minimize light is Back to the plan, and only without a plan the group's */
-  t.el.querySelector('.l-min')?.addEventListener('click',e=>{if(!TT?.ui?.open||ttWinOf(ttAgentOf(TT.ui.who))!==t)return;e.stopImmediatePropagation();ttShut(!e.detail);},true);
+  t.el.querySelector('.l-min')?.addEventListener('click',e=>{const no=e.isTrusted!==true&&ttHidesKeys(t.el.querySelector('.l-min'));if(!no&&(!TT?.ui?.open||ttWinOf(ttAgentOf(TT.ui.who))!==t))return;e.stopImmediatePropagation();if(!no)ttShut(!e.detail,e.isTrusted===true);},true);
   layRefitSoon();ttNow();if(front===t)teamRaise();else t.el.style.zIndex=TT.el.style.zIndex;renderStrip();};
 ttDraw=()=>{
   const T=TT;if(!T)return;if(!T.el){if(T.st!=='back')return;/* the user clicked Go on */ttFrame(T);ttFront();renderStrip();}
@@ -71,11 +71,11 @@ function ttFrame(T){
   teamGrip(T,el);el.addEventListener('pointerdown',ttFront,true);}
 function ttClick(e){
   const T=TT,b=e.target.closest('[data-g]');if(!T||!b)return;const g=b.dataset.g,call=b.closest('.tt-ask'),c=call&&T.calls.get(call.dataset.q)?.c,pop=!!b.closest('.tt-pop');
-  if(pop&&!ttPopTakes(e)||(g==='next'||g==='need')&&e.isTrusted!==true&&ttKeysHeld())return;
+  if(pop&&!ttPopTakes(e)||e.isTrusted!==true&&(ttHidesKeys(b)||ttFillHides(b)))return;
   /* its window over the map, and away again. A key does it at once, and a double click counts once */
-  if(g==='orch'){if(e.detail>1)return;if(T.ui.open==='o')ttShut(!e.detail);else ttOpen('o',e);}
+  if(g==='orch'){if(e.detail>1)return;if(T.ui.open==='o')ttShut(!e.detail,e.isTrusted===true);else ttOpen('o',e);}
   else if(g==='need')ttNeedOpen(e);
-  else if(g==='back'){if(!(e.detail>1))ttShut(!e.detail);}
+  else if(g==='back'){if(!(e.detail>1))ttShut(!e.detail,e.isTrusted===true);}
   /* never waits for what it gives: that can take as long as a command that still runs */
   else if(g==='close')ttAskClose(e.isTrusted===true);
   else if(g==='stop')ttAskStop(null,e.isTrusted===true);
@@ -94,7 +94,7 @@ function ttClick(e){
   else if(g==='ttsend')ttSendOwn(e,call.querySelector('.tt-own'));
   else if(g==='mock'){const p=ttCopyAt(ttPickOne(c));if(p)svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}}
 /* the user's own words. In a list of mockups they are its last choice, "Something else" */
-function ttSendOwn(e,f){const c=TT.calls.get(f.closest('.tt-ask').dataset.q).c;if(!f.value.trim()){f.focus();return;}if(ttAnswer(e,c.id,{pick:c.kind==='mockups'?c.tips.length-1:null,text:f.value}))ttShut();}
+function ttSendOwn(e,f){const c=TT.calls.get(f.closest('.tt-ask').dataset.q).c;if(!f.value.trim()){if(e.isTrusted===true)f.focus();return;}if(ttAnswer(e,c.id,{pick:c.kind==='mockups'?c.tips.length-1:null,text:f.value}))ttShut();}
 /* click e is the user's own, once, on the opened call id as it was drawn a moment ago */
 const ttTakes=(e,id)=>e.isTrusted===true&&!(e.detail>1)&&!e.repeat&&TT.ui.open===id&&Date.now()-(TT.drawn?.[id]?.at??Infinity)>=TT_TWICE;
 
@@ -108,9 +108,10 @@ function ttOpen(id,e){
   Object.assign(T.ui,{open:id,who:id==='o'?ttLead().id:c.agent,kind:c?.kind||'',had:false});const t=ttWinOf(ttAgentOf(T.ui.who));T.ui.win=t?.el||null;if(t?.ag)t.ag.trayOff=false;
   ttNow(e?.detail===0);if(t&&!t.mz)bringToFront(t);else ttFront();if(id==='o'||e?.isTrusted!==true)return;
   const card=T.el.querySelector('.tt-over .tt-ask');if(!card&&e.detail&&t?.term)t.term.focus();else(card||T.el.querySelector('.tt-over')).focus({preventScroll:true});}
-/* away again, however it is closed: the window goes back out of sight, and the keys that were there go to the map. still: at once */
-function ttShut(still){
-  const T=TT;if(!T?.el||!T.ui.open)return;const keys=ttHasKeys(T)||[null,document.body].includes(document.activeElement);T.ui.open='';ttNow(still);if(keys)ttKeys(true);}
+/* away again, however it is closed: the window goes back out of sight, and the keys that were there go to the map. still: at once. own false: a
+   press that is not the user's, which moves no keys */
+function ttShut(still,own=true){
+  const T=TT;if(!T?.el||!T.ui.open)return;const keys=own&&(ttHasKeys(T)||[null,document.body].includes(document.activeElement));T.ui.open='';ttNow(still);if(keys)ttKeys(true);}
 /* the window of a that is there */
 const ttWinOf=a=>a?.t&&!a.t.el.classList.contains('closing')?a.t:null;
 /* call c is about mockups: they show in place of the agent's window (part 3246) */
@@ -119,9 +120,15 @@ function ttPickOff(T){T.ui.pick?.close();T.ui.pick=null;}
 /* the keys are in what is open. Its window (ui.win) can be gone already, and a terminal that went left them on the page */
 const ttHasKeys=T=>{const f=document.activeElement,w=T.ui.win;
   return!!f&&f!==document.body?T.el.querySelector('.tt-over').contains(f)||!!w?.contains(f):!!w&&!ttWinOf(ttAgentOf(T.ui.who))&&ttUp(T);};
-/* the user types in what lies over the map: Nova AI's press, or a script's, does not take that away for the card or another question (ttClick, and
-   NOVA_PRESS_NEVER in part 690, which tells her why) */
-const ttKeysHeld=()=>!!TT?.el&&!!TT.ui.open&&ttHasKeys(TT);
+/* nothing that Nova AI presses in a team moves the user's keys. What moves them asks for a trusted event, and what would hide the window they are
+   in is refused (ttClick, ttSeat, and NOVA_PRESS_NEVER in part 690, which tells her why). They are in what lies over the map, or in the
+   orchestrator's window while there is no plan yet: */
+const ttKeysHeld=()=>!!TT?.el&&(!!TT.ui.open&&ttHasKeys(TT)||ttAlone(TT)&&!!ttWinOf(ttLead())?.el.contains(document.activeElement));
+/* button b would hide that. The light of a window of the team is Back to the plan, or minimizes the team */
+const TT_HIDES=['next','need','orch','back','fold','min','pause'];
+const ttHidesKeys=b=>(TT_HIDES.includes(b.dataset?.g)||!!b.closest('.ttw')&&b.classList.contains('l-min'))&&ttKeysHeld();
+/* b fills the board with the team, which minimizes the window outside it that has the keys (teamMode) */
+const ttFillHides=b=>b.dataset?.g==='fill'&&!!TT?.el&&TT.mode!=='fill'&&tiles.some(t=>!t.tm&&!t.mz&&canMin(t)&&t.el.contains(document.activeElement));
 /* what is open has no reason to be any more: the call is gone, its window is, or the team was paused, ended, folded or minimized. The user still
    writes in the window of one that needed a look, or whose program asked: it stays until the agent is at work again. What the user types shows
    there too and looks like work (ttWatch), so only the time since the last key counts */
@@ -137,7 +144,7 @@ function ttNeedOpen(e){
   const T=TT,u=T.ui,id=u.call,c=T.list?.find(c=>c.id===id),down=u.down;u.down='';
   if(!c||e.detail>1||e.detail&&down&&down!==id||Date.now()-(u.need?.[id]?.at??Infinity)<TT_TWICE)return;
   if(c.kind!=='push'||!TMR.won(T)){ttOpen(id,e);return;}
-  if(T.mode==='fold')teamMode('open');if(!ttPopOn(T))ttPopOpen();if(ttPopOn(T))ttPopShip(T,true);}
+  if(T.mode==='fold')teamMode('open');if(!ttPopOn(T))ttPopOpen();if(ttPopOn(T))ttPopShip(T,e.isTrusted===true);}
 /* Esc is Back to the plan. One in a terminal is meant for that, and what lies over the group takes it first: this is the last place it comes to */
 /* keys: app.escape */
 addEventListener('keydown',e=>{

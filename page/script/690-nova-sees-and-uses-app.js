@@ -248,8 +248,9 @@ const NOVA_PRESS_NEVER=[
   {sel:'.tm-ask button,.tm-ask input,.tmg [data-g=go],.tmg [data-g=ans],.tmg [data-g=push],.tmg [data-g=nopush],.tmg [data-g=tta],.tmg [data-g=ttsend],.tmg [data-g=putin],.tt-own,.tt-stop,.tm-msg button',why:'Only you start agents this way, answer them or decide about their work: click it yourself.'},
   /* the card at the end of a team (part 3245): Send, Close, Stay, a push, and the field */
   {sel:'.tt-pop button,.tt-pop textarea',why:'Only you say what the team does next'},
-  /* what would close the window over a team's map while the user types in it (part 3244) */
-  {test:el=>/^(?:next|need)$/.test(el.dataset?.g||'')&&ttKeysHeld(),why:"The user is typing in a window of the team, and that would close it. They can click it themselves."},
+  /* what would hide the window that the user types in: one of the team, or one that goes when the team fills the board (part 3244) */
+  {test:el=>ttHidesKeys(el),why:'The user is typing in a window of the team, and that would close it. They can click it themselves.'},
+  {test:el=>ttFillHides(el),why:'The user is typing in another window, and that would hide it. They can click it themselves.'},
   /* the start window of a team (part 324): what the user starts is what they read there, so nothing in it changes by her */
   {test:el=>!!el.closest('.tm-sheet')&&el.dataset?.a!=='no',why:'Only you change what is in this window and start the team: do it yourself, or cancel it and ask for another goal or size.'},
   /* what else types into, or stops, an agent of a team that is at work or waits for the user (part 757) */

@@ -213,7 +213,7 @@ function world(opts = {}) {
       brB: () => ({ browserOpen: async () => { const id = (w.viewNo = (w.viewNo ?? 0) + 1); await w.viewing; w.views.add(id); return id; }, browserClose: async (id) => { w.views.delete(id); }, browserAct: async (id, site, act) => { if (act.what === 'end') return {}; w.acts.push([id, site, act.what]); return w.page?.(site, act) ?? { at: site, text: 'The page of ' + site }; } }) }),
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + (opts.web ? browsing : '') + ';return{brCall,brMine:typeof brMine==="undefined"?null:brMine,brEv:typeof brEv==="undefined"?null:brEv,tmGone:typeof tmGone==="undefined"?null:tmGone,sitesOff:typeof ttSitesOff==="undefined"?null:ttSitesOff,typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},ACT:typeof NOVA_ACT==="undefined"?null:NOVA_ACT,WORD:typeof NOVA_WORD==="undefined"?null:NOVA_WORD,shows:typeof novaShows==="undefined"?null:novaShows,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + (opts.web ? browsing : '') + ';return{brCall,brMine:typeof brMine==="undefined"?null:brMine,brEv:typeof brEv==="undefined"?null:brEv,tmGone:typeof tmGone==="undefined"?null:tmGone,sitesOff:typeof ttSitesOff==="undefined"?null:ttSitesOff,typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},ACT:typeof NOVA_ACT==="undefined"?null:NOVA_ACT,WORD:typeof NOVA_WORD==="undefined"?null:NOVA_WORD,shows:typeof novaShows==="undefined"?null:novaShows,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf,held:typeof ttHidesKeys==="undefined"?null:ttHidesKeys,fillHides:typeof ttFillHides==="undefined"?null:ttFillHides};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Nova is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -2284,9 +2284,9 @@ test('ask_manager of a window from before the rename still reaches the orchestra
 });
 /* what NOVA_PRESS_NEVER compares: the button itself (el.matches), here by its tag, classes and data in the group it is in */
 const parts = readdirSync(new URL('../page/script/', import.meta.url)).filter((f) => f.endsWith('.js')).sort(), at = (n) => part(parts.find((f) => f.startsWith(n + '-')));
-const never = (held = false) => new Function('SEE_ANSWER', 'tmHandsOff', 'ttKeysHeld', at(690).match(/const NOVA_PRESS_NEVER=\[[^]*?\n[^\n]*\];/)[0] + ';return NOVA_PRESS_NEVER;')('.x', () => false, () => held);
-const presses = (act = 'press', held = false) => {
-  const l = never(held);
+const never = () => new Function('SEE_ANSWER', 'tmHandsOff', 'ttHidesKeys', 'ttFillHides', at(690).match(/const NOVA_PRESS_NEVER=\[[^]*?\n[^\n]*\];/)[0] + ';return NOVA_PRESS_NEVER;')('.x', () => false, () => false, () => false);
+const presses = (act = 'press') => {
+  const l = never();
   const one = (s, el) => { const m = /^(\w+)?((?:\.[\w-]+)*)((?:\[[^\]]+\])*)$/.exec(s); if (!m) return false; const [, tag, cls, at] = m;
     return (!tag || tag === el.tag) && cls.split('.').filter(Boolean).every((c) => el.cls.includes(c)) && [...at.matchAll(/\[data-([\w-]+)(?:="?([^"\]]*)"?)?\]/g)].every(([, k, v]) => k in el.data && (v === undefined || el.data[k] === v)) && (!at || /^(?:\[data-[\w-]+(?:="?[^"\]^]*"?)?\])+$/.test(at)); };
   return (box, tag, cls, data = {}) => {
@@ -2300,8 +2300,8 @@ test('Nova AI presses only the buttons of a team that change nothing: every one 
   const may = ['orch', 'close', 'min', 'fill', 'fold', 'stop', 'pause', 'diff', 'mock', 'need', 'back', 'next'], pop = ['stay', 'nextsend'], no = ['go', 'tta', 'ttsend', 'push', 'nopush', 'putin'];
   assert.deepEqual([...all].sort(), [...may, ...pop, ...no].sort()); for (const g of may) assert.ok(!never(['tmg', 'ttg'], 'button', ['mini'], { g }), g); for (const g of no) assert.ok(never(['tmg', 'ttg'], 'button', ['mini'], { g }), g);
   assert.ok(never(['tmg', 'ttg'], 'input', ['tt-own']) && never(['tile'], 'button', ['mini', 'tt-stop']));
-  /* what would close the window that the user types in */
-  for (const g of ['next', 'need']) assert.ok(presses('press', true)(['tmg', 'ttg'], 'button', ['mini'], { g }), g); assert.ok(!presses('press', true)(['tmg', 'ttg'], 'button', ['mini'], { g: 'diff' }));
+  /* what would hide the window that the user types in: which buttons, and when, is tested with the team itself below */
+  for (const f of ['ttHidesKeys', 'ttFillHides']) assert.ok(at(690).includes(`{test:el=>${f}(el),why:'The user is typing in `), f);
   /* in the popup at the end she presses nothing and types nothing, also not what she may press in the group */
   for (const g of [...pop, 'close', 'push', 'nopush']) assert.ok(never(['tt-pop'], 'button', ['mini'], { g }), g); for (const act of ['press', 'type']) assert.ok(presses(act)(['tt-pop'], 'textarea', []), act);
   /* the start window: what she fills in is there when it opens. From then on it is what the user reads and starts, so she
@@ -3808,6 +3808,54 @@ test("Nova AI's press of What is next? takes no window away that the user types 
   w.call('o', 'ship', { message: 'x' }); await w.rest(); t.term.focus(); await stays(need(w), 'the push'); b.fire('click'); await w.rest(); assert.deepEqual([shows(w), showing(w), w.P.document.activeElement === field(w)], [true, [], true]);
   /* the keys are elsewhere: she may */
   const v = await atEnd(), own = v.P.document.createElement('input'); await orch(v); own.focus(); line(v).querySelector('[data-g=next]').fire('click', false); await v.rest(); assert.deepEqual([shows(v), showing(v), v.P.document.activeElement === own], [true, [], true]); calm(v);
+});
+/* ---- nothing that Nova AI presses in a team moves the user's keys ---- */
+const btnOf = (w, g) => { const b = w.E.TT.el.querySelectorAll('[data-g=' + g + ']').find((b) => !b.closest('[hidden]')); assert.ok(b, g + ' is there'); return b; };
+/* the user types somewhere outside the team */
+const outside = (w) => { const f = w.P.document.createElement('input'); f.focus(); assert.equal(active(w), f); return f; };
+test("Nova AI's press of a push question at the end shows it, and the keys stay outside the team", async () => {
+  const w = await atEnd(); its(w, 'stay').fire('click'); await w.rest(); w.call('o', 'ship', { message: 'x' }); await w.rest(); const f = outside(w); await needs(w, {}, false);
+  assert.deepEqual([shows(w), active(w) === f, w.pushes], [true, true, []]); has(inPop(w, '.tt-ship').textContent, 'Commit and push?');
+  /* the user's own click takes them there, on no button */
+  its(w, 'stay').fire('click'); w.clock += 1000; its(w, 'stay').fire('click'); await w.rest(); f.focus(); await needs(w); assert.deepEqual([shows(w), active(w) === inPop(w, '.tt-told')], [true, true]); calm(w);
+});
+test('Nova AI opens and closes a window of the team, and the keys stay where they are, also when they are nowhere', async () => {
+  const w = await seen(), body = w.P.document.body; await asks(w, 'b1');
+  for (const [open1, close] of [['orch', 'orch'], ['orch', 'back'], ['need', 'back']]) for (const at of [outside(w), body]) {
+    w.clock += 1000; w.P.document.activeElement = at; btnOf(w, open1).fire('click', false); await w.rest(); assert.deepEqual([open(w) !== '', active(w) === at], [true, true], open1);
+    w.clock += 1000; btnOf(w, close).fire('click', false); await w.rest(); assert.deepEqual([open(w), active(w) === at], ['', true], close); }
+  /* the light of the window is Back too */
+  btnOf(w, 'orch').fire('click', false); await w.rest(); w.P.document.activeElement = body; w.a('o').t.el.querySelector('.l-min').fire('click', false); await w.rest(); assert.deepEqual([open(w), active(w) === body], ['', true]);
+  /* the user's own Back brings them to the map */
+  await orch(w); w.P.document.activeElement = body; await back(w); assert.equal(active(w), w.E.TT.el.querySelector('.tt-map')); calm(w);
+});
+test("Send without words puts the keys in the field for the user only", async () => {
+  const w = await seen(); await asks(w, 'b1'); await needs(w); w.clock += 1000; const f = outside(w); btnOf(w, 'ttsend').fire('click', false); await w.rest(); assert.equal(active(w), f);
+  btnOf(w, 'ttsend').fire('click'); await w.rest(); assert.equal(active(w), inOver(w, '.tt-own')); calm(w);
+});
+test("the team's button in the bar brings the team for Nova AI, and the keys only for the user", () => {
+  const log = [], b = { style: { setProperty() {} }, dataset: {}, lastChild: {} }, T = { agents: [], mode: 'min', who: { orchestrator: 'claude' }, el: { classList: { contains: () => false } } };
+  new Function('teamOn', 'document', 'aiOf', 'TMR', 'teamMode', 'ttFront', 'ttKeys', 'teamRaise', cut('function teamStrip(', '/* the demo: a made-up run') + ';return teamStrip;')(() => T, { createElement: () => b }, () => ({ c: '' }), { brief: () => '' }, (m) => { T.mode = m; log.push(m); }, () => log.push('front'), () => log.push('keys'), () => {})({ prepend() {} });
+  b.onclick({ isTrusted: false }); assert.deepEqual(log, ['open', 'front']); b.onclick({ isTrusted: true }); assert.deepEqual(log.slice(2), ['front', 'keys']);
+});
+test('while the user types in a window of the team, Nova AI presses nothing that hides it; their own click does it', async () => {
+  const kept = async (w, l, at, why) => { for (const b of l) { const was = [open(w), showing(w), w.E.TT.mode, !!w.E.TT.paused]; assert.equal(w.E.held(b), true, why + ' ' + (b.dataset.g || 'light')); b.fire('click', false); await w.rest(); assert.deepEqual([open(w), showing(w), w.E.TT.mode, !!w.E.TT.paused, active(w) === at], [...was, true], why + ' ' + (b.dataset.g || 'light')); } };
+  const w = await seen(), t = w.a('o').t, light = t.el.querySelector('.l-min'), all = () => ['orch', 'back', 'fold', 'min', 'pause'].map((g) => btnOf(w, g)); await orch(w); t.term.focus(); await kept(w, [...all(), light], t.el, 'its window');
+  for (const g of ['stop', 'fill', 'close']) assert.equal(w.E.held(btnOf(w, g)), false, g);
+  /* the light of a window that is not the team's */
+  const x = w.P.document.createElement('button'); x.classList.add('l-min'); assert.equal(w.E.held(x), false);
+  /* in the field of a question too */
+  await back(w); await asks(w, 'b1'); await needs(w); inOver(w, '.tt-own').focus(); await kept(w, all(), inOver(w, '.tt-own'), 'a question'); await back(w);
+  /* the keys are elsewhere: she may */
+  await orch(w); outside(w); for (const b of [...all(), light]) assert.equal(w.E.held(b), false); t.term.focus(); btnOf(w, 'fold').fire('click'); await w.rest(); assert.deepEqual([w.E.TT.mode, open(w)], ['fold', '']); calm(w);
+  /* before there is a plan the orchestrator's window shows, and nothing is open */
+  const v = world({ view: true }); await v.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await v.rest(); const o = v.a('o').t; assert.deepEqual([showing(v), open(v)], [['o'], '']);
+  o.term.focus(); await kept(v, [btnOf(v, 'fold'), btnOf(v, 'min'), o.el.querySelector('.l-min')], o.el, 'no plan'); outside(v); assert.equal(v.E.held(btnOf(v, 'fold')), false); o.term.focus(); btnOf(v, 'min').fire('click'); await v.rest(); assert.equal(v.E.TT.mode, 'min'); calm(v);
+});
+test('Nova AI does not fill the board with the team while the user types in a window that would go', async () => {
+  const w = await seen(), T = w.E.TT, el = w.P.document.createElement('section'), f = w.P.document.createElement('input'), fill = btnOf(w, 'fill'); el.append(f); const t = { el, stop: [], mz: false, kind: 'shell', onFit() {} }; w.P.tiles.push(t); f.focus();
+  assert.equal(w.E.fillHides(fill), true); fill.fire('click', false); await w.rest(); assert.deepEqual([T.mode, t.mz, active(w) === f], ['open', false, true]);
+  outside(w); assert.equal(w.E.fillHides(fill), false); f.focus(); fill.fire('click'); await w.rest(); assert.deepEqual([T.mode, t.mz], ['fill', true]); assert.equal(w.E.fillHides(fill), false);
 });
 test('a push question stays in view when the group is made low, and high again', async () => {
   const w = await atEnd(), T = w.E.TT; w.call('o', 'ship', { message: 'x' }); await w.rest(); inPop(w, '.tt-ship').offsetTop = 200; const at = () => [inPop(w, '.tt-told').scrollTop, pop(w).scrollTop];
