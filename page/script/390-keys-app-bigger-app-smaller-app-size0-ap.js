@@ -26,10 +26,11 @@ const HK_RUN={
   /* keys: app.nova */
   'app.nova':()=>novaKey(),
   'win.close':()=>hkClose(),
-  'win.fold':()=>hkOn(t=>{const was=t.el.classList.contains('min');fold(t);
-    if(was)hkFocus(t);else if(t.el.contains(document.activeElement))document.activeElement.blur();}),
-  'win.minimize':()=>hkOn(t=>{if(canMin(t))minimize(t,true);else{fold(t);if(t.el.contains(document.activeElement))document.activeElement.blur();}}),
-  'win.max':()=>hkOn(t=>t.el.querySelector('.l-max').click()),
+  /* fold, minimize and fill are the group's while a team with several builders is in front (ttUp, part 3244) */
+  'win.fold':()=>{if(!ttUp())return hkOn(t=>{const was=t.el.classList.contains('min');fold(t);
+    if(was)hkFocus(t);else if(t.el.contains(document.activeElement))document.activeElement.blur();});ttMode('fold');if(TT.mode!=='fold')ttKeys();},
+  'win.minimize':()=>ttUp()?ttMode('min'):hkOn(t=>{if(canMin(t))minimize(t,true);else{fold(t);if(t.el.contains(document.activeElement))document.activeElement.blur();}}),
+  'win.max':()=>ttUp()?ttMode('fill'):hkOn(t=>t.el.querySelector('.l-max').click()),
   'win.next':()=>hkStep(1),
   'win.prev':()=>hkStep(-1),
   'win.jump':n=>{const t=hkOrder()[n-1];if(t)hkShow(t);else toast('No window '+n);},
@@ -84,7 +85,7 @@ const HK_RUN={
   'app.bigger':()=>hkSize(SET.size+1),'app.smaller':()=>hkSize(SET.size-1),'app.size0':()=>hkSize(SET_DEFAULT.size),
   /* the welcome tour from the start; while it is open, its next step */
   'app.tour':()=>{if(ONB){if(!ONB.intro)onbGo(ONB.i+1);return;}closePrefs(true);onbStart(true);},
-  'win.fill':()=>hkOn(t=>t.el.querySelector('.l-max').click()),
+  'win.fill':()=>ttUp()?ttMode('fill'):hkOn(t=>t.el.querySelector('.l-max').click()),
   'win.layouts':()=>stripMenu(null),
   'file.save':()=>hkFile(async v=>{if(!v.dirty)return{said:'No unsaved changes in '+baseName(v.path)};
     if(await v.save())return{said:'Saved '+baseName(v.path)};if(v.lossy)return{error:'Nova cannot save this file without changing it'};}),
@@ -113,10 +114,10 @@ function hkFile(f){
 /* Fold all windows; when every one is folded already, unfold them all (the bar menu's Fold all and Unfold all).
    Minimized ones stay as they are: they are not on the board. dir (Nova AI): 'fold' or 'unfold' them all, whatever they are */
 function hkFoldAll(dir){
-  const ts=tiles.filter(t=>hkLive(t)&&!t.mz);if(!ts.length){toast('No windows');return;}
-  const open=ts.filter(t=>!t.el.classList.contains('min'));
+  const ts=tiles.filter(t=>hkLive(t)&&!hkMz(t)&&hkOwn(t));if(!ts.length){toast('No windows');return;}
+  const open=ts.filter(t=>!hkMin(t));
   if(dir?dir==='fold':open.length){for(const t of open)fold(t);if(open.some(t=>t.el.contains(document.activeElement)))document.activeElement.blur();}
-  else{for(const t of ts)if(t.el.classList.contains('min'))fold(t);if(hkLive(front)&&!front.mz)hkFocus(front);}
+  else{for(const t of ts)if(hkMin(t))fold(t);if(ttUp())ttKeys();else if(hkLive(front)&&!front.mz)hkFocus(front);}
 }
 /* the front window's project mockups, as its title bar's mockup button; only when the project has a mockups folder */
 async function hkMockups(t){
@@ -134,16 +135,22 @@ function hkSideList(){
 /* held down, only next and previous repeat */
 const HK_REPEAT=new Set(['win.next','win.prev']);
 const hkLive=t=>t&&tiles.includes(t)&&!t.el.classList.contains('closing');
-/* the windows in the bar's order, then the open files (the Files list) */
-const hkOrder=()=>{const ts=tiles.filter(t=>hkLive(t)&&t.kind!=='watch');return [...ts.filter(t=>t.kind!=='file'),...ts.filter(t=>t.kind==='file')];};
+/* minimized, and folded: a window of a team with several builders is that with its group, whether it shows or not */
+const hkMz=t=>ttOf(t)?TT.mode==='min':!!t.mz,hkMin=t=>ttOf(t)?TT.mode==='fold':t.el.classList.contains('min');
+/* no other agent's window of such a team: the group is one stop, at its orchestrator's place (ttTile, part 3244) */
+const hkOwn=t=>!ttOf(t)||t===ttTile();
+/* the windows in the bar's order, then the open files (the Files list); hkAll: every agent's of a team too, for Nova AI's names */
+const hkOrder=()=>hkAll().filter(hkOwn),hkAll=()=>{const ts=tiles.filter(t=>hkLive(t)&&t.kind!=='watch');return [...ts.filter(t=>t.kind!=='file'),...ts.filter(t=>t.kind==='file')];};
 function hkOn(f){if(hkLive(front))f(front);else toast('No window in front');}
-/* the keys go to the window: its terminal, or the window itself (a file), or the popup that lies over it (part 3245) */
-function hkFocus(t){if(ttPopKeys(t))return;if(t.term){t.term.focus();return;}if(!t.el.hasAttribute('tabindex'))t.el.tabIndex=-1;t.el.focus({preventScroll:true});}
+/* the keys go to the window: its terminal, or the window itself (a file), or the popup that lies over it (part 3245), or the group of a team when
+   its window does not show */
+function hkFocus(t){if(ttPopKeys(t))return;if(t.mz&&ttOf(t)){ttKeys();return;}if(t.term){t.term.focus();return;}if(!t.el.hasAttribute('tabindex'))t.el.tabIndex=-1;t.el.focus({preventScroll:true});}
 function hkShow(t){jump(t,true);hkFocus(t);}
-function hkStep(d){const o=hkOrder();if(!o.length){toast('No windows');return;}const i=o.indexOf(front);hkShow(o[i<0?(d>0?0:o.length-1):(i+d+o.length)%o.length]);}
-/* closes the front window (asking first for unsaved changes); the next one up takes the front and the keys */
+function hkStep(d){const o=hkOrder();if(!o.length){toast('No windows');return;}const i=o.indexOf(ttUp()?ttTile():front);hkShow(o[i<0?(d>0?0:o.length-1):(i+d+o.length)%o.length]);}
+/* closes the front window (asking first for unsaved changes); the next one up takes the front and the keys. The group of a team
+   with no window in front closes as with its red light */
 async function hkClose(){
-  const t=front;if(!hkLive(t)){toast('No window in front');return;}
+  const t=front;if(!t&&ttUp()){await ttAskClose();return;}if(!hkLive(t)){toast('No window in front');return;}
   await requestClose(t,true);if(!t.el.classList.contains('closing'))return;
   const top=tiles.filter(x=>x!==t&&hkLive(x)&&!x.mz&&x.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
   if(top){bringToFront(top);hkFocus(top);}

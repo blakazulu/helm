@@ -13,6 +13,8 @@
 const TT_BAR=48,TT_PAD=10;
 /* what is under the list of questions is never lower than this: the least height of a window (.tile) */
 const TT_LEAST=170;
+/* the width the group likes, when there is room beside other windows: three columns of cards of about 300 px, with the lines between them */
+const TT_WIDE=1010;
 const ttBar=T=>T.mode==='min'?TT_BAR:TT_BAR+(T.askH||0);
 const ttAlone=T=>!T.tasks.length&&!ttOver()&&!T.agents.some(a=>a.t&&a.role!=='orchestrator');
 const ttAgentOf=id=>TT.agents.find(a=>a.id===id);
@@ -46,7 +48,7 @@ ttPass=(T,N)=>{
 function ttFrame(T){
   const el=T.el=document.createElement('section');T.mode='open';T.lay=null;T.askH=0;T.ui={open:''};T.cards=new Map();T.lineSig='';T.calls=new Map();
   el.className='tmg ttg';el.setAttribute('aria-label','Team in '+baseName(T.cwd));
-  el.innerHTML=`<div class="tm-bar"><div class="lights"><button class="l-close" data-g="close" aria-label="Close the team" data-tip="Close the team">×</button><button class="l-min" data-g="min" aria-label="Minimize the team" data-tip="Minimize the team">−</button><button class="l-max" data-g="fill" aria-label="Fill the board with the team" data-tip="Fill the board with the team, again to restore">+</button></div><b>Team</b><span class="tt-goal"></span><span class="tm-num" role="status"></span><div class="tm-acts"></div></div><div class="tt-calls" role="group" aria-label="What waits for you" hidden></div><span class="tt-say" role="status"></span><i class="tt-far" aria-hidden="true"></i><div class="tt-map" role="list" aria-label="The plan" tabindex="0"><svg class="tt-lines" aria-hidden="true"></svg><div class="tt-loose" hidden></div></div>`+RZ_DIRS.map(d=>`<div class="wrz" data-d="${d}" aria-hidden="true"></div>`).join('');
+  el.innerHTML=`<div class="tm-bar"><div class="lights"><button class="l-close" data-g="close" aria-label="Close the team" data-tip="Close the team">×</button><button class="l-min" data-g="min" aria-label="Minimize the team" data-tip="Minimize the team">−</button><button class="l-max" data-g="fill" aria-label="Fill the board with the team" data-tip="Fill the board with the team, again to restore">+</button></div><b>Team</b><span class="tt-goal"></span><span class="tm-num" role="status"></span><div class="tm-acts"></div></div><div class="tt-calls" role="group" aria-label="What waits for you" hidden></div><span class="tt-say" role="status"></span><i class="tt-far" aria-hidden="true"></i><div class="tt-map" role="list" aria-label="The plan" tabindex="0"><svg class="tt-lines" aria-hidden="true"></svg><div class="tt-loose" id="tt-loose" hidden></div></div>`+RZ_DIRS.map(d=>`<div class="wrz" data-d="${d}" aria-hidden="true"></div>`).join('');
   const goal=el.querySelector('.tt-goal');goal.textContent=goal.dataset.tip=T.goal;
   el.addEventListener('click',ttClick);
   /* keys: agent.send app.escape */
@@ -55,18 +57,18 @@ function ttFrame(T){
     if(e.repeat&&e.key==='Enter'&&e.target.closest('button'))e.preventDefault();
     const f=e.target.closest('.tt-own');if(!f)return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing&&!e.repeat)ttSendOwn(e,f);else if(e.key==='Escape'){e.preventDefault();ttField(f.closest('.tt-ask'),false);}});
   const map=el.querySelector('.tt-map');map._ro=new ResizeObserver(()=>ttLines(T));map._ro.observe(map);
-  teamGrip(T,el);}
+  teamGrip(T,el);el.addEventListener('pointerdown',ttFront,true);}
 function ttClick(e){
   const T=TT,b=e.target.closest('[data-g]');if(!T||!b)return;const g=b.dataset.g,call=b.closest('.tt-ask'),c=call&&T.calls.get(call.dataset.q)?.c,pop=!!b.closest('.tt-pop');
   if(pop&&!ttPopTakes(e))return;
-  /* its window over the map, and away again. A key does it at once */
-  if(g==='orch'){T.ui.open=T.ui.open==='o'?'':'o';ttNow(!e.detail);const t=ttLead()?.t;if(T.ui.open&&t)bringToFront(t);}
+  /* its window over the map, and away again. A key does it at once, and a double click counts once */
+  if(g==='orch'){if(e.detail>1)return;T.ui.open=T.ui.open==='o'?'':'o';ttNow(!e.detail);const t=ttLead()?.t;if(T.ui.open&&t)bringToFront(t);}
   /* never waits for what it gives: that can take as long as a command that still runs */
   else if(g==='close')ttAskClose(e.isTrusted===true);
   else if(g==='stop')ttAskStop(null,e.isTrusted===true);
   /* the two have one place in the bar: neither takes the second half of a double click. Resume is the user's own click (ttGoOn) */
   else if(g==='pause'){if(!(e.detail>1))ttPause();}else if(g==='go')ttGoOn(e);
-  else if(g==='min')teamMode('min');else if(g==='fill')teamMode(T.mode==='fill'?'open':'fill');else if(g==='fold')teamMode(T.mode==='fold'?'open':'fold');
+  else if(g==='min'||g==='fill'||g==='fold')ttMode(g);
   else if(g==='diff')openShip(T.cwd);
   /* only in the popup, which took this click as the user's own (ttPopTakes) */
   else if(g==='push'||g==='nopush'){if(pop)ttPush(g==='push');}
@@ -92,7 +94,25 @@ async function ttStopOne(a){
   if(await askChoice(x.title,x.text,[['cancel','Keep it',false,true],['tt-stop','Stop it',true,false,true]])==='tt-stop'&&TT===T&&TMR.live(a)){ttAskStop(a);return true;}}
 
 /* window t of a member is wanted: from its button in a card, a notification, or the bar. The group comes, not the window */
-function ttLook(t){const T=TT;if(!T?.el||!ttOf(t))return;if(T.mode==='fold'||T.mode==='min')teamMode('open');teamRaise();}
+function ttLook(t){const T=TT;if(!T?.el||!ttOf(t))return;if(T.mode==='fold'||T.mode==='min')teamMode('open');ttFront();}
+/* the group comes to the front. No window of it need show, so then none is the front window (front, part 240), and no other one
+   either. The keys stay where they are: ttKeys brings them */
+function ttFront(){
+  const T=TT;if(!T?.el)return;
+  if(front&&!ttOf(front)){front.el.classList.remove('front');front=null;strip.querySelectorAll('.items button').forEach(b=>b.classList.remove('cur'));}
+  teamRaise();railCur();}
+/* it is what is in front: with its orchestrator's window, or with none and nothing over it */
+const ttUp=()=>{
+  const T=TT;if(!T?.el||T.mode==='min')return false;if(front)return!!ttOf(front);
+  return!tiles.some(t=>!t.mz&&!t.tm&&t.kind!=='watch'&&!t.el.classList.contains('closing')&&+t.el.style.zIndex>+T.el.style.zIndex);};
+/* the window that stands for the group in the order of the windows (hkOrder, part 390) */
+const ttTile=()=>TT?.agents.find(a=>a.t)?.t;
+/* m: min, or fill or fold, or back from those. As with a window that is minimized, the next one takes the front */
+function ttMode(m){
+  const T=TT,up=ttUp();if(!T?.el)return;teamMode(T.mode===m&&m!=='min'?'open':m);
+  /* folding hides the orchestrator's window, which gives the front away (minimize, part 240): the group keeps it, so the same key opens it */
+  if(m!=='min'){if(up)ttFront();return;}if(front)return;
+  const t=tiles.filter(t=>!t.mz&&!t.tm&&t.kind!=='watch'&&!t.el.classList.contains('closing')).sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];if(t)bringToFront(t);}
 /* the keyboard came through the bar of windows: to the field of the popup at the end, never to a button of it (a second Enter would
    press that), or to the map, which scrolls with the arrows. under: to that also under the popup, which takes no keys by itself */
 function ttKeys(under){
@@ -170,6 +190,7 @@ function ttNow(still){
     const g=t.kind==='agent'&&ttWord(t),w=g?g.w+g.st+g.q:'';if((t.ttW||'')!==w){t.ttW=w;ckPaint();}}
   const sb=strip.querySelector('.tm-sb');if(sb){put(sb.lastChild,TMR.brief(T));sb.classList.toggle('waiting',need);}
   T.demoMark?.();ttPopDraw();}
+let ttCardNo=0;
 /* the map: every card in its column, in the plan's order. A card that stays is never made again */
 function ttMap(T){
   const box=T.el.querySelector('.tt-map'),m=TMR.map(T),ids=new Set(m.cols.flat().map(c=>c.id)),loose=box.lastElementChild,cols=[...box.children].slice(1,-1);let news=false;
@@ -177,12 +198,14 @@ function ttMap(T){
   while(cols.length<m.cols.length){const c=document.createElement('div');c.className='tt-col';box.insertBefore(c,loose);cols.push(c);}
   m.cols.forEach((l,i)=>l.forEach((c,k)=>{
     let x=T.cards.get(c.id);const a=ttAgentOf(c.by),ck=c.st==='run'&&!T.paused&&a?.t?.kind==='agent'?ckOf(a.t):null,did=ck?.st==='working'&&ck.task||'',sig=TMR.sigCard(c)+did;
-    if(!x){const el=document.createElement('div');el.setAttribute('role','listitem');el.dataset.id=c.id;
+    if(!x){const el=document.createElement('div');el.setAttribute('role','listitem');el.setAttribute('id','tt-card-'+ ++ttCardNo);el.dataset.id=c.id;
       el.innerHTML='<span class="gl" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></span><b dir="auto"></b><span class="st"></span><span class="trk" aria-hidden="true"><i></i><i></i><i></i><i></i></span><p class="now"><span></span><span dir="auto"></span></p>';
       T.cards.set(c.id,x={el,sig:''});}
     if(cols[i].children[k]!==x.el){cols[i].insertBefore(x.el,cols[i].children[k]||null);news=true;}
     if(x.sig!==sig){x.sig=sig;ttMapCard(T,x.el,c,a,did);news=true;}}));
   for(const c of cols.splice(m.cols.length))c.remove();
+  /* a screen reader reads them in the plan's order, not column by column */
+  const owns=[...T.tasks.map(t=>T.cards.get('t:'+t.id)?.el.getAttribute('id')).filter(Boolean),'tt-loose'].join(' ');if(box._owns!==owns){box._owns=owns;box.setAttribute('aria-owns',owns);}
   const said=m.loose.join('\n'),lines=JSON.stringify(m.lines);
   if(loose._said!==said){loose._said=said;loose.hidden=!said;loose.replaceChildren();for(const l of m.loose)ttAdd(loose)('p','',l).setAttribute('role','listitem');news=true;}
   if(T.lineSig!==lines){T.lineSig=lines;news=true;}
@@ -190,10 +213,10 @@ function ttMap(T){
 /* one card: its state's mark, the title, the word, how far it is while somebody is at work on it, and who that is. a: the agent it is
    about, did: what the cockpit says that one does */
 function ttMapCard(T,el,c,a,did){
-  const [,name,st,trk,now]=el.children,on=c.st==='run'||c.st==='need',who=c.st==='done'?'':c.now;el.className='tt-task '+c.st;el.dataset.tip=c.tip;
-  el.setAttribute('aria-label',[c.title,c.word,on?TMR.part(c.at):'',who].filter(Boolean).join('. '));
+  const [,name,st,trk,now]=el.children,on=c.st==='run'||c.st==='need',who=c.st==='done'?'':c.now,does=who&&who+(did?'. '+did:'');el.className='tt-task '+c.st;el.dataset.tip=c.tip;
+  el.setAttribute('aria-label',[c.title,c.word,on?TMR.part(c.at):'',does].filter(Boolean).join('. '));
   name.textContent=c.title;st.textContent=c.word;trk.hidden=!on;[...trk.children].forEach((s,i)=>s.className=i<c.at-1||c.at===5?'ok':i===c.at-1?'on':'');
-  now.hidden=!who;if(who){now.firstElementChild.innerHTML=aiMark(aiOf(T.who[a?a.role:'reviewer']));now.lastElementChild.textContent=who+(did?'. '+did:'');}}
+  now.hidden=!who;if(who){now.firstElementChild.innerHTML=aiMark(aiOf(T.who[a?a.role:'reviewer']));now.lastElementChild.textContent=does;}}
 
 /* ---- the lines, drawn from where the cards are: at most once a frame, and only after a card, a line or the size of the map changed ---- */
 function ttLines(T){const box=T.el?.querySelector('.tt-map');if(box&&!box._raf)box._raf=requestAnimationFrame(()=>{box._raf=0;if(TT===T&&T.el?.contains(box)&&T.mode!=='min')ttLinesNow(T,box);});}

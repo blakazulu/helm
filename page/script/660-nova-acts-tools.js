@@ -107,22 +107,22 @@ const NOVA_ACTS={
   'app.sections':{dir:['next','previous']},
   /* (the user, 2026-12-08) closing windows, terminals and previews needs no approval: an unsaved file still stops it,
      and a window still running gets requestClose's question on screen */
-  'win.close':{win:'many',
+  'win.close':{win:'many',def:novaGroup,
     prep:x=>{const d=x.ts.find(t=>t.kind==='file'&&t.view?.dirty);if(d)return{error:baseName(d.path)+' has unsaved changes. Save it first (file.save), or close it yourself.'};}},
-  'win.fold':{win:'many',dir:['fold','unfold'],free:true,
-    prep:x=>{x.ts=x.ts.filter(t=>!t.mz);if(!x.ts.length)return{error:'Those windows are minimized. Bring them back first.'};
-      x.dir??=x.ts.some(t=>!t.el.classList.contains('min'))?'fold':'unfold';
-      x.ts=x.ts.filter(t=>t.el.classList.contains('min')!==(x.dir==='fold'));if(!x.ts.length)return{said:'Those windows are '+x.dir+'ed already.'};}},
-  'win.minimize':{win:'many',dir:['minimize','restore'],def:x=>x.dir==='restore'?hkOrder().filter(t=>t.mz):null,
-    prep:x=>{x.ts=x.ts.filter(t=>!!t.mz===(x.dir==='restore'));
+  'win.fold':{win:'many',dir:['fold','unfold'],free:true,def:novaGroup,
+    prep:x=>{x.ts=x.ts.filter(t=>!hkMz(t));if(!x.ts.length)return{error:'Those windows are minimized. Bring them back first.'};
+      x.dir??=x.ts.some(t=>!hkMin(t))?'fold':'unfold';
+      x.ts=x.ts.filter(t=>hkMin(t)!==(x.dir==='fold'));if(!x.ts.length)return{said:'Those windows are '+x.dir+'ed already.'};}},
+  'win.minimize':{win:'many',dir:['minimize','restore'],def:x=>x.dir==='restore'?hkOrder().filter(hkMz):novaGroup(),
+    prep:x=>{x.ts=x.ts.filter(t=>hkMz(t)===(x.dir==='restore'));
       if(!x.ts.length)return{error:x.dir==='restore'?'No window there is minimized.':'Those windows are minimized already.'};}},
-  'win.max':{win:'one'},
+  'win.max':{win:'one',def:novaGroup},
   'win.jump':{n:true,win:'one'},
   'win.focus':{win:'one'},
   'win.foldall':{dir:['fold','unfold'],free:true,
-    prep:x=>{const ts=tiles.filter(t=>hkLive(t)&&!t.mz);if(!ts.length)return{error:'No windows'};
-      x.dir??=ts.some(t=>!t.el.classList.contains('min'))?'fold':'unfold';
-      if(!ts.some(t=>t.el.classList.contains('min')!==(x.dir==='fold')))return{said:'All windows are '+x.dir+'ed already.'};}},
+    prep:x=>{const ts=tiles.filter(t=>hkLive(t)&&!hkMz(t)&&hkOwn(t));if(!ts.length)return{error:'No windows'};
+      x.dir??=ts.some(t=>!hkMin(t))?'fold':'unfold';
+      if(!ts.some(t=>hkMin(t)!==(x.dir==='fold')))return{said:'All windows are '+x.dir+'ed already.'};}},
   'win.git':{win:'one'},'win.mockups':{win:'one'},
   'term.copy':{win:'one',prep:x=>novaTermOk(x.t,true)},
   /* never into Claude: Nova AI types into Claude only through novaClaudeReady + novaType (send_to_claude) */
@@ -157,22 +157,25 @@ const NOVA_KIND={agent:'claude',term:'terminal',file:'file',preview:'preview',do
 const novaWinName=t=>t.kind==='agent'?ckName(t):t.kind==='file'?baseName(t.path||''):t.kind==='term'?baseName(t.cwd||''):String(t.label||t.kind).replace(/^\S+ · /,'');
 function novaAnyWinCands(order){
   return order.map(t=>{const n=novaWinName(t)||t.kind,k=NOVA_KIND[t.kind]||t.kind;
-    return{names:[n,t.label,k,k+' '+n,n+' '+k].filter(Boolean),label:n+(order.filter(o=>novaWinName(o)===n).length>1?' (window '+(order.indexOf(t)+1)+')':''),v:t};});
+    return{names:[n,t.label,k,k+' '+n,n+' '+k].filter(Boolean),label:n+(order.filter(o=>novaWinName(o)===n).length>1?novaBarSay(t):''),v:t};});
 }
 const NOVA_ALL=/^(?:all|all (?:the )?windows|every window|everything|all of them|כל החלונות|כולם|הכל|את כולם)$/i;
-/* the windows w names (a list, or one string with commas or "and"): {ts, all?} or {error, choices?}; none: the front one */
+/* the group of a team with several builders, while it is in front and no window is named: only for what is done to a whole window */
+function novaGroup(){return ttUp()&&ttTile()?[ttTile()]:null;}
+/* the windows w names (a list, or one string with commas or "and"): {ts, all?} or {error, choices?}; none: the front one.
+   A number counts a team as one, as the bar does; by name, and with all, each of its agents' windows is there */
 function novaWins(w,many,def){
   let l=(Array.isArray(w)?w:w==null?[]:[w]).flatMap(v=>typeof v==='number'?[String(v)]:typeof v==='string'?v.split(/\s*,\s*|\s+and\s+/):[]).map(s=>s.trim().slice(0,120)).filter(Boolean);
-  const order=hkOrder();
+  const order=hkOrder(),every=hkAll();
   if(!l.length){if(def)return{ts:def,all:false};return hkLive(front)&&front.kind!=='watch'?{ts:[front]}:{error:'No window in front'};}
-  if(l.some(s=>NOVA_ALL.test(s))){if(!many)return{error:'That works on one window at a time. Which one?'};if(!order.length)return{error:'No windows'};return{ts:order,all:true};}
+  if(l.some(s=>NOVA_ALL.test(s))){if(!many)return{error:'That works on one window at a time. Which one?'};if(!every.length)return{error:'No windows'};return{ts:every,all:true};}
   const ts=[];
   for(const s of l){
     /* a window's id (list_windows) wins over a name */
     if(/^w\d+$/i.test(s)){const t=tiles.find(o=>o.wid===s.toLowerCase()&&hkLive(o));if(!t)return{error:'No window has the id '+s.toLowerCase()+' now. Call list_windows for the open ones.'};ts.push(t);continue;}
     const m=/^(?:(?:the\s+)?window\s*|חלון\s*)?(?:number\s*)?#?(\d{1,2})$/i.exec(s);
     if(m){const t=order[+m[1]-1];if(!t)return{error:'There is no window '+m[1]+' in the bar.'};ts.push(t);continue;}
-    const p=novaPick(s.replace(/^the\s+|\s+window$/gi,''),novaAnyWinCands(order));
+    const p=novaPick(s.replace(/^the\s+|\s+window$/gi,''),novaAnyWinCands(every));
     if(p.error)return p.choices?{error:'More than one window fits '+JSON.stringify(s.slice(0,60))+'. Which one?',choices:p.choices,vals:p.vals}:{error:'No window is called '+JSON.stringify(s.slice(0,60))+'.'};
     ts.push(p.item);}
   const u=[...new Set(ts)];
@@ -262,11 +265,11 @@ const NOVA_RUN={
   'win.jump':x=>{const t=x.named?x.t:hkOrder()[x.n-1];if(!t)return{error:'There is no window '+x.n+' in the bar.'};hkShow(t);},
   'win.minimize':x=>{const ts=x.ts.filter(t=>!novaGone(t));
     if(x.dir==='restore'){for(const t of ts)restore(t,true);const l=ts[ts.length-1];if(l){bringToFront(l);hkFocus(l);}return;}
-    for(const t of ts){if(canMin(t))minimize(t,true);else if(!t.el.classList.contains('min'))fold(t);}
+    for(const t of ts){if(ttOf(t))ttMode('min');else if(canMin(t))minimize(t,true);else if(!t.el.classList.contains('min'))fold(t);}
     if(ts.some(t=>t.el.contains(document.activeElement)))document.activeElement.blur();
     return;},
   'win.fold':x=>{const ts=x.ts.filter(t=>!novaGone(t)),f=x.dir==='fold';
-    for(const t of ts)if(t.el.classList.contains('min')!==f)fold(t);
+    for(const t of ts)if(hkMin(t)!==f)fold(t);
     if(f){if(ts.some(t=>t.el.contains(document.activeElement)))document.activeElement.blur();}else if(ts.length===1){bringToFront(ts[0]);hkFocus(ts[0]);}
     return;},
   'win.foldall':x=>{hkFoldAll(x.dir);},
@@ -353,7 +356,8 @@ function novaWinInfo(t){
   if(p)o.project=baseName(String(p).replace(/[\\/]+$/,'')).slice(0,60);
   if(st)o.state=st;
   if(bar>=0)o.bar=bar+1;
-  if(t===front)o.front=true;if(t.mz)o.minimized=true;else if(t.el.classList.contains('min'))o.folded=true;
+  /* the group of a team is in front as its orchestrator's window, though that one need not show */
+  const up=ttUp()&&t===ttTile();if(up||t===front)o.front=true;if(up){if(hkMin(t))o.folded=true;}else if(t.mz)o.minimized=true;else if(t.el.classList.contains('min'))o.folded=true;
   return o;
 }
 /* the catalog for nova_start: one declaration per tool */
@@ -803,11 +807,13 @@ async function novaProjects(ctx={cancelled:false}){
 }
 /* open Claude windows, in the bar's order (hkOrder, as the window shortcuts count); two in one project are told apart
    by their place in the bar ("window n", what Ctrl+Shift+n shows) */
-const novaClaudes=()=>hkOrder().filter(t=>t.kind==='agent'&&t.state!=='dead'&&t.ag?.st!=='ended');
+const novaClaudes=()=>hkAll().filter(t=>t.kind==='agent'&&t.state!=='dead'&&t.ag?.st!=='ended');
 const novaBarNo=t=>hkOrder().indexOf(t)+1;
+/* what tells two windows of one name apart. An agent of a team other than its orchestrator has no number */
+const novaBarSay=t=>` (${novaBarNo(t)?'window '+novaBarNo(t):ttOf(t)?TMR.short(ttOf(t)):'not in the bar'})`;
 function novaWinCands(){
   const l=novaClaudes();
-  return l.map(t=>({names:[ckName(t),baseName(t.cwd||''),t.label],label:ckName(t)+(l.filter(o=>ckName(o)===ckName(t)).length>1?' (window '+novaBarNo(t)+')':''),v:t}));
+  return l.map(t=>({names:[ckName(t),baseName(t.cwd||''),t.label],label:ckName(t)+(l.filter(o=>ckName(o)===ckName(t)).length>1?novaBarSay(t):''),v:t}));
 }
 const novaSessName=s=>s.title||String(s.prompt||'').slice(0,80)||'a session';
 const novaSessCand=s=>({names:[s.title,s.prompt].filter(Boolean),label:novaSessName(s)+' ('+ago(s.modifiedMs)+')',v:s});

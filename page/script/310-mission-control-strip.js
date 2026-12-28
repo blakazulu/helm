@@ -52,8 +52,9 @@ const winItems=(t,keys)=>{const hs=id=>keys&&t===front?hkSub(id):'',n=hkOrder().
   return [['◎','Show',t.color,()=>jump(t),keys&&n>=1&&n<=9?hkSub('win.jump',n):''],...(canMin(t)&&!t.mz?[['↓','Minimize',t.color,()=>minimize(t),hs('win.minimize')]]:[]),['−',t.el.classList.contains('min')?'Unfold':'Fold',t.color,()=>fold(t),hs('win.fold')],['×','Close','#FF5F57',()=>requestClose(t),hs('win.close')]];};
 /* show a window: back from the bar, unfolded, in front, a ping around it (amber while its agent waits on you; not
    after a restore, which already shows where it went). instant: from a key, no restore animation. The keys go to the window,
-   or to the popup that lies over it (ttPopKeys, part 3245) */
-function jump(t,instant){const back=!!t.mz;restore(t,instant);if(t.el.classList.contains('min'))fold(t);t.el.classList.toggle('pa',t.ag?.st==='waiting');bringToFront(t);if(!back)ping(t);if(!ttPopKeys(t))t.term?.focus();}
+   or to the popup that lies over it (ttPopKeys, part 3245). An agent's window of a team stays hidden: then the group has come,
+   and has the keys */
+function jump(t,instant){const back=!!t.mz;restore(t,instant);if(t.mz&&ttOf(t)){ttFront();ttKeys();return;}if(t.el.classList.contains('min'))fold(t);t.el.classList.toggle('pa',t.ag?.st==='waiting');bringToFront(t);if(!back)ping(t);if(!ttPopKeys(t))t.term?.focus();}
 
 {
   /* right-click the bar: this window's actions, then layouts for every window */

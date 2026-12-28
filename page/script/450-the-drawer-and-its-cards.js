@@ -492,7 +492,7 @@ function ckPanel(on,now){
   el.classList.toggle('now',!!now);el.classList.toggle('on',on);if(now)requestAnimationFrame(()=>el.classList.remove('now'));
   for(const b of document.querySelectorAll('[data-ck=panel][aria-expanded]'))b.setAttribute('aria-expanded',String(on));
   if(on)ckRenderPanel();
-  else if(el.contains(document.activeElement))front?.term?.focus();
+  else if(el.contains(document.activeElement)){if(ttUp())ttKeys();else front?.term?.focus();}
   svSync();
 }
 function ckTab(v){

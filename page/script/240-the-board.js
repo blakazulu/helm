@@ -74,7 +74,8 @@ const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
   /* a window at the board's right or bottom edge keeps its resize zones inside (they would widen the scroll area) */
   if(t.w!=null){const r=t.x+t.w>board.clientWidth-7,b=t.y+t.h>board.clientHeight-7;
     if(r!==t.er){t.er=r;t.el.classList.toggle('er',r);}if(b!==t.eb){t.eb=b;t.el.classList.toggle('eb',b);}}};
-function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;
+/* an agent's window of a team that does not show is never the front window: its group comes instead (ttFront, part 3244) */
+function bringToFront(t){if(t.mz&&ttOf(t)){ttFront();return;}if(front===t&&t.el.style.zIndex==z)return;
   /* the focus leaves another window's frame, so the next click into that frame is seen again (190's blur) */
   const fa=document.activeElement;if(fa?.tagName==='IFRAME'&&fa.closest('section.tile')&&!t.el.contains(fa))fa.blur();
   t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
@@ -140,7 +141,8 @@ function rzLabel(t,e){
   RZL.el.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px)`;RZL.el.classList.add('on');
 }
 /* fold: the window down to its title bar and back (Ctrl+Shift+H, the bar's menu; the orange light minimizes now) */
-function fold(t){const el=t.el;el.classList.toggle('min');requestAnimationFrame(()=>{drawLinks();if(!el.classList.contains('min'))t.onFit();});fitBoardSoon();if(t.kind==='dock')requestAnimationFrame(mxSync);}
+/* a window of a team with several builders folds with its group */
+function fold(t){if(ttOf(t)){ttMode('fold');return;}const el=t.el;el.classList.toggle('min');requestAnimationFrame(()=>{drawLinks();if(!el.classList.contains('min'))t.onFit();});fitBoardSoon();if(t.kind==='dock')requestAnimationFrame(mxSync);}
 /* out of sight: folded or minimized */
 const away=t=>!!t.mz||t.el.classList.contains('min');
 /* Minimize to the bar: the window shrinks into its button (a file window into Files) and is then not drawn at all

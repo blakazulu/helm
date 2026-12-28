@@ -471,8 +471,8 @@ const TMR=(()=>{
       ...(kept.length?['Nova kept other versions of your files beside them: '+kept.map(x=>x.at).join(', ')+'.']:[]),
       ...(before.length?[`Your project as it was before the team is commit ${before.map(c=>c.slice(0,12)).join(', ')}. Git keeps it for about two weeks.`]:[]),
       ...(shown.length?['The mockups it showed you stay in your project: '+shown.join(', ')+'.']:[])].join(' ');}
-  /* ---- the tree on the board (part 3244): what it says, which agent's window it shows, and the list of what waits for the
-     user. Rows are plain data; at is how far a builder is, 0 to 5 ---- */
+  /* ---- the map on the board (part 3244): its cards, their columns and lines, and the list of what waits for the
+     user. All of it is plain data; at is how far a builder is, 0 to 5 ---- */
   const short=a=>who(a).replace(/ \(.*/,''),lower=a=>short(a).toLowerCase(),problems=n=>n?many(n,'problem'):'no problems';
   const list=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+' and '+l.at(-1);
   const AT={preparing:0,building:1,checking:2,review:3,fixing:3,merging:4,merged:5};
@@ -533,7 +533,7 @@ const TMR=(()=>{
   /* how far a task at work is (at), in words */
   const PARTS=['build','check','review','merge'],part=at=>PARTS[at-1]?`Step ${at} of ${PARTS.length}: ${PARTS[at-1]}`:'';
   /* what waits for the user, as it is drawn: a push, the questions with the oldest first, and the agents whose window only the
-     user can read. go: there is something to see in its window (or, for a push, in the result). While the team is paused nobody goes
+     user can read. go: there is something to see in its window (or, for a push, in the popup). While the team is paused nobody goes
      on, and an agent that does nothing is no news */
   function calls(S){
     const by=id=>S.agents.find(a=>a.id===id),lead=a=>a.role==='orchestrator',The=a=>lead(a)?'The orchestrator':short(a),qs=asks(S),out=[];

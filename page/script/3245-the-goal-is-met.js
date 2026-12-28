@@ -18,7 +18,7 @@ function ttPopMake(T){
     +'<div class="tt-cols"><div class="tt-put"></div><div class="tt-rest"></div></div><div class="tt-ship" hidden></div></div>'
     +'<div class="tt-next"><label>What is next?<textarea rows="2" dir="auto" spellcheck="true" placeholder="Give the team more to do, for example: add a search to the notes"></textarea></label><p class="tt-free" id="tt-free" hidden></p>'
     +'<div class="tt-pb"><button class="mini" data-g="close">Close the team</button><span></span><button class="mini" data-g="stay">Stay, I will say later</button><button class="mini pri" data-g="nextsend" aria-describedby="tt-free">Send to the team</button></div></div></div>';
-  el.addEventListener('click',ttClick);el.addEventListener('pointerdown',()=>teamRaise(),true);
+  el.addEventListener('click',ttClick);el.addEventListener('pointerdown',ttFront,true);
   const f=el.querySelector('textarea');f.addEventListener('input',()=>ttPopCan(T));
   /* a key that is held down acts once, and writes in the field only what began there */
   let own=false;el.addEventListener('keydown',e=>{if(e.key!=='Enter')return;if(!e.repeat)own=e.target===f;else if(!own||e.target!==f)e.preventDefault();});

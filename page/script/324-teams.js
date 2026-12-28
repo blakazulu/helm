@@ -468,7 +468,7 @@ function teamGrip(T,el){
   el.querySelector('.tm-bar').addEventListener('dblclick',e=>{if(!e.target.closest('button'))teamMode(T.mode==='fill'?'open':'fill');});
   for(const h of el.querySelectorAll('.wrz'))h.addEventListener('pointerdown',e=>teamDrag(e,h.dataset.d));
   board.appendChild(el);
-  const W=board.clientWidth,H=boardH(),free=!tiles.some(t=>!t.mz&&!t.tm&&t.kind!=='watch'),w=free?W-24:Math.round(clamp(Math.min(T.agents?1030:760,W-24),W*.68,W-24)),h=H-24;
+  const W=board.clientWidth,H=boardH(),free=!tiles.some(t=>!t.mz&&!t.tm&&t.kind!=='watch'),w=free?W-24:Math.round(clamp(Math.min(T.agents?TT_WIDE+20:760,W-24),W*.68,W-24)),h=H-24;
   T.rect={x:Math.round((W-w)/2),y:12,w,h};}
 /* d: the edge or corner it is sized by ('' moves it); the opposite edges stay put */
 function teamDrag(e,d=''){
@@ -504,7 +504,7 @@ function teamStay(){const T=teamOn();if(T?.lay){T.rect=T.lay;T.lay=null;}}
 function teamRoom(a,n){
   const T=teamOn();if(!T||T.mode==='min'||T.mode==='fill')return a;const g=10;
   if(T.mode==='fold'){T.lay={x:a.x,y:a.y,w:a.w,h:a.h};teamFit();const b=teamBar(T);return{x:a.x,y:a.y+b+g,w:a.w,h:Math.max(170,a.h-b-g)};}
-  const w=n?Math.round(Math.max(Math.min(T.agents?1010:640,a.w-310),a.w*.68)):a.w;T.lay={x:a.x,y:a.y,w,h:a.h};teamFit();
+  const w=n?Math.round(Math.max(Math.min(T.agents?TT_WIDE:640,a.w-310),a.w*.68)):a.w;T.lay={x:a.x,y:a.y,w,h:a.h};teamFit();
   return{x:a.x+w+g,y:a.y,w:Math.max(300,a.w-w-g),h:a.h};}
 /* ---- who shows: the orchestrator always, over the whole group until there are tasks; beside it the tasks and the member at
    work, or the review, the question about a push or the summary as text ---- */
@@ -635,7 +635,7 @@ const teamShort=()=>'Team: '+(TEAM.st==='met'?'goal reached':TEAM.st==='stopped'
 /* its button in the bar of windows, in place of its three windows' */
 function teamStrip(box){
   const T=teamOn();if(!T)return;const b=document.createElement('button');b.className='tm-sb'+(T.mode==='min'?' mz':'')+(T.el.classList.contains('need')?' waiting':'');b.style.setProperty('--c',aiOf(T.who[T.agents?'orchestrator':T.turn]).c);
-  b.innerHTML='<span class="g">⇄</span><span></span>';b.lastChild.textContent=T.agents?TMR.brief(T):teamShort();b.dataset.tip='The team';b.onclick=e=>{if(T.mode==='min')teamMode('open');teamRaise();if(T.agents&&!e.detail)ttKeys();};box.prepend(b);}
+  b.innerHTML='<span class="g">⇄</span><span></span>';b.lastChild.textContent=T.agents?TMR.brief(T):teamShort();b.dataset.tip='The team';b.onclick=()=>{if(T.mode==='min')teamMode('open');if(T.agents){ttFront();ttKeys();}else teamRaise();};box.prepend(b);}
 /* the demo: a made-up run of the whole loop */
 function teamDemo(T){
   const say=(k,s)=>T.t[k]?.term?.write('\r\n'+s+'\r\n'),call=(k,tool,x)=>{T.t[k].tmHold={n:0,tool};tmMember(T.t[k],tool,x);};

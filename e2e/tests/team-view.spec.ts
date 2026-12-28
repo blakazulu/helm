@@ -174,6 +174,50 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
     }
   });
 
+  test('the window keys: from a terminal to the group, on to the next window, and fold, fill and minimize for the group', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      const map = page.locator('.tt-map'), g = page.locator('.tmg.ttg'), front = () => js(page, "(f=>f===__a?'a':f===__b?'b':f?f.tm||'other':'')(front)"), mode = () => js(page, 'TT.mode');
+      await js(page, "(globalThis.__a=createTerm({cwd:DEMO_TOP+'/pixel-notes',x:0,y:0}),globalThis.__b=createTerm({cwd:DEMO_TOP+'/pixel-notes',x:60,y:60}),jump(__b,true),1)");
+      await expect.poll(() => js(page, '__b.el.contains(document.activeElement)')).toBe(true);
+      // the team is one stop, whatever number of agents it has: its group comes with the keys, and no window of an agent
+      await page.keyboard.press('Control+Tab');
+      await expect(map).toBeFocused();
+      expect(await front()).toBe('');
+      expect(await shown(page)).toBe('');
+      expect(await js(page, '+TT.el.style.zIndex>+__b.el.style.zIndex')).toBe(true);
+      // on to the next window, which gets the keys, and back
+      await page.keyboard.press('Control+Tab');
+      expect(await front()).toBe('a');
+      await expect.poll(() => js(page, '__a.el.contains(document.activeElement)')).toBe(true);
+      await page.keyboard.press('Control+Shift+Tab');
+      await expect(map).toBeFocused();
+      // fold, fill and minimize are the group's now
+      await page.keyboard.press('Control+Shift+KeyH');
+      expect(await mode()).toBe('fold');
+      await expect(map).toBeHidden();
+      await page.keyboard.press('Control+Shift+KeyH');
+      expect(await mode()).toBe('open');
+      await expect(map).toBeFocused();
+      await page.keyboard.press('Control+Shift+Enter');
+      expect(await mode()).toBe('fill');
+      await page.keyboard.press('Control+Shift+Enter');
+      expect(await mode()).toBe('open');
+      await page.keyboard.press('Control+Shift+KeyD');
+      await expect(g).toBeHidden();
+      expect(await js(page, "[__a.mz,__b.mz,TT.agents.some(a=>a.t?.el.classList.contains('min'))].map(Boolean).join()")).toBe('false,false,false');
+      expect(await front()).toMatch(/^[ab]$/);
+      // its button in the bar brings it back, with the keys
+      await page.locator('#strip .tm-sb').click();
+      await expect(g).toBeVisible();
+      await expect(map).toBeFocused();
+      expect(await front()).toBe('');
+    } finally {
+      await over(page);
+    }
+  });
+
   test('with the keyboard, in the user\'s own words', async ({ preview }) => {
     const { page } = preview;
     try {

@@ -62,7 +62,7 @@ export function makeDom() {
     insertBefore(n, ref) { n.remove(); const i = ref ? this.childNodes.indexOf(ref) : this.childNodes.length; if (i < 0) throw new Error('not a child of this element'); this.put([n], i); return n; }
     replaceChildren(...l) { for (const n of this.childNodes) n.parentElement = null; this.childNodes = []; this.append(...l); }
     replaceWith(n) { const p = this.parentElement; p.insertBefore(n, this); this.remove(); }
-    remove() { const p = this.parentElement; if (p) p.childNodes.splice(p.childNodes.indexOf(this), 1); this.parentElement = null; }
+    remove() { const p = this.parentElement; if (p && this.contains(doc.activeElement)) doc.activeElement = null; if (p) p.childNodes.splice(p.childNodes.indexOf(this), 1); this.parentElement = null; }
     insertAdjacentHTML(where, s) { const p = this.parentElement, i = p.childNodes.indexOf(this); if (!['beforebegin', 'afterend'].includes(where)) throw new Error('team-dom does not know ' + where); p.put(parse(s), where === 'afterend' ? i + 1 : i); }
     contains(n) { for (; n; n = n.parentElement) if (n === this) return true; return false; }
     matches(sel) { return matches(this, sel); }
@@ -70,7 +70,9 @@ export function makeDom() {
     querySelectorAll(sel) { const out = []; for (const c of this.children) { if (matches(c, sel)) out.push(c); out.push(...c.querySelectorAll(sel)); } return out; }
     querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
     addEventListener(n, f) { (this.listeners[n] ??= []).push(f); }
-    focus() { doc.activeElement = this; }
+    /* what is hidden, or in something hidden, takes no keys, as in a browser */
+    focus() { for (let e = this; e; e = e.parentElement) if (e.hidden || e.inert || e.classList.contains('mz')) return; doc.activeElement = this; }
+    blur() { if (doc.activeElement === this) doc.activeElement = null; }
     scrollIntoView() {}
     /* an event of the user's on this element, or one that a script made (trusted false) */
     fire(type, trusted = true, more = {}) {

@@ -168,5 +168,5 @@ function aiTitle(t,title){
 function aiEdge(t,s){if(s==='busy'&&t.aiSt==='waiting'&&Date.now()-t.aiTs>1500)aiState(t,'working');}
 function aiNote(t,st){
   ckPing(t,st);if(SET.notify===false||!(document.hidden||!document.hasFocus()||!ckSeen(t)))return;
-  desktop.nova.notify(st,baseName(t.cwd)+(st==='waiting'?': Codex needs you':': Codex finished'),'',()=>{if(tiles.includes(t)){restore(t);bringToFront(t);t.term?.focus();}})
+  desktop.nova.notify(st,baseName(t.cwd)+(st==='waiting'?': Codex needs you':': Codex finished'),'',()=>{if(tiles.includes(t))jump(t);})
     .catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));}
