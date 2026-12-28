@@ -513,14 +513,16 @@ const TMR=(()=>{
   function map(S){
     const l=tree(S),by=id=>S.agents.find(a=>a.id===id),needs=t=>[...new Set(t.needs)].map(n=>S.tasks.find(x=>x.id===n)).filter(Boolean),col=new Map();
     const depth=t=>{if(!col.has(t.id)){col.set(t.id,0);col.set(t.id,Math.max(0,...needs(t).map(n=>depth(n)+1)));}return col.get(t.id);};
-    const now=r=>{
-      const kids=r.kids.map(k=>by(k.agent)),rev=kids.filter(a=>a.role==='reviewer');
+    /* a reviewer that reported is not looking any more; asks: the agent of the task that waits for the user */
+    const now=(r,asks)=>{
+      const kids=r.kids.map(k=>by(k.agent)),rev=kids.filter(a=>a.role==='reviewer'&&a.step!=='reported');
+      if(asks)return short(asks)+' waits for you';
       if(kids.some(a=>a.role==='git'))return'The git reviewer brings it together';
       if(rev.length)return rev.length>1?rev.length+' reviewers look at it':short(rev[0])+(rev[0].look?' looks at: '+rev[0].look.replace(/\s+/g,' '):'');
       return live(by(r.agent))?r.name+': '+r.step:'';};
     const cards=S.tasks.map(t=>{
-      const r=l.find(r=>r.id==='t:'+t.id),user=S.agents.some(a=>live(a)&&a.task===t.id&&a.waits==='user');
-      return{id:r.id,task:t.id,title:t.title,st:user?'need':t.st==='done'?'done':r.dim?'wait':'run',word:r.step,at:r.at,agent:r.agent,now:now(r),tip:t.task};});
+      const r=l.find(r=>r.id==='t:'+t.id),asks=S.agents.find(a=>live(a)&&a.task===t.id&&a.waits==='user');
+      return{id:r.id,task:t.id,title:t.title,st:asks?'need':t.st==='done'?'done':r.dim?'wait':'run',word:r.step,at:r.at,agent:r.agent,now:now(r,asks),tip:t.task};});
     const cols=[];S.tasks.forEach((t,i)=>(cols[depth(t)]??=[]).push(cards[i]));
     return{cols,lines:S.tasks.flatMap((t,i)=>needs(t).map(n=>({from:'t:'+n.id,to:'t:'+t.id,st:n.st!=='done'?'wait':['run','need'].includes(cards[i].st)?'flow':'done'}))),
       loose:l.filter(r=>{const a=by(r.agent);return a?.role==='git'&&!a.task;}).map(r=>'The '+lower(by(r.agent))+' '+r.small[0].toLowerCase()+r.small.slice(1)+'.')};}

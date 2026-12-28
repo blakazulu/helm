@@ -628,12 +628,21 @@ test('the map: a task whose builder waits for the user needs you; a merged one i
 });
 test('the map: one line says who is on a task', () => {
   const S = drawn(), now = (id) => card(S, id).now;
-  assert.deepEqual([now('1'), now('2'), now('3'), now('4')], ['2 reviewers look at it', 'Builder 2: Waits for you', 'Builder 3: Building', '']);
-  S.agents = S.agents.filter((a) => a.id !== 'r2'); assert.equal(now('1'), 'Reviewer 1 looks at: does it do what the task says');
-  const r1 = S.agents.at(-1); r1.look = 'the limit\nthe page'; assert.equal(now('1'), 'Reviewer 1 looks at: the limit the page');
+  assert.deepEqual([now('1'), now('2'), now('3'), now('4')], ['Reviewer 1 looks at: does it do what the task says', 'Builder 2 waits for you', 'Builder 3: Building', '']);
+  const [, b1, , , r1, r2] = S.agents; r2.step = 'reading'; assert.equal(now('1'), '2 reviewers look at it');
+  /* both have reported, and keep their windows for the next round */
+  r1.step = r2.step = 'reported'; b1.step = 'fixing'; assert.equal(now('1'), 'Builder 1: Fixing');
+  b1.step = 'review'; r1.step = 'reading'; r1.look = 'the limit\nthe page'; assert.equal(now('1'), 'Reviewer 1 looks at: the limit the page');
   r1.look = undefined; assert.equal(now('1'), 'Reviewer 1');
   r1.gone = true; assert.equal(now('1'), 'Builder 1: In review, round 1 of 3');
   S.agents.push(say('g1', 'git', 'solving', { task: '1' })); assert.equal(now('1'), 'The git reviewer brings it together');
+});
+test('the map: the one that waits for the user is named before anyone else, and the word stays the row\'s', () => {
+  const S = drawn(), [, b1, , , r1, r2] = S.agents, is = (now) => { const c = card(S, '1'); assert.deepEqual([c.st, c.now, c.word], ['need', now, row(S, 't:1').step]); };
+  r2.waits = 'user'; is('Reviewer 2 waits for you'); assert.equal(card(S, '1').word, 'In review, round 1 of 3');
+  r1.waits = 'user'; is('Reviewer 1 waits for you');
+  r1.waits = r2.waits = ''; b1.step = 'merging'; S.agents.push(say('g1', 'git', 'solving', { task: '1', waits: 'user' })); is('Git reviewer waits for you');
+  b1.waits = 'user'; is('Builder 1 waits for you');
 });
 test('the map: a chain of six and a need three columns back keep every card in the column after its last need', () => {
   const S = planned(['1'], ['2', ['1']], ['3', ['2']], ['4', ['3']], ['5', ['4']], ['6', ['5']], ['7'], ['8', ['7']], ['9', ['1', '7']], ['10', ['3', '9']], ['11', ['4', '1']], ['12', ['8']]), m = TMR.map(S);
