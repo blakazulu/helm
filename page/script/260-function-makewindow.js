@@ -1,4 +1,5 @@
-function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
+/* behind: it does not come to the front, as a team's agent that opens while the user works elsewhere */
+function makeWindow({kind,title,sub,color,x,y,w,h,link=null,behind=false}){
   const t={wid:'w'+(++tileIds),kind,x,y,w,h,link,color,stop:[],state:'idle',onFit:()=>{},onClose:()=>{}};
   const el=document.createElement('section');t.el=el;el.className='tile k-'+kind;el.style.setProperty('--c',color);
   el.style.width=w+'px';el.style.height=h+'px';el.setAttribute('aria-label',title);
@@ -8,7 +9,7 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   board.appendChild(el);tiles.push(t);
   const maxX=()=>Math.max(0,board.clientWidth-el.offsetWidth),maxY=()=>Math.max(0,boardH()-el.offsetHeight);
   /* a new window lands in the part of the board you can see (scrolled in, when the board scrolls) */
-  const sx=board.scrollLeft,sy=board.scrollTop;t.x=clamp(sx,t.x,sx+maxX());t.y=clamp(sy,t.y,sy+maxY());place(t);bringToFront(t);
+  const sx=board.scrollLeft,sy=board.scrollTop;t.x=clamp(sx,t.x,sx+maxX());t.y=clamp(sy,t.y,sy+maxY());place(t);if(!behind)bringToFront(t);
   el.addEventListener('pointerdown',()=>bringToFront(t),true);
   el.querySelector('.l-close').addEventListener('click',e=>{e.stopPropagation();requestClose(t);});
   /* the orange light minimizes to the bar; a watch window has no button there, so it still folds */

@@ -24,7 +24,9 @@ const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + 
   + part('310-mission-control-strip.js').match(/^function jump\(.*$/m)[0] + closing + (() => {
     const b = part('240-the-board.js'), k = part('390-keys-app-bigger-app-smaller-app-size0-ap.js'), of = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return s.slice(i, j) + '\n'; };
     return ';let z=1,STRIP_LEAD=null;' + of(b, 'function bringToFront(', 'function ping(') + of(b, 'const canMin=', 'function mzButton(') + of(b, 'function mzMark(', '/* the way down') + of(b, 'function mzClean(', '\nfunction restore(') + b.match(/^function restore\([^]*?\n}/m)[0]
-      + '\nconst HK_RUN={' + of(k, "'win.close':", "  'win.grid':") + '};' + of(k, 'const hkLive=', 'function hkKey(');
+      + '\nconst HK_RUN={' + of(k, "'win.close':", "  'win.grid':") + '};' + of(k, 'const hkLive=', 'function hkKey(')
+      /* what Nova AI's close, and her words after a fill, are */
+      + part('660-nova-acts-tools.js').match(/^(?:const|function) novaGone\b.*$/m)[0] + '\nconst NOVA_ACT={' + of(part('660-nova-acts-tools.js'), "  'win.close':x=>{", '  /* a named window, also one') + '};' + of(part('660-nova-acts-tools.js'), 'function novaShows(', '/* the windows w names') + 'const NOVA_WORD={' + part('660-nova-acts-tools.js').match(/^  'win\.max':\(\)=>.*$/m)[0] + '};';
   })();
 /* the captured screens of the cockpit's own tests, without a warning about the type of that file */
 const SCR = {}; new Function('S', readFileSync(new URL('./fixtures/tui-samples.ts', import.meta.url), 'utf8').replace(/^export const (\w+) =/gm, 'const $1 = S.$1 =').replace('(s: string)', '(s)'))(SCR);
@@ -166,13 +168,13 @@ function world(opts = {}) {
     /* the cockpit's own: what it types into a window counts */
     ckTryAnswer: new Function('ttHeard,ttFirst,ckScan,ckDot,ckPaint,ckSleep,ckSoon,dgAnswered,toast,log', part('450-the-drawer-and-its-cards.js').match(/function ckTryAnswer[^]*?(?=\nfunction ckFocus)/)[0] + ';return ckTryAnswer;')((t) => w.E.typed(t), (t) => w.E.first(t), (t) => w.scan?.(t), () => {}, () => {}, async () => {}, () => {}, () => {}, () => {}, { info() {} }),
     svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/', norm: (p) => p.toLowerCase() }, toast: (x) => w.toasts.push(x), brCall: (t, tool) => (w.browsed ??= []).push(tool), aiHere: () => !w.missing, aiLook: async () => { w.looking?.(); }, aiOf: (id) => ({ n: id, s: id }),
-    aiOpen: async (id, cwd, { role, sid }) => {
+    aiOpen: async (id, cwd, { role, sid, behind }) => {
       if (gen !== w.gen) return never(); await w.opening?.(); if (w.noWindow?.(role)) return null;
       const t = { id: tiles.length, cwd, role, sid: sid || 's' + tiles.length, resumed: sid, tmHold: null, state: 'idle', kind: 'term', ai: id, el: { addEventListener() {}, contains: () => false, classList: { contains: () => false } }, sess: { write: (x) => w.typed.push([t.role, x]), onData() {}, kill() {} }, term: {} };
       if (opts.view) Object.assign(t, { el: make('<div class="bar"><span class="state"></span></div>'), stop: [], mz: false, onFit() {}, term: { focus: () => { if (!t.mz) { w.keys = t; w.P.document.activeElement = t.el; } }, write() {}, cols: 80 } });
-      tiles.push(t); w.opened.push(role); (w.sids ??= []).push(role + ':' + sid); return t;
+      tiles.push(t); if (opts.view && !behind) w.E.front(t); w.opened.push(role); (w.sids ??= []).push(role + ':' + sid); return t;
     },
-    closeTile: (t) => { tiles.splice(tiles.indexOf(t), 1); w.closed.push(t.role); },
+    closeTile: (t) => { if (opts.view) t.el.classList.add('closing'); tiles.splice(tiles.indexOf(t), 1); w.closed.push(t.role); },
     tmSay: (t, text, error = false) => { if (!t.tmHold) return; const h = t.tmHold; t.tmHold = null; (t.said ??= []).push({ n: h.n, tool: h.tool, text, error }); },
     tmTrust, tmPrompted: new Function('tmTrust', 'Date', three.match(/^const tmPrompted=.*$/m)[0] + ';return tmPrompted;')(tmTrust, { now }), tmName: (t) => (t.ai === 'codex' ? 'Codex' : 'Claude'), tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), ...says(w.hooks), tmRests: (t) => (w.real ? says(w.hooks).tmRests(t) : t.state !== 'busy'), tmStopped: (...a) => (w.real ? says(w.hooks).tmStopped(...a) : !!a[0].stopped), tmKeys: () => !!w.typing,
     tailOf: (s) => s, performance, setInterval: () => 0, clearInterval() {}, setTimeout: (f, ms) => { w.waits.push(ms); return setImmediate(() => gen === w.gen && f()); }, clearTimeout() {},
@@ -189,7 +191,7 @@ function world(opts = {}) {
     teamShipAsk: (T, t, msg, first, paint) => { T.ship = { st: 'ask', n: t.tmHold.n, msg, files: [], top: 'C:/p', branch: 'main' }; if (opts.view) paint(); }, teamPushOf: async (T, t, yes, paint) => { if (T?.ship?.st !== 'ask') return; w.pushes.push(yes); if (opts.view) return w.E.pushReal(T, t, yes, paint); if (yes) return; T.ship = null; P.tmSay(t, 'The user said not now.'); paint(); }, ...V,
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + ';return{typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + ';return{typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},ACT:typeof NOVA_ACT==="undefined"?null:NOVA_ACT,WORD:typeof NOVA_WORD==="undefined"?null:NOVA_WORD,shows:typeof novaShows==="undefined"?null:novaShows,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Nova is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -2705,6 +2707,34 @@ test('fold, fill and minimize by a key are the group\'s while it is in front, an
   await orch(w); assert.equal(E.front2, w.a('o').t); E.HK['win.fold'](); assert.deepEqual([T.mode, w.a('o').t.el.classList.contains('min')], ['fold', false]); E.HK['win.fold'](); assert.deepEqual([T.mode, showing(w)], ['open', ['o']]);
   /* another window in front: they are its own again */
   E.jump(a); E.HK['win.minimize'](); assert.deepEqual([a.mz, T.mode], [true, 'open']); calm(w);
+});
+test('an agent that opens while the user works in a window of their own takes neither the front nor the keys, and the start of a team does', async () => {
+  const w = world({ view: true }), a = plain(w), E = w.E; E.jump(a); await E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await w.rest();
+  const T = E.TT, o = w.a('o').t; assert.deepEqual([E.front2, E.up(), showing(w)], [o, true, ['o']]);
+  /* the user goes back to their own window: the plan comes with its builders, and then a reviewer */
+  E.jump(a); const z = T.el.style.zIndex, same = (n, what) => {
+    assert.deepEqual([w.opened, E.front2, w.keys, w.P.document.activeElement, E.up(), showing(w), T.el.style.zIndex], [n, a, a, a.el, false, [], z], what);
+    for (const x of w.P.tiles.filter((t) => t.tm)) assert.ok(+x.el.style.zIndex < +a.el.style.zIndex && +x.el.style.zIndex >= +z, what); };
+  await w.get('o'); await w.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', 'a'), task('2', 'b')] }); await w.rest(); await tick(w, 1); same(['lead', 'maker', 'maker'], 'builders');
+  await w.hand('b1', 'v1', ['a']); await w.get('b1'); await w.call('b1', 'open_reviewers', { looks_at: ['x'] }); await w.rest(); await tick(w, 1); same(['lead', 'maker', 'maker', 'checker'], 'a reviewer'); calm(w);
+});
+test('the close key on the group asks first: Keep it moves nothing, and after the close the next window has the front and the keys', async () => {
+  const w = await seen(), E = w.E, T = E.TT, map = T.el.querySelector('.tt-map'), [a, b] = [plain(w), plain(w)]; E.jump(a); E.jump(b); E.HK['win.prev'](); E.HK['win.prev'](); assert.deepEqual([E.front2, E.up()], [null, true]);
+  w.picks = ['cancel']; const at = () => [E.TT === T, E.front2, E.up(), w.P.document.activeElement === map, w.asked.length, w.closed.length, T.st]; await E.HK['win.close'](); await w.rest(); assert.deepEqual(at(), [true, null, true, true, 1, 0, 'run']); assert.equal(w.asked[0].buttons[0][1], 'Keep it');
+  const top = +a.el.style.zIndex > +b.el.style.zIndex ? a : b; w.picks = ['tt-close']; await E.HK['win.close'](); await w.rest(); assert.deepEqual([E.TT, E.front2, w.keys, w.P.document.activeElement], [null, top, top, top.el]); assert.equal(w.asked.length, 2); calm(w);
+});
+test('Nova AI closes a window: the group in front stays there, and moves only once the user said yes to its own close', async () => {
+  const w = await seen(), E = w.E, T = E.TT, [a, b] = [plain(w), plain(w)], o = w.a('o').t, close = async (...ts) => { await E.ACT['win.close']({ ts }); await w.rest(); }; E.jump(b); E.jump(o); assert.ok(E.up());
+  await close(a); assert.deepEqual([w.P.tiles.includes(a), E.front2, E.up()], [false, null, true]);
+  w.picks = [() => { assert.deepEqual([E.front2, E.up()], [null, true], 'while it asks'); return 'cancel'; }]; await close(o); assert.deepEqual([w.asked.length, E.TT === T, E.front2, E.up(), w.P.tiles.includes(o)], [1, true, null, true, true]);
+  /* a window that was in front and is closed: the next one up */
+  E.jump(b); await close(b); assert.deepEqual([E.front2, E.up(), w.P.document.activeElement === T.el.querySelector('.tt-map')], [null, true, true]); calm(w);
+});
+test('Nova AI on a team: no menu or mockups for a window that does not show, and her words after a fill are about the group', async () => {
+  const w = await seen(), E = w.E, a = plain(w); await orch(w); assert.equal(E.front2, w.a('o').t);
+  assert.deepEqual([w.a('b1').t, w.a('o').t, a].map((t) => E.shows({ t })), [{ error: 'No window in front' }, null, null]);
+  E.HK['win.max'](); assert.equal(E.WORD['win.max'](), 'The team fills the board.'); E.HK['win.max'](); assert.equal(E.WORD['win.max'](), 'The team is back to its own size.');
+  E.jump(a); a.saved = {}; assert.equal(E.WORD['win.max'](), 'The front window fills the board.'); calm(w);
 });
 test('a double click on Orchestrator opens its window and leaves it there, and a card is read as it is seen, in the order of the plan', async () => {
   const w = await seen({}, [task('1', 'a'), task('2', 'b', ['1']), task('3', 'c')]), T = w.E.TT, map = T.el.querySelector('.tt-map'), id = (n) => T.cards.get('t:' + n).el.getAttribute('id');

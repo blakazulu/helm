@@ -123,7 +123,7 @@ const NOVA_ACTS={
     prep:x=>{const ts=tiles.filter(t=>hkLive(t)&&!hkMz(t)&&hkOwn(t));if(!ts.length)return{error:'No windows'};
       x.dir??=ts.some(t=>!hkMin(t))?'fold':'unfold';
       if(!ts.some(t=>hkMin(t)!==(x.dir==='fold')))return{said:'All windows are '+x.dir+'ed already.'};}},
-  'win.git':{win:'one'},'win.mockups':{win:'one'},
+  'win.git':{win:'one',prep:novaShows},'win.mockups':{win:'one',prep:novaShows},
   'term.copy':{win:'one',prep:x=>novaTermOk(x.t,true)},
   /* never into Claude: Nova AI types into Claude only through novaClaudeReady + novaType (send_to_claude) */
   'term.paste':{approve:true,verb:'pasting into',win:'one',
@@ -162,6 +162,8 @@ function novaAnyWinCands(order){
 const NOVA_ALL=/^(?:all|all (?:the )?windows|every window|everything|all of them|כל החלונות|כולם|הכל|את כולם)$/i;
 /* the group of a team with several builders, while it is in front and no window is named: only for what is done to a whole window */
 function novaGroup(){return ttUp()&&ttTile()?[ttTile()]:null;}
+/* an agent's window of a team that stays hidden is never in front, and then nothing is done to another window in its place */
+function novaShows(x){return ttOf(x.t)&&x.t.mz?{error:'No window in front'}:null;}
 /* the windows w names (a list, or one string with commas or "and"): {ts, all?} or {error, choices?}; none: the front one.
    A number counts a team as one, as the bar does; by name, and with all, each of its agents' windows is there */
 function novaWins(w,many,def){
@@ -254,13 +256,14 @@ const NOVA_RUN={
   'win.close':x=>{const ts=x.ts.filter(t=>!novaGone(t));if(!ts.length)return{error:'Those windows are closed already.'};
     /* running ones (a command, Claude) get requestClose's question on screen: only the user answers it. An agent's of a team
        with several builders goes there too, as the last one closes the team */
-    const ask=ts.filter(t=>stillRunning(t,true)||ttOf(t)),now=ts.filter(t=>!ask.includes(t));
+    const ask=ts.filter(t=>stillRunning(t,true)||ttOf(t)),now=ts.filter(t=>!ask.includes(t)),was=front,up=ttUp();
     /* round 54 A: each breaks into dots that fly into Nova AI (novaClose), 70 ms apart; the close never waits for it */
     for(const t of now)closeTile(t,true);
-    if(!hkLive(front)||now.includes(front)){const top=tiles.filter(o=>!ts.includes(o)&&hkLive(o)&&!o.mz&&o.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
-      if(top){bringToFront(top);hkFocus(top);}}
-    if(ask.length)return (async()=>{for(const t of ask)if(!novaGone(t))await requestClose(t,true,true);})();
-    return;},
+    /* the next one up takes the front and the keys once the user answered, and only when what was in front is gone: a window, or
+       the group of a team, which is in front with no window */
+    const next=()=>{if(!hkLive(front)&&!(up&&!was&&ttUp()))hkNext();};
+    if(ask.length)return (async()=>{for(const t of ask)if(!novaGone(t))await requestClose(t,true,true);next();})();
+    next();return;},
   /* a named window, also one the bar does not list (a watch), else the bar's window n */
   'win.jump':x=>{const t=x.named?x.t:hkOrder()[x.n-1];if(!t)return{error:'There is no window '+x.n+' in the bar.'};hkShow(t);},
   'win.minimize':x=>{const ts=x.ts.filter(t=>!novaGone(t));
@@ -356,8 +359,9 @@ function novaWinInfo(t){
   if(p)o.project=baseName(String(p).replace(/[\\/]+$/,'')).slice(0,60);
   if(st)o.state=st;
   if(bar>=0)o.bar=bar+1;
-  /* the group of a team is in front as its orchestrator's window, though that one need not show */
-  const up=ttUp()&&t===ttTile();if(up||t===front)o.front=true;if(up){if(hkMin(t))o.folded=true;}else if(t.mz)o.minimized=true;else if(t.el.classList.contains('min'))o.folded=true;
+  /* the group of a team is in front as its orchestrator's window, though that one need not show; an agent's window is minimized or
+     folded with the group, as the actions have it (hkMz, hkMin) */
+  if(t===front||ttUp()&&t===ttTile())o.front=true;if(hkMz(t))o.minimized=true;else if(hkMin(t))o.folded=true;
   return o;
 }
 /* the catalog for nova_start: one declaration per tool */
@@ -565,7 +569,7 @@ const NOVA_NOW={
   'app.drift':()=>DR.on?'Drift is on.':'Drift is off.',
   /* round 43 A: minimizing keeps the talk going (the captions move under the NOVA AI button) */
   'app.nova':()=>novaVisible()?'Nova AI is out on the board.':'Nova AI is minimized. The talk goes on.',
-  'win.max':()=>hkLive(front)?(front.saved?'The front window fills the board.':'The front window is back to its own size.'):'',
+  'win.max':()=>ttUp()?(TT.mode==='fill'?'The team fills the board.':'The team is back to its own size.'):hkLive(front)?(front.saved?'The front window fills the board.':'The front window is back to its own size.'):'',
   'file.inspector':()=>INSP.open?'The Inspector is shown.':'The Inspector is hidden.',
   'file.wrap':()=>WRAP.on?'Word wrap is on.':'Word wrap is off.',
   'app.fullscreen':()=>FULL.on?'Nova is in full screen. F11 leaves it.':'Nova is not in full screen.',

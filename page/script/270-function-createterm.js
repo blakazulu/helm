@@ -1,10 +1,10 @@
-function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null,home=null,ai=null,role='',auto=false}){
+function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null,home=null,ai=null,role='',auto=false,behind=false}){
   const sh=shell||defaultShell();
   if(w==null||h==null){const s=newSize();w??=s.w;h??=s.h;}
   /* the link comes from the folder, not from the window that happened to be in front (the passed link is ignored) */
   /* ai: Codex or OpenCode in a terminal of its own (part 135) */
   const aiA=ai?aiOf(ai):null;
-  const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):aiA?aiA.s+' · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:aiA?aiA.c:hashColor(baseName(cwd)),x,y,w,h,link:homeTerm(cwd)});
+  const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):aiA?aiA.s+' · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:aiA?aiA.c:hashColor(baseName(cwd)),x,y,w,h,link:homeTerm(cwd),behind});
   /* home: a session's place as it was left (this board may clamp it); one that filled the board fills it again */
   if(agent){t.home=home||{x:t.x,y:t.y,w:t.w,h:t.h,full:false};
     if(t.home.full){t.saved={x:home.x,y:home.y,w:t.w,h:t.h};board.scrollLeft=board.scrollTop=0;fillBoard(t);}}
@@ -153,13 +153,13 @@ function boardSpot(w,h){
   const W=board.clientWidth,H=boardH();let cx=board.scrollLeft+Math.max(0,(W-w)/2),cy=board.scrollTop+Math.max(0,(H-h)/2);
   for(let i=0;i<8&&tiles.some(o=>!away(o)&&Math.abs(o.x-cx)<8&&Math.abs(o.y-cy)<8);i++){cx+=28;cy+=28;}
   return{x:Math.round(cx),y:Math.round(cy)};}
-function openAgent(cwd,{x,y,w,h,cmd,resumed,role=''}={}){
+function openAgent(cwd,{x,y,w,h,cmd,resumed,role='',behind=false}={}){
   const W=board.clientWidth,s=newSize(),id=plcId(cmd),p=plcFor(id),home=[x,y,w,h].every(v=>v==null)?p:null;
   /* a session opened again: its last place (plcFor), but whatever the caller gives wins */
   if(p){x??=p.x;y??=p.y;w??=clamp(300,p.w,W);h??=clamp(170,p.h,boardH());}
   w??=s.w;h??=s.h;
   if(x==null||y==null){const p=boardSpot(w,h);x??=p.x;y??=p.y;}
-  const t=createTerm({cwd,x,y,w,h,home,agent:true,role,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd||TT?.demo?null:demoTask(cwd).ask});
+  const t=createTerm({cwd,x,y,w,h,home,agent:true,role,behind,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd||TT?.demo?null:demoTask(cwd).ask});
   plcSession(t,id);return t;
 }
 

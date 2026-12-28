@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - A team with several builders shows its plan as a map: a card for each task with how far it is and who is on it, and lines to the tasks that wait for it. The windows of its agents stay out of the way, and Orchestrator in the team's bar brings the orchestrator's window back.
+- The window shortcuts and every jump to a window treat a team as one window: they bring the whole team, and fold, fill, minimize and close act on it while it is in front. An agent that opens in a team no longer comes before the window you work in.
 - Claude, Codex and OpenCode windows now start without asking for permission before they run a command or change a file. Settings > Agents turns it off. A team has its own switch.
 - A team's "Work without asking me for permission" (before: "Builders do not ask for permission") now covers every agent: the orchestrator, the builders and the reviewers. It is on at first, and Nova remembers your choice. A team that Nova AI starts by voice still has it off.
 - In a team, Codex agents are now held back from the Git commands that belong to Nova, such as a commit or a push, as Claude agents are. This comes with Codex live status. If Settings > Agents says that it is not installed, click Install there. Codex asks you once to review the new hook.

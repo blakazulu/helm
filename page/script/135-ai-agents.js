@@ -53,8 +53,8 @@ function agFree(id,cmd){
   return cmd.replace(bin,()=>bin+' '+f);}
 /* opens an agent's window; null when it is not on this PC (a toast says so) */
 /* role: a helper or a team's member (parts 136 and 324) */
-async function aiOpen(id,cwd,{x,y,w,h,sid,role=''}={}){
-  if(id==='claude'){if(role&&REAL&&!aiHere(id)){await aiLook();if(!aiHere(id))return null;}return openAgent(cwd,{x,y,w,h,role,...(role&&SESSION_ID.test(sid||'')?{cmd:'claude --resume '+sid}:{})});}
+async function aiOpen(id,cwd,{x,y,w,h,sid,role='',behind=false}={}){
+  if(id==='claude'){if(role&&REAL&&!aiHere(id)){await aiLook();if(!aiHere(id))return null;}return openAgent(cwd,{x,y,w,h,role,behind,...(role&&SESSION_ID.test(sid||'')?{cmd:'claude --resume '+sid}:{})});}
   const a=aiOf(id);if(REAL&&!AIC.info?.[id]?.path)await aiLook();
   if(REAL&&!aiHere(id)){toast(a.n+' is not on this PC. Install it in Settings > Agents.');return null;}
   sid=SESSION_ID.test(sid||'')?sid:'';
@@ -66,7 +66,7 @@ async function aiOpen(id,cwd,{x,y,w,h,sid,role=''}={}){
   log.debug('agents','start line',{agent:id,free:!!free});
   /* auto-model for Codex (part 081): not a team's window, whose tasks come through its tool */
   const auto=IN_TAURI&&id==='codex'&&!role&&SET.codexAuto;
-  const t=createTerm({cwd,x,y,w,h,shell:sh,ai:id,role,auto,run:auto?env=>env?cxaRun(env,cwd,more=>aiCmd(id,sh,sid,free+more),plain):plain:plain});
+  const t=createTerm({cwd,x,y,w,h,shell:sh,ai:id,role,behind,auto,run:auto?env=>env?cxaRun(env,cwd,more=>aiCmd(id,sh,sid,free+more),plain):plain:plain});
   t.sid=sid;t.aiAt=Date.now();saveLayout();return t;}
 const aiFront=p=>p.then(t=>{if(t&&tiles.includes(t)){bringToFront(t);t.term?.focus();}return t;});
 /* Ctrl+Shift+A and a double-click on the board */

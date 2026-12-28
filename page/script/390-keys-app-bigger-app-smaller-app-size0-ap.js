@@ -147,12 +147,16 @@ function hkOn(f){if(hkLive(front))f(front);else toast('No window in front');}
 function hkFocus(t){if(ttPopKeys(t))return;if(t.mz&&ttOf(t)){ttKeys();return;}if(t.term){t.term.focus();return;}if(!t.el.hasAttribute('tabindex'))t.el.tabIndex=-1;t.el.focus({preventScroll:true});}
 function hkShow(t){jump(t,true);hkFocus(t);}
 function hkStep(d){const o=hkOrder();if(!o.length){toast('No windows');return;}const i=o.indexOf(ttUp()?ttTile():front);hkShow(o[i<0?(d>0?0:o.length-1):(i+d+o.length)%o.length]);}
-/* closes the front window (asking first for unsaved changes); the next one up takes the front and the keys. The group of a team
-   with no window in front closes as with its red light */
+/* closes the front window (asking first for unsaved changes); the next one up takes the front and the keys (hkNext). The group of
+   a team with no window in front closes as with its red light, and then ttUndraw (part 3244) does that */
 async function hkClose(){
   const t=front;if(!t&&ttUp()){await ttAskClose();return;}if(!hkLive(t)){toast('No window in front');return;}
-  await requestClose(t,true);if(!t.el.classList.contains('closing'))return;
-  const top=tiles.filter(x=>x!==t&&hkLive(x)&&!x.mz&&x.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
+  await requestClose(t,true);if(t.el.classList.contains('closing'))hkNext();
+}
+/* what was in front is closed: the next one up, a window or the group of a team, takes the front and the keys */
+function hkNext(){
+  if(ttUp()){ttFront();ttKeys();return;}
+  const top=tiles.filter(x=>hkLive(x)&&!x.mz&&x.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
   if(top){bringToFront(top);hkFocus(top);}
 }
 function hkKey(e){

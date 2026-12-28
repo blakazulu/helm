@@ -20,24 +20,26 @@ const ttAlone=T=>!T.tasks.length&&!ttOver()&&!T.agents.some(a=>a.t&&a.role!=='or
 const ttAgentOf=id=>TT.agents.find(a=>a.id===id);
 
 ttSpot=a=>{
-  const T=TT;if(!T.el)ttFrame(T);const r=teamRect(),[x,y,w,h]=ttBody(T,r);
-  return{x:r.x+x,y:r.y+y,w,h};};
-/* a window that is there: into the group, and hidden at once, unless it is the orchestrator's and there is no plan yet */
+  const T=TT,behind=!!T.el;if(!T.el)ttFrame(T);const r=teamRect(),[x,y,w,h]=ttBody(T,r);
+  /* only the first one, with which the group begins, comes to the front. No later one takes that, or the keys, from what the user works in */
+  return{x:r.x+x,y:r.y+y,w,h,behind};};
+/* a window that is there: into the group, and hidden at once, unless it is the orchestrator's and there is no plan yet. One that
+   opened behind lies on the group (it is later on the board, at the same height), wherever that is */
 ttSeat=a=>{
   const t=a.t;t.tm=a.id;t.el.classList.add('tm','ttw');tmBadge(t,TMR.short(a));t.el.querySelector('.tm-role').insertAdjacentHTML('beforebegin','<span class="tt-mk"></span>');
   t.el.querySelector('.tm-role').insertAdjacentHTML('afterend','<span class="tt-ab"></span>'+(a.role==='orchestrator'?'':'<button class="mini tt-stop">Stop</button>'));
   /* the bar around it drags the group, and takes the pointer: not from here */
   const stop=t.el.querySelector('.tt-stop');for(const n of ['pointerdown','dblclick'])stop?.addEventListener(n,e=>e.stopPropagation());
   stop?.addEventListener('click',e=>{e.stopPropagation();if(e.isTrusted===true)ttStopOne(a);});
-  layRefitSoon();ttNow();teamRaise();renderStrip();};
+  layRefitSoon();ttNow();if(front===t)teamRaise();else t.el.style.zIndex=TT.el.style.zIndex;renderStrip();};
 ttDraw=()=>{
-  const T=TT;if(!T)return;if(!T.el){if(T.st!=='back')return;ttFrame(T);renderStrip();}
+  const T=TT;if(!T)return;if(!T.el){if(T.st!=='back')return;/* the user clicked Go on */ttFrame(T);ttFront();renderStrip();}
   if(!T.raf)T.raf=requestAnimationFrame(()=>{T.raf=0;if(TT===T)ttNow();});};
-/* TT is not this team any more */
+/* TT is not this team any more. Was it in front, the next window takes that and the keys, however the team was closed */
 ttUndraw=T=>{
-  cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);if(!T.el)return;ttMapOff(T.el);T.el.remove();T.el=null;T.pop?.remove();T.pop=null;
+  cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);if(!T.el)return;const up=ttUp(T);ttMapOff(T.el);T.el.remove();T.el=null;T.pop?.remove();T.pop=null;
   for(const t of tiles)if(t.tm){t.tm=null;t.el.classList.remove('tm','ttw','tm-need');}
-  for(const t of T.down||[])if(tiles.includes(t))restore(t);T.down=null;renderStrip();drawLinks();layRefitSoon();};
+  for(const t of T.down||[])if(tiles.includes(t))restore(t);T.down=null;renderStrip();drawLinks();layRefitSoon();if(up)hkNext();};
 /* no window of T changes: only the orchestrator's is left, and it stays as it is. Its terminal never gets the keys here, or Nova could not
    type its line there (tmKeys) */
 ttPass=(T,N)=>{
@@ -99,11 +101,11 @@ function ttLook(t){const T=TT;if(!T?.el||!ttOf(t))return;if(T.mode==='fold'||T.m
    either. The keys stay where they are: ttKeys brings them */
 function ttFront(){
   const T=TT;if(!T?.el)return;
-  if(front&&!ttOf(front)){front.el.classList.remove('front');front=null;strip.querySelectorAll('.items button').forEach(b=>b.classList.remove('cur'));}
+  if(front&&(!ttOf(front)||front.el.classList.contains('closing'))){front.el.classList.remove('front');front=null;strip.querySelectorAll('.items button').forEach(b=>b.classList.remove('cur'));}
   teamRaise();railCur();}
 /* it is what is in front: with its orchestrator's window, or with none and nothing over it */
-const ttUp=()=>{
-  const T=TT;if(!T?.el||T.mode==='min')return false;if(front)return!!ttOf(front);
+const ttUp=(T=TT)=>{
+  if(!T?.el||T.mode==='min')return false;if(front&&!front.el.classList.contains('closing'))return!!front.tm;
   return!tiles.some(t=>!t.mz&&!t.tm&&t.kind!=='watch'&&!t.el.classList.contains('closing')&&+t.el.style.zIndex>+T.el.style.zIndex);};
 /* the window that stands for the group in the order of the windows (hkOrder, part 390) */
 const ttTile=()=>TT?.agents.find(a=>a.t)?.t;
