@@ -216,10 +216,15 @@ pub fn hook_main() -> Option<i32> {
     let mut input = String::new();
     let _ = std::io::stdin().take(STDIN_CAP).read_to_string(&mut input);
     // What runs under this session, for the window's drawer (work.rs).
-    if !codex {
-        let _ = work::from_hook(Path::new(&dir), &id, &input, now_ms() as u64);
-    }
-    if let Some(state) = state_from_input(&id, &input, now_ms() as u64) {
+    let _ = if codex {
+        work::from_codex(Path::new(&dir), &id, &input, now_ms() as u64, codexhooks::tells_ends)
+    } else {
+        work::from_hook(Path::new(&dir), &id, &input, now_ms() as u64)
+    };
+    if let Some(mut state) = state_from_input(&id, &input, now_ms() as u64) {
+        if codex && state.event == "Stop" {
+            state.agents = work::subs(Path::new(&dir), &id, &state.session).len() as u32;
+        }
         let _ = write_state(Path::new(&dir), &state);
     } else if let Some(note) = note_for_input(&input) {
         // Never `println!`: it panics when Claude Code has closed the pipe.

@@ -162,10 +162,24 @@ function aiHook(t,s){
   if(s.event==='UserPromptSubmit'&&(t.tmKeyAt||0)>(ttAskedAt(t)||Infinity))ttHeard(t);
   /* a question answered before its file was read (the watcher waits 0.3 s): its title's words went after the hook's time */
   const over=!t.aiAsk&&s.ts<(t.aiAskEnd||0);
+  /* subagents that still run hold "finished" (t.aiOwed). Unlike Claude, Codex does not go on by itself when they end, so the
+     end of the last one says it (aiSubs) */
+  const owed=t.aiOwed;if(s.event!=='PermissionRequest')t.aiOwed=s.event==='Stop'&&s.agents?{session:s.session||''}:null;
+  if(owed&&!t.aiOwed&&s.event==='Stop'&&t.aiSt==='done')aiDone(t);
   aiState(t,s.event==='PermissionRequest'?over?'working':'waiting':s.event==='UserPromptSubmit'?'working':s.event==='Interrupt'?'':'done');}
 function aiState(t,st){
   const was=t.aiSt||'';if(was===st)return;t.aiSt=st;ckDot(t);svPaint();log.debug('agents','codex state',{from:was,to:st});
-  if(st==='waiting'||st==='done'&&was)aiNote(t,st);}
+  if(st==='waiting')aiNote(t,st);
+  else if(st==='done'&&was){if(t.aiOwed)log.debug('agents','finish not shown',{why:'agents still run'});else aiDone(t);}}
+/* the agents folder was read (wkRead): the subagents that still run under this window */
+function aiSubs(t,list){
+  if(!t.aiOwed||t.aiSt==='waiting'||list.some(f=>f.kind==='sub'&&f.id===t.aid&&f.session===t.aiOwed.session))return;
+  t.aiOwed=null;if(t.aiSt==='done')aiDone(t);else aiState(t,'done');}
+/* Codex shows its commands that still run under the reply, but not while it writes it: read a moment after the end */
+const AI_AFTER=1000,AI_BG=/^(?:.*·)?\s*(\d+) background terminals? running\b/;
+function aiDone(t){
+  clearTimeout(t.aiDoneT);t.aiDoneT=setTimeout(()=>{if(!tiles.includes(t)||t.aiSt!=='done'||t.aiOwed)return;
+    aiNote(t,'done',+(ckLines(t,12).map(l=>AI_BG.exec(l)?.[1]).find(Boolean)||0));},AI_AFTER);}
 /* Codex has no hook for the user's answer, but its title says "Action Required" for as long as it waits: once the words go, it
    is at work again. The words back with no new event are another question that waited behind the first, or for the user to stop
    typing: its hook ran before the first was answered. A working Codex changes its title ten times a second, so this stays one
@@ -185,7 +199,7 @@ function aiEdge(t,s){
   const left=(t.drawnAt||0)+AI_DRAWS-Date.now(),asked=t.aiTs;if(left<=0){aiState(t,'working');return;}
   /* another question since then waits for its own answer */
   t.aiLater=setTimeout(()=>{if(t.aiTs===asked)aiEdge(t,t.state);},left);}
-function aiNote(t,st){
+function aiNote(t,st,jobs=0){
   ckPing(t,st);if(SET.notify===false||!(document.hidden||!document.hasFocus()||!ckSeen(t)))return;
-  desktop.nova.notify(st,baseName(t.cwd)+(st==='waiting'?': Codex needs you':': Codex finished'),'',()=>{if(tiles.includes(t))jump(t);})
+  desktop.nova.notify(st,baseName(t.cwd)+(st==='waiting'?': Codex needs you':jobs?': Codex replied, '+ckJobs(jobs):': Codex finished'),'',()=>{if(tiles.includes(t))jump(t);})
     .catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));}

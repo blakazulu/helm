@@ -687,7 +687,7 @@ function wkFromHooks(files){
 /* every window's newest reading. A nested claude -p inherits the window's id, so the window's own session (as its
    hooks know it) comes first, else the newest one */
 function wkTake(list){
-  const now=Date.now();
+  const now=Date.now();for(const t of tiles)if(t.ai==='codex')aiSubs(t,list);
   for(const t of ckAgents()){
     if(!t.wkOn)continue;
     const mine=list.filter(f=>f.id===t.aid&&f.ts>(t.slFrom||0)),own=CK.sess.get(t.aid);

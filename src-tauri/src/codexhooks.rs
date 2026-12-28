@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::{agents, codex, settings, team_guard};
 
 pub const ARG: &str = "--codex-hook";
-const EVENTS: [&str; 6] = ["UserPromptSubmit", "PermissionRequest", "Stop", "Interrupt", "SessionStart", "SubagentStart"];
+const EVENTS: [&str; 7] = ["UserPromptSubmit", "PermissionRequest", "Stop", "Interrupt", "SessionStart", "SubagentStart", "SubagentStop"];
 const GUARD_EVENT: &str = "PreToolUse";
 /// What Codex calls every shell command, PowerShell's too.
 const GUARD_MATCHER: &str = "Bash";
@@ -112,6 +112,32 @@ pub fn on(path: &Path, exe: &Path) -> Result<bool, String> {
     Ok(status && guards(&v).contains(&command(exe, team_guard::ARG).as_str()))
 }
 
+/// Whether Codex runs Nova's hook for the end of a subagent: it is in the file, and the user trusted it at that place
+/// (Codex's config.toml keeps that). Who had the live status before this hook came has only the one for the start.
+pub fn tells_ends() -> bool {
+    let (Some(path), Some(home)) = (file(), codex::home()) else { return false };
+    let Ok((v, _)) = agents::read_settings(&path) else { return false };
+    std::fs::read_to_string(home.join("config.toml")).is_ok_and(|config| trusted(&v, &path, &config, "SubagentStop", "subagent_stop"))
+}
+
+fn trusted(v: &Value, path: &Path, config: &str, event: &str, label: &str) -> bool {
+    let Ok(config) = config.parse::<toml_edit::DocumentMut>() else { return false };
+    let Some(states) = config.get("hooks").and_then(|h| h.get("state")).and_then(|s| s.as_table_like()) else { return false };
+    let ours = |h: &Value| h["command"].as_str().is_some_and(|c| c.ends_with(ARG) && c.to_lowercase().contains("nova"));
+    let groups = v["hooks"][event].as_array().into_iter().flatten().enumerate();
+    let places = groups.flat_map(|(g, group)| {
+        let hooks = group["hooks"].as_array().into_iter().flatten().enumerate();
+        hooks.filter(|(_, h)| ours(h)).map(move |(i, _)| format!("{}:{label}:{g}:{i}", path.display()))
+    });
+    places.into_iter().any(|place| {
+        states.iter().any(|(k, s)| {
+            k.replace('/', "\\").eq_ignore_ascii_case(&place.replace('/', "\\"))
+                && s.get("trusted_hash").is_some()
+                && s.get("enabled").and_then(|e| e.as_bool()) != Some(false)
+        })
+    })
+}
+
 pub fn install(path: &Path, exe: &Path, backups: &Path) -> Result<(), String> {
     let (v, _) = agents::read_settings(path)?;
     if on(path, exe)? && guards(&v).len() == 1 {
@@ -193,6 +219,27 @@ mod tests {
         assert_eq!(agents::read_settings(&path).unwrap().0, mine);
         keep(&path, exe, &bk, &mut app).unwrap();
         assert!(!on(&path, exe).unwrap());
+    }
+
+    #[test]
+    fn the_end_of_a_subagent_counts_only_once_trusted() {
+        let path = Path::new(r"C:\Users\me\.codex\hooks.json");
+        let mine = json!({"hooks": [{"type": "command", "command": "echo mine"}]});
+        let v = json!({"hooks": {"SubagentStop": [mine, entry(Path::new(r"C:\Nova\nova.exe"))]}});
+        let config = |event: &str, at: &str, more: &str| {
+            format!("model = \"x\"\n[hooks.state.'C:\\Users\\me\\.codex\\hooks.json:{event}:{at}']\ntrusted_hash = \"sha256:1\"\n{more}")
+        };
+        let ok = |v: &Value, c: &str| trusted(v, path, c, "SubagentStop", "subagent_stop");
+        assert!(ok(&v, &config("subagent_stop", "1:0", "")));
+        // a CODEX_HOME written with forward slashes
+        assert!(trusted(&v, Path::new("C:/Users/me/.codex/hooks.json"), &config("subagent_stop", "1:0", ""), "SubagentStop", "subagent_stop"));
+        // the user's own hook, another event, switched off, not in the file, nothing trusted
+        assert!(!ok(&v, &config("subagent_stop", "0:0", "")));
+        assert!(!ok(&v, &config("subagent_start", "1:0", "")));
+        assert!(!ok(&v, &config("subagent_stop", "1:0", "enabled = false\n")));
+        assert!(!ok(&json!({"hooks": {"SubagentStop": [mine]}}), &config("subagent_stop", "0:0", "")));
+        assert!(!ok(&json!({}), &config("subagent_stop", "0:0", "")));
+        assert!(!ok(&v, "model = \"x\"") && !ok(&v, "not toml ["));
     }
 
     fn saved(path: &Path) -> Value {

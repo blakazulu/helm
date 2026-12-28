@@ -170,6 +170,33 @@ for (const w of ['app', 'demo'] as const)
     if (w === 'app') test('goes on when its title no longer asks', async ({ app }) => flow(app.page));
     else test('goes on when its title no longer asks', async ({ preview }) => flow(preview.page));
 
+    // its subagents hold "finished" until the last one ends; a command that still runs is named (aiDone)
+    const ends = async (page: Page) => {
+      await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&tiles.length>0'), { timeout: 30_000 }).toBe(true);
+      const got = await js<Record<string, string[]>>(
+        page,
+        `(async()=>{const t=createTerm({cwd:rootPath,x:40,y:40,w:640,h:300,ai:'codex'}),note=aiNote,notes=[],out={};let ts=Date.now()+1000;
+          aiNote=(w,st,jobs=0)=>{if(w===t)notes.push(st+jobs);};
+          const hook=(event,agents=0,session='s')=>aiHook(t,{event,agents,session,ts:ts+=10}),subs=(...a)=>aiSubs(t,a.map(session=>({kind:'sub',id:t.aid,session})));
+          const take=async()=>{await new Promise(r=>setTimeout(r,AI_AFTER+250));return notes.splice(0);},write=x=>new Promise(r=>t.term.write(x,r));
+          try{
+            hook('UserPromptSubmit');hook('Stop');out.plain=await take();
+            hook('UserPromptSubmit');hook('Stop',2);subs('s','s');subs('s','x');out.held=await take();subs('x');subs('x');out.last=await take();
+            /* a new prompt while they run: that turn has its own end */
+            hook('UserPromptSubmit');hook('Stop',1);hook('UserPromptSubmit');subs();out.again=await take();
+            /* a subagent asks after the turn, is answered, and ends */
+            hook('Stop',1);hook('PermissionRequest');subs('s');aiState(t,'working');subs('s');out.asks=await take();subs();out.asked=await take();
+            hook('UserPromptSubmit');hook('Stop',1);hook('Interrupt');subs();out.stopped=await take();
+            await write('\\x1b[2J\\x1b[HI saw 3 background terminals running\\r\\n  2 background terminals running · /ps to view · /stop to close\\r\\n');
+            hook('UserPromptSubmit');hook('Stop');out.commands=await take();
+          }finally{aiNote=note;closeTile(t);}
+          return out;})()`,
+      );
+      expect(got).toEqual({ plain: ['done0'], held: [], last: ['done0'], again: [], asks: ['waiting0'], asked: ['done0'], stopped: [], commands: ['done2'] });
+    };
+    if (w === 'app') test('its subagents hold "finished", and its commands are named', async ({ app }) => ends(app.page));
+    else test('its subagents hold "finished", and its commands are named', async ({ preview }) => ends(preview.page));
+
     // a window that is resized or comes back is drawn again, which looks like work for a moment (aiEdge)
     const drawn = async (page: Page) => {
       await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&tiles.length>0'), { timeout: 30_000 }).toBe(true);

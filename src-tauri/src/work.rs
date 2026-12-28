@@ -157,6 +157,37 @@ pub fn write_clicks(dir: &Path, id: &str, session: &str, list: &[Click]) -> Resu
     crate::statusline::write_whole(&dir.join(format!("{id}.{session}.do")), &text)
 }
 
+/// The same for a Codex window, which only counts its subagents: Codex's `Stop` has no list of what still runs. `ends`:
+/// whether Codex tells Nova when one ends (codexhooks.rs); without that none is kept, or it would count for ever. A new
+/// prompt of the user's forgets them all: the end of one that crashed never comes.
+pub fn from_codex(dir: &Path, id: &str, input: &str, now: u64, ends: impl FnOnce() -> bool) -> Result<(), String> {
+    let v: Value = serde_json::from_str(input).unwrap_or_default();
+    let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("");
+    match text("hook_event_name") {
+        "SubagentStart" if ends() => from_hook(dir, id, input, now),
+        "SubagentStop" => from_hook(dir, id, input, now),
+        "UserPromptSubmit" if text("agent_id").is_empty() => {
+            for p in subs(dir, id, text("session_id")) {
+                let _ = std::fs::remove_file(p);
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The files of the subagents that run under a window's session.
+pub fn subs(dir: &Path, id: &str, session: &str) -> Vec<std::path::PathBuf> {
+    if !valid_id(id) || !valid_id(session) {
+        return Vec::new();
+    }
+    let start = format!("{id}.{session}.");
+    let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
+    files
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&start) && n.ends_with(".sub")))
+        .collect()
+}
+
 /// Nova's hooks: keeps what a hook says about subagents and background work.
 /// Never the prompt, a reply, or a scheduled prompt's text.
 pub fn from_hook(dir: &Path, id: &str, input: &str, now: u64) -> Result<(), String> {
@@ -295,6 +326,28 @@ mod tests {
             json!({ "hook_event_name": "Stop", "session_id": "s2" }),
         );
         assert!(d.path().join("w1.s1.a2.sub").exists());
+    }
+
+    #[test]
+    fn codex_subagents_count_until_they_end_or_the_user_writes_again() {
+        let d = tempfile::tempdir().unwrap();
+        let hook = |event: &str, session: &str, agent: &str, ends: bool| {
+            let v = json!({ "hook_event_name": event, "session_id": session, "agent_id": agent, "agent_type": "default", "prompt": "secret" });
+            from_codex(d.path(), "w1", &v.to_string(), NOW, || ends).unwrap();
+            subs(d.path(), "w1", "s1").len()
+        };
+        // Codex does not say when one ends: none is counted
+        assert_eq!(hook("SubagentStart", "s1", "a1", false), 0);
+        assert_eq!(hook("SubagentStart", "s1", "a1", true), 1);
+        assert_eq!(hook("SubagentStart", "s1", "a2", true), 2);
+        assert_eq!(hook("Stop", "s1", "", true), 2);
+        assert_eq!(hook("SubagentStop", "s1", "a1", true), 1);
+        // not a prompt of another session, nor one inside a subagent
+        assert_eq!(hook("UserPromptSubmit", "s2", "", true), 1);
+        assert_eq!(hook("UserPromptSubmit", "s1", "a2", true), 1);
+        assert_eq!(hook("UserPromptSubmit", "s1", "", true), 0);
+        assert!(names(d.path()).is_empty());
+        assert!(from_codex(d.path(), "w1", "not json", NOW, || true).is_ok());
     }
 
     #[test]
