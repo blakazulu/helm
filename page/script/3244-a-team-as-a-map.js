@@ -35,8 +35,10 @@ ttSeat=a=>{
   /* the bar around it drags the group, and takes the pointer: not from here */
   const stop=t.el.querySelector('.tt-stop');for(const n of ['pointerdown','dblclick'])stop?.addEventListener(n,e=>e.stopPropagation());
   stop?.addEventListener('click',e=>{e.stopPropagation();if(e.isTrusted===true)ttStopOne(a);});
+  /* its lights, when Nova AI presses one while the user types in the team: nothing */
+  for(const l of t.el.querySelectorAll('.l-min,.l-close'))l.addEventListener('click',e=>{if(e.isTrusted!==true&&ttHidesKeys(l))e.stopImmediatePropagation();},true);
   /* over the map its minimize light is Back to the plan, and only without a plan the group's */
-  t.el.querySelector('.l-min')?.addEventListener('click',e=>{const no=e.isTrusted!==true&&ttHidesKeys(t.el.querySelector('.l-min'));if(!no&&(!TT?.ui?.open||ttWinOf(ttAgentOf(TT.ui.who))!==t))return;e.stopImmediatePropagation();if(!no)ttShut(!e.detail,e.isTrusted===true);},true);
+  t.el.querySelector('.l-min')?.addEventListener('click',e=>{if(!TT?.ui?.open||ttWinOf(ttAgentOf(TT.ui.who))!==t)return;e.stopImmediatePropagation();ttShut(!e.detail,e.isTrusted===true);},true);
   layRefitSoon();ttNow();if(front===t)teamRaise();else t.el.style.zIndex=TT.el.style.zIndex;renderStrip();};
 ttDraw=()=>{
   const T=TT;if(!T)return;if(!T.el){if(T.st!=='back')return;/* the user clicked Go on */ttFrame(T);ttFront();renderStrip();}
@@ -96,7 +98,7 @@ function ttClick(e){
   else if(g==='mock'){const p=ttCopyAt(ttPickOne(c));if(p)svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}}
 /* Enter in the wish for a mockup could mean both answers, so it is none: it goes to Use, and the next press is a press of that button, which has
    just come under the key (ttTakes, ttAnswer). false: this question has no Use */
-function ttToUse(e,f){const ask=f.closest('.tt-ask'),use=ask.querySelector('.tt-use'),d=TT.drawn?.[ask.dataset.q];if(!use)return false;e.preventDefault();if(d)d.at=Date.now();use.focus();return true;}
+function ttToUse(e,f){const ask=f.closest('.tt-ask'),use=ask.querySelector('.tt-use'),d=TT.drawn?.[ask.dataset.q];if(!use)return false;e.preventDefault();if(d)d.at=Date.now();if(e.isTrusted===true)use.focus();return true;}
 /* the user's own words. In a list of mockups they are its last choice, "Something else" */
 function ttSendOwn(e,f){const c=TT.calls.get(f.closest('.tt-ask').dataset.q).c;if(!f.value.trim()){if(e.isTrusted===true)f.focus();return;}if(ttAnswer(e,c.id,{pick:c.kind==='mockups'?c.tips.length-1:null,text:f.value}))ttShut();}
 /* click e is the user's own, once, on the opened call id as it was drawn a moment ago */
@@ -124,13 +126,15 @@ function ttPickOff(T){T.ui.pick?.close();T.ui.pick=null;}
 /* the keys are in what is open. Its window (ui.win) can be gone already, and a terminal that went left them on the page */
 const ttHasKeys=T=>{const f=document.activeElement,w=T.ui.win;
   return!!f&&f!==document.body?T.el.querySelector('.tt-over').contains(f)||!!w?.contains(f):!!w&&!ttWinOf(ttAgentOf(T.ui.who))&&ttUp(T);};
-/* nothing that Nova AI presses in a team moves the user's keys. What moves them asks for a trusted event, and what would hide the window they are
-   in is refused (ttClick, ttSeat, and NOVA_PRESS_NEVER in part 690, which tells her why). They are in what lies over the map, or in the
-   orchestrator's window while there is no plan yet: */
-const ttKeysHeld=()=>!!TT?.el&&(!!TT.ui.open&&ttHasKeys(TT)||ttAlone(TT)&&!!ttWinOf(ttLead())?.el.contains(document.activeElement));
-/* button b would hide that. The light of a window of the team is Back to the plan, or minimizes the team */
-const TT_HIDES=['next','need','orch','back','fold','min','pause'];
-const ttHidesKeys=b=>(TT_HIDES.includes(b.dataset?.g)||!!b.closest('.ttw')&&b.classList.contains('l-min'))&&ttKeysHeld();
+/* nothing that Nova AI presses in a team moves the user's keys. What moves them asks for a trusted event, and what would take them from where the
+   user types in the team is refused (ttClick, ttSeat, and NOVA_PRESS_NEVER in part 690, which tells her why). One exception: while the user types
+   somewhere else, her Close, Stop and See changes open their question or sheet, which takes the keys as every question of Nova does, with the safe
+   button in focus. The user types in what lies over the map, in the orchestrator's window while there is no plan yet, or in the card at the end: */
+const ttKeysHeld=()=>!!TT?.el&&(!!TT.ui.open&&ttHasKeys(TT)||ttAlone(TT)&&!!ttWinOf(ttLead())?.el.contains(document.activeElement)||ttPopOn(TT)&&TT.pop.contains(document.activeElement));
+/* button b would hide that, or opens something that takes the keys. The lights of a window of the team are Back to the plan or the group's, and
+   Close, which asks. Pause takes away only what lies over the map */
+const TT_HIDES=['next','need','orch','back','fold','min','close','stop','diff'];
+const ttHidesKeys=b=>(TT_HIDES.includes(b.dataset?.g)||b.dataset?.g==='pause'&&!!TT?.ui?.open||!!b.closest('.ttw')&&['l-min','l-close'].some(c=>b.classList.contains(c)))&&ttKeysHeld();
 /* b fills the board with the team, which minimizes the window outside it that has the keys (teamMode) */
 const ttFillHides=b=>b.dataset?.g==='fill'&&!!TT?.el&&TT.mode!=='fill'&&tiles.some(t=>!t.tm&&!t.mz&&canMin(t)&&t.el.contains(document.activeElement));
 /* what is open has no reason to be any more: the call is gone, its window is, or the team was paused, ended, folded or minimized. The user still

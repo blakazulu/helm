@@ -189,7 +189,7 @@ function world(opts = {}) {
     aiOpen: async (id, cwd, { role, sid, behind }) => {
       if (gen !== w.gen) return never(); await w.opening?.(); if (w.noWindow?.(role)) return null;
       const t = { id: tiles.length, cwd, role, sid: sid || 's' + tiles.length, resumed: sid, tmHold: null, state: 'idle', kind: 'term', ai: id, el: { addEventListener() {}, contains: () => false, classList: { contains: () => false } }, sess: { write: (x) => w.typed.push([t.role, x]), onData() {}, kill() {} }, term: {} };
-      if (opts.view) Object.assign(t, { el: make('<div class="bar"><button class="l-min"></button><span class="state"></span></div>'), stop: [], mz: false, onFit() {}, term: { focus: () => { if (!t.mz) { w.keys = t; w.P.document.activeElement = t.el; } }, write() {}, cols: 80 } });
+      if (opts.view) Object.assign(t, { el: make('<div class="bar"><button class="l-close"></button><button class="l-min"></button><span class="state"></span></div>'), stop: [], mz: false, onFit() {}, term: { focus: () => { if (!t.mz) { w.keys = t; w.P.document.activeElement = t.el; } }, write() {}, cols: 80 } });
       tiles.push(t); if (opts.view && !behind) w.E.front(t); w.opened.push(role); (w.sids ??= []).push(role + ':' + sid); return t;
     },
     closeTile: (t) => { if (opts.view) t.el.classList.add('closing'); tiles.splice(tiles.indexOf(t), 1); w.closed.push(t.role); },
@@ -3168,7 +3168,7 @@ test('Enter in the wish for a mockup answers nothing: it goes to Use, which take
   /* the key is still held, and then pressed again at once */
   let no = false; use(w).fire('keydown', true, { key: 'Enter', repeat: true, preventDefault() { no = true; } }); assert.ok(no); use(w).fire('click', true, { detail: 0 }); await w.rest(); assert.equal(open(w), 'q1', 'it has just come under the key');
   w.clock += 1000; use(w).fire('click', true, { detail: 0 }); await w.rest(); shut(w); assert.equal(b.said, 'two.html'); has(b.t.said.at(-1).text, 'mockups/two.html', 'rounder');
-  const v = await picked('one.html', 'two.html'); await needs(v); v.clock += 1000; inOver(v, '.tt-own').value = 'All too dark'; await inWish(v, { repeat: true }); await inWish(v, { isComposing: true }); assert.equal(open(v), 'q1'); await inWish(v, { shiftKey: true }); shut(v); assert.equal(v.a('b1').said, 'All too dark');
+  const v = await picked('one.html', 'two.html'); await needs(v); v.clock += 1000; inOver(v, '.tt-own').value = 'All too dark'; const f = outside(v); inOver(v, '.tt-own').fire('keydown', false, { key: 'Enter' }); await v.rest(); assert.deepEqual([open(v), active(v) === f], ['q1', true], 'a key of a script moves no keys'); v.clock += 1000; await inWish(v, { repeat: true }); await inWish(v, { isComposing: true }); assert.equal(open(v), 'q1'); await inWish(v, { shiftKey: true }); shut(v); assert.equal(v.a('b1').said, 'All too dark');
 });
 test("Enter in the field of an agent's own question sends the user's words, with mockups and without", async () => {
   for (const files of [['one.html'], []]) { const w = await seen(); await w.get('b1'); mock(w, 'b1', ...files); await asks(w, 'b1'); await needs(w); assert.equal(pics(w).length, files.length); w.clock += 1000; inOver(w, '.tt-own').value = 'A grid'; await inWish(w); shut(w); assert.equal(w.a('b1').said, 'A grid'); }
@@ -3888,19 +3888,24 @@ test("the team's button in the bar brings the team for Nova AI, and the keys onl
   new Function('teamOn', 'document', 'aiOf', 'TMR', 'teamMode', 'ttFront', 'ttKeys', 'teamRaise', cut('function teamStrip(', '/* the demo: a made-up run') + ';return teamStrip;')(() => T, { createElement: () => b }, () => ({ c: '' }), { brief: () => '' }, (m) => { T.mode = m; log.push(m); }, () => log.push('front'), () => log.push('keys'), () => {})({ prepend() {} });
   b.onclick({ isTrusted: false }); assert.deepEqual(log, ['open', 'front']); b.onclick({ isTrusted: true }); assert.deepEqual(log.slice(2), ['front', 'keys']);
 });
-test('while the user types in a window of the team, Nova AI presses nothing that hides it; their own click does it', async () => {
-  const kept = async (w, l, at, why) => { for (const b of l) { const was = [open(w), showing(w), w.E.TT.mode, !!w.E.TT.paused]; assert.equal(w.E.held(b), true, why + ' ' + (b.dataset.g || 'light')); b.fire('click', false); await w.rest(); assert.deepEqual([open(w), showing(w), w.E.TT.mode, !!w.E.TT.paused, active(w) === at], [...was, true], why + ' ' + (b.dataset.g || 'light')); } };
-  const w = await seen(), t = w.a('o').t, light = t.el.querySelector('.l-min'), all = () => ['orch', 'back', 'fold', 'min', 'pause'].map((g) => btnOf(w, g)); await orch(w); t.term.focus(); await kept(w, [...all(), light], t.el, 'its window');
-  for (const g of ['stop', 'fill', 'close']) assert.equal(w.E.held(btnOf(w, g)), false, g);
+test('while the user types in the team, Nova AI presses nothing that takes the keys from there; their own click does it', async () => {
+  const kept = async (w, l, at, why) => { for (const b of l) { const now = () => [open(w), showing(w), w.E.TT.mode, !!w.E.TT.paused, shows(w), w.asked.length], was = now(); assert.equal(w.E.held(b), true, why + ' ' + (b.dataset.g || 'light')); b.fire('click', false); await w.rest(); assert.deepEqual([...now(), active(w) === at], [...was, true], why + ' ' + (b.dataset.g || 'light')); } };
+  const w = await seen(), t = w.a('o').t, lights = (a) => ['.l-min', '.l-close'].map((s) => a.t.el.querySelector(s)), all = () => ['orch', 'back', 'fold', 'min', 'pause', 'stop', 'close'].map((g) => btnOf(w, g)); await orch(w); t.term.focus(); await kept(w, [...all(), ...lights(w.a('o'))], t.el, 'its window');
+  assert.equal(w.E.held(btnOf(w, 'fill')), false);
   /* the light of a window that is not the team's */
   const x = w.P.document.createElement('button'); x.classList.add('l-min'); assert.equal(w.E.held(x), false);
   /* in the field of a question too */
   await back(w); await asks(w, 'b1'); await needs(w); inOver(w, '.tt-own').focus(); await kept(w, all(), inOver(w, '.tt-own'), 'a question'); await back(w);
   /* the keys are elsewhere: she may */
-  await orch(w); outside(w); for (const b of [...all(), light]) assert.equal(w.E.held(b), false); t.term.focus(); btnOf(w, 'fold').fire('click'); await w.rest(); assert.deepEqual([w.E.TT.mode, open(w)], ['fold', '']); calm(w);
+  await orch(w); outside(w); for (const b of [...all(), ...lights(w.a('o'))]) assert.equal(w.E.held(b), false); t.term.focus(); btnOf(w, 'fold').fire('click'); await w.rest(); assert.deepEqual([w.E.TT.mode, open(w)], ['fold', '']); calm(w);
   /* before there is a plan the orchestrator's window shows, and nothing is open */
   const v = world({ view: true }); await v.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await v.rest(); const o = v.a('o').t; assert.deepEqual([showing(v), open(v)], [['o'], '']);
-  o.term.focus(); await kept(v, [btnOf(v, 'fold'), btnOf(v, 'min'), o.el.querySelector('.l-min')], o.el, 'no plan'); outside(v); assert.equal(v.E.held(btnOf(v, 'fold')), false); o.term.focus(); btnOf(v, 'min').fire('click'); await v.rest(); assert.equal(v.E.TT.mode, 'min'); calm(v);
+  o.term.focus(); await kept(v, [...['fold', 'min', 'stop', 'close'].map((g) => btnOf(v, g)), ...lights(v.a('o'))], o.el, 'no plan'); outside(v); assert.equal(v.E.held(btnOf(v, 'fold')), false);
+  /* Pause hides nothing there, so she may */
+  o.term.focus(); assert.equal(v.E.held(btnOf(v, 'pause')), false); btnOf(v, 'pause').fire('click', false); await v.rest(); assert.deepEqual([v.E.TT.paused, showing(v), active(v) === o.el], [true, ['o'], true]); btnOf(v, 'min').fire('click'); await v.rest(); assert.equal(v.E.TT.mode, 'min'); calm(v);
+  /* the next goal in the card at the end */
+  const e = await atEnd(); e.E.TT.put = ['a']; e.E.fit(); await write(e, 'Add a se'); e.E.popKeys(); await e.rest(); assert.equal(active(e), field(e)); await kept(e, ['orch', 'fold', 'min', 'close', 'diff'].map((g) => btnOf(e, g)), field(e), 'the card'); assert.equal(field(e).value, 'Add a se');
+  outside(e); for (const g of ['orch', 'fold', 'min', 'close', 'diff']) assert.equal(e.E.held(btnOf(e, g)), false, g); field(e).focus(); btnOf(e, 'fold').fire('click'); await e.rest(); assert.deepEqual([e.E.TT.mode, shows(e)], ['fold', false]); calm(e);
 });
 test('Nova AI does not fill the board with the team while the user types in a window that would go', async () => {
   const w = await seen(), T = w.E.TT, el = w.P.document.createElement('section'), f = w.P.document.createElement('input'), fill = btnOf(w, 'fill'); el.append(f); const t = { el, stop: [], mz: false, kind: 'shell', onFit() {} }; w.P.tiles.push(t); f.focus();
