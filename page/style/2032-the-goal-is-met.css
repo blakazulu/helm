@@ -33,9 +33,11 @@
 .tt-end :is(.mini,textarea,summary,.tt-told):focus-visible{outline:2px solid var(--blue);outline-offset:1px}.tt-told:focus-visible{outline-offset:-3px}
 /* after Stay, one line */
 .tt-off{display:flex;align-items:center;gap:10px;padding:9px 10px 9px 14px}.tt-off .tt-ring{width:22px;height:22px;stroke-width:4}.tt-off b{flex:1;font-weight:600}.tt-off .mini{height:calc(28px*var(--k));padding:0 13px;border-radius:9px;font-size:calc(12px*var(--k))}
-/* a low group: all of it scrolls, and the buttons stay at the edge */
-.tt-pop.low{display:block;overflow:hidden auto;background:var(--on) border-box}.tt-pop.low>.qsb{display:none}.low .tt-told{overflow:visible}.tt-pop.low .tt-next{display:contents}.tt-pop.low .tt-next :is(label,.tt-free){margin:12px 18px 0}.tt-pop.low .tt-free details p{max-height:none}
+/* a low group: all of the card of a met goal scrolls, and the buttons stay at the edge. That of a stopped team has room for its text and one button */
+.tt-pop.low{display:block;overflow:hidden auto;background:var(--on) border-box}.tt-pop.low>.qsb{display:none}.tt-pop.low .tt-told{overflow:visible}.tt-pop.low .tt-next{display:contents}.tt-pop.low .tt-next :is(label,.tt-free){margin:12px 18px 0}.tt-pop.low .tt-free details p{max-height:none}
 .tt-pop.low .tt-pb{position:sticky;bottom:0;margin:0;padding:10px 18px 12px;background:var(--on)}
+/* quiet and flat: a plain ground, and the green only in the mark and the title */
+html[data-look=flat] .tt-end{--on:var(--flat);border-color:var(--i150);background:var(--on) border-box}html[data-look=flat] :is(.tt-ph h3,.tt-off b){color:light-dark(#187837,#5fe38a)}
 /* drawn once, when it comes for the first time. With less motion, or "Reduce effects", it is simply there */
 @media (prefers-reduced-motion:no-preference){
 html:not(.lite) .tt-pop.new.on .tt-ring circle{stroke-dasharray:145;stroke-dashoffset:145;animation:tt-ring .5s var(--out) .14s forwards}

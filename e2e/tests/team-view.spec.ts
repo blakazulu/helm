@@ -662,6 +662,12 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await expect(card).toContainText("You kept the merged work in the team's own folder: C:/w/t1/m.");
       await put.click();
       expect(await js(page, '__n')).toBe(1);
+      // a low group, and a longer result in a middle one: the text scrolls to its end, and never lies over the button
+      const fits = () => js(page, "((t,b)=>{const r=b.getBoundingClientRect(),c=TT.el.querySelector('.tt-halt').getBoundingClientRect(),last=t.querySelector('.tt-more').lastElementChild;t.scrollTop=1e6;return[document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b,r.bottom<=c.bottom,last.getBoundingClientRect().bottom<=r.top,t.scrollHeight>t.clientHeight&&getComputedStyle(t).overflowY==='auto'].join();})(TT.el.querySelector('.tt-halt .tt-told'),TT.el.querySelector('[data-g=putin]'))");
+      await js(page, "(TT.sum='What was done so far. '.repeat(20),TT.rect.h=TM_LOW,ttPaint(),1)");
+      await expect.poll(fits).toBe('true,true,true,true');
+      await js(page, "(TT.out=[...'abcdefgh'].map(f=>({file:f+'.ts',reason:'The user changed it'})),TT.rect.h=500,ttPaint(),1)");
+      await expect.poll(fits).toBe('true,true,true,true');
       await js(page, "(TT.how='',TT.head='',ttPaint(),1)");
     } finally {
       await js(page, '(globalThis.__put&&(ttPutNow=__put),1)');

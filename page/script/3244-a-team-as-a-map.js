@@ -71,7 +71,7 @@ function ttFrame(T){
   teamGrip(T,el);el.addEventListener('pointerdown',ttFront,true);}
 function ttClick(e){
   const T=TT,b=e.target.closest('[data-g]');if(!T||!b)return;const g=b.dataset.g,call=b.closest('.tt-ask'),c=call&&T.calls.get(call.dataset.q)?.c,pop=!!b.closest('.tt-pop');
-  if(pop&&!ttPopTakes(e))return;
+  if(pop&&!ttPopTakes(e)||(g==='next'||g==='need')&&e.isTrusted!==true&&ttKeysHeld())return;
   /* its window over the map, and away again. A key does it at once, and a double click counts once */
   if(g==='orch'){if(e.detail>1)return;if(T.ui.open==='o')ttShut(!e.detail);else ttOpen('o',e);}
   else if(g==='need')ttNeedOpen(e);
@@ -119,6 +119,9 @@ function ttPickOff(T){T.ui.pick?.close();T.ui.pick=null;}
 /* the keys are in what is open. Its window (ui.win) can be gone already, and a terminal that went left them on the page */
 const ttHasKeys=T=>{const f=document.activeElement,w=T.ui.win;
   return!!f&&f!==document.body?T.el.querySelector('.tt-over').contains(f)||!!w?.contains(f):!!w&&!ttWinOf(ttAgentOf(T.ui.who))&&ttUp(T);};
+/* the user types in what lies over the map: Nova AI's press, or a script's, does not take that away for the card or another question (ttClick, and
+   NOVA_PRESS_NEVER in part 690, which tells her why) */
+const ttKeysHeld=()=>!!TT?.el&&!!TT.ui.open&&ttHasKeys(TT);
 /* what is open has no reason to be any more: the call is gone, its window is, or the team was paused, ended, folded or minimized. The user still
    writes in the window of one that needed a look, or whose program asked: it stays until the agent is at work again. What the user types shows
    there too and looks like work (ttWatch), so only the time since the last key counts */
@@ -207,7 +210,7 @@ function ttFit(){
     if(big){t.el.style.width=w+'px';t.el.style.height=h+'px';}place(t);if(big&&!t.mz)t.onFit();}
   /* the map goes to the edges of the group, so a card that is scrolled away ends there */
   Object.assign(map.style,{left:'2px',top:TT_BAR+'px',width:r.w-4+'px',height:Math.max(60,r.h-TT_BAR-2-T.askH)+'px'});
-  drawLinks();}
+  ttPopSeen(T);drawLinks();}
 /* the cockpit's card in window t of the team: since when its question is there, and the card in its place (ttAt). Like
    Nova's own questions, it takes no answer in the first moment (ckClick) */
 function ttCard(t,moved){const k=t.ag?.st==='waiting'?t.ag.askKey||'':'';if(moved||t.ttKey!==k){t.ttKey=k;t.ttAt=Date.now();}}
@@ -247,7 +250,7 @@ function ttNow(still){
     /* the cockpit's strip in it says the same */
     const g=t.kind==='agent'&&ttWord(t),w=g?g.w+g.st+g.q:'';if((t.ttW||'')!==w){t.ttW=w;ckPaint();}}
   const sb=strip.querySelector('.tm-sb');if(sb){put(sb.lastChild,TMR.brief(T));sb.classList.toggle('waiting',need);}
-  T.demoMark?.();ttPopSeen(T);}
+  T.demoMark?.();}
 let ttCardNo=0;
 /* the map: every card in its column, in the plan's order. A card that stays is never made again */
 function ttMap(T){
@@ -337,7 +340,7 @@ function ttAskCard(T,c){
   const el=document.createElement('div');el.className='tt-ask';el.dataset.q=c.id;el.tabIndex=-1;el.setAttribute('role','group');el.setAttribute('aria-label',c.title);const add=ttAdd(el);
   if(c.kind==='push'){
     const x=TMR.finished(T);el.classList.add('tt-push');add('b','',x.title);if(x.text)add('p','',x.text).setAttribute('dir','auto');
-    for(const p of x.parts){if(p.head)add('b','',p.head);for(const l of p.l)add('p','',l);}
+    ttParts(el,x.parts,'b');
     teamShipSay(ttAdd(add('div','tt-ship')),T.ship);return el;}
   if(c.kind==='program'){add('p','',c.text||TMR.INSIDE);return el;}
   const [first,rest]=TMR.parted(c),last=c.kind==='mockups'?c.choices.length-1:-1,b=(g,l,cls='',more='',no='')=>`<button class="mini ${cls}" data-g="${g}"${more}${g==='tta'?'':` aria-label="${esc(l)}"`}>${no}${g==='tta'?`<span dir="auto">${esc(l)}</span>`:esc(l)}</button>`;
@@ -352,6 +355,8 @@ function ttAskCard(T,c){
   return el;}
 /* makes elements in el: their words are set as text only */
 const ttAdd=el=>(tag,cls,x)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(x!=null)e.textContent=x;el.append(e);return e;};
+/* the parts of a result (TMR.finished, TMR.goalMet) in box, each with its head and its lines */
+function ttParts(box,l,head='h4'){const add=ttAdd(box);for(const p of l){if(p.head)add(head,'',p.head);for(const x of p.l)add('p','',x).setAttribute('dir','auto');}}
 /* ---- the demo: a made-up run (TMR.demo), drawn as a real one. No program, no git, and nothing is kept ---- */
 let TT_DEMO_MS=3200;
 async function ttDemo(T){

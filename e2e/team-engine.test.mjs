@@ -2284,9 +2284,9 @@ test('ask_manager of a window from before the rename still reaches the orchestra
 });
 /* what NOVA_PRESS_NEVER compares: the button itself (el.matches), here by its tag, classes and data in the group it is in */
 const parts = readdirSync(new URL('../page/script/', import.meta.url)).filter((f) => f.endsWith('.js')).sort(), at = (n) => part(parts.find((f) => f.startsWith(n + '-')));
-const never = () => new Function('SEE_ANSWER', 'tmHandsOff', at(690).match(/const NOVA_PRESS_NEVER=\[[^]*?\n[^\n]*\];/)[0] + ';return NOVA_PRESS_NEVER;')('.x', () => false);
-const presses = (act = 'press') => {
-  const l = never();
+const never = (held = false) => new Function('SEE_ANSWER', 'tmHandsOff', 'ttKeysHeld', at(690).match(/const NOVA_PRESS_NEVER=\[[^]*?\n[^\n]*\];/)[0] + ';return NOVA_PRESS_NEVER;')('.x', () => false, () => held);
+const presses = (act = 'press', held = false) => {
+  const l = never(held);
   const one = (s, el) => { const m = /^(\w+)?((?:\.[\w-]+)*)((?:\[[^\]]+\])*)$/.exec(s); if (!m) return false; const [, tag, cls, at] = m;
     return (!tag || tag === el.tag) && cls.split('.').filter(Boolean).every((c) => el.cls.includes(c)) && [...at.matchAll(/\[data-([\w-]+)(?:="?([^"\]]*)"?)?\]/g)].every(([, k, v]) => k in el.data && (v === undefined || el.data[k] === v)) && (!at || /^(?:\[data-[\w-]+(?:="?[^"\]^]*"?)?\])+$/.test(at)); };
   return (box, tag, cls, data = {}) => {
@@ -2300,6 +2300,8 @@ test('Nova AI presses only the buttons of a team that change nothing: every one 
   const may = ['orch', 'close', 'min', 'fill', 'fold', 'stop', 'pause', 'diff', 'mock', 'need', 'back', 'next'], pop = ['stay', 'nextsend'], no = ['go', 'tta', 'ttsend', 'push', 'nopush', 'putin'];
   assert.deepEqual([...all].sort(), [...may, ...pop, ...no].sort()); for (const g of may) assert.ok(!never(['tmg', 'ttg'], 'button', ['mini'], { g }), g); for (const g of no) assert.ok(never(['tmg', 'ttg'], 'button', ['mini'], { g }), g);
   assert.ok(never(['tmg', 'ttg'], 'input', ['tt-own']) && never(['tile'], 'button', ['mini', 'tt-stop']));
+  /* what would close the window that the user types in */
+  for (const g of ['next', 'need']) assert.ok(presses('press', true)(['tmg', 'ttg'], 'button', ['mini'], { g }), g); assert.ok(!presses('press', true)(['tmg', 'ttg'], 'button', ['mini'], { g: 'diff' }));
   /* in the popup at the end she presses nothing and types nothing, also not what she may press in the group */
   for (const g of [...pop, 'close', 'push', 'nopush']) assert.ok(never(['tt-pop'], 'button', ['mini'], { g }), g); for (const act of ['press', 'type']) assert.ok(presses(act)(['tt-pop'], 'textarea', []), act);
   /* the start window: what she fills in is there when it opens. From then on it is what the user reads and starts, so she
@@ -3799,6 +3801,19 @@ test('under what was done stands the rest of the result: what was accepted with 
   assert.equal(more().hidden, false); has(more().textContent, 'Accepted with problems', 'Rare', 'It <b>starts</b> again', 'Left out by the git reviewer', 'c: The user changed it', 'Good to know', 'run.sh'); assert.equal(more().querySelector('b'), null, 'text only');
   /* what the card says already is not said twice, and new facts make the buttons wait */
   assert.equal(pop(w).textContent.split('ot committed').length, 2); assert.ok(inPop(w, '.tt-told').contains(more())); its(w, 'stay').fire('click'); await w.rest(); assert.ok(shows(w)); calm(w);
+});
+test("Nova AI's press of What is next? takes no window away that the user types in; their own click does, with the keys", async () => {
+  const w = await atEnd(), t = w.a('o').t; await write(w, 'Add a search'); await orch(w); t.term.focus(); assert.equal(w.P.document.activeElement, t.el); const b = line(w).querySelector('[data-g=next]');
+  const stays = async (el, why) => { el.fire('click', false); await w.rest(); assert.deepEqual([shows(w), showing(w), w.P.document.activeElement === t.el], [false, ['o'], true], why); }; await stays(b, 'next');
+  w.call('o', 'ship', { message: 'x' }); await w.rest(); t.term.focus(); await stays(need(w), 'the push'); b.fire('click'); await w.rest(); assert.deepEqual([shows(w), showing(w), w.P.document.activeElement === field(w)], [true, [], true]);
+  /* the keys are elsewhere: she may */
+  const v = await atEnd(), own = v.P.document.createElement('input'); await orch(v); own.focus(); line(v).querySelector('[data-g=next]').fire('click', false); await v.rest(); assert.deepEqual([shows(v), showing(v), v.P.document.activeElement === own], [true, [], true]); calm(v);
+});
+test('a push question stays in view when the group is made low, and high again', async () => {
+  const w = await atEnd(), T = w.E.TT; w.call('o', 'ship', { message: 'x' }); await w.rest(); inPop(w, '.tt-ship').offsetTop = 200; const at = () => [inPop(w, '.tt-told').scrollTop, pop(w).scrollTop];
+  const size = (h) => { inPop(w, '.tt-told').scrollTop = pop(w).scrollTop = 0; T.rect = { ...T.rect, h }; w.E.fit(); }; size(320); assert.deepEqual([pop(w).classList.contains('low'), at()], [true, [188, 188]]); size(800); assert.deepEqual([pop(w).classList.contains('low'), at()], [false, [188, 188]]);
+  /* the same form: the user's own scrolling stays */
+  size(790); assert.deepEqual(at(), [0, 0]); calm(w);
 });
 test('a team that was stopped has a card that says so, with what became of its work', async () => {
   const w = await seen(), T = w.E.TT, halt = () => T.el.querySelector('.tt-halt'), put = () => halt().querySelector('[data-g=putin]'); await w.whole('b1', 'v1', ['a']); await w.rest(); assert.equal(halt(), null); w.picks = ['keep']; w.E.ttAskStop(null, true); await w.rest();

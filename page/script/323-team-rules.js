@@ -549,7 +549,7 @@ const TMR=(()=>{
   const rest=S=>won(S)?'Waiting for your next goal':STEPS.git.done;
   const won=S=>S.st==='met'&&!S.halted;
   /* for Nova AI, while it waits for that goal */
-  const NEXT='Only the user sends the next goal, with "What is next?" in the team\'s window. You may open that popup for them.';
+  const NEXT='Only the user sends the next goal, with "What is next?" in the team\'s window. You may open that card for them.';
   const flat=l=>l.flatMap(r=>[r,...flat(r.kids)]);
   /* ---- the plan as a map: cols, the cards from left to right, each in the column after the last task it needs; lines, one for each
      need, from and to being ids of cards; loose, what a git reviewer without a task does. A card has the words of its row in tree
@@ -646,7 +646,7 @@ const TMR=(()=>{
     if(S.check&&S.work.length)some('Checked',[`"${S.check}" passed on all the work together.`]);
     if(S.took)some('Time',[lasted(S.took)+', '+many(S.n?.b||S.agents.filter(a=>a.role==='builder').length,'builder')]);
     if(ok)some('Pushed',[sent(S)]);
-    some('Not done',[ok?'':run?'Pushing now.':p?'The push did not go through.':'Nothing is pushed.',left?many(left,'task')+(left===1?' was':' were')+' accepted with problems. The result says which.':'']);
+    some('Not done',[ok?'':run?'Pushing now.':p?'The push did not go through.':'Nothing is pushed.',left?many(left,'task')+(left===1?' was':' were')+' accepted with problems, see below.':'']);
     return{text:S.sum||'',put:{l:S.put.slice(0,PUT),more:n>PUT?`and ${n-PUT} more`:'',small:!n?'Nothing in your project had to change.':run||p?'':'Not committed.'},rest};}
   /* the end, for the user: {title, text, parts}, a part being {head, l}, its lines */
   function finished(S){

@@ -14,8 +14,6 @@
 const ttPopTakes=e=>e.isTrusted===true&&!(e.detail>1)&&!e.repeat&&Date.now()-TT.popAt>=TT_TWICE;
 const ttPopOn=T=>!!T?.pop?.classList.contains('on');
 const ttPopSet=(e,x)=>{if(e.textContent!==x)e.textContent=x;e.hidden=!x;};
-/* the parts of a result, each with its head and its lines */
-const ttParts=(box,l)=>{const add=ttAdd(box);for(const p of l){if(p.head)add('h4','',p.head);for(const x of p.l)add('p','',x).setAttribute('dir','auto');}};
 
 function ttPopMake(T){
   const el=T.pop=document.createElement('section');el.className='tt-end tt-pop new';el.hidden=true;el.setAttribute('aria-label','The goal is met');
@@ -84,11 +82,11 @@ function ttHaltDraw(T,on){
     q('.tt-more').replaceChildren();ttParts(q('.tt-more'),x.parts);q('.tt-pb').hidden=!put;if(had&&!put)q('.tt-told').focus({preventScroll:true});}
   if(news){el.hidden=!on;T.readAt=Date.now();}return news;}
 /* how high it is with the gap under it, 0 without one. r: the group's place, over: the height of the popup above it. The map keeps a part of
-   the group; what does not fit in the rest scrolls, and the buttons stay at the edge */
+   the group; what does not fit in the rest scrolls, and the buttons stay at the edge. A question about a push is shown again when what scrolls is another one */
 function ttEndFit(T,r,over){
   const el=[...T.el.querySelectorAll('.tt-end')].find(e=>!e.hidden);if(!el||T.mode==='fold')return 0;
   const room=r.h-TT_BAR-2*TT_PAD-over,max=Math.max(140,Math.round(room-clamp(60,room*.3,180)));
-  el.style.maxHeight=max+'px';el.classList.toggle('slim',r.w<640);el.classList.toggle('low',max<SET.size*20);return el.offsetHeight+TT_PAD;}
+  el.style.maxHeight=max+'px';el.classList.toggle('slim',r.w<640);const low=max<SET.size*20;if(el===T.pop&&el.classList.contains('low')!==low)el._seen=null;el.classList.toggle('low',low);return el.offsetHeight+TT_PAD;}
 /* the question about the push in it. keys: "Look at it" was clicked */
 function ttPopShip(T,keys){const b=T.pop.querySelector('.tt-told');/* in a low group all of the card scrolls */for(const e of [b,T.pop])e.scrollTop=T.pop.querySelector('.tt-ship').offsetTop-12;T.popAt=Date.now();if(keys)b.focus({preventScroll:true});}
 /* a question that came must be seen, when all has its place: here it lies under the list that names it */
@@ -99,7 +97,8 @@ function ttPopSeen(T){const S=T.ship;if(S?.st==='ask'&&ttPopOn(T)&&T.pop._seen!=
 function ttPopKeys(t){
   const T=TT;if(t&&!ttOf(t))return false;ttPopDraw(true);if(!ttPopOn(T))return false;
   const f=T.pop.querySelector('textarea');T.popAt=Date.now();f.focus({preventScroll:true});f.scrollIntoView({block:'nearest'});return true;}
-/* "What is next?" in the line. A window that lies over the map goes away. own: the user's click, which brings the keys to the field */
+/* "What is next?" in the line. A window that lies over the map goes away, so without
+   the user's click (own, which brings the keys to the field) nothing comes here while the user types in that (ttKeysHeld) */
 function ttPopOpen(own){const T=TT;T.popOff=false;T.ui.open='';if(T.pop)ttPopOwn(T);ttNow();if(own)ttPopKeys();}
 function ttPopStay(){
   const T=TT,had=T.pop.contains(document.activeElement);T.popOff=true;ttNow();
