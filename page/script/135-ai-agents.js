@@ -43,8 +43,8 @@ function aiCmd(id,sh,sid,more=''){
    while Nova runs, npm's .ps1). A Linux shell has a Claude of its own */
 const aiClaudeCmd=(cmd,sh)=>shellBase(sh.id)==='wsl'?cmd:cmd.replace(/^claude(?=\s|$)/,()=>aiCmd('claude',sh));
 /* the user's own windows start without asking for permission (Settings > Agents, SET.agentFree, on unless turned off): cmd with
-   the program's flag right after its name. Never for a team's window or a helper: those have the team's own switch (TM_FREE,
-   part 136). A command that is not the program's plain name, or that says itself how it asks, stays as it is */
+   the program's flag right after its name. Never for a team's window or a helper: those have the team's own switch (TMR.flags,
+   part 323). A command that is not the program's plain name, or that says itself how it asks, stays as it is */
 const AG_FREE={claude:'--dangerously-skip-permissions',codex:'--dangerously-bypass-approvals-and-sandbox',open:'--auto'};
 const AG_FREE_SAY={n:'Agents work without asking for permission',s:'They run commands and change files without asking.'};
 function agFree(id,cmd){

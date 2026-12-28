@@ -1,7 +1,7 @@
 /* ==================== Nova AI and the agents' team (parts 324 and 3241) ====================
    nova_tool team: start one, say how it goes, pause, go on, stop. Her words go into the goal only; the start of a team of
    three is the user's spoken request. One with several builders opens its own agents and runs commands, so she starts it only
-   after the user's spoken approval of all that she read out (ttWant, novaApprove), never with "Builders do not ask for permission"; in the
+   after the user's spoken approval of all that she read out (ttWant, novaApprove), never with "Work without asking me for permission"; in the
    start window she may press nothing but Cancel. It stops only by their click (ttAskStop), and she may pause it, but only
    their click on Resume goes on. She answers nothing an
    agent asks: the Start buttons on an agent's request, an agent's own question, a push, a member that stopped by itself and
@@ -46,7 +46,7 @@ function ttShows(p,goal,fill,more=''){
   teamSheet(p.item,goal,undefined,fill);return{ok:true,said:`Nothing has started. Nova shows the start window for ${p.label}, filled in; the user looks at it and clicks Start.${more}`};}
 /* start with several builders. The first call answers needs_approval with read, all that the user must hear; the same call after their
    spoken approval starts the team, with every check of the Start click. All of it is worked out on each call: when something is not
-   as she read it out, the approval is gone and she asks again. Only the user turns on "Builders do not ask for permission", and the commands are
+   as she read it out, the approval is gone and she asks again. Only the user turns on "Work without asking me for permission", and the commands are
    the project's own (teamRuns): nothing she says sets either. The start window opens instead when the user wants to see it, when it is
    more than can be read out, and for a card (a step of a plan, a click), which does not show what is read. TT_ALOUD: in characters. The
    approval holds for NOVA_APPROVE_MS, and reading it out is part of that */

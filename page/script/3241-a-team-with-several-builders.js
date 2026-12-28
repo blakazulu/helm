@@ -63,8 +63,8 @@ function ttTalk(a,tool,x){
 
 /* ---- the engine: the plan, who opens, the check, the review, the merge, the result. Rust does the git work (team_git.rs);
    what can be decided from plain data is in TMR. Everything an agent is told goes into its box.
-   TT also: id, its folders' name; cwd; goal; who, the program of each role; lim, {builders, reviewers, all}; free, builders do
-   not ask; setup and check, the user's commands; facts, what all builders know; tasks; st (run, met, stopped); m, the merge
+   TT also: id, its folders' name; cwd; goal; who, the program of each role; lim, {builders, reviewers, all}; free, no agent
+   asks for permission; setup and check, the user's commands; facts, what all builders know; tasks; st (run, met, stopped); m, the merge
    folder; start and head, the commit it began with and the last one that is good; queue, the builders whose approved work
    waits for its merge; job, the one merge at work; work, all files that came
    into the merge folder; putting, the result while it is written; put, before, kept, modes, sum: what became of the result;

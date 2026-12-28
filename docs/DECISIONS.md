@@ -1095,3 +1095,59 @@ Mockups: `mockups/round104/` (A small cards, B calm tiles with a ring, C a float
 - **One line on a card, never several dots:** needs you, failed, CI failed, working, finished, the dev server's port, changed files, open windows, commits to push, in that order. The rest is in the popover that opens when the pointer rests on a card.
 - The rail is 92 px wide (it was 44). A click, the popover, the order and which projects show are as before.
 - Builder's call: a dev server that the line does not name keeps a green dot in the card's corner, so its card and preview can still be reached there.
+
+## A team's plan as a map (round 103 C, the user, 2026-12-28)
+
+Design: `docs/superpowers/specs/2026-12-28-team-map-design.md`. Mockups: `mockups/round103/` (A one list, B the list with the agents live below it, C the plan as a map; not committed). The user ran a real team, for a new website with a film, and did not want what he saw.
+
+1. **The view is the plan as a map** (C). Not A or B.
+2. **After it gave out the tasks the orchestrator's window hides, and no agent window shows by itself.** "I don't want to see the agents running. The user doesn't need to see it, doesn't want to see it. He wants to give a goal to the orchestrator. And that's it."
+3. **A task is not a way into its agent.** "I don't want to click on them to open the agent."
+4. **What needs the user is one popup under the plan.** A click opens that agent with what it asks. After the answer it closes and the plan is back.
+5. **A button in the bar opens the orchestrator,** to write to it while the team works.
+6. **"Work without asking me for permission" covers every agent,** and is on at first for every new team.
+7. **Codex reviewers may run programs** (Playwright, FFmpeg) to check the work. The user was told that they then run outside Codex's sandbox, so only their instructions keep them from changing files.
+8. **When a team needs a browser, it uses Nova's inner browser.**
+9. **Three faults of that run are fixed together with the view:** mockups that kept coming back, Codex agents that kept asking for permission, and "waits for you" that stayed after the answer.
+10. **His own Claude, Codex and OpenCode windows also start without asking,** as a saved setting that is on at first. "For my personal settings that should be saved, I want permission-free work by default as well"; asked again, he said yes.
+11. **With the switch on, a team's agents open any website in Nova's browser without the question.** The user was told that the browser has his sign-ins, so an agent could act on a site as him, and that this cannot always be undone.
+12. **The design is approved.**
+
+What this changes in earlier decisions:
+
+- **The Team tree (round 95 A):** gone. The map is the only view of a team with several builders. The team of three keeps its flow (round 93 C).
+- **The popup over the team's group when the goal is met (round 96 B):** now a card under the plan, inside the group. What it says, "What is next?", "Send to the team" and Stay are as decided then.
+- **"Builders do not ask for permission" is off at first and never remembered (round 95 A):** it has a new name, covers every agent, is on at first, and Nova keeps the user's last choice. A start by Nova AI's voice still has it off.
+- **An agent asks before it uses a site (round 91):** still so for the user's own windows, the team of three and helpers. In a team with several builders the question comes in the team's popup, and with the switch on there is none.
+- **"An edited mockup is asked about again" (builders' call, 2026-12-26):** no longer. Nova asks about a mockup once; a changed one comes back when its builder asks about it.
+- **"An agent that asks comes to the front" (builders' call, 2026-12-26):** no longer. The popup says so, and the user opens it.
+- **"A narrow group" (builders' call, 2026-12-26):** no longer. The map scrolls, and the orchestrator is always behind its button.
+
+### The builders' calls, not yet seen by the user
+
+**None of them is the user's decision yet: each can be overruled.** Each says what it costs if it is wrong.
+
+- **A card of the map:** a reviewer that has reported is not counted any more, and a card that needs the user names who waits. If wrong: one line on a card says too little for a moment.
+- **What the user answered last stands on the task's card** until the task is merged ("You said: ..."). It is never kept or logged. If wrong: after a restart of Nova the line is missing.
+- **A team is one window for the window shortcuts and for every jump,** and an agent that opens takes neither the front nor the keys. If wrong: a user who wants to see each new agent has to bring the team forward.
+- **The orange light of an opened agent is Back to the plan.** Only the group's own light minimizes the team. If wrong: one more click to minimize it.
+- **A window that only the user can read (a sign-in, a limit, a program's own question) stays open while they type in it,** until its agent has been at work for 5 seconds after the last key. If wrong: they click Back to the plan themselves.
+- **A push that a stopped team asked for can still be answered.** If wrong: one question more after Stop.
+- **There is no "Commit and push" button** in the card at the end; See changes leads to the files. If wrong: a button is added.
+- **Stay folds the card to one line,** and it is that line too while the orchestrator is open. A push that comes after Stay shows in the popup above it. If wrong: one click brings the card back.
+- **Nothing Nova AI presses in a team moves the user's keys,** and she is refused what would hide the window they type in. If wrong: the user clicks it.
+- **A mockup counts as there already only when everything it can load is the same too.** If wrong: one more numbered folder in `mockups/`.
+- **A builder that changes a mockup after the answer and does not ask goes unnoticed.** Every answer about mockups tells it to ask again. If wrong: the user sees the change only in the result.
+- **An answer that a builder has not read yet comes before its next question.** That question is not asked, and the builder is told so. If wrong: it has to ask again.
+- **Enter in the wish for a mockup answers nothing and goes to the Use button,** since it could mean both answers. Shift+Enter asks for another round. If wrong: one more press.
+- **Use waits until the large page is loaded, 5 seconds at most.** If wrong: a short wait on a heavy page.
+- **The preview window stays shut only for the team's own mockups; in doubt it opens.** If wrong: one window too many.
+- **A page the user took over, and one that a finished agent left in the open panel, stay when the agent goes.** If wrong: one tab to close by hand.
+- **A No to a website holds for 2 minutes, also with the switch on. "Always on this site" answers the team's other questions about that site too, but not one of a window outside the team.** If wrong: one more click.
+- **In a pause nobody is asked about a website.** The agent hears that the user was not asked. If wrong: it has to try again after Resume.
+- **`localhost` and `127.0.0.1` need no question in a team with several builders,** also with the switch off. If wrong: an agent can use a local tool that is open to everyone on this PC.
+- **Claude reviewers stay readers:** they have no shell, so the switch gives them nothing. If wrong: they cannot run the tests that a Codex reviewer can.
+- **The user's own windows start without asking for everyone who installs Nova,** not only for him; the setup names it, and Reset does not change it. A start command that says itself how it asks stays as it is. If wrong: the default is one word in `SET`.
+- **A closed window of a team or a helper is not offered by "reopen".** It would come back as the user's own. If wrong: a team's session closed by mistake is found only through its team in the list of recent sessions.
+- **The guard for Codex goes in with Codex's live status, on Install.** Codex asks the user once to trust it, and until then it does not run. A guard that fails lets the command through. After an uninstall of Nova a guard that stood alone does not come back. If wrong: only an agent's instructions keep it from Git until the user clicks Install.
+- **The end of a wait in Codex is read from its title** ("Action Required"), which is never kept or logged. If Codex changes these words, "waits for you" stays too long again, as before.
