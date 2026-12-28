@@ -477,11 +477,12 @@ const TT_TOOLS={
 function ttTell(q,kind,text){for(const id of q.told||[]){const b=TT.agents.find(a=>a.id===id);if(TMR.live(b))ttSend(b,{kind,from:'',text});}}
 /* every mockup in a's folder, or null when Nova could not look */
 async function ttMockups(T,a){try{return await T.git(()=>desktop.nova.teamMockups(a.dir));}catch{log.warn('agents','mockups could not be looked for');return null;}}
-/* the team writes mockups into the project while run goes on: at, their files there, or the folder they go into. The preview does not open by itself
-   for these (ttPickHas, part 3246), and it hears of a file only a while after it was written. After that they are files as any other */
+/* the team writes mockups into the project while run goes on: at, their files there, or the folder they go into, and then known gives the files from
+   what run gave: the user's own beside them are not kept from the preview. It does not open by itself for these (ttPickHas, part 3246), and it hears of
+   a file only a while after it was written. After that they are files as any other */
 const TT_LAYS=8000;
-async function ttLays(T,at,run){
-  const l={at,till:Infinity};T.lays=[...(T.lays||[]).filter(l=>l.till>Date.now()),l];try{return await run();}finally{l.till=Date.now()+TT_LAYS;}}
+async function ttLays(T,at,run,known){
+  const l={at,till:Infinity};T.lays=[...(T.lays||[]).filter(l=>l.till>Date.now()),l];try{const r=await run();if(known)l.at=known(r);return r;}finally{l.till=Date.now()+TT_LAYS;}}
 /* the mockups in a's folder that the user is asked about now (TMR.mockPick; ask: a's own question, or null), with their copies in
    the project: {files}, or null */
 async function ttMocks(a,ask){
@@ -490,7 +491,7 @@ async function ttMocks(a,ask){
   if(!a.mocked){a.mocked=all;return null;}
   const l=TMR.mockPick(a.mocked,all,ask);let copies=[];if(!l.length)return null;
   const to=TMR.folder(ttTask(a)||{id:a.id});
-  try{copies=await T.git(()=>ttLays(T,['mockups/'+to],()=>desktop.nova.teamMockupsCopy(a.dir,l,T.cwd,to)));}catch{log.warn('agents','mockups could not be copied');}
+  try{copies=await T.git(()=>ttLays(T,['mockups/'+to],()=>desktop.nova.teamMockupsCopy(a.dir,l,T.cwd,to),r=>r.map(c=>c.at)));}catch{log.warn('agents','mockups could not be copied');}
   return{files:l.map(file=>({file,at:copies.find(c=>c.file===file)?.at||''}))};}
 function ttAsk(a,x,fresh){
   const T=TT,t=a.t,r=TMR.askUser(T,a,t.tmHold.n,{...x,files:fresh?.files,at:Date.now()});

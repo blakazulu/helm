@@ -3184,14 +3184,17 @@ test("the preview opens for the user's own mockups while a team is there, also o
   mock(w, 'b1', 'new.html'); const h = hold(w, 'teamMockupsCopy'), q = w.call('b1', 'get_work'); await spin(() => h.in);
   /* the copy still runs, and nobody knows yet where each one goes */
   assert.deepEqual([w.E.TT.asks.length, await watched(w, 'C:/p/mockups/T1/new.html'), await watched(w, 'C:/p/mockups/T1/2/new.html'), await watched(w, 'C:/p/mockups/T10/new.html'), await watched(w, 'C:/p/mockups/old.html')], [0, 0, 0, 1, 1]);
-  h.go(); await w.rest(); w.clock += 60000; assert.deepEqual([w.E.TT.asks.length, await watched(w, 'C:/p/mockups/T1/new.html'), await watched(w, 'C:/p/mockups/new.html'), await watched(w, 'C:/p/mockups/T1/mine.html')], [1, 0, 1, 1], 'the question is open: its copies, and nothing else');
+  h.go(); await w.rest();
+  /* it is done: from here on only the copies themselves are quiet, not all of their folder */
+  assert.deepEqual([await watched(w, 'C:/p/mockups/T1/new.html'), await watched(w, 'C:/p/mockups/T1/mine.html')], [0, 1], 'the user saves one beside them right after');
+  w.clock += 60000; assert.deepEqual([w.E.TT.asks.length, await watched(w, 'C:/p/mockups/T1/new.html'), await watched(w, 'C:/p/mockups/new.html'), await watched(w, 'C:/p/mockups/T1/mine.html')], [1, 0, 1, 1], 'the question is open: its copies, and nothing else');
   /* answered: the copy is a file as any other */
   await needs(w); await taps(w, '.tt-use'); shut(w); assert.equal(await watched(w, 'C:/p/mockups/T1/new.html'), 1); await q;
 });
 test('the copies of a question that is asked once more with one mockup more are known too, and those of one that is answered at once', async () => {
   const w = await seen(), x = { question: 'Which one?', choices: ['Red', 'Blue'] }; await w.get('b1'); mock(w, 'b1', 'one.html'); await asks(w, 'b1', x); mock(w, 'b1', 'two.html'); w.call('b1', 'ask_user', x); await w.rest(); const T = w.E.TT; w.clock += 60000;
   const at = T.asks.filter((q) => q.st === 'open').flatMap((q) => q.files.map((f) => f.at)); assert.deepEqual(at, ['mockups/T1/one.html', 'mockups/T1/two.html']); for (const f of at) assert.equal(await watched(w, 'C:/p/' + f), 0, f);
-  mock(w, 'b2', 'z.html'); await w.get('b2'); mock(w, 'b2', 'three.html'); w.call('b2', 'get_work'); await w.rest(); w.clock += 700; const q = T.asks.find((q) => q.from === 'b2' && q.st === 'open'); w.E.TT.drawn = {}; w.E.fit(); w.clock += 700; assert.equal(w.E.ttAnswer(CLICK, q.id, { pick: 0 }), true); await w.rest();
+  mock(w, 'b2', 'three.html'); await w.get('b2'); await w.rest(); w.clock += 700; const q = T.asks.find((q) => q.from === 'b2' && q.st === 'open'); assert.deepEqual(q.files.map((f) => f.at), ['mockups/T2/three.html']); w.E.TT.drawn = {}; w.E.fit(); w.clock += 700; assert.equal(w.E.ttAnswer(CLICK, q.id, { pick: 0 }), true); await w.rest();
   assert.deepEqual([q.files.length, await watched(w, 'C:/p/mockups/T2/three.html')], [0, 0], 'the watcher hears of it only now');
 });
 test('a mockup that the team puts into the project at the end opens no preview; the next change of it does', async () => {
