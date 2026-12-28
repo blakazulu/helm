@@ -147,7 +147,7 @@ test('mockPick: what was never asked about, and what the question of a builder n
   assert.deepEqual(pick('Which font?', 'Serif'), ['mocks/n.htm']);
   assert.deepEqual(pick('Is A.html right?'), ['mocks/n.htm', 'mockups/a.html']); assert.deepEqual(pick('Which?', 'mockups/r/b.html', 'data.html.'), ['mocks/n.htm', 'mockups/data.html', 'mockups/r/b.html']);
   /* a name inside a longer one is another file; a Hebrew letter before it is only the word for "in" */
-  assert.deepEqual(pick('x-a.html'), ['mocks/n.htm', 'mockups/x-a.html']); assert.deepEqual(pick('\u05d1-a.html'), ['mocks/n.htm', 'mockups/a.html']);
+  assert.deepEqual(pick('x-a.html'), ['mocks/n.htm', 'mockups/x-a.html']); assert.deepEqual(pick('option.a.html'), ['mocks/n.htm']); assert.deepEqual(pick('Look...a.html'), ['mocks/n.htm', 'mockups/a.html']); assert.deepEqual(pick('\u05d1-a.html'), ['mocks/n.htm', 'mockups/a.html']);
   assert.deepEqual(TMR.mockPick(pages, pages, { text: 'n.html', choices: [] }), []);
   /* signs in a name are only signs */
   assert.deepEqual(TMR.mockPick(['mockups/a(1)+.html'], ['mockups/a(1)+.html'], { text: 'See a(1)+.html', choices: [] }), ['mockups/a(1)+.html']);

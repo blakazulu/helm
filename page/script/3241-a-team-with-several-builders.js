@@ -435,17 +435,20 @@ function ttCall(a,tool,x){
   if(T.paused&&tool!=='ask_user'){ttKeepBack(a,{tool,x});return;}
   /* a builder's mockups first, and only then what it calls for: until then a second call does not take its place (tmCall) */
   const h=t.tmHold,ask=tool==='ask_user';
-  if(!a.mocks||TMR.holds(T,a)&&!ask){ttCalled(a,tool,x,null);return;}
+  /* moves: its folder gets the merged work of the others for its next task (ttReuse), so what comes into it is not its own */
+  const moves=T.job?.kind==='next'&&T.job.a===a;
+  if(!a.mocks||(moves||TMR.holds(T,a))&&!ask){ttCalled(a,tool,x,null);return;}
   /* an answer of the user's that it has not read comes first: what it asks or saved can be from before that. It can also come back
      while Nova looks (ttBack) */
   const unread=()=>!TMR.holds(T,a)&&a.box.some(m=>m.from==='user'),first=()=>{
     if(!ask){ttCalled(a,tool,x,null);return;}
     TMR.called(T,a,h.n);ttReply({to:a,n:h.n,say:TMR.answerFirst(a,h.n)});};
-  if(unread()){first();return;}
+  if(unread()){if(T.paused)ttKeepBack(a,{tool,x});else first();return;}
+  if(moves){ttCalled(a,tool,x,null);return;}
   h.look={tool,x};
   ttMocks(a,ask?ttQuestion(x):null).then(l=>{h.look=null;if(TT===T&&a.t===t&&t.tmHold===h){
-    /* paused meanwhile: it is held too, but for a question about its mockups */
-    const was=unread();if(T.paused&&(!l||was)&&!ask&&!ttOver())ttKeepBack(a,{tool,x});else if(was)first();else ttCalled(a,tool,x,l);}});}
+    /* paused meanwhile: it is held too, but for a question to the user. One that an unread answer comes before is held as well */
+    const was=unread();if(T.paused&&(was||!l&&!ask)&&!ttOver())ttKeepBack(a,{tool,x});else if(was)first();else ttCalled(a,tool,x,l);}});}
 /* fresh: the mockups that the user is asked about now (ttMocks), or null */
 function ttCalled(a,tool,x,fresh){
   const T=TT,q=TMR.holds(T,a),n=a.t.tmHold.n;

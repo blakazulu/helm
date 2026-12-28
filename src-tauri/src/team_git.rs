@@ -14,8 +14,9 @@
 //! All of it goes through `git` below, never through Ship's `git::run`. An error is a sentence for the user or an agent:
 //! no path, no file name and nothing of what Git said.
 
+use std::cell::RefCell;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::os::windows::fs::{symlink_dir, symlink_file, FileTypeExt, OpenOptionsExt};
@@ -2975,16 +2976,28 @@ fn copy_mockups(dir: &str, pages: &[String], top: &str, folder: &str, caps: Caps
     let same = |f: &MockFile, to: &Path| {
         let (from, name) = split(&f.path);
         let (a, b) = (from.join(&name), to.join(&name));
-        let len = |p: &Path| fs::symlink_metadata(p).ok().filter(|m| m.is_file()).map(|m| m.len());
+        // one that is too large is never copied, so it is not read either
+        let len = |p: &Path| fs::symlink_metadata(p).ok().filter(|m| m.is_file() && m.len() <= caps.one).map(|m| m.len());
         open(to, &name) && len(&b).is_some() && len(&a) == len(&b) && matches!((fs::read(a), fs::read(b)), (Ok(a), Ok(b)) if a == b)
     };
-    let free = |f: &MockFile, to: &Path| {
-        let name = split(&f.path).1;
-        open(to, &name) && fs::symlink_metadata(to.join(&name)).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) || same(f, to)
+    // before anything is copied: each file is read once for a folder, however many pages can load it
+    let known = RefCell::new(HashMap::new());
+    let was = |f: &MockFile, n: usize| {
+        let key = (f.path.clone(), n);
+        let k = known.borrow().get(&key).copied();
+        k.unwrap_or_else(|| {
+            let is = same(f, &numbered(n));
+            known.borrow_mut().insert(key, is);
+            is
+        })
+    };
+    let free = |f: &MockFile, n: usize| {
+        let (to, name) = (numbered(n), split(&f.path).1);
+        open(&to, &name) && fs::symlink_metadata(to.join(&name)).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) || was(f, n)
     };
     let loads = |p: &MockFile, f: &MockFile| !f.is_page() && f.path.starts_with(p.folder());
-    let is = |p: &MockFile, to: &Path| same(p, to) && there.iter().filter(|f| loads(p, f)).all(|f| same(f, to));
-    let places: Vec<Option<usize>> = pages.iter().map(|p| (1..100).find(|n| is(p, &numbered(*n)))).collect();
+    let is = |p: &MockFile, n: usize| was(p, n) && there.iter().filter(|f| loads(p, f)).all(|f| was(f, n));
+    let places: Vec<Option<usize>> = pages.iter().map(|p| (1..100).find(|n| is(p, *n))).collect();
     let new: Vec<&MockFile> = pages.iter().zip(&places).filter(|(_, n)| n.is_none()).map(|(p, _)| *p).collect();
     // as far as the size goes: the pages first, then what they can load, the newest first
     let mut all: Vec<&MockFile> = there.iter().filter(|f| new.iter().any(|p| p.path == f.path || loads(p, f))).collect();
@@ -2998,7 +3011,7 @@ fn copy_mockups(dir: &str, pages: &[String], top: &str, folder: &str, caps: Caps
     if all.len() < n {
         tracing::warn!(area = "team", files = n, left = n - all.len(), "mockups: some are too large to copy");
     }
-    let to = (1..100).find(|n| all.iter().all(|f| free(f, &numbered(*n)))).ok_or(NO_MOCKUPS)?;
+    let to = (1..100).find(|n| all.iter().all(|f| free(f, *n))).ok_or(NO_MOCKUPS)?;
     for f in &all {
         let (from, name) = split(&f.path);
         // one that cannot be copied is told below
@@ -7264,5 +7277,14 @@ mod tests {
         // the pages first, then what is newest, as far as it goes
         assert_eq!(copy("two", 100, 95), (vec![true, false, true], ["a.css", "b.html", "z.html"].map(String::from).to_vec()));
         assert_eq!(copy("three", 100, 54), (vec![true, false, false], ["b.html"].map(String::from).to_vec()));
+        // one that is too large counts as not there, also when the user put it there; the others keep their place
+        l.put("mockups/one/big.html", &"x".repeat(101));
+        assert_eq!(copy("one", 100, 1000).0, [true, false, true]);
+        assert!(!l.top.join("mockups/one/2/big.html").exists());
+        // a page beside a stylesheet that is too large is still named, at the same place each time
+        put(&d, "mockups/huge.css", &"h".repeat(101));
+        let before = files(&l.top.join("mockups"), &[]);
+        assert_eq!(copy("one", 100, 1000).0, [true, false, true]);
+        assert_eq!(files(&l.top.join("mockups"), &[]), before);
     }
 }

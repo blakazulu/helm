@@ -1104,8 +1104,12 @@ test('an answer of the user that the builder has not read comes before the look 
   for (const [tool, x] of [['get_work', {}], ['ask_user', { question: 'And b.html?', choices: [] }]]) {
     const l = await two(); await l.get('b1'); mock(l, 'b1', 'a.html'); await l.call('b1', 'ask_user', { question: 'Is a.html right?', choices: [] }); const k = l.a('b1').t.tmHold.n; await answer(l, 'q1', { text: 'Bluer' }); mock(l, 'b1', 'b.html');
     const g = hold(l, 'teamMockups'), c = l.call('b1', tool, x); await spin(() => g.in); l.E.ttOff(l.a('b1'), k); g.go(); await c; await l.rest(); has(l.a('b1').t.said.at(-1).text, 'Bluer'); assert.equal(l.list.length, 0, tool); }
-  /* in a pause the answer waits, and comes on Resume */
-  const p = await lost(); p.E.ttPause(); assert.equal((await p.call('b1', 'ask_user', { question: 'a.html?', choices: [] })).text, ''); assert.equal(p.list.length, 0); p.clock += 1000; p.E.ttGoOn(click); await p.rest(); has(p.a('b1').t.said.at(-1).text, 'Bluer');
+  /* in a pause the call is held, and on Resume it gets the answer and hears that its question was not asked. Also when the pause and the
+     lost answer come while Nova looks */
+  const held = async (w) => { assert.deepEqual([w.list.length, step(w, 'b1')], [0, 'Paused']); w.clock += 1000; assert.equal(w.E.ttGoOn(click), true); await w.rest(); has(w.a('b1').t.said.at(-1).text, 'Bluer', 'did not ask'); assert.deepEqual([w.list.length, w.a('b1').box.length, w.a('b1').t.tmHold], [0, 0, null]); };
+  const p = await lost(), other = { question: 'May I drop the table?', choices: [] }; p.E.ttPause(); assert.equal((await p.call('b1', 'ask_user', other)).text, ''); await held(p); await p.call('b1', 'ask_user', other); assert.equal(p.list[0].text, other.question);
+  const m = await two(); await m.get('b1'); mock(m, 'b1', 'a.html'); await m.call('b1', 'ask_user', { question: 'Is a.html right?', choices: [] }); const k = m.a('b1').t.tmHold.n; await answer(m, 'q1', { text: 'Bluer' });
+  const g = hold(m, 'teamMockups'), c = m.call('b1', 'ask_user', other); await spin(() => g.in); m.E.ttPause(); m.E.ttOff(m.a('b1'), k); g.go(); await c; await held(m);
 });
 test('the same question about the same mockups, asked before Nova heard that its answer was lost, goes with that answer', async () => {
   const w = await two(); await w.get('b1'); mock(w, 'b1', 'a.html'); const q = { question: 'Is a.html right?', choices: ['Yes'] };
@@ -1155,6 +1159,12 @@ test('the mockups of others that come with the next task are not its own', async
   assert.deepEqual(w.E.TT.asks[0].files.map((f) => f.file), ['mockups/mine.html']);
 });
 
+test('a builder that calls while its folder gets the merged work of others is not asked about their mockups', async () => {
+  for (const [tool, x] of [['get_work', {}], ['ask_user', { question: 'Which font?', choices: [] }]]) {
+    const w = await world().start([task('1', 'a'), task('2', 'b', ['1'])]); w.others = 'mockups/other.html';
+    await w.hand('b1', 'v1', ['a']); const g = hold(w, 'teamNext'), r = w.review('b1'); await spin(() => g.in); const c = w.call('b1', tool, x); g.go(); await r; await c; await w.rest();
+    assert.deepEqual(w.E.TT.asks.flatMap((q) => q.files), [], tool); assert.deepEqual([w.a('b1').task, w.a('b1').mocked], ['2', ['mockups/other.html']]); }
+});
 test('a message that comes while Nova looks for mockups does not slip past', async () => {
   const w = await two(); await w.get('b1');
   mock(w, 'b1', 'x.html');
