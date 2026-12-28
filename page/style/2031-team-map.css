@@ -27,6 +27,27 @@
 .tt-ch{display:flex;align-items:center;gap:10px;width:100%;height:auto;min-height:calc(32px*var(--k));padding:6px 11px;border-radius:10px;font-size:calc(12px*var(--k));font-weight:500;text-align:left;white-space:normal}.tt-ch span{min-width:0;overflow-wrap:anywhere}
 .tt-ch i{display:grid;flex:none;place-items:center;width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:6px;background:var(--i140);font:600 calc(10.5px*var(--k))/1 var(--ui)}
 .tt-field{display:flex;gap:7px}.tt-field .mini{height:auto}.tt-field .tt-own{flex:1;min-width:0;height:calc(29px*var(--k));padding:0 11px;border:0;border-radius:9px;background:light-dark(#fff,var(--w280));box-shadow:inset 0 0 0 1px var(--i150);font-size:calc(12px*var(--k))}
+/* a question about mockups: what it asks, the one that is looked at with a small picture of each beside it (part 3246), and the answers */
+.tt-over.bare .tt-ask.tt-pick{flex:1 1 0;gap:10px;margin:0 2px;padding:0 8px;background:none;box-shadow:none;container-type:inline-size}
+.tt-pick:focus-visible{outline-offset:-2px}
+/* in a low group the pictures scroll away under the answers, which always show */
+.tt-pick .tt-acts{position:sticky;bottom:0;max-height:46%;margin:-3px -3px 0;padding:3px 3px 8px;overflow:auto;background:light-dark(#fbfbfc,#1b1b24)}
+.tt-pq{max-height:34%;padding:9px 13px;overflow:auto;border-radius:12px;background:light-dark(#fdf3e2,#33291b);box-shadow:inset 0 0 0 1.5px light-dark(rgba(190,115,0,.5),rgba(255,179,64,.65))}
+.tt-pq>b{font-weight:600;overflow-wrap:anywhere}.tt-ask>.tt-pk{display:grid;flex:1 1 0;grid-template-columns:minmax(0,1fr) calc(190px*var(--s));grid-template-rows:minmax(0,1fr);gap:12px;min-height:calc(130px*var(--s))}
+.tt-big{position:relative;min-width:0;overflow:hidden;border-radius:12px;background:light-dark(#f3f4f8,#0c0e16);box-shadow:0 0 0 1px var(--hair)}
+.tt-big iframe{position:absolute;left:0;top:0;display:block;border:0;background:#fff;transform-origin:0 0}.tt-big .tt-none{display:grid;place-content:center;height:100%;margin:0;padding:16px;color:var(--dim);text-align:center}
+.tt-side{display:flex;flex-direction:column;gap:9px;min-width:0;min-height:0}.tt-side .mini{flex:none;height:calc(28px*var(--k))}
+.tt-pis{display:flex;flex:1 1 0;flex-direction:column;gap:9px;min-height:0;overflow:auto;border-radius:11px}
+.tt-pi{position:relative;display:grid;flex:none;padding:0 0 7px;overflow:hidden;border:0;border-radius:11px;background:var(--i060);color:inherit;font:inherit;font-size:calc(11.5px*var(--k));line-height:1.35;text-align:left;cursor:pointer;transition:background-color .14s,scale .1s ease-out}
+.tt-pi:hover{background:var(--i100)}.tt-pi:active{scale:.985}.tt-pi>:is(b,small){margin:0;padding:0 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.tt-pi>b{padding-top:6px;font-weight:600}
+.tt-pi .sv-thumb{border-radius:0}.tt-pi::after{content:"";position:absolute;inset:0;border-radius:11px;box-shadow:inset 0 0 0 1px var(--hair);pointer-events:none}
+.tt-pi[aria-pressed=true]{background:color-mix(in srgb,var(--blue) 20%,transparent)}.tt-pi[aria-pressed=true]::after{box-shadow:inset 0 0 0 2px var(--blue)}
+.tt-pi:focus-visible{outline:none}.tt-pi:focus-visible::after{box-shadow:inset 0 0 0 2px var(--blue),inset 0 0 0 4px light-dark(#fff,#15151c)}
+.tt-pick .tt-field{flex-wrap:wrap}.tt-pick .tt-field .tt-own{flex:1 1 200px}.tt-pick .tt-field .mini{min-height:calc(29px*var(--k));padding:0 13px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+/* the choices of an agent's own question leave the pictures the room */
+.tt-pick .tt-acts{flex-flow:row wrap}.tt-pick .tt-ch{width:auto;max-width:100%}.tt-pick .tt-acts>:is(.tt-field,small){flex:1 0 100%;margin-top:0}
+@container (max-width:680px){.tt-ask>.tt-pk{grid-template-columns:minmax(0,1fr) calc(140px*var(--s))}}
+@container (max-width:460px){.tt-ask>.tt-pk{grid-template-columns:minmax(0,1fr) calc(96px*var(--s));gap:8px}}
 /* a push has no window: what the team did, and the question, whose buttons always show */
 .tt-over.bare .tt-ask{flex:0 1 auto}.tt-push>b:not(:first-child){margin-top:10px}.tt-push .tt-ship .tm-b{position:sticky;bottom:-10px;margin-bottom:-10px;padding:8px 0 10px;background:light-dark(#fdf3e2,#33291b)}
 /* how much of the plan is merged */
@@ -90,5 +111,5 @@
   html:not(.lite) .ttg:not(.held) .tt-task .trk .on{animation:tt-beat 1.6s ease-in-out infinite}
   html:not(.lite) :is(.tt-task .now,.tt-task .said,.tt-need,.tt-over>.tt-ask){animation:tt-rise .35s var(--out)}
   @keyframes tt-turn{to{transform:rotate(1turn)}}@keyframes tt-beat{50%{opacity:.35}}@keyframes tt-rise{from{opacity:0;transform:translateY(5px)}}}
-@media (prefers-reduced-motion:reduce){.tt-need,.tt-far::after,.tt-task,.tt-task :is(svg,.trk i),.tt-lines path{transition:none}}
-.lite :is(.tt-need,.tt-task,.tt-task svg,.tt-task .trk i,.tt-lines path){transition:none}.lite .tt-far::after{transition:none}
+@media (prefers-reduced-motion:reduce){.tt-need,.tt-pi,.tt-far::after,.tt-task,.tt-task :is(svg,.trk i),.tt-lines path{transition:none}}
+.lite :is(.tt-need,.tt-pi,.tt-task,.tt-task svg,.tt-task .trk i,.tt-lines path){transition:none}.lite .tt-far::after{transition:none}

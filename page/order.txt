@@ -103,6 +103,7 @@ script/3242-a-team-after-a-restart.js
 script/3243-what-an-agent-takes.js
 script/3244-a-team-as-a-map.js
 script/3245-the-goal-is-met.js
+script/3246-picking-a-mockup.js
 script/326-inner-browser.js
 script/327-agents-in-the-browser.js
 script/330-unsaved-edits-ask-before-a-file-closes.js

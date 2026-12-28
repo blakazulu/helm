@@ -633,6 +633,8 @@ function mockWritten(p){
     const top=svTopOf(p);if(!top||!tiles.some(x=>(x.kind==='term'||x.kind==='agent')&&x.cwd&&within(x.cwd,top)&&(x.state==='busy'||x.ag?.st==='working')))return;
     let there=false;try{there=(await FS.list(FS.parent(p))).some(e=>!e.dir&&FS.norm(e.path)===k);}catch{}
     if(!there)return;
+    /* a team asks about it, and shows it in its question (part 3246) */
+    if(ttPickHas(p))return;
     /* a mockup a window knows already was saved again: reload on save shows it */
     if(svPreviews().some(x=>x.pv.mockDir&&(x.pv.mock===p||x.pv.mockFiles.some(f=>FS.norm(f)===k))))return;
     /* the same window as the title bar's mockup button (svMockOpen), on the whole folder of mockups with its rounds */

@@ -493,9 +493,7 @@ function ttAsk(a,x,fresh){
   const q=r.q,n=q.files.length;q.told=TMR.tells(T,a).map(b=>b.id);log.info('agents','a team agent asks the user',{role:a.role,kind:q.kind,choices:q.choices.length,mockups:n});
   ttTell(q,'notice',`${TMR.who(a)} waits for the user${n?`: ${n} ${n===1?'mockup to look at':'mockups to choose from'}`:''}.${q.kind==='ask'?' It asked:\n'+q.text:''}\n\nThe others go on, and you hear the answer. Call get_work.`);
   for(const f of fresh?.files||[])if(f.at)T.shown=TMR.add(T.shown||[],[f.at.split('/').slice(0,2).join('/')]);
-  tmNote(t,'the team needs you');ttPaint();
-  /* the preview of the project shows the first one, with the others beside it */
-  const one=fresh?.files.find(f=>f.at);if(one){const p=[T.cwd,...one.at.split('/')].join(FS.sep);svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}}
+  tmNote(t,'the team needs you');ttPaint();}
 /* the user's answer to question id: pick, a choice by its place in the list, and text, words of their own; one of them or
    both. e is the event of their click or key, and only a real one counts; the second half of a double click does not, since
    another question may be in the same place by then. Nor does one that comes right after the question came, moved or changed: what

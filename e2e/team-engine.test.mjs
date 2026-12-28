@@ -20,7 +20,7 @@ const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function tea
 const taking = part('136-agents-ask.js').match(/^function tmCall\([^]*?\n(?=\/\*)/m)[0];
 /* the close of a window, by its light or by the shortcut */
 const closing = part('340-closing-a-working-claude-window-always-a.js').match(/^const stillRunning=.*$/m)[0] + part('340-closing-a-working-claude-window-always-a.js').match(/^async function requestClose\([^]*?\n}\n/m)[0];
-const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + '\n' + three.match(/^const teamOn=.*$/m)[0] + '\n' + cut('function teamGrip(', '/* d: the edge or corner') + cut('/* what shows of a folded group */', '/* the layout ended') + cut('function tmSwap(', '/* the frame under its windows') + cut('function teamRaise(', '/* words and colors, only what changed') + cut('async function teamPushOf(', '/* the team waits for the user: what Continue does').replace('teamPushOf(', 'pushReal(') + part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js')
+const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + '\n' + three.match(/^const teamOn=.*$/m)[0] + '\n' + cut('function teamGrip(', '/* d: the edge or corner') + cut('/* what shows of a folded group */', '/* the layout ended') + cut('function tmSwap(', '/* the frame under its windows') + cut('function teamRaise(', '/* words and colors, only what changed') + cut('async function teamPushOf(', '/* the team waits for the user: what Continue does').replace('teamPushOf(', 'pushReal(') + part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js') + part('3246-picking-a-mockup.js')
   + part('310-mission-control-strip.js').match(/^function jump\(.*$/m)[0] + closing + (() => {
     const b = part('240-the-board.js'), k = part('390-keys-app-bigger-app-smaller-app-size0-ap.js'), of = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return s.slice(i, j) + '\n'; };
     return ';let z=1,STRIP_LEAD=null;' + of(b, 'function bringToFront(', 'function ping(') + of(b, 'const canMin=', 'function mzButton(') + of(b, 'function mzMark(', '/* the way down') + of(b, 'function mzClean(', '\nfunction restore(') + b.match(/^function restore\([^]*?\n}/m)[0]
@@ -165,12 +165,16 @@ function world(opts = {}) {
       if (gone) trees.delete(n); else rule(!force, 'forced, and still there: ' + n); return { gone, kept: [], before: n === 'm' ? 'before1' : null };
     }),
   };
+  w.pages = new Map(); let pageNo = 0;
+  nova.previewPut = async (html, scripts, dir, name) => { await w.putting; const id = 'pg' + ++pageNo; w.pages.set(id, [name, scripts]); return id; }; nova.previewDrop = async (id) => { rule(w.pages.delete(id), 'dropped a page twice'); };
   const boot = () => {
   const gen = w.gen, tiles = [], mine = Object.fromEntries(Object.entries(nova).map(([k, f]) => [k, async (...a) => { if (gen !== w.gen) return never(); const x = await f(...a); return alive(gen, x); }]));
   /* opts.view: the windows are real enough to be drawn, and what a draw throws fails the test */
   const doc = opts.view && makeDom(), make = (html) => { const e = doc.createElement('div'); e.innerHTML = html; return e; };
   const V = !opts.view ? {} : {
     NOVA: (w.her = {}), document: doc, board: make(''), strip: make(''), front: null, boardH: () => 900, TM_GAP: 10, TM_BAR: 74, aiMark: (a) => '<span class="ai-mk">' + a.n + '</span>',
+    /* the picker (part 3246): what has a frame is in view at once, and w.pages has the pages the app was given and not told to forget */
+    IntersectionObserver: class { constructor(f) { this.f = f; } observe(e) { this.f([{ isIntersecting: true, target: e }]); } unobserve() {} disconnect() {} }, pvSrcdoc: (text, scripts) => (scripts ? 'live ' : 'still ') + text, pvPageUrl: (id, name) => `novapreview://${id}/${name}`,
     /* it lays nothing out, so no size ever changes */ ResizeObserver: class { observe() {} disconnect() {} }, LAY: {}, SET: { size: 13 }, RZ_DIRS: ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'],
     esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
     requestAnimationFrame: (f) => setImmediate(() => { if (gen !== w.gen) return; try { f(); w.draws = (w.draws ?? 0) + 1; } catch (e) { rule(false, 'a draw threw: ' + e.message); } }), cancelAnimationFrame: clearImmediate,
@@ -181,7 +185,7 @@ function world(opts = {}) {
     log: { debug: (...a) => w.logs.push(a), info: (...a) => w.logs.push(a), warn: (...a) => { w.logs.push(a); calls.push('WARN ' + a[1]); } }, Date: { now },
     /* the cockpit's own: what it types into a window counts */
     ckTryAnswer: new Function('ttHeard,ttFirst,ckScan,ckDot,ckPaint,ckSleep,ckSoon,dgAnswered,toast,log', part('450-the-drawer-and-its-cards.js').match(/function ckTryAnswer[^]*?(?=\nfunction ckFocus)/)[0] + ';return ckTryAnswer;')((t) => w.E.typed(t), (t) => w.E.first(t), (t) => w.scan?.(t), () => {}, () => {}, async () => {}, () => {}, () => {}, () => {}, { info() {} }),
-    svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/', norm: (p) => p.toLowerCase() }, toast: (x) => w.toasts.push(x), brCall: (t, tool) => (w.browsed ??= []).push(tool), brLeave() {}, aiHere: () => !w.missing, aiLook: async () => { w.looking?.(); }, aiOf: (id) => ({ n: id, s: id }),
+    svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/', norm: (p) => p.toLowerCase(), parent: (p) => p.replace(/\/[^/]*$/, ''), load: async (p) => ({ kind: 'text', text: p }) }, toast: (x) => w.toasts.push(x), brCall: (t, tool) => (w.browsed ??= []).push(tool), brLeave() {}, aiHere: () => !w.missing, aiLook: async () => { w.looking?.(); }, aiOf: (id) => ({ n: id, s: id }),
     aiOpen: async (id, cwd, { role, sid, behind }) => {
       if (gen !== w.gen) return never(); await w.opening?.(); if (w.noWindow?.(role)) return null;
       const t = { id: tiles.length, cwd, role, sid: sid || 's' + tiles.length, resumed: sid, tmHold: null, state: 'idle', kind: 'term', ai: id, el: { addEventListener() {}, contains: () => false, classList: { contains: () => false } }, sess: { write: (x) => w.typed.push([t.role, x]), onData() {}, kill() {} }, term: {} };
@@ -1037,7 +1041,7 @@ test('a mockup without a question: every call waits until the user chose, and no
   const c = w.list[0];
   assert.deepEqual(c.choices, ['mockups/x.html', 'mockups/y.html', 'Something else']);
   has(texts(w, 'o'), 'Builder 1 (b1) waits for the user', '2 mockups');
-  assert.deepEqual([w.copied, w.shown], [['mockups/T1/x.html', 'mockups/T1/y.html'], ['C:/p/mockups/T1/x.html']]);
+  assert.deepEqual([w.copied, w.shown], [['mockups/T1/x.html', 'mockups/T1/y.html'], []], 'the preview does not open by itself');
   assert.deepEqual(w.E.TT.asks[0].files[0], { file: 'mockups/x.html', at: 'mockups/T1/x.html' });
   /* it gives up, and tries every other way */
   const b = w.a('b1'), h = b.t.tmHold.n; b.t.tmHold = null; w.E.ttOff(b, h);
@@ -2291,7 +2295,7 @@ const presses = (act = 'press') => {
   };
 };
 test('Nova AI presses only the buttons of a team that change nothing: every one of them is named here', () => {
-  const never = presses(), tree = part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js') + three.slice(three.indexOf('function teamShipSay('), three.indexOf('function teamRead(')), all = new Set([...tree.matchAll(/data-g="(\w+)"/g), ...tree.matchAll(/(?<![\w.])b\('(\w+)'/g), ...tree.matchAll(/\w+:\['(\w+)','[A-Z]/g)].map((m) => m[1]));
+  const never = presses(), tree = part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js') + part('3246-picking-a-mockup.js') + three.slice(three.indexOf('function teamShipSay('), three.indexOf('function teamRead(')), all = new Set([...tree.matchAll(/data-g="(\w+)"/g), ...tree.matchAll(/(?<![\w.])b\('(\w+)'/g), ...tree.matchAll(/\w+:\['(\w+)','[A-Z]/g)].map((m) => m[1]));
   /* stop and close ask the user (ttAskStop and ttAskClose, tested above) */
   const may = ['orch', 'close', 'min', 'fill', 'fold', 'stop', 'pause', 'diff', 'mock', 'need', 'back', 'next'], pop = ['stay', 'nextsend'], no = ['go', 'tta', 'ttsend', 'push', 'nopush', 'putin'];
   assert.deepEqual([...all].sort(), [...may, ...pop, ...no].sort()); for (const g of may) assert.ok(!never(['tmg', 'ttg'], 'button', ['mini'], { g }), g); for (const g of no) assert.ok(never(['tmg', 'ttg'], 'button', ['mini'], { g }), g);
@@ -2713,7 +2717,7 @@ function writes() {
   /* of part 324 only what both kinds of team use: the functions that take the team, or ask which one is open */
   const both = plain('324-teams.js').split(/\n(?=(?:async )?function |const |let )/).filter((f) => /^(?:async )?function \w+\(T[,)]/.test(f) && !/^function team(?:Take|Demo)\(/.test(f) || /T=teamOn\(\)/.test(f));
   for (const f of ['teamGrip', 'teamDrag', 'teamRoom', 'teamMode', 'teamShipAsk', 'teamPushOf']) assert.ok(both.some((x) => x.includes(`function ${f}(`)), f);
-  const src = { rules: [plain('323-team-rules.js'), 'S', 'a|to|x'], both: [both.join('\n'), 'T', 'a'], engine: [plain('3241-a-team-with-several-builders.js'), 'T|TT', 'a|b|g|o|r|x|back|one|was'], restart: [plain('3242-a-team-after-a-restart.js'), 'T|TT|N', 'a|b|g|o'], memory: [plain('3243-what-an-agent-takes.js'), 'T', 'a|x'], view: [plain('3244-a-team-as-a-map.js') + plain('3245-the-goal-is-met.js'), 'T|TT|N', 'a'] };
+  const src = { rules: [plain('323-team-rules.js'), 'S', 'a|to|x'], both: [both.join('\n'), 'T', 'a'], engine: [plain('3241-a-team-with-several-builders.js'), 'T|TT', 'a|b|g|o|r|x|back|one|was'], restart: [plain('3242-a-team-after-a-restart.js'), 'T|TT|N', 'a|b|g|o'], memory: [plain('3243-what-an-agent-takes.js'), 'T', 'a|x'], view: [plain('3244-a-team-as-a-map.js') + plain('3245-the-goal-is-met.js') + plain('3246-picking-a-mockup.js'), 'T|TT|N', 'a'] };
   /* the names in an object that is written out, from its first brace on */
   const names = (s, i) => {
     const out = []; let deep = 0, key = true;
@@ -3094,6 +3098,46 @@ test('what needs the user is one popup for the oldest call, and a click opens th
   /* words of the user's own; what is not told is not kept, logged or said to Nova AI */
   await needs(w); const f = inOver(w, '.tt-own'); f.value = 'A quiet  green ' + 'x'.repeat(100); inOver(w, '[data-g=ttsend]').fire('click'); await w.rest(); assert.equal(open(w), 'q2', 'it came a moment ago'); w.clock += 1000; inOver(w, '[data-g=ttsend]').fire('click'); await w.rest(); shut(w);
   assert.equal(w.a('b1').said, 'A quiet green ' + 'x'.repeat(66)); assert.ok(!JSON.stringify([w.logs, TMR.spoken(T)]).includes('green') && !JSON.stringify(w.kept).includes('A quiet green'));
+});
+/* the small pictures of the opened question: [name, is it the large one]; and what the large frame has */
+const pics = (w) => overlay(w).querySelectorAll('.tt-pi').map((b) => [b.querySelector('b').textContent, b.getAttribute('aria-pressed') === 'true']), large = (w) => inOver(w, '.tt-big iframe'), use = (w) => inOver(w, '.tt-use');
+const picked = async (...files) => { const w = await seen(); await w.get('b1'); mock(w, 'b1', ...files); w.call('b1', 'get_work'); await w.rest(); return w; }, small = async (w, i) => { overlay(w).querySelectorAll('.tt-pi')[i].fire('click'); await w.rest(); };
+const taps = async (w, s) => { w.clock += 1000; inOver(w, s).fire('click'); await w.rest(); };
+test('a question about mockups shows them in place of the window, and Use answers with the one that is looked at', async () => {
+  const w = await picked('one.html', 'two.html'), b = w.a('b1'); has(need(w).textContent, 'Look at them'); assert.equal(w.pages.size, 0); await needs(w);
+  assert.deepEqual([open(w), showing(w), w.shown], ['q1', [], []]); assert.equal(active(w), inOver(w, '.tt-ask'), 'on no button'); assert.deepEqual([pics(w), use(w).textContent, use(w).dataset.i], [[['one.html', true], ['two.html', false]], 'Use one.html', '0']);
+  /* the frames: scripts in the large one only, none with the origin of Nova */
+  assert.deepEqual([...w.pages.values()].sort().map(String), ['one.html,false', 'one.html,true', 'two.html,false']); assert.match(large(w).src, /^novapreview:\/\/pg\d+\/one\.html$/); assert.equal(large(w).getAttribute('sandbox'), 'allow-scripts');
+  const small2 = overlay(w).querySelectorAll('.tt-pi iframe'); assert.deepEqual([small2.length, small2.map((f) => f.getAttribute('sandbox')).join()], [2, ',']);
+  /* another one is large now: its page takes the place of the first one's, and Use is a new button for a moment */
+  w.clock += 1000; await small(w, 1); assert.deepEqual([pics(w), use(w).textContent, use(w).dataset.i, w.pages.size], [[['one.html', false], ['two.html', true]], 'Use two.html', '1', 3]); assert.match(large(w).src, /two\.html$/);
+  use(w).fire('click'); await w.rest(); assert.equal(open(w), 'q1', 'not in the first moment'); await taps(w, '[data-g=mock]'); assert.deepEqual(w.shown, ['C:/p/mockups/T1/two.html']);
+  /* closed and opened again it is the same one, with the words */
+  inOver(w, '.tt-own').value = 'rounder'; await back(w); shut(w); assert.equal(w.pages.size, 0); await needs(w); assert.deepEqual([use(w).textContent, inOver(w, '.tt-own').value, w.pages.size], ['Use two.html', 'rounder', 3]);
+  w.clock += 1000; use(w).fire('click', false); await w.rest(); assert.equal(open(w), 'q1', 'only the user'); await taps(w, '.tt-use'); shut(w); assert.equal(w.pages.size, 0); has(b.t.said.at(-1).text, 'mockups/two.html', 'rounder'); assert.equal(b.said, 'two.html');
+});
+test('Ask for another round needs words, and goes as Something else with them', async () => {
+  const w = await picked('a-table.html', 'b-map.html'), b = w.a('b1'); await needs(w); assert.deepEqual([pics(w), use(w).textContent], [[['A', true], ['B', false]], 'Use A']); has(overlay(w).textContent, 'a-table.html', 'b-map.html');
+  await taps(w, '[data-g=ttsend]'); assert.equal(open(w), 'q1'); assert.equal(active(w), inOver(w, '.tt-own')); inOver(w, '.tt-own').value = 'All too dark'; await taps(w, '[data-g=ttsend]'); shut(w); assert.equal(w.pages.size, 0);
+  has(b.t.said.at(-1).text, 'All too dark'); assert.ok(!/choice[^]*a-table/i.test(b.t.said.at(-1).text)); assert.equal(b.said, 'All too dark');
+});
+test("a builder's own question has its choices as the answers, whatever is looked at", async () => {
+  const w = await seen(); await w.get('b1'); mock(w, 'b1', 'one.html', 'two.html'); await asks(w, 'b1', { question: 'Which color?', choices: ['Red', 'Blue'] }); await needs(w); assert.deepEqual([showing(w), use(w), pics(w).length, large(w).getAttribute('sandbox')], [[], null, 2, 'allow-scripts']);
+  await small(w, 1); assert.deepEqual(overlay(w).querySelectorAll('[data-g=tta]').map((b) => b.querySelector('span').textContent), ['Red', 'Blue']); assert.ok(inOver(w, '.tt-own') && inOver(w, '[data-g=ttsend]')); await taps(w, '[data-g=tta]'); shut(w); assert.equal(w.pages.size, 0); assert.equal(w.a('b1').said, 'Red');
+});
+test('every page is given back however the picker goes, also one that comes only after that', async () => {
+  for (const go of [(w) => w.E.ttPause(), (w) => w.E.ttStop(), (w) => w.E.ttClose(), (w) => { w.clock += 1000; w.E.typed(w.a('b1').t); }]) { const w = await picked('one.html', 'two.html'); await needs(w); assert.equal(w.pages.size, 3); await go(w); await w.rest(); assert.equal(w.pages.size, 0, String(go)); calm(w); }
+  const w = await picked('one.html'); let go; w.putting = new Promise((r) => (go = r)); await needs(w); assert.equal(w.pages.size, 0); await back(w); go(); await w.rest(); assert.equal(w.pages.size, 0); calm(w);
+});
+test('a mockup without a copy is named and says why it does not show; one that has a copy is the first to look at', async () => {
+  const w = await picked('one.html', 'two.html'); w.E.TT.asks[0].files[0].at = ''; await needs(w); assert.deepEqual([pics(w), use(w).textContent], [[['one.html', false], ['two.html', true]], 'Use two.html']); has(overlay(w).textContent, 'Not copied');
+  await small(w, 0); assert.equal(large(w), null); has(inOver(w, '.tt-big').textContent, 'could not be copied'); assert.deepEqual([use(w).textContent, inOver(w, '[data-g=mock]').hidden], ['Use one.html', true]); await small(w, 1); assert.ok(large(w)); assert.equal(inOver(w, '[data-g=mock]').hidden, false);
+  await back(w); assert.equal(w.pages.size, 0); calm(w);
+});
+test('the preview does not open by itself for a mockup that a team asks about', () => {
+  const src = part('460-dev-servers-and-the-preview-window.js').match(/^function mockWritten\([^]*?\n}/m)[0]; assert.ok(src.includes('if(ttPickHas(p))return;') && src.indexOf('ttPickHas(p)') < src.indexOf('svMockOpen('));
+  const has = (T, p) => new Function('TT', 'FS', 'within', part('3246-picking-a-mockup.js').match(/^const ttPickHas=.*$/m)[0] + ';return ttPickHas;')(T, { sep: '/' }, (c, d) => (c + '/').startsWith(d + '/'))(p), T = { cwd: 'C:/p', shown: ['mockups/T1'], agents: [{}, { mocked: ['mockups/x.html'] }] };
+  assert.deepEqual(['C:/p/mockups/T1/2/x.html', 'C:/p/mockups/x.html', 'C:/p/mockups/T10/x.html', 'C:/p/mockups/mine.html', 'C:/q/mockups/x.html'].map((p) => has(T, p)), [true, true, false, false, false]); assert.equal(has(null, 'C:/p/mockups/x.html'), false);
 });
 test('Back to the plan and Esc close it without an answer, what is typed stays, and Esc in the terminal is for that', async () => {
   const w = await seen(); await asks(w, 'b1'); await needs(w); const f = inOver(w, '.tt-own'); f.value = 'half a th'; await back(w); shut(w); assert.equal(active(w), w.E.TT.el.querySelector('.tt-map'));

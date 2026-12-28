@@ -291,9 +291,12 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
     });
   });
 
-  test('mockups without a question: Nova asks, shows them in the project and holds what is handed in', async ({ app, sandbox }) => {
+  test('mockups: they are picked inside the team, the preview opens only on Open full size, and what is handed in waits', async ({ app, sandbox }) => {
     const { page } = app;
     await withTeam(page, sandbox, 'tree-mockups', { builders: 2, reviewers: 1, all: 6 }, async (t) => {
+      // the pages that Nova was given for a frame and not told to forget
+      await js(page, "(globalThis.__pv=[desktop.nova.previewPut,desktop.nova.previewDrop,new Set()],desktop.nova.previewPut=async(...a)=>{const id=await __pv[0](...a);__pv[2].add(id);return id;},desktop.nova.previewDrop=id=>{__pv[2].delete(id);return __pv[1](id);},1)");
+      const pages = () => js<number>(page, '__pv[2].size');
       fs.mkdirSync(path.join(t.dir, 'mockups', 'Task-1'), { recursive: true });
       fs.writeFileSync(path.join(t.dir, 'mockups', 'Task-1', 'one.html'), '<p>mine</p>\n');
       await t.call('o', 'get_work');
@@ -306,59 +309,114 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       // beside the user's own file, never over it
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', 'one.html'), 'utf8')).toBe('<p>mine</p>\n');
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', '2', 'two.html'), 'utf8')).toBe('<p>two</p>\n');
-      // Send in the preview that Nova opened would answer it: not by Nova AI, and not by a script's click
+
+      // the question has them in place of the agent's window: the first one large, a small picture of each, and no preview beside it
+      let card = await t.card('b1');
+      const small = card.locator('.tt-pi'), large = card.locator('.tt-big iframe'), use = card.locator('.tt-use'), round = card.getByRole('button', { name: 'Ask for another round' }), full = card.getByRole('button', { name: 'Open full size' });
+      const hold = async () => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+      await expect(small.locator('b')).toHaveText(['one.html', 'two.html']);
+      await expect(use).toHaveText('Use one.html');
+      expect(await js(page, 'TT.agents.filter(a=>a.t&&!a.t.mz).length')).toBe(0);
+      expect(await js(page, 'svPreviews().length')).toBe(0);
+      // the frames: from Nova's own preview address, scripts in the large one only, and none with an origin of its own
+      await expect(large).toHaveAttribute('src', /novapreview.*\/one\.html$/);
+      await expect(large).toHaveAttribute('sandbox', 'allow-scripts');
+      await expect(small.locator('iframe')).toHaveCount(2);
+      expect(await js(page, "[...document.querySelectorAll('.tt-over iframe')].map(f=>f.getAttribute('sandbox')).sort().join()")).toBe(',,allow-scripts');
+      await expect.poll(pages).toBe(3);
+
+      // a small one: it is the large one now, and what Use answers with
+      await small.nth(1).click();
+      await expect(use).toHaveText('Use two.html');
+      await expect(small.nth(1)).toHaveAttribute('aria-pressed', 'true');
+      await expect(large).toHaveAttribute('src', /\/two\.html$/);
+      await expect(page.frameLocator('.tt-big iframe').locator('p')).toHaveText('two');
+      // only the user answers: not Nova AI, and not a script's click
+      await hold();
+      expect((await js<{ error?: string }>(page, "novaRunTool('use_app',{action:'press',ref:seeRef(document.querySelector('.tt-use'))})")).error).toContain('only you do');
+      await js(page, "(document.querySelector('.tt-use').click(),1)");
+      await t.at('b1', 'Waits for you');
+
+      // back to the plan: every page is given back, and it is the same one the next time
+      await page.locator('.tt-over [data-g=back]').click();
+      await expect.poll(pages).toBe(0);
+      card = await t.card('b1');
+      await expect(use).toHaveText('Use two.html');
+
+      // the preview, only when the user wants it. Its Send answers too: not by Nova AI, and not by a script's click
+      await full.click();
       const mk = (name: string) => `[...svPreviews()[0]?.el.querySelectorAll('.sv-mk')??[]].find(b=>b.dataset.mk.endsWith('${name}'))`, two = mk('two.html'), three = mk('three.html'), send = "svPreviews()[0].el.querySelector('[data-wv=send]')";
-      await expect.poll(() => js(page, `!!${two}`)).toBe(true);
-      // the first click shows a mockup, the second one picks it
-      const pick = async (one: string) => {
-        await js(page, `(${one}.click(),1)`);
-        await expect.poll(() => js(page, `${one}.classList.contains('cur')`)).toBe(true);
-        expect(await js(page, `${send}.disabled`)).toBe(true);
-        await js(page, `(${one}.click(),1)`);
-      };
-      await pick(two);
+      await expect.poll(() => js(page, `!!${two}&&${two}.classList.contains('cur')`)).toBe(true);
+      expect(await js(page, `${send}.disabled`)).toBe(true);
+      await js(page, `(${two}.click(),1)`);
       await expect.poll(() => js(page, `${send}.disabled`)).toBe(false);
       expect((await js<{ error?: string }>(page, `novaRunTool('use_app',{action:'press',ref:seeRef(${send})})`)).error).toContain('only you choose');
       await js(page, `(${send}.click(),1)`);
       await t.at('b1', 'Waits for you');
-      const card = await t.card('b1');
-      await expect(card.getByRole('button')).toHaveText(['Open the mockups', /one\.html$/, /two\.html$/, 'Send']);
-      // the preview opened over the whole board: the team's button in the bar brings the team back over it
+      // it opened over the whole board: the team's button in the bar brings the team back over it
       await page.locator('.tm-sb').click();
+      await hold();
       await card.getByRole('textbox').fill('but rounder');
-      await card.getByRole('button', { name: 'two.html' }).click();
+      await use.click();
       expect(await t.reply(out)).toMatch(/mockups\/two\.html[^]*but rounder[^]*finish_work was not carried out/);
-      // it writes them again, with two new ones: only these are asked about. The user's own click on Send answers too
+      await expect(page.locator('.tt-over')).toBeHidden();
+      await js(page, '(svPreviews().forEach((t)=>closeTile(t)),1)');
+      await expect.poll(pages).toBe(0);
+
+      // it writes them again, with two new ones: only these are asked about. The user's own click on Send answers
       await t.write('b1', 'mockups/one.html', '<p>one, rounder</p>\n');
       await t.write('b1', 'mockups/two.html', '<p>two, rounder</p>\n');
       await t.write('b1', 'mockups/three.html', '<p>three</p>\n');
       await t.write('b1', 'mockups/four.html', '<p>four</p>\n');
       const again = await t.ask('b1', 'finish_work', { result: 'Done' });
       await t.at('b1', 'Waits for you');
-      await expect((await t.card('b1')).getByRole('button')).toHaveText(['Open the mockups', /four\.html$/, /three\.html$/, 'Send']);
-      await js(page, '(jump(svPreviews()[0],true),1)');
+      card = await t.card('b1');
+      await expect(small.locator('b')).toHaveText(['four.html', 'three.html']);
+      expect(await js(page, 'svPreviews().length')).toBe(0);
       expect(fs.readdirSync(path.join(t.dir, 'mockups', 'Task-1')).sort()).toEqual(['2', 'four.html', 'one.html', 'three.html']);
-      await expect.poll(() => js(page, `!!${three}&&!${three}.classList.contains('cur')`)).toBe(true);
-      await pick(three);
+      await small.nth(1).click();
+      await full.click();
+      await expect.poll(() => js(page, `!!${three}&&${three}.classList.contains('cur')`)).toBe(true);
+      await js(page, `(${three}.click(),1)`);
+      await expect.poll(() => js(page, `${send}.disabled`)).toBe(false);
+      await hold();
       await page.locator('.k-preview [data-wv=send]').click();
       expect(await t.reply(again)).toMatch(/mockups\/three\.html[^]*finish_work was not carried out/);
       expect(await js(page, `${send}.disabled`)).toBe(true);
-      // one that it changed comes back when its own question names it, as it is now
+      await js(page, '(svPreviews().forEach((t)=>closeTile(t)),1)');
+
+      // another round needs words, and goes with them
+      await t.write('b1', 'mockups/five.html', '<p>five</p>\n');
+      const more = await t.ask('b1', 'finish_work', { result: 'Done' });
+      card = await t.card('b1');
+      await round.click();
+      await expect(card.getByRole('textbox')).toBeFocused();
+      await t.at('b1', 'Waits for you');
+      await card.getByRole('textbox').fill('All of them darker');
+      await round.click();
+      expect(await t.reply(more)).toMatch(/All of them darker[^]*finish_work was not carried out/);
+
+      // one that it changed comes back when its own question names it, as it is now. The builder's own choices are the answers there
       const named = await t.ask('b1', 'ask_user', { question: 'Is two.html round enough?', choices: ['Yes', 'No'] });
       await t.at('b1', 'Waits for you');
       expect(await js(page, "TMR.asks(TT)[0].files")).toEqual([{ file: 'mockups/two.html', at: 'mockups/Task-1/two.html' }]);
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', 'two.html'), 'utf8')).toBe('<p>two, rounder</p>\n');
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', '2', 'two.html'), 'utf8')).toBe('<p>two</p>\n');
-      const last = await t.card('b1');
-      await page.locator('.tm-sb').click();
-      await last.getByRole('button', { name: 'Yes' }).click();
+      card = await t.card('b1');
+      await expect(small).toHaveCount(1);
+      await expect(use).toHaveCount(0);
+      await expect(card.locator('[data-g=tta] span')).toHaveText(['Yes', 'No']);
+      await expect(card.getByRole('button', { name: 'Send' })).toBeVisible();
+      await card.getByRole('button', { name: 'Yes' }).click();
       expect(await t.reply(named)).toMatch(/Is two\.html round enough[^]*Yes/);
+      await expect.poll(pages).toBe(0);
       // chosen: now it can hand in
       expect(await t.call('b1', 'finish_work', { result: 'Done' })).not.toMatch(/^ERR/);
       await t.at('b1', 'In review');
+      expect(await js(page, 'svPreviews().length')).toBe(0);
     });
-    // the tests after this one share the app: the preview goes too (its Tablet button is what Nova AI finds for "A table")
-    await js(page, '(svPreviews().forEach((t)=>closeTile(t)),1)');
+    // the tests after this one share the app: a preview goes too (its Tablet button is what Nova AI finds for "A table")
+    await js(page, '([desktop.nova.previewPut,desktop.nova.previewDrop]=__pv,svPreviews().forEach((t)=>closeTile(t)),1)');
     await expect.poll(() => js(page, "tiles.filter(t=>t.kind==='preview').length")).toBe(0);
   });
 
