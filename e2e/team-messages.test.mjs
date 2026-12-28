@@ -330,7 +330,7 @@ test('tmCall: an off that comes late, and a get_work beside a question', () => {
 });
 
 /* the team of three (part 324) has the same way in: what its calls ask for is done at once, but for a push and a step in the browser */
-test('tmCall in a team of three: a get_work beside a push or a browser step is refused, and beside any other call it is as it was', async () => {
+test('tmCall in a team of three: a get_work beside a push or a browser step is refused, and any other call it takes the place of hears that', async () => {
   const three = part('324-teams.js'), cut = (from, to) => three.slice(three.indexOf(from), three.indexOf(to));
   const said = [], seen = [], t = { aid: 'm', tmKey: 'k', tm: 'manager', tmRole: 'manager', tmHold: null, el: { classList: { contains: () => false } } }, desktop = { nova: { teamReply: async (id, n, text, error) => { said.push([n, text, error]); } } };
   const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', 'TEAM', 'seen', 'clamp', 'teamOver', 'shipOf', 'shipRun', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + cut('function tmMember(', '/* the builder asks the orchestrator about') + cut('async function teamPushOf(', '/* the team waits for th')
@@ -339,10 +339,20 @@ test('tmCall in a team of three: a get_work beside a push or a browser step is r
   const call = (n, tool, args = {}) => P.tmCall({ id: 'm', n, key: 'k', tool, args }), of = (n) => said.filter((s) => s[0] === n);
   call(1, 'ship', { message: 'Add it' }); call(2, 'get_work'); assert.deepEqual(of(2), [[2, TMR.busy, true]]); await P.push(true); assert.deepEqual(of(1), [[1, 'Committed and pushed (main).', false]]);
   call(3, 'browser_open', { url: 'http://localhost:1' }); call(4, 'get_work'); assert.deepEqual([of(3), of(4), t.tmHold.n, seen], [[], [[4, TMR.busy, true]], 3, ['browser_open']]);
-  /* a call whose work is done, and that waits for what comes: as before */
-  t.tmHold = { n: 5, tool: 'give_task' }; call(6, 'get_work'); assert.deepEqual([of(5).length, of(6).length], [0, 1]); has(of(6)[0][1], 'The goal is met');
+  /* a call whose work is done, and that waits for what comes: it ends, or a program that waits for both would stand still for a day */
+  t.tmHold = { n: 5, tool: 'give_task' }; call(6, 'get_work'); assert.deepEqual([of(5).length, of(6).length], [1, 1]); has(of(5)[0][1], 'What it waited for comes there.'); has(of(6)[0][1], 'The goal is met');
+  /* a get_work that waits gives way */
+  t.tmHold = { n: 9, tool: 'get_work' }; call(10, 'browser_open', { url: 'http://localhost:1' }); assert.deepEqual([of(9).length, of(10), seen.length], [1, [], 2]); has(of(9)[0][1], 'get_work again'); t.tmHold = null;
   /* an answer that could not be handed over (any) waits for any message, whatever its tool was */
   t.tmHold = { n: 7, tool: 'ship', any: true }; call(8, 'get_work'); assert.notEqual(of(8)[0][1], TMR.busy);
+});
+
+test('a page the user took over in the browser and closed: the step that waited for it ends, so the agent can go on', async () => {
+  const src = part('327-agents-in-the-browser.js'), said = [], t = { tmHold: { n: 1, tool: 'browser_read' } }, tab = { id: 7, url: 'http://localhost:1' }; t.brTab = tab; let go;
+  const u = { tab, mine: { p: new Promise((r) => { go = r; }) } }; t.br = u;
+  const brCall = new Function('t', 'said', 'tab', 'u', `const BR_ACTS=['read'],BR={tabs:[tab],wait:[]},tmLive=()=>true,tmSay=(t,s,bad)=>{said.push([t.tmHold.n,s,bad]);t.tmHold=null;},brRest=()=>{},brTools=()=>true,brSite=()=>'http://localhost:1',brMay=()=>true,brBegin=()=>u,brStepEnd=()=>{},brWhy=e=>e.message;` + src.slice(src.indexOf('async function brCall('), src.indexOf('/* may this agent use this site?')) + ';return brCall;')(t, said, tab, u);
+  const done = brCall(t, 'browser_read', {}); await new Promise((r) => setImmediate(r)); assert.equal(said.length, 0); t.br = null; go(); await done;
+  assert.deepEqual([said.length, said[0][2], t.tmHold], [1, true, null]); has(said[0][1], 'The user closed the page');
 });
 
 /* part 136: what starts the agents */
@@ -363,6 +373,9 @@ test('the first texts: plain enough for every shell, with what each agent must k
 });
 test('the new roles start without helper agents of their own', () => {
   const { tmArgs, tmEnv } = start();
+  /* Claude Code would let a call that waits go on in the background after 2 minutes, and work on without the answer */
+  for (const [r, ms] of [['maker', '0'], ['lead', '0'], ['checker', '0'], ['joiner', '0'], ['builder', undefined], ['helper', undefined]]) assert.equal(tmEnv({}, 'claude', r).CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS, ms, r);
+  assert.equal(tmEnv({}, 'codex', 'maker').CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS, undefined);
   for (const r of NEW) {
     const c = tmArgs('claude', r, sh);
     assert.match(c, /^ "You are [^"]+" --mcp-config "[^"]+"/);

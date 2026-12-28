@@ -61,7 +61,10 @@ function tmEnv(t,id,role){
   if(!TM.cfg||!(role||tmHas()))return {};
   t.tmKey=crypto.randomUUID();t.tmRole=role||'';
   const e={NOVA_TEAM_KEY:t.tmKey,NOVA_TEAM_ROLE:t.tmRole,NOVA_AGENT_TOOLS:tmHas()};
-  if(id==='claude')e.MCP_TOOL_TIMEOUT='86400000';
+  if(id==='claude'){e.MCP_TOOL_TIMEOUT='86400000';
+    /* after 2 minutes Claude Code lets a call go on in the background and tells the agent to work on. In a team with several builders the
+       agent waits: for the user's choice, or for work. Words of the user's end the call (ttHeard) */
+    if(TMR.roleOf(role))e.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS='0';}
   if(id==='open'){const no=tmReads(role),kind=TMR.roleOf(role),alone={task:'deny',subagent:'deny'},
       permission=no?{edit:'deny',bash:'deny',...alone,execute:'deny'}:{bash:TM_GIT,...alone};
     /* also as build's own rules, the agent it starts with: those count after all others, the user's too */
@@ -99,13 +102,14 @@ function tmCall(a){
     if(w.startsWith('browser_'))brOff(t);else if(w&&!g)tmOff(t);return;}
   /* a second call while one waits: the program sent two at once. One whose work is not done yet gives way only to itself (then: a
      pause holds it, or Nova still looks for mockups), or to nothing: a step in the browser, a push, and what waits until the user
-     answered something else. any: only its answer is missing */
+     answered something else. A get_work that only waits gives way to any call (gives): nothing is lost with it. any: only its answer
+     is missing */
   const now=t.tmHold,then=!!now&&!!g&&!!(now.held||now.look),web=!!now?.tool.startsWith('browser_'),
     undone=!!now&&!now.any&&(then||web||now.tool==='ship'||!!g&&now.tool!=='ask_user'&&!!TMR.holds(TT,g)),
-    again=!!now&&!!g&&!web&&ttAgain(g,a.tool,x);
-  if(t.tmHold&&(undone||a.tool!=='get_work')&&!again){const h=t.tmHold;t.tmHold={n:a.n,tool:a.tool};tmSay(t,TMR.busy,true);t.tmHold=h;return;}
+    again=!!now&&!!g&&!web&&ttAgain(g,a.tool,x),gives=now?.tool==='get_work'&&a.tool!=='get_work'&&!undone;
+  if(t.tmHold&&(undone||a.tool!=='get_work')&&!again&&!gives){const h=t.tmHold;t.tmHold={n:a.n,tool:a.tool};tmSay(t,TMR.busy,true);t.tmHold=h;return;}
   /* a get_work beside another call, or the same question again: the other one ends, or the program would wait for it for ever */
-  if(t.tmHold&&g)tmSay(t,then?TMR.took(a.tool,TT.paused):`Your ${!again?'get_work':a.tool.startsWith('ask_')?'same question':'new '+a.tool} took the place of this call. What it waited for comes there.`,true);
+  if(t.tmHold)tmSay(t,gives?`Your ${a.tool} took the place of this get_work. Nothing is lost: call get_work again after it.`:then?TMR.took(a.tool,TT.paused):`Your ${!again?'get_work':a.tool.startsWith('ask_')?'same question':'new '+a.tool} took the place of this call. What it waited for comes there.`,true);
   t.tmHold={n:a.n,tool:a.tool};log.debug('agents','an agent called',{tool:a.tool,role:t.tmRole||'none'});
   if(a.tool.startsWith('browser_'))brCall(t,a.tool,x);
   else if(g)ttCall(g,a.tool,x);

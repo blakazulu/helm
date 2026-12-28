@@ -36,9 +36,11 @@ async function ttOffer(r,why='',how=''){
   if(!await ttHold(r.id)){if(how||why)toast(TT_ELSE+' One team at a time.',6000);return;}
   let old=false;if(!gone)try{const s=await desktop.nova.teamAt(r.cwd,r.id,'');old=s.head!==(r.head||s.start);}catch{}
   if(off()){free();return;}
-  teamOffer.shown?.(gone);const a=await askChoice('Go on with the team?',TMR.offer(r,baseName(r.cwd),why,{old,fresh:how==='new',gone}),[...(how==='new'||gone?[['cancel','Not now']]:[]),['tt-no','Let it go',false,false,true],...(gone?[]:[['tt-go','Go on',true,false,true]])]);
+  teamOffer.shown?.(gone);const a=await askChoice('Go on with the team?',TMR.offer(r,baseName(r.cwd),why,{old,fresh:how==='new',gone}),[['cancel','Not now'],['tt-no','Let it go',false,false,true],...(gone?[]:[['tt-go','Go on',true,false,true]])]);
   if(off())free();
-  else if(a==='tt-no')await ttLetGo(r);else if(a==='tt-go'){const no=await ttResume(r);if(no)await teamOfferOne(no,how);}else free();
+  else if(a==='tt-no')await ttLetGo(r);else if(a==='tt-go'){const no=await ttResume(r);if(no)await teamOfferOne(no,how);}
+  /* nothing on the board shows a kept team, so where it is */
+  else{free();if(!how)toast('Your team is kept. To go on with it, choose "Start a team..." in the + menu.',8000);}
   return true;}
 /* st back: not at work yet, so nothing opens, merges or is saved. A team that was paused is not any more: Go on is the user's own
    click, as Resume is */
@@ -182,7 +184,7 @@ async function ttPutEnd(T){
     if(T.half)await ttUndo(T);if(T.short)throw new Error(TT_SHORT);
     for(let i=0;;i++){const r=await ttWrite(T);if(r.t!=='put'){why='You changed the same lines while the team worked.';break;}if(!r.failed.length)break;if(i>=2){why='These files are in the way: '+r.failed.map(f=>f.file).slice(0,10).join(', ')+'.';break;}await ttWait(TT_MS.pause);}
   }catch(e){why=ttSay(e);}
-  if(!why){T.st='met';T.how='';}
+  if(!why){T.st='met';T.how='';teamDone(T);}
   /* it can be asked again when the team is closed */
   else if(TT===T)T.how='';
   log.info('agents','team result at the end',{put:T.put.length,all:!why});ttTellUser(T,TMR.putLine(T.put.length,why,T.m));if(TT===T)ttPaint();}

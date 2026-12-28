@@ -26,7 +26,9 @@ function askChoice(title,body,buttons,host=surface,check=null,code=null){return 
   if(host===document.body){scrim.classList.add('top');d.classList.add('top');}
   else if(host!==surface){scrim.classList.add('in-win');d.classList.add('in-win');}
   host.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(first||primary)?.focus({preventScroll:true});});
-  document.addEventListener('keydown',key,true);scrim.onclick=()=>done('cancel');
+  document.addEventListener('keydown',key,true);
+  /* a click that was on its way to what was there before is no answer (Nova was busy, or came back from a crash) */
+  scrim.onclick=()=>{if(performance.now()-t0>=600)done('cancel');};
 });}
 const askSave=name=>askChoice('Save changes to '+name+'?',"Your changes will be lost if you don't save them.",[['cancel','Cancel'],['discard',"Don't save"],['save','Save',true]]);
 /* before Nova restarts (or closes): each unsaved file gets the save prompt in turn; false when the user cancels or a save fails */

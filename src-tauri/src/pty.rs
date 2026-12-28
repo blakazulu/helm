@@ -158,13 +158,15 @@ pub struct SpawnOptions {
 /// part of a command line (a folder named `a&calc` must not run anything):
 /// bash stays in the pty's folder (Git Bash, MSYS2, Cygwin), and Visual
 /// Studio's VsDevCmd.bat ends in the folder named here.
-/// The last two are for an agent Nova starts there (team.rs): the tool, for
-/// OpenCode, and how long Claude Code waits for it.
-const SHELL_ENV: [&str; 4] = [
+/// The last three are for an agent Nova starts there (team.rs): the tool, for
+/// OpenCode, how long Claude Code waits for it, and whether it works on
+/// meanwhile.
+const SHELL_ENV: [&str; 5] = [
     "CHERE_INVOKING",
     "VSCMD_START_DIR",
     "OPENCODE_CONFIG_CONTENT",
     "MCP_TOOL_TIMEOUT",
+    "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS",
 ];
 
 /// True for a variable the page may set on a shell: `NOVA_` plus capitals,
@@ -656,6 +658,19 @@ impl Ptys {
             .collect()
     }
 
+    /// Ends every terminal, with all it started: the page that showed them is
+    /// gone. A channel to a page whose process ended still takes events, so
+    /// `start_tracked` does not notice, and the programs (agents too) would go
+    /// on working where nobody sees them. Gives how many there were.
+    pub fn end_all(&self) -> usize {
+        // Taken out first: a pump that sends its `Exit` needs the lock.
+        let all = std::mem::take(&mut *self.live.lock().unwrap_or_else(|e| e.into_inner()));
+        for pty in all.values() {
+            pty.kill();
+        }
+        all.len()
+    }
+
     fn get(&self, id: u32) -> Result<Arc<Pty>, String> {
         self.live
             .lock()
@@ -998,6 +1013,7 @@ mod tests {
         assert!(env_allowed("CHERE_INVOKING"));
         assert!(env_allowed("VSCMD_START_DIR"));
         assert!(env_allowed("OPENCODE_CONFIG_CONTENT"));
+        assert!(env_allowed("CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS"));
         for bad in [
             "PATH",
             "NOVA_",
@@ -1335,6 +1351,40 @@ mod tests {
             let pid = LAST_PID.get();
             assert!(pid != 0, "{stage}: no pid recorded");
             assert!(ends_within(pid, 3_000), "{stage}: shell {pid} still alive");
+        }
+    }
+
+    #[test]
+    fn end_all_ends_every_terminal_and_what_it_started() {
+        let ptys = Ptys::default();
+        assert_eq!(ptys.end_all(), 0);
+        let mut pids = Vec::new();
+        for id in [1, 2] {
+            let (tx, rx) = mpsc::channel();
+            let tx = std::sync::Mutex::new(tx);
+            start_tracked(
+                &ptys.live,
+                id,
+                &opts("cmd.exe", &["/c", "ping", "-t", "127.0.0.1"], ""),
+                crate::job::global(),
+                // like the channel to a page that is gone: it always takes the event
+                move |e| {
+                    let _ = tx.lock().unwrap().send(e);
+                    true
+                },
+            )
+            .unwrap();
+            let pty = ptys.get(id).unwrap();
+            wait_for(&pty, &rx, "127.0.0.1", Duration::from_secs(10));
+            let pings = ping_children(pty.pid());
+            assert!(!pings.is_empty());
+            pids.push(pty.pid());
+            pids.extend(pings);
+        }
+        assert_eq!(ptys.end_all(), 2);
+        assert!(ptys.shells().is_empty());
+        for p in pids {
+            assert!(ends_within(p, 3_000), "process {p} still alive");
         }
     }
 

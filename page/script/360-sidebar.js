@@ -408,11 +408,12 @@ function pathsIn(text,cwd){
 }
 /* The text around buffer row y (0-based) as logical lines. A row the terminal wrapped continues its line. A program such as
    Claude Code wraps long lines itself and indents the rest: a line that fills the width may continue on the next one
-   (joined without that indent). Only a path that exists proves a join, so prose that merely fills a row links nothing new. */
+   (joined without that indent). Only a path that exists proves a join, so prose that merely fills a row links nothing new.
+   xterm keeps its rows in a ring: past the last one getLine gives the first one again, so every reader stops at buf.length. */
 const TL_EDGE=8,TL_JOIN=4;
 function softLine(buf,y){
   let s=y;while(s>0&&buf.getLine(s)?.isWrapped)s--;
-  let text='',n=s;for(;;n++){const ln=buf.getLine(n);if(!ln)break;const more=buf.getLine(n+1)?.isWrapped;text+=ln.translateToString(!more);if(!more)break;}
+  let text='',n=s;for(;;n++){const ln=buf.getLine(n);if(!ln)break;const more=n+1<buf.length&&buf.getLine(n+1)?.isWrapped;text+=ln.translateToString(!more);if(!more)break;}
   return {s,e:n,text};
 }
 function runsOn(a,b,cols){const last=a.text.length-(a.e-a.s)*cols;return last>=cols-TL_EDGE&&/\S$/.test(a.text)&&/^ {0,12}\S/.test(b.text);}
@@ -421,7 +422,7 @@ function runsOn(a,b,cols){const last=a.text.length-(a.e-a.s)*cols;return last>=c
 function joinedLine(buf,own,cols,gap=''){
   const parts=[own];
   for(let i=0;i<TL_JOIN&&parts[0].s>0;i++){const p=softLine(buf,parts[0].s-1);if(!runsOn(p,parts[0],cols))break;parts.unshift(p);}
-  for(let i=0;i<TL_JOIN;i++){const a=parts[parts.length-1];if(!buf.getLine(a.e+1))break;const b=softLine(buf,a.e+1);if(!runsOn(a,b,cols))break;parts.push(b);}
+  for(let i=0;i<TL_JOIN;i++){const a=parts[parts.length-1];if(a.e+1>=buf.length)break;const b=softLine(buf,a.e+1);if(!runsOn(a,b,cols))break;parts.push(b);}
   if(parts.length<2)return null;
   let text='';const segs=parts.map((p,i)=>{const skip=i?p.text.length-p.text.trimStart().length:0;if(i)text+=gap;const at=text.length;text+=p.text.slice(skip);return {at,skip,s:p.s};});
   return {text,segs,at:i=>{let g=segs[0];for(const x of segs)if(x.at<=i)g=x;const k=i-g.at+g.skip;return {x:k%cols+1,y:g.s+Math.floor(k/cols)+1};}};

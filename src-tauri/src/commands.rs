@@ -350,7 +350,7 @@ pub async fn git_last_commit(top: String) -> Result<Option<git::LastCommit>, Str
     .await?
 }
 
-/// Recent Claude Code sessions and folders for the Claude popover. Prompts
+/// Recent Claude Code and Codex sessions, teams and folders for the Claude popover. Prompts
 /// go to the page only: the log gets counts and timings, never their text.
 #[tauri::command]
 pub async fn claude_recent(limit: Option<usize>) -> Result<claude::Recent, String> {
@@ -358,6 +358,7 @@ pub async fn claude_recent(limit: Option<usize>) -> Result<claude::Recent, Strin
         timed_with("claude", "recent sessions", OkLevel::Info, |kv| {
             let (r, cached) = claude::recent(limit.unwrap_or(30));
             kv.num("sessions", r.sessions.len())
+                .num("teams", r.teams.len())
                 .num("folders", r.folders.len())
                 .num("files", r.files)
                 .num("cached", cached)

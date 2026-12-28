@@ -15,6 +15,7 @@ mod codexauto;
 mod codexhelper;
 mod codexhooks;
 mod codexmodels;
+mod codexsessions;
 mod commands;
 mod e2e;
 mod exec;
@@ -230,8 +231,8 @@ fn recovery(kind: i32, reloads: &mut Vec<Instant>, now: Instant) -> Recovery {
 /// leaves the window empty and Nova, whose title bar and controls are part of
 /// the page, could not be used or even closed from its own buttons. wry does not
 /// watch for this, so Nova does: the page is loaded again (with `#recovered`, so
-/// it tells the user). The old page's terminals end on their own (their events
-/// can no longer be delivered, see `pty::start_tracked`).
+/// it tells the user). The old page's terminals are ended first: nothing shows
+/// them any more, and an agent would go on working unseen (`Ptys::end_all`).
 fn page_recovers(main: &tauri::WebviewWindow) -> Result<(), String> {
     use std::sync::Mutex;
     use tauri::Manager;
@@ -260,6 +261,8 @@ fn page_recovers(main: &tauri::WebviewWindow) -> Result<(), String> {
                                     kind = kind.0,
                                     "page process ended, reloading the page"
                                 );
+                                let ended = app.state::<pty::Ptys>().end_all();
+                                tracing::info!(area = "pty", ended = ended, "terminals of the lost page ended");
                                 let mut uri = PWSTR::null();
                                 wv.Source(&mut uri)?;
                                 let uri = webview2_com::take_pwstr(uri);

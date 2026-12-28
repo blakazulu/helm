@@ -149,7 +149,7 @@ const KEYS=[
   {id:'claude.open',k:['Enter'],d:'Open the highlighted one',s:'A session resumes in a new Claude window'},
   {id:'claude.close',k:['Esc'],d:'Close the list'},
   {id:'claude.drop',k:[KM('Drag')],d:'A folder onto "Drop a folder for Claude": start Claude there'},
-  {id:'claude.list',def:'Ctrl+Shift+KeyL',d:'Open the recent Claude sessions',s:'Again or Esc closes the list. Works from a terminal too'}]},
+  {id:'claude.list',def:'Ctrl+Shift+KeyL',d:'Open the recent sessions and teams',s:'Again or Esc closes the list. Works from a terminal too'}]},
  {area:'Browser',c:'#5E9BFF',items:[
   {id:'br.toggle',def:'Ctrl+Shift+F7',d:'Show or hide the browser',s:'The panel at the right. The globe in the top bar does the same. Works from a terminal too'},
   {id:'br.address',k:['Ctrl','L'],d:'Go to the address field',s:'While the browser has the keys, as every key in this group'},

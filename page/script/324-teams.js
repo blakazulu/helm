@@ -108,7 +108,8 @@ function teamSheet(cwd,goal='',then,fill=null){
   const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(busy)stop();else done();}
     else if(e.key==='Tab'){const f=[...d.querySelectorAll('button:not(:disabled),textarea,input')].filter(x=>x.offsetParent&&!x.closest('[inert]')),i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus();}};
   d.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const {k,v,t,a}=b.dataset;
-    if(busy){if(a==='no')stop();return;}
+    /* the second half of a double click on Cancel is no Close */
+    if(busy){if(a==='no'&&e.detail<2)stop();return;}
     if(k){if(TM_KEYS.includes(k))S.who[k]=v;else if(k==='custom')S.custom=!!v;else if(k==='rounds')S.rounds=+v;else S.lim={...S.lim,[k]:+v};paint();}
     /* the switches are the user's yes: to agents that the team opens, and to builders that do not ask */
     else if(t&&(e.isTrusted||!IN_TAURI)){S[t]=!S[t];paint();if(t==='several'&&S[t])mem();}
@@ -117,7 +118,8 @@ function teamSheet(cwd,goal='',then,fill=null){
     else if(a==='go'&&(e.isTrusted||!IN_TAURI)&&!(fill&&Date.now()-t0<TT_TWICE)){
       if(!TMR.mayStart(ta.value,S.several,S.can))return;const g=ta.value.trim(),s=now(),{git,...who}=s.who,{free,custom,lim,rounds}=S;
       store.set(TEAM_KEY,TMR.toKeep(S));const c=keep(ck,TM_CHECKS);
-      if(!s.several){done();then?.();teamStart(cwd,g,who,rounds,c);return;}
+      /* a refusal says why in a toast, and the goal is still here. A team of three opens at once, so there is nothing to cancel */
+      if(!s.several){hold(true);no.disabled=true;const T=await teamStart(cwd,g,who,rounds,c).catch(e=>{log.warn('agents','team could not start',{kind:e?.name||'error'});return null;});hold(false);no.disabled=false;if(T){done();then?.();}else go.focus({preventScroll:true});return;}
       const setup=keep(su,TM_SETUPS);hold(true);
       /* git: not before Codex's setting is known; the engine looks for itself then. null: it says why in a toast */
       const T=await teamStart(cwd,g,S.own?{...who,git}:who,0,c,null,{lim:TMR.sizes(custom,lim).lim,free,setup}).catch(e=>{log.warn('agents','team could not start',{kind:e?.name||'error'});toast('The team did not start. '+ttSay(e),5000);return null;});
@@ -249,7 +251,7 @@ function tmMember(t,tool,x){
     return;}
   if(tool==='goal_met'&&k==='manager'){
     for(const p of T.plan)p.st=p.st==='now'?'done':p.st==='next'?'left':p.st;
-    T.st='met';teamForget();T.sum=text(x.summary);T.msg={from:'manager',line:T.sum||'The goal is met'};T.look='';
+    T.st='met';teamForget();teamDone(T);T.sum=text(x.summary);T.msg={from:'manager',line:T.sum||'The goal is met'};T.look='';
     tmSay(t,'The user sees your summary. Stop here. The team stays: when the user asks you for more in this window, agree on it with them and call set_plan or give_task.');teamEnd('The goal is met. Stop here.');log.info('agents','team goal met',{rounds:T.rd});
     teamPaint();tmNote(t,'the team reached its goal');return;}
   if(tool==='finish_work'&&k==='builder'&&T.turn===k&&T.task){
@@ -342,7 +344,7 @@ function teamEnd(word){if(TEAM.ship?.st!=='run')TEAM.ship=null;for(const k of TM
 /* Stop: the one at work is interrupted (Esc), the others are told */
 function teamStop(){
   const T=TEAM;if(!T||teamOver())return;const t=T.t[T.turn],busy=t&&!t.tmHold&&tmLive(t);
-  T.st='stopped';T.msg=null;teamEnd('The user stopped the team. Stop here.');teamForget();if(busy&&!tmPrompted(t))t.sess?.write('\x1b');log.info('agents','team stopped',{rounds:T.rd});teamPaint();}
+  T.st='stopped';T.msg=null;teamEnd('The user stopped the team. Stop here.');teamForget();teamDone(T);if(busy&&!tmPrompted(t))t.sess?.write('\x1b');log.info('agents','team stopped',{rounds:T.rd});teamPaint();}
 /* what the team needs from the user: ship (a yes to a push), or for the member at work ask (its own question), look (it never called: a sign-in or another
    screen of its own is up, so nothing is typed into it), quiet (it stopped before it finished) or '' */
 function teamNeeds(){
@@ -403,6 +405,12 @@ const TM_KEPT='canvas-terminal-team-kept',teamForget=()=>{clearTimeout(teamSave.
 /* the team of three is at work in this Nova, so another Nova window, which has the same settings, does not offer it (ttHold,
    part 3242). It has no folders, so one name does for all, and no answer stops nothing */
 const TM_THREE='three',teamHold=()=>desktop.nova.teamHold(TM_THREE).catch(()=>true),teamFree=()=>{if(REAL)ttFree(TM_THREE);};
+/* the teams that are over, newest first, for the list of recent sessions (part 430). A team that goes on after its goal, or is put into
+   the project after its stop, is written over */
+const TM_PAST='canvas-terminal-teams-past',teamPast=()=>{const l=store.get(TM_PAST);return(Array.isArray(l)?l:[]).filter(x=>x&&typeof x.cwd==='string'&&typeof x.goal==='string');};
+function teamDone(T){
+  if(!REAL||T.st!=='met'&&T.st!=='stopped')return;const lead=T.agents?.[0],l=T.tasks||T.plan,t=T.t?.manager,sid=lead?ttSid(lead):t?.tmMet?t.sid:T.sids.manager,key=T.id||'three'+(T.no||=Date.now());
+  store.set(TM_PAST,[{key,cwd:T.cwd,goal:T.goal.slice(0,300),ai:T.who.orchestrator||T.who.manager,sid:SESSION_ID.test(sid||'')?sid:'',at:Date.now(),st:T.st,done:l.filter(p=>p.st==='done').length,all:l.length},...teamPast().filter(x=>x.key!==key)].slice(0,12));}
 const teamKept=()=>{const r=store.get(TM_KEPT);if(r?.v===2)return ttKept();return r?.v===1&&r.cwd&&r.goal&&r.work&&TM_ROLE[r.work.k]&&TM_KEYS.every(k=>aiOf(r.who?.[k]))&&Array.isArray(r.plan)?r:null;};
 function teamSave(){clearTimeout(teamSave.t);teamSave.t=setTimeout(()=>{
   const T=TEAM;if(!T||!REAL||teamOver()||!T.work)return;const sids={...T.sids};

@@ -149,7 +149,7 @@ async function checkFold(page: Page, reload: () => Promise<void>) {
   expect(await page.locator('section.tile').count()).toBe(before);
   await page.keyboard.press('Escape');
   // remembered
-  expect(await page.evaluate(() => localStorage.getItem('canvas-terminal-claude-fold'))).toBe('{"s":true,"f":false}');
+  expect(await page.evaluate(() => localStorage.getItem('canvas-terminal-claude-fold'))).toBe('{"t":false,"s":true,"f":false}');
   await reload();
   await open();
   await expect(cp.locator('.cp-h[data-k=s]')).toHaveAttribute('aria-expanded', 'false');
@@ -219,11 +219,11 @@ test.describe('project colors and the Claude lists (demo)', { tag: ['@demo', '@r
     const cp = page.locator('#cpop');
     await expect(cp).toHaveClass(/\bon\b/);
     await expect(cp.locator('.cp-g')).toHaveCount(3);
-    // the demo's sessions: nebula-app (12 min, 48 min in src, yesterday), orbit-api (2 h), pixel-notes (3 h)
+    // the demo's sessions: nebula-app (12 min, 48 min in src, yesterday), orbit-api (2 h, and one of Codex's), pixel-notes (3 h)
     expect(await cp.locator('.cp-g b').allTextContents()).toEqual(['nebula-app', 'orbit-api', 'pixel-notes']);
-    expect(await cp.locator('.cp-g .cp-gn').allTextContents()).toEqual(['3', '1', '1']);
+    expect(await cp.locator('.cp-g .cp-gn').allTextContents()).toEqual(['3', '2', '1']);
     const order = await cp.locator('#cp-l-s > *').evaluateAll((els) => els.map((e) => (e.classList.contains('cp-g') ? 'g' : 'r') + (e as HTMLElement).dataset.g));
-    expect(order).toEqual(['g0', 'r0', 'r0', 'r0', 'g1', 'r1', 'g2', 'r2']);
+    expect(order).toEqual(['g0', 'r0', 'r0', 'r0', 'g1', 'r1', 'r1', 'g2', 'r2']);
     // a search that matches one project hides the other headers
     await cp.locator('input').fill('flicker');
     await expect(cp.locator('.cp-g:not([hidden])')).toHaveCount(1);
@@ -238,10 +238,10 @@ test.describe('project colors and the Claude lists (demo)', { tag: ['@demo', '@r
     const cp = page.locator('#cpop');
     await expect(cp).toHaveClass(/\bon\b/);
     const nebula = cp.locator('.cp-g', { hasText: 'nebula-app' });
-    await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(5);
+    await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(6);
     await nebula.click();
     await expect(nebula).toHaveAttribute('aria-expanded', 'false');
-    await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(2);
+    await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(3);
     // a search matching a folded group's session shows the count, not the rows
     await cp.locator('input').fill('paste');
     await expect(nebula.locator('.cp-gn')).toHaveText('2');

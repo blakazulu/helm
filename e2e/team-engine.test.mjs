@@ -160,7 +160,7 @@ function world(opts = {}) {
     TMR, tiles, REAL: !opts.demo, IN_TAURI: true, TEAM: null, TM: { free: false }, TM_STUCK: 3, SESSION_ID: /^s\d+$/, desktop: { nova: mine, fs: { exists: async () => !w.away } },
     log: { debug: (...a) => w.logs.push(a), info: (...a) => w.logs.push(a), warn: (...a) => { w.logs.push(a); calls.push('WARN ' + a[1]); } }, Date: { now },
     /* the cockpit's own: what it types into a window counts */
-    ckTryAnswer: new Function('ttFirst,ckScan,ckDot,ckPaint,ckSleep,ckSoon,dgAnswered,toast,log', part('450-the-drawer-and-its-cards.js').match(/function ckTryAnswer[^]*?(?=\nfunction ckFocus)/)[0] + ';return ckTryAnswer;')((t) => w.E.first(t), (t) => w.scan?.(t), () => {}, () => {}, async () => {}, () => {}, () => {}, () => {}, { info() {} }),
+    ckTryAnswer: new Function('ttHeard,ttFirst,ckScan,ckDot,ckPaint,ckSleep,ckSoon,dgAnswered,toast,log', part('450-the-drawer-and-its-cards.js').match(/function ckTryAnswer[^]*?(?=\nfunction ckFocus)/)[0] + ';return ckTryAnswer;')((t) => w.E.typed(t), (t) => w.E.first(t), (t) => w.scan?.(t), () => {}, () => {}, async () => {}, () => {}, () => {}, () => {}, { info() {} }),
     svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/', norm: (p) => p.toLowerCase() }, toast: (x) => w.toasts.push(x), brCall: (t, tool) => (w.browsed ??= []).push(tool), aiHere: () => !w.missing, aiLook: async () => { w.looking?.(); }, aiOf: (id) => ({ n: id, s: id }),
     aiOpen: async (id, cwd, { role, sid }) => {
       if (gen !== w.gen) return never(); await w.opening?.(); if (w.noWindow?.(role)) return null;
@@ -185,7 +185,7 @@ function world(opts = {}) {
     teamShipAsk: (T, t, msg, first, paint) => { T.ship = { st: 'ask', n: t.tmHold.n, msg, files: [], top: 'C:/p', branch: 'main' }; if (opts.view) paint(); }, teamPushOf: async (T, t, yes, paint) => { if (T?.ship?.st !== 'ask') return; w.pushes.push(yes); if (opts.view) return w.E.pushReal(T, t, yes, paint); if (yes) return; T.ship = null; P.tmSay(t, 'The user said not now.'); paint(); }, ...V,
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + ';return{fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + ';return{typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Nova is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -1379,6 +1379,61 @@ test('own words never go to a menu, where Enter would take the marked choice', a
   assert.deepEqual(w.typed.map((x) => x[1]), ['Tabs', '\r']);
 });
 
+const PAST = 'canvas-terminal-teams-past';
+const LIST = part('430-claude-popover.js'), listed = (o) => new Function(...Object.keys(o), LIST.slice(LIST.indexOf('function cpTeams('), LIST.indexOf('let cpTeamL=')) + ';return cpTeams;')(...Object.values(o));
+const NORM = { norm: (p) => p.replace(/\\/g, '/').toLowerCase() };
+
+test('a team that is over is remembered once for the list, as it ended last', async () => {
+  const w = await half(), id = w.E.TT.id; w.a('o').t.sid = 's77'; w.a('o').t.tmMet = true;
+  w.E.ttStop(); await w.rest(); const past = () => JSON.parse(w.kept[PAST]); let l = past(); assert.deepEqual([l.length, l[0].key, l[0].st, l[0].done, l[0].all, l[0].sid, l[0].cwd], [1, id, 'stopped', 1, 2, 's77', w.E.TT.cwd]);
+  w.E.teamDone({ ...w.E.TT, st: 'met', tasks: w.E.TT.tasks.map((t) => ({ ...t, st: 'done' })) }); l = past(); assert.deepEqual([l.length, l[0].st, l[0].done], [1, 'met', 2]);
+  w.E.teamDone({ ...w.E.TT, id: 'other', st: 'run' }); assert.equal(past().length, 1, 'one at work is not over');
+  for (let i = 0; i < 20; i++) w.E.teamDone({ ...w.E.TT, id: 'n' + i }); assert.deepEqual([past().length, past()[0].key], [12, 'n19']);
+});
+
+test('the list of teams: each once, the one that can go on first, with what is known of it', async () => {
+  const S = (n) => `${n}1111111-2222-4333-8444-555555555555`, no = { TMR, TT: null, TEAM: null, FS: NORM, REAL: true, ttSid: (a) => a.sid, teamOver: () => false, };
+  const kept = { v: 2, id: 'k1', cwd: 'C:/nova', goal: 'A new\nsite', tasks: [{ st: 'done' }, { st: 'next' }], agents: [{ id: 'o', role: 'orchestrator', sid: S(1) }], asks: [{ id: 'q1', from: 'o', st: 'open', to: 'user', kind: 'ask', text: 'Which?', choices: [], files: [] }] };
+  const past = [{ key: 'p1', cwd: 'C:/nova', goal: 'Settings page', sid: S(2), ai: 'codex', at: 50, st: 'met', done: 4, all: 4 }];
+  const files = { teams: [{ id: S(1), agent: 'codex', cwd: 'C:\\nova', goal: 'A new site', modifiedMs: 90 }, { id: S(3), agent: 'codex', cwd: 'c:/Nova', goal: 'a new site', modifiedMs: 80 }, { id: S(2), agent: 'codex', cwd: 'C:/nova', goal: 'Settings page', modifiedMs: 70 }, { id: S(4), agent: 'claude', cwd: 'C:/b', goal: null, modifiedMs: 60 }, { id: S(5), agent: 'claude', cwd: 'C:/b', goal: null, modifiedMs: 40 }] };
+  const at = listed({ ...no, teamKept: () => kept, teamPast: () => past })(files).map((x) => [x.how, x.goal, x.sid[0], x.st, x.at, `${x.done}/${x.all}`]);
+  assert.deepEqual(at, [['kept', 'A new site', '1', 'not finished, 1 question waits', 90, '1/2'], ['past', '', '4', '', 60, 'undefined/undefined'], ['past', 'Settings page', '2', 'goal met', 50, '4/4'], ['past', '', '5', '', 40, 'undefined/undefined']]);
+  /* on the board: that one, and nothing kept is offered beside it */
+  const T = { id: 'k1', cwd: 'C:/nova', goal: 'A new site', st: 'run', tasks: kept.tasks, agents: kept.agents, asks: [] };
+  const l = listed({ ...no, TT: T, teamKept: () => assert.fail(), teamPast: () => [] })(files); assert.deepEqual([l[0].how, l[0].st, l.filter((x) => x.goal === 'A new site').length], ['live', 'at work', 1]);
+  assert.deepEqual(listed({ ...no, REAL: false, teamKept: null, teamPast: null })({}), []);
+});
+
+test('words sent to an agent in its own window end its question: it has them, the others hear that, and it may ask the same again', async () => {
+  const w = await two(); await w.get('o'); await w.get('b1'); await w.call('b1', 'ask_user', { question: 'Which design?', choices: ['A', 'B'] });
+  assert.equal(await w.get('o'), ''); const t = w.a('b1').t; w.E.typed(t); assert.equal(w.list.length, 1, 'words that were on their way before the question came');
+  w.clock += 1000; w.E.typed(w.a('b2').t); w.E.typed(w.a('o').t); w.E.typed({}); assert.equal(w.list.length, 1, 'only in the window of the one who asks'); await w.get('o');
+  w.E.typed(t); await w.rest(); assert.deepEqual([w.list.length, step(w, 'b1')], [0, 'Building']);
+  has(t.said.at(-1).text, 'Which design?', 'wrote to you in your window', 'ask_user'); has(w.a('o').t.said.at(-1).text, 'answered Builder 1 (b1) in its window');
+  w.E.typed(t); assert.deepEqual(w.typed, []);
+  /* the same words are a new question, not one that is answered already */
+  assert.equal((await w.call('b1', 'ask_user', { question: 'Which design?', choices: ['A', 'B'] })).text, ''); assert.equal(w.list.length, 1);
+  /* its program put the call aside, as Claude Code does after a while: the answer waits for the next call */
+  const n = t.tmHold.n; t.tmHold = null; w.E.ttOff(w.a('b1'), n); w.clock += 1000; w.E.typed(t); assert.equal(w.list.length, 0); has(await w.get('b1'), 'wrote to you in your window');
+  /* what its program asks is no question of the agent's */
+  t.ag = { st: 'waiting', askKey: 'k1', ask: { kind: 'permission', menu: true, q: 'Run it?', opts: [{ k: 1, t: 'Yes' }] } }; await tick(w, 1); w.clock += 1000; w.E.typed(t); assert.equal(TMR.asks(w.E.TT).length, 1);
+  assert.ok(!/design/.test(JSON.stringify(w.logs)));
+});
+
+test('the answer tray of an agent that waits for the user: words end its question, a choice in a menu does not', async () => {
+  const w = await two(); await w.get('b1'); await w.call('b1', 'ask_user', { question: 'Which design?', choices: ['A'] }); w.clock += 1000;
+  const t = w.a('b1').t; t.ag = { st: 'waiting', askKey: 'k1', ask: { kind: 'choice', menu: true, q: 'Run it?', opts: [{ k: 1, t: 'Yes' }] } };
+  assert.equal(w.P.ckTryAnswer(t, 'k1', { opt: '1' }), true); await w.rest(); assert.equal(w.list.length, 1);
+  w.clock += 5000; t.ag = { st: 'waiting', askKey: 'k2', ask: { kind: 'work', q: 'Which design?', opts: [] } };
+  assert.equal(w.P.ckTryAnswer(t, 'k2', { text: 'A, but more cinematic', words: true }), true); await w.rest(); assert.equal(w.list.length, 0); has(t.said.at(-1).text, 'wrote to you in your window');
+});
+
+test('what counts as words that the user sent in a Claude window', () => {
+  const src = part('440-agent-cockpit.js'), f = src.slice(src.indexOf('function ckTyped('), src.indexOf('const ckWaiting=')), sentIn = (t, ...keys) => { let n = 0; const F = new Function('ttHeard', 'capAct', f + ';return ckTyped;')(() => { n++; }, () => {}); for (const k of keys) F(t, k); return n; }, sent = (...keys) => sentIn({}, ...keys);
+  assert.equal(sentIn({ ag: { ask: { menu: true } } }, '2', '\r'), 0, 'a choice in a menu');
+  assert.deepEqual([sent('a', '\r'), sent('\x1b[200~a long text\x1b[201~', '\r'), sent('a'), sent('\r'), sent('/model', '\r'), sent('!ls', '\r'), sent('a', '\x03', '\r'), sent('\x1b[200~a\x1b[201~', '\x15', '\r'), sent('\x1b[A', '\r'), sent('a\r', '\r')], [1, 1, 0, 0, 0, 0, 0, 0, 0, 1]);
+});
+
 test('a double click answers one question, also when the next one is drawn in its place', async () => {
   const w = await two(); await w.get('b1'); await w.get('b2');
   for (const id of ['b1', 'b2']) { await w.call(id, 'ask_user', { question: 'Which, ' + id + '?', choices: ['A', 'B'] }); w.E.ttWindowGone(w.a(id)); await w.rest(); }
@@ -1885,7 +1940,7 @@ test('a team that is at work in another Nova is not offered, not taken on, not l
   assert.deepEqual([w.E.TT, w.kept[KEPT] === was, [...w.trees].sort(), w.opened], [null, true, ['b1', 'b2', 'm'].filter((x) => w.trees.has(x)), []]);
   assert.ok(!w.calls.slice(n).some((c) => /^(undo|remove|merge|result|next)/.test(c)), 'nothing touches it'); assert.equal(await w.E.teamClear(), false); has(w.toasts.at(-1), 'another Nova');
   assert.ok(!w.toasts.some((x) => x.includes('C:/w/')));
-  w.elsewhere = false; w.picks = ['cancel']; await w.E.teamOffer(); assert.deepEqual([w.asked.length, w.held.size], [1, 0], 'not now leaves it to any Nova');
+  w.elsewhere = false; w.picks = ['cancel']; await w.E.teamOffer(); assert.deepEqual([w.asked.length, w.held.size], [1, 0], 'not now leaves it to any Nova'); has(w.toasts.at(-1), 'Your team is kept', 'Start a team...'); assert.deepEqual(w.asked[0].buttons.map((b) => b[1]), ['Not now', 'Let it go', 'Go on']);
   assert.equal(await w.E.ttResume(w.E.ttKept()), ''); await w.rest(); assert.ok(w.held.has(id)); w.picks = ['keep']; await (await w.E.ttAskClose()).end; assert.equal(w.held.size, 0);
 });
 
@@ -2803,7 +2858,7 @@ test('Stop sends no Esc to a first prompt, where it would close the program: in 
   /* the window is drawn again at that moment, and one look misses the prompt */
   const v = await prompted(); v.a('b1').t.scr = ''; v.a('b2').t.tmHold = v.a('o').t.tmHold = null; v.E.ttStop(); await v.rest(); assert.equal(v.typed.length, 2);
   const src = three.match(/^function teamStop\([^]*?\n(?=\/\*)/m)[0];
-  for (const [scr, n] of [[SCR.claudeTrust, 0], [SCR.realIdle, 1]]) { const typed = [], t = { scr, term: {}, sess: { write: (x) => typed.push(x) } }; new Function('TEAM', 'teamOver', 'tmLive', 'teamEnd', 'teamForget', 'teamPaint', 'log', 'tmPrompted', src + ';teamStop();')({ st: 'run', turn: 'builder', t: { builder: t } }, () => false, () => true, () => {}, () => {}, () => {}, { info() {} }, tmTrust); assert.equal(typed.length, n); }
+  for (const [scr, n] of [[SCR.claudeTrust, 0], [SCR.realIdle, 1]]) { const typed = [], t = { scr, term: {}, sess: { write: (x) => typed.push(x) } }; new Function('TEAM', 'teamOver', 'tmLive', 'teamEnd', 'teamForget', 'teamDone', 'teamPaint', 'log', 'tmPrompted', src + ';teamStop();')({ st: 'run', turn: 'builder', t: { builder: t } }, () => false, () => true, () => {}, () => {}, () => {}, () => {}, { info() {} }, tmTrust); assert.equal(typed.length, n); }
 });
 test("the user's own Send, from the mockup preview or the browser panel, does not go into a first prompt", async () => {
   const a = { role: 'claude', term: {}, scr: SCR.claudeTrust }, p = preview(null, [a]), t = { pv: { pick: 'C:/p/mockups/x.html', mockFiles: [], top: 'C:/p' } };
@@ -2953,7 +3008,7 @@ const wired = (w, id) => {
   const t = w.a(id).t; Object.assign(t, { aid: id, tmKey: 'k', tmHold: null }); let n = 1000;
   return { send: (tool, args = {}) => { w.E.tmCall({ id, key: 'k', n: ++n, tool, args }); return n; }, got: (n) => { const l = (t.said ?? []).filter((s) => s.n === n); assert.ok(l.length < 2, 'answered twice'); return l[0] ?? null; } };
 };
-const BUSY = 'Another call of yours is still waiting. Do one thing at a time.';
+const BUSY = TMR.busy;
 const refused = (s) => assert.deepEqual([s?.text, s?.error], [BUSY, true]);
 test('paused, two calls at once: another answer does not take the place of the held one', async () => {
   const w = await two(); for (const id of ['b1', 'b2']) { await w.get(id); await w.call(id, 'ask_opener', { question: 'Q of ' + id }); } await w.get('o');
@@ -2986,6 +3041,48 @@ test('paused: only the same call again takes the place of the held one, which he
   /* also after Resume, when the held one was given back to the engine */
   const y = await two(); await y.get('b1'); await y.get('o'); const r = wired(y, 'b1'); y.E.ttPause(); const c = r.send('ask_opener', { question: 'Tabs?' }); await resume(y); const d = r.send('get_work'); await y.rest(); has(r.got(c).text, 'What it waited for comes there.'); assert.equal(r.got(d), null);
 });
+/* the calls Nova does not have yet when it says what a new one did */
+test('words sent to an agent that only waits end its call, so it reads them now and not when something comes', async () => {
+  const w = await two(); await w.get('o'); await w.get('b1'); const o = wired(w, 'o'), a = o.send('get_work'); await w.rest(); assert.equal(o.got(a), null);
+  w.E.typed(w.a('o').t); has(o.got(a)?.text, 'wrote to you in your window', 'get_work'); assert.equal(o.got(a).error, false);
+  /* it calls again and waits, and is not told a second time */
+  const b = o.send('get_work'); await w.rest(); assert.equal(o.got(b), null);
+  /* one that waits for another agent: the question stands, and the answer comes with get_work */
+  const p = wired(w, 'b1'), c = p.send('ask_opener', { question: 'Tabs?' }); await w.rest(); has(o.got(b).text, 'Tabs?'); w.E.typed(w.a('b1').t);
+  has(p.got(c)?.text, 'wrote to you in your window', 'get_work'); assert.equal(w.E.TT.asks.at(-1).st, 'open'); const d = p.send('get_work'); await w.rest(); assert.equal(p.got(d), null);
+  const e = o.send('answer', { id: w.E.TT.asks.at(-1).id, text: 'Yes, tabs' }); await w.rest(); has(o.got(e).text, 'on its way'); has(p.got(d).text, 'Yes, tabs');
+  /* an agent at work gets them by itself */
+  const n = (w.a('b1').t.said ?? []).length; w.E.typed(w.a('b1').t); await w.rest(); assert.equal(w.a('b1').t.said.length, n);
+});
+test('words sent while Nova looks for mockups, or in a pause, are not left waiting either', async () => {
+  const w = await two(); await w.get('b1'); await w.get('o'); w.E.TT.asks.push({ id: 'q1', from: 'b1', to: 'o', n: null, text: 'Old', st: 'open' }); const p = wired(w, 'b1'), a = p.send('get_work'); w.E.typed(w.a('b1').t); assert.equal(p.got(a), null); await w.rest(); has(p.got(a)?.text, 'wrote to you in your window');
+  /* waiting since before the pause, and held by it: both hear it on Resume, once */
+  const v = await two(); await v.get('o'); await v.get('b1'); await v.get('b2'); const o = wired(v, 'o'), x = o.send('get_work'); await v.rest(); v.E.ttPause(); v.E.typed(v.a('o').t); assert.equal(o.got(x), null); await resume(v); has(o.got(x)?.text, 'wrote to you in your window');
+  const y = o.send('get_work'); await v.rest(); assert.equal(o.got(y), null);
+  const u = await two(); await u.get('o'); u.E.ttPause(); const q = wired(u, 'o'), z = q.send('get_work'); await u.rest(); u.E.typed(u.a('o').t); assert.equal(q.got(z), null); await resume(u); has(q.got(z)?.text, 'wrote to you in your window');
+  /* something came meanwhile: that ends the call, and nothing is left over for the next one */
+  const s = await two(); await s.get('o'); await s.get('b1'); const m = wired(s, 'o'), c = m.send('get_work'); await s.rest(); s.E.ttPause(); s.E.typed(s.a('o').t); await s.call('b1', 'ask_user', { question: 'Which?' }); await resume(s); has(m.got(c).text, 'waits for the user'); const d = m.send('get_work'); await s.rest(); assert.equal(m.got(d), null);
+});
+test('a get_work that waits gives way to any other call: Claude Code goes on without it after a while', async () => {
+  const w = await two(); await w.get('b1'); await w.get('b2'); await w.get('o'); const o = wired(w, 'o'), a = o.send('get_work'); await w.rest(); const b = o.send('tell', { agent: 'b1', text: 'Note one' }); await w.rest();
+  has(o.got(b).text, 'gets your note'); has(texts(w, 'b1'), 'Note one'); has(o.got(a)?.text, 'get_work again'); const c = o.send('get_work'); await w.rest(); assert.equal(o.got(c), null);
+  /* also in a pause: the new one is held, and done on Resume */
+  w.E.ttPause(); const d = o.send('tell', { agent: 'b2', text: 'Note two' }); await w.rest(); assert.equal(o.got(d), null); has(o.got(c).text, 'get_work again'); await resume(w); has(o.got(d).text, 'gets your note');
+  /* one that waits for the user stands as it was */
+  const v = await two(); await v.get('b1'); v.mocks.b1 = [{ f: 'mockups/a.html', t: 1e9 }]; const p = wired(v, 'b1'), e = p.send('get_work'); await v.rest(); assert.equal(v.list.length, 1); refused(p.got(p.send('tell', { agent: 'o', text: 'x' }))); assert.equal(p.got(e), null);
+});
+test('a question asked again with other choices shows those', async () => {
+  const w = await two(); await w.get('b1'); const p = wired(w, 'b1'), a = p.send('ask_user', { question: 'Which?', choices: ['A', 'B'] }); await w.rest(); const b = p.send('ask_user', { question: 'Which?', choices: ['C', 'D'] }); await w.rest();
+  assert.deepEqual(w.list.map((q) => q.choices), [['C', 'D']]); has(p.got(a).text, 'took the place'); w.clock += 1000; assert.equal(w.list[0].f({ isTrusted: true, detail: 1 }, { pick: 0 }), true); await w.rest(); has(p.got(b).text, 'The answer:\nC');
+});
+test('Close while the merged work is on its way into the project does not write it twice', async () => {
+  const w = await half(); w.picks = ['put']; const n = () => w.calls.filter((c) => c.startsWith('result')).length, put = () => w.toasts.join('|').split('is in your project').length - 1; await w.E.ttAskStop(); const c = await w.E.ttAskClose(); await c.end; await w.rest(); assert.deepEqual([n(), put()], [1, 1]);
+});
+test('Stop with "Keep it" says where the work is, and Close says it once', async () => {
+  const w = await half(), m = w.E.TT.m; w.picks = ['keep']; await w.E.ttAskStop(); await w.rest(); assert.equal(w.toasts.length, 1); has(w.toasts[0], m, 'not in your project');
+  const v = await half(), k = v.E.TT.m; v.picks = ['keep']; await (await v.E.ttAskClose()).end; await v.rest(); assert.equal(v.toasts.join('|').split(k).length, 2);
+});
+
 /* the same without a pause: while Nova looks for a builder's mockups, its call is not carried out yet */
 test('two calls at once while Nova looks for mockups: a get_work does not take the place of a question to the opener', async () => {
   const w = await two(); await w.get('b1'); await w.get('o'); const p = wired(w, 'b1'), a = p.send('ask_opener', { question: 'Tabs?' }), b = p.send('get_work'); await w.rest();

@@ -365,7 +365,7 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('the Claude zone lists recent sessions and folders; search, Escape, resume', async ({ preview }) => {
+  test('the Claude zone lists teams, sessions of Claude and Codex, and folders; search, Escape, resume', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     await smallWindows(page);
@@ -373,10 +373,17 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     await page.locator('#claude-drop').click();
     await expect(cp).toHaveClass(/\bon\b/);
     await expect(cp.locator('.cp-h[data-k=s]')).toHaveText('Recent sessions');
-    await expect(cp.locator('.cp-row[data-k=s]')).toHaveCount(5);
+    await expect(cp.locator('.cp-row[data-k=s]')).toHaveCount(6);
+    await expect(cp.locator('.cp-row[data-k=s] .cp-ai[aria-label=Codex]')).toHaveCount(1);
+    // a team is one card on top, and Enter still means the newest session
+    await expect(cp.locator('.cp-h').first()).toHaveText('Teams');
+    await expect(cp.locator('.cp-team')).toHaveCount(1);
+    await expect(cp.locator('.cp-team')).toContainText('Move the settings to their own page');
+    await expect(cp.locator('.cp-team .cp-sub')).toHaveText('pixel-notes, goal met4 tasks');
+    await expect(cp.locator('.cp-row.act')).toHaveAttribute('data-k', 's');
     await expect(cp.locator('input')).toBeFocused();
     await typeText(page, 'orbit');
-    await expect(cp.locator('.cp-row:not([hidden])')).toHaveCount(2);
+    await expect(cp.locator('.cp-row:not([hidden])')).toHaveCount(3);
     await typeText(page, 'zzz');
     await expect(cp.locator('.cp-empty')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -397,10 +404,24 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     const prompt = await read<string>(page, 'cpData.sessions[0].prompt');
     await expect.poll(() => termText(page, "tiles.filter(t=>t.kind==='agent').at(-1)")).toContain(`Resumed: ${prompt}`);
     await expect(cp).not.toHaveClass(/\bon\b/);
+    // a Codex session opens in Codex, and once: the second click shows its window
+    for (let i = 0; i < 2; i++) {
+      await page.locator('#rail-claude').click();
+      await cp.locator('.cp-row[data-k=s]', { has: page.locator('.cp-ai[aria-label=Codex]') }).click();
+      await expect(cp).not.toHaveClass(/\bon\b/);
+      await expect(page.locator('section.tile')).toHaveCount(before + 2);
+    }
+    expect(await read(page, "tiles.filter(t=>t.ai==='codex').map(t=>t.sid===cpData.sessions.find(s=>s.agent==='codex').id)")).toEqual([true]);
+    // a team that is over: its orchestrator's session
+    await page.locator('#rail-claude').click();
+    await cp.locator('.cp-team').click();
+    await expect(page.locator('section.tile')).toHaveCount(before + 3);
+    expect(await read(page, "tiles.filter(t=>t.kind==='agent').at(-1).agentCmd===`claude --resume ${cpData.teams[0].id}`")).toBe(true);
+    await expect(cp).not.toHaveClass(/\bon\b/);
     // a folder starts plain claude there
     await page.locator('#rail-claude').click();
     await cp.locator('.cp-row[data-k=f]').first().click();
-    await expect(page.locator('section.tile')).toHaveCount(before + 2);
+    await expect(page.locator('section.tile')).toHaveCount(before + 4);
     expect(await read(page, "tiles.filter(t=>t.kind==='agent').at(-1).agentCmd")).toBe('claude');
     await expect(cp).not.toHaveClass(/\bon\b/);
     // outside click closes
@@ -448,6 +469,29 @@ function writeClaudeFixture(sandbox: string) {
   put(SESSION_B, [user(beta, [{ type: 'text', text: 'beta session prompt' }]), asst(beta)], 3 * 3600);
   put('11111111-2222-4333-8444-555555555555', [user(null, 'no folder here')], 10);
   return { alpha, beta };
+}
+
+const CODEX_ID = '01a2b7c4-3d5e-7f60-8a1b-2c3d4e5f6a7b';
+const TEAM_ID = '01a2b7c4-3d5e-7f60-8a1b-2c3d4e5f6a7c';
+
+/** Codex's folder in the sandbox: a session (beta), and a team (alpha) of an orchestrator and a builder. */
+function writeCodexFixture(sandbox: string) {
+  const dir = path.join(sandbox, '.codex', 'sessions', '2026', '12', '24');
+  fs.mkdirSync(dir, { recursive: true });
+  const say = (role: string, text: string) => ({ type: 'response_item', payload: { type: 'message', role, content: [{ type: 'input_text', text }] } });
+  const put = (id: string, cwd: string, ageS: number, lines: object[]) => {
+    const p = path.join(dir, `rollout-${id}.jsonl`);
+    const meta = { type: 'session_meta', payload: { id, cwd: path.join(sandbox, cwd), source: 'cli' } };
+    fs.writeFileSync(p, [meta, ...lines].map((l) => JSON.stringify(l) + '\n').join(''));
+    const t = new Date(Date.now() - ageS * 1000);
+    fs.utimesSync(p, t, t);
+  };
+  put(CODEX_ID, 'beta', 4 * 3600, [say('user', '# AGENTS.md instructions'), say('user', 'codex e2e: rate limits'), say('assistant', 'ok')]);
+  put(TEAM_ID, 'alpha', 5 * 3600, [
+    say('user', 'You are the orchestrator of a team of AI agents, inside Nova. You own the plan.'),
+    { type: 'event_msg', payload: { item: { result: { content: [{ type: 'text', text: 'The goal, from the user:\n\nteam e2e: a new site\n\nAt most 3 builders work at the same time.' }] } } } },
+  ]);
+  put(TEAM_ID.replace(/c$/, 'd'), 'alpha', 5 * 3600, [say('user', 'You are a builder in a team of AI agents, inside Nova. You work in your own copy.')]);
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -557,22 +601,25 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('the Claude popover lists sessions from the Claude folder and resumes one', async ({ app, sandbox }) => {
+  test('the Claude popover lists teams and sessions from the Claude and Codex folders and resumes one', async ({ app, sandbox }) => {
     const { page } = app;
     const { alpha, beta } = writeClaudeFixture(sandbox);
+    writeCodexFixture(sandbox);
     // the window opens with `claude --resume <id>`; recorded here instead of running claude
     await read(page, "(window.__agentCmds=[],(()=>{const real=makeAgent;makeAgent=(c,co,r,sh,cmd)=>{window.__agentCmds.push([c,cmd]);return makeSession(c,co,r,sh);};})())");
     const cp = page.locator('#cpop');
     await page.locator('#claude-drop').click();
     await expect(cp).toHaveClass(/\bon\b/);
-    await expect(cp.locator('.cp-row[data-k=s]')).toHaveCount(2);
-    await expect(cp.locator('.cp-row[data-k=s] .pr')).toHaveText(['rail e2e: fix the alpha readme', 'beta session prompt']);
-    await expect(cp.locator('.cp-row[data-k=s] b')).toHaveText(['alpha', 'beta']);
-    await expect(cp.locator('.cp-row[data-k=s] .n')).toHaveText(['4 messages', '2 messages']);
+    await expect(cp.locator('.cp-row[data-k=s]')).toHaveCount(3);
+    await expect(cp.locator('.cp-row[data-k=s] .pr')).toHaveText(['rail e2e: fix the alpha readme', 'beta session prompt', 'codex e2e: rate limits']);
+    await expect(cp.locator('.cp-row[data-k=s] b')).toHaveText(['alpha', 'beta', 'beta']);
+    await expect(cp.locator('.cp-row[data-k=s] .n')).toHaveText(['4 messages', '2 messages', '2 messages']);
+    // the team is one card with its goal, and its builder's session is not listed
+    await expect(cp.locator('.cp-team b')).toHaveText(['team e2e: a new site']);
     await expect(cp.locator('.cp-row[data-k=f] b')).toHaveText(['alpha', 'beta']);
     // search
     await typeText(page, 'beta');
-    await expect(cp.locator('.cp-row:not([hidden])')).toHaveCount(2);
+    await expect(cp.locator('.cp-row:not([hidden])')).toHaveCount(3);
     await page.keyboard.press('Escape');
     await expect(cp).not.toHaveClass(/\bon\b/);
     // resume the alpha session
@@ -591,6 +638,8 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     await expect.poll(logs).toContain('recent sessions');
     expect(logs()).not.toContain('fix the alpha readme');
     expect(logs()).not.toContain('beta session prompt');
+    expect(logs()).not.toContain('codex e2e');
+    expect(logs()).not.toContain('team e2e');
     expect(app.consoleErrors).toEqual([]);
   });
 });

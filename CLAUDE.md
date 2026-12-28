@@ -48,7 +48,7 @@ npm run e2e            # all: builds the debug app (e2e/tauri.e2e.json) and the 
 npm run e2e:perf       # idle CPU, memory and a 50,000-line burst (e2e/perf/perf.spec.ts says how to run it on a release build)
 ```
 
-Other checks: `node --test e2e/smart/smart.test.mjs e2e/affected.test.mjs` (which tests run), `node --test tools/build-site.test.mjs` (site build), `node --test tools/release-check.test.mjs` (release notes), `node --test tools/markdown.test.mjs tools/sheets.test.mjs` (Markdown preview; Excel times and CSV columns), `node --test e2e/team-rules.test.mjs e2e/team-messages.test.mjs e2e/team-engine.test.mjs e2e/team-memory.test.mjs` (a team with several builders: its rules, messages, the engine with stand-ins for windows and git, and memory).
+Other checks: `node --test e2e/smart/smart.test.mjs e2e/affected.test.mjs` (which tests run), `node --test tools/build-site.test.mjs` (site build), `node --test tools/release-check.test.mjs` (release notes), `node --test tools/markdown.test.mjs tools/sheets.test.mjs` (Markdown preview; Excel times and CSV columns), `node --test e2e/terminal-lines.test.mjs` (the lines that links in a terminal are read from), `node --test e2e/team-rules.test.mjs e2e/team-messages.test.mjs e2e/team-engine.test.mjs e2e/team-memory.test.mjs` (a team with several builders: its rules, messages, the engine with stand-ins for windows and git, and memory).
 
 ## Testing routine (every builder follows it)
 
@@ -110,4 +110,4 @@ The user's rules (2026-11-30) come first:
 
 - Design changes: show options or mockups first and wait for the user's pick (the global rule); small tweaks to an existing direction can go straight in. Present options inline (widget) or as files in `mockups/`, always newest first; do not create new artifacts.
 - Test the page with `_preview.html` in the browser pane or with the `agent-browser` CLI (preferred from the terminal; it renders WebGL and real animations). The pane is often hidden, which freezes `requestAnimationFrame` (tiles created in rAF and spring moves do not run), so verify state through JS rather than screenshots.
-- Every change gets an entry under `## [Unreleased]` in `CHANGELOG.md`. Versions up to 0.13.2 are in `CHANGELOG-ARCHIVE.md`.
+- Every change gets an entry under `## [Unreleased]` in `CHANGELOG.md`. Versions up to 0.16.0 are in `CHANGELOG-ARCHIVE.md`.

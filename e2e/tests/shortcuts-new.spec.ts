@@ -87,7 +87,7 @@ bodies.push(['Fold all: every window folds, again every one unfolds; the bar men
 bodies.push(['Claude sessions: the key opens the list, again closes it; on the rail when the sidebar is folded', async (page, errors) => {
   await ready(page);
   expect(await js<string>(page, "document.getElementById('claude-drop').dataset.tip")).toBe(
-    'Claude: recent sessions and folders (Ctrl+Shift+L). Drop a folder to start Claude Code there',
+    'Recent sessions, teams and folders (Ctrl+Shift+L). Drop a folder to start Claude Code there',
   );
   expect(await js(page, "document.getElementById('rail-claude').getAttribute('aria-keyshortcuts')")).toBe('Control+Shift+L');
   // from a terminal too

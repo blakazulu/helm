@@ -16,8 +16,16 @@ function ttTake(a,fresh=false){
   const h=a.t?.tmHold;if(TT.paused||h?.tool!=='get_work'&&!h?.any||h.look||TMR.holds(TT,a))return false;
   const s=TMR.take(a,h.n,fresh);if(s===null)return false;
   /* it has something new: what it owes from here on is told again (ttDue) */
-  a.due=0;tmSay(a.t,s);return true;}
+  a.due=0;a.words=false;tmSay(a.t,s);return true;}
 const ttOpen=a=>TMR.open(TT,a);
+/* the user wrote to a in its own window, and a's call only waits, for work or for another agent. Its program shows a the words when
+   that call ends, so it ends now. In a pause, or while Nova looks for mockups, it ends after that (words; late: what is left from then).
+   What a asked stays open, and the answer comes with get_work. true: it ended */
+function ttWords(a,late=false){
+  const h=a.t?.tmHold;if(late&&!a.words||h?.tool!=='get_work'&&h?.tool!=='ask_opener')return false;
+  if(TT.paused||h.look||h.held){a.words=true;return false;}
+  const asks=h.tool==='ask_opener';if(asks)TMR.off(TT,a,h.n);a.words=false;
+  tmSay(a.t,`The user wrote to you in your window. Read that and do what it says first. Then call get_work${asks?': the answer to your question comes there':' again'}.`);return true;}
 /* an answer (TMR.answer, TMR.gone) on its way to the one who asked. While the team is paused it waits in the box, and the call
    that asked gets it on Resume (any) */
 function ttReply(r){
@@ -46,8 +54,8 @@ const ttAgain=(a,tool,x)=>{
 /* the calls that are messages, and the end of work that is still open. false: the call is the engine's */
 function ttTalk(a,tool,x){
   const t=a.t,n=t.tmHold.n,text=v=>String(v??'').trim(),bad=why=>tmSay(t,why,true);TMR.called(TT,a,n);
-  if(tool==='get_work'){if(!ttTake(a,true))ttDue(a);}
-  else if(tool==='ask_opener'){const r=TMR.ask(TT,a,n,text(x.question));if(!r.ok)bad(r.why);else if(r.say)tmSay(t,r.say);else ttTake(r.to);}
+  if(tool==='get_work'){if(!ttTake(a,true)&&!ttWords(a,true))ttDue(a);}
+  else if(tool==='ask_opener'){const r=TMR.ask(TT,a,n,text(x.question));if(!r.ok)bad(r.why);else if(r.say)tmSay(t,r.say);else{ttTake(r.to);ttWords(a,true);}}
   else if(tool==='answer'){const r=TMR.answer(TT,a,text(x.id),text(x.text));if(r.ok){tmSay(t,'Your answer is on its way. Go on, or call get_work.');ttReply(r);}else bad(r.why);}
   else if(tool==='tell'){const r=TMR.tell(TT,a,text(x.agent),text(x.text));if(r.ok){tmSay(t,'It gets your note with its next call. Go on, or call get_work.');ttTake(r.to);}else bad(r.why);}
   else{const l=tool==='finish_work'||tool==='goal_met'?ttOpen(a):[];if(!l.length)return false;bad(TMR.still(l));}
@@ -138,7 +146,7 @@ function ttGoOn(e){
   /* a program that ended meanwhile is opened again, and that is no try: so before the pause is over */
   for(const a of[...T.agents])if(TMR.live(a)&&a.t&&!a.t.tmHold&&a.waits!=='user'&&ttEnded(a.t))ttLost(a);
   log.info('agents','team goes on',{seconds:Math.round(ttUngate(T)/1000)});
-  for(const a of[...T.agents]){if(TT!==T)return true;if(!TMR.live(a))continue;a.quiet=0;const h=ttUnhold(a);if(h)ttCall(a,h.tool,h.x);else ttTake(a);}
+  for(const a of[...T.agents]){if(TT!==T)return true;if(!TMR.live(a))continue;a.quiet=0;const h=ttUnhold(a);if(h)ttCall(a,h.tool,h.x);else ttTake(a);ttWords(a,true);}
   if(TT===T){ttIdle();ttMerge();ttFill();ttSave(true);ttPaint();}return true;}
 /* what a's call was held with, once, or null */
 function ttUnhold(a){const h=a.t?.tmHold,x=h?.held;if(!x)return null;h.held=null;return x;}
@@ -185,7 +193,7 @@ async function ttWindow(a,sid=''){
   const t=await aiOpen(T.who[a.role],a.dir||T.cwd,{...ttSpot(a),role:TMR.ROLES[a.role].env,sid}).catch(()=>null);
   if(TT!==T||ttOver()||!TMR.live(a)){if(t)closeTile(t);return TT===T&&!TMR.live(a);}
   if(!t)return false;
-  a.t=t;a.told=a.quiet=a.busy=a.off=0;a.since=Date.now();a.looked=false;ttSeat(a);t.el.addEventListener('keydown',()=>{t.tmKeyAt=Date.now();},true);
+  a.t=t;a.words=false;a.told=a.quiet=a.busy=a.off=0;a.since=Date.now();a.looked=false;ttSeat(a);t.el.addEventListener('keydown',()=>{t.tmKeyAt=Date.now();},true);
   ttPaint();return true;}
 
 /* ---- who opens: one window after another ---- */
@@ -329,12 +337,12 @@ function ttStop(a=null,why='The user stopped it.',how=''){
   const T=TT;if(!T||ttOver())return;
   if(a&&a.role!=='orchestrator'){if(a.step==='merged'||a.step==='reported')ttLeave(a);else ttEnd(a,why);ttFill();ttPaint();return;}
   if(how==='drop')for(const x of T.agents)if(x.step==='merged')ttLeave(x);
-  T.st='stopped';T.halted=true;T.how=how;ttForget(T);T.finish=false;T.queue=[];ttDrop(T);if(T.ship?.st!=='run')T.ship=null;clearInterval(T.timer);TM.free=false;
+  T.st='stopped';T.halted=true;T.how=how;ttForget(T);teamDone(T);T.finish=false;T.queue=[];ttDrop(T);if(T.ship?.st!=='run')T.ship=null;clearInterval(T.timer);TM.free=false;
   for(const x of T.agents){if(!TMR.live(x))continue;x.step='stopped';x.waits='';x.lost=x.low=x.ask=false;x.mark++;const t=x.t;if(!t)continue;if(t.tmHold)tmSay(t,'The user stopped the team. Stop here.');else if(tmLive(t)&&!tmPrompted(t))t.sess?.write('\x1b');}
   /* what waits at the gate gives up now. Before the undo, which waits for a command that waits there */
   ttUngate(T);
   /* a merge that is not done goes back, so the merge folder holds only good work */
-  T.ending=Promise.all([ttJobOff(T,T.job),T.putting]).then(()=>how==='put'?ttPutEnd(T):how==='drop'&&TT===T?ttDropEnd(T):null);log.info('agents','team stopped',{tasks:T.tasks.length,done:T.tasks.filter(t=>t.st==='done').length});ttPaint();ttEmpty(T);}
+  T.ending=Promise.all([ttJobOff(T,T.job),T.putting]).then(()=>how==='put'?ttPutEnd(T):how==='drop'&&TT===T?ttDropEnd(T):how==='keep'&&TT===T?toast(TMR.keptLine(T.m),12000):null);log.info('agents','team stopped',{tasks:T.tasks.length,done:T.tasks.filter(t=>t.st==='done').length});ttPaint();ttEmpty(T);}
 /* a team that is over closes with its last window (ttWindowGone). Without any it closes now, or no other could ever start */
 function ttEmpty(T){setTimeout(()=>{if(TT===T&&ttOver()&&!T.agents.some(a=>a.t))ttAskClose();});}
 /* the merge folder goes. git says what is in it: with force only what the user threw away, and nothing more, or what the
@@ -346,7 +354,7 @@ async function ttMergeOut(T){
    not have, unless how says else (put, drop; ttAskClose asked, part 3242). stay: their names, dirs: the folders; kept and
    before: for the user, nothing tells them again. It waits for a command that still runs in the merge folder */
 async function ttClose(how=''){
-  const T=TT;if(!T)return null;const over=ttOver();if(!over)ttStop(null,undefined,how);else if(how){T.how=how;if(how==='put')T.ending=Promise.resolve(T.ending).then(()=>ttPutEnd(T));}ttForget(T);TT_CLOSING.add(T.id);for(const a of T.agents)ttShut(a,'The user closed the team. Stop here.');clearInterval(T.timer);TM.free=false;TT=null;ttUndraw(T);
+  const T=TT;if(!T)return null;const over=ttOver();if(!over)ttStop(null,undefined,how);else if(how&&how!==T.how){T.how=how;if(how==='put')T.ending=Promise.resolve(T.ending).then(()=>ttPutEnd(T));}ttForget(T);TT_CLOSING.add(T.id);for(const a of T.agents)ttShut(a,'The user closed the team. Stop here.');clearInterval(T.timer);TM.free=false;TT=null;ttUndraw(T);
   return ttOut(T);}
 /* the folders of T, which is over and is not TT any more */
 async function ttOut(T){
@@ -484,11 +492,25 @@ function ttAnswer(e,id,x={}){
     const ok=!!said&&!!q.key&&!!a.t&&ckTryAnswer(a.t,q.key,own?{text:own,words:true}:{opt:q.keys[x.pick]});
     if(ok){T.answered=Date.now();ttProgram(a,said);}return ok;}
   const kind=q?.kind,since=q?.at,r=TMR.settle(T,id,x);if(!r.ok){toast(r.why,4000);return false;}
-  T.answered=Date.now();log.info('agents','the user answered a team agent',{role:a.role,kind,seconds:Math.round((Date.now()-since)/1000)});a.quiet=a.told=0;
-  ttTell(q,'notice',`The user answered ${TMR.who(a)}:\n${r.said}`);ttReply(r);
+  log.info('agents','the user answered a team agent',{role:a.role,kind,seconds:Math.round((Date.now()-since)/1000)});
+  ttAnswered(a,q,r,`The user answered ${TMR.who(a)}:\n${r.said}`);return true;}
+/* q, a's question, is settled (r, what settle gave): it goes to a, and says to those who know of it */
+function ttAnswered(a,q,r,says){
+  const T=TT;T.answered=Date.now();a.quiet=a.told=0;ttTell(q,'notice',says);ttReply(r);
   if(T.paused&&!T.heldSaid){T.heldSaid=true;toast('The team is paused. The agent gets your answer when you click Resume.',5000);}
   if(a.role==='builder'&&['checking','review','merging'].includes(a.step)){a.heard=true;if(T.queue.includes(a))ttSure(a);}
-  ttIdle();ttFill();ttPaint();return true;}
+  ttIdle();ttFill();ttPaint();}
+/* since when the agent in window t waits for the user's answer (ms), or 0 */
+const ttAskedAt=t=>{const a=ttOf(t);return a&&TMR.holds(TT,a)?.at||0;};
+/* the user sent words of their own to the agent in window t, typed there or in its answer tray (ckTyped, ckAnswer, aiHook), while
+   its question waits: that is their answer. The agent has the words, so Nova only ends the question, and the agent asks again when they
+   were about something else. Words sent right as the question came were not about it. Without a question they end a call that only waits
+   (ttWords) */
+function ttHeard(t){
+  const T=TT,a=ttOf(t);if(!a||T.st!=='run')return;const q=TMR.holds(T,a);if(!q){ttWords(a);return;}if(Date.now()-q.at<TT_TWICE)return;
+  const kind=q.kind,since=q.at,r=TMR.settle(T,q.id,{inWindow:true});if(!r.ok)return;
+  log.info('agents','the user answered a team agent in its window',{role:a.role,kind,seconds:Math.round((Date.now()-since)/1000)});
+  ttAnswered(a,q,r,`The user answered ${TMR.who(a)} in its window. It has the answer, and you do not see the words.`);}
 /* the open question about mockups that has the one at path, a file in the project: {t, the asker's window, id, pick}, or null.
    Send in the preview answers it (part 470) */
 function ttMockOf(path){
@@ -802,7 +824,7 @@ function ttTold(text,error=false){const a=ttLead(),h=a.t?.tmHold;if(TT.paused){t
 function ttPut(){const T=TT;return T.putting=ttPutting(T);}
 /* the team was stopped or closed while its result was written. That cannot be called back, so the user hears what is there */
 function ttLate(T,r){
-  if(!T.put.length)return;const all=r?.t==='put'&&!r.failed.length;if(all)T.st='met';log.info('agents','team result after the stop',{put:T.put.length,all});
+  if(!T.put.length)return;const all=r?.t==='put'&&!r.failed.length;if(all){T.st='met';teamDone(T);}log.info('agents','team result after the stop',{put:T.put.length,all});
   ttTellUser(T,`${all?"The team's work":"A part of the team's work"} is in your project already: ${T.put.length} ${T.put.length===1?'file':'files'}, not committed.${all?'':' The rest is in its merge folder.'}`);if(TT===T)ttPaint();}
 async function ttPutting(T){
   const H=desktop.nova,on=()=>TT===T&&T.st==='run';let r;
@@ -828,7 +850,7 @@ async function ttPutting(T){
 const TT_MORE='If the user writes you more work here, tell them to click "What is next?" in the team.';
 const ttTook=T=>T.began?Date.now()-T.began-T.heldMs:0;
 function ttMet(text){
-  const T=TT;T.st='met';ttUngate(T);T.took=ttTook(T);ttForget(T);T.finish=false;ttDrop(T);clearInterval(T.timer);TM.free=false;for(const a of T.agents)if(a.role!=='orchestrator')ttLeave(a);
+  const T=TT;T.st='met';ttUngate(T);T.took=ttTook(T);ttForget(T);teamDone(T);T.finish=false;ttDrop(T);clearInterval(T.timer);TM.free=false;for(const a of T.agents)if(a.role!=='orchestrator')ttLeave(a);
   log.info('agents','team goal met',{tasks:T.tasks.length,files:T.put.length,kept:T.kept.length});ttTold(text+(T.kept.length?'\n\nOther versions of some of the user\'s files are beside them. Tell the user:\n'+ttShort(T.kept.map(k=>k.file+': '+k.at)):'')
     +(T.modes.length?'\n\nWindows cannot mark a file as a program. Tell the user to do it with git update-index --chmod for:\n'+ttShort(T.modes):''));
   /* a call of the orchestrator's that the pause held */

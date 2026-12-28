@@ -133,6 +133,8 @@ document.addEventListener('click',e=>{
 function aiHook(t,s){
   if(!s||s.ts<=(t.aiTs||0)||s.ts<t.aiAt)return;t.aiTs=s.ts;t.aiEv=s.event;
   if(SESSION_ID.test(s.session||'')&&t.sid!==s.session){t.sid=s.session;saveLayout();}
+  /* the user's own keys there, since the question came: no line that Nova typed */
+  if(s.event==='UserPromptSubmit'&&(t.tmKeyAt||0)>(ttAskedAt(t)||Infinity))ttHeard(t);
   aiState(t,s.event==='PermissionRequest'?'waiting':s.event==='UserPromptSubmit'?'working':s.event==='Interrupt'?'':'done');}
 function aiState(t,st){
   const was=t.aiSt||'';if(was===st)return;t.aiSt=st;ckDot(t);log.debug('agents','codex state',{from:was,to:st});

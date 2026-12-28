@@ -145,7 +145,7 @@ async function novaWindow(target,ctx){
   const p=await novaMatch('project',s,null,ctx);
   return p.error?m:{error:'No Claude window is open in '+p.label+'.'};
 }
-const novaRecent=async(top)=>(await claudeRecent()).sessions.filter(s=>(!top||within(s.cwd,top))&&SESSION_ID.test(s.id||'')).sort((x,y)=>y.modifiedMs-x.modifiedMs);
+const novaRecent=async(top)=>(await claudeRecent()).sessions.filter(s=>(s.agent||'claude')==='claude'&&(!top||within(s.cwd,top))&&SESSION_ID.test(s.id||'')).sort((x,y)=>y.modifiedMs-x.modifiedMs);
 const NOVA_PROJ={type:'string',description:'Project name'};
 const NOVA_RESUME_MAX=8,NOVA_NEWEST=/^(?:the\s+)?(?:last|latest|newest|most recent|recent)(?:\s+one)?$|^ה?אחרו(?:ן|נה)$/i;
 const novaSessProj=s=>baseName(repoFor(s.cwd)?.top||s.cwd);

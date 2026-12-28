@@ -8,7 +8,9 @@
 //! its title (the name given with `/rename`, else Claude Code's short
 //! description, newest of each read),
 //! and when it last changed. Recent
-//! folders are the distinct `cwd`s, newest first.
+//! folders are the distinct `cwd`s, newest first. Codex's sessions come from
+//! `codexsessions.rs`. A team of agents (Nova's own first prompt says so) is
+//! listed once, by its orchestrator's session; its other agents' are left out.
 //!
 //! Cheap on purpose: only files named by a session id (a lowercase UUID) are
 //! looked at, at most [`MAX_FILES`] of them; each is read one line at a time,
@@ -29,7 +31,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::e2e;
+use crate::{codexsessions, e2e};
 
 /// Session files read per answer (the newest).
 pub const MAX_FILES: usize = 50;
@@ -43,11 +45,15 @@ pub const CACHE_FOR: Duration = Duration::from_secs(30);
 /// Longest prompt returned, in characters.
 const PROMPT_CHARS: usize = 300;
 const MAX_FOLDERS: usize = 12;
+/// Sessions of teams' builders and reviewers that are passed over in one answer.
+pub const MAX_MEMBERS: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     pub id: String,
+    /// Whose session it is: `claude` or `codex`.
+    pub agent: &'static str,
     pub cwd: String,
     pub prompt: String,
     /// The session's name (`/rename`), else Claude Code's short description of
@@ -66,10 +72,24 @@ pub struct Folder {
     pub modified_ms: f64,
 }
 
+/// A team of agents, by the session of its orchestrator. Those of its other
+/// agents are not listed.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Team {
+    pub id: String,
+    pub agent: &'static str,
+    pub cwd: String,
+    /// The goal the user gave it, when the session says it.
+    pub goal: Option<String>,
+    pub modified_ms: f64,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Recent {
     pub sessions: Vec<Session>,
+    pub teams: Vec<Team>,
     pub folders: Vec<Folder>,
     /// Session files looked at (for the log).
     #[serde(skip)]
@@ -77,6 +97,40 @@ pub struct Recent {
     /// True when the time box ended the read early.
     #[serde(skip)]
     pub cut: bool,
+}
+
+impl Recent {
+    /// A folder something ran in; the newest time comes first and stays.
+    pub fn folder(&mut self, path: &str, modified_ms: f64) {
+        if self.folders.len() < MAX_FOLDERS
+            && !self.folders.iter().any(|f| f.path.eq_ignore_ascii_case(path))
+        {
+            self.folders.push(Folder {
+                path: path.to_string(),
+                modified_ms,
+            });
+        }
+    }
+
+    /// This and `other` in one, each list newest first.
+    fn with(mut self, other: Recent) -> Recent {
+        fn newest(a: f64, b: f64) -> std::cmp::Ordering {
+            b.total_cmp(&a)
+        }
+        self.sessions.extend(other.sessions);
+        self.sessions.sort_by(|a, b| newest(a.modified_ms, b.modified_ms));
+        self.teams.extend(other.teams);
+        self.teams.sort_by(|a, b| newest(a.modified_ms, b.modified_ms));
+        let mut folders = std::mem::take(&mut self.folders);
+        folders.extend(other.folders);
+        folders.sort_by(|a, b| newest(a.modified_ms, b.modified_ms));
+        for f in folders {
+            self.folder(&f.path, f.modified_ms);
+        }
+        self.files += other.files;
+        self.cut |= other.cut;
+        self
+    }
 }
 
 /// What the head of a session file says.
@@ -104,9 +158,65 @@ const WRAPPERS: &[&str] = &[
     "[Request interrupted",
 ];
 
+/// What a session is in a team of agents.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Role {
+    /// It leads the team, so it stands for it.
+    Lead,
+    /// A builder or a reviewer.
+    Member,
+}
+
+/// The role in the first prompt Nova gives an agent of a team (`TM_FIRST`,
+/// part 136, also as Helm wrote it); `None` for a session of the user's own.
+pub fn role(prompt: &str) -> Option<Role> {
+    let head: String = prompt.chars().take(80).collect();
+    let (who, _) = head
+        .strip_prefix("You are ")?
+        .split_once(" a team of AI agents, inside ")?;
+    match who {
+        "the orchestrator of" | "the manager of" => Some(Role::Lead),
+        _ if who.ends_with(" in") => Some(Role::Member),
+        _ => None,
+    }
+}
+
+const GOAL: &str = "The goal, from the user:\n";
+/// What Nova writes after the goal (parts 324 and 3241).
+const AFTER_GOAL: &[&str] = &[
+    "\n\nAt most ",
+    "\n\nThe plan so far:",
+    "\n\nYour plan so far:",
+    "\n\nWhat the team did before:",
+    "\n\nGo on from here:",
+];
+
+/// The team's goal in a line of its orchestrator's session: in the answer to
+/// its first `get_work`.
+pub fn goal_of(line: &str) -> Option<String> {
+    fn find(v: &Value) -> Option<String> {
+        match v {
+            Value::String(s) => {
+                let mut goal = s.split_once(GOAL)?.1;
+                for end in AFTER_GOAL {
+                    goal = goal.split(end).next().unwrap_or(goal);
+                }
+                real_prompt(goal)
+            }
+            Value::Array(l) => l.iter().find_map(find),
+            Value::Object(o) => o.values().find_map(find),
+            _ => None,
+        }
+    }
+    if !line.contains("The goal, from the user:") {
+        return None;
+    }
+    find(&serde_json::from_str(line).ok()?)
+}
+
 /// A prompt as one line: whitespace runs become one space, at most
 /// `PROMPT_CHARS` characters; `None` for a wrapper or an empty text.
-fn real_prompt(text: &str) -> Option<String> {
+pub fn real_prompt(text: &str) -> Option<String> {
     let t = text.trim();
     if t.is_empty() || WRAPPERS.iter().any(|w| t.starts_with(w)) {
         return None;
@@ -164,18 +274,36 @@ pub struct Scan {
     /// The newest name (`custom-title` line) and description (`ai-title` line) read.
     pub custom_title: Option<String>,
     pub ai_title: Option<String>,
+    /// The goal, when this is the session of a team's orchestrator.
+    pub goal: Option<String>,
     /// A typed prompt still waiting for its assistant turn.
     pending: bool,
     lines: usize,
 }
 
 impl Scan {
+    pub fn role(&self) -> Option<Role> {
+        self.head.prompt.as_deref().and_then(role)
+    }
+
+    /// Of a team's session no more is needed than whose it is, and the goal.
+    fn enough(&self) -> bool {
+        match self.role() {
+            Some(Role::Member) => true,
+            Some(Role::Lead) => self.goal.is_some() || self.lines >= HEAD_LINES,
+            None => false,
+        }
+    }
+
     /// One line. `text` is the whole line, or `None` for one longer than
     /// `LINE_CAP` (never parsed; only its types, found while skipping it,
     /// count). `tool_result`: the line holds a tool result.
     pub fn line(&mut self, text: Option<&str>, user: bool, assistant: bool, tool_result: bool) {
         self.lines += 1;
         if let Some(t) = text {
+            if self.goal.is_none() && self.role() == Some(Role::Lead) {
+                self.goal = goal_of(t);
+            }
             for (kind, key) in [("custom-title", "customTitle"), ("ai-title", "aiTitle")] {
                 if is_type(t, kind)
                     && let Some(v) = serde_json::from_str::<Value>(t)
@@ -303,7 +431,7 @@ fn read_session(path: &Path, deadline: Instant) -> Option<Scan> {
     let mut buf = Vec::with_capacity(64 * 1024);
     let mut scan = Scan::default();
     let mut read = 0u64;
-    while read < COUNT_BYTES && Instant::now() < deadline {
+    while read < COUNT_BYTES && !scan.enough() && Instant::now() < deadline {
         buf.clear();
         let n = match (&mut r).take(LINE_CAP as u64).read_until(b'\n', &mut buf) {
             Ok(0) | Err(_) => break,
@@ -361,7 +489,7 @@ pub fn valid_id(id: &str) -> bool {
         })
 }
 
-fn ms(t: SystemTime) -> f64 {
+pub fn ms(t: SystemTime) -> f64 {
     t.duration_since(UNIX_EPOCH)
         .map_or(0.0, |d| d.as_millis() as f64)
 }
@@ -444,8 +572,10 @@ pub fn recent_in(home: &Path, limit: usize) -> Recent {
     let started = Instant::now();
     let deadline = started + TIME_BOX;
     let mut rec = Recent::default();
-    for (path, modified) in session_files(home).into_iter().take(MAX_FILES) {
-        if rec.sessions.len() >= limit {
+    // those of a team's agents are many and quickly read: they do not count
+    let mut members = 0;
+    for (path, modified) in session_files(home) {
+        if rec.sessions.len() >= limit || rec.files >= MAX_FILES + members || members >= MAX_MEMBERS {
             break;
         }
         if Instant::now() >= deadline {
@@ -463,27 +593,33 @@ pub fn recent_in(home: &Path, limit: usize) -> Recent {
         let Some(scan) = read_session(&path, deadline) else {
             continue;
         };
+        let role = scan.role();
+        if role == Some(Role::Member) {
+            members += 1;
+            continue;
+        }
         // Without its folder a session cannot be resumed where it ran.
         let Some(cwd) = scan.head.cwd else { continue };
         if is_keepalive_cwd(&cwd) {
             continue;
         }
         let modified_ms = ms(modified);
-        if !rec
-            .folders
-            .iter()
-            .any(|f| f.path.eq_ignore_ascii_case(&cwd))
-            && rec.folders.len() < MAX_FOLDERS
-        {
-            rec.folders.push(Folder {
-                path: cwd.clone(),
+        rec.folder(&cwd, modified_ms);
+        if role == Some(Role::Lead) {
+            rec.teams.push(Team {
+                id,
+                agent: "claude",
+                cwd,
+                goal: scan.goal,
                 modified_ms,
             });
+            continue;
         }
         // A session with no prompt yet (only commands) still names a folder.
         if let Some(prompt) = scan.head.prompt {
             rec.sessions.push(Session {
                 id,
+                agent: "claude",
                 cwd,
                 prompt,
                 title: scan.custom_title.or(scan.ai_title),
@@ -519,8 +655,8 @@ pub fn home() -> Option<PathBuf> {
 type Cached = (Instant, PathBuf, usize, Recent);
 static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
 
-/// `recent_in` for Claude Code's folder, cached for `CACHE_FOR`. The second
-/// value says whether the answer came from the cache.
+/// The sessions, teams and folders of Claude Code and Codex, at most `limit`
+/// sessions of each, cached for `CACHE_FOR`. The second value says whether the answer came from the cache.
 pub fn recent(limit: usize) -> (Recent, bool) {
     let Some(home) = home() else {
         return (Recent::default(), false);
@@ -536,7 +672,13 @@ pub fn recent(limit: usize) -> (Recent, bool) {
             return (r.clone(), true);
         }
     }
-    let r = recent_in(&home, limit);
+    // side by side, each within its own time box
+    let codex = std::thread::spawn(move || {
+        crate::codex::home().map_or_else(Recent::default, |h| codexsessions::recent_in(&h, limit))
+    });
+    let mut r = recent_in(&home, limit).with(codex.join().unwrap_or_default());
+    // nothing of such a team can be opened any more
+    r.teams.retain(|t| Path::new(&t.cwd).is_dir());
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) =
         Some((Instant::now(), home, limit, r.clone()));
     (r, false)

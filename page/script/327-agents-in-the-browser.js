@@ -25,7 +25,8 @@ async function brCall(t,tool,x){
       if(!await brMay(t,site,here)){say('The user did not allow '+site+'. Do not try it again; go on without it.',true);return;}
       if(!here())return;
       const u=brBegin(t,site);if(!u){say('Too many tabs are open in Nova\'s browser.',true);return;}
-      while(u.mine){await u.mine.p;if(!here()||t.br!==u)return;if(act.what!=='open')act={what:'read'};}
+      /* the user closed the page while they had it: the call ends, or the agent could make no other one */
+      while(u.mine){await u.mine.p;if(!here())return;if(t.br!==u){say('The user closed the page. Open it again only if you still need it.',true);return;}if(act.what!=='open')act={what:'read'};}
       if(!u.tab.id){await brUp();BR.wait.push(u.tab);try{u.tab.id=await brB().browserOpen();}finally{BR.wait=BR.wait.filter(z=>z!==u.tab);}brPaintNow();}
       if(BR.pt?.t===u.tab)await brPoint(false);
       brPlace();if(act.what==='open')u.tab.url=act.url;

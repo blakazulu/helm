@@ -56,6 +56,11 @@ test.describe('recovery', { tag: ['@app', '@boot', '@git'] }, () => {
     );
     const pids = out.split(/\r?\n/).filter(Boolean);
     expect(pids.length).toBeGreaterThan(0);
+    // a program that runs on in a terminal of the page that ends
+    const mark = `-n ${40_000 + (process.pid % 20_000)} 127.0.0.1`;
+    await read(app.page, `void desktop.pty.spawn('ping.exe', ${JSON.stringify(mark.split(' '))}, {})`);
+    const pings = () => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `@(Get-CimInstance Win32_Process -Filter "Name='ping.exe'" | Where-Object { $_.CommandLine -like '*${mark}*' }).Count`], { encoding: 'utf8', windowsHide: true }).trim();
+    await expect.poll(pings).toBe('1');
     for (const p of pids) execFileSync('taskkill', ['/F', '/PID', p], { windowsHide: true, stdio: 'ignore' });
     // the crashed page object stays crashed for Playwright: connect again and find the new page
     let toast = '';
@@ -69,6 +74,7 @@ test.describe('recovery', { tag: ['@app', '@boot', '@git'] }, () => {
       await b.close().catch(() => {});
     }
     expect(toast).toMatch(/stopped working and was reloaded/);
+    await expect.poll(pings, { message: 'the terminals of the page before are ended' }).toBe('0');
     const log = logFiles(sandboxLogs(sandbox)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
     expect(log).toMatch(/ERROR window\s+page process ended, reloading the page/);
   });

@@ -215,14 +215,19 @@ function ckTyped(t,d){
   /* a second Esc within a second clears Claude Code's input box ("Esc again to clear"; Ctrl+U and Ctrl+C below clear
      it at once); other sequences are keys, not text */
   if(d.startsWith('\x1b')){
-    if(/^\x1b+$/.test(d)){const now=Date.now();if(d.length>1||now-(t.ckEscAt||0)<1000){t.ckLine='';t.ckEscAt=0;}else t.ckEscAt=now;}
+    /* text that was pasted into the box: the next Enter sends it */
+    if(d.startsWith('\x1b[200~')&&!t.ag?.ask?.menu)t.ckPasted=true;
+    if(/^\x1b+$/.test(d)){const now=Date.now();if(d.length>1||now-(t.ckEscAt||0)<1000){t.ckLine='';t.ckPasted=false;t.ckEscAt=0;}else t.ckEscAt=now;}
     return;}
   t.ckTypedAt=Date.now();
   t.ckLine??='';
   for(const ch of d){
-    if(ch==='\r'){const w=t.ckLine.trim().toLowerCase();t.ckLine='';if(!w)continue;t.ckPrompts=(t.ckPrompts||0)+1;capAct();if(w!=='hi')t.ckReal=true;}
+    if(ch==='\r'){const w=t.ckLine.trim().toLowerCase(),pasted=t.ckPasted;t.ckLine='';t.ckPasted=false;
+      /* a team's agent that waits for the user has its answer; a command of Claude Code's own is none */
+      if((w||pasted)&&!/^[/!]/.test(w)&&!t.ag?.ask?.menu)ttHeard(t);
+      if(!w)continue;t.ckPrompts=(t.ckPrompts||0)+1;capAct();if(w!=='hi')t.ckReal=true;}
     else if(ch==='\x7f'||ch==='\b')t.ckLine=t.ckLine.slice(0,-1);
-    else if(ch==='\x03'||ch==='\x15')t.ckLine='';
+    else if(ch==='\x03'||ch==='\x15'){t.ckLine='';t.ckPasted=false;}
     /* keys typed while a menu is up pick in the menu, they never land in the input box */
     else if(ch>=' '&&t.ckLine.length<64&&!t.ag?.ask?.menu)t.ckLine+=ch;}
 }

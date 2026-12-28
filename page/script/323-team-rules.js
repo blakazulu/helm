@@ -227,22 +227,23 @@ const TMR=(()=>{
       choices=[...files.map(f=>f.file),ELSE];}
     if(!text)return no('The question is empty.');
     if(x.kind==='ask'&&!was&&!files.length){const say=had(a,n,text,true);if(say)return{ok:true,say};}
-    if(was&&was.kind===x.kind&&was.text===text){Object.assign(was,{n,tool:x.tool,files:add(was.files,files,f=>f.file)});return{ok:true,q:was,again:true};}
+    if(was&&was.kind===x.kind&&was.text===text){Object.assign(was,{n,tool:x.tool,files:add(was.files,files,f=>f.file),...(x.kind==='ask'?{choices}:{})});return{ok:true,q:was,again:true};}
     const old=was?.files||[],last=x.kind==='ask'&&!files.length&&!old.length&&(a.out||[]).find(o=>o.age===1),m=last&&last.l.find(m=>m.from==='user'&&m.asked===text);if(was)end(S,was);
     const q={id:'q'+(S.asks.length+1),from:a.id,to:'user',n,text,st:'open',kind:x.kind,choices,files:add(old,files,f=>f.file),at:x.at,tool:x.tool||'',told:[],key:x.key||'',keys:x.keys||[],own:x.kind!=='program'||!!x.own,old:m?{n:last.n,id:m.id}:null};
     S.asks.push(q);a.waits='user';return{ok:true,q};}
   /* the user's answer to question id: one of its choices (pick, its place in the list), words of their own (text), or both.
-     Gives what answer gives, and said */
-  function settle(S,id,{pick=null,text=''}={}){
+     inWindow: they wrote to the agent in its own window, which has their words already; it may ask the same again, so nothing is kept as the
+     answer to these words. Gives what answer gives, and said */
+  function settle(S,id,{pick=null,text='',inWindow=false}={}){
     const q=S.asks.find(q=>q.id===id&&q.to==='user');if(!q)return no('This question is not there.');
     if(q.st!=='open')return no('This question is answered already, or nobody waits for it any more.');
     const one=Number.isInteger(pick)?q.choices[pick]??'':'',more=str(text),other=q.kind==='mockups'&&pick===q.choices.length-1;
-    if(!one&&!more)return no('Pick an answer or write one.');
-    const said=other?more||'It should be something else, none of them.':one&&more?`${one}\nThe user adds: ${more}`:one||more;
+    if(!one&&!more&&!inWindow)return no('Pick an answer or write one.');
+    const said=inWindow?'The user wrote to you in your window instead. Take what they wrote there as the answer. If it does not answer this, ask again with ask_user.':other?more||'It should be something else, none of them.':one&&more?`${one}\nThe user adds: ${more}`:one||more;
     const to=(q.kind==='mockups'?`You saved mockups and did not ask the user about them, so Nova asked: ${q.files.map(f=>f.file).join(', ')}.`:`You asked:\n${q.text}`)+`\n\nThe answer:\n${said}`
       +(other?'\n\nIf that does not tell you what to make, ask with ask_user. After you saved new mockups, ask again.':'')
       +(['','get_work','ask_user'].includes(q.tool)?'':`\n\nYour call of ${q.tool} was not carried out, because it waited for this answer. Follow the answer first, then make the call again.`);
-    const r=close(S,q,{kind:'answer',from:'user',asked:q.kind==='ask'?q.text:'',text:to});
+    const r=close(S,q,{kind:'answer',from:'user',asked:q.kind==='ask'&&!inWindow?q.text:'',text:to});
     return r?{...r,said}:no('The one who asked is gone.');}
   /* a note: from the one who opened an agent, between the orchestrator and any reviewer, and no other way */
   function tell(S,a,id,text){
@@ -450,6 +451,8 @@ const TMR=(()=>{
       buttons:[['cancel',over?'Not now':'Keep working',false,true],['drop','Throw it away',false,false,true],['keep','Keep it',false,false,true],['put','Put it in the project',true,false,true]]};}
   /* what became of merged work that was put in after the team was stopped. dir: the merge folder; sent: its push, when that went through */
   const putLine=(n,why,dir,sent='')=>!why?`The team's work is in your project: ${many(n,'file')}${sent?'. '+sent:', not committed.'}`:`${n?'Only a part of the team\'s work':'The team\'s work'} ${n?`is in your project: ${many(n,'file')}`:'is not in your project'}. ${why} ${n?'The rest':'It'} is still in ${dir}.`;
+  /* the user stopped the team and kept its merged work: where it is */
+  const keptLine=dir=>`The team's merged work is not in your project. It is still in ${dir}.`;
   /* the merge folder (dir) does not have all of the merged work any more */
   const shortLine=dir=>`Something outside Nova changed the team's merge folder, so it may not have all of the merged work any more. Nova puts nothing more from it into your project. The folder is ${dir}.`;
   /* the same when Nova wrote it before it was closed, and nobody was told: what the user did with it since is not known */
@@ -643,8 +646,8 @@ const TMR=(()=>{
      about, where the tool can be about more than one thing. took: what the first one hears when it gave way to that */
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
-  const busy='Another call of yours is still waiting. Do one thing at a time.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  const busy='Another call of yours is still waiting. Do one thing at a time: when that one has its answer, make this call again.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
+  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

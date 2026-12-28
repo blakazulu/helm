@@ -309,6 +309,8 @@ async function ckAnswer(t,ans){
   dgAnswered(t,a.answeredKey);
   log.info('agents','answered',{kind:ask?.kind||'none',how:ask?.menu?'menu':'text'});
   for(const k of keys){t.sess.write(k);await ckSleep(80);}
+  /* words for a team's agent that waits for the user are its answer */
+  if(!ask?.menu)ttHeard(t);
   ckSoon(t,500);
 }
 function ckFocus(t,instant){

@@ -87,10 +87,10 @@ fn last_in(path: &Path) -> Option<Limits> {
     String::from_utf8_lossy(&buf).lines().rev().find_map(limits_from_line)
 }
 
-type Found = (PathBuf, SystemTime, u64);
+pub(crate) type Found = (PathBuf, SystemTime, u64);
 
 /// Every session file with its time and size, newest first (a resumed session keeps its old day's folder).
-fn session_files(home: &Path) -> Vec<Found> {
+pub(crate) fn session_files(home: &Path) -> Vec<Found> {
     fn walk(dir: &Path, deep: usize, out: &mut Vec<Found>) {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let Ok(t) = e.file_type() else { continue };
