@@ -398,14 +398,18 @@ const TMR=(()=>{
   const TOOLS='Claude can also use the tools you connected to it (MCP servers) without asking, and Nova does not hold those back.';
   const unasked=(builder,mode)=>builder==='claude'&&(mode==='bypassPermissions'||mode==='auto')?'Claude already works without asking: its own settings say so. A command could reach outside their copy.':'';
   const ALL='For every agent: orchestrator, builders and reviewers. You are asked only for decisions, and before a push.',WEB="Agents may open any website in Nova's browser, also where you are signed in.";
+  /* a Codex reviewer has full access (flags), so Codex asks nothing before it uses a tool of another server either, and without the guard
+     nothing holds it back from Git. Codex in the other roles has its sandbox, which keeps .git read-only */
+  const FULL="and could reach anything on this PC. They can also use the tools you connected to Codex (MCP servers) without asking, and Nova does not hold those back.";
   function freeLine(on,who,mode,{web=false,guard=null}={}){
-    if(!on)return ALL+' '+(unasked(who.builder,mode)||'A command could reach outside their copy.');
-    const claude=who.builder==='claude'||who.git==='claude',codex=Object.values(who).includes('codex');
-    return[ALL,mode!=='auto'&&unasked(who.builder,mode)||'Builders and the git reviewer run commands and change files without asking. A command could reach outside their copy.',
+    if(!on)return'This is off, so whether an agent asks is up to its own settings. When it is on, no agent asks: orchestrator, builders and reviewers. You are then asked only for decisions, and before a push. '
+      +(unasked(who.builder,mode)||'A command could then reach outside their copy.');
+    const own=mode!=='auto'&&unasked(who.builder,mode),claude=who.builder==='claude'||who.git==='claude',codex=Object.values(who).includes('codex');
+    return[ALL,own||'Builders and the git reviewer run commands and change files without asking. A command could reach outside their copy.',own&&who.git&&who.git!=='claude'&&'The git reviewer runs commands and changes files without asking too.',
       claude&&TOOLS,claude&&mode!=='bypassPermissions'&&'The first time, Claude shows a warning in its window, and you have to accept it there.',
-      who.reviewer==='codex'&&"Codex reviewers run without Codex's sandbox, so they can run the project's tests, and could reach anything on this PC.",web&&WEB,
+      who.reviewer==='codex'&&"Codex reviewers run without Codex's sandbox, so they can run the project's tests, "+FULL,web&&WEB,
       codex&&guard===true&&"Codex agents are held back from Git by Nova's guard. If Codex asks to review Nova's hooks, open a Codex window and accept it before you start.",
-      codex&&guard===false&&"Nothing but their instructions keeps a Codex agent from Git. Settings > Agents installs Nova's guard for Codex."].filter(Boolean).join(' ');}
+      who.reviewer==='codex'&&guard===false&&"Nothing but their instructions keeps a Codex reviewer from Git. Settings > Agents installs Nova's guard for Codex."].filter(Boolean).join(' ');}
   /* beside the button that gives a team its next goal: whether its agents ask is as it was started, or as Claude's own settings say
      now; '' when Nova knows of nothing that keeps them from asking */
   const unasking=(free,builder,mode)=>free?`"${FREE}" is on for this team. `+freeLine(true,{builder},mode):unasked(builder,mode);
@@ -457,7 +461,7 @@ const TMR=(()=>{
     const done=r.tasks.filter(t=>t.st==='done').length,q=asks(r).filter(q=>q.kind!=='program').length;
     const cmds=runs(r.setup,r.check);
     return(why?`The team could not go on. ${why}\n\n`:'')+`A team with several builders was at work in ${project} when Nova closed${old?'. Some of its work is merged':r.tasks.length?`, with ${done} of ${many(r.tasks.length,'task')} merged`:''}.`
-      +(q?` ${q===1?'1 question waits':q+' questions wait'} for you.`:'')+(r.free===true?` "${FREE}" is on for this team. It covers every agent now: orchestrator, builders and reviewers work without asking.`+(r.who.reviewer==='codex'?" Codex reviewers run without Codex's sandbox, and could reach anything on this PC.":'')+(web?' '+WEB:''):'')+(r.paused===true&&!gone?' It was paused, and "Go on" ends the pause too.':'')
+      +(q?` ${q===1?'1 question waits':q+' questions wait'} for you.`:'')+(r.free===true?` "${FREE}" is on for this team. It covers every agent now: orchestrator, builders and reviewers work without asking.`+(r.who.reviewer==='codex'?" Codex reviewers run without Codex's sandbox, "+FULL:'')+(web?' '+WEB:''):'')+(r.paused===true&&!gone?' It was paused, and "Go on" ends the pause too.':'')
       +(gone?' The project\'s folder is not there now. If you let the team go, its work stays in its own folders, and Nova names them.':cmds?` When it goes on, Nova runs ${cmds}.`:'')
       +(fresh?' Nova can keep only one team, so decide about this one before you start another.':'');}
   /* the question at Stop (stop) or Close: merged work that the project does not have. It says what throwing it away deletes.

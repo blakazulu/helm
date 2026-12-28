@@ -240,7 +240,7 @@ test.describe('What the start window of a team finds out (app)', { tag: ['@app',
       t = await open(page, dir);
       await t.several.click();
       await t.pick('reviewer', 'codex').click();
-      await expect(t.said).toContainText("Nothing but their instructions keeps a Codex agent from Git. Settings > Agents installs Nova's guard for Codex.");
+      await expect(t.said).toContainText("Nothing but their instructions keeps a Codex reviewer from Git. Settings > Agents installs Nova's guard for Codex.");
       expect(fs.readFileSync(claude, 'utf8')).toBe('{"permissions":{"defaultMode":"bypassPermissions"}}');
     } finally {
       for (const [f, b] of was) if (b) fs.writeFileSync(f, b); else fs.rmSync(f, { force: true });

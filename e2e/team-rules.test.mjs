@@ -354,7 +354,9 @@ test('flags: what each program starts with in each role, with the permission swi
 test('the line under the permission switch: every agent, and what it means for the programs that are picked', () => {
   const lead = 'For every agent: orchestrator, builders and reviewers. You are asked only for decisions, and before a push.', run = 'Builders and the git reviewer run commands and change files without asking. A command could reach outside their copy.';
   const who = (builder, reviewer = 'open', git = reviewer, manager = 'open') => ({ manager, builder, reviewer, git }), L = TMR.freeLine;
-  assert.equal(L(false, who('claude'), ''), lead + ' A command could reach outside their copy.');
+  /* off: what it would do, never as if it did */
+  const off = 'This is off, so whether an agent asks is up to its own settings. When it is on, no agent asks: orchestrator, builders and reviewers. You are then asked only for decisions, and before a push.';
+  assert.equal(L(false, who('claude'), ''), off + ' A command could then reach outside their copy.');
   assert.equal(L(true, who('open'), 'bypassPermissions'), lead + ' ' + run);
   /* a Claude that does not ask keeps the user's own MCP servers, whichever way it came to that; and it shows a warning once */
   const tools = 'Claude can also use the tools you connected to it (MCP servers) without asking, and Nova does not hold those back.';
@@ -364,20 +366,24 @@ test('the line under the permission switch: every agent, and what it means for t
   }
   /* a Claude that only reads asks nothing anyway */
   assert.ok(!/MCP|warning/.test(L(true, who('open', 'claude', 'open', 'claude'), '')));
-  for (const on of [true, false]) has(L(on, who('claude'), 'bypassPermissions'), lead + ' Claude already works without asking: its own settings say so. A command could reach outside their copy.');
+  const own = ' Claude already works without asking: its own settings say so. A command could reach outside their copy.'; has(L(true, who('claude'), 'bypassPermissions'), lead + own); assert.equal(L(false, who('claude'), 'bypassPermissions'), off + own);
+  /* that says nothing about a git reviewer of another program */
+  const git = 'The git reviewer runs commands and changes files without asking too.';
+  for (const g of ['codex', 'open']) has(L(true, who('claude', g), 'bypassPermissions'), own + ' ' + git); assert.ok(!L(true, who('claude', 'codex', 'claude'), 'bypassPermissions').includes(git));
   /* in auto it checks by itself what it does, and the switch takes that away too: so the switch is not said to change nothing */
   has(L(false, who('claude'), 'auto'), 'Claude already works without asking: its own settings say so.');
   assert.equal(L(true, who('claude'), 'auto'), L(true, who('claude'), 'acceptEdits'));
   /* a Codex reviewer, and only a reviewer */
   const box = "Codex reviewers run without Codex's sandbox, so they can run the project's tests, and could reach anything on this PC.";
-  has(L(true, who('claude', 'codex'), ''), box); assert.ok(!L(false, who('claude', 'codex'), '').includes('sandbox')); assert.ok(!L(true, who('codex', 'claude'), '').includes('sandbox'));
+  const mcp = 'They can also use the tools you connected to Codex (MCP servers) without asking, and Nova does not hold those back.';
+  has(L(true, who('claude', 'codex'), ''), box + ' ' + mcp); for (const w of [who('codex'), who('open', 'open', 'codex'), who('open', 'open', 'open', 'codex')]) assert.ok(!L(true, w, '').includes('MCP')); assert.ok(!L(false, who('claude', 'codex'), '').includes('sandbox')); assert.ok(!L(true, who('codex', 'claude'), '').includes('sandbox'));
   /* the websites, while agents have the browser */
   const web = "Agents may open any website in Nova's browser, also where you are signed in.";
   has(L(true, who('open'), '', { web: true }), web); assert.ok(!L(true, who('open'), '', { web: false }).includes('website')); assert.ok(!L(false, who('open'), '', { web: true }).includes('website'));
-  /* Git, for a Codex in any role: held back by Nova's hook, or by nothing. Not a word before Nova knows which */
-  const held = "Codex agents are held back from Git by Nova's guard. If Codex asks to review Nova's hooks, open a Codex window and accept it before you start.", loose = "Nothing but their instructions keeps a Codex agent from Git. Settings > Agents installs Nova's guard for Codex.";
+  /* Git, for a Codex: held back by Nova's hook in any role; without it a reviewer by nothing, and the others by Codex's sandbox. Not a word before Nova knows which */
+  const held = "Codex agents are held back from Git by Nova's guard. If Codex asks to review Nova's hooks, open a Codex window and accept it before you start.", loose = "Nothing but their instructions keeps a Codex reviewer from Git. Settings > Agents installs Nova's guard for Codex.";
   for (const w of [who('codex'), who('open', 'codex', 'open'), who('open', 'open', 'codex'), who('open', 'open', 'open', 'codex')]) {
-    has(L(true, w, '', { guard: true }), held); has(L(true, w, '', { guard: false }), loose);
+    has(L(true, w, '', { guard: true }), held); assert.equal(L(true, w, '', { guard: false }).includes(loose), w.reviewer === 'codex'); if (w.reviewer !== 'codex') assert.ok(!/from Git/.test(L(true, w, '', { guard: false })));
     for (const x of [L(true, w, '', { guard: null }), L(true, w, ''), L(false, w, '', { guard: false })]) assert.ok(!/Git\b/.test(x), x);
   }
   assert.ok(!/Git\b/.test(L(true, who('claude'), '', { guard: false })));
@@ -560,8 +566,8 @@ test('offer: says how far it was, what waits, and that its agents do not ask', (
   const k = TMR.keep(crew(), () => ''); has(TMR.offer(k, 'shop'), 'in shop', '1 of 2 tasks merged'); assert.ok(!/without asking|waits/.test(TMR.offer(k, 'shop')));
   /* also a team of the version before, whose switch was for its builders only: the same kept form, with free and nothing new */
   const free = TMR.offer({ ...k, free: true }, 'shop', '', { web: true });
-  has(free, '"Work without asking me for permission" is on for this team. It covers every agent now: orchestrator, builders and reviewers work without asking.', "Codex reviewers run without Codex's sandbox", "any website in Nova's browser"); assert.ok(!free.includes('Builders do not ask'));
-  const less = TMR.offer({ ...k, free: true, who: { ...k.who, reviewer: 'claude' } }, 'shop'); has(less, 'It covers every agent now'); assert.ok(!/sandbox|website/.test(less));
+  has(free, '"Work without asking me for permission" is on for this team. It covers every agent now: orchestrator, builders and reviewers work without asking.', "Codex reviewers run without Codex's sandbox", 'They can also use the tools you connected to Codex (MCP servers) without asking', "any website in Nova's browser"); assert.ok(!free.includes('Builders do not ask'));
+  const less = TMR.offer({ ...k, free: true, who: { ...k.who, reviewer: 'claude' } }, 'shop'); has(less, 'It covers every agent now'); assert.ok(!/sandbox|MCP|website/.test(less));
   assert.ok(!/sandbox|website|every agent/.test(TMR.offer(k, 'shop', '', { web: true })));
   has(TMR.offer({ ...k, asks: [{ id: 'q1', from: 'b2', to: 'user', kind: 'ask', st: 'open', at: 1 }] }, 'shop'), '1 question waits for you');
   has(TMR.offer(k, 'shop', 'In use.'), 'could not go on. In use.');
