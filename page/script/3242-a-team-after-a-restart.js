@@ -156,7 +156,7 @@ async function ttAskStop(a=null,own=true){
     try{r=await askChoice('Stop the team?','It is still at work. Work that is not merged stays in its folders.',[['cancel','Keep working',false,true],['tt-stop','Stop the team',true,false,true]]);}finally{T.asking=false;}
     if(r!=='tt-stop'||TT!==T||ttOver())return;T.clicked=Date.now();}
   const how=await ttEndAsk(true);if(how!==null&&TT===T&&!ttOver())ttStop(null,undefined,how);}
-/* the user's next goal, typed in the popup and not sent (part 3245). It goes with the team, or with the orchestrator's window */
+/* the user's next goal, typed in the card at the end and not sent (part 3245). It goes with the team, or with the orchestrator's window */
 const ttTyped=T=>!!T.pop?.querySelector('textarea').value.trim();
 /* true: the user closes team T */
 async function ttCloseSure(T){

@@ -3,7 +3,7 @@ import { expect, test } from '../fixtures';
 
 /**
  * The plan of a team with several builders as a map (round 103 C, part 3244) in the demo, which plays a made-up run (ttDemo): its cards
- * and lines, the popup for what needs the user and the agent that it opens, the window of the orchestrator, the narrow and the folded group, and the end with its popup (part 3245). What the cards and questions say is
+ * and lines, the popup for what needs the user and the agent that it opens, the window of the orchestrator, the narrow and the folded group, and the end with its card (part 3245). What the cards and questions say is
  * decided in TMR (e2e/team-rules.test.mjs). The same view with the real engine: team-tree.spec.ts.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -46,7 +46,7 @@ async function still(page: Page, f: () => Promise<void>) {
 }
 const drawn = (page: Page) => js(page, 'new Promise(r=>{ttPaint();requestAnimationFrame(()=>requestAnimationFrame(()=>r(1)));})');
 const settle = async (page: Page) => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
-/** the run to its end, where the popup comes */
+/** the run to its end, where the card comes */
 async function toEnd(page: Page) {
   await openAsk(page);
   await page.locator('.tt-ask').getByRole('button', { name: 'A table' }).click();
@@ -57,6 +57,7 @@ async function toEnd(page: Page) {
 const stay = async (page: Page) => {
   await page.locator('.tt-pop').getByRole('button', { name: 'Stay, I will say later' }).click();
   await expect(page.locator('.tt-pop')).toBeHidden();
+  await expect(page.locator('.tt-off')).toHaveText(/Goal reached\s*What is next\?/);
 };
 
 test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] }, () => {
@@ -487,15 +488,20 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
     }
   });
 
-  test('the goal is met: the popup in dark and light, everything in reach, Stay, What is next, and Send', async ({ preview }) => {
+  test('the goal is met: the card under the plan in dark and light, everything in reach, Stay, What is next, and Send', async ({ preview }) => {
     const { page } = preview;
     const size = page.viewportSize()!;
     try {
       await toQuestion(page);
       await toEnd(page);
-      const pop = page.getByRole('dialog', { name: 'The goal is met' }), field = pop.getByRole('textbox', { name: 'What is next?' }), send = pop.getByRole('button', { name: 'Send to the team' });
+      const pop = page.getByRole('region', { name: 'The goal is met' }), field = pop.getByRole('textbox', { name: 'What is next?' }), send = pop.getByRole('button', { name: 'Send to the team' });
       await expect(pop).toContainText(/Login stops after 5 tries[^]*In your project[^]*src\/auth\/limit\.ts[^]*Not committed\.[^]*Time[^]*2 builders[^]*Nothing is pushed\./);
       expect(await js(page, "!!document.activeElement.closest('.tt-pop')")).toBe(false);
+      // in the group, at its bottom, under the map, which is neither dimmed nor covered. Pause and Stop are gone from the bar
+      const under = () => js(page, "((g,p,m)=>TT.el.contains(TT.pop)&&m.bottom<=p.top+1&&m.height>=60&&p.bottom<g.bottom&&g.bottom-p.bottom<14&&p.left>g.left&&p.right<g.right)(...[TT.el,TT.pop,TT.el.querySelector('.tt-map')].map(e=>e.getBoundingClientRect()))");
+      expect(await under()).toBe(true);
+      expect(await js(page, "(m=>{const r=m.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+8);return m.contains(h)&&!m.inert;})(TT.el.querySelector('.tt-map'))")).toBe(true);
+      await expect(page.locator('.tm-acts button')).toHaveText(['Orchestrator', 'See changes', 'Fold']);
       await expect(send).toBeDisabled();
       // each word on its ground, and the ring is there
       for (const mode of ['dark', 'light']) {
@@ -512,6 +518,8 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await js(page, '(TT.rect.h=TM_LOW,teamFit(),1)');
       await page.waitForTimeout(400);
       expect(await out()).toEqual([]);
+      expect(await under()).toBe(true);
+      expect(await js(page, 'TT.pop.scrollHeight>TT.pop.clientHeight')).toBe(true);
       await field.scrollIntoViewIfNeeded();
       await expect(field).toBeInViewport();
       await page.setViewportSize({ width: 640, height: 900 });
@@ -520,18 +528,29 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await page.setViewportSize(size);
       await js(page, '(TT.rect.h=600,teamFit(),1)');
       await settle(page);
-      // Stay keeps the orchestrator and the map; a button in the bar brings back what was typed. Enter is a new line
+      // Stay keeps the orchestrator and the map; the line that is left brings back what was typed. Enter is a new line
       await field.click();
       await page.keyboard.type('Add a search');
       await page.keyboard.press('Enter');
       await page.keyboard.type('and a filter');
+      const high = () => js<number>(page, "TT.el.querySelector('.tt-map').offsetHeight"), had = await high();
       await stay(page);
-      const again = page.locator('.tm-acts').getByRole('button', { name: 'What is next?' });
+      const again = page.locator('.tt-off').getByRole('button', { name: 'What is next?' });
       await expect(again).toBeFocused();
+      expect(await high()).toBeGreaterThan(had + 100);
       expect(await js(page, 'TT.agents.filter(a=>a.t).map(a=>a.id).join()')).toBe('o');
       await again.click();
       await expect(field).toBeFocused();
       await expect(field).toHaveValue('Add a search\nand a filter');
+      // the orchestrator's window has the place of the map and most of the card's, and gives it back
+      await page.locator('.tm-acts [data-g=orch]').click();
+      expect(await shown(page)).toBe('o');
+      await expect(pop).toBeHidden();
+      await expect(again).toBeVisible();
+      await page.locator('.tm-acts [data-g=orch]').click();
+      await expect(pop).toBeVisible();
+      await expect(field).toHaveValue('Add a search\nand a filter');
+      await field.click();
       // Esc is Stay
       await settle(page);
       await page.keyboard.press('Escape');
@@ -546,7 +565,7 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await page.keyboard.press('Enter');
       await expect(pop).toBeVisible();
       await expect(field).toHaveValue(/Add a search\s+and a filter/);
-      // Tab and Enter after typing land on Close: it asks first, over the popup, and No keeps the popup and the text
+      // Tab and Enter after typing land on Close: it asks first, and No keeps the card and the text
       await settle(page);
       await field.focus();
       await page.keyboard.press('Tab');
@@ -558,11 +577,6 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await expect(sure).toHaveCount(0);
       await expect(pop).toBeVisible();
       await expect(field).toHaveValue(/Add a search\s+and a filter/);
-      // in the flat look its ground is that of Nova's questions
-      const look = await js<string>(page, 'SET.look');
-      await js(page, "(SET.look='flat',applySettings(),1)");
-      expect(await js(page, "(()=>{const d=document.createElement('div');d.className='dlg';document.body.append(d);const c=e=>getComputedStyle(e).backgroundColor,l=[c(d)===c(TT.pop.querySelector('.tt-card'))];d.remove();return l[0];})()")).toBe(true);
-      await js(page, `(SET.look='${look}',applySettings(),1)`);
       // another text size moves the buttons: they wait again
       const text = await js<number>(page, 'SET.size');
       await settle(page);
@@ -590,14 +604,14 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
 
   test('the ring at the end is drawn once, and with less motion or "Reduce effects" it is simply there', async ({ preview }) => {
     const { page } = preview;
-    const ring = () => js<string[]>(page, "[...document.querySelectorAll('.tt-ring *')].map(e=>getComputedStyle(e).animationName+' '+getComputedStyle(e).strokeDashoffset)");
+    const ring = () => js<string[]>(page, "[...document.querySelectorAll('.tt-pop .tt-ring *')].map(e=>getComputedStyle(e).animationName+' '+getComputedStyle(e).strokeDashoffset)");
     try {
       await toQuestion(page);
       await toEnd(page);
       await page.waitForTimeout(600);
       expect(await ring()).toEqual(['tt-ring 0px', 'tt-ring 0px']);
       await stay(page);
-      await page.locator('.tm-acts').getByRole('button', { name: 'What is next?' }).click();
+      await page.locator('.tt-off').getByRole('button', { name: 'What is next?' }).click();
       expect(await ring()).toEqual(['none 0px', 'none 0px']);
       await over(page);
       await js(page, '(SET.lite=true,applySettings(),1)');
@@ -610,7 +624,7 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await toQuestion(page);
       await toEnd(page);
       expect(await ring()).toEqual(['none 0px', 'none 0px']);
-      expect(await js(page, "getComputedStyle(document.querySelector('.tt-card')).scale")).toMatch(/^(1|none)$/);
+      expect(await js(page, "getComputedStyle(document.querySelector('.tt-pop')).scale")).toMatch(/^(1|none)$/);
     } finally {
       await js(page, '(SET.lite=false,applySettings(),1)');
       await page.emulateMedia({ reducedMotion: null });
@@ -618,7 +632,7 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
     }
   });
 
-  test('Stop ends the run, and the bar says that it was stopped', async ({ preview }) => {
+  test('Stop ends the run: the map stays, and a card says that it was stopped and what became of the work', async ({ preview }) => {
     const { page } = preview;
     try {
       await toQuestion(page);
@@ -629,8 +643,28 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await expect(page.locator('.tt-pop')).toHaveCount(0);
       await expect(page.locator('.tt-map')).toBeVisible();
       expect(await shown(page)).toBe('');
-      await expect(page.locator('.tm-acts button').last()).toHaveText('Fold');
+      await expect(page.locator('.tm-acts button')).toHaveText(['Orchestrator', 'Fold']);
+      const card = page.getByRole('region', { name: 'Stopped' }), put = card.getByRole('button', { name: 'Put it in the project' });
+      await expect(card.getByRole('heading', { name: 'Stopped' })).toBeVisible();
+      await expect(card).toContainText('Work that is not merged stays in its folders.');
+      await expect(put).toHaveCount(0);
+      expect(await js(page, "((p,m)=>m.bottom<=p.top+1)(...['.tt-halt','.tt-map'].map(s=>document.querySelector(s).getBoundingClientRect()))")).toBe(true);
+      // merged work that was kept: the button is there, for the user's own late click only
+      await js(page, "(globalThis.__put=ttPutNow,globalThis.__n=0,ttPutNow=e=>{if(e.isTrusted)__n++;},Object.assign(TT,{how:'keep',head:'h',start:'s',all:'x',work:['a'],m:'C:/w/t1/m'}),1)");
+      await still(page, async () => {
+        await drawn(page);
+        await put.click();
+        expect(await js(page, '__n')).toBe(0);
+      });
+      await settle(page);
+      await put.evaluate((b) => (b as HTMLElement).click());
+      expect(await js(page, '__n')).toBe(0);
+      await expect(card).toContainText("You kept the merged work in the team's own folder: C:/w/t1/m.");
+      await put.click();
+      expect(await js(page, '__n')).toBe(1);
+      await js(page, "(TT.how='',TT.head='',ttPaint(),1)");
     } finally {
+      await js(page, '(globalThis.__put&&(ttPutNow=__put),1)');
       await over(page);
     }
   });

@@ -14,7 +14,7 @@ const task = (id, files, needs = [], text = 'Do ' + id) => ({ id, title: 'T' + i
 /* of part 324 (the team of three) what goes on after a restart, the start, and what Nova AI can do (part 757) */
 const three = part('324-teams.js'), cut = (from, to) => three.slice(three.indexOf(from), three.indexOf(to));
 const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function teamSheet(', '  closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen') + 'sheetOpens(cwd,goal,fill);}\n' + cut('function teamUngroup(', 'function teamClose(') + cut('async function teamRuns(', '/* whether several builders can') + cut('async function teamStart(', '/* starts a member') + cut('/* ---- a team goes on after', '/* ---- the group on the board') + part('757-nova-s-team.js');
-/* the map on the board (part 3244), and the popup at the end (part 3245), with the engine, as in the page: with the place, the frame, the
+/* the map on the board (part 3244), and the card at the end (part 3245), with the engine, as in the page: with the place, the frame, the
    order and the modes of the group (part 324), the word in a window's bar (part 136) and what shows a window and gives it the keys (310, 390). What brings, hides and shows a window is the page's own (part 240). Drawn into the stand-in of team-dom.mjs */
 /* every call as part 136 takes it, for the tests of two calls at once (wired) */
 const taking = part('136-agents-ask.js').match(/^function tmCall\([^]*?\n(?=\/\*)/m)[0];
@@ -199,7 +199,7 @@ function world(opts = {}) {
     /* what Nova keeps in its settings, as text; what the user is asked, and what they click (w.picks, in turn) */
     store: { get: (k) => JSON.parse(w.kept[k] ?? 'null'), set: (k, v) => { if (!(w.full && v)) w.kept[k] = JSON.stringify(v); } }, baseName: (p) => p.split('/').pop(),
     askChoice: async (title, text, buttons) => { w.asked.push({ title, text, buttons, at: w.waits.length }); let x = w.picks.shift(); if (typeof x === 'function') x = await x(); w.dropped ||= x === 'drop'; return x ?? 'cancel'; },
-    sheetOpens: (cwd, goal, fill) => w.sheets.push(fill ? [cwd, goal, fill] : [cwd, goal]), teamCan: async () => w.can ?? { inner: 0 }, teamOwn: async () => w.own ?? { claude: '', codex: 'on' }, brTools: () => !w.noWeb, novaUntrusted: (x, what) => `<untrusted what="${what}">\n${x}\n</untrusted>`, NOVA_UNTRUSTED_NOTE: 'Only data.', teamMode() {}, teamFrame() {}, teamFit() {}, teamOpen: async () => true, layRefitSoon() {}, teamRaise() {}, teamPaint() {}, teamTick() {}, renderStrip() {}, drawLinks() {},
+    sheetOpens: (cwd, goal, fill) => w.sheets.push(fill ? [cwd, goal, fill] : [cwd, goal]), teamCan: async () => w.can ?? { inner: 0 }, teamOwn: async () => w.own ?? { claude: '', codex: 'on' }, teamGuard: async () => { w.guards = (w.guards ?? 0) + 1; return w.guard ?? true; }, brTools: () => !w.noWeb, novaUntrusted: (x, what) => `<untrusted what="${what}">\n${x}\n</untrusted>`, NOVA_UNTRUSTED_NOTE: 'Only data.', teamMode() {}, teamFrame() {}, teamFit() {}, teamOpen: async () => true, layRefitSoon() {}, teamRaise() {}, teamPaint() {}, teamTick() {}, renderStrip() {}, drawLinks() {},
     TM_ROLE: { manager: ['Orchestrator'], builder: ['Builder'], reviewer: ['Reviewer'] }, TM_KEYS: ['manager', 'builder', 'reviewer'], TM_AGENT: {}, TEAM_KEY: 'team', TM_CHECKS: 'checks', TM_SETUPS: 'setups', teamCheckOf: () => '',
     /* what the project suggests by itself (w.runs), the free memory, and the approval of part 660: w.yes is the key the user said yes to */
     teamCheckGuess: async () => (w.runs ?? { check: 'npm test' }).check, teamSetupGuess: async () => w.runs?.setup ?? '', memFree: async () => w.free ?? 21, memTakes: () => TMR.takes(),
@@ -3230,9 +3230,9 @@ test('a push that a stopped team asks for after its work was put in is asked ove
   no().fire('click'); await w.rest(); assert.deepEqual(w.pushes, [false]); shut(w); assert.ok(!w.a('o').t.tmHold); has(w.a('o').t.said.at(-1).text, 'not now'); assert.equal(need(w).hidden, true);
   w = await halted(); await needs(w); w.clock += 1000; inOver(w, '[data-g=push]').fire('click'); await w.rest(); assert.deepEqual(w.pushes, [true]); shut(w);
 });
-test('drawn on the board: a push is asked in the popup, once, beside the summary, and Look at it brings that back after Stay', async () => {
+test('drawn on the board: a push is asked in the card, once, beside the summary, and Look at it brings that back after Stay', async () => {
   const sum = 'Both parts are done, and 12 tests pass.', w = await seen(); await play(w, 80, sum); await w.rest(); assert.equal(w.E.TT.st, 'met'); await press(w, 'stay');
-  await w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); assert.ok(!shows(w)); assert.deepEqual([need(w).hidden, need(w).querySelector('.tt-ng').textContent], [false, 'Look at it']); assert.equal(w.E.TT.el.querySelectorAll('[data-g=push]').length, 0);
+  await w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); assert.ok(!shows(w)); assert.deepEqual([need(w).hidden, need(w).querySelector('.tt-ng').textContent], [false, 'Look at it']); assert.deepEqual(w.E.TT.el.querySelectorAll('[data-g=push]').filter((b) => !pop(w).contains(b)), []); assert.ok(folded(w));
   await needs(w); assert.ok(shows(w) && !open(w)); has(pop(w).textContent, sum, 'Commit and push?', 'Add both parts'); assert.equal(pop(w).querySelectorAll('[data-g=push]').length, 1);
   await press(w, 'nopush'); assert.deepEqual(w.pushes, [false]); has(pop(w).textContent, sum); assert.ok(!pop(w).textContent.includes('Commit and push?')); assert.equal(need(w).hidden, true); calm(w);
 });
@@ -3767,36 +3767,63 @@ test('an error while the old folders go is logged by its kind only, and the old 
   await w.E.ttSweep(); assert.deepEqual(oldFolders(w, T), []); await play(w); assert.equal(w.E.TT.st, 'met');
 });
 
-/* ---- the popup at the end (part 3245) ---- */
+/* ---- the card at the end (part 3245) ---- */
 const pop = (w) => w.E.TT.pop, shows = (w) => !!w.E.TT?.pop && w.P.board.contains(pop(w)) && !pop(w).hidden && pop(w).classList.contains('on');
 const inPop = (w, s) => pop(w).querySelector(s), its = (w, g) => inPop(w, '[data-g=' + g + ']'), field = (w) => inPop(w, 'textarea');
 const press = async (w, g, ms = 1000) => { w.clock += ms; its(w, g).fire('click'); await w.rest(); };
 const write = async (w, x) => { field(w).value = x; field(w).fire('input'); await w.rest(); };
 const key = async (w, k, more = {}) => { const e = { key: k, isTrusted: true, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...more }; for (const f of w.P.document.listeners.keydown ?? []) f(e); await w.rest(); return e.defaultPrevented; };
-const again = async (w) => { w.E.TT.el.querySelector('[data-g=next]').fire('click'); await w.rest(); };
+const line = (w) => w.E.TT.el.querySelector('.tt-off'), folded = (w) => !!line(w) && !line(w).hidden;
+const again = async (w) => { line(w).querySelector('[data-g=next]').fire('click'); await w.rest(); };
 const atEnd = async (o, summary = 'Both parts are done.') => { const w = await seen(o); await play(w, 80, summary); await w.rest(); assert.equal(w.E.TT.st, 'met'); return w; };
-const over = (w) => +pop(w).style.zIndex - Math.max(+w.E.TT.el.style.zIndex, ...w.P.tiles.filter((t) => t.tm).map((t) => +t.el.style.zIndex));
-test('the goal is met: the popup shows once, over the group, and takes no keys', async () => {
+test('the goal is met: the card shows once, at the bottom of the group, and takes no keys', async () => {
   const w = await seen(), own = w.P.document.createElement('input'), other = { el: w.P.document.createElement('section'), kind: 'term' }; own.focus(); await tick(w, 1); assert.equal(pop(w), undefined); w.P.tiles.push(other);
   await play(w, 80, 'Both <b>parts</b> are done.'); await w.rest(); calm(w);
-  assert.ok(shows(w)); assert.equal(w.P.document.activeElement, own); assert.equal(w.P.board.querySelectorAll('.tt-pop').length, 1);
+  assert.ok(shows(w) && !folded(w)); assert.equal(w.P.document.activeElement, own); assert.deepEqual([w.P.board.querySelectorAll('.tt-pop').length, w.P.board.querySelectorAll('.tt-dim').length, pop(w).parentElement === w.E.TT.el], [1, 0, true]);
   has(pop(w).textContent, 'The goal is met', 'Both <b>parts</b> are done.', 'In your project', 'a.txt', 'Not committed.', 'Checked', '"test" passed', '2 builders', 'Nothing is pushed.'); assert.equal(inPop(w, 'b'), null, 'text only');
   assert.equal(w.E.TT.el.querySelector('.tt-say').textContent, 'The goal is met.');
-  const o = w.a('o').t; assert.ok(over(w) > 0); w.E.front(o); assert.ok(over(w) > 0); w.E.front(other); assert.ok(+other.el.style.zIndex > +pop(w).style.zIndex); w.E.front(o); assert.ok(over(w) > 0);
-  /* where and how big the group is */
-  const { x, y, w: W, h } = w.E.TT.rect; assert.deepEqual([pop(w).style.transform, pop(w).style.width, pop(w).style.height], [`translate(${x}px,${y}px)`, W + 'px', h + 'px']);
+  /* the map over it stays, in its place and not dimmed, and nothing of the bar is for a team at work */
+  const T = w.E.TT, map = T.el.querySelector('.tt-map'); assert.deepEqual([map.inert, map.style.height, T.askH], [false, T.rect.h - 48 - 2 - 50 + 'px', 50]); assert.deepEqual(T.el.querySelector('.tm-acts').querySelectorAll('button').map((b) => b.textContent), ['Orchestrator', 'See changes', 'Fold']);
+  /* in a low group the map keeps a part, and the card gets the rest */
+  const max = () => parseInt(pop(w).style.maxHeight), was = max(); T.rect = { ...T.rect, h: 320, w: 600 }; w.E.fit(); assert.ok(max() < was && max() >= 140 && max() <= 320 - 48 - 20 - 60, String(max())); assert.deepEqual(['low', 'slim'].map((c) => pop(w).classList.contains(c)), [true, true]);
   assert.equal(its(w, 'nextsend').disabled, true); await write(w, '  \n '); assert.equal(its(w, 'nextsend').disabled, true); await write(w, 'x'); assert.equal(its(w, 'nextsend').disabled, false);
 });
-test('the popup lies over the team without passing the windows above it', async () => {
+test('the card comes without passing the windows above the team', async () => {
   const w = await seen(), other = { el: w.P.document.createElement('section'), kind: 'term' }; w.P.tiles.push(other); const g = hold(w, 'teamResult'), p = play(w); await spin(() => g.in);
   /* the user is in it while the result is written */
-  w.E.front(other); g.go(); await p; await w.rest(); assert.ok(shows(w) && over(w) > 0); assert.ok(+other.el.style.zIndex > +pop(w).style.zIndex);
+  w.E.front(other); g.go(); await p; await w.rest(); assert.ok(shows(w)); assert.ok(+other.el.style.zIndex > +w.E.TT.el.style.zIndex);
+});
+test('under what was done stands the rest of the result: what was accepted with problems and why, what was left out, and good to know', async () => {
+  const w = await atEnd(), T = w.E.TT, more = () => inPop(w, '.tt-more'); has(more().textContent, 'Good to know'); assert.ok(!/Accepted|Left out/.test(more().textContent));
+  T.tasks[0].left = { why: 'Rare', text: 'It <b>starts</b> again' }; T.out = [{ file: 'c', reason: 'The user changed it' }]; T.modes = ['run.sh']; w.clock += 1000; w.E.popKeys(); await w.rest();
+  assert.equal(more().hidden, false); has(more().textContent, 'Accepted with problems', 'Rare', 'It <b>starts</b> again', 'Left out by the git reviewer', 'c: The user changed it', 'Good to know', 'run.sh'); assert.equal(more().querySelector('b'), null, 'text only');
+  /* what the card says already is not said twice, and new facts make the buttons wait */
+  assert.equal(pop(w).textContent.split('ot committed').length, 2); assert.ok(inPop(w, '.tt-told').contains(more())); its(w, 'stay').fire('click'); await w.rest(); assert.ok(shows(w)); calm(w);
+});
+test('a team that was stopped has a card that says so, with what became of its work', async () => {
+  const w = await seen(), T = w.E.TT, halt = () => T.el.querySelector('.tt-halt'), put = () => halt().querySelector('[data-g=putin]'); await w.whole('b1', 'v1', ['a']); await w.rest(); assert.equal(halt(), null); w.picks = ['keep']; w.E.ttAskStop(null, true); await w.rest();
+  assert.deepEqual([halt().hidden, halt().parentElement === T.el, pop(w), line(w), T.el.querySelector('.tt-map').inert], [false, true, undefined, null, false]); has(halt().textContent, 'Stopped', "You kept the merged work in the team's own folder", 'Work that is not merged stays in its folders.', 'Put it in the project');
+  assert.deepEqual(T.el.querySelector('.tm-acts').querySelectorAll('button').map((b) => b.textContent), ['Orchestrator', 'Fold']);
+  /* the button takes a late, single click of the user's own, for where it is now */
+  const none = async (why, ms, ...a) => { w.clock += ms; put().fire('click', ...a); await w.rest(); assert.equal(T.how, 'keep', why); };
+  await none('just came', 0); await none('script', 1000, false); await none('double', 1000, true, { detail: 2 }); T.rect = { ...T.rect, h: 500 }; w.clock += 1000; w.E.fit(); await none('moved', 0); w.clock += 1000; w.E.mode('fold'); assert.equal(halt().hidden, true); w.E.mode('open'); assert.equal(halt().hidden, false); await none('came back', 0);
+  /* over the map a window has the place alone */
+  await orch(w); assert.equal(halt().hidden, true); await orch(w); assert.equal(halt().hidden, false);
+  w.clock += 1000; put().focus(); put().fire('click'); await w.rest(); assert.deepEqual([T.st, T.halted, halt().hidden, put().parentElement.hidden, w.P.document.activeElement === halt().querySelector('.tt-told')], ['met', true, false, true, true]); has(halt().textContent, 'Stopped', "The team's work is in your project"); calm(w);
+  /* nothing was merged: there is nothing to put in */
+  const v = await seen(); v.E.ttStop(); await v.rest(); const el = v.E.TT.el.querySelector('.tt-halt'); assert.deepEqual([el.hidden, el.querySelector('.tt-pb').hidden], [false, true]); calm(v);
+});
+test("while the orchestrator's window lies over the map the card is one line, and What is next? takes the window away", async () => {
+  const w = await atEnd(); await write(w, 'Add a search'); await orch(w); assert.deepEqual([shows(w), folded(w), showing(w)], [false, true, ['o']]); await orch(w); assert.deepEqual([shows(w), folded(w), showing(w)], [true, false, []]);
+  await orch(w); await again(w); assert.deepEqual([shows(w), folded(w), showing(w), field(w).value, w.P.document.activeElement === field(w)], [true, false, [], 'Add a search', true]);
+  /* a push that is asked now stands over the line, and Look at it brings the question */
+  await orch(w); w.call('o', 'ship', { message: 'x' }); await w.rest(); assert.deepEqual([folded(w), need(w).hidden, need(w).style.bottom], [true, false, '60px']); await needs(w); assert.deepEqual([shows(w), need(w).hidden, showing(w)], [true, true, []]); has(pop(w).textContent, 'Commit and push?'); calm(w);
 });
 test('Stay leaves the orchestrator, the map and What is next?', async () => {
   const w = await atEnd(); await write(w, 'Add a search'); await press(w, 'stay'); assert.ok(!shows(w)); assert.deepEqual(w.P.tiles.map((t) => t.role), ['lead']);
   await tick(w, 2); w.E.TT.kept.push({ file: 'a', at: 'b' }); await w.call('o', 'get_work'); w.E.front(w.a('o').t); assert.ok(!shows(w), 'it stays away');
-  const read = w.E.TT.el.querySelector('.tm-acts'), acts = () => read.querySelectorAll('button').map((b) => b.textContent).join(', '); assert.equal(acts(), 'Orchestrator, See changes, What is next?, Fold'); assert.equal(step(w, 'o'), 'Finishing'); assert.equal(TMR.word(w.E.TT, w.a('o')).w, 'Waiting for your next goal');
-  await again(w); assert.ok(shows(w)); assert.equal(acts(), 'Orchestrator, See changes, Fold'); assert.equal(field(w).value, 'Add a search'); assert.equal(w.P.document.activeElement, field(w), 'their own click: the keys go to the field');
+  const read = line(w), acts = () => w.E.TT.el.querySelector('.tm-acts').querySelectorAll('button').map((b) => b.textContent).join(', '); assert.ok(folded(w)); assert.equal(read.textContent, 'Goal reachedWhat is next?'); assert.equal(acts(), 'Orchestrator, See changes, Fold'); assert.equal(step(w, 'o'), 'Finishing'); assert.equal(TMR.word(w.E.TT, w.a('o')).w, 'Waiting for your next goal');
+  await again(w); assert.ok(shows(w) && !folded(w)); assert.equal(acts(), 'Orchestrator, See changes, Fold'); assert.equal(field(w).value, 'Add a search'); assert.equal(w.P.document.activeElement, field(w), 'their own click: the keys go to the field');
   /* Esc is Stay, with the keys in the popup or nowhere */
   w.clock += 1000; assert.equal(await key(w, 'Escape'), true); assert.ok(!shows(w)); assert.equal(w.P.document.activeElement, read.querySelector('[data-g=next]')); assert.equal(await key(w, 'Escape'), false);
   await again(w); w.P.document.activeElement = null; w.clock += 1000; await key(w, 'Escape'); assert.ok(!shows(w)); assert.equal(w.P.document.activeElement, null);
@@ -3849,9 +3876,15 @@ test('Send begins the next goal', async () => {
   const h = slow(v, 'teamCan'); v.clock += 1000; its(v, 'nextsend').fire('click'); await spin(() => h.in); assert.deepEqual([V.nexting, its(v, 'nextsend').disabled, its(v, 'stay').disabled, f.readOnly], [true, true, true, true]); v.clock += 1000; await key(v, 'Escape'); assert.ok(shows(v)); h.go(); await v.rest(); assert.notEqual(v.E.TT, V); assert.equal(v.E.TT.goal, 'Add a search');
 });
 test('beside Send stands when the builders of the next goal will work without asking, and nothing when they ask', async () => {
-  const line = (w) => (inPop(w, '.tt-free').hidden ? '' : inPop(w, '.tt-free').textContent);
-  assert.equal(line(await atEnd()), ''); assert.equal(line(await atEnd({ free: true })), TMR.unasking(true, 'claude', ''));
-  const w = await seen(); w.own = { claude: 'auto', codex: 'on' }; await play(w); await w.rest(); assert.equal(line(w), TMR.unasking(false, 'claude', 'auto'));
+  const line = (w) => (inPop(w, '.tt-free').hidden ? '' : inPop(w, '#tt-free').textContent), all = (w) => (inPop(w, 'details').hidden ? '' : inPop(w, 'details').lastElementChild.textContent), own = TMR.unasking(false, { builder: 'claude' }, 'auto').head;
+  assert.equal(line(await atEnd()), '');
+  /* the switch is on: one line, and behind More word for word what the start window says, for all the programs of the team, the websites and the guard for Git */
+  for (const [guard, noWeb] of [[true, false], [false, true]]) {
+    const f = await seen({ free: true }); Object.assign(f, { guard, noWeb }); await play(f); await f.rest(); const who = f.E.TT.who; assert.equal(who.reviewer, 'codex'); assert.equal(line(f), '"Work without asking me for permission" is on for this team.'); assert.equal(all(f), TMR.freeLine(true, who, '', { web: !noWeb, guard }));
+    has(all(f), "Codex reviewers run without Codex's sandbox", guard ? "held back from Git by Nova's guard" : 'keeps a Codex reviewer from Git'); assert.equal(all(f).includes('any website'), !noWeb); calm(f); }
+  /* without Codex nobody looks at its hooks */
+  const n = await seen({ free: true, who: { manager: 'claude', builder: 'claude', reviewer: 'claude' } }); await play(n); await n.rest(); assert.deepEqual([shows(n), n.guards], [true, undefined]);
+  const w = await seen(); w.own = { claude: 'auto', codex: 'on' }; await play(w); await w.rest(); assert.deepEqual([line(w), all(w)], [own, '']);
   /* the settings changed while Nova was hidden */
   const { document: d } = w.P, turn = (x) => { d.hidden = x; for (const f of d.listeners.visibilitychange) f(); }; turn(true); w.own = { claude: '', codex: 'on' }; turn(false); await w.rest(); assert.equal(line(w), '');
   /* until Nova knows, nothing can be sent */
@@ -3878,9 +3911,9 @@ test('how long the team was at it: without its pauses, and nothing after a resta
   assert.ok(!('began' in (kept(await two()) ?? {}))); const v = await seen(); await v.get('b1'); await goOn(v); await play(v); await v.rest(); assert.equal(v.E.TT.took, 0); assert.ok(!pop(v).textContent.includes('Time'));
   await write(v, 'More'); await press(v, 'nextsend'); assert.ok(v.E.TT.began > 0);
 });
-test('the keyboard comes from the bar of windows to the popup, and Look at it to the question in it', async () => {
-  const w = await atEnd(); w.E.keys(); assert.equal(w.P.document.activeElement, field(w), 'never a button'); w.call('o', 'ship', { message: 'x' }); await w.rest(); await needs(w); assert.ok(inPop(w, '.tt-told').contains(w.P.document.activeElement));
-  await press(w, 'stay'); await needs(w); assert.ok(shows(w) && inPop(w, '.tt-told').contains(w.P.document.activeElement));
+test('the keyboard comes from the bar of windows to the card, and Look at it to the question in it', async () => {
+  const w = await atEnd(); w.E.keys(); assert.equal(w.P.document.activeElement, field(w), 'never a button'); w.call('o', 'ship', { message: 'x' }); await w.rest(); assert.equal(need(w).hidden, true, 'the card asks it');
+  await press(w, 'stay'); assert.equal(need(w).hidden, false); await needs(w); assert.ok(shows(w) && inPop(w, '.tt-told').contains(w.P.document.activeElement));
 });
 test('two presses of Enter on the bar of windows close nothing', async () => {
   const w = await atEnd(), T = w.E.TT; await write(w, 'Add a search'); w.clock += 1000; w.E.keys(); w.clock += 200;
@@ -3920,7 +3953,7 @@ test('without a next goal typed a team whose goal is met closes as before: no qu
 });
 test("Enter twice on Orchestrator under the popup never reaches its terminal", async () => {
   const w = await atEnd(), t = w.a('o').t; let keys = 0; t.term.focus = () => { keys++; };
-  for (let i = 0; i < 2; i++) { w.clock += 200; w.E.TT.el.querySelector('[data-g=orch]').focus(); await orch(w, { detail: 0 }); } assert.deepEqual([keys, shows(w), showing(w)], [0, true, []]); assert.ok(over(w) > 0); calm(w);
+  for (let i = 0; i < 2; i++) { w.clock += 200; w.E.TT.el.querySelector('[data-g=orch]').focus(); await orch(w, { detail: 0 }); } assert.deepEqual([keys, shows(w), showing(w)], [0, true, []]); calm(w);
 });
 test('after a push the popup and Nova AI say so', async () => {
   const w = await atEnd(); has(pop(w).textContent, 'Not committed.'); w.call('o', 'ship', { message: 'Add both parts' }); await w.rest(); await press(w, 'push');
@@ -3952,15 +3985,15 @@ test('what moves or changes under the pointer takes no click yet', async () => {
   /* the facts changed, and nothing else did */
   const v = await atEnd(); v.clock += 1000; v.E.TT.pushed = { ok: true, to: 'main' }; v.E.popKeys(); await v.rest(); has(pop(v).textContent, 'Committed and pushed'); await none(v, 'stay', 'other facts');
   /* Look at it scrolls to the question */
-  const u = await atEnd(); u.call('o', 'ship', { message: 'x' }); await u.rest(); await needs(u); await none(u, 'push', 'scrolled');
+  const u = await atEnd(); u.call('o', 'ship', { message: 'x' }); await u.rest(); await press(u, 'stay'); await needs(u); await none(u, 'push', 'scrolled');
 });
 test('Nova AI never reads what is typed in the popup', async () => {
   const w = await atEnd(), see = part('690-nova-sees-and-uses-app.js'), ok = (x = see) => new Function(['SEE_QUIET', 'SEE_SECRET', 'seeValOk'].map((n) => x.match(new RegExp('^const ' + n + '=.*$', 'm'))[0]).join('\n') + ';return seeValOk;')(); field(w).placeholder = field(w).getAttribute('placeholder');
   assert.equal(ok()(field(w)), false); assert.equal(ok(see.replace(',.tt-pop textarea', ''))(field(w)), true, 'that rule is what keeps it');
 });
 test('the line about asking is read again when Nova gets the focus', async () => {
-  const w = await atEnd(), line = () => (inPop(w, '.tt-free').hidden ? '' : inPop(w, '.tt-free').textContent); assert.equal(line(), ''); await write(w, 'x');
-  w.clock += 1000; w.own = { claude: 'auto', codex: 'on' }; w.win.focus(); await w.rest(); assert.equal(line(), TMR.unasking(false, 'claude', 'auto')); const T = w.E.TT; its(w, 'nextsend').fire('click'); await w.rest(); assert.equal(w.E.TT, T, 'that line came only now');
+  const w = await atEnd(), line = () => (inPop(w, '.tt-free').hidden ? '' : inPop(w, '#tt-free').textContent); assert.equal(line(), ''); await write(w, 'x');
+  w.clock += 1000; w.own = { claude: 'auto', codex: 'on' }; w.win.focus(); await w.rest(); assert.equal(line(), TMR.unasking(false, { builder: 'claude' }, 'auto').head); const T = w.E.TT; its(w, 'nextsend').fire('click'); await w.rest(); assert.equal(w.E.TT, T, 'that line came only now');
   /* put away, or no popup: nothing is read */
   w.clock += 1000; await press(w, 'stay'); let n = 0; Object.defineProperty(w, 'own', { get() { n++; return { claude: '', codex: 'on' }; } }); w.win.focus(); await w.rest(); assert.equal(n, 0); const v = await seen(); v.win.focus(); await v.rest();
 });

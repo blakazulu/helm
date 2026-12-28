@@ -692,7 +692,7 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
     });
   });
 
-  test("a push is asked in the popup beside the summary, and the orchestrator's window has the word of its step", async ({ app, sandbox }) => {
+  test("a push is asked in the card beside the summary, and the orchestrator's window has the word of its step", async ({ app, sandbox }) => {
     const { page } = app;
     await withTeam(page, sandbox, 'tree-push', { builders: 1, reviewers: 1, all: 6 }, async (t) => {
       const word = page.locator('.tile.ttw .ck-lb').first(), row = () => js<string>(page, "TMR.flat(TMR.tree(TT,true)).find(r=>r.id==='o').step.toUpperCase()");
@@ -714,8 +714,8 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       await t.call('o', 'get_work');
       expect(await t.call('o', 'goal_met', { summary: 'Part 1 is written.\n\n' + 'A line of the summary.\n'.repeat(40) + 'All 12 tests pass.' })).toContain("in the user's project");
       await expect(word).toHaveText('WAITING FOR YOUR NEXT GOAL');
-      // the popup at the end has the summary too, and the question comes into it: in view, and what is typed stays
-      const pop = page.getByRole('dialog', { name: 'The goal is met' }), field = pop.getByRole('textbox', { name: 'What is next?' }), wait = async () => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+      // the card at the end has the summary too, and the question comes into it: in view, and what is typed stays
+      const pop = page.getByRole('region', { name: 'The goal is met' }), field = pop.getByRole('textbox', { name: 'What is next?' }), wait = async () => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
       await expect(pop).toContainText('All 12 tests pass.');
       await field.click();
       await page.keyboard.type('Add part 2');
@@ -726,7 +726,7 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       await wait();
       await pop.getByRole('button', { name: 'Stay, I will say later' }).click();
       await expect(pop).toBeHidden();
-      // "Look at it" brings the popup back, with the question in view and what was typed
+      // "Look at it" brings the card back, with the question in view and what was typed
       await wait();
       await page.getByRole('button', { name: 'The orchestrator asks to push the work. Look at it' }).click();
       await expect(pop).toContainText(/Part 1 is written\.[^]*All 12 tests pass\.[^]*Commit and push\?[^]*Add part 1/);
@@ -744,7 +744,7 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
   test('after the goal: Stay, then a next goal with the same orchestrator', async ({ app, sandbox }) => {
     const { page } = app;
     await withTeam(page, sandbox, 'tree-next', { builders: 1, reviewers: 1, all: 6 }, async (t) => {
-      const pop = page.getByRole('dialog', { name: 'The goal is met' }), wait = async () => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+      const pop = page.getByRole('region', { name: 'The goal is met' }), wait = async () => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
       const round = async (file: string, text: string) => {
         expect(await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', [file])] })).not.toMatch(/^ERR/);
         await t.call('b1', 'get_work');
@@ -769,7 +769,7 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       expect(await js(page, 'TT.agents.filter(a=>a.t).map(a=>a.id).join()+tiles.includes(__o)')).toBe('otrue');
       // nobody but the user gives it more work
       expect(await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['b.txt'])] })).toMatch(/^ERR .*What is next\?/);
-      await page.locator('.tm-acts').getByRole('button', { name: 'What is next?' }).click();
+      await page.locator('.tt-off').getByRole('button', { name: 'What is next?' }).click();
       await page.keyboard.type('Part b too');
       await wait();
       await pop.getByRole('button', { name: 'Send to the team' }).click();
@@ -810,8 +810,9 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
         await pick.click();
         await expect.poll(() => js(page, "TT.st!=='run'")).toBe(true);
         await js(page, 'Promise.resolve(TT.ending).then(()=>1)');
-        // kept: the bar puts it in after all as long as the team is open
-        const put = page.locator('.tm-acts').getByRole('button', { name: 'Put it in the project' });
+        // kept: the card of the stopped team puts it in after all as long as the team is open
+        await expect(page.locator('.tt-halt')).toContainText('Stopped');
+        const put = page.locator('.tt-halt').getByRole('button', { name: 'Put it in the project' });
         await expect(put).toHaveCount(how === 'keep' || how === 'later' ? 1 : 0);
         if (how === 'later') {
           await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));

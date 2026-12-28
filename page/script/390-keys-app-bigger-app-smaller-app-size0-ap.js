@@ -142,7 +142,7 @@ const hkOwn=t=>!ttOf(t)||t===ttTile();
 /* the windows in the bar's order, then the open files (the Files list); hkAll: every agent's of a team too, for Nova AI's names */
 const hkOrder=()=>hkAll().filter(hkOwn),hkAll=()=>{const ts=tiles.filter(t=>hkLive(t)&&t.kind!=='watch');return [...ts.filter(t=>t.kind!=='file'),...ts.filter(t=>t.kind==='file')];};
 function hkOn(f){if(hkLive(front))f(front);else toast('No window in front');}
-/* the keys go to the window: its terminal, or the window itself (a file), or the popup that lies over it (part 3245), or the group of a team when
+/* the keys go to the window: its terminal, or the window itself (a file), or the card at a team's end (part 3245), or the group of a team when
    its window does not show */
 function hkFocus(t){if(ttPopKeys(t))return;if(t.mz&&ttOf(t)){ttKeys();return;}if(t.term){t.term.focus();return;}if(!t.el.hasAttribute('tabindex'))t.el.tabIndex=-1;t.el.focus({preventScroll:true});}
 function hkShow(t){jump(t,true);hkFocus(t);}

@@ -427,8 +427,9 @@ const TMR=(()=>{
       codex&&guard===true&&"Codex agents are held back from Git by Nova's guard. If Codex asks to review Nova's hooks, open a Codex window and accept it before you start.",
       who.reviewer==='codex'&&guard===false&&"Nothing but their instructions keeps a Codex reviewer from Git. Settings > Agents installs Nova's guard for Codex."].filter(Boolean).join(' ');}
   /* beside the button that gives a team its next goal: whether its agents ask is as it was started, or as Claude's own settings say
-     now; '' when Nova knows of nothing that keeps them from asking */
-  const unasking=(free,builder,mode)=>free?`"${FREE}" is on for this team. `+freeLine(true,{builder},mode):unasked(builder,mode);
+     now: {head, more}, one line, and all that the start window says about it (o: web and guard, as there). '' when Nova knows of
+     nothing that keeps them from asking */
+  const unasking=(free,who,mode,o)=>free?{head:`"${FREE}" is on for this team.`,more:freeLine(true,who,mode,o)}:{head:unasked(who.builder,mode),more:''};
   const noteLine=(files,inner)=>(files?`The builders also see your ${files} uncommitted file${files>1?'s':''}. `:'')
     +(inner?`${inner} git project${inner>1?'s':''} inside this one ${inner>1?'are':'is'} left out of their copies. `:'')+'Nova asks before it commits or pushes.';
   /* the tip of a program that takes gb. It holds for the team of three too, which does not wait */
@@ -636,7 +637,7 @@ const TMR=(()=>{
     return rests(S,a)?rest(S):a.role==='orchestrator'?step(a):a.role==='builder'?'owns '+(S.tasks.find(t=>t.id===a.task)?.files.join(', ')||'no files'):a.role==='git'?'works in the merge folder':'opened by '+(o?lower(o):'a builder')+', cannot change files';}
   /* how long: 45 s, 7 min 20 s, 1 h 5 min */
   function lasted(ms){const s=Math.max(1,Math.round(ms/1000)),m=Math.floor(s/60),two=(a,x,b,y)=>a+' '+x+(b?' '+b+' '+y:'');return m>=60?two(Math.floor(m/60),'h',m%60,'min'):m?two(m,'min',s%60,'s'):s+' s';}
-  /* the goal is met, for the popup that asks what is next (part 3245): {text, put, rest}, only what Nova knows. put, the files in the
+  /* the goal is met, for the card that asks what is next (part 3245): {text, put, rest}, only what Nova knows. put, the files in the
      project: {l, more, small}; rest: {head, l}, its lines. S.took: 0 when the time is not known; S.pushed: {ok, to}, how the last push
      went. After one that failed Nova does not know whether there is a commit */
   const PUT=8,sent=S=>S.pushed?.ok?`Committed and pushed (${S.pushed.to}).`:'';

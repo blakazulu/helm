@@ -1,35 +1,45 @@
-/* the goal is met (round 96 B, part 3245): what was done and what is next, over the group of a team with several builders. It comes as
-   a question of Nova's does (.dlg, .peek-scrim) */
-.tt-pop{position:absolute;left:0;top:0;display:grid;grid-template:100%/100%;place-items:center;border-radius:18px;overflow:hidden}.tt-pop[hidden]{display:none}
-.tt-dim{position:absolute;inset:0;background:var(--dim300);opacity:0;transition:opacity 220ms ease-out}.tt-pop.on .tt-dim{opacity:1}
-.tt-card{position:relative;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);width:min(600px,calc(100% - 24px));max-height:calc(100% - 24px);border-radius:18px;
-  background:light-dark(#fdfdfd,#28282f);box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px var(--hair),0 30px 70px var(--sh550);opacity:0;scale:.96;transition:opacity 160ms ease-out,scale 260ms var(--spring)}
-.tt-pop.on .tt-card{opacity:1;scale:1}
+/* the end of a team with several builders (part 3245), at the bottom of its group, under the map: the card of a goal that is met, its one
+   line after Stay, and the card of a stopped team. How high they may be is set there (ttEndFit) */
+.tt-end{--on:color-mix(in srgb,var(--green) 13%,light-dark(#fff,#1e1e27));position:absolute;left:10px;right:10px;bottom:10px;border:1.5px solid color-mix(in srgb,var(--green) 50%,transparent);border-radius:16px;font-size:calc(12.25px*var(--k));
+  background:linear-gradient(120deg,var(--on),light-dark(#f3f5fa,#22253a)) border-box}.tt-end[hidden]{display:none}
+.tt-pop,.tt-halt{display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);overflow:hidden}
+.tt-halt{--on:light-dark(#fff,#24242e);border:1px solid var(--i150);background:var(--on)}
+/* it comes as a question of Nova's does (.dlg) */
+.tt-pop{opacity:0;scale:.96;transition:opacity 160ms ease-out,scale 260ms var(--spring)}.tt-pop.on{opacity:1;scale:1}
 /* it scrolls; the field and the buttons always show */
-.tt-told{position:relative;min-height:0;padding:22px 24px 0;overflow:auto;border-radius:18px 18px 0 0;font-size:calc(12.25px*var(--k))}
-.tt-ph{display:flex;align-items:flex-start;gap:14px}.tt-ph>div{min-width:0}.tt-ph h3{margin:0;font-size:calc(16.5px*var(--k));font-weight:600}
-.tt-pop p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.tt-sum{margin-top:4px!important;color:var(--dim)}.tt-pop p[hidden]{display:none}
-.tt-ring{flex:none;width:44px;height:44px;fill:none;stroke:var(--green);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
-.tt-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px 18px;margin-top:16px;padding:14px 16px;border-radius:13px;background:var(--i060)}.slim .tt-cols{grid-template-columns:minmax(0,1fr)}
-.tt-cols h4{margin:0 0 3px;font-size:calc(11px*var(--k));font-weight:600;color:var(--dim)}.tt-cols p+h4{margin-top:12px}
+.tt-told{position:relative;min-height:0;padding:16px 18px 0;overflow:auto;border-radius:16px 16px 0 0}.tt-halt .tt-told{padding-bottom:14px}
+.tt-ph{display:flex;align-items:flex-start;gap:13px}.tt-ph>div{min-width:0}.tt-told h3{margin:0;font-size:calc(16.5px*var(--k));font-weight:600}
+.tt-end p{margin:0;max-width:78ch;overflow-wrap:anywhere;white-space:pre-wrap}.tt-end .tt-sum{margin-top:3px;color:var(--dim)}.tt-end p[hidden]{display:none}
+.tt-ring{flex:none;width:40px;height:40px;fill:none;stroke:var(--green);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.tt-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px 22px;margin-top:12px}.slim .tt-cols{grid-template-columns:minmax(0,1fr)}
+.tt-end h4{margin:0 0 3px;font-size:calc(11px*var(--k));font-weight:600;color:var(--dim)}.tt-end p+h4{margin-top:10px}
 .tt-put ul{margin:0 0 6px;padding:0;list-style:none;font:calc(11px*var(--k))/1.6 var(--mono)}.tt-put li{overflow-wrap:anywhere}.tt-put p{color:var(--dim)}
+/* what else there is to know of the result */
+.tt-more{margin-top:12px;padding-top:12px;border-top:1px solid var(--hair)}.tt-more[hidden]{display:none}.tt-more p+p{margin-top:4px}.tt-halt .tt-more{margin-top:8px;padding:0;border:0}
 /* the question about a push, the same as that of the team of three (.tm-read) */
-.tt-ship{margin-top:16px;padding-top:14px;border-top:1px solid var(--hair)}.tt-ship[hidden]{display:none}
+.tt-ship{margin-top:14px;padding-top:12px;border-top:1px solid var(--hair)}.tt-ship[hidden]{display:none}
 .tt-ship h3{margin:0 0 4px;font-size:calc(13.5px*var(--k));font-weight:600}.tt-ship b{display:block;margin:10px 0 4px;font-weight:600}
 .tt-ship pre{margin:0;padding:9px 12px;border-radius:10px;background:var(--i060);font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 .tt-ship ul{margin:0;padding:0;list-style:none;color:var(--dim)}.tt-ship li{overflow-wrap:anywhere}.tt-ship .tm-b{margin-top:12px}
-.tt-next{padding:14px 24px 20px;font-size:calc(12.25px*var(--k))}.tt-next label{display:block;font-weight:600}
-.tt-next textarea{display:block;width:100%;min-height:calc(50px*var(--k));margin-top:6px;padding:9px 12px;border:0;border-radius:11px;background:var(--w280);box-shadow:inset 0 0 0 1px var(--hair);color:var(--text);font:inherit;font-weight:400;resize:none}
+/* its buttons always show */
+.tt-pop .tt-ship .tm-b{position:sticky;bottom:0;width:max-content;max-width:100%;margin-top:6px;padding:6px 8px 6px 0;border-radius:0 11px 11px 0;background:var(--on)}.tt-pop.low .tt-ship .tm-b{bottom:calc(29px*var(--k) + 22px)}
+.tt-next{padding:12px 18px 14px}.tt-next label{display:block;font-weight:600}
+.tt-next textarea{display:block;width:100%;min-height:calc(46px*var(--k));margin-top:6px;padding:8px 12px;border:0;border-radius:11px;background:var(--w280);box-shadow:inset 0 0 0 1px var(--hair);color:var(--text);font:inherit;font-weight:400;resize:none}
 .tt-next textarea::placeholder{color:var(--dim)}
-.tt-free{margin-top:10px!important;color:light-dark(#985a04,#ffc069);font-size:calc(11px*var(--k))}
-.tt-pb{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.tt-pb span{flex:1}.tt-pb .mini{height:calc(30px*var(--k));padding:0 14px;border-radius:9px;font-size:calc(12px*var(--k))}
-.tt-pop :is(.mini,textarea,.tt-told):focus-visible{outline:2px solid var(--blue);outline-offset:1px}.tt-told:focus-visible{outline-offset:-2px}
+/* whether the agents of the next goal ask: one line, and all of it behind More */
+.tt-free{margin-top:8px;color:light-dark(#985a04,#ffc069);font-size:calc(11px*var(--k))}.tt-free[hidden],.tt-free details[hidden]{display:none}.tt-free>p{display:inline}.tt-free details{display:inline}
+.tt-free summary{display:inline;margin-left:6px;list-style:none;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}.tt-free details p{max-width:none;max-height:calc(96px*var(--k));margin-top:4px;overflow:auto}
+.tt-pb{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.tt-pb[hidden]{display:none}.tt-pb span{flex:1}.tt-pb .mini{height:calc(29px*var(--k));padding:0 14px;border-radius:9px;font-size:calc(12px*var(--k))}.tt-halt .tt-pb{margin:0;padding:0 18px 14px}
+.tt-end :is(.mini,textarea,summary,.tt-told):focus-visible{outline:2px solid var(--blue);outline-offset:1px}.tt-told:focus-visible{outline-offset:-3px}
+/* after Stay, one line */
+.tt-off{display:flex;align-items:center;gap:10px;padding:9px 10px 9px 14px}.tt-off .tt-ring{width:22px;height:22px;stroke-width:4}.tt-off b{flex:1;font-weight:600}.tt-off .mini{height:calc(28px*var(--k));padding:0 13px;border-radius:9px;font-size:calc(12px*var(--k))}
 /* a low group: all of it scrolls, and the buttons stay at the edge */
-.low .tt-card{display:block;overflow:auto}.low .tt-told{overflow:visible}.low .tt-next{display:contents;background:inherit}.low .tt-next :is(label,.tt-free){margin:14px 24px 0!important}
-.low .tt-pb{position:sticky;bottom:0;margin:0;padding:12px 24px 14px;background:inherit}
+.tt-pop.low{display:block;overflow:hidden auto;background:var(--on) border-box}.tt-pop.low>.qsb{display:none}.low .tt-told{overflow:visible}.tt-pop.low .tt-next{display:contents}.tt-pop.low .tt-next :is(label,.tt-free){margin:12px 18px 0}.tt-pop.low .tt-free details p{max-height:none}
+.tt-pop.low .tt-pb{position:sticky;bottom:0;margin:0;padding:10px 18px 12px;background:var(--on)}
 /* drawn once, when it comes for the first time. With less motion, or "Reduce effects", it is simply there */
 @media (prefers-reduced-motion:no-preference){
 html:not(.lite) .tt-pop.new.on .tt-ring circle{stroke-dasharray:145;stroke-dashoffset:145;animation:tt-ring .5s var(--out) .14s forwards}
 html:not(.lite) .tt-pop.new.on .tt-ring path{stroke-dasharray:32;stroke-dashoffset:32;animation:tt-ring .3s var(--out) .5s forwards}
-@keyframes tt-ring{to{stroke-dashoffset:0}}}
-@media (prefers-reduced-motion:reduce){.tt-card,.tt-pop.on .tt-card{scale:1}.tt-card,.tt-dim{transition:none}}
+@keyframes tt-ring{to{stroke-dashoffset:0}}
+html:not(.lite) :is(.tt-off,.tt-halt){animation:tt-rise .35s var(--out)}}
+@media (prefers-reduced-motion:reduce){.tt-pop,.tt-pop.on{scale:1;transition:none}}.lite .tt-pop,.lite .tt-pop.on{scale:1;transition:none}

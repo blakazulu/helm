@@ -577,11 +577,11 @@ function teamShow(quick){
       t.tmOut=true;t.el.style.pointerEvents='none';
       t.tmA=t.el.animate([{transform:`translate(${t.x}px,${t.y}px)`,opacity:1},{transform:tmAway(t),opacity:0}],{duration:200,easing:'cubic-bezier(.23,1,.32,1)',fill:'forwards'});t.tmA.onfinish=gone;}}}
 function tmSwap(f){const T=teamOn();T.swap=true;try{f();}finally{T.swap=false;}}
-/* the frame under its windows and the popup at its end (part 3245) over them, all above the rest */
+/* the frame under its windows, all above the rest */
 function teamRaise(){
-  const T=teamOn();if(!T?.el)return;const p=T.pop,ts=teamTiles(T).sort((a,b)=>(+a.el.style.zIndex||0)-(+b.el.style.zIndex||0));
-  if(ts.length&&+T.el.style.zIndex===z-ts.length-!!p&&(!p||+p.style.zIndex===z)&&ts.every(t=>+t.el.style.zIndex>+T.el.style.zIndex))return;
-  T.el.style.zIndex=++z;for(const t of ts)t.el.style.zIndex=++z;if(p)p.style.zIndex=++z;}
+  const T=teamOn();if(!T?.el)return;const ts=teamTiles(T).sort((a,b)=>(+a.el.style.zIndex||0)-(+b.el.style.zIndex||0));
+  if(ts.length&&+T.el.style.zIndex===z-ts.length&&ts.every(t=>+t.el.style.zIndex>+T.el.style.zIndex))return;
+  T.el.style.zIndex=++z;for(const t of ts)t.el.style.zIndex=++z;}
 function teamMode(m){
   const T=teamOn();if(!T||T.mode===m)return;const was=T.mode;T.mode=m;
   /* filled: the other windows wait in the bar, and come back with it */

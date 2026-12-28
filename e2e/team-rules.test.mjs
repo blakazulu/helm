@@ -897,9 +897,12 @@ test('lasted: a time in words', () => {
   assert.deepEqual([45000, 440000, 3900000, 60000, 3600000, 300, 59700].map(TMR.lasted), ['45 s', '7 min 20 s', '1 h 5 min', '1 min', '1 h', '1 s', '1 min']);
 });
 test('unasking: before the next goal, whether its agents ask, in the words of the start window', () => {
-  assert.equal(TMR.unasking(false, 'claude', ''), ''); assert.equal(TMR.unasking(false, 'codex', 'bypassPermissions'), '');
-  has(TMR.unasking(false, 'claude', 'auto'), 'already works without asking'); has(TMR.freeLine(false, { builder: 'claude' }, 'auto'), TMR.unasking(false, 'claude', 'auto'));
-  for (const [builder, mode] of [['claude', ''], ['claude', 'auto'], ['claude', 'bypassPermissions'], ['codex', '']]) { const x = TMR.unasking(true, builder, mode); has(x, '"Work without asking me for permission" is on for this team.', TMR.freeLine(true, { builder }, mode)); }
+  const none = { head: '', more: '' }, own = TMR.unasking(false, { builder: 'claude' }, 'auto');
+  assert.deepEqual(TMR.unasking(false, { builder: 'claude' }, ''), none); assert.deepEqual(TMR.unasking(false, { builder: 'codex', reviewer: 'codex' }, 'bypassPermissions', { web: true, guard: false }), none);
+  has(own.head, 'already works without asking'); assert.equal(own.more, ''); has(TMR.freeLine(false, { builder: 'claude' }, 'auto'), own.head);
+  /* the switch is on: one line, and all that the start window says for the same team */
+  for (const who of [{ builder: 'claude' }, { builder: 'codex' }, { orchestrator: 'claude', builder: 'claude', reviewer: 'codex', git: 'claude' }]) for (const mode of ['', 'auto', 'bypassPermissions']) for (const o of [{}, { web: true, guard: true }, { web: false, guard: false }])
+    assert.deepEqual(TMR.unasking(true, who, mode, o), { head: '"Work without asking me for permission" is on for this team.', more: TMR.freeLine(true, who, mode, o) });
 });
 
 test('finished: the result, what was accepted or left out, other versions, and the way back', () => {
@@ -1011,7 +1014,7 @@ Nova does not turn off the builders' questions for permission. Whether they ask 
   /* a Claude builder whose own settings let it work without asking: the words of the start window, and never the other line */
   const UP = "Nova does not turn off the builders' questions for permission. Whether they ask is up to their own settings.";
   const asks = (builder, mode) => TMR.readBack({ ...x, who: { ...who, builder }, mode }).split('\n')[5];
-  for (const mode of ['bypassPermissions', 'auto']) { assert.equal(asks('claude', mode), TMR.unasking(false, 'claude', mode)); assert.match(asks('claude', mode), /^Claude already works without asking: its own settings say so\./); assert.equal(asks('codex', mode), UP); }
+  for (const mode of ['bypassPermissions', 'auto']) { assert.equal(asks('claude', mode), TMR.unasking(false, { builder: 'claude' }, mode).head); assert.match(asks('claude', mode), /^Claude already works without asking: its own settings say so\./); assert.equal(asks('codex', mode), UP); }
   /* never that they ask: Nova does not read what Codex and OpenCode do, and Claude's dontAsk refuses instead */
   for (const mode of ['', 'default', 'acceptEdits', 'plan', 'dontAsk', undefined]) for (const b of ['claude', 'codex', 'open']) assert.equal(asks(b, mode), UP, b + ' ' + mode);
   /* the builder's program decides which of the two it is, whatever the others are */
