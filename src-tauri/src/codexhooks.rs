@@ -3,15 +3,20 @@
 //! own `hooks.json` only on the user's click, next to what is there and after a backup. Codex asks the user once
 //! whether it may run them. A window Nova opened with Codex has `NOVA_AI=codex`: a Codex that Claude started, or the
 //! other way round, says nothing about the window it runs in.
+//! With them goes the team's guard (`nova.exe --team-guard`, team_guard.rs): before each shell command, in the windows of
+//! a team, as Claude Code's windows have it from their own settings file.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::{agents, codex, settings};
+use crate::{agents, codex, settings, team_guard};
 
 pub const ARG: &str = "--codex-hook";
 const EVENTS: [&str; 6] = ["UserPromptSubmit", "PermissionRequest", "Stop", "Interrupt", "SessionStart", "SubagentStart"];
+const GUARD_EVENT: &str = "PreToolUse";
+/// What Codex calls every shell command, PowerShell's too.
+const GUARD_MATCHER: &str = "Bash";
 const CREATED: &str = "codex-hooks-created.json";
 
 pub fn file() -> Option<PathBuf> {
@@ -19,16 +24,87 @@ pub fn file() -> Option<PathBuf> {
 }
 
 /// Codex runs a hook in PowerShell on Windows, where a quoted program needs `&` before it.
-fn entry(exe: &Path) -> Value {
-    let cmd = format!("& \"{}\" {ARG}", exe.to_string_lossy().replace('\\', "/"));
-    json!({ "hooks": [{ "type": "command", "command": cmd, "timeout": 3, "statusMessage": "Nova live status" }] })
+fn command(exe: &Path, arg: &str) -> String {
+    format!("& \"{}\" {arg}", exe.to_string_lossy().replace('\\', "/"))
 }
 
-/// In for every event, for this Nova.
+fn entry(exe: &Path) -> Value {
+    json!({ "hooks": [{ "type": "command", "command": command(exe, ARG), "timeout": 3, "statusMessage": "Nova live status" }] })
+}
+
+/// Codex trusts a hook by its place in the file and by a hash of its matcher, command, timeout and status text: another
+/// word here, or `onFailure`, asks every user again who has trusted it.
+fn guard_hook(command: &str) -> Value {
+    json!({ "type": "command", "command": command, "timeout": 10, "statusMessage": "Nova team guard" })
+}
+
+fn guard_entry(exe: &Path) -> Value {
+    json!({ "hooks": [guard_hook(&command(exe, team_guard::ARG))], "matcher": GUARD_MATCHER })
+}
+
+/// The command of a guard hook that is Nova's own: exactly what `guard_hook` makes, for a Nova at any path.
+fn own_guard(hook: &Value) -> Option<&str> {
+    let command = hook["command"].as_str()?;
+    let path = command.strip_prefix("& \"")?.strip_suffix(team_guard::ARG)?.strip_suffix("\" ")?;
+    let nova = !path.contains('"') && path.rsplit('/').next()?.to_lowercase().contains("nova");
+    (nova && *hook == guard_hook(command)).then_some(command)
+}
+
+fn is_guard_group(group: &Value) -> bool {
+    group["matcher"] == GUARD_MATCHER
+}
+
+/// The commands of Nova's own guard hooks, in the file's order.
+fn guards(v: &Value) -> Vec<&str> {
+    let groups = v["hooks"][GUARD_EVENT].as_array().into_iter().flatten().filter(|g| is_guard_group(g));
+    groups.filter_map(|g| g["hooks"].as_array()).flatten().filter_map(own_guard).collect()
+}
+
+/// Goes over Nova's own guard hooks and takes out those that `keep` says no to, and a group that this left empty.
+fn retain_guards(groups: &mut Vec<Value>, mut keep: impl FnMut(&mut Value) -> bool) {
+    groups.retain_mut(|g| {
+        if !is_guard_group(g) {
+            return true;
+        }
+        let Some(hooks) = g.get_mut("hooks").and_then(Value::as_array_mut) else { return true };
+        let before = hooks.len();
+        hooks.retain_mut(|h| own_guard(h).is_none() || keep(h));
+        hooks.len() == before || !hooks.is_empty()
+    });
+}
+
+/// `v` with one guard hook, for this Nova: the one that is there stays where it is, one of another Nova path is pointed
+/// at this one, and a new one goes last, so no other hook changes its place. Whether the event's list is new.
+fn merge_guard(v: &mut Value, exe: &Path) -> Result<bool, String> {
+    let want = command(exe, team_guard::ARG);
+    let own = guards(v);
+    let (none, stays) = (own.is_empty(), own.iter().position(|c| *c == want).unwrap_or(0));
+    let hooks = v["hooks"].as_object_mut().ok_or("\"hooks\" in hooks.json is not an object")?;
+    let created = !hooks.contains_key(GUARD_EVENT);
+    let groups = hooks.entry(GUARD_EVENT).or_insert_with(|| json!([]));
+    let groups = groups.as_array_mut().ok_or_else(|| format!("\"hooks.{GUARD_EVENT}\" in hooks.json is not a list"))?;
+    if none {
+        groups.push(guard_entry(exe));
+        return Ok(created);
+    }
+    let mut at = 0;
+    retain_guards(groups, |h| {
+        at += 1;
+        if at - 1 == stays {
+            h["command"] = json!(want);
+        }
+        at - 1 == stays
+    });
+    Ok(created)
+}
+
+/// In for every event, for this Nova, and the guard too: a Nova that adds one shows Install again in Settings, and only
+/// the user's click there puts it in.
 pub fn on(path: &Path, exe: &Path) -> Result<bool, String> {
     let (v, _) = agents::read_settings(path)?;
     let want = &entry(exe)["hooks"][0]["command"];
-    Ok(EVENTS.iter().all(|e| agents::ours_for(&v, e).iter().any(|c| Some(c.as_str()) == want.as_str())))
+    let status = EVENTS.iter().all(|e| agents::ours_for(&v, e).iter().any(|c| Some(c.as_str()) == want.as_str()));
+    Ok(status && guards(&v).contains(&command(exe, team_guard::ARG).as_str()))
 }
 
 pub fn install(path: &Path, exe: &Path, backups: &Path) -> Result<(), String> {
@@ -36,7 +112,10 @@ pub fn install(path: &Path, exe: &Path, backups: &Path) -> Result<(), String> {
         return Ok(());
     }
     let (v, _) = agents::read_settings(path)?;
-    let (merged, created) = agents::merge_for(v, &EVENTS, &entry(exe))?;
+    let (mut merged, mut created) = agents::merge_for(v, &EVENTS, &entry(exe))?;
+    if merge_guard(&mut merged, exe)? {
+        created.push(GUARD_EVENT.into());
+    }
     agents::backup_as(path, backups, "codex-hooks-")?;
     agents::note_created(&backups.join(CREATED), created)?;
     agents::write_settings(path, &merged)
@@ -44,12 +123,22 @@ pub fn install(path: &Path, exe: &Path, backups: &Path) -> Result<(), String> {
 
 pub fn remove(path: &Path, backups: &Path) -> Result<bool, String> {
     let (v, _) = agents::read_settings(path)?;
-    if EVENTS.iter().all(|e| agents::ours_for(&v, e).is_empty()) {
+    if EVENTS.iter().all(|e| agents::ours_for(&v, e).is_empty()) && guards(&v).is_empty() {
         return Ok(false);
     }
     let note = backups.join(CREATED);
+    let created = agents::read_created(&note);
     agents::backup_as(path, backups, "codex-hooks-")?;
-    agents::write_settings(path, &agents::unmerge_for(v, &EVENTS, &agents::read_created(&note)))?;
+    let mut v = agents::unmerge_for(v, &EVENTS, &created);
+    if let Some(hooks) = v.get_mut("hooks").and_then(Value::as_object_mut)
+        && let Some(groups) = hooks.get_mut(GUARD_EVENT).and_then(Value::as_array_mut)
+    {
+        retain_guards(groups, |_| false);
+        if groups.is_empty() && created.iter().any(|c| c == GUARD_EVENT) {
+            hooks.shift_remove(GUARD_EVENT);
+        }
+    }
+    agents::write_settings(path, &v)?;
     let _ = std::fs::remove_file(note);
     Ok(true)
 }
@@ -97,6 +186,136 @@ mod tests {
         assert_eq!(agents::read_settings(&path).unwrap().0, mine);
         keep(&path, exe, &bk, &mut app).unwrap();
         assert!(!on(&path, exe).unwrap());
+    }
+
+    fn saved(path: &Path) -> Value {
+        agents::read_settings(path).unwrap().0
+    }
+
+    /// The guard as it already stands, and is trusted, in a user's file (2026-12-28), beside a hook of the user's own.
+    const THERE: &str = r#"{"hooks": {"PreToolUse": [
+        {"hooks": [{"command": "echo mine", "type": "command", "timeout": 10}], "matcher": "Bash"},
+        {"hooks": [{"type": "command", "command": "& \"C:/Nova/nova.exe\" --team-guard", "timeout": 10, "statusMessage": "Nova team guard"}], "matcher": "Bash"}
+    ]}}"#;
+
+    #[test]
+    fn the_guard_goes_in_as_it_is_trusted_and_out_again() {
+        let t = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = (t.path().join("hooks.json"), t.path().join("bk"), Path::new(r"C:\Nova\nova.exe"));
+        install(&path, exe, &bk).unwrap();
+        let there: Value = serde_json::from_str(THERE).unwrap();
+        // the same bytes, not only the same values
+        assert_eq!(saved(&path)["hooks"]["PreToolUse"].to_string(), json!([there["hooks"]["PreToolUse"][1]]).to_string());
+        assert!(remove(&path, &bk).unwrap());
+        assert_eq!(saved(&path), json!({"hooks": {}}));
+    }
+
+    #[test]
+    fn a_guard_that_is_there_is_nova_s_own() {
+        let t = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = (t.path().join("hooks.json"), t.path().join("bk"), Path::new(r"C:\Nova\nova.exe"));
+        std::fs::write(&path, THERE).unwrap();
+        let there = saved(&path);
+        assert!(!on(&path, exe).unwrap(), "the live status is not in");
+        install(&path, exe, &bk).unwrap();
+        assert_eq!(saved(&path)["hooks"]["PreToolUse"], there["hooks"]["PreToolUse"]);
+        // with all of it in, the file is not written again
+        let text = std::fs::read_to_string(&path).unwrap() + "\n\n";
+        std::fs::write(&path, &text).unwrap();
+        install(&path, exe, &bk).unwrap();
+        assert!(on(&path, exe).unwrap());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        assert!(remove(&path, &bk).unwrap() && !remove(&path, &bk).unwrap());
+        assert_eq!(saved(&path), json!({"hooks": {"PreToolUse": [there["hooks"]["PreToolUse"][0]]}}));
+        // alone, without the live status, it goes too
+        std::fs::write(&path, THERE).unwrap();
+        assert!(remove(&path, &bk).unwrap());
+        assert_eq!(saved(&path)["hooks"]["PreToolUse"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn who_has_only_the_live_status_gets_the_guard_with_install() {
+        let t = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = (t.path().join("hooks.json"), t.path().join("bk"), Path::new(r"C:\Nova\nova.exe"));
+        let (before, created) = agents::merge_for(json!({}), &EVENTS, &entry(exe)).unwrap();
+        std::fs::write(&path, before.to_string()).unwrap();
+        agents::note_created(&bk.join(CREATED), created).unwrap();
+        assert!(!on(&path, exe).unwrap(), "Settings shows Install");
+        // a start of Nova adds nothing by itself
+        keep(&path, exe, &bk, &mut settings::AppSettings::default()).unwrap();
+        assert_eq!(saved(&path), before);
+        install(&path, exe, &bk).unwrap();
+        assert!(on(&path, exe).unwrap());
+        for e in EVENTS {
+            assert_eq!(saved(&path)["hooks"][e], before["hooks"][e]);
+        }
+        assert!(remove(&path, &bk).unwrap());
+        assert_eq!(saved(&path), json!({"hooks": {}}));
+    }
+
+    #[test]
+    fn one_guard_stays_and_runs_this_nova() {
+        let t = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = (t.path().join("hooks.json"), t.path().join("bk"), Path::new(r"D:\New\nova.exe"));
+        let (old, new) = (guard_entry(Path::new("C:/Nova/nova.exe")), guard_entry(exe));
+        let mine = json!({"matcher": "Bash", "hooks": [{"type": "command", "command": "echo mine"}]});
+        let mut shared = mine.clone();
+        shared["hooks"].as_array_mut().unwrap().push(old["hooks"][0].clone());
+        let mut moved = mine.clone();
+        moved["hooks"].as_array_mut().unwrap().push(new["hooks"][0].clone());
+        for (before, after) in [
+            (json!([old, mine]), json!([new, mine])),
+            (json!([mine, old, new]), json!([mine, new])),
+            (json!([new, new]), json!([new])),
+            (json!([shared]), json!([moved])),
+        ] {
+            std::fs::write(&path, json!({"hooks": {"PreToolUse": before}}).to_string()).unwrap();
+            install(&path, exe, &bk).unwrap();
+            assert_eq!(saved(&path)["hooks"]["PreToolUse"], after);
+            assert!(on(&path, exe).unwrap());
+        }
+    }
+
+    #[test]
+    fn a_guard_of_another_shape_is_not_nova_s_to_change() {
+        let t = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = (t.path().join("hooks.json"), t.path().join("bk"), Path::new(r"C:\Nova\nova.exe"));
+        let own = guard_entry(exe);
+        let with = |key: &str, value: Value| {
+            let mut e = own.clone();
+            e["hooks"][0][key] = value;
+            e
+        };
+        let mut wide = own.clone();
+        wide["matcher"] = json!("Bash|apply_patch");
+        let others = [
+            wide,
+            with("timeout", json!(5)),
+            with("onFailure", json!("block")),
+            with("statusMessage", json!("My guard")),
+            with("command", json!("\"C:/Nova/nova.exe\" --team-guard")),
+            with("command", json!("& \"C:/Tools/guard.exe\" --team-guard")),
+            with("command", json!("& \"C:/x.exe\" \"C:/Nova/nova.exe\" --team-guard")),
+        ];
+        let before = json!({"hooks": {"PreToolUse": others}});
+        std::fs::write(&path, before.to_string()).unwrap();
+        assert!(!remove(&path, &bk).unwrap());
+        install(&path, exe, &bk).unwrap();
+        let mut all = others.to_vec();
+        all.push(own);
+        assert_eq!(saved(&path)["hooks"]["PreToolUse"], json!(all));
+        assert!(remove(&path, &bk).unwrap());
+        assert_eq!(saved(&path), before);
+    }
+
+    #[test]
+    fn a_list_nova_cannot_add_to_stays() {
+        let t = tempfile::tempdir().unwrap();
+        let path = t.path().join("hooks.json");
+        let odd = r#"{"hooks":{"PreToolUse":{}}}"#;
+        std::fs::write(&path, odd).unwrap();
+        assert!(install(&path, Path::new("nova.exe"), t.path()).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), odd);
     }
 
     #[test]

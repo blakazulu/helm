@@ -4,6 +4,8 @@
 //! (`maker`, `checker` and `joiner`, the words of `TMR.ROLES`) it also denies what changes the things all worktrees of a
 //! project share, the user's own folder included: the stash list, branches, tags, the config. Outside a team it says
 //! nothing and lets everything through. The command is never logged.
+//! A team's Codex windows run it too, from Codex's own hooks (codexhooks.rs): Codex sends the same fields and takes the
+//! same answer.
 //! It reads commands as people write them; an alias in the config or a script can hide one, so it is a guard and not a wall.
 
 use std::io::Read;
@@ -570,7 +572,7 @@ fn changes_shared(c: &Call) -> bool {
     }
 }
 
-/// The answer for one hook input (the JSON Claude Code sends), if it must be denied.
+/// The answer for one hook input (the JSON Claude Code or Codex sends), if it must be denied.
 pub fn verdict(role: &str, input: &str) -> Option<String> {
     let several = matches!(role, "maker" | "checker" | "joiner");
     if !several && !matches!(role, "builder" | "reviewer") {
@@ -885,6 +887,52 @@ mod tests {
     fn claudes_powershell_tool_is_held_too() {
         assert!(verdict("builder", r#"{"tool_name":"PowerShell","tool_input":{"command":"git push"}}"#).is_some());
         assert!(verdict("builder", r#"{"tool_name":"PowerShell","tool_input":{"command":"git status"}}"#).is_none());
+    }
+
+    /// What Codex 0.180.0 sends before a shell command on Windows, in a window that works without asking.
+    fn codex_input(command: &str) -> String {
+        serde_json::json!({
+            "session_id": "019b0000-0000-7000-8000-000000000000", "turn_id": "1", "transcript_path": null,
+            "workspace_roots": ["C:\\Code\\app"], "cwd": "C:\\Code\\app", "hook_event_name": "PreToolUse",
+            "model": "gpt-6.2-sol", "permission_mode": "bypassPermissions", "tool_name": "Bash",
+            "tool_input": { "command": command }, "tool_use_id": "call_1"
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn a_teams_codex_is_held_too() {
+        let held = |role: &str, command: &str| verdict(role, &codex_input(command)).is_some();
+        let commits = ["git commit -m 'x'", "git push", r#"Set-Location "C:\My Work\app"; if ($?) { git commit -am "x" }"#, r#"& "C:/Program Files/Git/cmd/git.exe" push origin main"#];
+        let shared = ["git stash", "git branch x", "git tag x", "git worktree add ../x", "$env:A = '1'; git tag x"];
+        let harmless = ["git status", "npm test", "Get-Content a.md | Select-Object -First 5"];
+        for r in SEVERAL {
+            for c in commits.iter().chain(&shared) {
+                assert!(held(r, c), "{r}: {c}");
+            }
+        }
+        // the team of three is held back from a commit and a push only
+        for r in ["builder", "reviewer"] {
+            assert!(commits.iter().all(|c| held(r, c)) && !shared.iter().any(|c| held(r, c)), "{r}");
+        }
+        for r in ["maker", "checker", "joiner", "builder", "reviewer"] {
+            assert!(!harmless.iter().any(|c| held(r, c)), "{r}");
+        }
+        // the user's own Codex window has no role, and an orchestrator is not held
+        for r in ["", "manager", "lead"] {
+            assert!(!commits.iter().chain(&shared).any(|c| held(r, c)), "{r}");
+        }
+    }
+
+    #[test]
+    fn codex_gets_a_refusal_it_takes() {
+        // Codex drops an answer with a field it does not know, and a refusal without a reason
+        for (role, why) in [("builder", WHY), ("maker", WHY_SEVERAL)] {
+            let answer: serde_json::Value = serde_json::from_str(&verdict(role, &codex_input("git push")).unwrap()).unwrap();
+            assert_eq!(answer, serde_json::json!({ "hookSpecificOutput": {
+                "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why } }));
+            assert!(!why.trim().is_empty());
+        }
     }
 
     #[test]
