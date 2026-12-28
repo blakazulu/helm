@@ -346,6 +346,11 @@ test.describe('A team with several builders in the browser (app)', { tag: ['@app
       const other = s.url.replace('127.0.0.1', '127.0.0.2'), dir = path.join(sandbox, 'web-team-' + free);
       try {
         await ready(page);
+        // what the start of the app finds would take the place of what is set below
+        await expect.poll(() => js<boolean>(page, '!!AIC.info'), { timeout: 30_000 }).toBe(true);
+        // the pages that earlier tests left open are not the team's
+        await js(page, '([...BR.tabs].forEach(t=>brClose(t)),1)');
+        expect(await js(page, 'BR.tabs.length')).toBe(0);
         fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(path.join(dir, 'a.txt'), 'a one\n');
         const git = (...a: string[]) => execFileSync('git', a, { cwd: dir });
@@ -391,10 +396,11 @@ test.describe('A team with several builders in the browser (app)', { tag: ['@app
         expect(page1.text).toContain('Welcome');
         expect(await js(page, "[TMR.calls(TT).filter(c=>c.kind==='site').length,document.querySelectorAll('.br-ask').length,BR.tabs.length]")).toEqual([0, 0, 1]);
       } finally {
-        // the replaced start line never outlives the test, and the closed team takes its page along
+        // the replaced start line never outlives the test
         await js(page, 'Promise.resolve(TT&&ttClose()).then(()=>(globalThis.__k&&([aiLook,AIC.info,aiCmd,desktop.nova.teamMem]=__k),1))');
-        await expect.poll(() => js(page, 'BR.tabs.length')).toBe(0);
         s.close();
       }
+      // the closed team took its page along
+      await expect.poll(() => js(page, 'BR.tabs.length')).toBe(0);
     });
 });

@@ -215,6 +215,13 @@ for (const w of ['app', 'demo'] as const)
     const CLAUDE = '--dangerously-skip-permissions', CODEX = '--dangerously-bypass-approvals-and-sandbox', SID = '01999999-1111-7222-8333-444444444444';
     const flow = async (page: Page) => {
       await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&tiles.length>0'), { timeout: 30_000 }).toBe(true);
+      if (w === 'app') {
+        // what the start of the app finds would take the place of what is set below
+        await expect.poll(() => js<boolean>(page, '!!AIC.info'), { timeout: 30_000 }).toBe(true);
+        // the windows an earlier test left open have a session of the same id, and are the user's own in the layout too
+        await js(page, '(tiles.filter(t=>t.ai).forEach(t=>closeTile(t)),1)');
+        await expect.poll(() => js(page, 'tiles.filter(t=>t.ai).length')).toBe(0);
+      }
       const free = (id: string, cmd: string) => js<string>(page, `agFree('${id}',${JSON.stringify(cmd)})`);
       // a window's session that only notes what is typed: nothing runs
       await js(page, `(globalThis.__k=[aiLook,AIC.info,makeSession,cxaRun,SET.codexAuto,TM.free,TM.cfg],aiLook=async()=>{},TM.free=false,
