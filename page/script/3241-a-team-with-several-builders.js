@@ -140,7 +140,7 @@ function ttPause(){
   const T=TT;if(!T||T.st!=='run'||T.starting||T.paused)return false;
   let open;const p=new Promise(r=>{open=r;});T.gate={p,open};T.paused=true;T.heldAt=Date.now();T.heldSaid=false;log.info('agents','team paused');
   /* nobody is asked about a site in a pause */
-  for(const a of T.agents)if(a.site)a.t?.brCard?.();
+  ttSitesOff();
   ttSave(true);ttPaint();return true;}
 /* the program in window t is gone */
 const ttEnded=t=>t.state==='dead'||t.ag?.st==='ended';
@@ -507,6 +507,8 @@ function ttSaid(id,{pick,text}){
 /* the browser asks the user whether a may use site, or ('') does not any more: it was answered, or nobody waits for that */
 let TT_SITE=0;
 function ttSite(a,site){a.site=site?{id:'site'+ ++TT_SITE,site,at:Date.now()}:null;if(site)tmNote(a.t,'the team needs you');ttPaint();}
+/* every open one goes, and its agent goes on without the site: a pause, or the browser is off for agents */
+function ttSitesOff(){for(const a of TT?.agents||[])if(a.site)a.t?.brCard?.();}
 function ttAnswer(e,id,x={}){
   const T=TT;if(!T||T.st!=='run'||e?.isTrusted!==true)return false;
   const words=ttSaid(id,x);

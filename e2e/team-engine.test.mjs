@@ -31,7 +31,7 @@ const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + 
 /* the browser's part about agents (part 327), with the tabs of part 326 and stand-ins for the views and for what draws (world's opts.web) */
 const browsing = (() => {
   const a = part('327-agents-in-the-browser.js'), b = part('326-inner-browser.js'), of = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return s.slice(i, j) + '\n'; };
-  return a.match(/^const BR_ACTS=.*$/m)[0] + '\n' + a.match(/^const BR_DONE=.*$/m)[0] + '\n' + of(a, 'async function brCall(', '/* ---- its steps, as a list') + of(a, '/* the agent is at work in its tab', '/* ---- its window fills the board') + b.match(/^const brSite=.*$/m)[0] + '\n' + b.match(/^function brTab\(.*$/m)[0] + '\n' + of(b, 'function brClose(', '/* a page for the user');
+  return a.match(/^const BR_ACTS=.*$/m)[0] + '\n' + a.match(/^const BR_DONE=.*$/m)[0] + '\n' + of(a, 'async function brCall(', '/* ---- its steps, as a list') + of(a, '/* the agent is at work in its tab', '/* ---- its window fills the board') + a.match(/^function brMine\([^]*?brPaint\(\);\}$/m)[0] + '\n' + part('136-agents-ask.js').match(/^function tmGone\([^]*?\n\/\*/m)[0].slice(0, -2) + of(b, 'function brEv(', '/* Recent,') + a.match(/^const BR_OFF=.*$/m)?.[0] + '\n' + b.match(/^const brSite=.*$/m)[0] + '\n' + b.match(/^function brTab\(.*$/m)[0] + '\n' + of(b, 'function brClose(', '/* a page for the user');
 })();
 /* the captured screens of the cockpit's own tests, without a warning about the type of that file */
 const SCR = {}; new Function('S', readFileSync(new URL('./fixtures/tui-samples.ts', import.meta.url), 'utf8').replace(/^export const (\w+) =/gm, 'const $1 = S.$1 =').replace('(s: string)', '(s)'))(SCR);
@@ -59,7 +59,7 @@ afterEach(() => { const l = broken; broken = []; assert.deepEqual(l, []); });
    Once the last of its folders is gone `at` knows of no team any more, and says so to each
    A snapshot of the project is another commit once the project changed (w.edits: a result, or the user), and the same one until then */
 function world(opts = {}) {
-  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: null, toasts: [], sheets: [], held: new Set(), waits: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, place: new Map(), copied: [], shown: [], logs: [], asked: [], picks: [], apr: [], views: new Set(), acts: [], trees: new Set(), past: new Map(), snaps: [], edits: 0, hooks: new Map(), kept: {}, gen: 0, clock: 1000 };
+  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: null, toasts: [], sheets: [], held: new Set(), waits: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, place: new Map(), copied: [], shown: [], logs: [], asked: [], picks: [], apr: [], views: new Set(), acts: [], later: [], trees: new Set(), past: new Map(), snaps: [], edits: 0, hooks: new Map(), kept: {}, gen: 0, clock: 1000 };
   /* no two moments are the same, so what came before a call and what came after it never mix */
   const now = () => ++w.clock;
   let busy = 0, heavy = 0;
@@ -191,7 +191,7 @@ function world(opts = {}) {
     closeTile: (t) => { if (opts.view) t.el.classList.add('closing'); tiles.splice(tiles.indexOf(t), 1); w.closed.push(t.role); },
     tmSay: (t, text, error = false) => { if (!t.tmHold) return; const h = t.tmHold; t.tmHold = null; (t.said ??= []).push({ n: h.n, tool: h.tool, text, error }); },
     tmTrust, tmPrompted: new Function('tmTrust', 'Date', three.match(/^const tmPrompted=.*$/m)[0] + ';return tmPrompted;')(tmTrust, { now }), tmName: (t) => (t.ai === 'codex' ? 'Codex' : 'Claude'), tmBadge() {}, tmNote: (t, x) => w.notes.push(x), tmLive: () => true, tmType: (t, x) => w.typed.push([t.role, x]), ...says(w.hooks), tmRests: (t) => (w.real ? says(w.hooks).tmRests(t) : t.state !== 'busy'), tmStopped: (...a) => (w.real ? says(w.hooks).tmStopped(...a) : !!a[0].stopped), tmKeys: () => !!w.typing,
-    tailOf: (s) => s, performance, setInterval: () => 0, clearInterval() {}, setTimeout: (f, ms) => { w.waits.push(ms); return setImmediate(() => gen === w.gen && f()); }, clearTimeout() {},
+    tailOf: (s) => s, performance, setInterval: () => 0, clearInterval() {}, setTimeout: (f, ms) => { w.waits.push(ms); if (opts.web && ms >= 60000) { w.later.push(f); return 0; } return setImmediate(() => gen === w.gen && f()); }, clearTimeout() {},
     /* what Nova keeps in its settings, as text; what the user is asked, and what they click (w.picks, in turn) */
     store: { get: (k) => JSON.parse(w.kept[k] ?? 'null'), set: (k, v) => { if (!(w.full && v)) w.kept[k] = JSON.stringify(v); } }, baseName: (p) => p.split('/').pop(),
     askChoice: async (title, text, buttons) => { w.asked.push({ title, text, buttons, at: w.waits.length }); let x = w.picks.shift(); if (typeof x === 'function') x = await x(); w.dropped ||= x === 'drop'; return x ?? 'cancel'; },
@@ -203,12 +203,13 @@ function world(opts = {}) {
     dialogOpen: !!opts.dialog, teamNeeds: () => '', tmDone: () => 0, novaBusy: 'Busy.', NOVA_MAP: (w.nova = {}), NOVA_PROJ: {}, novaClean: (x) => x || '', novaMatch: async () => ({ item: w.at ?? 'C:/q', label: w.label ?? 'q' }), aiOn: () => (w.on ?? ['claude']).map((id) => ({ id })), clamp: (a, b, c) => Math.min(c, Math.max(a, b)),
     shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); if (gen !== w.gen) return never(); if (w.long) await w.long; heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.now['made.log'] = 'check'; return { out: '', ...r }; } },
     teamShipAsk: (T, t, msg, first, paint) => { T.ship = { st: 'ask', n: t.tmHold.n, msg, files: [], top: 'C:/p', branch: 'main' }; if (opts.view) paint(); }, teamPushOf: async (T, t, yes, paint) => { if (T?.ship?.st !== 'ask') return; w.pushes.push(yes); if (opts.view) return w.E.pushReal(T, t, yes, paint); if (yes) return; T.ship = null; P.tmSay(t, 'The user said not now.'); paint(); }, ...V,
-    /* w.views: the websites that are open, by number; w.acts: what agents did there. w.page gives what a step finds */
-    ...(opts.web && { BR: (w.br = { ok: [], tabs: [], cur: null, open: true, n: 0, wait: [] }), BR_TABS: 20, brSave() {}, brShow: (t) => { w.br.cur = t; }, brOpen: (on) => { w.br.open = on; }, brPaint() {}, brPaintNow() {}, brPlace() {}, brPic() {}, brUp: async () => {}, brStep: () => null, brStepEnd() {}, brStepsGone() {}, brFill() {}, brUnfill() {}, brColor: () => '', brWhy: (e) => e.message, tmAi: () => 'claude', ckDot() {},
+    /* w.views: the websites that are open, by number; w.acts: what agents did there; w.later: what comes a minute or more after a step (brRest).
+       w.page gives what a step finds */
+    ...(opts.web && { BR: (w.br = { ok: [], tabs: [], cur: null, open: true, n: 0, wait: [] }), BR_TABS: 20, brSave() {}, brPoint() {}, brSeen() {}, tmMemberGone() {}, tmPair: () => null, brShow: (t) => { w.br.cur = t; }, brOpen: (on) => { w.br.open = on; }, brPaint() {}, brPaintNow() {}, brPlace() {}, brPic() {}, brUp: async () => {}, brStep: () => null, brStepEnd() {}, brStepsGone() {}, brFill() {}, brUnfill() {}, brColor: () => '', brWhy: (e) => e.message, tmAi: () => 'claude', ckDot() {},
       brB: () => ({ browserOpen: async () => { const id = (w.viewNo = (w.viewNo ?? 0) + 1); await w.viewing; w.views.add(id); return id; }, browserClose: async (id) => { w.views.delete(id); }, browserAct: async (id, site, act) => { if (act.what === 'end') return {}; w.acts.push([id, site, act.what]); return w.page?.(site, act) ?? { at: site, text: 'The page of ' + site }; } }) }),
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + (opts.web ? browsing : '') + ';return{brCall,typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},ACT:typeof NOVA_ACT==="undefined"?null:NOVA_ACT,WORD:typeof NOVA_WORD==="undefined"?null:NOVA_WORD,shows:typeof novaShows==="undefined"?null:novaShows,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + (opts.web ? browsing : '') + ';return{brCall,brMine:typeof brMine==="undefined"?null:brMine,brEv:typeof brEv==="undefined"?null:brEv,tmGone:typeof tmGone==="undefined"?null:tmGone,sitesOff:typeof ttSitesOff==="undefined"?null:ttSitesOff,typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},ACT:typeof NOVA_ACT==="undefined"?null:NOVA_ACT,WORD:typeof NOVA_WORD==="undefined"?null:NOVA_WORD,shows:typeof novaShows==="undefined"?null:novaShows,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Nova is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -2125,8 +2126,8 @@ test('Nova AI closes no window of an agent at work without the user, and types i
   w.yes = true; await close(t); assert.deepEqual([w.asked, w.closed], [3, [true]]);
   /* the user's own click, an agent that stopped before and a team that is over: as always */
   w.nova.pressing = 0; await close(t); a.step = 'stopped'; await close(t, false, true); a.step = 'building'; w.over = true; await close(t, false, true); assert.deepEqual([w.asked, w.closed.length], [3, 4]);
-  const needs = new Function('ttOf', 'tmAsking', part('757-nova-s-team.js').match(/^const tmNeeds=.*$/m)[0] + ';return tmNeeds;')((t) => t.a, (t) => !!t.menu);
-  assert.deepEqual([{ tm: 'builder', a: { waits: 'user' } }, { tm: 'builder', menu: 1 }, { tm: 'builder', a: { waits: '' } }, { a: { waits: 'user' } }].map((t) => needs(t)), [true, true, false, false]);
+  const needs = new Function('ttOf', 'tmAsking', 'TMR', part('757-nova-s-team.js').match(/^const tmNeeds=.*$/m)[0] + ';return tmNeeds;')((t) => t.a, (t) => !!t.menu, TMR);
+  assert.deepEqual([{ tm: 'builder', a: { waits: 'user' } }, { tm: 'builder', menu: 1 }, { tm: 'builder', a: { waits: '' } }, { a: { waits: 'user' } }, { tm: 'builder', a: { waits: '', site: {} } }, { tm: 'builder' }].map((t) => needs(t)), [true, true, false, false, true, false]);
 });
 test('Nova AI starts several builders only after the approval of exactly what she read out', async () => {
   const w = world(), run = nova(w), ask = { action: 'start', project: 'q', goal: 'All good', multiple_builders: true, builders: 2 };
@@ -4008,6 +4009,49 @@ test('an agent that leaves the team has no tab left, whichever way it goes, and 
   const close = await at(); close.w.E.ttClose(); await close.w.rest(); assert.deepEqual([close.n(), close.two.brTab ?? null], [none, null], 'the team is closed');
   /* its page was just about to open */
   const w = await webbed({ free: true }); let go; w.viewing = new Promise((r) => { go = r; }); await web(w, 'b1'); assert.equal(w.br.tabs.length, 1); w.E.ttStop(w.a('b1')); go(); await w.rest(); assert.deepEqual([w.br.tabs.length, w.views.size, w.acts], [0, 0, []]);
+});
+/* every way an agent leaves */
+const LEAVES = {
+  'its work is merged': (w) => w.whole('b1', 'v1', ['a']), 'the user stops it': (w) => w.E.ttStop(w.a('b1')), 'the team is stopped': (w) => w.E.ttStop(), 'the team is closed': (w) => w.E.ttClose(),
+  'the user closes its window': (w) => { const t = w.a('b1').t; t.el.classList.add('closing'); w.P.tiles.splice(w.P.tiles.indexOf(t), 1); w.E.tmGone(t); }, 'its shell ends': (w) => { const t = w.a('b1').t; t.state = 'dead'; w.E.tmGone(t); },
+};
+/* b1 is at work in a page, and has an older one that opened it. The page is the one that shows */
+const paged = async () => {
+  const w = await webbed({ free: true }); await w.get('b1'); await web(w, 'b1'); const t = w.a('b1').t, first = t.brTab; w.E.brEv({ k: 'new', by: first.id, id: 70 }); w.views.add(70); w.br.tabs.find((b) => b.id === 70).url = SHOP + '/pay';
+  assert.ok(t.brTab !== first && t.br.tab === t.brTab && w.br.cur === t.brTab); return { w, t, first, page: t.brTab };
+};
+test('a page that the user took over is the user\'s, and stays, whichever way its agent leaves', async () => {
+  for (const [how, go] of Object.entries(LEAVES)) {
+    const { w, t, page } = await paged(); w.E.brMine(); assert.ok(t.br.mine); await go(w); await w.rest(); assert.deepEqual([w.br.tabs, [...w.views], page.by, t.br, t.brTab, w.br.open], [[page], [70], null, null, null, true], how); }
+  /* also the one it was in when a link of it opened another page; handed back they are the agent's again */
+  const a = await webbed({ free: true }); await a.get('b1'); await web(a, 'b1'); const first = a.a('b1').t.brTab; a.E.brMine(); a.E.brEv({ k: 'new', by: first.id, id: 71 }); a.views.add(71); assert.equal(a.br.cur.id, 71); a.E.ttStop(a.a('b1')); await a.rest(); assert.deepEqual([a.br.tabs.map((b) => [b.id, b.by])], [[[first.id, null], [71, null]]]);
+  const b = await paged(); b.w.E.brMine(); b.w.E.brMine(); b.w.E.ttStop(b.w.a('b1')); await b.w.rest(); assert.deepEqual([b.w.br.tabs, b.w.views.size], [[], 0]);
+  /* a call that waited for the page does nothing in it any more, nor does one whose page was just about to open */
+  const c = await paged(); c.w.E.brMine(); const n = c.w.acts.length; const got = await web(c.w, 'b1', SHOP + '/more'); assert.equal(got().text, ''); c.w.E.ttStop(c.w.a('b1')); await c.w.rest(); assert.ok(got().text); assert.deepEqual([c.w.acts.length, c.w.br.tabs], [n, [c.page]]);
+  const d = await webbed({ free: true }); let go; d.viewing = new Promise((r) => { go = r; }); await web(d, 'b1'); d.E.brMine(); d.E.ttStop(d.a('b1')); go(); await d.rest(); assert.deepEqual([d.br.tabs.length, d.views.size, d.acts], [1, 1, []]);
+});
+/* minutes went by without a step of the agent's */
+const idle = ({ w, t }) => { assert.ok(t.br); for (const f of w.later.splice(0)) f(); assert.equal(t.br, null); };
+test('a page that its agent was done with stays only when it is the one the user sees, whichever way the agent leaves', async () => {
+  for (const [how, go] of Object.entries(LEAVES)) {
+    const a = await paged(); idle(a); await go(a.w); await a.w.rest(); assert.deepEqual([a.w.br.tabs, a.page.by, a.t.brTab], [[a.page], null, null], how + ', it shows');
+    /* the user is in a page of their own, or the panel is closed */
+    const own = { k: 99, id: 99, url: 'https://own.example', by: null }, b = await paged(); b.w.br.tabs.push(own); b.w.br.cur = own; idle(b); await go(b.w); await b.w.rest(); assert.deepEqual([b.w.br.tabs, b.t.brTab], [[own], null], how + ', another one shows');
+    const c = await paged(); idle(c); c.w.br.open = false; await go(c.w); await c.w.rest(); assert.deepEqual(c.w.br.tabs, [], how + ', none shows');
+    /* and one that it still works in goes, also when it shows */
+    const d = await paged(); await go(d.w); await d.w.rest(); assert.deepEqual([d.w.br.tabs, d.w.views.size], [[], 0], how + ', at work'); }
+});
+test('Always on this site answers the others of the team that ask about it, and no question about another site', async () => {
+  const w = await webbed({ free: false }, [task('1', 'a'), task('2', 'b'), task('3', 'c')]), one = await web(w, 'b1'), two = await web(w, 'b2'), three = await web(w, 'b3', 'https://pay.example'); await needs(w); await pickSite(w, 1);
+  assert.deepEqual([one().error, two().error, two().text, three().text, siteOf(w, 'b2'), siteOf(w, 'b3'), w.br.ok, w.a('b2').said ?? ''], [false, false, 'The page of ' + SHOP, '', null, 'https://pay.example', [SHOP], '']);
+  /* Yes is for one agent only */
+  const v = await webbed({ free: false }); await web(v, 'b1'); await web(v, 'b2'); await needs(v); await pickSite(v, 0); assert.deepEqual([siteOf(v, 'b1'), siteOf(v, 'b2')], [null, SHOP]);
+});
+test('agents may not use the browser any more: an open question goes, and a late Yes opens nothing', async () => {
+  const w = await webbed({ free: false }), got = await web(w, 'b1'); w.noWeb = true; w.E.sitesOff(); await w.rest(); assert.deepEqual([got().error, siteOf(w, 'b1'), need(w).hidden, w.acts, w.br.tabs], [true, null, true, [], []]); has(got().text, 'turned the browser off');
+  assert.match(part('080-settings-sheet.js'), /k==='agentWeb'\)\{[^}]*if\(!brTools\(\)\)ttSitesOff\(\);\}/);
+  /* the card in a window of the user's own stays, and its Yes comes too late */
+  const v = await webbed({ free: false }), el = v.P.document.createElement('section'), t = { kind: 'agent', el, tmHold: null }; v.P.tiles.push(t); const own = await web(v, t); v.noWeb = true; v.E.sitesOff(); assert.ok(el.querySelector('.br-ask')); el.querySelector('[data-bk=yes]').fire('click'); await v.rest(); has(own().text, 'turned the browser off'); assert.deepEqual(v.acts, []);
 });
 test('a window of the user\'s own, a helper and the team of three ask in their own window, on this PC too', async () => {
   const w = await webbed({ free: true }), doc = w.P.document;

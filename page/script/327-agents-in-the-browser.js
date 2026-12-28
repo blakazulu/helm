@@ -3,10 +3,11 @@
    Yes (this window, this session), Always on this site, No. Only the user's own click answers. An agent works in a tab of
    its own; its window fills the board beside the panel and goes back when it is done. Take over makes it wait.
    The windows of a team with several builders are hidden: there the team asks (ttSite, part 3241), not for a site on this PC, and for none
-   while the team works without asking for permission (TMR.siteMay). When such an agent leaves, its tabs go (brLeave).
+   while the team works without asking for permission (TMR.siteMay). When such an agent leaves, its tabs go, but not one that the user has (brLeave).
    On a window: t.br {tab, site, mine (the user has the page), last} while it works, t.brTab its tab, t.brOk the sites
-   allowed for this session, t.brList {el, li, items} its list of steps, t.brNo the ones refused just now, t.brCard drops the open question, t.brTake answers it, t.brFull filled by Nova. */
+   allowed for this session, t.brList {el, li, items} its list of steps, t.brNo the ones refused just now, t.brCard drops the open question (true: yes), t.brTake answers it, t.brFull filled by Nova. */
 const brTools=()=>SET.agentWeb!==false;
+const BR_OFF='The user turned the browser off for agents. Do not use it.';
 const brColor=t=>t.kind==='agent'?CLAUDE:aiOf(t.ai)?.c||t.color||'var(--blue)';
 const brBusy=t=>!!t?.by?.br&&t.by.br.tab===t&&!t.by.br.mine;
 const BR_ACTS=['open','read','look','click','type','press','scroll','back'];
@@ -14,7 +15,7 @@ const BR_DONE=60000;
 async function brCall(t,tool,x){
   const n=t.tmHold.n,here=()=>t.tmHold?.n===n&&tmLive(t),say=(s,bad,img)=>{if(here()){tmSay(t,s,!!bad,img);brRest(t);}};
   let what=tool.slice(8);if(!BR_ACTS.includes(what)){say('There is no such tool.',true);return;}
-  if(!brTools()){say('The user turned the browser off for agents. Do not use it.',true);return;}
+  if(!brTools()){say(BR_OFF,true);return;}
   let act={what},site;
   if(what==='open'){act.url=String(x.url||'');site=brSite(act.url);if(!site){say('Give the whole address, with http or https.',true);return;}}
   else{
@@ -24,14 +25,16 @@ async function brCall(t,tool,x){
   let name='',st=null;const done=ok=>{brStepEnd(st,ok,name);st=null;};
   try{
     for(let i=0;i<5;i++){
-      const may=await brMay(t,site);if(may!==true){say(may||'The user did not allow '+site+'. Do not try it again; go on without it.',true);return;}
+      const may=await brMay(t,site);if(!brTools()){say(BR_OFF,true);return;}
+      if(may!==true){say(may||'The user did not allow '+site+'. Do not try it again; go on without it.',true);return;}
       if(!here())return;
       const u=brBegin(t,site);if(!u){say('Too many tabs are open in Nova\'s browser.',true);return;}
       /* the user closed the page while they had it: the call ends, or the agent could make no other one */
       while(u.mine){await u.mine.p;if(!here())return;if(t.br!==u){say('The user closed the page. Open it again only if you still need it.',true);return;}if(act.what!=='open')act={what:'read'};}
       if(!u.tab.id){const b=u.tab;await brUp();BR.wait.push(b);try{b.id=await brB().browserOpen();}finally{BR.wait=BR.wait.filter(z=>z!==b);}
         /* its tab was closed meanwhile */
-        if(!BR.tabs.includes(b)){brB().browserClose(b.id).catch(()=>{});say('The user closed the page. Open it again only if you still need it.',true);return;}brPaintNow();}
+        if(!BR.tabs.includes(b)){brB().browserClose(b.id).catch(()=>{});say('The user closed the page. Open it again only if you still need it.',true);return;}
+        brPaintNow();if(t.br!==u)return;}
       if(BR.pt?.t===u.tab)await brPoint(false);
       brPlace();if(act.what==='open')u.tab.url=act.url;
       done(true);st=brStep(t,act);
@@ -50,7 +53,10 @@ function brMay(t,site){
   if(!(g&&no)&&(BR.ok.includes(site)||t.brOk?.has(site)))return true;
   if(no)return false;
   /* k: the user's yes, always or no */
-  const said=k=>{if(k==='always'){BR.ok.push(site);brSave();}else if(k==='yes')(t.brOk??=new Set()).add(site);else(t.brNo??=new Map()).set(site,Date.now());
+  const said=k=>{if(k==='always'){BR.ok.push(site);brSave();
+      /* the team's other questions about it have their answer too */
+      for(const a of TT?.agents||[])if(a.site?.site===site&&a!==g)a.t?.brCard?.(true);}
+    else if(k==='yes')(t.brOk??=new Set()).add(site);else(t.brNo??=new Map()).set(site,Date.now());
     log.info('browser','an agent asked',{agent:tmAi(t),answer:k});return k!=='no';};
   if(g){
     const T=TT,run=T.st==='run',why=()=>T.paused?`The team is paused, so the user was not asked about ${site}. Go on without it for now. If you still need it later, try it once more.`:`The user was not asked about ${site}, because the team is not at work. Go on without it.`;
@@ -58,14 +64,14 @@ function brMay(t,site){
     if(!run||T.paused)return why();
     return new Promise(res=>{
       const end=ok=>{t.brCard=t.brTake=null;ttSite(g,'');res(ok);};
-      t.brCard=()=>end(why());
+      t.brCard=ok=>end(ok||why());
       /* e: the user's own click, which ttAnswer looked at */
       t.brTake=(e,k)=>{if(e?.isTrusted!==true)return false;end(said(k));return true;};
       ttSite(g,site);});}
   return new Promise(res=>{
     const host=site.replace(/^https?:\/\//,''),n=tmName(t),el=document.createElement('div');el.className='tm-ask br-ask';el.setAttribute('role','group');
     el.innerHTML='<b></b><p></p><div class="tm-b"><button class="mini pri" data-bk="yes">Yes</button><button class="mini" data-bk="always">Always on this site</button><button class="mini txt" data-bk="no">No</button></div>';
-    el.querySelector('b').textContent=`Let ${n} use the browser on ${host}?`;el.querySelector('p').textContent='It can click, type and read on this site only, also where you are signed in.';el.setAttribute('aria-label',el.querySelector('b').textContent);
+    el.querySelector('b').textContent=`Let ${n} use the browser on ${host}?`;el.querySelector('p').textContent=TMR.SITE_MAY;el.setAttribute('aria-label',el.querySelector('b').textContent);
     const end=ok=>{el.remove();t.brCard=null;t.tmWait=false;ckDot(t);res(ok);};
     t.brCard=()=>end(false);
     el.addEventListener('pointerdown',e=>e.stopPropagation());
@@ -111,7 +117,10 @@ function brBegin(t,site){
 /* between two steps the agent thinks; long after the last one it is done with the page */
 function brRest(t){const u=t.br;if(!u)return;u.last=Date.now();clearTimeout(u.timer);u.timer=setTimeout(()=>{if(t.br===u&&!u.mine)brEnd(t);},tmAi(t)==='open'?BR_DONE:BR_DONE*3);}
 function brEnd(t){
-  const u=t.br;if(!u)return;t.br=null;clearTimeout(u.timer);u.mine?.go();u.tab.by=null;brStepsGone(t);brUnfill(t);
+  const u=t.br;if(!u)return;t.br=null;clearTimeout(u.timer);u.tab.by=null;
+  /* a page that the user has is the user's from now on, with those that it was opened from meanwhile */
+  if(u.mine){t.brTab=null;for(const b of u.mine.from)b.by=null;u.mine.go();}
+  brStepsGone(t);brUnfill(t);
   if(u.tab.id&&BR.tabs.includes(u.tab))brB().browserAct(u.tab.id,u.site,{what:'end'}).catch(()=>{});
   log.info('browser','an agent finished',{agent:tmAi(t)});brPaint();}
 /* its turn ended (ckDot, every change of an agent's state) */
@@ -119,9 +128,11 @@ function brTold(t){if(!t.br||t.tmHold||t.br.mine)return;if(['done','idle','faile
 /* the program gave up on its call, its window closed, or the user closed the tab */
 function brOff(t){t.brCard?.();}
 function brGone(t){t.brCard?.();brEnd(t);}
-/* the agent in window t left its team with several builders (part 3241): what it asked goes, and every tab of its own, or a large team would
-   fill them all */
-function brLeave(t){const l=BR.tabs.filter(b=>b===t.brTab||b.by===t);brGone(t);for(const b of l)brClose(b);t.brTab=null;}
+/* the agent in window t left its team with several builders (part 3241): what it asked goes, and its tabs close, or a large team would fill
+   them all. The user keeps a page that they took over (brEnd), and, of an agent that was done with the browser, the one that shows */
+function brLeave(t){
+  const own=b=>!!b&&(b===t.brTab||b.by===t),keep=!t.br&&BR.open&&own(BR.cur)?BR.cur:null;
+  brGone(t);const l=BR.tabs.filter(b=>own(b)&&b!==keep);t.brTab=null;if(keep)keep.by=null;for(const b of l)brClose(b);}
 function brTabGone(tab){for(const t of tiles)if(t.brTab===tab){t.brTab=null;t.brGone=true;if(t.br)brEnd(t);}}
 /* ---- its window fills the board beside the panel, unless the user types in another window ---- */
 const BR_TYPED={t:null,at:0};
@@ -143,5 +154,5 @@ function brDrive(){
   if(was!==d.hidden)brPlace();}
 function brMine(){
   const u=BR.cur?.by?.br;if(!u)return;
-  if(u.mine){const m=u.mine;u.mine=null;m.go();brRest(BR.cur.by);}else{let go;u.mine={p:new Promise(r=>{go=r;}),go:()=>go()};clearTimeout(u.timer);}
+  if(u.mine){const m=u.mine;u.mine=null;m.go();brRest(BR.cur.by);}else{let go;u.mine={p:new Promise(r=>{go=r;}),go:()=>go(),from:[]};clearTimeout(u.timer);}
   log.info('browser',u.mine?'the user took over':'handed back');brPaint();}

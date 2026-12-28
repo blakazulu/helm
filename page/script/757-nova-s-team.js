@@ -9,7 +9,7 @@
    else reaches such a window from outside the team is held by tmShut and tmHandsOff; every way in is in a table in
    e2e/team-engine.test.mjs. */
 /* a team's window whose agent, or its program, waits for the user's answer */
-const tmNeeds=t=>!!t.tm&&(ttOf(t)?.waits==='user'||tmAsking(t));
+const tmNeeds=t=>!!t.tm&&(TMR.asking(ttOf(t)||{})||tmAsking(t));
 /* the window of an agent that is part of a team with several builders at work, also while it rests: only the team and the user's own
    keys type there. Text of Nova AI, a terminal or the pad would come between it and its work, or go off with Nova's next reminder */
 const tmAtWork=t=>!!ttOf(t)&&!ttOver()&&TMR.live(ttOf(t));

@@ -179,7 +179,7 @@ const PF_ROW={
  agentFree:()=>`<div class="pf-row"><div class="lb">${AG_FREE_SAY.n}${pfHint(AG_FREE_SAY.s,'A command could reach anything on this PC. It holds for the Claude, Codex and OpenCode windows you open from now on, not for a team, which has its own switch.')}</div>${pfSwitch('agentFree',AG_FREE_SAY.n,SET.agentFree!==false)}</div>`,
  /* the inner browser (parts 326 and 327) */
  webIn:()=>`<div class="pf-row"><div class="lb">Open web links in Nova<small>Off: they open in your own browser</small></div>${pfSwitch('webIn','Open web links in Nova',SET.webIn)}</div>`,
- agentWeb:()=>`<div class="pf-row"><div class="lb">Agents can use the browser${pfHint('Claude, Codex and OpenCode ask you first, for each site','They open pages, read them, click and type, in a tab of their own beside their window. You can take over at any time. Applies to new windows.')}</div>${pfSwitch('agentWeb','Agents can use the browser',SET.agentWeb!==false)}</div>`,
+ agentWeb:()=>`<div class="pf-row"><div class="lb">Agents can use the browser${pfHint('They ask you first for each site, except in a team that works without asking','This is for Claude, Codex and OpenCode. A team with "Work without asking me for permission" on opens websites without a question. Agents open pages, read them, click and type, in a tab of their own beside their window. You can take over at any time. Applies to new windows.')}</div>${pfSwitch('agentWeb','Agents can use the browser',SET.agentWeb!==false)}</div>`,
  webSites:()=>BR.ok.length?BR.ok.map((s,i)=>`<div class="pf-row"><div class="lb">${esc(s.replace(/^https?:\/\//,''))}<small>Agents use it without asking</small></div><button class="mini" data-act="web-forget" data-i="${i}" aria-label="Ask again on ${esc(s)}">Ask again</button></div>`).join(''):'<div class="pf-row"><div class="lb"><small>None. Choose Always on this site when an agent asks</small></div></div>',
  webClear:()=>`<div class="pf-row"><div class="lb">Browsing data<small>Sign-ins, saved passwords and Recent. Your own browser shares nothing with it</small></div><button class="mini" data-act="web-clear">Clear...</button></div>`,
  codexHooks:()=>`<div class="pf-row top"><div class="lb">Codex live status${pfHint('Nova knows when Codex works, finishes or needs you','Adds Nova to the hooks.json of Codex, next to your own hooks, after a backup. In a team, one of them also stops Codex agents from running the Git commands that belong to Nova, such as a commit or a push. Codex asks you once to trust them. New Codex windows use them.')}<small data-out="codexhooks">Looking...</small></div><button class="mini" data-act="codex-hooks" hidden></button></div>`,
@@ -456,7 +456,7 @@ function pfClick(e){
     else if(k==='notifyText'){SET.notifyText=!SET.notifyText;applySettings(true);}
     else if(k==='codexAuto')cxaSwitch(!SET.codexAuto);
     else if(k==='agentHelp'){SET.agentHelp=SET.agentHelp===false;applySettings(true);}
-    else if(k==='agentWeb'){SET.agentWeb=SET.agentWeb===false;applySettings(true);}
+    else if(k==='agentWeb'){SET.agentWeb=SET.agentWeb===false;applySettings(true);if(!brTools())ttSitesOff();}
     else if(k==='agentFree'){if(!pfFreeTakes(e))return;SET.agentFree=SET.agentFree===false;applySettings(true);}
     else if(k==='webIn'){SET.webIn=!SET.webIn;applySettings(true);}
     else if(k==='claudeRow'){SET.claudeRow=SET.claudeRow===false;applySettings(true);ugPaint();}

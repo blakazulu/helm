@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -278,9 +279,10 @@ test.describe('Websites in the browser panel (app)', { tag: ['@app', '@browser']
 async function team(page: Page, free: boolean) {
   await js(page, `(TT_DEMO_MS=150,document.querySelector('.banner')?.remove(),[...tiles].forEach(t=>closeTile(t)),
     teamStart(DEMO_TOP+'/pixel-notes','A login that holds',{manager:'claude',builder:'claude',reviewer:'claude'},0,'',null,{free:${free},lim:{builders:2,reviewers:1,all:6}}).then(()=>1))`);
-  // the step that is on its way still comes, the one after that does not
+  // the step that opens them still comes to its end, which is when both have written something. The one after that does not come
   await expect.poll(() => js<boolean>(page, "TT.agents.filter(a=>a.role==='builder'&&a.t).length===2&&!!(TT_DEMO_MS=1e9)"), { timeout: 20_000, intervals: [50] }).toBe(true);
-  await page.waitForTimeout(800);
+  await expect.poll(() => js<boolean>(page, "TT.agents.filter(a=>a.role==='builder').every(a=>a.t?.ttQuiet)")).toBe(true);
+  await js(page, '(clearTimeout(TT.dt),1)');
   // what each call of an agent gets; the demo has no program that reads it
   await js(page, "(globalThis.__say=tmSay,globalThis.__got=[],globalThis.__b=TT.agents.find(a=>a.id==='b1'),tmSay=(t,x,bad)=>{if(t.tmHold)__got.push([x,!!bad]);return __say(t,x,bad);},1)");
 }
@@ -334,4 +336,65 @@ test.describe('A team with several builders in the browser (demo)', { tag: ['@de
         await teamOff(page);
       }
   });
+});
+
+test.describe('A team with several builders in the browser (app)', { tag: ['@app', '@browser', '@agents'] }, () => {
+  for (const free of [false, true])
+    test(free ? 'a team that works without asking opens a website at once' : 'the team asks about a website in its popup, and a real Yes opens it', async ({ app, sandbox }) => {
+      const { page } = app, s = await site();
+      // 127.0.0.2 is this PC too, but not one of the names that never take a question
+      const other = s.url.replace('127.0.0.1', '127.0.0.2'), dir = path.join(sandbox, 'web-team-' + free);
+      try {
+        await ready(page);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'a.txt'), 'a one\n');
+        const git = (...a: string[]) => execFileSync('git', a, { cwd: dir });
+        git('init', '--quiet', '--initial-branch=main');
+        for (const [k, v] of [['user.name', 'Nova E2E'], ['user.email', 'e2e@nova.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git('config', k, v);
+        git('add', '-A');
+        git('commit', '--quiet', '--no-verify', '-m', 'first');
+        // the windows start no real program, and what the PC has free decides nothing
+        await js(page, "(globalThis.__k=[aiLook,AIC.info,aiCmd,desktop.nova.teamMem],desktop.nova.teamMem=async l=>({free:21*2**30,used:l.map(()=>0)}),aiLook=async()=>{},AIC.info={claude:{path:'claude',onPath:true},codex:{path:''},open:{path:''}},aiCmd=()=>'echo x',1)");
+        await js(page, `teamStart(${JSON.stringify(dir)},'Try the page',{manager:'claude',builder:'claude',reviewer:'claude'},0,'',null,{free:${free},lim:{builders:1,reviewers:1,all:3}}).then(()=>1)`);
+        const calls = await js<string>(page, 'CK.dir');
+        let n = 0;
+        /** a call of an agent, as nova.exe --team-tool writes it; gives the file its answer comes in */
+        const ask = async (id: string, tool: string, args: object) => {
+          await expect.poll(() => js<boolean>(page, `!!TT.agents.find(a=>a.id==='${id}')?.t`), { timeout: 60_000 }).toBe(true);
+          const [w, key] = await js<string[]>(page, `(t=>[t.aid,t.tmKey])(TT.agents.find(a=>a.id==='${id}').t)`), f = path.join(calls, `${w}.${++n}.ask`);
+          fs.writeFileSync(f + '.tmp', JSON.stringify({ id: w, key, n, tool, args }));
+          fs.renameSync(f + '.tmp', f);
+          return path.join(calls, `${w}.${n}.ans`);
+        };
+        const answer = async (f: string) => {
+          await expect.poll(() => fs.existsSync(f), { timeout: 60_000 }).toBe(true);
+          return JSON.parse(fs.readFileSync(f, 'utf8')) as { text: string; error: boolean };
+        };
+        const plan = await answer(await ask('o', 'set_plan', { goal_facts: '', tasks: [{ id: '1', title: 'Task 1', task: 'Do part 1', files: ['a.txt'], needs: [] }] }));
+        expect(plan.error, plan.text).toBeFalsy();
+        const out = await ask('b1', 'browser_open', { url: other + '/start' });
+        if (!free) {
+          const need = page.locator('.tt-need'), yes = page.locator('.tt-over .tt-ask [data-g=tta][data-i="0"]'), wait = async () => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+          await expect(need).toContainText(`It wants to use ${other} in Nova's browser.`);
+          await expect(page.locator('.br-ask')).toHaveCount(0);
+          await wait();
+          await need.click();
+          await expect(yes).toBeVisible();
+          await wait();
+          await js(page, "(document.querySelector('.tt-over .tt-ask [data-g=tta]').click(),1)");
+          await expect(yes).toBeVisible();
+          expect(fs.existsSync(out)).toBe(false);
+          await yes.click();
+        }
+        const page1 = await answer(out);
+        expect(page1.error, page1.text).toBeFalsy();
+        expect(page1.text).toContain('Welcome');
+        expect(await js(page, "[TMR.calls(TT).filter(c=>c.kind==='site').length,document.querySelectorAll('.br-ask').length,BR.tabs.length]")).toEqual([0, 0, 1]);
+      } finally {
+        // the replaced start line never outlives the test, and the closed team takes its page along
+        await js(page, 'Promise.resolve(TT&&ttClose()).then(()=>(globalThis.__k&&([aiLook,AIC.info,aiCmd,desktop.nova.teamMem]=__k),1))');
+        await expect.poll(() => js(page, 'BR.tabs.length')).toBe(0);
+        s.close();
+      }
+    });
 });

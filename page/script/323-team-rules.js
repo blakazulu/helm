@@ -580,13 +580,14 @@ const TMR=(()=>{
   /* what waits for the user, as it is drawn: a push, the questions with the oldest first (the browser's about a site, kind site, among them), and
      the agents whose window only the user can read. go: there is something to see in its window (or, for a push, in the popup). While the team is paused nobody goes
      on, and an agent that does nothing is no news */
-  const SITE=['Yes','Always on this site','No'];
+  /* what a yes to a site means, also in the window of an agent that is in no such team (brMay) */
+  const SITE=['Yes','Always on this site','No'],SITE_MAY='It can click, type and read on this site only, also where you are signed in.';
   function calls(S){
     const by=id=>S.agents.find(a=>a.id===id),lead=a=>a.role==='orchestrator',The=a=>lead(a)?'The orchestrator':short(a),qs=asks(S),out=[];
     const others=a=>{const l=S.agents.filter(x=>x!==a&&x.role==='builder'&&live(x)&&!x.waits&&!x.site&&x.step!=='merged').map(x=>x.id.slice(1));
       return S.allWait?'Nobody can go on before you answer.':[l.length?'Builder'+(l.length>1?'s ':' ')+list(l)+(l.length>1?' go on.':' goes on.'):'',lead(a)?'':'The orchestrator knows that '+lower(a)+' waits.'].filter(Boolean).join(' ');};
     if(S.ship?.st==='ask')out.push({id:'push',kind:'push',agent:'',title:'The orchestrator asks to push the work.',text:'',small:'Look at the files and the message first.',choices:[],tips:[],own:false,open:'',miss:'',go:true});
-    const sites=S.agents.filter(a=>a.site&&live(a)).map(a=>({at:a.site.at,call:{id:a.site.id,kind:'site',agent:a.id,title:The(a)+' waits for you.',text:`It wants to use ${a.site.site} in Nova's browser.`,small:'It can click, type and read on this site only, also where you are signed in.',choices:SITE,tips:SITE,own:false,open:'',miss:'',go:false}}));
+    const sites=S.agents.filter(a=>a.site&&live(a)).map(a=>({at:a.site.at,call:{id:a.site.id,kind:'site',agent:a.id,title:The(a)+' waits for you.',text:`It wants to use ${a.site.site} in Nova's browser.`,small:SITE_MAY,choices:SITE,tips:SITE,own:false,open:'',miss:'',go:false}}));
     for(const q of [...qs,...sites].sort((a,b)=>a.at-b.at)){
       if(q.call){out.push(q.call);continue;}
       const a=by(q.agent),base=c=>c.split('/').at(-1),bad=q.files.filter(f=>!f.at),/* mockups named a-table, b-map: their letters */abc=q.choices.slice(0,-1).map(c=>/^([a-z])(?:[-_. ]|$)/i.exec(base(c))?.[1].toUpperCase()),letters=q.kind==='mockups'&&abc.every(Boolean)&&new Set(abc).size===abc.length,
@@ -714,7 +715,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time: when that one has its answer, make this call again.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{asking,siteMay,same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,parted,INSIDE,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,mockPick,answerFirst,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{asking,siteMay,SITE_MAY,same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,parted,INSIDE,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,mockPick,answerFirst,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

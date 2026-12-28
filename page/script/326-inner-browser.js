@@ -36,7 +36,7 @@ function brEv(m){
     /* a page opened another one: a tab beside its own; an agent's page's belongs to the agent too */
     const from=BR.tabs.find(t=>t.id===m.by);if(!from)return;
     const t={k:++BR.n,id:m.id,url:'',title:'',loading:true,by:from.by};BR.tabs.splice(BR.tabs.indexOf(from)+1,0,t);
-    if(from.by?.br?.tab===from)from.by.br.tab=from.by.brTab=t;if(BR.cur===from)brShow(t);else brPaint();return;}
+    const u=from.by?.br;if(u?.tab===from){u.tab=from.by.brTab=t;u.mine?.from.push(from);}if(BR.cur===from)brShow(t);else brPaint();return;}
   const t=BR.tabs.find(t=>t.id===m.id);if(!t)return;
   if(m.k==='tab'){const at=t.url;Object.assign(t,{url:m.url==='about:blank'?t.url:m.url,title:m.title,back:m.back,fwd:m.fwd,loading:m.loading,dead:false});
     if(!m.loading&&!t.by)brSeen(t);if(at!==t.url&&BR.pt?.t===t)brPoint(false);brPaint();}
