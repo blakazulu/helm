@@ -1,18 +1,23 @@
-# Helm
+# Nova
 
-> Helm is a free, open source (MIT) desktop terminal for Windows 10 and 11. It is for developers who run several Claude Code agents at once, and keeps agents, terminals and files from every project on one board.
+> Nova is a free, open source (MIT) desktop terminal for Windows 10 and 11. It runs Claude Code, Codex and OpenCode side by side on one board, for experienced developers and for people who build by prompting.
 
-- Agents: see which Claude Code agent is working, waiting or done, and answer its questions with one click. Helm checks the question again before it types anything.
-- Mockups: when Claude makes design mockups, Helm lists them all next to a full-size view. Pick one, and Helm tells the Claude that made them.
-- Dev servers: see which projects have a server running and on which port, preview it at phone, tablet or desktop size, or scan a QR code to open it on a phone on the same Wi-Fi.
-- Nova: a voice assistant that arranges windows, sends instructions to Claude, runs commands and searches the web, in English or Hebrew. It needs your own free Google AI key (and a free Tavily key for web search); what you say in a talk goes to Google. What you ask it to remember is kept as Markdown files on your PC.
-- Drift: a small boat game behind the windows. It pauses when Claude needs you.
+The app is called Nova. Its voice assistant is called Nova AI. Until December 2026 the app was called Helm.
 
-Helm is built with Rust and Tauri 2. It is not affiliated with Anthropic.
+- Agent teams: give one goal to an orchestrator, which opens builders and reviewers. A team has one builder unless "Allow multiple builders" is on. Then the default limits are 3 builders, 1 reviewer each and 8 agents in all, and each builder works in its own Git worktree. The result lands as changes that are not committed, and a push waits for the user's click.
+- Nova AI: a voice assistant that arranges windows, passes work to agents, starts teams (one with several builders only after a full read-back and a spoken approval) and searches the web, in English or Hebrew. It needs the user's own Google AI key (a free one works; web search may also need a free Tavily key). What is said in a talk goes to Google, with the profile and notes it recalls and any terminal output or Claude reply the user asks about.
+- Usage meters: the 5-hour and 7-day limits of Claude and Codex. OpenCode has none.
+- Auto model: picks the model and effort for each message in Claude Code (as a mod) and Codex, within limits the user sets. The first setup offers it for Claude Code, already switched on; for Codex it is off until turned on. A model the user names is used, unless the conversation is too long to switch.
+- Built-in browser: a panel beside the windows. Agents can use a site only after the user allows it. With Point, the user clicks something on a page and says what should change.
+- Also: terminals for every installed shell, file previews and an editor, search and replace, Git, dev servers with a phone preview, CI and deploy status, Android tools, scheduled jobs, and a backup of the Claude Code and Codex setup.
+
+Good to know: the installer is not signed, and Nova starts as administrator unless that is turned off. The agents are not included: Claude Code and Codex run on the user's own accounts, OpenCode with the provider the user chose. Nova is built with Rust and Tauri 2. It is not affiliated with Anthropic, OpenAI or Google.
 
 ## Links
 
-- [Website, with a demo that runs in the browser](https://nova.esekpo.co.il/)
-- [Download for Windows (latest release)](https://github.com/blakazulu/helm/releases/latest)
-- [Source code](https://github.com/blakazulu/helm)
-- [README, with how to get Helm](https://github.com/blakazulu/helm#readme)
+- [Website, with the film](https://nova.esekpo.co.il/)
+- [Features, with needs and limits](https://nova.esekpo.co.il/features/)
+- [Demo in the browser, with sample data](https://nova.esekpo.co.il/demo/)
+- [Download for Windows (latest release)](https://github.com/blakazulu/nova/releases/latest)
+- [Source code](https://github.com/blakazulu/nova)
+- [README](https://github.com/blakazulu/nova#readme)

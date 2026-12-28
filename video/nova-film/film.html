@@ -1,0 +1,119 @@
+<!doctype html><meta charset="utf-8"><title>Nova film</title>
+<style>
+@font-face{font-family:Unbounded;src:url(fonts/unbounded.woff2) format("woff2");font-weight:200 900}
+@font-face{font-family:Mona;src:url(fonts/mona-sans.woff2) format("woff2");font-weight:200 900;font-stretch:75% 125%}
+*{box-sizing:border-box;margin:0}html,body{width:100%;height:100%;overflow:hidden;background:#1b1240}
+body{font:400 30px/1.35 Mona;color:#f6f1fd;-webkit-font-smoothing:antialiased}
+#sky,#stars{position:absolute;inset:0;width:100%;height:100%}
+#stage{position:absolute;overflow:hidden;perspective:2600px}
+#plane{position:absolute;left:0;top:0;width:1200px;height:700px;transform-origin:0 0;border-radius:14px;overflow:hidden;background:#0b0b14;box-shadow:0 0 0 1px #d6c4ff40,0 30px 90px #0a062099}
+#plane canvas{position:absolute;inset:0;width:100%;height:100%}
+#head{position:absolute;text-align:center}
+h1{font:620 60px/1.06 Unbounded;letter-spacing:-.045em;text-wrap:balance}
+#note{margin-top:14px;font-size:27px;color:#d8cfec}
+#cap{position:absolute;display:flex;justify-content:center}
+#cap span{background:#0d0726e0;color:#fff;border-radius:18px;font-weight:600;text-align:center;text-wrap:balance}
+#tag{position:absolute;font-size:20px;color:#fff;background:#0d0726c0;border-radius:9px;padding:3px 11px 5px}
+.day{color:#1d1236}.day #note{color:#43365e}
+#end{position:absolute;left:0;right:0;text-align:center;color:#1d1236}
+#end div{display:flex;justify-content:center;align-items:center;gap:22px;margin-bottom:26px;font:700 84px/1 Mona;font-stretch:112%;letter-spacing:-.02em}#end img{width:120px;height:120px}
+#end p{font-weight:560;text-wrap:balance;color:#3a2c57}#end b{display:inline-block;font:620 60px/1 Unbounded;letter-spacing:-.04em;color:#241546}
+/* landscape, 1920 x 1080 */
+.landscape #stage{left:0;right:0;top:158px;bottom:0;-webkit-mask:linear-gradient(transparent,#000 34px)}
+.landscape #head{left:60px;right:60px;top:46px}.landscape #note{position:absolute;left:0;right:0;top:66px;margin:0;font-size:25px}
+.landscape .noted h1{margin-top:-14px}
+.landscape #cap{left:160px;right:160px;bottom:44px}.landscape #cap span{font-size:42px;line-height:1.24;padding:13px 30px 15px;max-width:1600px}
+.landscape #tag{left:34px;bottom:26px}
+.landscape #end{top:120px}.landscape #end h1{font-size:128px}.landscape #end p{font-size:38px;margin:22px 0 40px}.landscape #end b{font-size:74px}
+/* vertical, 1080 x 1920: words stay out of the top 190, the bottom 320 px, and leave room at the right, which social apps cover */
+.vertical #stage{left:0;right:0;top:478px;height:904px;-webkit-mask:linear-gradient(transparent,#000 26px,#000 calc(100% - 26px),transparent)}
+.vertical #head{left:90px;right:90px;top:200px;height:250px;display:grid;align-content:center}.vertical #head.noted{top:182px}.vertical h1{font-size:74px}.vertical #note{font-size:31px}
+.vertical #cap{left:130px;right:130px;top:1394px}.vertical #cap span{font-size:47px;line-height:1.2;padding:14px 28px 17px}
+.vertical #tag{left:50%;translate:-50% 0;top:434px;font-size:22px}
+.vertical.end #tag{top:1548px}
+.vertical.end #stage{height:auto;bottom:0;-webkit-mask:none}
+.vertical #end{top:330px}.vertical #end div{font-size:104px;margin-bottom:44px}.vertical #end img{width:160px;height:160px}.vertical #end h1{font-size:118px}.vertical #end p{font-size:46px;margin:30px 110px 56px}.vertical #end b{font-size:76px}
+</style>
+<div id="sky"></div><canvas id="stars"></canvas>
+<div id="stage"><div id="plane"><canvas id="a" width="1920" height="1120"></canvas><canvas id="b" width="1920" height="1120"></canvas></div></div>
+<div id="head"><div><h1></h1><p id="note"></p></div></div>
+<div id="end"><div><img src="media/icon.png" alt=""><span></span></div><h1></h1><p></p><b></b></div>
+<div id="cap"><span></span></div><div id="tag">Sample data</div>
+<script type="module">
+import { SHOTS, CAMERA, SKY } from './edit.js';
+const S = await (await fetch('script.json')).json(), N = await (await fetch('frames.json')).json();
+const q = new URLSearchParams(location.search), F = q.get('format'), $ = (s) => document.querySelector(s), B = document.body;
+B.classList.add(F);
+const clamp = (x) => Math.min(1, Math.max(0, x)), mix = (a, b, k) => a + (b - a) * k;
+const inOut = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2), out = (k) => 1 - (1 - clamp(k)) ** 4;
+const last = (list, t, at = (x) => x[0]) => { let i = 0; while (i + 1 < list.length && at(list[i + 1]) <= t + 1e-6) i++; return i; };
+
+/* ---- pictures ---- */
+const kept = new Map();
+function image(url) {
+  if (!kept.has(url)) {
+    if (kept.size > 90) for (const k of [...kept.keys()].slice(0, 40)) if (!k.includes('board')) kept.delete(k);
+    kept.set(url, (async () => { const r = await fetch(url); if (!r.ok) throw new Error('missing ' + url); return createImageBitmap(await r.blob()); })());
+  }
+  return kept.get(url);
+}
+function clipTime(map, t) {
+  let i = last(map, t); const a = map[i], b = map[i + 1];
+  return b ? mix(a[1], b[1], (t - a[0]) / (b[0] - a[0])) : a[1] + (map.length > 1 ? t - a[0] : 0);
+}
+const pic = (shot, t) => (shot[1] === 'board' ? 'media/board.webp' : `frames/${shot[1]}/${String(Math.min(N[shot[1]], Math.max(1, Math.round(clipTime(shot[2], t) * 30) + 1))).padStart(5, '0')}.jpg`);
+async function paint(id, shot, t) {
+  const c = $(id).getContext('2d'); c.imageSmoothingQuality = 'high';
+  c.drawImage(await image(pic(shot, t)), 0, 0, 1920, 1120);
+}
+
+/* ---- sky ---- */
+let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+const STARS = Array.from({ length: 170 }, () => [rnd(), rnd() * 0.8, 0.8 + rnd() * 1.7, rnd() * 6.3, 0.4 + rnd()]);
+const sc = $('#stars'), W = innerWidth, H = innerHeight; sc.width = W; sc.height = H;
+function sky(t) {
+  const k = SKY[last(SKY, t, (x) => x.from)], g = sc.getContext('2d');
+  $('#sky').style.background = k.css; B.classList.toggle('day', !!k.day);
+  g.clearRect(0, 0, W, H); if (k.day) return;
+  for (const [x, y, r, p, v] of STARS) { g.globalAlpha = (0.35 + 0.35 * Math.sin(t * v * 1.6 + p)) * (1 - y) * (k.from >= 29 ? 0.5 : 1); g.fillStyle = '#fff'; g.beginPath(); g.arc(((x + t * 0.0012) % 1) * W, y * H, r, 0, 7); g.fill(); }
+}
+
+/* ---- camera ---- */
+const C = CAMERA[F], st = $('#stage').getBoundingClientRect(), sw = st.width, sh = st.height;
+/* the middle of what can be seen: above the caption in the wide format */
+const midY = F === 'landscape' ? sh / 2 - 45 : sh / 2;
+function camera(t) {
+  const i = last(C, t), a = C[i], b = C[i + 1], v = b && b[6] !== 'cut' ? a.slice(1, 6).map((x, j) => mix(x, b[j + 1], inOut(clamp((t - a[0]) / (b[0] - a[0]))))) : a.slice(1, 6);
+  const [x, y, z, ry, rx] = v;
+  $('#plane').style.transform = `translate(${sw / 2}px,${midY}px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+}
+const rise = (el, k, d = 30) => { el.style.opacity = clamp(k * 1.6); el.style.transform = `translateY(${(1 - out(k)) * d}px)`; el.style.filter = k < 0.7 ? `blur(${(1 - out(k)) * 10}px)` : 'none'; };
+
+const LINES = S.scenes.flatMap((x) => x.lines.map((l) => ({ ...l, scene: x.id })));
+window.seek = async (t, captions) => {
+  const i = last(SHOTS, t), shot = SHOTS[i], fade = shot[3] ? clamp((t - shot[0]) / shot[3]) : 1;
+  await Promise.all([paint('#a', shot, t), fade < 1 ? paint('#b', SHOTS[i - 1], t) : 0]);
+  $('#b').style.opacity = 1 - fade;
+  sky(t); camera(t);
+  const scene = S.scenes[last(S.scenes, t, (x) => x.start)], end = scene.id === 'close' || scene.id === 'address', h = $('#head');
+  B.classList.toggle('end', end);
+  h.style.display = end ? 'none' : ''; $('#end').style.display = end ? '' : 'none';
+  $('#plane').style.opacity = end ? 1 - 0.12 * clamp((t - 53) / 2) : 1;
+  if (!end) {
+    h.querySelector('h1').textContent = scene.headline; $('#note').textContent = scene.note ?? ''; h.classList.toggle('noted', !!scene.note);
+    /* the first picture already has its headline: some apps show it as the cover */
+    rise(h, scene.start ? (t - scene.start) / 0.8 : 1);
+  } else {
+    const [name, h1, p, b] = $('#end').children, c = S.scenes.find((x) => x.id === 'close'), a = S.scenes.find((x) => x.id === 'address');
+    name.lastChild.textContent = c.card[0]; h1.textContent = c.headline; p.textContent = c.card[1]; b.textContent = c.card[2];
+    /* with the voice: the name, then what it is and where it runs */
+    const v = c.lines[0].from; rise(name, (t - v + 0.25) / 0.6); rise(h1, (t - v + 0.1) / 0.7, 40); rise(p, (t - v - 0.4) / 0.6); rise(b, (t - a.lines[0].from + 0.15) / 0.8, 40);
+  }
+  const l = LINES.find((x) => t >= x.from - 1e-6 && t < x.to), cap = $('#cap');
+  /* the last card says its words itself */
+  cap.style.visibility = captions && l && !end ? 'visible' : 'hidden'; if (l) cap.firstChild.textContent = l.text;
+};
+await Promise.all([document.fonts.load('620 60px Unbounded'), document.fonts.load('400 30px Mona'), document.fonts.load('600 30px Mona'), $('#end img').decode()]);
+if (![...document.fonts].every((f) => f.status === 'loaded')) throw new Error('a font is missing');
+window.ready = true;
+</script>

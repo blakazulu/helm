@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Nova's new homepage includes a one-minute film. A separate guide covers features and their limits. The film also comes in vertical and landscape formats for social posts.
+
 ## [0.24.0] - 2026-12-28
 
 ### Added

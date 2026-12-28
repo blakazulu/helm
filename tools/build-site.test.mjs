@@ -161,3 +161,73 @@ test('a browser that refuses the stand-in still skips the tour', () => {
 test('blocked storage does not stop the page', () => {
   assert.doesNotThrow(() => runBefore({ replaceable: false, throws: true }));
 });
+
+/* ---- the pages of the website (site/) ---- */
+const SITE = join(ROOT, 'site');
+const PAGES = { '/': 'index.html', '/features/': 'features/index.html' };
+const HOME = 'https://nova.esekpo.co.il';
+const page = (path) => readFileSync(join(SITE, PAGES[path]), 'utf8');
+/* made elsewhere: the demo by the build, the pictures and the film by video/ (video/nova-film, video/nova-capture) */
+const MADE = /^\/(demo\/|media\/)/;
+
+test('every link and file on the pages exists, also the place a link points to', () => {
+  for (const from of Object.keys(PAGES)) {
+    for (const [, url] of page(from).matchAll(/\s(?:href|src|poster)="([^"]+)"/g)) {
+      if (/^https:\/\//.test(url)) continue;
+      const u = new URL(url, HOME + from);
+      if (MADE.test(u.pathname)) continue;
+      if (PAGES[u.pathname]) assert.ok(!u.hash || page(u.pathname).includes(`id="${u.hash.slice(1)}"`), `${from}: ${url}`);
+      else assert.ok(existsSync(join(SITE, u.pathname)), `${from}: ${url}`);
+    }
+  }
+});
+
+test('ids are used once, and every picture has an alt text and a size', () => {
+  for (const from of Object.keys(PAGES)) {
+    const ids = [...page(from).matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(new Set(ids).size, ids.length, from);
+    for (const [img] of page(from).matchAll(/<img[^>]*>/g)) for (const a of ['alt', 'width', 'height']) assert.ok(img.includes(` ${a}="`), img);
+  }
+});
+
+test('each page names itself, and the map lists them all', () => {
+  const map = readFileSync(join(SITE, 'sitemap.xml'), 'utf8');
+  for (const from of Object.keys(PAGES)) {
+    assert.ok(page(from).includes(`<link rel="canonical" href="${HOME + from}">`), from);
+    assert.ok(page(from).includes(`<meta property="og:url" content="${HOME + from}">`), from);
+    assert.ok(page(from).includes(`${HOME}/media/nova/share.png`), from);
+    assert.ok(map.includes(`<loc>${HOME + from}</loc>`), from);
+  }
+});
+
+test('the pages load nothing from another server, and hold no long dashes', () => {
+  for (const name of [...Object.values(PAGES), 'nova.css', 'nova.js', 'llms.txt']) {
+    const text = readFileSync(join(SITE, name), 'utf8');
+    assert.doesNotMatch(text, /[\u2013\u2014]/, name);
+    assert.doesNotMatch(text, /<(?:script|img|video|source|track|iframe)[^>]*\ssrc="(?:https?:)?\/\//, name);
+    assert.doesNotMatch(text, /<link[^>]*rel="(?:stylesheet|preload|preconnect)"[^>]*href="(?:https?:)?\/\//, name);
+    assert.doesNotMatch(text, /url\(["']?(?:https?:)?\/\//, name);
+  }
+});
+
+test('the old name is only where the pages explain it, and the old address still leads here', () => {
+  for (const from of Object.keys(PAGES)) assert.doesNotMatch(page(from).replaceAll("Had Helm, Nova's old name?", ''), /helm/i, from);
+  assert.match(readFileSync(join(SITE, '_redirects'), 'utf8'), /^https:\/\/helm\.esekpo\.co\.il\/\*\s+https:\/\/nova\.esekpo\.co\.il\/:splat\s+301!/m);
+});
+
+test('the fonts come with their license', () => {
+  for (const f of ['unbounded.woff2', 'mona-sans.woff2']) assert.equal(readFileSync(join(SITE, 'fonts', f)).toString('latin1', 0, 4), 'wOF2');
+  for (const f of ['OFL-unbounded.txt', 'OFL-mona-sans.txt']) assert.match(readFileSync(join(SITE, 'fonts', f), 'utf8'), /SIL OPEN FONT LICENSE/i);
+});
+
+test("the homepage listens for the demo's own messages", () => {
+  const js = readFileSync(join(SITE, 'nova.js'), 'utf8');
+  const made = readFileSync(join(ROOT, 'tools/site-before.js'), 'utf8') + readFileSync(join(ROOT, 'tools/site-scene.js'), 'utf8');
+  for (const m of ['nova-demo-ready', 'nova-demo-leave']) assert.ok(js.includes(m) && made.includes(m), m);
+});
+
+test("the film's chapters are those of its script", () => {
+  const { chapters } = JSON.parse(readFileSync(join(ROOT, 'video/nova-social.json'), 'utf8'));
+  const shown = [...page('/').matchAll(/data-at="([\d.]+)">([^<]+)</g)].map((m) => [Number(m[1]), m[2]]);
+  assert.deepEqual(shown, chapters.map((c) => [c.start, c.title]));
+});

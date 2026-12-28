@@ -3,6 +3,8 @@
 // Names: agents servers drift hero mockups share icon. No name: all of them. Needs ffmpeg and ffprobe on PATH.
 // Terminals are drawn without xterm's WebGL addon: in a headless browser at 1.5x or 2x it drew the text too big.
 // Clips are filmed at 1.5x and cropped to the part that matters, so the text can be read on a phone.
+// These are the pictures of the site before the Nova redesign (2026-12-28). The site's pictures and clips now come from
+// video/nova-capture/capture.mjs, into site/media/nova/; nothing here writes there.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Nova share picture</title>
+<!-- 1200 x 630, the site's dusk to dawn look. capture.mjs share copies it next to its two fonts and takes the picture -->
+<style>
+@font-face{font-family:Unbounded;src:url(share-unbounded.woff2) format("woff2");font-weight:200 900}
+@font-face{font-family:Mona;src:url(share-mona.woff2) format("woff2");font-weight:200 900;font-stretch:75% 125%}
+*{box-sizing:border-box;margin:0}body{width:1200px;height:630px;overflow:hidden;position:relative;color:#f6f1fd;font-family:Mona,"Segoe UI",sans-serif;
+  background:radial-gradient(75% 90% at 0 0,#22185e,transparent 75%),radial-gradient(70% 80% at 100% 0,#52205a,transparent 75%),radial-gradient(70% 80% at 0 100%,#14405c,transparent 75%),radial-gradient(80% 90% at 100% 100%,#8a4e24,transparent 75%),#1b1240}
+canvas{position:absolute;inset:0}
+.t{position:absolute;left:64px;top:54px;width:560px}
+.b{display:flex;align-items:center;gap:14px;font-size:34px;font-weight:700;letter-spacing:-.02em}.b img{width:58px;height:58px}
+h1{margin-top:66px;font:620 57px/1.06 Unbounded,Mona,sans-serif;letter-spacing:-.045em;word-spacing:.1em}h1 span{display:block}h1 span+span{color:#ffcd5c;margin-top:14px}
+p{margin-top:34px;font-size:25px;line-height:1.35;color:#cfc6e2}
+.s{position:absolute;left:640px;top:92px;width:860px;height:502px;border-radius:16px;overflow:hidden;transform:perspective(1500px) rotateY(-13deg) rotateX(3deg);transform-origin:0 50%;box-shadow:0 40px 90px #0a0520cc,0 0 0 1px #d6c4ff3d}
+.s img{display:block;width:100%}
+</style><body><canvas width="1200" height="630"></canvas>
+<div class="t"><div class="b"><img src="/site/media/nova/icon.png" alt="">Nova</div><h1><span>Give a team a&nbsp;goal.</span><span>Answer when it&nbsp;asks.</span></h1><p>The free desktop terminal for<br>coding agents on Windows</p></div>
+<div class="s"><img src="/site/media/nova/teams.webp" alt=""></div>
+<script>
+/* Nova AI's star behind the window: the same dots every time */
+const x=document.querySelector('canvas').getContext('2d');let s=17;const r=()=>(s=s*16807%2147483647)/2147483647,cx=690,cy=150;x.globalCompositeOperation='lighter';
+const g=x.createRadialGradient(cx,cy,0,cx,cy,330);g.addColorStop(0,'rgba(255,205,92,.5)');g.addColorStop(.35,'rgba(255,205,92,.15)');g.addColorStop(1,'rgba(255,205,92,0)');x.fillStyle=g;x.fillRect(0,0,1200,630);
+for(let i=0;i<5200;i++){const q=62+(i%6)*31+r()*5,a=r()*6.2832;x.fillStyle=`rgba(255,${205+r()*30|0},${92+r()*70|0},${.2+r()*.55})`;x.fillRect(cx+Math.cos(a)*q,cy+Math.sin(a)*q*.94,1.5,1.5);}
+for(let i=0;i<240;i++){x.fillStyle=`rgba(230,215,255,${r()*.4})`;x.fillRect(r()*1200,r()*630,1.5,1.5);}
+window.drawn=true;
+</script></body></html>

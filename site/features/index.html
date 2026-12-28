@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en" class="still">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova features: everything it does, and its limits</title>
+<meta name="description" content="Everything Nova does: Nova AI, agent teams, usage meters, Auto model, the built-in browser, terminals, files, Git and backup, with what each needs and its limits.">
+<link rel="canonical" href="https://nova.esekpo.co.il/features/">
+<meta name="theme-color" content="#1b1240">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nova">
+<meta property="og:title" content="Nova features: everything it does, and its limits">
+<meta property="og:description" content="Everything Nova does: Nova AI, agent teams, usage meters, Auto model, the built-in browser, terminals, files, Git and backup, with what each needs and its limits.">
+<meta property="og:url" content="https://nova.esekpo.co.il/features/">
+<meta property="og:image" content="https://nova.esekpo.co.il/media/nova/share.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Nova: give a team a goal, answer when it asks">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Nova features: everything it does, and its limits">
+<meta name="twitter:description" content="Everything Nova does: Nova AI, agent teams, usage meters, Auto model, the built-in browser, terminals, files, Git and backup, with what each needs and its limits.">
+<meta name="twitter:image" content="https://nova.esekpo.co.il/media/nova/share.png">
+<meta name="twitter:image:alt" content="Nova: give a team a goal, answer when it asks">
+<link rel="icon" type="image/png" href="/media/nova/icon.png">
+<link rel="preload" href="/fonts/unbounded.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/nova.css">
+<!-- the film moves only when scripts run and the visitor wants motion; else every scene is a plain section -->
+<script>(d=>{let m;try{m=localStorage.getItem('nova-motion')}catch{}if(m!=='off'&&(m==='on'||!matchMedia('(prefers-reduced-motion:reduce)').matches))d.className='cine';addEventListener('load',()=>{if(!window.novaReady)d.className='still'})})(document.documentElement)</script>
+<script src="/nova.js" defer></script>
+</head>
+<body class="guide">
+<a class="skip" href="#start">Skip to the guide</a>
+<header class="nav"><a class="brand" href="/"><svg class="wisp" viewBox="0 0 1024 1024" aria-hidden="true"><path fill="#be9aff" d="M64 578C64 261 344 183 685 44Q713 32 709 64L686 228C857 278 960 410 960 592C960 817 787 952 566 952H458C225 952 64 815 64 578Z"/><rect x="218" y="414" width="674" height="382" rx="191" fill="#241546"/><path d="M395 528L480 605 395 682" fill="none" stroke="#f5efff" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/><rect x="624" y="480" width="112" height="250" rx="56" fill="#f5efff"/></svg>Nova</a><a href="/#film">Film</a><a class="keep" href="/features/" aria-current="page">Features</a><a href="/demo/">Demo</a><a href="https://github.com/blakazulu/nova">GitHub</a><a class="btn sm" href="#install">Download</a></header>
+<main>
+<div class="top"><canvas id="star" aria-hidden="true"></canvas><h1>Everything Nova does.</h1><p>What each feature is for, how to start it, what it needs and where it stops.</p></div>
+<div class="cols">
+<nav class="toc" aria-label="Features"><a href="#start">Your first ten minutes</a><hr><a href="#nova-ai">Nova AI</a><a href="#teams">Agent teams</a><a href="#usage">Usage meters</a><a href="#auto-model">Auto model</a><a href="#browser">Built-in browser</a><hr><a href="#agents">Working with agents</a><a href="#terminals">Terminals and windows</a><a href="#files">Projects and files</a><a href="#ship">Git, servers and shipping</a><a href="#machine">Your PC, phone and timers</a><a href="#settings">Settings and backup</a><hr><a href="#privacy">Privacy and permission</a><a href="#install">Install and check</a><a href="#film-text">The film in words</a></nav>
+<div>
+<div class="find js-only"><label for="find">Find a feature</label><input id="find" type="search" autocomplete="off" spellcheck="false"><p id="found" role="status"></p></div>
+<p class="none" hidden>Nothing here has those words. Try fewer or other ones.</p>
+<section class="part" id="start"><h2>Your first ten minutes</h2>
+<p class="lead">You need Windows 10 or 11 and one coding agent with an account: Claude Code, Codex or OpenCode. New to them? Start here. If you know your way around, skip to <a href="#agents">what each agent supports</a>.</p>
+<ol class="steps"><li><b>Install Nova.</b> It installs for your user only. The installer is <a href="#install">not signed</a>, so Windows may warn you.</li><li><b>Answer the first setup.</b> It asks for your projects folder, the agents you use, what Nova may add to them, and Nova AI. You can skip any step and find it later in Settings.</li><li><b>Pick a project.</b> Every folder in your projects folder is a card in the sidebar.</li><li><b>Open an agent.</b> Click the project and press <kbd>Ctrl+Shift+A</kbd>. The agent you chose to open first starts there. For Claude you can also drag a folder from the sidebar onto "Drop a folder for Claude".</li><li><b>Say what you want,</b> in your own words, and press Enter.</li><li><b>Answer when it asks.</b> With live status on (the setup offers it), a Claude or Codex window shows "Needs you". Claude's answers are buttons; in Codex you answer in the window. OpenCode has no status, so look at its window.</li><li><b>Look at the result.</b> Changed files show in the sidebar. Click one to see what changed.</li><li><b>Learn the rest later.</b> <kbd>Ctrl+/</kbd> lists every shortcut. Hold <kbd>Ctrl</kbd> to see the keys on the buttons.</li></ol>
+<p>Not ready to install? <a href="/demo/">Open the demo</a>. It has sample projects and pretend shells, and touches nothing on your PC.</p>
+</section>
+<section class="part" id="nova-ai"><h2>Nova AI</h2>
+<p class="lead">The voice inside Nova. Ask who needs you, have windows opened and arranged, pass work to an agent, or start a team, all by talking. She understands English and Hebrew.</p>
+<figure><video controls muted playsinline preload="none" width="1440" height="840" poster="/media/nova/ai.webp" src="/media/nova/ai.mp4" aria-label="Clip: you ask Nova AI for a team with two builders, she reads back the plan, and the team opens after the approval"></video><figcaption>Asking for a team with two builders. Her read-back is shortened here: the real one also has the limits and the commands. The clip has no sound.</figcaption></figure><dl class="facts">
+  <div><dt>Start a talk</dt><dd>Click Nova AI, press <kbd>Ctrl+Shift+Q</kbd>, or say "Hey Nova". Say "bye Nova" to end it, and "stop" to cut her off.</dd></div>
+  <div><dt>What she can do</dt><dd>Most of what you do in Nova with a mouse and keyboard: open and arrange windows, work with files, change settings, use Git, open pages in the browser. Some things stay yours: she does not manage your keys, install an agent, press Send on a mockup, or write to a team with several builders while it works.</dd></div>
+  <div><dt>Work with agents</dt><dd>She opens Claude in a project with your instructions, resumes past sessions, sends instructions to an open window and follows the task on a card. She can open Codex and OpenCode too. She never answers an agent's question for you.</dd></div>
+  <div><dt>Teams by voice</dt><dd>Ask for several builders, and she reads out what would start: goal, project, agents, how many, the commands. It starts only after you say "I approve starting", and only as she read it. A team with one builder starts right away when you ask for it.</dd></div>
+  <div><dt>What needs your yes</dt><dd>Deleting, pasting into a terminal and stopping something wait for your approval. A command or a plan of several steps waits on a card first.</dd></div>
+  <div><dt>Web answers</dt><dd>Answers come on a card with numbered sources, and the news in a reader. She searches with Google when your key allows it, else with a Tavily key.</dd></div>
+  <div><dt>Memory</dt><dd>Say "remember that ...". Her notes are plain Markdown files in a folder on your PC, and you can read, change or delete them.</dd></div>
+  <div><dt>To-dos and timers</dt><dd>A to-do pad, timers and reminders, by voice or by hand. A to-do can go straight to Claude.</dd></div>
+  <div><dt>While you were away</dt><dd>After 5 minutes away, a digest says which sessions finished, failed or wait, and which builds and deploys changed.</dd></div>
+  <div><dt>Errors and results</dt><dd>Ask "what is this error?" for the cause and a fix, or "what did Claude do?" for its last turn, the test result and the changed files.</dd></div>
+  <div><dt>Voice and character</dt><dd>30 Google voices, four ready personalities or your own words, and a humor level from none to merciless.</dd></div>
+  <div><dt>Nova AI check</dt><dd>A card that checks the key, web search, microphone, speaker, wake word and connection, with a fix for each problem.</dd></div>
+  <div><dt>What it needs</dt><dd>Your own Google AI key. A free one works. If it cannot search the web, a free Tavily key can: 1,000 searches a month.</dd></div>
+  <div><dt>What goes to Google</dt><dd>What you say in a talk, what she reads from Nova to answer, your profile and the notes she recalls. If you ask about an error, the last terminal output goes too. If you ask what Claude did, its last prompt and reply go too.</dd></div>
+  <div><dt>The wake word</dt><dd>"Hey Nova" is listened for on your PC, and starts a talk that goes to Google. It needs three small models, which Nova downloads once. Turn it off in Settings &gt; Nova AI.</dd></div>
+</dl>
+</section>
+<section class="part" id="teams"><h2>Agent teams</h2>
+<p class="lead">Give a team one goal. An orchestrator splits it into tasks, builders do them, and reviewers check the work.</p>
+<figure><video controls muted playsinline preload="none" width="1440" height="840" poster="/media/nova/teams.webp" src="/media/nova/teams.mp4" aria-label="Clip: a team builds a login page, a builder asks how long a sign-in should last, and the merged result is shown"></video><figcaption>A builder asks one question, the others go on, and the goal is met. The project and its results are samples. The clip has no sound.</figcaption></figure><dl class="facts">
+  <div><dt>Start a team</dt><dd>Right-click a project, or open the + menu, and choose Start a team. Write the goal and pick an agent for each role. Claude Code, Codex and OpenCode can each take a role.</dd></div>
+  <div><dt>One builder</dt><dd>How every team starts: one orchestrator, one builder, one reviewer, taking turns. The builder works right in your project, so its changes are there before the review. It goes on until the goal is met, or for 3, 5 or 10 rounds.</dd></div>
+  <div><dt>Several builders</dt><dd>Turn on "Allow multiple builders". Builders then work at the same time, each in its own Git worktree, and only merged work reaches your project. The project must use Git and have a commit. It cannot have submodules, an unfinished merge, or two names that differ only in capital letters.</dd></div>
+  <div><dt>Codex as one of several</dt><dd>It can build only with its own Windows sandbox on. It then runs without the network, so it cannot install packages by itself.</dd></div>
+  <div><dt>The limits</dt><dd>With several builders on: 3 builders, 1 reviewer each and 8 agents in all, until you change them. Each task gets at most 3 review rounds. Then the orchestrator decides, and it can accept what is left with a reason you see. It can also accept a task without a review when its reviewers stop working twice.</dd></div>
+  <div><dt>Memory on your PC</dt><dd>The start window shows how much memory each agent takes and whether the team fits. With several builders, a further agent waits when less than 2 GB would stay free. The first of each role always opens, and nothing waits when Nova cannot read the free memory.</dd></div>
+  <div><dt>Questions</dt><dd>An agent that needs you waits, and the others go on. All questions are in one list at the top. Mockups an agent made wait there too.</dd></div>
+  <div><dt>Permission</dt><dd>Each agent follows its own permission settings. If your Claude settings already let it work without asking, it does so in a team too. Nova's own switch, "Builders do not ask for permission", is off for every new team. With it on, Claude builders also use the tools you connected to Claude without asking. A command an agent runs can reach outside its copy of the project.</dd></div>
+  <div><dt>Your own check</dt><dd>Set a command such as <code>npm test</code>. It runs when a builder is done, and a failure goes back to the builder before anyone reviews it.</dd></div>
+  <div><dt>Merging</dt><dd>Nova merges what was approved, one builder at a time. If two changes clash, a Git reviewer opens to bring them together. If you changed the same lines, nothing of yours is written over.</dd></div>
+  <div><dt>The result</dt><dd>It lands in your project as changes that are not committed. Builders and reviewers never commit or push. A push shows you the files and the message, and waits for your click.</dd></div>
+  <div><dt>Pause, stop, go on</dt><dd>Pause a team, or stop one agent. After a restart, Nova asks whether an unfinished team goes on. Past teams are at the top of the list at "Drop a folder for Claude": the three newest, and a search finds older ones.</dd></div>
+  <div><dt>Two agents, no team</dt><dd>Tell one agent to get help from another, such as "have Codex review this". Nova asks you first, opens the other one beside it and brings the answer back.</dd></div>
+</dl>
+</section>
+<section class="part" id="usage"><h2>Usage meters</h2>
+<p class="lead">How much of your limits is gone, always at the top of Nova. Claude and Codex each have their own pill.</p>
+<figure><img src="/media/nova/usage.webp" alt="The Codex pill is open at the top of Nova: 83% of the 5-hour limit in red, and 36% of the 7-day limit, with the reset times" width="1950" height="1138" loading="lazy" decoding="async"><figcaption>Sample numbers.</figcaption></figure><dl class="facts">
+  <div><dt>What it shows</dt><dd>The 5-hour and the 7-day limit in percent. Click a pill to see when each one starts over.</dd></div>
+  <div><dt>When it turns red</dt><dd>From 80%.</dd></div>
+  <div><dt>Where it comes from</dt><dd>Claude Code's own status line and the sessions Codex saves on your PC. A pill shows once there is a reading.</dd></div>
+  <div><dt>Not covered</dt><dd>OpenCode has no meter.</dd></div>
+  <div><dt>Under each Claude window</dt><dd>The model, how full the context is, how long the prompt cache stays warm, and what runs in the background.</dd></div>
+  <div><dt>Ask for it</dt><dd>Nova AI can tell you how much is left.</dd></div>
+</dl>
+</section>
+<section class="part" id="auto-model"><h2>Auto model</h2>
+<p class="lead">Small jobs do not need the strongest model. Auto model picks the model and the effort for each message, within the limits you set.</p>
+<figure class="slim"><img src="/media/nova/auto.webp" alt="Models Auto model may use: Haiku 5.5, Sonnet 5.6 and Opus 5.6 are on, Fable 5.2 is off, each with an effort slider" width="996" height="1365" loading="lazy" decoding="async"></figure><dl class="facts">
+  <div><dt>Turn it on</dt><dd>For Claude Code, the first setup offers it, already switched on, and it works once installed. For Codex it is off until you turn it on. Both are in Settings &gt; Agents.</dd></div>
+  <div><dt>For Claude Code</dt><dd>One click installs a mod into Claude Code, and one click takes it out. It also works outside Nova.</dd></div>
+  <div><dt>For Codex</dt><dd>Nova picks for the Codex windows it opens, not for those in a team. Codex asks you once to trust this for its helper agents.</dd></div>
+  <div><dt>Your limits</dt><dd>Choose which models it may use, and the highest effort of each. Subagents of Claude never go above High.</dd></div>
+  <div><dt>Your word wins</dt><dd>A model you name yourself is used, unless the conversation is too long to switch. In Codex, <code>/model</code> holds for that conversation.</dd></div>
+  <div><dt>Follow-ups</dt><dd>In Codex a follow-up keeps the model of the message before it.</dd></div>
+  <div><dt>One session only</dt><dd>The gear in a Claude window changes the limits for that session.</dd></div>
+</dl>
+</section>
+<section class="part" id="browser"><h2>Built-in browser</h2>
+<p class="lead">A browser panel beside your windows, for you and for your agents. Point at something to have it changed, or let an agent try the page it just built.</p>
+<div class="pair"><figure><video controls muted playsinline preload="none" width="1440" height="840" poster="/media/nova/point.webp" src="/media/nova/point.mp4" aria-label="Clip: Point is on, a click on the Sign in button opens a note, and the note goes to Claude"></video><figcaption>Point: click it, say what should change.</figcaption></figure><figure><video controls muted playsinline preload="none" width="1440" height="840" poster="/media/nova/browser-ask.webp" src="/media/nova/browser.mp4" aria-label="Clip: Claude asks to use localhost, signs in as a test user and lands on the projects page"></video><figcaption>Claude tries the sign-in page after a Yes.</figcaption></figure></div><dl class="facts">
+  <div><dt>Open it</dt><dd>The globe beside the window buttons, or <kbd>Ctrl+Shift+F7</kbd>. It has tabs, an address field that also searches with Google, and a list of the dev servers that run now.</dd></div>
+  <div><dt>Point</dt><dd>Click something on the page and write what should change. Claude, Codex or OpenCode gets your note and the exact place.</dd></div>
+  <div><dt>Agents in the browser</dt><dd>They can open a page, read it, look at it, click and type. Each step is listed in the agent's window, and a password shows as its field's name only.</dd></div>
+  <div><dt>Your permission</dt><dd>An agent asks first for each site: Yes for this session, Always on this site, or No. A Yes also covers pages where you are signed in. You can switch this off in Settings &gt; Browser.</dd></div>
+  <div><dt>Take over</dt><dd>Take the page over and hand it back at any time.</dd></div>
+  <div><dt>Your sign-ins</dt><dd>Websites keep you signed in, and passwords can be saved. Websites cannot reach Nova, your files or your terminals. You can clear all browsing data.</dd></div>
+  <div><dt>Links in a terminal</dt><dd>A click asks whether to open the link in Nova or in your own browser, and can remember that for the window.</dd></div>
+</dl>
+</section>
+<section class="part" id="agents"><h2>Working with agents</h2>
+<p class="lead">Nova runs the agents you already use, on your own accounts. Turn on one, two or all three in Settings &gt; Agents. This is what each one gets.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="What each agent supports"><table><thead><tr><th scope="col">In Nova</th><th scope="col">Claude Code</th><th scope="col">Codex</th><th scope="col">OpenCode</th></tr></thead><tbody>
+<tr><th scope="row">A window with its own color and name</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">Installed from Nova if missing</th><td>Yes</td><td>Yes</td><td>Yes, with Node.js. Else its download page opens</td></tr>
+<tr><th scope="row">A team with one builder</th><td>Any role</td><td>Any role</td><td>Any role</td></tr>
+<tr><th scope="row">A team with several builders</th><td>Any role</td><td>Builds only with its Windows sandbox on</td><td>Any role</td></tr>
+<tr><th scope="row">Can use the built-in browser</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">Shows working, done or needs you</th><td>Yes, with hooks</td><td>Yes, with hooks</td><td>No</td></tr>
+<tr><th scope="row">Answer its questions from Nova's buttons</th><td>Yes</td><td>No, in its window</td><td>No, in its window</td></tr>
+<tr><th scope="row">Usage meter</th><td>Yes</td><td>Yes</td><td>No</td></tr>
+<tr><th scope="row">Auto model</th><td>Yes, as a mod</td><td>Yes, outside teams</td><td>No</td></tr>
+<tr><th scope="row">Recent sessions in the list</th><td>Yes</td><td>Yes</td><td>No</td></tr>
+<tr><th scope="row">Back in its session after a restart</th><td>Yes</td><td>Yes, once Nova knows the session. Two new windows in one folder may start fresh</td><td>The window only</td></tr>
+<tr><th scope="row">Dictation, pasted pictures in a strip</th><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><th scope="row">Setup backup</th><td>Yes</td><td>Yes</td><td>No</td></tr>
+</tbody></table></div><dl class="facts">
+  <div><dt>Needs you</dt><dd>With live status on, a Claude or Codex window that waits is marked, and Windows can notify you when you are in another app. <kbd>Ctrl+Shift+J</kbd> jumps to the next one.</dd></div>
+  <div><dt>Answer with a click</dt><dd>Claude's questions show as buttons in its window. Nova checks that the question is still there before it types, and never answers by itself.</dd></div>
+  <div><dt>The cockpit</dt><dd><kbd>Ctrl+.</kbd> opens one panel for all projects: who needs you, what runs, what is ready to push, and the dev servers.</dd></div>
+  <div><dt>Recent sessions</dt><dd><kbd>Ctrl+Shift+L</kbd> lists past Claude and Codex sessions by project, and your teams. A click goes on where you stopped.</dd></div>
+  <div><dt>Background work</dt><dd>Each Claude subagent is a small crab in the window's row. Open the drawer to see what runs. With the watch mod you also see each one's steps, and can stop it.</dd></div>
+  <div><dt>Talk to Claude</dt><dd>A microphone beside the prompt uses Claude Code's own dictation. <kbd>Ctrl+Shift+U</kbd> starts and sends.</dd></div>
+  <div><dt>Pictures and files</dt><dd>Paste a screenshot into a Claude window with Ctrl+V. Type @ to find a file and add it to your prompt.</dd></div>
+  <div><dt>Mockups</dt><dd>When an agent saves HTML mockups, Nova shows them full size, newest round first. Pick one, and Send tells the agent which.</dd></div>
+  <div><dt>Come back later</dt><dd>Nova can open your last windows again after a restart, with their sessions.</dd></div>
+</dl>
+</section>
+<section class="part" id="terminals"><h2>Terminals and windows</h2>
+<p class="lead">Real shells, as windows on one board. Each project has its own color, so you see what belongs together.</p>
+<dl class="facts">
+  <div><dt>Shells</dt><dd>PowerShell 7, Windows PowerShell, Command Prompt, Git Bash, Nushell, MSYS2, Cygwin, every WSL distro and Visual Studio's developer shells. The menu lists what is installed.</dd></div>
+  <div><dt>Layouts</dt><dd>Grid, side by side, stacked and focus stay on while windows come and go. Cascade is laid out once. Or drag, fold, fill and resize by hand.</dd></div>
+  <div><dt>Find in a terminal</dt><dd><kbd>Ctrl+F</kbd>, with match case and regular expressions. <kbd>F8</kbd> jumps between error lines, which also show as red ticks in the scrollbar.</dd></div>
+  <div><dt>Send output to Claude</dt><dd>One click puts the output since your last Enter into the project's Claude window. Nothing is sent until you press Enter there.</dd></div>
+  <div><dt>Links and paths</dt><dd>Click a file path in the output to open the file at its line. A bare file name works too.</dd></div>
+  <div><dt>Paste files</dt><dd>Copy files in Explorer and paste them as quoted paths.</dd></div>
+  <div><dt>Speed</dt><dd>Terminals are drawn on the GPU. Nova starts and opens terminals without the internet.</dd></div>
+  <div><dt>Full screen</dt><dd><kbd>F11</kbd>. The sidebar hides completely with <kbd>Ctrl+Shift+B</kbd>.</dd></div>
+  <div><dt>Look</dt><dd>Light, dark or as Windows. Glass, or quiet and flat. Terminals can be light or dark on their own. Fonts and text size are yours too.</dd></div>
+</dl>
+</section>
+<section class="part" id="files"><h2>Projects and files</h2>
+<p class="lead">Look at a file, fix a line or see what changed, without leaving the board.</p>
+<dl class="facts">
+  <div><dt>Project cards</dt><dd>Every project is a card with its branch, changed files, dev server and open windows. Click one to go into its folders.</dd></div>
+  <div><dt>A real file manager</dt><dd>Select several, copy and paste to and from Explorer, drag to move, rename. Deleting asks first and goes to the Recycle Bin.</dd></div>
+  <div><dt>Peek and pin</dt><dd>One click on a file shows it, a double click opens it as a window. <kbd>Alt+1</kbd>, <kbd>Alt+2</kbd> and <kbd>Alt+3</kbd> switch between Preview, Edit and Diff.</dd></div>
+  <div><dt>Edit</dt><dd>Syntax colors, word wrap, a small map of the file, and a question before unsaved changes are lost.</dd></div>
+  <div><dt>See the changes</dt><dd>Side by side against the last commit.</dd></div>
+  <div><dt>Preview</dt><dd>Markdown, PDF, Word, Excel, CSV, HTML, pictures, video and audio. PDF, Word and Excel need the internet the first time, for their viewer.</dd></div>
+  <div><dt>Find a file</dt><dd>Press <kbd>Shift</kbd> twice and type part of its name.</dd></div>
+  <div><dt>Search in files</dt><dd><kbd>Ctrl+Shift+F</kbd> searches every project with ripgrep's engine.</dd></div>
+  <div><dt>Replace in files</dt><dd>See each change before and after, untick what you do not want, then replace.</dd></div>
+  <div><dt>Clone a repository</dt><dd>From GitHub, GitLab, Bitbucket, Azure DevOps or your own server. For your private GitHub repos it uses the GitHub CLI.</dd></div>
+</dl>
+</section>
+<section class="part" id="ship"><h2>Git, servers and shipping</h2>
+<p class="lead">From a changed file to a live site, with every push in your hands.</p>
+<dl class="facts">
+  <div><dt>Git in each window</dt><dd>The title bar shows the branch, what waits to be pushed or pulled, and a dot for changes. Click it to pull, push, fetch, switch branch or merge.</dd></div>
+  <div><dt>Ship</dt><dd><kbd>Ctrl+Shift+S</kbd>. It commits, pulls and pushes by each project's own routine, step by step. It never force-pushes, and it can hand the job to Claude.</dd></div>
+  <div><dt>Push several projects</dt><dd>One button pushes every project that is ready.</dd></div>
+  <div><dt>Builds and deploys</dt><dd>GitHub checks, the live Netlify site and open pull requests on each project card. This needs the GitHub CLI and the Netlify CLI, signed in.</dd></div>
+  <div><dt>Dev servers</dt><dd>A green dot shows the port. Start, restart or stop a server, read its log, or free a port. Ending something always asks first.</dd></div>
+  <div><dt>Phone, tablet, desktop</dt><dd>Preview your page at each size, turn it, and reload it on save. A QR code opens it on a phone on the same Wi-Fi.</dd></div>
+</dl>
+</section>
+<section class="part" id="machine"><h2>Your PC, phone and timers</h2>
+<p class="lead">The Control center holds what you would keep in four other windows. Open it with <kbd>Ctrl+Shift+M</kbd>.</p>
+<dl class="facts">
+  <div><dt>Your PC</dt><dd>Live CPU and memory, and with an NVIDIA card also GPU, video memory and temperature. See the top programs, and end one after a question.</dd></div>
+  <div><dt>GPU power</dt><dd>Lower the power limit of an NVIDIA card to 90% or 60%, and back.</dd></div>
+  <div><dt>Android</dt><dd>Connected devices with battery, pairing over Wi-Fi, build and install, and the device's log. Needs Android's adb.</dd></div>
+  <div><dt>Scheduled jobs</dt><dd>Your own Windows scheduled tasks in one list, with their last result. Run, pause or resume them.</dd></div>
+  <div><dt>Watches</dt><dd>Run a command every few minutes and hear about it when its output changes.</dd></div>
+  <div><dt>On the board</dt><dd>Each of these can be a small window of its own.</dd></div>
+</dl>
+</section>
+<section class="part" id="settings"><h2>Settings and backup</h2>
+<p class="lead">Set it up once. Nova keeps your settings on your PC.</p>
+<dl class="facts">
+  <div><dt>Backup</dt><dd>Nova saves your Claude Code and Codex setup by itself: rules, settings, connected tools, hooks, skills and Claude's memory notes. It is on by default and stays on this PC.</dd></div>
+  <div><dt>Backup to GitHub</dt><dd>Only after you pick a private repo. Nova checks that it is private before every upload. Sign-ins, chats and <code>.env</code> files are never saved, and a file that looks like it holds a key is left out.</dd></div>
+  <div><dt>Restore</dt><dd>Lists every change before it happens, also on a new PC. Each file it replaces is copied first.</dd></div>
+  <div><dt>Shortcuts</dt><dd><kbd>Ctrl+/</kbd> lists them all, and you can change most. They work on any keyboard layout.</dd></div>
+  <div><dt>Search the settings</dt><dd>Type what you want to change, and change it right in the results.</dd></div>
+  <div><dt>Administrator</dt><dd>On by default. Turn it off in Settings &gt; General.</dd></div>
+  <div><dt>Updates</dt><dd>Nova looks for a new version when it starts and shows what is new. Nothing is downloaded until you click.</dd></div>
+  <div><dt>Drift</dt><dd>A small boat game behind your windows, for while the agents work. It pauses when Claude needs you. <kbd>Ctrl+Shift+G</kbd> starts it.</dd></div>
+</dl>
+</section>
+<section class="part" id="privacy"><h2>Privacy and permission</h2>
+<p class="lead">Nova runs on your PC. It has no account, no server of its own and no usage tracking.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="What leaves your PC"><table><caption>What Nova connects to</caption><thead><tr><th scope="col">Service</th><th scope="col">What goes there</th><th scope="col">When</th></tr></thead><tbody>
+<tr><th scope="row">Your agents</th><td>What you give them, and what they read, goes to their AI provider: Anthropic, OpenAI, or the one you chose in OpenCode</td><td>When you use one</td></tr>
+<tr><th scope="row">Google Gemini</th><td>What you say to Nova AI, and what she reads from Nova to answer, such as window and project names</td><td>In a talk, with your key</td></tr>
+<tr><th scope="row">Google Gemini</th><td>Your profile and the notes she recalls</td><td>In a talk, while her memory is on</td></tr>
+<tr><th scope="row">Google Gemini</th><td>The last output of a terminal, or Claude's last prompt and reply</td><td>When you ask her about an error or about what Claude did</td></tr>
+<tr><th scope="row">Google Search</th><td>The words you type in the browser's address field, when they are not an address</td><td>When you press Enter there</td></tr>
+<tr><th scope="row">Websites</th><td>What any browser sends</td><td>When you or an agent opens a page</td></tr>
+<tr><th scope="row">Tavily</th><td>The search words</td><td>When Nova AI searches with your Tavily key</td></tr>
+<tr><th scope="row">GitHub</th><td>A request for the newest release, with no account or name</td><td>At each start, until you turn it off</td></tr>
+<tr><th scope="row">GitHub and Netlify</th><td>Status of your projects, through their own command-line tools</td><td>While Nova is in front, if those tools are signed in</td></tr>
+<tr><th scope="row">GitHub</th><td>The backup of your agent setup, to your private repo</td><td>Only after you pick a repo</td></tr>
+<tr><th scope="row">GitHub</th><td>A download of the three "Hey Nova" models</td><td>Once, while the wake word is on</td></tr>
+<tr><th scope="row">Anthropic</th><td>A request for the list of models, with your Claude sign-in</td><td>Once a day, with the Auto model mod in Claude Code</td></tr>
+<tr><th scope="row">jsDelivr</th><td>A download of the PDF, Word or Excel viewer. Never your file</td><td>When you first open such a file</td></tr>
+<tr><th scope="row">Google Fonts</th><td>A download of a font</td><td>When you pick one of its fonts in Settings</td></tr>
+</tbody></table></div><dl class="facts">
+  <div><dt>Nova's logs</dt><dd>They stay on your PC and hold failures, timings and counts. Never terminal output, file contents, the clipboard, what you type, prompts or answers.</dd></div>
+  <div><dt>Your keys</dt><dd>Your Google and Tavily keys are kept in Windows Credential Manager.</dd></div>
+  <div><dt>What it adds to your agents</dt><dd>Small hooks in the settings of Claude Code, and of Codex if you turn on its status. Nova makes a backup first. Remove them in Settings &gt; Agents. Uninstalling Nova removes them too.</dd></div>
+  <div><dt>What always asks</dt><dd>Deleting files, ending a program, freeing a port, pausing a scheduled task and changing GPU power.</dd></div>
+  <div><dt>Agents and permission</dt><dd>Each agent keeps its own permission settings, also when they let it work without asking. Nova types an answer only from your click or key, or from your words to that agent.</dd></div>
+  <div><dt>This website</dt><dd>The demo keeps its settings in memory, and the page remembers only whether you turned motion off.</dd></div>
+</dl>
+</section>
+<section class="part" id="install"><h2>Install and check</h2>
+<p class="lead">Windows 10 or 11, 64-bit. The installer needs no admin rights.</p>
+<ol class="steps"><li><b>Download</b> the file that ends in <code>x64-setup.exe</code> from the <a href="https://github.com/blakazulu/nova/releases/latest">release page</a>.</li><li><b>Check it, if you like.</b> Compare its hash with <code>SHA256SUMS.txt</code> on that page, or verify its build record with the GitHub CLI:<pre tabindex="0"><code>Get-FileHash .\Nova_&lt;version&gt;_x64-setup.exe
+gh attestation verify .\Nova_&lt;version&gt;_x64-setup.exe --repo blakazulu/nova</code></pre></li><li><b>Run it.</b> The installer is not signed. If Windows shows a warning, More info and then Run anyway goes on.</li><li><b>Open Nova</b> from the Start menu. Windows asks once for administrator rights, until you turn that off.</li></ol>
+<p>The build record proves that the file was built from the public code on GitHub. It does not prove that the code is safe. You can <a href="https://github.com/blakazulu/nova">read the source</a> or <a href="https://github.com/blakazulu/nova#build-it-yourself">build it yourself</a>.</p>
+<p>Had Helm, Nova's old name? Nova takes over its settings, projects and keys.</p>
+<p style="margin-top:28px"><a class="btn" href="https://github.com/blakazulu/nova/releases/latest">Download for Windows</a></p>
+</section>
+<section class="part" id="film-text"><h2>The film in words</h2>
+<p class="lead">Everything that is said in the <a href="/#film">one-minute film</a> on the homepage.</p>
+<p>You need a login page. So say it. Nova AI is the voice inside Nova. Ask for two builders, and she reads back the goal, the project and the agents. It starts when you approve.</p>
+<p>An orchestrator splits the goal into tasks. Builders work side by side, each in its own copy of the project. Reviewers check what they made. If one agent needs an answer, it asks you, while the others keep going. And nothing is pushed until you click.</p>
+<p>Usage meters show how much of your Claude and Codex limits is gone, and when each one starts over. Turn on Auto model, and it picks the model and effort for each message, from the ones you allow.</p>
+<p>Now open the page, right beside your agents. Button too small? Point at it, and write what should change. Your agent gets the note, and the exact place.</p>
+<p>Nova. Free and open source, for Windows. nova.esekpo.co.il</p>
+</section>
+</div></div>
+</main>
+<footer><a href="https://github.com/blakazulu/nova/blob/master/LICENSE">MIT License</a><a href="https://github.com/blakazulu/nova/blob/master/CHANGELOG.md">Changelog</a><a href="https://github.com/blakazulu/nova">GitHub</a><a href="/features/#privacy">Privacy</a><button type="button" class="js-only" data-motion>Turn motion off</button><p>Nova is not affiliated with Anthropic, OpenAI or Google.</p></footer>
+</body>
+</html>
