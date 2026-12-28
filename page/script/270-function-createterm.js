@@ -96,7 +96,8 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   /* Nova AI's paste (nova_action term.paste): the clipboard's text as a right-click pastes it, else its files or picture */
   t.clipPaste=()=>IN_TAURI?desktop.nova.clipText().then(x=>{if(x)term.paste(x);else pasteKey();},()=>pasteKey())
     :navigator.clipboard?.readText().then(x=>{if(x)term.paste(x);}).catch(()=>toast('Paste was blocked'));
-  term.onResize(({cols,rows})=>sess.resize(cols,rows));
+  /* its program draws all of it again (aiEdge) */
+  term.onResize(({cols,rows})=>{t.drawnAt=Date.now();sess.resize(cols,rows);});
   /* keys: term.copy term.paste term.ctrlc term.undo (Ctrl+C itself is left to the shell). By the key's position
      too (other layouts), but never with Alt: Ctrl+Alt is AltGr on Windows, which types letters such as Polish Ć.
      Ctrl+/ stays the shell's (the user's decision): xterm 6 sends nothing for it, so it goes out as Ctrl+_ (0x1f),
@@ -122,7 +123,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
        pasteKey only adds what the browser cannot: file paths and pictures, which come with no text */
     if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){pasteKey();return false;}
     return true;});
-  t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{clearTimeout(t.mic?.timer);if(PIC_CARD.t===t)picCardHide();if(AM.t===t)amClose(true);clearTimeout(t.wkT);t.wkD?.ro.disconnect();t.slRO?.disconnect();try{sess.kill();}catch{}term.dispose();};
+  t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{clearTimeout(t.mic?.timer);clearTimeout(t.aiLater);if(PIC_CARD.t===t)picCardHide();if(AM.t===t)amClose(true);clearTimeout(t.wkT);t.wkD?.ro.disconnect();t.slRO?.disconnect();try{sess.kill();}catch{}term.dispose();};
   if(type&&sess.type)sess.type(type);
   if(pre)setTimeout(()=>{const q=quotePaths(t,[pre]);if(q!=null)sess.write(q+' ');},REAL?600:200);
   /* drop a file or folder into this window: paste its path */

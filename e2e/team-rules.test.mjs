@@ -149,6 +149,10 @@ test('mockPick: what was never asked about, and what the question of a builder n
   /* a name inside a longer one is another file; a Hebrew letter before it is only the word for "in" */
   assert.deepEqual(pick('x-a.html'), ['mocks/n.htm', 'mockups/x-a.html']); assert.deepEqual(pick('option.a.html'), ['mocks/n.htm']); assert.deepEqual(pick('Look...a.html'), ['mocks/n.htm', 'mockups/a.html']); assert.deepEqual(pick('\u05d1-a.html'), ['mocks/n.htm', 'mockups/a.html']);
   assert.deepEqual(TMR.mockPick(pages, pages, { text: 'n.html', choices: [] }), []);
+  /* the letters and digits of every language, on both sides, also with a sign between; one or two letters that only mean "and in" are no name */
+  for (const x of ['\u05e2a.html', '\u00e9a.html', 'e\u0301a.html', '\u0663a.html', '\u05e2\u05de\u05d5\u05d3-a.html', '\u05e2\u05de\u05d5\u05d3.a.html', '\u00e9-a.html', '\u05e2-a.html', 'a.html\u05e2', 'a.html\u00e9']) assert.deepEqual(pick('Is ' + x + ' right?'), ['mocks/n.htm'], x);
+  for (const x of ['\u05d5\u05d1-a.html', '(a.html)', '\u05d4\u05d0\u05dd a.html?', '\u201ca.html\u201d']) assert.deepEqual(pick(x), ['mocks/n.htm', 'mockups/a.html'], x);
+  assert.deepEqual(TMR.mockPick(['mockups/\u05e2a.html', 'mockups/a.html'], ['mockups/\u05e2a.html', 'mockups/a.html'], { text: '\u05e2a.html?', choices: [] }), ['mockups/\u05e2a.html']);
   /* signs in a name are only signs */
   assert.deepEqual(TMR.mockPick(['mockups/a(1)+.html'], ['mockups/a(1)+.html'], { text: 'See a(1)+.html', choices: [] }), ['mockups/a(1)+.html']);
 });

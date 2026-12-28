@@ -15,7 +15,7 @@ function suExtras(){
   const l=[];
   if(suUses('claude'))l.push(['hooks','Claude Code: live status and questions','Nova knows when Claude works, finishes or asks, and you answer with one click.'],
     ['mods','Claude Code: auto-model',SU.is.own?'You have your own copy. Nova leaves it alone.':'Picks the right Claude model and effort for each task, also outside Nova.']);
-  if(suUses('codex'))l.push(['codex','Codex: live status and alerts','Nova knows when Codex works, finishes or needs you. Codex asks you once to allow it: choose to trust the hooks.']);
+  if(suUses('codex'))l.push(['codex','Codex: live status and alerts','Nova knows when Codex works, finishes or needs you. In a team it also stops Codex agents from running the Git commands that belong to Nova, such as a commit or a push. Codex asks you once to allow it: choose to trust the hooks.']);
   return l;
 }
 function suExtrasBody(){

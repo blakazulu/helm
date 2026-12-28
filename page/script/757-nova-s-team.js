@@ -69,16 +69,20 @@ async function ttWant(p,goal,who,on,a,ctx){
   const T=await novaSettle(teamStart(p.item,goal,v.who,0,runs.check,null,{lim:size.lim,free:false,setup:runs.setup}),novaLeft(ctx,5000));
   if(T===NOVA_GOING||T===NOVA_ASKED)return{ok:true,said:'The team is starting.'};
   return T?{ok:true,said:`Started a team in ${p.label}. ${size.text}`}:{error:'The team did not start. The message on the screen says why.'};}
-/* pause, continue and stop while a team with several builders is there */
+/* pause, continue and stop while a team with several builders is there. As with her presses, neither pause nor stop takes the keys from what the
+   user types in there (ttKeysHeld); a pause closes only what lies over the map */
 function ttDoes(k){
   const r=ttSays();if(ttOver())return{error:r.said};
   if(k==='continue')return TT.paused?{error:'The team is paused. Only the user goes on with it, with Resume in the team.'}:r;
   if(k==='pause'){
     if(TT.starting||TT.st!=='run')return{error:'Nothing was paused: '+(TT.starting?'the team is still starting':'Nova is still getting the team back in order')+'. Try again in a moment.'};
+    if(!TT.paused&&TT.ui?.open&&ttKeysHeld())return{error:'Nothing was paused: the user is typing in a window of the team, and that would close it. They can click Pause themselves.'};
     return ttPause()?{ok:true,said:"Paused the team. Every agent finishes the step it is in and then waits. Only the user's own click on Resume goes on."}:r;}
   if(TT.starting)return{error:'Nothing was stopped: the team is still starting. The user can click Cancel in the start window, or stop it in a moment.'};
   if(TT.st!=='run')return{error:'Nothing was stopped: Nova is still getting the team back in order. Try again in a moment.'};
-  if(dialogOpen)return{error:novaBusy};ttAskStop(null,false).catch(()=>{});
+  if(dialogOpen)return{error:novaBusy};
+  if(ttKeysHeld())return{error:'Nothing was stopped: the user is typing in a window of the team, and the question would take the keys away from there. They can click Stop themselves.'};
+  ttAskStop(null,false).catch(()=>{});
   return{ok:true,said:'Nova asks the user on screen whether the team stops. Only their own click stops it.'};}
 Object.assign(NOVA_MAP,{
   appearance:{line:'mode (light, dark), style (glass, flat), terminals (light, dark)',nd:'Look',main:'mode',

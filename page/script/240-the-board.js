@@ -201,7 +201,8 @@ function restore(t,instant){
   if(!t.mz)return;
   /* a team's: the whole group comes back, and a member that is hidden is looked at (part 324) */
   const g=t.tm&&teamOn();if(g&&!g.swap){if(g.mode==='min'||g.mode==='fold')teamMode('open');if(t.mz)g.agents?ttLook(t):teamLook(t.tm);return;}
-  const el=t.el;t.mz=false;mzMark(t);
+  /* it may draw all of it again (aiEdge) */
+  const el=t.el;t.mz=false;t.drawnAt=Date.now();mzMark(t);
   const run=t.mzA;
   /* still on its way down: turn around from where it is */
   if(run&&!instant){run.reverse();run.onfinish=()=>mzClean(t);drawLinks();layRefitSoon();return;}

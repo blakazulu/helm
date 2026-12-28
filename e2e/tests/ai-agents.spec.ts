@@ -169,6 +169,45 @@ for (const w of ['app', 'demo'] as const)
     };
     if (w === 'app') test('goes on when its title no longer asks', async ({ app }) => flow(app.page));
     else test('goes on when its title no longer asks', async ({ preview }) => flow(preview.page));
+
+    // a window that is resized or comes back is drawn again, which looks like work for a moment (aiEdge)
+    const drawn = async (page: Page) => {
+      await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&tiles.length>0'), { timeout: 30_000 }).toBe(true);
+      await js(page, "(window.__d=createTerm({cwd:rootPath,x:40,y:40,w:480,h:260,ai:'codex'}),1)");
+      const settled = () => expect.poll(() => js<boolean>(page, "__d.state==='idle'&&!!__d.term.buffer.active.getLine(0)?.translateToString(true)"), { timeout: 20_000 }).toBe(true);
+      const title = (text: string) => js(page, `new Promise(r=>__d.term.write('\\x1b]0;${text}\\x07',()=>r(1)))`);
+      // it asked a while ago
+      const ask = () => js(page, "(aiHook(__d,{event:'PermissionRequest',ts:Math.max(Date.now(),(__d.aiTs||0)+1),session:''}),__d.aiTs-=5000,__d.aiSt)");
+      // what `how` does to the window, and then the terminal is busy
+      const busy = (how = '') => js<string>(page, `(()=>{${how};aiEdge(__d,'busy');return __d.aiSt;})()`);
+      const size = (width: number) => `__d.el.style.width='${width}px';__d.onFit()`, away = 'minimize(__d,true);restore(__d,true)';
+      await settled();
+
+      // with the words in its title: whatever is drawn, and whenever
+      expect(await ask()).toBe('waiting');
+      await title('[ ! ] Action Required | nebula-app');
+      expect([await busy(), await busy(size(620)), await busy(away)]).toEqual(['waiting', 'waiting', 'waiting']);
+      await title('* nebula-app');
+      expect(await js(page, '__d.aiSt')).toBe('working');
+
+      // without them: not by a new size, nor when it comes back
+      for (const how of [size(480), away]) {
+        expect(await ask()).toBe('waiting');
+        expect(await busy(how)).toBe('waiting');
+        await settled();
+        await new Promise((r) => setTimeout(r, 3500));
+        await settled();
+        expect(await js(page, '__d.aiSt')).toBe('waiting');
+      }
+      // real work ends it: at once, and a moment later when the window came back just before
+      await js(page, '(__d.drawnAt=0,1)');
+      expect(await busy()).toBe('working');
+      expect(await ask()).toBe('waiting');
+      expect(await busy("__d.drawnAt=Date.now();setState(__d,'busy')")).toBe('waiting');
+      await expect.poll(() => js(page, '__d.aiSt'), { timeout: 10_000 }).toBe('working');
+    };
+    if (w === 'app') test('still waits when its window is drawn again', async ({ app }) => drawn(app.page));
+    else test('still waits when its window is drawn again', async ({ preview }) => drawn(preview.page));
   });
 
 for (const w of ['app', 'demo'] as const)

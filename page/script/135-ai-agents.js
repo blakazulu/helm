@@ -164,8 +164,15 @@ function aiTitle(t,title){
   t.aiAsk=ask;
   if(!ask){t.aiAskEnd=Date.now();if(t.aiSt==='waiting')aiState(t,'working');}
   else if(t.aiEv==='PermissionRequest'&&t.aiSt==='working')aiState(t,'waiting');}
-/* the same without a title (the user can turn it off in Codex): the terminal was quiet while it asked, and goes on */
-function aiEdge(t,s){if(s==='busy'&&t.aiSt==='waiting'&&Date.now()-t.aiTs>1500)aiState(t,'working');}
+/* the same without a title (the user can turn it off in Codex): the terminal was quiet while it asked, and goes on. While the title has the
+   words nothing that is drawn ends the wait. A window that comes back or gets another size (t.drawnAt) draws its question again, which looks
+   like work for a moment: that ends no wait. Only when it still draws AI_DRAWS ms after that was it an answer. The state idle ends the look */
+const AI_DRAWS=3000;
+function aiEdge(t,s){
+  clearTimeout(t.aiLater);if(s!=='busy'||t.aiSt!=='waiting'||t.aiAsk||Date.now()-t.aiTs<=1500)return;
+  const left=(t.drawnAt||0)+AI_DRAWS-Date.now(),asked=t.aiTs;if(left<=0){aiState(t,'working');return;}
+  /* another question since then waits for its own answer */
+  t.aiLater=setTimeout(()=>{if(t.aiTs===asked)aiEdge(t,t.state);},left);}
 function aiNote(t,st){
   ckPing(t,st);if(SET.notify===false||!(document.hidden||!document.hasFocus()||!ckSeen(t)))return;
   desktop.nova.notify(st,baseName(t.cwd)+(st==='waiting'?': Codex needs you':': Codex finished'),'',()=>{if(tiles.includes(t))jump(t);})

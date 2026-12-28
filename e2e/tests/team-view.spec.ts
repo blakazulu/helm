@@ -375,9 +375,14 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await toQuestion(page);
       await js(page, "(TT_DEMO_MS=60000,globalThis.__k=createTerm({cwd:DEMO_TOP+'/pixel-notes',x:0,y:0}),bringToFront(__k),ttFront(),1)");
       const light = page.locator('.tile.tt-in .l-min'), group = () => js(page, 'TT.mode');
+      const says = (sel: string) => js(page, `(b=>[b.getAttribute('aria-label'),b.dataset.tip,b.getAttribute('aria-keyshortcuts')])(document.querySelector('${sel}'))`);
       await openAsk(page);
+      // its tip says so, without the keys of Minimize, also after the shortcuts were drawn again
+      await js(page, '(hkApply(),globalThis.__w=document.querySelector(".tile.tt-in"),__w.classList.add("e2e-was"),1)');
+      expect(await says('.tile.tt-in .l-min')).toEqual(['Back to the plan', 'Back to the plan', null]);
       await light.click();
       await expect(page.locator('.tt-over')).toBeHidden();
+      expect(await says('.e2e-was .l-min')).toEqual(['Minimize', 'Minimize (Ctrl+Shift+D)', 'Control+Shift+D']);
       expect([await group(), await shown(page)]).toEqual(['open', '']);
       await expect(page.locator('.tt-map')).toBeFocused();
       await page.locator('.tm-acts [data-g=orch]').click();

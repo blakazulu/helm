@@ -226,9 +226,11 @@ const TMR=(()=>{
   const tells=(S,a)=>S.agents.filter(x=>live(x)&&(x.id===a.opener||x.role==='orchestrator'&&a.role!=='orchestrator'));
   /* the mockups that the user is asked about now. mocked: those a builder's questions had before; pages: all in its copy; ask: its own
      question {text, choices}, or null when Nova looks by itself. One that was asked about comes again only when ask has its
-     file name, whatever was changed in it. A name that is only the end of a longer one (x-a.html, x.a.html) is another file */
+     file name, whatever was changed in it. A name that is only the end of a longer one (x-a.html, x.a.html) is another file, in the
+     letters of any language. One or two Hebrew letters and a hyphen before it are none: they mean "in", "from" and the like */
+  const W='[\\p{L}\\p{M}\\p{N}_]',ALONE=`(?<!${W})(?:(?<!${W}[-.])|(?<=(?<!${W})[משהוכלב]{1,2}-))`;
   function mockPick(mocked,pages,ask){
-    const said=ask?[ask.text,...ask.choices].join('\n'):'',named=p=>!!said&&new RegExp('(?<![a-z0-9_][-.]?)'+p.split('/').at(-1).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![a-z0-9_])','i').test(said);
+    const said=ask?[ask.text,...ask.choices].join('\n'):'',named=p=>!!said&&new RegExp(ALONE+p.split('/').at(-1).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+`(?!${W})`,'iu').test(said);
     return pages.filter(p=>!mocked.includes(p)||named(p));}
   /* a builder asks the user something in its call n, and has not read an earlier answer of the user's: it gets that first */
   const answerFirst=(a,n)=>take(a,n,true)+'\n\n---\n\nThe user answered before you asked this, so Nova did not ask it. Read the answer first. If it does not settle what you ask now, call ask_user again.';

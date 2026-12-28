@@ -179,6 +179,7 @@ function world(opts = {}) {
     esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
     requestAnimationFrame: (f) => setImmediate(() => { if (gen !== w.gen) return; try { f(); w.draws = (w.draws ?? 0) + 1; } catch (e) { rule(false, 'a draw threw: ' + e.message); } }), cancelAnimationFrame: clearImmediate,
     addEventListener: (n, f) => { (w.win ??= {})[n] = f; }, place() {}, /* a motion that is over at once */ mzAnim: () => ({ set onfinish(f) { f(); } }), fillBoard() {}, pullIn() {}, layRefit() {}, useGpu() {}, plcStop() {}, fitBoardSoon() {}, ckTimerSync() {}, mxSync() {}, sideFollow() {}, tmPlaceMsg() {}, railCur() {}, hkCovered: () => !!w.covers, shipOf: () => ({ st: '', steps: [{ t: 'Push', out: 'refused' }], i: 0 }), shipRun: async () => { await w.shipping; return !w.shipFails; }, ping() {}, openShip() {}, teamShipSay: new Function('document', 'baseName', 'FS', three.match(/^function teamShipSay\([^]*?\n(?=\/\*)/m)[0] + ';return teamShipSay;')(doc, (p) => p.split('/').pop(), { sep: '/' }), ckOf: (t) => t.ck ?? {}, ckPaint() {}, teamDrag() {},
+    hkHint: (b) => { b.dataset.tip = b.dataset.tl + ' (its keys)'; b.setAttribute('aria-keyshortcuts', 'its keys'); },
   };
   const P = {
     TMR, tiles, REAL: !opts.demo, IN_TAURI: true, TEAM: null, TM: { free: false }, TM_STUCK: 3, SESSION_ID: /^s\d+$/, desktop: { nova: mine, fs: { exists: async () => !w.away } },
@@ -206,14 +207,14 @@ function world(opts = {}) {
     NAP: { apr: null }, novaApprove: async (ctx, o) => { w.apr.push(o); if (w.yes === o.key) { await w.late?.(ctx); return null; } return { needs_approval: true, phrase: 'I approve ' + o.act, said: '' }; }, novaAprOpen: () => !!P.NAP.apr && !P.NAP.apr.no, ...(w.ap = opts.real && approving()), novaSettle: (p) => (w.slow ? P.NOVA_GOING : p), novaLeft: () => 5000, NOVA_GOING: {}, NOVA_ASKED: {},
     dialogOpen: !!opts.dialog, teamNeeds: () => '', tmDone: () => 0, novaBusy: 'Busy.', NOVA_MAP: (w.nova = {}), NOVA_PROJ: {}, novaClean: (x) => x || '', novaMatch: async () => ({ item: w.at ?? 'C:/q', label: w.label ?? 'q' }), aiOn: () => (w.on ?? ['claude']).map((id) => ({ id })), clamp: (a, b, c) => Math.min(c, Math.max(a, b)),
     shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); if (gen !== w.gen) return never(); if (w.long) await w.long; heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.now['made.log'] = 'check'; return { out: '', ...r }; } },
-    teamShipAsk: (T, t, msg, first, paint) => { T.ship = { st: 'ask', n: t.tmHold.n, msg, files: [], top: 'C:/p', branch: 'main' }; if (opts.view) paint(); }, teamPushOf: async (T, t, yes, paint) => { if (T?.ship?.st !== 'ask') return; w.pushes.push(yes); if (opts.view) return w.E.pushReal(T, t, yes, paint); if (yes) return; T.ship = null; P.tmSay(t, 'The user said not now.'); paint(); }, ...V,
+    teamShipAsk: (T, t, msg, first, paint) => { T.ship = { st: 'ask', n: t.tmHold.n, msg, files: [], top: 'C:/p', branch: 'main' }; if (opts.view) paint(); }, /* without a view nobody types in the team */ ...(!opts.view && { ttKeysHeld: () => false }), teamPushOf: async (T, t, yes, paint) => { if (T?.ship?.st !== 'ask') return; w.pushes.push(yes); if (opts.view) return w.E.pushReal(T, t, yes, paint); if (yes) return; T.ship = null; P.tmSay(t, 'The user said not now.'); paint(); }, ...V,
     /* w.views: the websites that are open, by number; w.acts: what agents did there; w.later: what comes a minute or more after a step (brRest).
        w.page gives what a step finds */
     ...(opts.web && { BR: (w.br = { ok: [], tabs: [], cur: null, open: true, n: 0, wait: [] }), BR_TABS: 20, brSave() {}, brPoint() {}, brSeen() {}, tmMemberGone() {}, tmPair: () => null, brShow: (t) => { w.br.cur = t; }, brOpen: (on) => { w.br.open = on; }, brPaint() {}, brPaintNow() {}, brPlace() {}, brPic() {}, brUp: async () => {}, brStep: () => null, brStepEnd() {}, brStepsGone() {}, brFill() {}, brUnfill() {}, brColor: () => '', brWhy: (e) => e.message, tmAi: () => 'claude', ckDot() {},
       brB: () => ({ browserOpen: async () => { const id = (w.viewNo = (w.viewNo ?? 0) + 1); await w.viewing; w.views.add(id); return id; }, browserClose: async (id) => { w.views.delete(id); }, browserAct: async (id, site, act) => { if (act.what === 'end') return {}; w.acts.push([id, site, act.what]); return w.page?.(site, act) ?? { at: site, text: 'The page of ' + site }; } }) }),
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + (opts.web ? browsing : '') + ';return{brCall,brMine:typeof brMine==="undefined"?null:brMine,brEv:typeof brEv==="undefined"?null:brEv,tmGone:typeof tmGone==="undefined"?null:tmGone,sitesOff:typeof ttSitesOff==="undefined"?null:ttSitesOff,typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,write:ttWrite,has:typeof ttPickHas==="undefined"?null:ttPickHas,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},ACT:typeof NOVA_ACT==="undefined"?null:NOVA_ACT,WORD:typeof NOVA_WORD==="undefined"?null:NOVA_WORD,shows:typeof novaShows==="undefined"?null:novaShows,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf,held:typeof ttHidesKeys==="undefined"?null:ttHidesKeys,fillHides:typeof ttFillHides==="undefined"?null:ttFillHides};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + (opts.web ? browsing : '') + ';return{brCall,brMine:typeof brMine==="undefined"?null:brMine,brEv:typeof brEv==="undefined"?null:brEv,tmGone:typeof tmGone==="undefined"?null:tmGone,sitesOff:typeof ttSitesOff==="undefined"?null:ttSitesOff,typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,write:ttWrite,has:typeof ttPickHas==="undefined"?null:ttPickHas,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},ACT:typeof NOVA_ACT==="undefined"?null:NOVA_ACT,WORD:typeof NOVA_WORD==="undefined"?null:NOVA_WORD,shows:typeof novaShows==="undefined"?null:novaShows,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},undrawNow:T=>ttUndraw(T),ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf,held:typeof ttHidesKeys==="undefined"?null:ttHidesKeys,fillHides:typeof ttFillHides==="undefined"?null:ttFillHides};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Nova is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -2992,6 +2993,43 @@ test("the orchestrator's own first prompt: the question is there while the team 
   /* a builder that shows its prompt is in the popup, and its window stays away */
   await w.get('o'); await w.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', 'a'), task('2', 'b')] }); await w.get('b1'); await tick(w, 1); w.a('b2').t.scr = SCR.codexTrust; await tick(w, 2); assert.deepEqual([callOf(w, 'b2').length, showing(w)], [1, []]);
 });
+/* part 135's own reading of a Codex window, with a clock of its own: hook, title and edge are what comes in, go(ms) lets time pass */
+const codexWin = () => {
+  const src = part('135-ai-agents.js'), c = { now: 100000 }, later = new Map(); let n = 0;
+  const f = new Function('SESSION_ID', 'saveLayout', 'ttHeard', 'ttAskedAt', 'ckDot', 'svPaint', 'log', 'aiNote', 'Date', 'setTimeout', 'clearTimeout', src.slice(src.indexOf('function aiHook('), src.indexOf('function aiNote(')) + ';return{aiHook,aiTitle,aiEdge};')(/^$/, () => {}, () => {}, () => 0, () => {}, () => {}, { debug() {} }, () => {}, { now: () => c.now }, (f, ms) => (later.set(++n, [c.now + ms, f]), n), (id) => later.delete(id));
+  const t = { ai: 'codex', aiAt: 0, state: 'idle' }, go = (ms) => { const end = c.now + ms; for (;;) { const d = [...later].filter(([, [at]]) => at <= end).sort((a, b) => a[1][0] - b[1][0])[0]; if (!d) break; later.delete(d[0]); c.now = Math.max(c.now, d[1][0]); d[1][1](); } c.now = end; };
+  /* as part 270 has them: only a change of the state comes in. drawn: the window was shown again or got another size */
+  const edge = (s) => { if (t.state === s) return; t.state = s; f.aiEdge(t, s); };
+  return { t, go, later, edge, hook: (event) => { go(1); f.aiHook(t, { event, ts: c.now, session: '' }); }, title: (x) => f.aiTitle(t, x), drawn: () => { t.drawnAt = c.now; } };
+};
+const ACTION = '[ ! ] Action Required | p';
+test('a Codex window that asks for a permission still waits when it is drawn again, as long as its title says so', () => {
+  const x = codexWin(); x.hook('UserPromptSubmit'); x.edge('busy'); x.hook('PermissionRequest'); x.title(ACTION); assert.equal(x.t.aiSt, 'waiting');
+  for (let i = 0; i < 3; i++) { x.go(1300); x.edge('idle'); x.go(5000); if (i) x.drawn(); x.edge('busy'); assert.equal(x.t.aiSt, 'waiting', 'edge ' + i); }
+  /* however long that goes on */
+  x.go(60000); assert.equal(x.t.aiSt, 'waiting');
+  /* the answer */
+  x.title('* p'); assert.equal(x.t.aiSt, 'working'); x.hook('Stop'); assert.equal(x.t.aiSt, 'done');
+});
+test('without its title too: what a new size or a return to the screen draws is no answer, and real work is', () => {
+  const ask = () => { const x = codexWin(); x.edge('busy'); x.hook('PermissionRequest'); x.go(1300); x.edge('idle'); x.go(5000); return x; };
+  let x = ask(); x.drawn(); x.go(100); x.edge('busy'); assert.equal(x.t.aiSt, 'waiting'); x.go(1300); x.edge('idle'); x.go(60000); assert.equal(x.t.aiSt, 'waiting', 'it only was drawn again'); assert.equal(x.later.size, 0);
+  /* the user answers later: at work at once, as ever */
+  x.edge('busy'); assert.equal(x.t.aiSt, 'working');
+  /* right after the window came: the work that goes on shows it a moment later, with or without a rest between */
+  x = ask(); x.drawn(); x.go(100); x.edge('busy'); x.go(10000); assert.equal(x.t.aiSt, 'working');
+  x = ask(); x.drawn(); x.go(100); x.edge('busy'); x.go(1300); x.edge('idle'); x.go(100); x.edge('busy'); assert.equal(x.t.aiSt, 'waiting'); x.go(10000); assert.equal(x.t.aiSt, 'working');
+  /* dragged by its edge for a while: every new size draws it again */
+  x = ask(); x.drawn(); x.edge('busy'); for (let i = 0; i < 100; i++) { x.go(100); x.drawn(); } assert.equal(x.t.aiSt, 'waiting'); x.go(1300); x.edge('idle'); x.go(60000); assert.equal(x.t.aiSt, 'waiting');
+  /* a second question that came meanwhile is another one */
+  x = ask(); x.drawn(); x.edge('busy'); x.go(500); x.hook('PermissionRequest'); x.go(60000); assert.equal(x.t.aiSt, 'waiting');
+  /* the words came after the edge */
+  x = ask(); x.drawn(); x.edge('busy'); x.go(500); x.title(ACTION); x.go(60000); assert.equal(x.t.aiSt, 'waiting');
+});
+test('a terminal notes when it got another size, and a window when it comes back, for that', () => {
+  assert.ok(part('270-function-createterm.js').includes('term.onResize(({cols,rows})=>{t.drawnAt=Date.now();sess.resize(cols,rows);});'));
+  const b = part('240-the-board.js'); assert.ok(b.slice(b.indexOf('function restore('), b.indexOf('const run=t.mzA', b.indexOf('function restore('))).includes('t.drawnAt=Date.now();'));
+});
 /* the real tmType, with a clock of its own: run(n) lets n of its waits pass, each as long as it asked for */
 const typer = () => {
   const src = three.slice(three.indexOf('const /* ms */TM_ENTER='), three.indexOf('/* the goal was met and the user asked')), typed = [], later = [], c = { now: 1000 }, live = { on: true, over: false };
@@ -3236,6 +3274,16 @@ test("the minimize light of the opened window is Back to the plan; the group's o
   await orch(w); assert.deepEqual(showing(w), ['o']); await press('o'); shut(w); assert.equal(E.TT.mode, 'open');
   await needs(w); E.TT.el.querySelector('[data-g=min]').fire('click'); await w.rest(); assert.equal(E.TT.mode, 'min'); E.mode('open'); await w.rest(); shut(w); calm(w);
   const v = world({ view: true }); await v.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await v.rest(); let n = 0; const l = v.a('o').t.el.querySelector('.l-min'); assert.deepEqual([showing(v), open(v)], [['o'], '']); l.addEventListener('click', () => n++); l.fire('click'); await v.rest(); assert.equal(n, 1); calm(v);
+});
+test('the tip of that light says what it does while it is the way back, without the keys of Minimize, and is the old one after that', async () => {
+  const tip = (t) => { const b = t.el.querySelector('.l-min'); return [b.getAttribute('aria-label'), b.dataset.tip, b.dataset.key, b.dataset.tl, b.getAttribute('aria-keyshortcuts')]; }, OLD = ['Minimize', 'Minimize (its keys)', 'win.minimize', 'Minimize', 'its keys'], way = (x) => [x, x, undefined, undefined, null];
+  const w = await seen(); await asks(w, 'b1'); await needs(w); assert.deepEqual(tip(w.a('b1').t), way('Back to the plan')); await back(w); assert.deepEqual(tip(w.a('b1').t), OLD);
+  await orch(w); assert.deepEqual([tip(w.a('o').t), tip(w.a('b1').t)], [way('Back to the plan'), OLD]);
+  /* the team goes while it is open, and its window stays */
+  const t = w.a('o').t; w.E.undrawNow(w.E.TT); assert.deepEqual(tip(t), OLD); calm(w);
+  /* there is no plan yet: the words of the button over it */
+  const v = world({ view: true }); await v.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await v.rest(); assert.deepEqual(tip(v.a('o').t), OLD);
+  v.a('o').t.scr = SCR.claudeTrust; await tick(v, 2); await needs(v); assert.deepEqual([tip(v.a('o').t), inOver(v, '[data-g=back]').textContent], [way('Back'), 'Back']); await back(v); assert.deepEqual(tip(v.a('o').t), OLD); calm(v);
 });
 test('a team that closes while one of its windows shows gives the front and the keys to another window, not to one that goes with it', async () => {
   for (const id of ['o', 'b1']) {
@@ -3605,6 +3653,10 @@ test('Nova AI pauses a team with several builders, and never goes on with it', a
   const u = await two(); await tick(u, 1); const r = u.restart(), k = slow(u, 'teamLeft'), q = u.E.ttResume(r); await spin(() => k.in); has((await nova(u)({ action: 'pause' })).error, 'Nothing was paused', 'back in order'); k.go(); await q; assert.equal(u.E.TT.paused, false);
   w.E.ttStop(); await w.rest(); has((await run({ action: 'pause' })).error, 'Stopped');
 });
+test("the first run's setup says of Codex's hooks what Settings > Agents says: in a team they also keep Codex from Nova's Git commands", () => {
+  const words = 'stops Codex agents from running the Git commands that belong to Nova, such as a commit or a push.', line = (f, k) => part(f).split('\n').find((l) => l.includes(k));
+  has(line('597-first-run-setup-round-88-a.js', "l.push(['codex',"), words); has(line('080-settings-sheet.js', ' codexHooks:()=>'), words);
+});
 test('the demo holds its made-up run while it is paused', () => {
   const s = part('3244-a-team-as-a-map.js'); has(s.slice(s.indexOf('const step=async()=>{'), s.indexOf('TMR.demoNext(T,steps)')), 'if(T.paused){T.dt=setTimeout(step,TT_DEMO_MS);return;}');
 });
@@ -3906,6 +3958,20 @@ test('while the user types in the team, Nova AI presses nothing that takes the k
   /* the next goal in the card at the end */
   const e = await atEnd(); e.E.TT.put = ['a']; e.E.fit(); await write(e, 'Add a se'); e.E.popKeys(); await e.rest(); assert.equal(active(e), field(e)); await kept(e, ['orch', 'fold', 'min', 'close', 'diff'].map((g) => btnOf(e, g)), field(e), 'the card'); assert.equal(field(e).value, 'Add a se');
   outside(e); for (const g of ['orch', 'fold', 'min', 'close', 'diff']) assert.equal(e.E.held(btnOf(e, g)), false, g); field(e).focus(); btnOf(e, 'fold').fire('click'); await e.rest(); assert.deepEqual([e.E.TT.mode, shows(e)], ['fold', false]); calm(e);
+});
+test("Nova AI's own pause and stop follow the same rule: nothing happens to what the user types in, and she says that they can click it", async () => {
+  const PAUSE = { error: 'Nothing was paused: the user is typing in a window of the team, and that would close it. They can click Pause themselves.' }, STOP = { error: 'Nothing was stopped: the user is typing in a window of the team, and the question would take the keys away from there. They can click Stop themselves.' };
+  const none = async (w, action, says, at, why) => { const now = () => [open(w), showing(w), w.E.TT.paused, w.asked.length], was = now(); assert.deepEqual(await nova(w)({ action }), says, why); await w.rest(); assert.deepEqual([...now(), active(w) === at], [...was, true], why); };
+  /* the window over the map, and the field of a question */
+  const w = await seen(), t = w.a('o').t; await orch(w); t.term.focus(); await none(w, 'pause', PAUSE, t.el, 'its window'); await none(w, 'stop', STOP, t.el, 'its window'); await back(w);
+  await asks(w, 'b1'); await needs(w); const f = inOver(w, '.tt-own'); f.focus(); await none(w, 'pause', PAUSE, f, 'a question'); await none(w, 'stop', STOP, f, 'a question');
+  /* the keys are elsewhere: she may, and they stay there with a pause */
+  const at = outside(w); assert.equal((await nova(w)({ action: 'pause' })).ok, true); await w.rest(); assert.deepEqual([w.E.TT.paused, active(w) === at], [true, true]);
+  /* paused already: nothing would close, so she only says how it is */
+  await needs(w); inOver(w, '.tt-own').focus(); has((await nova(w)({ action: 'pause' })).said, 'Paused'); outside(w); const n = w.asked.length; assert.equal((await nova(w)({ action: 'stop' })).ok, true); await w.rest(); assert.equal(w.asked.length, n + 1); calm(w);
+  /* before there is a plan a pause closes nothing */
+  const v = world({ view: true }); await v.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await v.rest(); const o = v.a('o').t; o.term.focus(); await none(v, 'stop', STOP, o.el, 'no plan');
+  assert.equal((await nova(v)({ action: 'pause' })).ok, true); await v.rest(); assert.deepEqual([v.E.TT.paused, showing(v), active(v) === o.el], [true, ['o'], true]); calm(v);
 });
 test('Nova AI does not fill the board with the team while the user types in a window that would go', async () => {
   const w = await seen(), T = w.E.TT, el = w.P.document.createElement('section'), f = w.P.document.createElement('input'), fill = btnOf(w, 'fill'); el.append(f); const t = { el, stop: [], mz: false, kind: 'shell', onFit() {} }; w.P.tiles.push(t); f.focus();

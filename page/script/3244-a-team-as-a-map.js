@@ -47,7 +47,7 @@ ttDraw=()=>{
    close only after this (ttShutWindow) */
 ttUndraw=T=>{
   cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);if(!T.el)return;ttPickOff(T);const up=ttUp(T),own=tiles.filter(t=>t.tm);ttMapOff(T.el);T.el.remove();T.el=T.pop=null;
-  for(const t of own){t.tm=null;t.el.classList.remove('tm','ttw','tt-in','tm-need');}
+  for(const t of own){t.tm=null;t.el.classList.remove('tm','ttw','tt-in','tm-need');ttLight(t);}
   for(const t of T.down||[])if(tiles.includes(t))restore(t);T.down=null;renderStrip();drawLinks();layRefitSoon();if(up)hkNext(own);};
 /* no window of T changes: only the orchestrator's is left, and it stays as it is. Its terminal never gets the keys here, or Nova could not
    type its line there (tmKeys) */
@@ -118,6 +118,13 @@ function ttOpen(id,e){
    press that is not the user's, which moves no keys */
 function ttShut(still,own=true){
   const T=TT;if(!T?.el||!T.ui.open)return;const keys=own&&(ttHasKeys(T)||[null,document.body].includes(document.activeElement));T.ui.open='';ttNow(still);if(keys)ttKeys(true);}
+/* what brings the plan back is called; without a plan there is none to go back to */
+const ttBackSay=T=>ttAlone(T)?'Back':'Back to the plan';
+/* the minimize light of window t says what it does: back, or '' when it is the light of any window again, with its keys (part 260). Those minimize
+   the team, so the way back shows none */
+function ttLight(t,back=''){
+  const b=t.el.querySelector('.l-min'),x=back||'Minimize';if(!b||b.getAttribute('aria-label')===x)return;b.setAttribute('aria-label',x);
+  if(back){delete b.dataset.key;delete b.dataset.tl;b.removeAttribute('aria-keyshortcuts');b.dataset.tip=x;}else{b.dataset.key='win.minimize';b.dataset.tl=x;hkHint(b);}}
 /* the window of a that is there */
 const ttWinOf=a=>a?.t&&!a.t.el.classList.contains('closing')?a.t:null;
 /* call c is about mockups: they show in place of the agent's window (part 3246) */
@@ -127,7 +134,8 @@ function ttPickOff(T){T.ui.pick?.close();T.ui.pick=null;}
 const ttHasKeys=T=>{const f=document.activeElement,w=T.ui.win;
   return!!f&&f!==document.body?T.el.querySelector('.tt-over').contains(f)||!!w?.contains(f):!!w&&!ttWinOf(ttAgentOf(T.ui.who))&&ttUp(T);};
 /* nothing that Nova AI presses in a team moves the user's keys. What moves them asks for a trusted event, and what would take them from where the
-   user types in the team is refused (ttClick, ttSeat, and NOVA_PRESS_NEVER in part 690, which tells her why). One exception: while the user types
+   user types in the team is refused (ttClick, ttSeat, and NOVA_PRESS_NEVER in part 690, which tells her why), and so are the pause and
+   the stop of her tool team (ttDoes, part 757). One exception: while the user types
    somewhere else, her Close, Stop and See changes open their question or sheet, which takes the keys as every question of Nova does, with the safe
    button in focus. The user types in what lies over the map, in the orchestrator's window while there is no plan yet, or in the card at the end: */
 const ttKeysHeld=()=>!!TT?.el&&(!!TT.ui.open&&ttHasKeys(TT)||ttAlone(TT)&&!!ttWinOf(ttLead())?.el.contains(document.activeElement)||ttPopOn(TT)&&TT.pop.contains(document.activeElement));
@@ -241,7 +249,7 @@ function ttShow(still){
   const l=T.agents.filter(a=>a.t&&!a.t.el.classList.contains('closing')),was=u.last;u.last=u.open?u.who:'';
   still=!!still||document.hidden||T.el._up!==up;T.el._up=up;
   tmSwap(()=>{
-    for(const a of l){const on=!!u.open&&a.id===u.who,c=a.t.el.classList;if(c.contains('tt-in')!==on){c.toggle('tt-in',on);a.t.el.querySelector('.l-min')?.setAttribute('aria-label',on?'Back to the plan':'Minimize');}if(ttInSight(T,a)&&a.t.mz){ttCard(a.t,true);restore(a.t,still||!u.open);}}
+    for(const a of l){const on=!!u.open&&a.id===u.who,c=a.t.el.classList;if(c.contains('tt-in')!==on)c.toggle('tt-in',on);ttLight(a.t,on?ttBackSay(T):'');if(ttInSight(T,a)&&a.t.mz){ttCard(a.t,true);restore(a.t,still||!u.open);}}
     for(const a of l)if(!ttInSight(T,a)&&!a.t.mz){a.t.saved=null;minimize(a.t,still||a.role!=='orchestrator'&&a.id!==was);}});}
 
 /* ---- the draw: only what changed ---- */
@@ -341,7 +349,7 @@ function ttOverDraw(T){
   if(!on){ttPickOff(T);was?.remove();return news;}
   const x=T.calls.get(u.open),c=x?.c,a=ttAgentOf(u.who),t=ttPicks(c)?null:ttWinOf(a),k=a||ttLead(),name=k?TMR.short(k):'Orchestrator',sub=T.tasks.find(t=>t.id===k?.task)?.title||'',head=JSON.stringify([name,sub,ttAlone(T),!t]);
   if(u.head!==head){
-    u.head=head;news=true;const [mark,b,s,back]=el.firstElementChild.children;mark.innerHTML=aiMark(aiOf(T.who[k?.role||'orchestrator']));b.textContent=name;s.textContent=s.dataset.tip=sub;back.textContent=ttAlone(T)?'Back':'Back to the plan';
+    u.head=head;news=true;const [mark,b,s,back]=el.firstElementChild.children;mark.innerHTML=aiMark(aiOf(T.who[k?.role||'orchestrator']));b.textContent=name;s.textContent=s.dataset.tip=sub;back.textContent=ttBackSay(T);
     el.setAttribute('aria-label',name);el.classList.toggle('bare',!t);}
   /* the cockpit's own card in the window has the question of its program */
   const card=!c||c.kind==='look'||c.kind==='program'&&t?.kind==='agent'&&t.ag?.st==='waiting'&&t.ag.ask?null:x.el??=ttAskCard(T,c);
