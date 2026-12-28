@@ -59,6 +59,14 @@ test('Cargo.toml and Cargo.lock', () => {
   assert.ok(sharedChange(l, undefined, '', ctx).full);
 });
 
+test('tauri.conf.json: the version alone asks for its tags; anything else is everything', () => {
+  const C = (o) => JSON.stringify({ version: '1.0.0', app: { windows: [{ width: 1 }] }, ...o }, null, 2), f = 'src-tauri/tauri.conf.json';
+  assert.deepEqual(go(f, C(), C({ version: '1.0.1' })).tags, ['@boot', '@settings', '@update']);
+  assert.deepEqual(go(f, C(), C().replace(/\n/g, '\r\n')).tags, []);
+  assert.ok(go(f, C(), C({ version: '1.0.1', app: { windows: [{ width: 2 }] } })).full);
+  assert.ok(go(f, C(), '{').full);
+});
+
 const T = (project, file, title, ...tags) => ({ project, file, title, tags });
 const base = { id: 'base', files: {} }, one = { id: 'one', files: {} };
 const mem = (rows, snaps = { one }) => ({ last: new Map(rows.map(([t, r]) => [keyOf(t), { s: 'one', ok: true, ...r }])), snap: (id) => snaps[id] ?? null });

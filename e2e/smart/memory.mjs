@@ -50,7 +50,10 @@ export function recall(dir = DIR) {
   const all = [], last = new Map(), snaps = new Map(), f = join(dir, RESULTS);
   for (const l of existsSync(f) ? readFileSync(f, 'utf8').split('\n') : []) { try { const r = JSON.parse(l); all.push(r); last.set(r.k, r); } catch { /* cut off, or empty */ } }
   return { all, last, snap(id) {
-    if (!snaps.has(id)) { const p = join(dir, `snap-${id}.json`); let s = null; try { s = JSON.parse(readFileSync(p, 'utf8')); } catch { /* gone */ } snaps.set(id, s); }
+    if (!snaps.has(id)) { const p = join(dir, `snap-${id}.json`); let s = null; try { s = JSON.parse(readFileSync(p, 'utf8')); } catch { /* gone */ }
+      // kept before a file became a shared one: its text comes from git, when it was committed
+      for (const n of s ? SHARED : []) if (s.files[n] && s.text && s.text[n] == null) try { s.text[n] = git(['cat-file', 'blob', s.files[n]]); } catch { /* never committed */ }
+      snaps.set(id, s); }
     return snaps.get(id);
   } };
 }

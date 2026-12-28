@@ -16,8 +16,8 @@
  * Anything after `--` that is left over goes to Playwright (e.g. --headed, -x).
  *
  * The smoke tests (@smoke) run whenever anything runs. A change in a shared file (page/order.txt, lib.rs, commands.rs,
- * Cargo.toml) asks for the tags of the part or module it is about (smart/shared.mjs). A change nothing can place
- * (fixtures, tauri.conf.json, an unknown file, start-up code) runs every area and says why.
+ * Cargo.toml) asks for the tags of the part or module it is about (smart/shared.mjs), and so does a new version number in
+ * tauri.conf.json. A change nothing can place (fixtures, the rest of tauri.conf.json, an unknown file, start-up code) runs every area and says why.
  * A test that is the same in the app and the demo runs in the app; the demo runs its own, and the first twin of each file
  * (--twins: all of them). Files with a failure run once more on their own: a test that passes then is reported as
  * unreliable, and only what fails twice fails the run.

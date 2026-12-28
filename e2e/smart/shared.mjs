@@ -1,9 +1,11 @@
 /**
- * Shared files (page/order.txt, lib.rs, commands.rs, Cargo.toml, Cargo.lock): what a change in one of them asks for.
+ * Shared files (page/order.txt, lib.rs, commands.rs, Cargo.toml, Cargo.lock, tauri.conf.json): what a change in one of them asks for.
  * A line that only adds or changes one part's or one module's entry asks for that part's tags; anything else is the full
  * suite, with the reason. Pure: text in, `{ tags, modules }` or `{ full }` out.
  */
-export const SHARED = ['page/order.txt', 'src-tauri/src/lib.rs', 'src-tauri/src/commands.rs', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock'];
+export const SHARED = ['page/order.txt', 'src-tauri/src/lib.rs', 'src-tauri/src/commands.rs', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json'];
+/** What shows or compares Nova's version. */
+const VERSION = ['@boot', '@settings', '@update'];
 
 const lines = (t) => t.replace(/\r\n/g, '\n').split('\n');
 
@@ -121,7 +123,7 @@ function cargoChange(a, b, rust, users) {
   const x = toml(a), y = toml(b), mods = new Set(), tags = new Set();
   for (const k of new Set([...x.keys(), ...y.keys()])) {
     if (x.get(k) === y.get(k)) continue;
-    if (k === '[package] > version') { ['@boot', '@settings', '@update'].forEach((t) => tags.add(t)); continue; }
+    if (k === '[package] > version') { VERSION.forEach((t) => tags.add(t)); continue; }
     const crate = /dependencies\] > ([\w-]+)$/.exec(k)?.[1];
     if (!crate || /build-dependencies/.test(k)) return { full: `${k} changed` };
     const m = users(crate.replace(/-/g, '_'));
@@ -138,6 +140,15 @@ function lockChange(a, b) {
   return gone.length ? { full: `${gone[0]} was updated or removed` } : { tags: [], modules: [] };
 }
 
+/** tauri.conf.json: a new version number only, or everything. */
+function confChange(a, b) {
+  let x, y;
+  try { x = JSON.parse(a); y = JSON.parse(b); } catch { return { full: 'it cannot be read' }; }
+  const tags = x.version === y.version ? [] : VERSION;
+  delete x.version; delete y.version;
+  return JSON.stringify(x) === JSON.stringify(y) ? { tags, modules: [] } : { full: 'more than the version changed' };
+}
+
 /** `ctx`: `rust` (areas.json), `parts` (areas.json html.parts), `commands` (commands.rs now), `users(crate)` -> modules. */
 export function sharedChange(file, was, now, ctx) {
   if (was == null || now == null) return { full: 'no earlier version to compare with' };
@@ -145,5 +156,6 @@ export function sharedChange(file, was, now, ctx) {
   if (file.endsWith('lib.rs')) return libChange(was, now, ctx.rust, ctx.commands);
   if (file.endsWith('commands.rs')) return commandsChange(was, now, ctx.rust);
   if (file.endsWith('Cargo.toml')) return cargoChange(was, now, ctx.rust, ctx.users);
+  if (file.endsWith('tauri.conf.json')) return confChange(was, now);
   return lockChange(was, now);
 }
