@@ -188,7 +188,18 @@ pub fn keep(path: &Path, exe: &Path, backups: &Path, app: &mut settings::AppSett
         install(path, exe, backups)?;
         app.codex_hooks_back = false;
     }
-    Ok(())
+    // Live status put in by an older Nova lacks the events added since (SubagentStop): the start adds those alone,
+    // so nobody has to click Install again. Nothing is added to a user who took the live status out.
+    let Ok((v, _)) = agents::read_settings(path) else { return Ok(()) };
+    let want = entry(exe)["hooks"][0]["command"].clone();
+    let missing = |e: &str| !agents::ours_for(&v, e).iter().any(|c| json!(c) == want);
+    if !has_status(&v) || !EVENTS.iter().any(|e| missing(e)) {
+        return Ok(());
+    }
+    let (merged, created) = agents::merge_for(v, &EVENTS, &entry(exe))?;
+    agents::backup_as(path, backups, "codex-hooks-")?;
+    agents::note_created(&backups.join(CREATED), created)?;
+    agents::write_settings(path, &merged)
 }
 
 #[cfg(test)]
@@ -219,6 +230,29 @@ mod tests {
         assert_eq!(agents::read_settings(&path).unwrap().0, mine);
         keep(&path, exe, &bk, &mut app).unwrap();
         assert!(!on(&path, exe).unwrap());
+    }
+
+    #[test]
+    fn an_older_live_status_gets_the_new_events_at_the_start_alone() {
+        let t = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = (t.path().join("hooks.json"), t.path().join("bk"), Path::new(r"C:\Nova\nova.exe"));
+        let mut app = settings::AppSettings::default();
+        // what the last version put in: every event but SubagentStop, and the guard
+        install(&path, exe, &bk).unwrap();
+        let mut v = saved(&path);
+        v["hooks"].as_object_mut().unwrap().remove("SubagentStop");
+        std::fs::write(&path, v.to_string()).unwrap();
+        assert!(!on(&path, exe).unwrap());
+        let guard_before = v["hooks"][GUARD_EVENT].clone();
+        keep(&path, exe, &bk, &mut app).unwrap();
+        assert!(on(&path, exe).unwrap());
+        assert_eq!(saved(&path)["hooks"][GUARD_EVENT], guard_before);
+        // the new event is the only one that is added, and it goes out with the others when Nova's own is removed
+        assert!(remove(&path, &bk).unwrap());
+        assert_eq!(saved(&path), json!({"hooks": {}}));
+        // a user who took the live status out gets nothing back at the start
+        keep(&path, exe, &bk, &mut app).unwrap();
+        assert_eq!(saved(&path), json!({"hooks": {}}));
     }
 
     #[test]

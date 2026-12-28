@@ -7,9 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.25.2] - 2026-12-28
+## [0.25.3] - 2026-12-29
 
 ### Changed
+- A Codex window's live status that was set up by an earlier version of Nova gets the new hook for finished agents when Nova starts, so nobody has to click Install again. Codex asks you once to trust it.
 - In Settings, the line under the pointer is marked with a soft band, so it is clear which switch belongs to which text.
 
 ### Fixed
