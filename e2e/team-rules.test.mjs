@@ -587,6 +587,95 @@ test('a row\'s signature changes with what shows, and with nothing else', () => 
   S.tasks[0].title = 'Limit login'; S.agents[1].waits = 'user'; assert.notEqual(at(), was);
 });
 
+/* ---- the plan as a map, and the one popup for what needs the user ---- */
+/* a team with this plan and nobody at work; st of a task: next unless said */
+const planned = (...tasks) => drawn({ tasks: tasks.map(([id, needs = [], more = {}]) => task(id, ['f' + id], needs, { st: 'next', ...more })), agents: [say('o', 'orchestrator', 'watching')] });
+const card = (S, id) => TMR.map(S).cols.flat().find((c) => c.task === id);
+const lineOf = (S, from, to) => TMR.map(S).lines.find((l) => l.from === 't:' + from && l.to === 't:' + to)?.st;
+test('the map: columns by the longest chain of needs, in the plan\'s order', () => {
+  const m = TMR.map(planned(['1'], ['2', ['1']], ['3', ['1']], ['4', ['1']], ['5', ['2', '3']], ['6', ['4', '5']]));
+  assert.deepEqual(m.cols.map((c) => c.map((x) => x.task)), [['1'], ['2', '3', '4'], ['5'], ['6']]);
+  assert.equal(m.lines.length, 7);
+  assert.equal(m.lines.find((l) => l.to === 't:6' && l.from === 't:4').st, 'wait');
+  /* a task may stand in the plan before the one it needs */
+  assert.deepEqual(TMR.map(planned(['3', ['2']], ['2', ['1']], ['1'])).cols.map((c) => c.map((x) => x.task)), [['1'], ['2'], ['3']]);
+  assert.deepEqual(TMR.map(planned()), { cols: [], lines: [], loose: [] });
+});
+test('the map: a card has the words of the task\'s row in the tree', () => {
+  const S = drawn(), l = TMR.map(S).cols.flat();
+  assert.deepEqual(l.map((c) => [c.id, c.task, c.title, c.st, c.agent, c.tip]), [['t:1', '1', 'Limit login', 'run', 'b1', 'do 1'], ['t:2', '2', 'Login history page', 'need', 'b2', 'do 2'], ['t:3', '3', 'Mail', 'run', 'b3', 'do 3'], ['t:4', '4', 'Docs', 'wait', '', 'do 4']]);
+  assert.deepEqual(l.map((c) => [c.word, c.at]), TMR.tree(S).map((r) => [r.step, r.at]));
+  assert.deepEqual(Object.keys(l[0]).sort(), ['agent', 'at', 'id', 'now', 'st', 'task', 'tip', 'title', 'word']);
+});
+test('the map: a line flows from a done task to one at work, and is done between two done ones', () => {
+  const S = planned(['1', [], { st: 'done' }], ['2', ['1'], { st: 'done' }], ['3', ['1'], { st: 'now' }], ['4', ['1']], ['5', ['3']]);
+  S.agents.push(say('b3', 'builder', 'building', { task: '3' }));
+  assert.deepEqual([lineOf(S, '1', '2'), lineOf(S, '1', '3'), lineOf(S, '1', '4'), lineOf(S, '3', '5')], ['done', 'flow', 'done', 'wait']);
+  S.agents.at(-1).waits = 'user'; assert.equal(lineOf(S, '1', '3'), 'flow');
+  /* a builder without a place yet is not at work */
+  S.agents.at(-1).waits = 'place'; assert.deepEqual([card(S, '3').st, lineOf(S, '1', '3')], ['wait', 'done']);
+});
+test('the map: a task whose builder waits for the user needs you; a merged one is done with at 5', () => {
+  const S = drawn(), [, b1, b2, , r1] = S.agents; assert.deepEqual([card(S, '2').st, card(S, '2').word], ['need', 'Waits for you']);
+  b2.waits = 'answer'; assert.equal(card(S, '2').st, 'run');
+  /* any agent of the task, not one that is gone */
+  r1.waits = 'user'; assert.equal(card(S, '1').st, 'need'); r1.gone = true; assert.equal(card(S, '1').st, 'run');
+  Object.assign(b1, { step: 'merged', gone: true, t: null }); S.tasks[0].st = 'done'; S.agents = S.agents.filter((a) => a.role !== 'reviewer');
+  assert.deepEqual([card(S, '1').st, card(S, '1').at, card(S, '1').word, card(S, '1').now, lineOf(S, '1', '4')], ['done', 5, 'Merged', '', 'done']);
+  /* stopped: nobody is on it until the orchestrator decides */
+  Object.assign(b2, { step: 'stopped', waits: '' }); S.tasks[1].held = true;
+  assert.deepEqual([card(S, '2').st, card(S, '2').word, card(S, '2').now], ['wait', 'Stopped', '']);
+});
+test('the map: one line says who is on a task', () => {
+  const S = drawn(), now = (id) => card(S, id).now;
+  assert.deepEqual([now('1'), now('2'), now('3'), now('4')], ['2 reviewers look at it', 'Builder 2: Waits for you', 'Builder 3: Building', '']);
+  S.agents = S.agents.filter((a) => a.id !== 'r2'); assert.equal(now('1'), 'Reviewer 1 looks at: does it do what the task says');
+  const r1 = S.agents.at(-1); r1.look = 'the limit\nthe page'; assert.equal(now('1'), 'Reviewer 1 looks at: the limit the page');
+  r1.look = undefined; assert.equal(now('1'), 'Reviewer 1');
+  r1.gone = true; assert.equal(now('1'), 'Builder 1: In review, round 1 of 3');
+  S.agents.push(say('g1', 'git', 'solving', { task: '1' })); assert.equal(now('1'), 'The git reviewer brings it together');
+});
+test('the map: a chain of six and a need three columns back keep every card in the column after its last need', () => {
+  const S = planned(['1'], ['2', ['1']], ['3', ['2']], ['4', ['3']], ['5', ['4']], ['6', ['5']], ['7'], ['8', ['7']], ['9', ['1', '7']], ['10', ['3', '9']], ['11', ['4', '1']], ['12', ['8']]), m = TMR.map(S);
+  assert.deepEqual(m.cols.map((c) => c.map((x) => x.task)), [['1', '7'], ['2', '8', '9'], ['3', '12'], ['4', '10'], ['5', '11'], ['6']]);
+  const col = (id) => m.cols.findIndex((c) => c.some((x) => x.id === id));
+  for (const t of S.tasks) assert.equal(col('t:' + t.id), t.needs.length ? Math.max(...t.needs.map((n) => col('t:' + n))) + 1 : 0, t.id);
+  assert.deepEqual(m.lines.map((l) => [l.from, l.to]), S.tasks.flatMap((t) => t.needs.map((n) => ['t:' + n, 't:' + t.id])));
+});
+test('the map: a task that left the plan is gone with its lines, also when another one still names it', () => {
+  const S = planned(['1'], ['2', ['1']], ['3', ['2', '1']]); S.tasks.splice(1, 1); const m = TMR.map(S);
+  assert.deepEqual([m.cols.map((c) => c.map((x) => x.task)), m.lines.map((l) => [l.from, l.to])], [[['1'], ['3']], [['t:1', 't:3']]]);
+});
+test('the map: a git reviewer without a task is a loose line, and none when there is none', () => {
+  const S = drawn(); assert.deepEqual(TMR.map(S).loose, []);
+  S.agents.push(say('g1', 'git', 'solving', { task: '2' })); assert.deepEqual(TMR.map(S).loose, []);
+  S.agents.push(say('g2', 'git', 'solving')); assert.deepEqual(TMR.map(S).loose, ['The git reviewer brings your own changes together with the work.']);
+  assert.equal(TMR.map(S).cols.flat().length, 4);
+  S.agents.at(-1).gone = true; assert.deepEqual(TMR.map(S).loose, []);
+});
+test('a card\'s signature changes with what it shows, and with nothing else', () => {
+  const S = drawn(), at = () => TMR.sigCard(card(S, '1')), was = at();
+  Object.assign(S.agents[1], { quiet: 9, box: [1], told: 1, t: { other: 1 } }); S.tasks[1].title = 'Other'; assert.equal(at(), was);
+  const c = card(S, '1'); for (const k of ['title', 'st', 'word', 'at', 'agent', 'now', 'tip']) assert.notEqual(TMR.sigCard({ ...c, [k]: 'x' }), was, k);
+});
+test('need: the oldest call, how many more, and the word of its button', () => {
+  const S = drawn({ asks: [ask('q2', 'b3'), ask('q1', 'b2')] }), n = () => { const { c, more, go } = TMR.need(S); return [c.id, more, go]; };
+  assert.deepEqual(TMR.need(S).c, TMR.calls(S)[0]); assert.deepEqual(n(), ['q1', 1, 'Answer']);
+  S.asks[1].kind = 'program'; assert.deepEqual(n(), ['q1', 1, 'Answer']);
+  S.asks[1].st = 'done'; assert.deepEqual(n(), ['q2', 0, 'Answer']);
+  /* mockups: also when the agent asks about them itself, and when none could be copied */
+  S.asks[0].files = [{ file: 'mockups/a.html', at: 'mockups/x/a.html' }]; assert.deepEqual(n(), ['q2', 0, 'Look at them']);
+  Object.assign(S.asks[0], { kind: 'mockups', files: [{ file: 'mockups/a.html', at: '' }] }); assert.deepEqual(n(), ['q2', 0, 'Look at them']);
+  S.ship = { st: 'ask' }; assert.deepEqual(n(), ['push', 1, 'Look at it']);
+  S.ship = null; S.asks = []; S.agents[1].looked = true; assert.deepEqual(n(), ['look:b1', 0, 'Look at it']);
+});
+test('need: null when nothing waits, and at the end of the team', () => {
+  const S = drawn(); assert.equal(TMR.need(S), null);
+  S.agents[1].looked = true; assert.ok(TMR.need(S)); for (const st of ['met', 'stopped']) assert.equal(TMR.need({ ...S, st }), null);
+  /* the orchestrator can ask for a push after the goal is met too, and only the user can say yes */
+  assert.equal(TMR.need({ ...S, st: 'met', ship: { st: 'ask' } }).c.kind, 'push');
+});
+
 test('choose: the one that waits for the user is chosen by itself, not while the user types', () => {
   const S = drawn(), go = (s, x = {}) => TMR.choose(s, { rows: TMR.flat(TMR.tree(S)), asks: TMR.asks(S), typing: false, over: false, ...x });
   let s = go({}); assert.equal(s.pick, 't:1');

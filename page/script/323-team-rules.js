@@ -507,6 +507,25 @@ const TMR=(()=>{
   /* for Nova AI, while it waits for that goal */
   const NEXT='Only the user sends the next goal, with "What is next?" in the team\'s window. You may open that popup for them.';
   const flat=l=>l.flatMap(r=>[r,...flat(r.kids)]);
+  /* ---- the plan as a map: cols, the cards from left to right, each in the column after the last task it needs; lines, one for each
+     need, from and to being ids of cards; loose, what a git reviewer without a task does. A card has the words of its row in tree
+     and st: wait (nobody is at work on it), run, need (an agent of it waits for the user) or done; now, who is on it, or '' ---- */
+  function map(S){
+    const l=tree(S),by=id=>S.agents.find(a=>a.id===id),needs=t=>[...new Set(t.needs)].map(n=>S.tasks.find(x=>x.id===n)).filter(Boolean),col=new Map();
+    const depth=t=>{if(!col.has(t.id)){col.set(t.id,0);col.set(t.id,Math.max(0,...needs(t).map(n=>depth(n)+1)));}return col.get(t.id);};
+    const now=r=>{
+      const kids=r.kids.map(k=>by(k.agent)),rev=kids.filter(a=>a.role==='reviewer');
+      if(kids.some(a=>a.role==='git'))return'The git reviewer brings it together';
+      if(rev.length)return rev.length>1?rev.length+' reviewers look at it':short(rev[0])+(rev[0].look?' looks at: '+rev[0].look.replace(/\s+/g,' '):'');
+      return live(by(r.agent))?r.name+': '+r.step:'';};
+    const cards=S.tasks.map(t=>{
+      const r=l.find(r=>r.id==='t:'+t.id),user=S.agents.some(a=>live(a)&&a.task===t.id&&a.waits==='user');
+      return{id:r.id,task:t.id,title:t.title,st:user?'need':t.st==='done'?'done':r.dim?'wait':'run',word:r.step,at:r.at,agent:r.agent,now:now(r),tip:t.task};});
+    const cols=[];S.tasks.forEach((t,i)=>(cols[depth(t)]??=[]).push(cards[i]));
+    return{cols,lines:S.tasks.flatMap((t,i)=>needs(t).map(n=>({from:'t:'+n.id,to:'t:'+t.id,st:n.st!=='done'?'wait':['run','need'].includes(cards[i].st)?'flow':'done'}))),
+      loose:l.filter(r=>{const a=by(r.agent);return a?.role==='git'&&!a.task;}).map(r=>'The '+lower(by(r.agent))+' '+r.small[0].toLowerCase()+r.small.slice(1)+'.')};}
+  /* what a card shows: it is drawn again only when this changes */
+  const sigCard=c=>JSON.stringify([c.title,c.st,c.word,c.at,c.agent,c.now,c.tip]);
   /* what a row shows: it is drawn again only when this changes */
   const sig=(r,on)=>JSON.stringify([on,r.name,r.step,r.small,r.at,r.busy,r.user,r.dim,r.open,r.agent]);
   /* which row's window is shown. s: {pick, hand, seen, over}; hand, the user clicked it; seen, the questions that brought their
@@ -539,6 +558,10 @@ const TMR=(()=>{
     if(S.st==='run'&&!S.paused)for(const a of S.agents)if((a.looked||a.stalled)&&live(a)&&a.t&&!qs.some(q=>q.agent===a.id))
       out.push({id:'look:'+a.id,kind:'look',agent:a.id,title:The(a)+' needs you.',text:'It does nothing, and Nova cannot see why. Its window may show a sign-in or a limit.',small:'',choices:[],tips:[],own:false,open:'',miss:'',go:true});
     return out;}
+  /* the one call that shows now, the oldest: c; more, how many wait after it; go, the word of its button. null: nothing waits */
+  function need(S){
+    const [c,...rest]=calls(S);
+    return c?{c,more:rest.length,go:c.open||c.kind==='mockups'?'Look at them':['push','look'].includes(c.kind)?'Look at it':'Answer'}:null;}
   /* since when each question is what and where it is. l: [id, key] in their order, key being all that a click there would mean.
      One that just came, moved or changed takes no answer yet, and nor do those after it: they may have moved with it */
   function fresh(was,l,now){let news=false;
@@ -647,7 +670,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time: when that one has its answer, make this call again.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,sig,choose,click,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */
