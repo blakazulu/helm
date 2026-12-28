@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- In Settings, the line under the pointer is marked with a soft band, so it is clear which switch belongs to which text.
+
+### Fixed
+- The search in Settings finds what it missed. "permission" shows each agent's switch for working without asking, and it works right there. Words count in any order and in the plural ("agent permissions"), settings are found by other names too ("dark mode", "theme", "api key"), and the best match comes first. A setting with a page of its own, such as Quiet hours or Microphone, shows by its name, and Open goes to it.
+- "Finished" no longer comes while a Claude window's background agents or workflows still run: it comes once they have ended and Claude has replied. With only background commands running (a dev server, a build), the notification says so: "replied, 1 command still running". This needs Nova's hooks in Claude Code; Codex does not tell Nova what it still runs.
+- A finish that Nova saw on the screen a moment before Claude Code reported it is no longer left without a notification.
+
 ## [0.25.1] - 2026-12-28
 
 ### Changed

@@ -290,6 +290,8 @@ function ckApply(t,p){
   if(scr!==a.scr){a.scr=scr;a.scrAt=now;}
   /* hooks win when newer than the screen's last change; a menu on screen always means waiting */
   const h=t.aid&&CK.hooks.get(t.aid);let st=scr;a.src='screen';
+  /* the last Stop of this window's session, with what still ran then (a later Notification has no counts) */
+  const stopped=h?.event==='Stop'&&h.ts>(a.stop?.ts||0)&&(!a.owed||h.session===a.owed);if(stopped)a.stop=h;
   /* (the Stop hook fires while background agents still run: the screen's waiting line outweighs that "idle") */
   if(h&&h.ts>a.scrAt&&scr!=='ended'&&!(p.ask&&p.ask.menu)){const hs=h.event==='Notification'?(h.kind==='permission'?'waiting':h.kind==='idle'?'idle':null):HOOK_ST[h.event];if(hs&&!(p.bg&&hs==='idle')){st=hs;a.src='hooks';}}
   /* typed in this window since its last turn ended: you are answering already, so a question in Claude's reply (read
@@ -323,7 +325,8 @@ function ckApply(t,p){
   /* Nova AI's digest: the key changed while the window stayed waiting (no new note): its ask row follows (part 7693) */
   if(prev==='waiting'&&st==='waiting'&&ak!==ak0)dgRekey(t,ak0,ak);
   if(st!==prev){
-    a.st=st;a.since=now;clearTimeout(a.doneT);
+    a.st=st;a.since=now;clearTimeout(a.doneT);a.owed='';
+    if(st==='ended')a.stop=null;
     if(st==='working'&&!a.runAt||st==='working'&&prev!=='working'&&prev!=='waiting'){a.runAt=now;a.endAt=0;}
     if(st==='working')a.worked=true;
     if(prev==='working'){a.offAt=now;capReply(now-(a.runAt||now));}
@@ -341,6 +344,8 @@ function ckApply(t,p){
     if(st==='ended'){CK.sess.delete(t.aid);slEnd(t);}
     ckDot(t);
   }
+  /* still done, and the turn that a finish waited for has ended now */
+  else if(stopped&&a.owed&&st==='done')ckDoneSay(t);
   /* Nova AI's pad: the to-dos sent to this window follow it (a state change only) */
   if(a.st!==prev)nsAgentState(t,prev,a.st);
   /* Nova AI's task card: the tasks handed to this window follow it (part 76991; a state change only) */

@@ -130,7 +130,7 @@ function aiRows(free){
       :(aiHere(a.id)||!AIC.info?'':`<button class="mini" data-ai="install">Install</button>`)
        +(aiHere(a.id)||on?(on&&many?`<button class="ai-1st" data-ai="first" aria-pressed="${AIC.first===a.id}">${AIC.first===a.id?'Opens first':'Open this first'}</button>`:'')
        +`<button class="switch" role="switch" data-ai="on" aria-label="${a.n}" aria-checked="${on}"></button>`:'');
-    return `<div class="ai-ln" data-id="${a.id}">${aiMark(a)}<div class="lb"><b>${a.n}</b><small>${aiSays(a)}</small></div>${end}${free&&on?`<div class="ai-free"><div class="lb">Work without asking for permission<small>${AG_FREE_AS[a.id]}: runs commands and changes files without asking</small></div><button class="switch" role="switch" data-ai="free" aria-label="${a.n}: work without asking for permission" aria-checked="${agFreeOn(a.id)}"></button></div>`:''}</div>`;}).join('');}
+    return `<div class="ai-ln" data-id="${a.id}"><div class="ai-top">${aiMark(a)}<div class="lb"><b>${a.n}</b><small>${aiSays(a)}</small></div>${end}</div>${free&&on?`<div class="ai-free"><div class="lb">Work without asking for permission<small>${AG_FREE_AS[a.id]}: runs commands and changes files without asking</small></div><button class="switch" role="switch" data-ai="free" aria-label="${a.n}: work without asking for permission" aria-checked="${agFreeOn(a.id)}"></button></div>`:''}</div>`;}).join('');}
 /* a switch for permission was turned: only that switch changes, so it keeps its movement and the keys */
 function aiFreeSync(){
   for(const el of PF.el?.querySelectorAll('[data-ai-list]')||[]){

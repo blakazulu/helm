@@ -385,11 +385,15 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .flat .pf-row .lb small.warn,.flat .pf-row .lb small.nu-hit{color:var(--orange-t)}
 .prefs .pf-more{padding:0;border:0;background:none;color:light-dark(#0567cd,#6cb4ff);font:inherit;cursor:pointer}
 .pf-more:hover{text-decoration:underline}
-.flat .pf-shell{height:calc(38px*var(--k));margin:0;padding:0 0 0 2px;border-radius:0}
-.flat .pf-shells{gap:0}.flat .pf-shell+.pf-shell{box-shadow:inset 0 .5px 0 var(--hair)}.flat .pf-shell:hover{background:none}
+.flat .pf-shell,.flat .pf-shell:hover{height:calc(38px*var(--k));margin:0;padding:0 0 0 2px;border-radius:0;background:none}
+.flat .pf-shells{gap:0}.flat .pf-shell+.pf-shell{box-shadow:inset 0 .5px 0 var(--hair)}
 .flat .pf-shell .def{opacity:1;color:var(--text);background:var(--i090)}
 .flat .pf-shell .def:hover{background:var(--i150)}
 .flat .pf-shell .def.on{color:var(--green-t);background:rgba(48,209,88,.15)}
+/* the line under the pointer: a soft band behind it, a little wider than its text. The line itself stays as it is */
+.prefs :is(.pf-row,.pf-shell,.ai-top,.ai-free,.am-m,.hk,.pf-fold-h,.ck-conv-row:not(.h)){position:relative;isolation:isolate}
+.prefs :is(.pf-row,.pf-shell,.ai-top,.ai-free,.am-m,.hk,.pf-fold-h,.ck-conv-row:not(.h))::before{content:"";position:absolute;inset:0 calc(-10px*var(--s));z-index:-1;border-radius:8px;background:var(--i060);opacity:0;pointer-events:none;transition:opacity 100ms ease-out}
+@media (hover:hover){.prefs :is(.pf-row,.pf-shell,.ai-top,.ai-free,.am-m,.hk,.pf-fold-h,.ck-conv-row:not(.h)):hover::before{opacity:1}}
 /* a choice of two or three, all in view */
 .pf-seg{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:var(--w300);flex:none}
 .prefs .pf-seg button{height:calc(24px*var(--k));padding:0 calc(11px*var(--s));border:0;border-radius:7px;background:none;color:var(--dim);font-size:calc(12px*var(--k));white-space:nowrap;cursor:pointer}
@@ -407,7 +411,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .pf-fold-h[aria-expanded=true] small{opacity:0}
 .pf-fold-b{display:grid;grid-template-rows:0fr;transition:grid-template-rows 240ms cubic-bezier(.2,.8,.2,1)}
 .pf-fold-h[aria-expanded=true]+.pf-fold-b{grid-template-rows:1fr}
-.pf-fold-b>div{min-height:0;overflow:hidden;padding:0 3px 0 calc(15px*var(--k));visibility:hidden;transition:visibility 240ms}
+.pf-fold-b>div{min-height:0;overflow:hidden;margin-right:calc(3px - 10px*var(--s));padding:0 calc(10px*var(--s)) 0 calc(15px*var(--k));visibility:hidden;transition:visibility 240ms}
 .pf-fold-h[aria-expanded=true]+.pf-fold-b>div{visibility:visible}
 .pf-fold-b .pf-card-t{margin-top:calc(14px*var(--k))}
 .cxm-old{display:block;padding:calc(8px*var(--k)) 0!important;font-size:calc(11px*var(--k))!important}

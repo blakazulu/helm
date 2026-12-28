@@ -338,6 +338,8 @@ const hkSaved=()=>{if(!hkStore())toast('Could not keep the shortcuts: they last 
 hkLoad();hkApply();
 /* the rows grouped by area; the search matches words, keys ("ctrl+s") and the area. A changeable shortcut's
    keys are a button: a click records new ones (PF.rec), and PF.msg says what became of them */
+/* whether a shortcut has every word of q, in any order (Settings' own search counts with it too) */
+const keyFits=(it,g,q)=>{const t=(it.d+' '+(it.s||'')+' '+keyText(it.k)+' '+g.area).toLowerCase();return q.toLowerCase().split(/\s+/).every(w=>t.includes(w));};
 function keysHTML(q){
   q=(q||'').trim().toLowerCase();let out='',n=0;
   const caps=it=>{if(!it.def)return capsHTML(it.k);const rec=PF.rec===it.id;
@@ -346,7 +348,7 @@ function keysHTML(q){
   const note=it=>{const m=PF.msg?.id===it.id?PF.msg:null;
     return m?`<small class="hk-msg ${m.c}" role="status">${esc(m.t)}</small>`:PF.rec===it.id?'<small class="hk-msg">Press the new keys. Esc cancels, Backspace goes back to the default</small>':'';};
   for(const g of KEYS){
-    const rows=keysHere(g).filter(it=>!q||(it.d+' '+(it.s||'')+' '+keyText(it.k)+' '+g.area).toLowerCase().includes(q));
+    const rows=keysHere(g).filter(it=>!q||keyFits(it,g,q));
     if(!rows.length)continue;n+=rows.length;
     out+=`<div class="hk-area" style="--c:${g.c}"><i></i>${esc(g.area)}</div>`+rows.map(it=>
       `<div class="hk" data-key="${it.id}"><div class="d">${hlText(it.d,q)}${it.s?`<small>${hlText(it.s,q)}</small>`:''}${note(it)}</div>${caps(it)}</div>`).join('');

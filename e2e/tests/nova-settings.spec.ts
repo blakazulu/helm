@@ -561,7 +561,7 @@ apiBodies.push(['searching key or usage lights Nova AI API', async (page, errors
     await expect(head(page), q).toHaveText('Results');
     await expect(page.locator('.prefs .pf-it[data-sec=novaapi]'), q).not.toHaveClass(/\bdim\b/);
     await expect(page.locator('.prefs .pf-it[data-sec=nova]'), q).toHaveClass(/\bdim\b/);
-    await page.locator('.prefs .pf-body [data-sec=novaapi]').click();
+    await page.locator('.prefs .pf-body [data-sec=novaapi]').first().click();
     await expect(head(page), q).toHaveText('Nova AI keys and usage');
   }
   // the voice words still find Nova AI

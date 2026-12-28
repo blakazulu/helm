@@ -251,21 +251,30 @@ function ckPing(t,kind){
 }
 /* "finished" only when it is: the Stop hook says so at once. The screen alone is not enough, since it can read idle for a
    moment in the middle of a turn (a long tool call), so then: no ping while the hooks say a turn is open (an interrupted
-   turn sends no Stop, and needs no ping), else only if it still reads done after DONE_WAIT. Never per output chunk. */
+   turn sends no Stop, and needs no ping), else only if it still reads done after DONE_WAIT. Never per output chunk.
+   Agents and workflows that still run (the Stop hook's own list) hold it: they wake Claude, and the Stop after that says
+   it (ckApply). a.owed: the session whose next Stop that is. Commands hold nothing, since a dev server never ends: the
+   note counts them instead. */
 const DONE_WAIT=8000;
 function ckDoneNote(t,h){
   const a=t.ag;clearTimeout(a.doneT);
-  if(a.src==='hooks'&&h?.event==='Stop')return ckNotify(t,'done',a.last||'');
-  if(h?.event==='UserPromptSubmit'){log.debug('agents','finish not shown',{why:'turn still open'});return;}
-  a.doneT=setTimeout(()=>{if(t.ag===a&&a.st==='done')ckNotify(t,'done',a.last||'');},DONE_WAIT);
+  if(a.src==='hooks'&&h?.event==='Stop')return ckDoneSay(t);
+  if(h?.event==='UserPromptSubmit'){a.owed=h.session||'';log.debug('agents','finish not shown',{why:'turn still open'});return;}
+  a.doneT=setTimeout(()=>{if(t.ag===a&&a.st==='done')ckDoneSay(t);},DONE_WAIT);
 }
-function ckNotify(t,kind,text){
-  const a=t.ag;if(!a||ckKeeper(t))return;dgAgent(t,kind);if(a.muted)return;
+const ckJobs=n=>n+(n===1?' command':' commands')+' still running';
+function ckDoneSay(t){
+  const a=t.ag,s=a.stop;clearTimeout(a.doneT);
+  if(s?.agents){a.owed=s.session||'';log.debug('agents','finish not shown',{why:'agents still run',agents:s.agents,jobs:s.jobs||0});return;}
+  a.owed='';ckNotify(t,'done',a.last||'',s?.jobs||0);
+}
+function ckNotify(t,kind,text,jobs=0){
+  const a=t.ag;if(!a||ckKeeper(t))return;dgAgent(t,kind,jobs);if(a.muted)return;
   ckPing(t,kind);
   const away=document.hidden||!document.hasFocus()||!ckSeen(t);
   if(!away||SET.notify===false)return;
   /* by default only the project and its state: the screen's text goes out only with Settings > General > Show the message */
-  const name=ckName(t),title={waiting:name+' needs you',done:name+' finished',failed:name+' failed'}[kind],body=SET.notifyText?String(text||'').slice(0,180):'';
+  const name=ckName(t),title={waiting:name+' needs you',done:jobs?name+' replied, '+ckJobs(jobs):name+' finished',failed:name+' failed'}[kind],body=SET.notifyText?String(text||'').slice(0,180):'';
   const rec={kind,title,body,id:t.aid,at:Date.now(),os:IN_TAURI};CK.sent.push(rec);if(CK.sent.length>50)CK.sent.shift();
   /* a click on it brings Nova forward (Rust) and shows this window */
   if(IN_TAURI)desktop.nova.notify(kind,title,body,()=>{log.info('agents','notification clicked',{kind});if(tiles.includes(t))ckFocus(t);}).then(shown=>{rec.shown=shown;}).catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));

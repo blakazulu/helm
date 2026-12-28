@@ -485,12 +485,12 @@ test.describe('Settings > Nova AI in the demo', { tag: ['@nova', '@demo'] }, () 
     await expect(keysFold(page)).toContainText('Google may use what you say and what Nova AI finds');
     await expect(keysFold(page).locator('a.mini', { hasText: 'Open AI Studio' })).toHaveAttribute('href', 'https://aistudio.google.com/apikey');
     // the left search finds the sections: Gemini is Nova AI (her talk), a key is Nova AI API
-    for (const [q, sec] of [['gemini', 'Nova AI'], ['google ai key', 'Nova AI keys and usage']]) {
+    for (const [q, sec, open] of [['gemini', 'Nova AI', 'Nova AI'], ['google ai key', 'Nova AI keys and usage', 'Google AI keys']]) {
       await js(page, "closePrefs(true);PF.last='appearance';true");
       await page.locator('#set-btn').click();
       await expect(page.locator('.prefs .pf-head h2')).toHaveText('Appearance');
       await page.locator('.prefs [data-navq]').fill(q);
-      await page.locator('.prefs .pf-body').getByRole('button', { name: 'Open ' + sec, exact: true }).click();
+      await page.locator('.prefs .pf-body').getByRole('button', { name: 'Open ' + open, exact: true }).click();
       await expect(page.locator('.prefs .pf-head h2')).toHaveText(sec);
     }
     await page.keyboard.press('Escape');

@@ -6,7 +6,8 @@
 //!   and `UserPromptSubmit` (`STATE_EVENTS`) it reads the hook's JSON from stdin and,
 //!   only inside a Nova terminal (`NOVA_AGENT_ID` and `NOVA_AGENT_DIR` set on
 //!   the shell by Nova), writes a small state file `<dir>\<id>.json`: the event,
-//!   a kind (permission, idle, other), the session id and the time. Never the
+//!   a kind (permission, idle, other), the session id, the time and, for `Stop`,
+//!   how many agents and commands still run in the background. Never the
 //!   prompt or the notification's text. It always exits 0 at once, so a hook
 //!   can never hold Claude up or show an error.
 //! - **Where mockups go.** For `SessionStart` and `SubagentStart` (again only
@@ -96,6 +97,26 @@ pub struct HookState {
     pub kind: String,
     pub session: String,
     pub ts: u64,
+    /// What still runs in the background after a `Stop`: agents and workflows,
+    /// which wake Claude again when they end, and the rest (commands and so on).
+    #[serde(default)]
+    pub agents: u32,
+    #[serde(default)]
+    pub jobs: u32,
+}
+
+/// The counts for a `Stop` from Claude Code's own list. A teammate is not
+/// counted: it stays on the list for as long as its team is there.
+fn background(v: &Value) -> (u32, u32) {
+    let (mut agents, mut jobs) = (0, 0);
+    for t in v.get("background_tasks").and_then(Value::as_array).into_iter().flatten() {
+        match t.get("type").and_then(Value::as_str).unwrap_or("") {
+            "subagent" | "workflow" => agents += 1,
+            "teammate" => {}
+            _ => jobs += 1,
+        }
+    }
+    (agents, jobs)
 }
 
 /// The state file's content for a hook's stdin, or `None` for an event Nova
@@ -136,12 +157,15 @@ pub fn state_from_input(id: &str, input: &str, ts: u64) -> Option<HookState> {
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
         .take(64)
         .collect();
+    let (agents, jobs) = if event == "Stop" { background(&v) } else { (0, 0) };
     Some(HookState {
         id: id.to_string(),
         event: event.to_string(),
         kind: kind.to_string(),
         session,
         ts,
+        agents,
+        jobs,
     })
 }
 
@@ -881,7 +905,9 @@ mod tests {
                 event: "UserPromptSubmit".into(),
                 kind: String::new(),
                 session: "abc-123".into(),
-                ts: 5
+                ts: 5,
+                agents: 0,
+                jobs: 0
             }
         );
         let text = serde_json::to_string(&s).unwrap();
@@ -903,6 +929,28 @@ mod tests {
         assert_eq!(n.kind, "idle");
         assert!(state_from_input("w-1", r#"{"hook_event_name":"PreToolUse"}"#, 1).is_none());
         assert!(state_from_input("w-1", "not json", 1).is_none());
+    }
+
+    #[test]
+    fn a_stop_counts_what_still_runs_and_keeps_no_text() {
+        let stop = |tasks: Value| {
+            let input = json!({ "hook_event_name": "Stop", "session_id": "s", "background_tasks": tasks });
+            state_from_input("w1", &input.to_string(), 5).unwrap()
+        };
+        let s = stop(json!([
+            { "id": "a", "type": "subagent", "status": "running", "agent_type": "Plan", "description": "secret" },
+            { "id": "b", "type": "workflow", "status": "running", "name": "secret" },
+            { "id": "c", "type": "shell", "status": "running", "command": "secret" },
+            { "id": "d", "type": "monitor", "status": "running", "description": "secret" },
+            { "id": "e", "type": "teammate", "status": "running", "description": "secret" }
+        ]));
+        assert_eq!((s.agents, s.jobs), (2, 2));
+        assert!(!serde_json::to_string(&s).unwrap().contains("secret"));
+        let s = stop(json!([]));
+        assert_eq!((s.agents, s.jobs), (0, 0));
+        // a file that an older Nova wrote has no counts
+        let old = r#"{"id":"w1","event":"Stop","kind":"","session":"s","ts":5}"#;
+        assert_eq!(serde_json::from_str::<HookState>(old).unwrap(), s);
     }
 
     #[test]

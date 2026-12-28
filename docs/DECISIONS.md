@@ -70,6 +70,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - **Ship is a sheet** like Settings, reachable from the panel's Ship tab, the Ship pill and the rail's git popover. Conventions are an editable table in Settings > Ship, prefilled from the user's push rules, not logic spread around. A commit only happens with a message the user typed, after the files are shown. Never a force-push. Two modes: Run here, or Hand to Claude (a new agent window asked to pull, commit all and push; see "Ship pulls, commits all and pushes", 2026-12-09).
 - **State comes from the screen** (Claude Code's TUI read from xterm's buffer, on output-quiet edges and, while Nova has the focus, every 1.5 s for working agents in view), with **Claude Code hooks as the optional, preferred signal** installed only from Settings on a click (backup first, merge, never removing anything; uninstall removes exactly Nova's entries). Changed 2026-11-29 at the user's request ("for future installations hooks must be installed automatically"): Nova installs them by itself once, on its first start, and an Uninstall in Settings stays uninstalled. Nova never answers for the user.
 - **Notifications** only when Nova is in the background or the window is out of sight; muting is per window. By default they carry only the project and its state; the screen's text needs Settings > Agents > Show the message in notifications.
+- **"Finished" means nothing is left that wakes Claude (the user, 2026-12-28):** background agents and workflows hold the notification until they have ended and Claude has replied. Background commands do not hold it, since a dev server never ends: it says "replied, 1 command still running".
 - **Answers are never stale:** a button answers only the question it was drawn for (the screen is read again on the click), and menus are answered with the option's number key. Keep-alive windows (only ever "hi") stay out of counts and notifications.
 
 ## Search (round 9)
@@ -1041,7 +1042,8 @@ The user found another app's settings better organized and cleaner, and picked r
 
 - **Nine sections in four groups** in place of thirteen: Nova (General, Appearance, Shortcuts), Work (Terminals, Pushing), AI (Agents, Nova AI, Nova AI keys and usage), Help (About and logs). What's new opens from About and logs.
 - **Plain rows** with a thin line between them, no boxes and no colored icons. Each row has one short line; the longer text is behind More.
-- **The search shows the settings themselves** from every section, and they work right there.
+- **The search shows the settings themselves** from every section, and they work right there. The agents and their permission switches too (the user, 2026-12-28).
+- **The line under the pointer is marked** (the user, 2026-12-28): a soft band behind it, on every page of Settings.
 - Nova AI keeps everything she has, on her own page as picked in round 44 A.
 - Builder's calls: Settings still opens on Appearance the first time; the switch for the key tips is on Shortcuts, notifications and the start switches are on General.
 

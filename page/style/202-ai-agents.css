@@ -3,13 +3,12 @@
 .ai-mk{display:grid;place-items:center;flex:none;width:1.7em;height:1.7em;border-radius:.5em;background:color-mix(in srgb,var(--ac) 22%,transparent);color:light-dark(color-mix(in srgb,var(--ac) 58%,#10121c),var(--ac))}
 .ai-mk .ai-svg{width:62%;height:62%}
 .ai-list{width:100%}
-.ai-ln{display:flex;align-items:center;gap:calc(10px*var(--k));min-height:calc(52px*var(--k));padding:calc(6px*var(--k)) 0}
+.ai-top{display:flex;align-items:center;gap:calc(10px*var(--k));box-sizing:border-box;min-height:calc(52px*var(--k));padding:calc(6px*var(--k)) 0}
 .ai-ln+.ai-ln{box-shadow:inset 0 .5px 0 var(--hair)}
-.ai-ln:has(>.ai-free){flex-wrap:wrap}
 /* under an agent, in line with its name: whether it asks for permission */
-.ai-free{flex:0 0 100%;box-sizing:border-box;display:flex;align-items:center;gap:calc(10px*var(--k));padding:0 0 calc(4px*var(--k)) calc(37.2px*var(--k))}
+.ai-free{display:flex;align-items:center;gap:calc(10px*var(--k));padding:calc(5px*var(--k)) 0 calc(7px*var(--k)) calc(37.2px*var(--k))}
 .ai-free .lb{font-size:calc(12px*var(--k))}
-.ai-ln>.ai-mk{font-size:calc(16px*var(--k))}
+.ai-top>.ai-mk{font-size:calc(16px*var(--k))}
 .ai-ln .lb{flex:1;min-width:0;font-size:calc(13px*var(--k))}.ai-ln .lb b{font-weight:600}
 .ai-ln .lb small{display:block;font-size:calc(11.5px*var(--k));color:var(--dim)}
 .ai-ln .ok{color:light-dark(#187837,#5fe38a)}.ai-ln .busy{color:light-dark(#985a04,#ffc069)}

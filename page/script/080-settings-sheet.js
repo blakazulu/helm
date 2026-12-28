@@ -169,7 +169,8 @@ const PF_ROW={
  notifyText:()=>`<div class="pf-row"><div class="lb">Show the message in notifications${pfHint('Adds the question itself, not only the project name',"Off: a notification says only the project and what happened (\"alpha needs you\"). On: it also shows the question or the last line from that Claude's screen (for a watch, its new output), which Windows may keep in its notification list.")}</div>${pfSwitch('notifyText','Show the message in notifications',SET.notifyText)}</div>`,
  /* only with the auto-model mod (AM.all): the choice for every session */
  autoModels:()=>`<div data-am="all">${AM.all?amRows(AM.all):''}</div><p class="am-n">For every Claude session. The gear in a Claude window changes only that one. <button class="pf-more" data-more aria-expanded="false">More</button></p><p class="am-n long" hidden>This applies right away, to subagents too, and also to a session that has its own choice. ${AM_MORE}</p>`,
- ais:()=>{aiLook(true);return `<div class="ai-list" data-ai-list>${aiRows(true)}</div>`;},
+ /* found: in the search's results, which are drawn on every key, so nothing is started to look for the agents */
+ ais:found=>{if(!found)aiLook(true);return `<div class="ai-list" data-ai-list>${aiRows(true)}</div>`+(found?PF_ROW.freeNote():'');},
  claudeRow:()=>`<div class="pf-row"><div class="lb">Claude status in Nova${pfHint('Model, context and what is running, under each Claude window',"It takes the place of Claude Code's status line, and your limits are at the top of Nova. Your own status line command still runs, unseen, in case it does more than draw. Claude Code outside Nova, and its settings, stay as they are. Applies to new Claude windows.")}</div>${pfSwitch('claudeRow','Claude status in Nova',SET.claudeRow!==false)}</div>`,
  hooks:()=>IN_TAURI?`<div class="pf-row top"><div class="lb">Claude Code hooks${pfHint('Claude tells Nova the moment it needs you',"Claude Code tells Nova when it starts, waits and stops (a small file per window, never your prompts). The hooks also say which subagents and background commands run, and tell each Claude in a Nova window to save HTML mockups in the project's mockups folder, where Nova shows them. Install adds six entries to Claude Code's settings.json, after a backup (kept with Nova's own data); nothing else changes. Applies to new Claude sessions.")}<small data-out="hooks">Checking…</small></div><button class="mini" data-act="hooks-install" hidden>Install…</button><button class="mini" data-act="hooks-uninstall" hidden>Uninstall</button></div>`
   :`<div class="pf-row top"><div class="lb">Claude Code hooks<small>In the Nova desktop app, Claude Code hooks can tell Nova when an agent waits. Here Nova reads each Claude window's screen.</small></div></div>`,
@@ -287,18 +288,60 @@ function pfSync(){
   const def=defaultShell().id;
   for(const b of el.querySelectorAll('[data-shell]')){const d=b.dataset.shell===def;b.classList.toggle('on',d);b.textContent=d?'Default':'Set default';b.setAttribute('aria-pressed',String(d));}
 }
-/* ---- the search over all sections: the rows that match, under their section's name, and they work right there. A
-   section with a page of its own (Nova AI's, the shortcuts, the push rules, the models) gives a row that opens it */
-const PF_FIND_OUT=['ais','freeNote','sample','about','conv','convBtns','autoModels','codexAuto','codexModels','news','novaPage','novaApi','abPage'];
-const pfText=h=>{const d=document.createElement('template');d.innerHTML=h;return d.content.textContent.toLowerCase();};
+/* ---- the search over all sections: the rows that match, under their section's name, and they work right there; the best
+   match first. Every word counts, in any order, and may be in the row, in PF_WORDS or in the title over the row. What works
+   only on its own page (Nova AI's, the shortcuts, the push rules, the models) gives a row that opens it at its place */
+const PF_FIND_OUT=['freeNote','sample','about','conv','convBtns','autoModels','codexAuto','codexModels','news','novaPage','novaApi','abPage'];
+/* other words for a row */
+const PF_WORDS={
+ mode:'theme dark mode light mode night colors',look:'theme colors',term:'theme colors',ui:'typeface',size:'zoom bigger smaller',lite:'performance transparency',flow:'lines fps performance',code:'monospace typeface',
+ history:'scrollback buffer',shells:'default shell new terminal powershell cmd command prompt bash git wsl',shellsFind:'detect',shiftSearch:'search find file names',index:'search files ripgrep',
+ startAdmin:'admin elevated uac',notify:'notify message mute alerts',updateStart:'version latest',updateNow:'version latest check for updates',newsRow:'changelog release notes history versions',dlog:'debug',logs:'debug folder',aboutUrl:'github repo',
+ webIn:'browser websites urls',agentWeb:'web websites',webSites:'websites allowed',webClear:'cookies clear history passwords',
+ ais:'agents permissions skip dangerously install default',claudeRow:'statusline',hooks:'cockpit',codexHooks:'hooks install',mods:'models install',agentHelp:'team together'};
+/* the settings on a page of their own: name, other words, and the place that Open goes to (pfPlace) */
+const pfPlaces=id=>({
+ agents:[...(AIC.on.includes('claude')&&AM.all?[['Claude models and effort','auto-model haiku sonnet opus fable slider highest','claude']]:[]),
+  ...(AIC.on.includes('codex')?[['Codex models and effort','auto-model gpt openai slider highest','codex']]:[])],
+ nova:[['Voice','voices female male neutral sound speak',''],['Personality and humor','persona jokes style character',''],[NWK_LABEL,'wake word hands free background listening','listen'],
+  ['Microphone','mic headset audio device input','listen'],['Speaker','headset audio sound device output','listen'],['Show Nova AI on the board','hide','board'],['Show what you and Nova AI say','captions subtitles text','board'],
+  ['Tell me when it is done','alerts notify finished failed needs you timers reminders speak','tell'],['Chime','sound alerts','tell'],['Do not disturb','dnd mute silent','tell'],['Quiet hours','night mute silent','tell'],['Memory','remember notes profile about you folder','memory']],
+ novaapi:[['Google AI keys','gemini api free paid credential manager studio','keys'],['Web answers','tavily web search internet browse api key','web'],["Today's Gemini use",'usage used limit limits quota tokens minutes','usage']]}[id]||[]);
+/* Open in a result: the page comes up with that place open, in view and with the keys */
+function pfPlace(id,to){
+  if(id==='nova')NOVA.fold=to;else if(id==='novaapi')NOVA_API.go=to;
+  else if(id==='agents'){store.set(PF_FOLD,{...(store.get(PF_FOLD)||{}),[to]:false});
+    return ()=>{const h=PF.el?.querySelector(`[data-act=ag-fold][data-f="${to}"]`);h?.scrollIntoView({block:'start'});h?.focus({preventScroll:true});};}
+}
+/* a row's text: what it shows, and what waits behind More. Two elements never make one word */
+function pfText(h){
+  const d=document.createElement('template');d.innerHTML=h.replace(/</g,' <');const l=[...d.content.querySelectorAll('.long')];for(const x of l)x.remove();
+  return [d.content.textContent.toLowerCase(),l.map(x=>x.textContent).join(' ').toLowerCase()];}
+/* how well the word w fits the text t: 3 a word of it (with or without an s at the end), 2 the start of one, 1 inside one, 0 not */
+function pfHit(t,w){
+  const s=/^\p{L}{3,}s$/u.test(w)?w.slice(0,-1):w;let n=0;
+  for(let i=t.indexOf(s);i>=0&&n<3;i=t.indexOf(s,i+1))
+    n=Math.max(n,!i||!/[\p{L}\p{N}]/u.test(t[i-1])?(/^s?(?![\p{L}\p{N}])/u.test(t.slice(i+s.length,i+s.length+2))?3:2):s.length>3?1:0);
+  return n;}
 function pfFind(q){
+  const words=q.toLowerCase().split(/\s+/).filter(Boolean),all=t=>Math.min(...words.map(w=>pfHit(t,w)));
+  /* own: a row's text, long: behind its More, over: the titles above it, which help but do not make a match alone */
+  const fit=(own,long,over)=>{let n=3,mine=false;
+    for(const w of words){const a=pfHit(own,w)||Math.min(1,pfHit(long,w)),b=pfHit(over,w);if(!a&&!b)return 0;mine||=!!a;n=Math.min(n,Math.max(a,b));}
+    return mine?n:0;};
   return pfSections().map(s=>{
-    const named=s.name.toLowerCase().includes(q),keys=s.id==='keys'?KEYS.reduce((n,g)=>n+keysHere(g).filter(it=>(it.d+' '+keyText(it.k)).toLowerCase().includes(q)).length,0):0;
-    const ids=s.id==='keys'?['keytips']:pfGroups(s.id).flatMap(x=>x[1]).filter(x=>!PF_FIND_OUT.includes(x));
-    const rows=ids.map(x=>PF_ROW[x]()).filter(h=>named||pfText(h).includes(q));
-    /* found by its words only, or it has more than plain rows: a way in */
-    if(keys||!rows.length&&(named||s.k.includes(q)))rows.push(`<div class="pf-row"><div class="lb">${s.name}${keys?`<small>${keys} ${keys===1?'shortcut matches':'shortcuts match'}</small>`:''}</div><button class="mini" data-sec="${s.id}" aria-label="Open ${s.name}">Open</button></div>`);
-    return {s,rows};}).filter(x=>x.rows.length);
+    const name=s.name.toLowerCase(),named=all(name)>1?all(name):0,rows=[];let best=named;
+    const add=(n,h)=>{if(n){rows.push(h);best=Math.max(best,n);}};
+    const open=(n,t,note,to)=>add(n,`<div class="pf-row"><div class="lb">${t}${note?`<small>${note}</small>`:''}</div><button class="mini" data-sec="${s.id}"${to?` data-to="${to}"`:''} aria-label="Open ${esc(t)}">Open</button></div>`);
+    for(const [t,ids] of s.id==='keys'?[['',['keytips']]]:pfGroups(s.id)){
+      const title=(t||'').toLowerCase(),titled=title&&all(title)>1?all(title):0;
+      for(const x of ids)if(!PF_FIND_OUT.includes(x)){const h=PF_ROW[x](true),[own,long]=pfText(h);add(Math.max(named,titled,fit(own+' '+(PF_WORDS[x]||''),long,name+' '+title)),h);}}
+    for(const [t,k,to] of pfPlaces(s.id))open(Math.max(named,fit((t+' '+k).toLowerCase(),'',name)),t,'',to);
+    const keys=s.id==='keys'?KEYS.reduce((n,g)=>n+keysHere(g).filter(it=>keyFits(it,g,q)).length,0):0;
+    if(keys||named&&s.id==='keys')open(named||1,s.name,keys?`${keys} ${keys===1?'shortcut matches':'shortcuts match'}`:'');
+    /* found by its words only: a way in */
+    else if(!rows.length)open(named||Math.min(2,all(name+' '+s.k)),s.name);
+    return {s,rows,best};}).filter(x=>x.rows.length).sort((a,b)=>b.best-a.best);
 }
 function pfFindClear(){const i=PF.el?.querySelector('[data-navq]');if(i)i.value='';for(const b of PF.el?.querySelectorAll('.pf-it.dim')||[])b.classList.remove('dim');}
 /* the buttons that open the sheet show which part is open */
@@ -442,10 +485,11 @@ function pfClick(e){
   if(mo){const l=mo.parentElement.nextElementSibling;l.hidden=!l.hidden;mo.textContent=l.hidden?'More':'Less';mo.setAttribute('aria-expanded',String(!l.hidden));PF.freeAt=Date.now();return;}
   const sec=t.closest('[data-sec]');
   if(sec){const q=PF.cur==='find'?PF.el.querySelector('[data-navq]').value:'',inNav=sec.matches('.pf-it');pfFindClear();
+    const go=sec.dataset.to&&pfPlace(sec.dataset.sec,sec.dataset.to);
     if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);
     if(PF.cur==='keys'){const i=PF.el.querySelector('[data-keyq]');if(q&&!inNav){i.value=q;PF.el.querySelector('.pf-keys').innerHTML=keysHTML(q);}i.focus({preventScroll:true});}
     else if(!inNav)PF.el.querySelector('.pf-it[aria-current=true]')?.focus({preventScroll:true});
-    return;}
+    go?.();return;}
   const cx=t.closest('[data-cxm]');if(cx){cxmClick(cx.dataset.cxm);return;}
   const am=t.closest('[data-am-m]');if(am){amAllClick(am.dataset.amM);return;}
   if(novaStudioClick(t,e)||abClick(t,e))return;

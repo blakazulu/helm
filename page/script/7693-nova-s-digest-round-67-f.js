@@ -78,12 +78,13 @@ function dgLooking(t){
    (no chime, glow, line, cue or said line); the ring and the digest keep it */
 const dgSeen=e=>e?.src==='agent'&&(!!e.looked||dgLooking(dgTile(e)));
 /* a confirmed note from the cockpit (ckNotify's kinds) */
-function dgAgent(t,kind){
+function dgAgent(t,kind,jobs=0){
   try{
     const k={done:'done',failed:'fail',waiting:'ask'}[kind],a=t?.ag;if(!k||!a)return null;
     const e={id:0,k,at:nsClock(),wid:t.wid,name:ckName(t),src:'agent',answered:false};
     if(k!=='ask'&&a.runAt){const end=a.endAt>=a.runAt?a.endAt:Date.now();e.dur=Math.max(0,end-a.runAt);}
     if(k==='ask')e.askH=dgHash(a.askKey);
+    if(k==='done'&&jobs)e.jobs=jobs;
     if(dgLooking(t))e.looked=true;
     return dgPush(e,!!a.muted);
   }catch(err){log.warn('nova','digest failed',{reason:err?.message??String(err)});return null;}
@@ -270,7 +271,7 @@ function dgWords(e){
   if(e.src==='job')return{w:e.name,t:e.ok?'Scheduled job finished':'Scheduled job failed'};
   if(e.k==='ci')return{w:e.name,t:e.ok?'CI passing':'CI failing'};
   if(e.k==='deploy')return{w:e.name,t:e.ok?'Deployed':'Deploy failed'};
-  if(e.k==='done')return{w:e.name,t:'Claude finished',sub:e.dur!=null?'after '+ckFmt(e.dur/1000):''};
+  if(e.k==='done')return{w:e.name,t:e.jobs?'Claude replied':'Claude finished',sub:[e.dur!=null?'after '+ckFmt(e.dur/1000):'',e.jobs?ckJobs(e.jobs):''].filter(Boolean).join(', ')};
   if(e.k==='fail')return{w:e.name,t:'Claude stopped on an error'};
   return{w:e.name,t:e.answered?'Answered':dgOpenAsk(e)?'Claude asks':'Claude asked'};
 }
@@ -531,7 +532,7 @@ function dgLine(batch){
   if(!cl.length)return dgLineOther(batch);
   const by=new Map();for(const e of cl)by.set(e.wid??e.id,e);
   const ev=[...by.values()],nf=ev.filter(e=>e.k==='fail').length,nd=ev.length-nf,k=nf?'fail':'done';
-  const t=nf?'Claude stopped on an error':'Claude finished';
+  const t=nf?'Claude stopped on an error':ev.every(e=>e.jobs)?'Claude replied':'Claude finished';
   /* every window of the batch had a task that finished there (tkDoneIn): the task's words (T12), no window names */
   if(typeof tkDoneIn==='function'&&ev.length&&ev.every(e=>e.wid!=null&&tkDoneIn(e.wid))){
     const n=ev.length,tk=nf?'stopped on an error':'done';

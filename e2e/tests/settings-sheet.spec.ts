@@ -571,6 +571,35 @@ bodies.push(['the list is in four groups; a long note waits behind More; a searc
       expect(errors).toEqual([]);
 }]);
 
+bodies.push(['the search takes words in any order, plurals and other names; Open goes to the setting; the line under the pointer is marked', async (page, errors, w) => {
+      await ready(page);
+      await openSettings(page, w);
+      const q = page.locator('.prefs [data-navq]'), body = page.locator('.prefs .pf-body');
+      for (const [words, control] of [['dark mode', '[data-seg="mode"]'], ['theme', '[data-seg="mode"]'], ['fonts', '[data-set="code"]'], ['size text', '[data-set="size"]'], ['scrollback', '[data-set="history"]'], ['statusline', '[data-sw="claudeRow"]']]) {
+        await q.fill(words);
+        await expect(body.locator(control).first(), words).toBeVisible();
+      }
+      // a setting on a page of its own has its name, and Open brings it up
+      await q.fill('api key');
+      await body.getByRole('button', { name: 'Open Google AI keys', exact: true }).click();
+      await expect(heading(page)).toHaveText('Nova AI keys and usage');
+      await expect(page.locator('.prefs [data-na="keys"]')).toBeFocused();
+      await q.fill('quiet hours');
+      await body.getByRole('button', { name: 'Open Quiet hours', exact: true }).click();
+      await expect(heading(page)).toHaveText('Nova AI');
+      await expect(page.locator('.prefs [data-nv-fh="tell"]')).toBeFocused();
+      await expect(page.locator('.prefs [data-nv-row="quiet"]')).toBeVisible();
+      // the line under the pointer, and only that one
+      await section(page, 'general');
+      const lit = (sw: string) => page.locator('.prefs .pf-row', { has: page.locator(`[data-sw="${sw}"]`) }).evaluate((e) => getComputedStyle(e, '::before').opacity);
+      await page.locator('.prefs [data-sw="notify"]').hover();
+      await expect.poll(() => lit('notify')).toBe('1');
+      expect(await lit('notifyText')).toBe('0');
+      await page.keyboard.press('Escape');
+      await closed(page);
+      expect(errors).toEqual([]);
+}]);
+
 bodies.push(['Logs and About', async (page, errors, w) => {
       await openSettings(page, w);
       await section(page, 'about');
@@ -802,10 +831,16 @@ bodies.push(['Each agent works without asking for permission by a switch of its 
         await sw.press('Space');
         await expect(sw).toHaveAttribute('aria-checked', 'false');
         await expect(sw).toBeFocused();
-        // the search leads to the page
-        await page.locator('.prefs [data-navq]').fill('asking for permission');
-        await page.locator('.prefs .pf-body [data-sec="agents"]').click();
-        await expect(sw).toBeVisible();
+        // the search shows the switches themselves, first and in any wording, and they work there
+        for (const q of ['asking for permission', 'permission', 'agents permissions', 'codex yolo']) {
+          await page.locator('.prefs [data-navq]').fill(q);
+          await expect(page.locator('.prefs .pf-body .pf-card-t').first(), q).toHaveText('Agents');
+          await expect(sw, q).toBeVisible();
+        }
+        await settled();
+        await sw.click();
+        await expect(sw).toHaveAttribute('aria-checked', 'true');
+        expect(await now()).toBe(true);
       } finally {
         await read(page, '([aiLook,AIC.on,AIC.first]=__look,SET.agentFree=true,applySettings(true),closePrefs(true),1)');
       }
