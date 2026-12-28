@@ -1086,3 +1086,12 @@ Mockups: `mockups/round102/` (A a team as a row in its project, B teams in their
 - **The list shows Codex sessions too, and a team in a different way** (the user: "it should show codex sessions as well - and it should show if it's a team in a different way - it shouldnt show individual builders/reviewrs sessions inside a team").
 - **B: teams have their own list on top**, with a progress bar while the team is not finished.
 - Builder's calls: a click on an unfinished team asks whether it goes on, and one that is over opens its orchestrator's session as a normal window. Three teams show, a search finds more. Enter right after the list opens is still the newest session. What `codex exec` and helper agents did is not listed, nor a team whose folder is gone. For teams from before this version only the goal is known, not how they ended.
+
+## The minimized sidebar as small cards (round 104 A, the user, 2026-12-28)
+
+Mockups: `mockups/round104/` (A small cards, B calm tiles with a ring, C a floating dock that opens to names, D spines; not committed).
+
+- **The user did not like how the rail looked.** Picked: A, with more space between the cards (14 px; the mockup had 7).
+- **One line on a card, never several dots:** needs you, failed, CI failed, working, finished, the dev server's port, changed files, open windows, commits to push, in that order. The rest is in the popover that opens when the pointer rests on a card.
+- The rail is 92 px wide (it was 44). A click, the popover, the order and which projects show are as before.
+- Builder's call: a dev server that the line does not name keeps a green dot in the card's corner, so its card and preview can still be reached there.

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The minimized sidebar shows a small card for each project: its letters, its name and one line with what matters most now, such as "Needs you", "CI failed", "Working" or the port of its dev server. Before, it showed only letters with small dots around them.
 - Nova's new homepage includes a one-minute film. A separate guide covers features and their limits. The film also comes in vertical and landscape formats for social posts.
 
 ## [0.24.0] - 2026-12-28

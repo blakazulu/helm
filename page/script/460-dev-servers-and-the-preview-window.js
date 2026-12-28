@@ -220,19 +220,9 @@ function svPaintNow(){
 function svBest(st){const best=new Map();
   for(const s of st.servers.concat(st.other)){if(s.st==='stopped'||!s.top)continue;const k=FS.norm(s.top),b=best.get(k);if(!b||(b.st!=='running'&&s.st==='running'))best.set(k,s);}
   return best;}
-function svMark(el,s){
-  let d=el.querySelector(':scope>.sv-dot'),n=el.querySelector(':scope>.sv-port');
-  if(!s){d?.remove();n?.remove();el.classList.remove('srv');return;}
-  if(!d){d=document.createElement('span');d.setAttribute('aria-hidden','true');el.appendChild(d);}
-  if(!n){n=document.createElement('span');el.appendChild(n);}
-  d.className='sv-dot '+s.st;n.className='sv-port '+s.st;d.dataset.svk=n.dataset.svk=s.k;
-  const txt=s.port?String(s.port):'…';if(n.textContent!==txt)n.textContent=txt;
-  n.dataset.tip=(s.st==='running'?'Dev server on '+svHostPort(s.url):'Dev server starting')+'. Rest here for its card, click to preview';
-  el.classList.add('srv');
-}
 function svPaintRail(st){
   const best=svBest(st);
-  for(const [k,b] of railChips)svMark(b,best.get(k));
+  railPaint(best);
   /* the project rows (any folder row a server's project is); a Fleet Deck card has its own port badge (deckCardHTML) */
   const want=new Map();for(const s of best.values()){const row=rowFor(s.top);if(row&&!row.classList.contains('pcard'))want.set(row,s);}
   for(const p of document.querySelectorAll('#tree .row>.sv-pill'))if(!want.has(p.parentElement))p.remove();

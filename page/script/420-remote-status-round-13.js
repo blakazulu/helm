@@ -47,7 +47,7 @@ function rmMarkList(x){
   if(x.release?.problem)out.push(['warn',x.release.problem==='missing'?'No CHANGELOG.md':'Changelog not updated']);
   return out;
 }
-/* puts a project's marks on a row or a rail chip; touches the DOM only when they changed */
+/* puts a project's marks on a row or a card; touches the DOM only when they changed */
 function rmMarks(el,r){
   const x=rmOf(r),list=rmMarkList(x),h=list.map(([c,t])=>`<i class="${c}" role="img" aria-label="${esc(t)}" data-tip="${esc(t)}"></i>`).join('');
   let m=el.querySelector(':scope>.rmk');

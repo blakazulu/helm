@@ -106,10 +106,10 @@ test.describe('dev servers in the demo', { tag: ['@demo', '@devservers'] }, () =
     const row = page.locator('#deck-list .pcard.repo', { hasText: 'pixel-notes' });
     await row.click({ button: 'right' });
     await page.locator('.menu .mi', { hasText: 'Start npm run dev' }).click();
-    // detected from the terminal: the port badge on the card, the dot and port on the rail chip
+    // detected from the terminal: the port badge on the card, its dot on the rail card (whose line says CI failed)
     await expect(row.locator('.sv-badge')).toHaveText('5173', { timeout: 15_000 });
     await expect(row.locator('.sv-badge')).toHaveClass(/running/);
-    expect(await js(page, `[...railChips.values()].find(b=>b.dataset.top.endsWith('pixel-notes')).querySelector('.sv-port').textContent`)).toBe('5173');
+    expect(await js(page, `[...railChips.values()].find(b=>b.dataset.top.endsWith('pixel-notes')).querySelector(':scope>.sv-dot').dataset.svk===svState().servers[0].k`)).toBe(true);
     expect(await js(page, `svState().servers[0].fw`)).toBe('Vite 6.0.3');
     // the card: resting on the port badge
     await row.locator('.sv-badge').hover();
@@ -523,7 +523,7 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     expect(await server(page)).toMatchObject({ port, url: `http://localhost:${port}/`, fw: 'Vite 6.0.3', cmd: 'npm run dev', local: true });
     expect(await listening(port)).toBe(true);
     await expect(row.locator('.sv-badge')).toHaveText(String(port));
-    expect(await js(page, `[...railChips.values()].find(b=>/beta$/i.test(b.dataset.top)).querySelector('.sv-port').textContent`)).toBe(String(port));
+    expect(await js(page, `[...railChips.values()].find(b=>/beta$/i.test(b.dataset.top)).querySelector('.rs.srv').textContent`)).toBe(':' + port);
     // the card (resting on the port badge): it asks for the ports, which tie the listener to the terminal and the project
     await row.locator('.sv-badge').hover();
     const card = page.locator('#svcard.on');

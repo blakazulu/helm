@@ -38,9 +38,9 @@ test.describe('remote status in the demo', { tag: ['@demo', '@remote', '@sidebar
     await expect(row(orbit).locator('.rmk i.warn')).toHaveCount(1);
     // a folder that is not a project has none
     expect(await page.locator(`${sideRow(await js<string>(page, `dfull('scripts')`))} .rmk`).count()).toBe(0);
-    // the rail chip of a project in use carries the same marks
+    // the rail card of a project in use says that its CI failed
     await js(page, `createTerm({cwd:${JSON.stringify(pixel)},x:60,y:70,link:front,type:'ls'})`);
-    await expect(page.locator(`#rail-chips .chip[data-top="${pixel}"] .rmk i.fail`)).toHaveCount(1, { timeout: 10_000 });
+    await expect(page.locator(`#rail-chips .chip[data-top="${pixel}"] .rs.fail`)).toHaveCount(1, { timeout: 10_000 });
     // painting again changes nothing when the data did not change (no row rebuilds)
     await js(page, `(()=>{const m=document.querySelector('#deck-list .row .rmk');m.dataset.keep='1';rmPaint();return true})()`);
     await page.waitForTimeout(200);

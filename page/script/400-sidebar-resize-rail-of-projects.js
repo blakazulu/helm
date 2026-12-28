@@ -3,9 +3,9 @@
    offset spring (t.off, t.ov) that chases the moving board edge, so windows follow the edge with a little lag
    and settle there; springs start from the current value and velocity, so every motion can be interrupted.
    While the width moves, the board's refit (clampAll) waits for the end. Widths are kept at the 16px base size
-   (min 220, max 420, default 250, rail 44) and scale with the text size like the rest of Nova. */
+   (min 220, max 420, default 250, rail 92) and scale with the text size like the rest of Nova. */
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
-const SIDE_KEY='canvas-terminal-side',SIDE_MIN=220,SIDE_MAX=420,SIDE_DEF=250,RAIL_W=44;
+const SIDE_KEY='canvas-terminal-side',SIDE_MIN=220,SIDE_MAX=420,SIDE_DEF=250,RAIL_W=92;
 const sideEl=$('#side'),sideFull=$('#side-full'),railEl=$('#rail'),edgeEl=$('#side-edge'),rpeekEl=$('#rpeek'),gpEl=$('#gpop'),cpEl=$('#cpop'),cpInput=cpEl.querySelector('input');
 const SIDE=(()=>{const s=store.get(SIDE_KEY)||{},d=s.deck&&typeof s.deck==='object'?s.deck:null;
   return{w:clamp(SIDE_MIN,Number(s.w)||SIDE_DEF,SIDE_MAX),collapsed:!!s.collapsed,hidden:!!s.hidden,
@@ -124,7 +124,8 @@ function sideSized(){if(side.dragging)return;SW.on=false;SW.v=0;side.fade=false;
   window.addEventListener('resize',()=>{side.pad=parseFloat(getComputedStyle(app).paddingLeft)||12;sideRender();});
 }
 
-/* ---- the rail: one chip per project (REPOS), lettered and colored, with a dot while it has changes ---- */
+/* ---- the rail: one small card per project (REPOS): letters in its color, name, and one line with what matters most
+   now (round 104 A, 2026-12-28) ---- */
 const railChips=new Map();let curTop=null;
 const chipCode=n=>{const parts=n.replace(/([a-z])([A-Z])/g,'$1 $2').split(/[\s_.\-]+/).filter(Boolean);
   const c=parts.length>1?parts[0][0]+parts[1][0]:(n.replace(/[^\p{L}\p{N}]/gu,'')||n).slice(0,2);return c.toUpperCase();};
@@ -200,13 +201,9 @@ let railQ=0;const railSoon=()=>{if(!railQ)railQ=requestAnimationFrame(()=>{railQ
 function renderRail(){
   const live=railLive(),box=$('#rail-chips'),repos=[...REPOS.values()].filter(r=>live.has(FS.norm(r.top))).sort((a,b)=>NAME_CMP.compare(baseName(a.top),baseName(b.top))),want=new Set();let prev=null;
   for(const r of repos){const k=FS.norm(r.top),n=baseName(r.top);want.add(k);let b=railChips.get(k);
-    if(!b||b.dataset.top!==r.top){b?.remove();b=document.createElement('button');b.className='chip';b.dataset.top=r.top;b.setAttribute('aria-label',n);b.textContent=chipCode(n);railChips.set(k,b);}
+    if(!b||b.dataset.top!==r.top){b?.remove();b=document.createElement('button');b.className='chip';b.dataset.top=r.top;b.innerHTML=`<span class="rm">${esc(chipCode(n))}</span><span class="rn">${esc(n)}</span><span class="rs"><i></i><span class="rt"></span></span>`;railChips.set(k,b);}
     const pc=projColor(r.top);if(b.style.getPropertyValue('--c')!==pc)b.style.setProperty('--c',pc);
-    const next=prev?prev.nextSibling:box.firstChild;if(b!==next)box.insertBefore(b,next);prev=b;
-    const c=REAL?r.chg.size:repoChanges(r).length,title=n+(r.branch?' ('+r.branch+')':'')+(c?', '+c+' changed':'');
-    if(b.dataset.tip!==title)b.dataset.tip=title;
-    const dot=b.querySelector('.dot');if(c&&!dot)b.insertAdjacentHTML('beforeend','<span class="dot" aria-hidden="true"></span>');else if(!c&&dot)dot.remove();
-    rmMarks(b,r);}
+    const next=prev?prev.nextSibling:box.firstChild;if(b!==next)box.insertBefore(b,next);prev=b;}
   for(const [k,b] of railChips)if(!want.has(k)){b.remove();railChips.delete(k);}
   /* the safety net for projects that went without a trace (repoSweep) */
   repoSweep();
@@ -216,7 +213,33 @@ function renderRail(){
   svPaintRail(svState());
   deckPaint();
 }
-/* the current project (the front window's, else the sidebar root's) gets the bar on its chip */
+/* what a card's line says, as [kind, text]: an agent that needs the user, a failure, one at work, one that finished,
+   the dev server, then changed files, open windows, commits to push */
+function railSay(r,s,wins){
+  const is=st=>wins.some(t=>t.kind==='agent'?t.ag?.st===st&&!(st==='waiting'&&ckKeeper(t)):t.ai&&t.state!=='dead'&&t.aiSt===st),n=repoChanges(r).length;
+  if(is('waiting'))return['need','Needs you'];
+  if(is('failed'))return['fail','Failed'];
+  if(rmOf(r)?.ci?.state==='fail')return['fail','CI failed'];
+  if(is('working'))return['work','Working'];
+  if(is('done'))return['done','Finished'];
+  if(s)return['srv',s.port?':'+s.port:'Starting'];
+  if(n)return['chg',n+' changed'];
+  if(wins.length)return['idle',wins.length+' open'];
+  return r.ahead?['idle',r.ahead+' to push']:['idle','Unsaved'];}
+/* the cards' lines, from svPaintRail (best: each project's dev server); the DOM is touched only when a line changed. A
+   server the line does not name keeps a dot in the card's corner, so its card and preview stay one move away */
+function railPaint(best){
+  const by=new Map();for(const t of tiles){const r=projOf(t.cwd||t.path);if(!r)continue;const k=FS.norm(r.top);if(by.has(k))by.get(k).push(t);else by.set(k,[t]);}
+  for(const [k,b] of railChips){const r=REPOS.get(k);if(!r)continue;
+    const s=best.get(k),[st,say]=railSay(r,s,by.get(k)||[]),sig=[st,say,s?.k,s?.st,s?.port].join('\u0001');if(b._sig===sig)continue;b._sig=sig;
+    const l=b.querySelector('.rs'),tx=l.querySelector('.rt'),own=st==='srv';let d=b.querySelector(':scope>.sv-dot');
+    const tip=s?(s.st==='running'?'Dev server on '+svHostPort(s.url):'Dev server starting')+'. Rest here for its card, click to preview':'';
+    l.className='rs '+st;l.firstChild.className=own?'sv-dot '+s.st:'';tx.textContent=say;
+    if(own){l.dataset.svk=s.k;l.dataset.tip=tip;}else{delete l.dataset.svk;delete l.dataset.tip;}
+    if(s&&!own){if(!d){d=document.createElement('span');d.setAttribute('aria-hidden','true');b.appendChild(d);}d.className='sv-dot '+s.st;d.dataset.svk=s.k;d.dataset.tip=tip;}else d?.remove();
+    b.setAttribute('aria-label',baseName(r.top)+', '+(own?'dev server '+say:say));}
+}
+/* the current project (the front window's, else the sidebar root's) gets the ring on its card */
 function railCur(force){
   const p=front&&(front.cwd||front.path),r=(p&&repoFor(p))||repoFor(rootPath),k=r?FS.norm(r.top):null;
   if(k===curTop&&!force)return;curTop=k;for(const [kk,b] of railChips)b.classList.toggle('cur',kk===k);

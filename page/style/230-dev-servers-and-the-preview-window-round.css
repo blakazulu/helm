@@ -5,12 +5,6 @@
 .sv-dot.stopped{background:var(--i280);animation:none}
 .sv-dot.mock{background:var(--claude);animation:none}
 @keyframes sv-ld{0%{box-shadow:0 0 0 0 rgba(48,209,88,.55)}70%,100%{box-shadow:0 0 0 6px rgba(48,209,88,0)}}
-/* on a rail chip: the dot at its foot, the port under it */
-.chip.srv{margin-bottom:calc(11px*var(--s))}
-.chip>.sv-dot{position:absolute;right:-3px;bottom:-3px;width:10px;height:10px;box-shadow:0 0 0 2px light-dark(#fcfcfd,#26262e);cursor:pointer}
-.chip>.sv-port{position:absolute;left:50%;top:calc(100% + 2px);translate:-50% 0;font:600 calc(9px*var(--s)) var(--mono);line-height:1;color:var(--green-t);font-variant-numeric:tabular-nums;cursor:pointer;padding:1px 2px;border-radius:4px;white-space:nowrap}
-.chip>.sv-port.starting{color:var(--orange-t)}
-.chip>.sv-port:hover{background:var(--i100)}
 /* on a project row: a small pill with the port */
 .row>.sv-pill{margin-left:6px;display:inline-flex;align-items:center;gap:5px;flex:none;font:600 calc(10.5px*var(--k)) var(--mono);color:var(--green-t);padding:1px 7px 1px 6px;border-radius:999px;background:rgba(48,209,88,.12);cursor:pointer;transition:background 120ms ease-out}
 .row>.sv-pill:hover{background:rgba(48,209,88,.22)}

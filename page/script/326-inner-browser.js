@@ -111,7 +111,7 @@ const brStill=()=>RM.matches||document.documentElement.classList.contains('lite'
 const BRS={x:0,v:0};
 let brRaf=0,brLast=0;
 function brSlideRender(){
-  const g=BR.gap,w=Math.max(0,BRS.x-g),op=w<railW()?(w/railW()).toFixed(3):'';
+  const g=BR.gap,w=Math.max(0,BRS.x-g),fw=Math.round(44*sk()),op=w<fw?(w/fw).toFixed(3):'';
   BR.el.style.flexBasis=w+'px';BR.el.style.marginLeft=Math.min(0,BRS.x-g)+'px';BR.el.style.opacity=BR.edge.style.opacity=op;
   app.style.setProperty('--brw',w+'px');}
 function brSlideTick(now){

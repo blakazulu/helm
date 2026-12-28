@@ -76,7 +76,7 @@ test.describe('a project deleted outside Nova leaves the rail', { tag: ['@app', 
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
     await expect(chg(page, alpha)).toHaveText('2 chg', { timeout: 20_000 });
-    await expect(chips(page)).toHaveText(['AL']);
+    await expect(chips(page).locator('.rm')).toHaveText(['AL']);
     // no window is in the project: its changes alone keep it on the rail
     expect(await read<boolean>(page, `tiles.some(t=>inRepo(REPOS.get(FS.norm(${JSON.stringify(alpha)})),t.cwd||t.path))`)).toBe(false);
     await fs.promises.rm(alpha, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -98,7 +98,7 @@ test.describe('a project deleted outside Nova leaves the rail', { tag: ['@app', 
     await open(page);
     await expect(row(page, gamma)).toHaveCount(1, { timeout: 15_000 });
     await expect(chg(page, gamma)).toHaveText('1 chg', { timeout: 15_000 });
-    await expect(chips(page)).toHaveText(['GA']);
+    await expect(chips(page).locator('.rm')).toHaveText(['GA']);
     // another project's drawer: the card does not show, so the project is no longer active or watched
     await close(page, sandbox);
     await expect.poll(() => read<boolean>(page, `watched.has(FS.norm(${JSON.stringify(gamma)}))`), { timeout: 5_000 }).toBe(false);
@@ -112,7 +112,7 @@ test.describe('a project deleted outside Nova leaves the rail', { tag: ['@app', 
     await swept(page);
     const asked = () => read<string[]>(page, `${asks}.filter(p=>p===${JSON.stringify(gamma)})`);
     expect(await asked()).toEqual([]);
-    await expect(chips(page)).toHaveText(['GA']);
+    await expect(chips(page).locator('.rm')).toHaveText(['GA']);
     // a minute old: the next render of the rail asks, once, and the chip goes
     await read(page, `(r=>{r.at=Date.now()-61000;})(REPOS.get(FS.norm(${JSON.stringify(gamma)})))`);
     await read(page, 'renderRail();renderRail();renderRail()');
@@ -134,7 +134,7 @@ test.describe('a project deleted outside Nova leaves the rail', { tag: ['@app', 
     // on the rail, the pointer away from it
     await page.locator('#side-btn').click();
     await expect.poll(() => read<boolean>(page, 'sideBusy()'), { timeout: 5_000 }).toBe(false);
-    await expect(chips(page)).toHaveText(['DE']);
+    await expect(chips(page).locator('.rm')).toHaveText(['DE']);
     away.push(moveAway(delta));
     // the rail is not rendered in between: the popover's own check is what finds it
     const box = (await chips(page).first().boundingBox())!;

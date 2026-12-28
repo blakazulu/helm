@@ -137,7 +137,7 @@ function aiHook(t,s){
   if(s.event==='UserPromptSubmit'&&(t.tmKeyAt||0)>(ttAskedAt(t)||Infinity))ttHeard(t);
   aiState(t,s.event==='PermissionRequest'?'waiting':s.event==='UserPromptSubmit'?'working':s.event==='Interrupt'?'':'done');}
 function aiState(t,st){
-  const was=t.aiSt||'';if(was===st)return;t.aiSt=st;ckDot(t);log.debug('agents','codex state',{from:was,to:st});
+  const was=t.aiSt||'';if(was===st)return;t.aiSt=st;ckDot(t);svPaint();log.debug('agents','codex state',{from:was,to:st});
   if(st==='waiting'||st==='done'&&was)aiNote(t,st);}
 /* its question is answered in its own window: the terminal goes on, and so does the state */
 function aiEdge(t,s){if(s==='busy'&&t.aiSt==='waiting'&&Date.now()-t.aiTs>1500)aiState(t,'working');}

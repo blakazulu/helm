@@ -1,13 +1,13 @@
-/* ---- sidebar: resizable, folds to a rail of project chips; JS springs the sidebar's width ---- */
+/* ---- sidebar: resizable, folds to a rail of small project cards; JS springs the sidebar's width ---- */
 .side>.full,.rpeek>.full{position:absolute;left:0;top:0;bottom:0;width:var(--w,250px);display:flex;flex-direction:column}
 .side>.full{transition:opacity 180ms ease-out,visibility 0s}
 .collapsed .side>.full{opacity:0;visibility:hidden;pointer-events:none;transition:opacity 120ms ease-out,visibility 0s 120ms}
 .side-head,.root,.section,.side-foot{flex:none}
-.rail{position:absolute;left:0;top:0;bottom:0;width:var(--rail,44px);display:flex;flex-direction:column;align-items:center;gap:calc(6px*var(--s));padding:calc(12px*var(--s)) 0;
+.rail{position:absolute;left:0;top:0;bottom:0;width:var(--rail,92px);display:flex;flex-direction:column;align-items:center;gap:calc(6px*var(--s));padding:calc(12px*var(--s)) 0;
   opacity:0;visibility:hidden;pointer-events:none;transition:opacity 120ms ease-out,visibility 0s 120ms}
 .collapsed .rail{opacity:1;visibility:visible;pointer-events:auto;transition:opacity 200ms 90ms ease-out,visibility 0s}
 .rail .grow{flex:1}
-.rail .chips{align-self:stretch;display:flex;flex-direction:column;align-items:center;gap:calc(6px*var(--s));min-height:0;flex:0 1 auto;padding:4px 0;overflow:hidden auto;scrollbar-width:none}
+.rail .chips{align-self:stretch;display:flex;flex-direction:column;align-items:center;gap:calc(14px*var(--s));min-height:0;flex:0 1 auto;padding:calc(4px*var(--s)) calc(8px*var(--s));overflow:hidden auto;scrollbar-width:none}
 .rail .chips::-webkit-scrollbar{display:none}
 .rbtn{position:relative;width:calc(32px*var(--s));height:calc(32px*var(--s));flex:none;border-radius:9px;border:0;background:transparent;display:grid;place-items:center;cursor:pointer;color:var(--dim);transition:background 120ms ease-out,color 120ms ease-out,transform 100ms ease-out}
 .rbtn:hover{background:var(--i100);color:var(--text)}
@@ -19,9 +19,25 @@
   transition:transform 100ms ease-out,background 120ms ease-out}
 .chip:hover{background:color-mix(in srgb,var(--c) 32%,transparent)}
 .chip:active{transform:scale(.92)}
-.chip .dot{position:absolute;right:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 2px light-dark(#fcfcfd,#26262e)}
-.chip.cur::before{content:"";position:absolute;left:calc(-7px*var(--s));top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;background:var(--text)}
-.chip.gh{background:color-mix(in srgb,var(--c) 34%,transparent)}
+/* the rail's chips are small cards (round 104 A), the deck's cards made narrow: letters, name, one line of state */
+.rail .chip{width:100%;height:auto;padding:calc(9px*var(--s)) calc(4px*var(--s)) calc(8px*var(--s));border-radius:13px;justify-items:center;gap:calc(3px*var(--s));font-family:var(--ui);letter-spacing:0;color:var(--text);
+  background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--c) 20%,transparent),transparent 70%),var(--i045);box-shadow:inset 0 1px 0 var(--hi090),inset 0 0 0 1px var(--i060)}
+.rail .chip:is(:hover,.gh){background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--c) 32%,transparent),transparent 75%),var(--i075)}
+.rail .chip:active{transform:scale(.97)}
+.rail .chip.cur{box-shadow:inset 0 0 0 1.5px var(--c)}
+.rail .rm{font:700 calc(17px*var(--s))/1.2 var(--mono);color:light-dark(color-mix(in srgb,var(--c) 58%,#10121c),color-mix(in srgb,var(--c) 82%,#fff))}
+.rail .rn{max-width:100%;font-size:calc(11.5px*var(--s));font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail .rs{display:flex;align-items:center;gap:calc(5px*var(--s));max-width:100%;font-size:calc(11px*var(--s));font-weight:500;line-height:1.3;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+.rail .rs i{width:calc(6px*var(--s));height:calc(6px*var(--s));border-radius:50%;flex:none;background:var(--i280)}
+.rail .rs.need{color:var(--amber-t);font-weight:600}.rail .rs.need i{background:#FFC53D;animation:pulse 1s ease-in-out infinite}
+.rail .rs.fail{color:var(--red-t)}.rail .rs.fail i{background:var(--red)}
+.rail .rs.done i{background:var(--green)}.rail .rs.chg i{background:var(--orange)}
+.rail .rs.work i{width:calc(9px*var(--s));height:calc(9px*var(--s));background:none;border:1.5px solid color-mix(in srgb,var(--claude) 35%,transparent);border-top-color:var(--claude);animation:railSpin 1s linear infinite}
+.rail .rs.srv i{background:var(--green)}.rail .rs.srv i.starting{background:var(--orange)}
+.rail .rs.srv:hover{color:var(--text)}
+.rail .chip>.sv-dot{position:absolute;right:calc(8px*var(--s));top:calc(8px*var(--s))}
+@keyframes railSpin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.rail .rs i{animation:none}}
 .rbtn .spark{width:calc(26px*var(--s));height:calc(26px*var(--s));flex:none;border-radius:50%;background:var(--claude);color:#fff;display:grid;place-items:center;font-size:calc(14px*var(--s));font-weight:700;transition:scale 100ms ease-out}
 .rbtn.cl{transition:scale 300ms var(--spring),background 180ms ease-out,box-shadow 180ms ease-out,outline-color 180ms ease-out;outline:1.5px dashed transparent;outline-offset:-3px}
 .rbtn.cl:hover{background:rgba(217,119,87,.16)}
@@ -109,9 +125,6 @@
 .row.repo:not(:has(>.sv-pill)) .br:not(:empty)+.badge{flex:none;box-sizing:content-box;min-width:calc(var(--bn,0)*1ch);text-align:right}
 .tree.rm-col .row.repo:not(:has(>.sv-pill))>.rmk{width:calc(var(--rn)*11px - 4px);justify-content:flex-end}
 .tree.rm-col .row.repo:not(:has(>.rmk,>.sv-pill))>.badge{margin-right:calc(var(--rn)*11px + 10px)}
-.chip .rmk{position:absolute;left:50%;bottom:-4px;translate:-50% 0;margin:0;gap:2px;padding:1px 2px;border-radius:4px;background:light-dark(#fcfcfd,#26262e)}
-.chip .rmk i{width:4px;height:4px}
-.chip .rmk i.run{-webkit-mask:none;mask:none;background:#FFC53D;animation:none}
 @media (prefers-reduced-motion:reduce){.rmk i.run{animation:none}}
 .row .pdot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--pc);box-shadow:0 0 0 2px color-mix(in srgb,var(--pc) 22%,transparent);margin:0 2px}
 .cp-row{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:9px;cursor:pointer;transition:background 100ms ease-out,transform 100ms ease-out}

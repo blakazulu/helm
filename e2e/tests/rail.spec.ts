@@ -134,7 +134,7 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     await clickBoard(page);
     await page.keyboard.press('Control+b');
     expect(await collapsed(page)).toBe(true);
-    expect(await settledWidth(page)).toBe(44);
+    expect(await settledWidth(page)).toBe(92);
     await expect(page.locator('#rail')).toBeVisible();
     await expect(page.locator('#side-full')).toBeHidden();
     // remembered
@@ -144,31 +144,34 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     await expect(page.locator('#rail')).toBeHidden();
     // the header button folds too
     await page.locator('#side-btn').click();
-    expect(await settledWidth(page)).toBe(44);
+    expect(await settledWidth(page)).toBe(92);
     await page.locator('#rail-show').click();
     expect(await settledWidth(page)).toBe(250);
     expect(consoleErrors).toEqual([]);
   });
 
-  test('chips match the projects, with change dots; the empty rail never peeks, a chip click does', async ({ preview }) => {
+  test('chips match the projects, one line of state each; the empty rail never peeks, a chip click does', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     await page.locator('#side-btn').click();
     await settledWidth(page);
     const chips = page.locator('#rail-chips .chip');
     // only projects in use: orbit-api only trails its remote and has no window, so it gets no chip
-    await expect(chips).toHaveText(['NA', 'PN']);
+    await expect(chips.locator('.rm')).toHaveText(['NA', 'PN']);
     const names = await read<string[]>(page, '[...REPOS.values()].map(r=>baseName(r.top)).sort()');
     // the deck lists the Work group's projects too (R43), with no window and so no chip
     expect(names).toEqual(['atlas-web', 'ledger-cli', 'nebula-app', 'orbit-api', 'pixel-notes']);
-    // a dot exactly on the projects with changes
-    const withChanges = await read<boolean[]>(
-      page,
-      "[...document.querySelectorAll('#rail-chips .chip')].map(c=>repoChanges(REPOS.get(FS.norm(c.dataset.top))).length>0)",
-    );
-    const dots = await chips.evaluateAll((cs) => cs.map((c) => !!c.querySelector('.dot')));
-    expect(dots).toEqual(withChanges);
-    expect(dots).toContain(true);
+    // each card says its name and the one thing that matters most now
+    await expect(chips.locator('.rn')).toHaveText(['nebula-app', 'pixel-notes']);
+    await expect(chips.nth(1).locator('.rs')).toHaveText('CI failed');
+    await expect(chips.nth(1)).toHaveAttribute('aria-label', 'pixel-notes, CI failed');
+    // the front window's project has the ring
+    await expect(chips.nth(0)).toHaveClass(/\bcur\b/);
+    // the demo's Claude window works, then asks
+    await expect(chips.nth(0).locator('.rs')).toHaveText('Needs you', { timeout: 15_000 });
+    // the cards stand apart and nothing sticks out of the rail
+    const gap = await chips.evaluateAll((c) => c[1].getBoundingClientRect().top - c[0].getBoundingClientRect().bottom);
+    expect(gap).toBeCloseTo(14, 0);
     // rest on the empty rail: nothing peeks, the files stay hidden
     await restOnRail(page);
     await expect(page.locator('#side-full')).toBeHidden();
@@ -181,7 +184,7 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     await chips.nth(1).click();
     await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
     await expect(page.locator('#rpeek #side-full')).toBeVisible();
-    expect(await sideWidth(page)).toBe(44);
+    expect(await sideWidth(page)).toBe(92);
     // the Fleet Deck in the peek: that project's drawer
     await expect.poll(() => read<string>(page, "DECK.view+':'+baseName(DECK.top||'')")).toBe('drawer:pixel-notes');
     await hoverAway(page);
@@ -221,7 +224,7 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     // folded and peeking: Ctrl+B opens the sidebar for good
     await clickBoard(page);
     await page.keyboard.press('Control+b');
-    expect(await settledWidth(page)).toBe(44);
+    expect(await settledWidth(page)).toBe(92);
     await chipPeek(page);
     await page.keyboard.press('Control+b');
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
@@ -316,7 +319,7 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     await page.keyboard.press('Control+b');
     // while the sidebar folds, the windows lag behind the board's edge
     await expect.poll(() => read<boolean>(page, 'tiles.some(t=>Math.abs(t.off||0)>1)'), { timeout: 2_000, intervals: [16, 16, 32] }).toBe(true);
-    expect(await settledWidth(page)).toBe(44);
+    expect(await settledWidth(page)).toBe(92);
     expect(await read<boolean>(page, 'tiles.every(t=>!t.off&&!t.ov)')).toBe(true);
     // board coordinates unchanged (the board grew), and each window drawn exactly there
     expect(await read<number[]>(page, 'tiles.map(t=>Math.round(t.x))')).toEqual(before);
@@ -538,7 +541,7 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     await expect(page.locator('#deck-list .row .ren')).toHaveCount(0);
     await clickBoard(page);
     await page.keyboard.press('Control+b');
-    expect(await settledWidth(page)).toBe(44);
+    expect(await settledWidth(page)).toBe(92);
     await expect(page.locator('#rail')).toBeVisible();
     await page.keyboard.press('Control+b');
     expect(await settledWidth(page)).toBe(250);
