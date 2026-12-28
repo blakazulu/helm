@@ -1060,3 +1060,30 @@ test('earlier: the goals before this one with their summaries, the newest last a
 test('the earlier goals are kept for a restart', () => {
   const T = { ...drawn(), earlier: 'Before', trees: new Set(), queue: [], job: null }; assert.equal(JSON.parse(JSON.stringify(TMR.keep(T, () => ''))).earlier, 'Before');
 });
+/* ---- the browser's question about a site ---- */
+const site = (at = 5, more = {}) => ({ id: 'site1', site: 'https://shop.example', at, ...more });
+test('siteMay: this PC takes no question, any other site one, unless the team works without asking', () => {
+  for (const s of ['http://localhost:5173', 'https://localhost', 'http://127.0.0.1:8080', 'http://127.0.0.1']) for (const free of [false, true]) assert.equal(TMR.siteMay(s, free), 'yes', s);
+  for (const s of ['https://shop.example', 'http://localhost.evil.example', 'http://localhost.', 'http://127.0.0.1.evil.example:80', 'http://my-localhost:5173', 'http://127.0.0.12', 'http://192.168.0.4:3000', 'http://[::1]:5173', '', undefined]) { assert.equal(TMR.siteMay(s, false), 'ask', s); assert.equal(TMR.siteMay(s), 'ask', s); assert.equal(TMR.siteMay(s, true), 'yes', s); }
+});
+test('calls: the question about a site is one of them, in its turn, with three choices and no words of the user\'s own', () => {
+  const S = drawn({ asks: [ask('q9', 'b3'), ask('q1', 'o')] }), b2 = S.agents[2]; b2.waits = ''; b2.site = site(); const l = TMR.calls(S), c = l[1];
+  assert.deepEqual(l.map((c) => [c.id, c.kind, c.agent]), [['q1', 'ask', 'o'], ['site1', 'site', 'b2'], ['q9', 'ask', 'b3']]);
+  assert.deepEqual([c.title, c.text, c.choices, c.own, c.open, c.go, c.miss], ['Builder 2 waits for you.', "It wants to use https://shop.example in Nova's browser.", ['Yes', 'Always on this site', 'No'], false, '', false, '']);
+  /* what a yes means; the orchestrator does not hear of it, so nothing says that it does */
+  has(c.small, 'on this site only', 'signed in'); assert.ok(!c.small.includes('knows'));
+  S.asks = []; const n = TMR.need(S); assert.deepEqual([n.c.id, n.more, n.line, n.go], ['site1', 0, c.text, 'Answer']); assert.equal(TMR.brief(S), 'Team: needs you');
+  /* one agent, one card: not also as one that does nothing */
+  b2.t = {}; b2.looked = true; assert.deepEqual(TMR.calls(S).map((c) => c.kind), ['site']); b2.looked = false; b2.site = null; assert.deepEqual(TMR.calls(S), []);
+});
+test('an agent with such a question waits for the user, everywhere it shows', () => {
+  const S = drawn(), b1 = S.agents[1], b2 = S.agents[2]; b2.waits = ''; b2.step = 'building'; assert.equal(TMR.asking(b2), false); b2.site = site();
+  assert.deepEqual([TMR.asking(b2), TMR.asking({ waits: 'user' }), TMR.step(b2), TMR.word(S, b2)], [true, true, 'Waits for you', { w: 'Waits for you', st: 'waiting' }]);
+  assert.deepEqual([row(S, 't:2').user, row(S, 't:2').busy], [true, false]); const c = card(S, '2'); assert.deepEqual([c.st, c.now, c.by], ['need', 'Builder 2 waits for you', 'b2']); has(TMR.stopAsk(S, b2).text, 'Its question to you goes too.');
+  /* it does not "go on" beside another question */
+  S.asks = [ask('q1', 'b3')]; b1.waits = ''; b1.step = 'building'; assert.ok(!/Builders/.test(TMR.calls(S)[0].small)); has(TMR.calls(S)[0].small, 'Builder 1 goes on.');
+});
+test('the address of a site is neither told to Nova AI nor kept', () => {
+  const S = drawn(); S.agents[2].site = site(); const s = TMR.spoken(S); has(s.asks, "It wants to use a website in Nova's browser.", '1. Yes; 2. Always on this site; 3. No'); has(s.waits, 'Builder 2 waits for you.');
+  assert.ok(!JSON.stringify(s).includes('shop.example')); const k = TMR.keep({ ...S, trees: new Set(), queue: [], job: null }, () => ''); assert.ok(!JSON.stringify(k).includes('shop.example') && k.agents.every((a) => !('site' in a)));
+});

@@ -234,7 +234,7 @@ function ttNow(still){
   ttCallsDraw(T,calls);if([ttNeed(T),ttOverDraw(T)].includes(true))T.askW='';
   ttShow(still);ttMap(T);if(keys)ttKeys(true);
   for(const a of T.agents){const t=a.t;if(!t)continue;const c=t.el.classList,ab=t.el.querySelector('.tt-ab'),x=TMR.about(T,a);
-    if(ab&&ab.textContent!==x)ab.textContent=ab.dataset.tip=x;c.toggle('tm-need',a.waits==='user'||calls.some(k=>k.kind==='look'&&k.agent===a.id));
+    if(ab&&ab.textContent!==x)ab.textContent=ab.dataset.tip=x;c.toggle('tm-need',TMR.asking(a)||calls.some(k=>k.kind==='look'&&k.agent===a.id));
     const s=t.el.querySelector('.tt-stop');if(s)s.hidden=T.st!=='run';
     /* the cockpit's strip in it says the same */
     const g=t.kind==='agent'&&ttWord(t),w=g?g.w+g.st+g.q:'';if((t.ttW||'')!==w){t.ttW=w;ckPaint();}}
@@ -348,7 +348,7 @@ async function ttDemo(T){
     let l=' ';for(const w of x.replace(/\r?\n/g,' \n ').split(' ')){if(w==='\n'||l.length+w.length+1>t.term.cols){t.term.write(l+'\r\n');l=' ';}if(w&&w!=='\n')l+=' '+w;}
     t.term.write(l+'\r\n\r\n');};
   /* the state in each window's bar is the one on its card */
-  T.demoMark=()=>{for(const a of T.agents){const t=a.t,st=ttOver()||!steps.length?'idle':a.waits==='user'?'waiting':'working';if(t?.ttQuiet&&t.ttSt!==st){t.ttSt=st;mark(t,st);}}};
+  T.demoMark=()=>{for(const a of T.agents){const t=a.t,st=ttOver()||!steps.length?'idle':TMR.asking(a)?'waiting':'working';if(t?.ttQuiet&&t.ttSt!==st){t.ttSt=st;mark(t,st);}}};
   const steps=TMR.demo();log.info('agents','demo team started',{});
   const step=async()=>{
     /* it waits for the user's answer; without one that the user stopped, the other builder goes on */

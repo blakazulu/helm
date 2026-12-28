@@ -157,7 +157,7 @@ fn browser_tools() -> Vec<Value> {
     };
     let n = || json!({ "type": "integer", "minimum": 1, "description": "The item's number in the last reading of the page" });
     vec![
-        tool("browser_open", "Open a web page in Nova's own browser, beside this window, where the user sees it. Use it to look at a page or to try one, such as a local dev server. Nova asks the user the first time for each site. Gives the page's text and what can be used on it, by number. After every step below you get what shows on the screen, with new numbers.", json!({ "url": { "type": "string", "description": "The whole address, with http or https" } }), &["url"]),
+        tool("browser_open", "Open a web page in Nova's own browser, beside this window, where the user sees it. Use it to look at a page or to try one, such as a local dev server. Nova may ask the user the first time for a site. Gives the page's text and what can be used on it, by number. After every step below you get what shows on the screen, with new numbers.", json!({ "url": { "type": "string", "description": "The whole address, with http or https" } }), &["url"]),
         tool("browser_read", "Read the whole page: its text and all that can be used on it. A step gives only what shows on the screen.", json!({}), &[]),
         tool("browser_look", "Get a picture of the part of the page that shows.", json!({}), &[]),
         tool("browser_click", "Click an item on the page.", json!({ "n": n() }), &["n"]),

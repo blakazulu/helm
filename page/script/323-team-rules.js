@@ -111,12 +111,18 @@ const TMR=(()=>{
     reviewer:{reading:'Reading',reported:'Reported'},
     git:{solving:'Solving a clash',checking:'Checking the result',done:'Done'}};
   const WAITS={place:'Waiting for a place',memory:'Waiting for memory',user:'Waits for you',answer:'Waits for an answer'};
+  /* a waits for the user: for an answer to what it asked, or for the browser's question about a site (site: {id, site, at}, part 327) */
+  const asking=a=>a.waits==='user'||!!a.site;
+  /* may an agent open this site (scheme, host and port) in Nova's browser? What runs on this PC it always may. free: the team works without
+     asking for permission */
+  const siteMay=(site,free)=>free||/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(site)?'yes':'ask';
   /* reads six fields: role; step, a key of STEPS[role] or 'stopped'; waits, a key of WAITS or empty, which shows in place
      of the step; low, its window is gone and there is no memory to open it again; paused, the team is paused and its call waits
      for Resume, but what waits for the user says so first; round, 1 to 3, only while a builder's step is review */
   function step(a){
     if(a.step==='stopped')return'Stopped';
-    if(a.paused&&a.waits!=='user')return'Paused';
+    if(a.paused&&!asking(a))return'Paused';
+    if(asking(a))return WAITS.user;
     if(a.waits||a.low)return WAITS[a.waits||'memory'];
     return STEPS[a.role][a.step]+(a.step==='review'?`, round ${a.round} of ${ROUNDS}`:'');}
 
@@ -455,7 +461,7 @@ const TMR=(()=>{
   const KEPT='id cwd goal who lim free setup check facts tasks asks n m start head was mark work finish refused sum put before kept modes short shown old out paused earlier'.split(' ');
   /* the team as plain data, v 2 (the team of three keeps v 1). sid: an agent's session. Of one that is gone only what names it */
   function keep(T,sid){
-    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,busy,off,since,mark,due,opens,looked,stalled,low,paused,said,...x}=a;
+    const id=a=>a?.id||'',agent=a=>{const {t,told,quiet,busy,off,since,mark,due,opens,looked,stalled,low,paused,said,site,...x}=a;
       return live(a)?{...x,sid:sid(a)}:{id:a.id,role:a.role,opener:a.opener,task:a.task,dir:a.dir,step:a.step,gone:!!a.gone,round:a.round,waits:'',box:[],out:[]};};
     return{v:2,...Object.fromEntries(KEPT.map(k=>[k,T[k]])),agents:T.agents.map(agent),trees:[...T.trees],queue:T.queue.map(id),job:T.job&&{kind:T.job.kind,a:id(T.job.a),g:id(T.job.g)}};}
   /* whether r is such a team */
@@ -519,18 +525,18 @@ const TMR=(()=>{
     return!l.length?WAITS.place:'Waits for '+(l.length>1?'tasks ':'task ')+(row?l[0]+' to '+l.at(-1):list(l));}
   /* what reviewer a looks at; who: its name goes before that */
   const looks=(a,who='')=>!a.look?who:(who?who+' looks at: ':'Looks at: ')+(who?a.look.replace(/\s+/g,' '):a.look);
-  const row=(id,a,more)=>({id,agent:a?.id||'',name:a?short(a):'',step:a?step(a):'',small:'',at:null,busy:!!a&&live(a)&&!a.waits&&!a.low&&!a.lost&&!a.paused&&!['reported','merged','done'].includes(a.step),
-    user:a?.waits==='user',dim:!!a&&(a.step==='stopped'||a.waits==='place'||a.waits==='memory'||!!a.low),open:!!a?.t,kids:[],...more});
+  const row=(id,a,more)=>({id,agent:a?.id||'',name:a?short(a):'',step:a?step(a):'',small:'',at:null,busy:!!a&&live(a)&&!a.waits&&!a.site&&!a.low&&!a.lost&&!a.paused&&!['reported','merged','done'].includes(a.step),
+    user:!!a&&asking(a),dim:!!a&&(a.step==='stopped'||a.waits==='place'||a.waits==='memory'||!!a.low),open:!!a?.t,kids:[],...more});
   /* one row for each task, in the plan's order: its builder, or why it has none. lead: with the orchestrator, when its
      window has no place of its own; and the result, once the team is over */
   function tree(S,lead=false){
     const git=a=>row('a:'+a.id,a,{small:a.task?'Brings the work of task '+a.task+' together with the rest':'Brings your own changes together with the work'});
     const seen=new Set(),l=S.tasks.map(t=>{
       const of=S.agents.filter(a=>a.role==='builder'&&a.task===t.id),b=of.find(a=>live(a)&&a.step!=='merged')||of.at(-1),done=t.st==='done',a=b&&(live(b)||done||t.held)?b:null;
-      const r=a?row('t:'+t.id,a,{small:t.title,at:done?5:(AT[a.step]??0),...(done&&a.waits!=='user'?{step:STEPS.builder.merged,dim:false,busy:false}:{})})
+      const r=a?row('t:'+t.id,a,{small:t.title,at:done?5:(AT[a.step]??0),...(done&&!asking(a)?{step:STEPS.builder.merged,dim:false,busy:false}:{})})
         :row('t:'+t.id,null,{name:'Task '+t.id,step:done?STEPS.builder.merged:taskWait(S,t),small:t.title,at:done?5:null,dim:!done});
       for(const x of S.agents)if(live(x)&&!seen.has(x)&&(x.role==='reviewer'&&a&&x.opener===a.id||x.role==='git'&&x.task===t.id)){seen.add(x);
-        r.kids.push(x.role==='git'?git(x):row('a:'+x.id,x,{small:looks(x),...(x.step==='reported'&&x.report&&!x.waits&&!x.paused?{step:step(x)+', '+problems(x.report.n)}:{})}));}
+        r.kids.push(x.role==='git'?git(x):row('a:'+x.id,x,{small:looks(x),...(x.step==='reported'&&x.report&&!x.waits&&!x.site&&!x.paused?{step:step(x)+', '+problems(x.report.n)}:{})}));}
       return r;});
     for(const x of S.agents)if(x.role==='git'&&live(x)&&!seen.has(x))l.push(git(x));
     if(lead&&S.agents[0])l.unshift(row('o',S.agents[0],rests(S,S.agents[0])?{step:rest(S),busy:false}:{}));
@@ -562,7 +568,7 @@ const TMR=(()=>{
       if(rev.length)return rev.length>1?[rev.length+' reviewers look at it','']:[looks(rev[0],short(rev[0])),rev[0].id];
       return live(own)?[r.name+': '+r.step,own.id]:wait?[short(wait)+': '+step(wait),wait.id]:['',''];};
     const cards=S.tasks.map(t=>{
-      const r=l.find(r=>r.id==='t:'+t.id),asks=S.agents.find(a=>live(a)&&a.task===t.id&&a.waits==='user'),[line,who]=now(r,asks),done=t.st==='done',said=!asks&&!done&&S.agents.findLast(a=>live(a)&&a.task===t.id&&a.said)?.said;
+      const r=l.find(r=>r.id==='t:'+t.id),asks=S.agents.find(a=>live(a)&&a.task===t.id&&asking(a)),[line,who]=now(r,asks),done=t.st==='done',said=!asks&&!done&&S.agents.findLast(a=>live(a)&&a.task===t.id&&a.said)?.said;
       return{id:r.id,task:t.id,title:t.title,st:asks?'need':done?'done':r.dim&&!on(r).length?'wait':'run',word:r.step,at:r.at,agent:r.agent,now:line,by:who,said:said?`You said: ${said}`:'',tip:t.task};});
     const cols=[];S.tasks.forEach((t,i)=>(cols[depth(t)]??=[]).push(cards[i]));
     return{cols,lines:S.tasks.flatMap((t,i)=>needs(t).map(n=>({from:'t:'+n.id,to:'t:'+t.id,st:n.st!=='done'?'wait':['run','need'].includes(cards[i].st)?'flow':'done'}))),
@@ -571,20 +577,23 @@ const TMR=(()=>{
   const sigCard=c=>JSON.stringify([c.title,c.st,c.word,c.at,c.agent,c.now,c.by,c.said,c.tip]);
   /* how far a task at work is (at), in words */
   const PARTS=['build','check','review','merge'],part=at=>PARTS[at-1]?`Step ${at} of ${PARTS.length}: ${PARTS[at-1]}`:'';
-  /* what waits for the user, as it is drawn: a push, the questions with the oldest first, and the agents whose window only the
-     user can read. go: there is something to see in its window (or, for a push, in the popup). While the team is paused nobody goes
+  /* what waits for the user, as it is drawn: a push, the questions with the oldest first (the browser's about a site, kind site, among them), and
+     the agents whose window only the user can read. go: there is something to see in its window (or, for a push, in the popup). While the team is paused nobody goes
      on, and an agent that does nothing is no news */
+  const SITE=['Yes','Always on this site','No'];
   function calls(S){
     const by=id=>S.agents.find(a=>a.id===id),lead=a=>a.role==='orchestrator',The=a=>lead(a)?'The orchestrator':short(a),qs=asks(S),out=[];
-    const others=a=>{const l=S.agents.filter(x=>x!==a&&x.role==='builder'&&live(x)&&!x.waits&&x.step!=='merged').map(x=>x.id.slice(1));
+    const others=a=>{const l=S.agents.filter(x=>x!==a&&x.role==='builder'&&live(x)&&!x.waits&&!x.site&&x.step!=='merged').map(x=>x.id.slice(1));
       return S.allWait?'Nobody can go on before you answer.':[l.length?'Builder'+(l.length>1?'s ':' ')+list(l)+(l.length>1?' go on.':' goes on.'):'',lead(a)?'':'The orchestrator knows that '+lower(a)+' waits.'].filter(Boolean).join(' ');};
     if(S.ship?.st==='ask')out.push({id:'push',kind:'push',agent:'',title:'The orchestrator asks to push the work.',text:'',small:'Look at the files and the message first.',choices:[],tips:[],own:false,open:'',miss:'',go:true});
-    for(const q of qs){
+    const sites=S.agents.filter(a=>a.site&&live(a)).map(a=>({at:a.site.at,call:{id:a.site.id,kind:'site',agent:a.id,title:The(a)+' waits for you.',text:`It wants to use ${a.site.site} in Nova's browser.`,small:'It can click, type and read on this site only, also where you are signed in.',choices:SITE,tips:SITE,own:false,open:'',miss:'',go:false}}));
+    for(const q of [...qs,...sites].sort((a,b)=>a.at-b.at)){
+      if(q.call){out.push(q.call);continue;}
       const a=by(q.agent),base=c=>c.split('/').at(-1),bad=q.files.filter(f=>!f.at),/* mockups named a-table, b-map: their letters */abc=q.choices.slice(0,-1).map(c=>/^([a-z])(?:[-_. ]|$)/i.exec(base(c))?.[1].toUpperCase()),letters=q.kind==='mockups'&&abc.every(Boolean)&&new Set(abc).size===abc.length,
         of=(c,i)=>letters&&i<abc.length?abc[i]:q.kind==='mockups'&&i<q.choices.length-1&&q.choices.filter(x=>base(x)===base(c)).length===1?base(c):c;
       out.push({id:q.id,kind:q.kind,agent:q.agent,title:The(a)+' waits for you.',text:q.text,small:S.paused?'The team is paused.'+(q.kind==='program'?'':' It gets your answer when you click Resume.'):others(a),choices:q.choices.map(of),tips:q.choices,own:q.own,open:q.files.find(f=>f.at)?.at||'',go:q.kind==='program',
         miss:!bad.length?'':(q.files.length===1?'The mockup':bad.length+' of '+q.files.length+' mockups')+' could not be copied into your project, so the preview does not have '+(bad.length===1?'it':'them')+': '+bad.map(f=>f.file).join(', ')+'.'});}
-    if(S.st==='run'&&!S.paused)for(const a of S.agents)if((a.looked||a.stalled)&&live(a)&&a.t&&!qs.some(q=>q.agent===a.id))
+    if(S.st==='run'&&!S.paused)for(const a of S.agents)if((a.looked||a.stalled)&&live(a)&&a.t&&!a.site&&!qs.some(q=>q.agent===a.id))
       out.push({id:'look:'+a.id,kind:'look',agent:a.id,title:The(a)+' needs you.',text:'It does nothing, and Nova cannot see why. Its window may show a sign-in or a limit.',small:'',choices:[],tips:[],own:false,open:'',miss:'',go:true});
     return out;}
   /* the one call that shows now, the oldest: c; more, how many wait after it, and after, that in words; line, the first line of what it
@@ -607,7 +616,7 @@ const TMR=(()=>{
       :a.role==='git'?'The merge it works on is taken back, and the orchestrator decides what happens.'
       :a.step==='reported'?'Its review is handed in already. Its window closes.'
       :of(a).length?'The review goes on with the other reviewers.':(b?short(b):'Who opened it')+' is told, and opens another one.';
-    return{title:'Stop '+lower(a)+'?',text:text+(a.waits==='user'?' Its question to you goes too.':'')};}
+    return{title:'Stop '+lower(a)+'?',text:text+(asking(a)?' Its question to you goes too.':'')};}
   function line(S){
     const n=S.tasks.filter(t=>t.st==='done').length,m=S.tasks.length,done=m?n+' of '+many(m,'task')+' merged':'',l=S.agents.filter(a=>live(a)&&a.waits!=='place'&&a.waits!=='memory').length;
     const x=S.st==='back'?['Getting the team back in order']:S.st==='met'||S.st==='stopped'?won(S)?['Goal reached','waiting for your next goal']:['Stopped',done]:S.paused?['Paused',done]:S.finish?['Putting the work into your project']:[done,l+' of '+S.lim.all+' agents'];
@@ -615,7 +624,7 @@ const TMR=(()=>{
   /* the state of a's window, for the cockpit: {w, st}, w being the tree's word for its step, and st what it looks like there */
   function word(S,a){
     const done=rests(S,a);
-    return{w:done?rest(S):step(a),st:a.waits==='user'?'waiting':a.paused?'idle':done||['merged','reported','done'].includes(a.step)?'done':a.waits||a.step==='stopped'?'idle':'working'};}
+    return{w:done?rest(S):step(a),st:asking(a)?'waiting':a.paused?'idle':done||['merged','reported','done'].includes(a.step)?'done':a.waits||a.step==='stopped'?'idle':'working'};}
   /* a's program asks whether the user trusts the folder, before it does anything. who: its name; no: the marked choice says no */
   const first=(who,no)=>`${who} asks whether to trust this folder. Answer in its window`+(no?': "No" is marked there, so choose Yes before you press Enter.':'.');
   /* the same for the bar of windows */
@@ -650,7 +659,8 @@ const TMR=(()=>{
     return{title:over?'Goal reached':'Stopped',text:S.sum||'',parts};}
   /* the team in words for Nova AI (part 757), from what the tree shows: line, how far it is (at the end also where the work is, without
      the folder's path); steps, each agent and each task that nobody has; waits, who needs the user; asks, what they ask, with the
-     choices, or the summary at the end; work, what each one is on. asks and work are in the agents' own words, the rest never is */
+     choices, or the summary at the end; work, what each one is on. asks and work are in the agents' own words, the rest never is. The address of
+     a site stays here */
   function spoken(S){
     const cut=(s,n,more='...')=>{s=str(s).replace(/\s+/g,' ');return s.length>n?s.slice(0,n).trimEnd()+more:s;};
     const at=a=>S.agents.find(x=>x.id===a),rows=flat(tree(S,true)).filter(r=>r.id!=='end'),of=r=>live(at(r.agent)),l=calls(S),over=S.st==='met'||S.st==='stopped',end=over?finished(S):null;
@@ -658,7 +668,7 @@ const TMR=(()=>{
     return{line:S.agents.length?[line(S)+'.',...(end?.parts.find(p=>!p.head)?.l.map(x=>S.m?x.replace(': '+S.m,''):x)||[])].join(' '):'The team is starting.',
       steps:all.map(r=>`${r.name}: ${r.step}`),work:all.filter(r=>r.small).map(r=>`${r.name}: ${cut(r.small,80)}`).join('\n'),
       waits:[...names.slice(0,4),...(names.length>4?[`And ${names.length-4} more.`]:[])].join(' '),
-      asks:[...l.map(c=>`${c.title} ${cut(c.text||c.small,600,'... (cut here, the rest is on the screen)')}`+(c.choices.length?`\nThe choices: ${c.choices.map((x,i)=>`${i+1}. ${cut(x,100)}`).join('; ')}.`+(c.own?' Or an answer in their own words.':''):'')),
+      asks:[...l.map(c=>`${c.title} ${cut(c.kind==='site'?"It wants to use a website in Nova's browser. The address is on the screen.":c.text||c.small,600,'... (cut here, the rest is on the screen)')}`+(c.choices.length?`\nThe choices: ${c.choices.map((x,i)=>`${i+1}. ${cut(x,100)}`).join('; ')}.`+(c.own?' Or an answer in their own words.':''):'')),
         ...(end?.text?['The orchestrator\'s summary: '+cut(end.text,600)]:[])].join('\n\n')};}
   /* a row whose window is not there: {title, step, text, parts}, or null */
   function detail(S,id){
@@ -704,7 +714,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time: when that one has its answer, make this call again.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,parted,INSIDE,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,mockPick,answerFirst,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{asking,siteMay,same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,parted,INSIDE,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,mockPick,answerFirst,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

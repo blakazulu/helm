@@ -28,6 +28,11 @@ const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + 
       /* what Nova AI's close, and her words after a fill, are */
       + part('660-nova-acts-tools.js').match(/^(?:const|function) novaGone\b.*$/m)[0] + '\nconst NOVA_ACT={' + of(part('660-nova-acts-tools.js'), "  'win.close':x=>{", '  /* a named window, also one') + '};' + of(part('660-nova-acts-tools.js'), 'function novaShows(', '/* the windows w names') + 'const NOVA_WORD={' + part('660-nova-acts-tools.js').match(/^  'win\.max':\(\)=>.*$/m)[0] + '};';
   })();
+/* the browser's part about agents (part 327), with the tabs of part 326 and stand-ins for the views and for what draws (world's opts.web) */
+const browsing = (() => {
+  const a = part('327-agents-in-the-browser.js'), b = part('326-inner-browser.js'), of = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return s.slice(i, j) + '\n'; };
+  return a.match(/^const BR_ACTS=.*$/m)[0] + '\n' + a.match(/^const BR_DONE=.*$/m)[0] + '\n' + of(a, 'async function brCall(', '/* ---- its steps, as a list') + of(a, '/* the agent is at work in its tab', '/* ---- its window fills the board') + b.match(/^const brSite=.*$/m)[0] + '\n' + b.match(/^function brTab\(.*$/m)[0] + '\n' + of(b, 'function brClose(', '/* a page for the user');
+})();
 /* the captured screens of the cockpit's own tests, without a warning about the type of that file */
 const SCR = {}; new Function('S', readFileSync(new URL('./fixtures/tui-samples.ts', import.meta.url), 'utf8').replace(/^export const (\w+) =/gm, 'const $1 = S.$1 =').replace('(s: string)', '(s)'))(SCR);
 /* the cockpit's reader of screens (part 440), and what a window with a program's own first prompt is (part 324): t.scr is what its terminal shows */
@@ -54,7 +59,7 @@ afterEach(() => { const l = broken; broken = []; assert.deepEqual(l, []); });
    Once the last of its folders is gone `at` knows of no team any more, and says so to each
    A snapshot of the project is another commit once the project changed (w.edits: a result, or the user), and the same one until then */
 function world(opts = {}) {
-  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: null, toasts: [], sheets: [], held: new Set(), waits: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, place: new Map(), copied: [], shown: [], logs: [], asked: [], picks: [], apr: [], trees: new Set(), past: new Map(), snaps: [], edits: 0, hooks: new Map(), kept: {}, gen: 0, clock: 1000 };
+  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: null, toasts: [], sheets: [], held: new Set(), waits: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, place: new Map(), copied: [], shown: [], logs: [], asked: [], picks: [], apr: [], views: new Set(), acts: [], trees: new Set(), past: new Map(), snaps: [], edits: 0, hooks: new Map(), kept: {}, gen: 0, clock: 1000 };
   /* no two moments are the same, so what came before a call and what came after it never mix */
   const now = () => ++w.clock;
   let busy = 0, heavy = 0;
@@ -176,7 +181,7 @@ function world(opts = {}) {
     log: { debug: (...a) => w.logs.push(a), info: (...a) => w.logs.push(a), warn: (...a) => { w.logs.push(a); calls.push('WARN ' + a[1]); } }, Date: { now },
     /* the cockpit's own: what it types into a window counts */
     ckTryAnswer: new Function('ttHeard,ttFirst,ckScan,ckDot,ckPaint,ckSleep,ckSoon,dgAnswered,toast,log', part('450-the-drawer-and-its-cards.js').match(/function ckTryAnswer[^]*?(?=\nfunction ckFocus)/)[0] + ';return ckTryAnswer;')((t) => w.E.typed(t), (t) => w.E.first(t), (t) => w.scan?.(t), () => {}, () => {}, async () => {}, () => {}, () => {}, () => {}, { info() {} }),
-    svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/', norm: (p) => p.toLowerCase() }, toast: (x) => w.toasts.push(x), brCall: (t, tool) => (w.browsed ??= []).push(tool), aiHere: () => !w.missing, aiLook: async () => { w.looking?.(); }, aiOf: (id) => ({ n: id, s: id }),
+    svMockRoot: (p) => p.replace(/\/[^/]*$/, ''), svMockOpen: async (top, dir, file) => { w.shown.push(file); }, FS: { sep: '/', norm: (p) => p.toLowerCase() }, toast: (x) => w.toasts.push(x), brCall: (t, tool) => (w.browsed ??= []).push(tool), brLeave() {}, aiHere: () => !w.missing, aiLook: async () => { w.looking?.(); }, aiOf: (id) => ({ n: id, s: id }),
     aiOpen: async (id, cwd, { role, sid, behind }) => {
       if (gen !== w.gen) return never(); await w.opening?.(); if (w.noWindow?.(role)) return null;
       const t = { id: tiles.length, cwd, role, sid: sid || 's' + tiles.length, resumed: sid, tmHold: null, state: 'idle', kind: 'term', ai: id, el: { addEventListener() {}, contains: () => false, classList: { contains: () => false } }, sess: { write: (x) => w.typed.push([t.role, x]), onData() {}, kill() {} }, term: {} };
@@ -198,9 +203,12 @@ function world(opts = {}) {
     dialogOpen: !!opts.dialog, teamNeeds: () => '', tmDone: () => 0, novaBusy: 'Busy.', NOVA_MAP: (w.nova = {}), NOVA_PROJ: {}, novaClean: (x) => x || '', novaMatch: async () => ({ item: w.at ?? 'C:/q', label: w.label ?? 'q' }), aiOn: () => (w.on ?? ['claude']).map((id) => ({ id })), clamp: (a, b, c) => Math.min(c, Math.max(a, b)),
     shipGit: { exec: async (dir, cmd) => { rule(heavy++ === 0, 'two commands at once'); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); if (gen !== w.gen) return never(); if (w.long) await w.long; heavy--; w.checks.push(nameOf(dir) + ':' + cmd); const r = w.check(nameOf(dir), cmd); if (r.loose) m.now['made.log'] = 'check'; return { out: '', ...r }; } },
     teamShipAsk: (T, t, msg, first, paint) => { T.ship = { st: 'ask', n: t.tmHold.n, msg, files: [], top: 'C:/p', branch: 'main' }; if (opts.view) paint(); }, teamPushOf: async (T, t, yes, paint) => { if (T?.ship?.st !== 'ask') return; w.pushes.push(yes); if (opts.view) return w.E.pushReal(T, t, yes, paint); if (yes) return; T.ship = null; P.tmSay(t, 'The user said not now.'); paint(); }, ...V,
+    /* w.views: the websites that are open, by number; w.acts: what agents did there. w.page gives what a step finds */
+    ...(opts.web && { BR: (w.br = { ok: [], tabs: [], cur: null, open: true, n: 0, wait: [] }), BR_TABS: 20, brSave() {}, brShow: (t) => { w.br.cur = t; }, brOpen: (on) => { w.br.open = on; }, brPaint() {}, brPaintNow() {}, brPlace() {}, brPic() {}, brUp: async () => {}, brStep: () => null, brStepEnd() {}, brStepsGone() {}, brFill() {}, brUnfill() {}, brColor: () => '', brWhy: (e) => e.message, tmAi: () => 'claude', ckDot() {},
+      brB: () => ({ browserOpen: async () => { const id = (w.viewNo = (w.viewNo ?? 0) + 1); await w.viewing; w.views.add(id); return id; }, browserClose: async (id) => { w.views.delete(id); }, browserAct: async (id, site, act) => { if (act.what === 'end') return {}; w.acts.push([id, site, act.what]); return w.page?.(site, act) ?? { at: site, text: 'The page of ' + site }; } }) }),
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + ';return{typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},ACT:typeof NOVA_ACT==="undefined"?null:NOVA_ACT,WORD:typeof NOVA_WORD==="undefined"?null:NOVA_WORD,shows:typeof novaShows==="undefined"?null:novaShows,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + (opts.web ? browsing : '') + ';return{brCall,typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},ACT:typeof NOVA_ACT==="undefined"?null:NOVA_ACT,WORD:typeof NOVA_WORD==="undefined"?null:NOVA_WORD,shows:typeof novaShows==="undefined"?null:novaShows,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Nova is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -3891,4 +3899,90 @@ test('only the strip of an orchestrator whose goal is met makes place for its lo
   /* a team that was stopped, with its work put in after that, waits for nothing */
   w.E.TT.halted = true; has(strip(w.a('o').t), '<div class="r1"><span class="ck-lb done">');
   const css = readFileSync(new URL('../page/style/2031-team-map.css', import.meta.url), 'utf8'); assert.ok(css.includes('.r1.tt-long')); assert.ok(!/\.r1(?!\.tt-long)/.test(css), 'no other strip is touched');
+});
+/* ---- the inner browser for a team's agents ---- */
+const SHOP = 'https://shop.example', LOCAL = 'http://localhost:5173';
+const webbed = (o, plan = [task('1', 'a'), task('2', 'b')]) => world({ view: true, web: true }).start(plan, o);
+let webNo = 900;
+/* agent id (or window t) opens a page. Gives what tells its answer, '' while it waits */
+const web = async (w, id, url = SHOP + '/cart?x=1', tool = 'browser_open') => {
+  const t = typeof id === 'string' ? w.a(id).t : id, n = ++webNo; t.tmMet = true; t.tmHold = { n, tool }; w.E.brCall(t, tool, { url }); await w.rest();
+  return () => t.said?.find((s) => s.n === n) ?? { text: '', error: false };
+};
+const pickSite = async (w, i, trusted = true, more = {}) => { w.clock += more.ms ?? 1000; inOver(w, `[data-g=tta][data-i="${i}"]`).fire('click', trusted, more); await w.rest(); };
+const siteOf = (w, id) => w.a(id).site?.site ?? null;
+
+test('a site that a team\'s agent wants is asked about in the popup, with nothing in its hidden window, and only a real click counts', async () => {
+  const w = await webbed({ free: false }), T = w.E.TT, got = await web(w, 'b1'), t = w.a('b1').t;
+  assert.deepEqual([got().text, siteOf(w, 'b1'), w.acts, t.el.querySelector('.br-ask'), need(w).hidden, showing(w)], ['', SHOP, [], null, false, []]);
+  has(need(w).textContent, 'Builder 1 waits for you.', `It wants to use ${SHOP} in Nova's browser.`, 'Answer'); assert.ok(!need(w).getAttribute('aria-label').includes('shop')); assert.deepEqual(cardsOf(w), ['T1: Waits for you', 'T2: Building']); assert.equal(w.notes.at(-1), 'the team needs you');
+  await needs(w); assert.deepEqual([showing(w), inOver(w, '.tt-own'), inOver(w, '.tt-ask').querySelectorAll('[data-g=tta]').map((b) => b.querySelector('span').textContent)], [['b1'], null, ['Yes', 'Always on this site', 'No']]);
+  /* a script, the first moment, the second half of a double click */
+  await pickSite(w, 0, false); await pickSite(w, 0, true, { detail: 2 }); T.drawn[w.a('b1').site.id].at = w.clock + 900; await pickSite(w, 0); assert.deepEqual([siteOf(w, 'b1'), w.acts], [SHOP, []]);
+  await pickSite(w, 0); assert.deepEqual([siteOf(w, 'b1'), w.acts.map((a) => a[1]), got().text, got().error, w.br.ok], [null, [SHOP], 'The page of ' + SHOP, false, []]); shut(w); assert.equal(w.a('b1').said, 'Yes');
+  /* that was for this window and this session */
+  assert.equal((await web(w, 'b1', SHOP + '/pay'))().error, false); const two = await web(w, 'b2'); assert.deepEqual([two().text, siteOf(w, 'b2')], ['', SHOP]);
+  /* Always is for everybody */
+  await needs(w); await pickSite(w, 1); assert.deepEqual([w.br.ok, two().error, siteOf(w, 'b2')], [[SHOP], false, null]);
+  assert.ok(!JSON.stringify([w.logs, w.kept, w.typed]).includes('shop')); calm(w);
+});
+test('No refuses the site, for two minutes without a new question, also where the site is allowed for others', async () => {
+  const w = await webbed({ free: false }), got = await web(w, 'b1'); await needs(w); await pickSite(w, 2); assert.equal(got().error, true); has(got().text, 'did not allow', SHOP); assert.deepEqual([w.acts, w.a('b1').said], [[], 'No']);
+  const again = await web(w, 'b1'); assert.equal(again().error, true); assert.equal(siteOf(w, 'b1'), null); w.br.ok.push(SHOP); assert.equal((await web(w, 'b1'))().error, true); assert.equal((await web(w, 'b2'))().error, false);
+  w.br.ok.length = 0; w.clock += 121000; await web(w, 'b1'); assert.equal(siteOf(w, 'b1'), SHOP);
+});
+test('this PC takes no question, and no site does in a team that works without asking: its own choice counts, not that of the next start', async () => {
+  const w = await webbed({ free: false }); w.P.TM.free = true; assert.equal((await web(w, 'b1', LOCAL + '/a'))().error, false); assert.equal((await web(w, 'b1', 'http://127.0.0.1:8080'))().error, false); await web(w, 'b1'); assert.equal(siteOf(w, 'b1'), SHOP);
+  const f = await webbed({ free: true }); f.P.TM.free = false; assert.equal((await web(f, 'b1'))().text, 'The page of ' + SHOP); assert.deepEqual([siteOf(f, 'b1'), need(f).hidden], [null, true]);
+  /* a No of before still holds there */
+  f.a('b2').t.brNo = new Map([[SHOP, f.P.Date.now()]]); assert.equal((await web(f, 'b2'))().error, true);
+  /* with the tools off there is no browser at all */
+  f.noWeb = true; has((await web(f, 'b1'))().text, 'turned the browser off');
+});
+test('a page that leads to another site has a question of its own', async () => {
+  const w = await webbed({ free: false }); w.page = (site) => (site === LOCAL ? { other: SHOP } : null); const got = await web(w, 'b1', LOCAL); const first = w.a('b1').site; assert.equal(first.site, SHOP); assert.equal(got().text, '');
+  w.page = (site) => (site === SHOP ? { other: 'https://pay.example' } : null); await needs(w); await pickSite(w, 0); assert.equal(siteOf(w, 'b1'), 'https://pay.example'); assert.notEqual(w.a('b1').site.id, first.id); assert.equal(open(w), '', 'the answer was for the first one'); w.page = null; await needs(w); await pickSite(w, 0); assert.equal(got().text, 'The page of https://pay.example');
+});
+test('an agent that waits for that answer is not stuck, however long it takes', async () => {
+  const w = await webbed({ free: false }); await w.get('b1'); await web(w, 'b1'); const a = w.a('b1'), t = a.t; t.stopped = true; await tick(w, 400); assert.deepEqual([TMR.calls(w.E.TT).filter((c) => c.agent === 'b1').map((c) => c.kind), w.typed, a.t === t, siteOf(w, 'b1'), !!a.looked], [['site'], [], true, SHOP, false]);
+  /* everybody else only waits too: nothing goes on before the user answers */
+  const l = await webbed({ free: false }); await l.get('b1'); await l.get('b2'); await web(l, 'b1'); await l.get('o'); await tick(l, 1); assert.equal(l.E.TT.allWait, false); await web(l, 'b2'); await l.get('o'); await tick(l, 1); assert.equal(l.E.TT.allWait, true); has(TMR.calls(l.E.TT)[0].small, 'on this site only');
+  /* also when its program lost the call */
+  t.tmHold = null; a.site ??= { id: 'site0', site: SHOP, at: 1 }; await tick(w, 400); assert.deepEqual([w.typed, a.t === t], [[], true]);
+});
+test('the question goes with a No when the team is paused, stopped or closed, the agent leaves or its program gives up, and always gets an answer', async () => {
+  const at = async (o) => { const w = await webbed({ free: false, ...o }); await w.get('b1'); return { w, got: await web(w, 'b1'), a: w.a('b1') }; };
+  const p = await at(); await needs(p.w); p.w.E.ttPause(); await p.w.rest(); assert.deepEqual([p.got().error, p.a.site, need(p.w).hidden], [true, null, true]); has(p.got().text, 'paused'); shut(p.w);
+  /* one that comes in the pause is told at once; what takes no question goes on. The user said nothing, so it may ask again after that */
+  const q = await web(p.w, 'b2'); assert.equal(q().error, true); has(q().text, 'paused'); assert.equal((await web(p.w, 'b2', LOCAL))().error, false); p.w.clock += 1000; assert.equal(p.w.E.ttGoOn(click), true); await p.w.rest(); await web(p.w, 'b1'); assert.equal(siteOf(p.w, 'b1'), SHOP);
+  const s = await at(); s.w.E.ttStop(); await s.w.rest(); assert.deepEqual([s.got().text, s.a.site, need(s.w).hidden], ['The user stopped the team. Stop here.', null, true]);
+  /* a window that is still there asks nobody any more */
+  const late = await web(s.w, s.a.t); assert.equal(late().error, true); assert.equal(s.a.site, null); const f = await webbed({ free: true }); f.E.ttStop(); await f.rest(); assert.equal((await web(f, 'b1'))().error, true); assert.deepEqual(f.acts, []);
+  const c = await at(); c.w.E.ttClose(); await c.w.rest(); assert.ok(c.got().text); assert.equal(c.a.site, null);
+  const l = await at(); l.w.E.ttStop(l.a); await l.w.rest(); assert.ok(l.got().text); assert.equal(l.a.site, null); assert.deepEqual(TMR.calls(l.w.E.TT), []);
+  const g = await at(); g.a.t.tmHold = null; g.a.t.brCard(); await g.w.rest(); assert.deepEqual([g.a.site, need(g.w).hidden, g.w.acts], [null, true, []]);
+  for (const x of [p, s, c, l, g]) calm(x.w);
+});
+test('an agent that leaves the team has no tab left, whichever way it goes, and the user\'s own tabs stay', async () => {
+  const at = async () => {
+    const w = await webbed({ free: true }), own = { k: 99, id: 99, url: 'https://own.example', by: null }; w.br.tabs.push(own); w.views.add(99); await w.get('b1'); await web(w, 'b1'); await web(w, 'b2', LOCAL);
+    /* a page that its page opened belongs to it too */
+    const t = w.a('b1').t; w.br.tabs.push({ k: 98, id: 98, url: SHOP, by: t }); w.views.add(98); assert.equal(w.br.tabs.length, 4); return { w, t, two: w.a('b2').t, n: () => [w.br.tabs.length, w.views.size, w.br.tabs.includes(own), t.brTab ?? null, t.br ?? null] };
+  };
+  const left = [2, 2, true, null, null], none = [1, 1, true, null, null];
+  const done = await at(); await done.w.whole('b1', 'v1', ['a']); assert.equal(done.w.a('b1').t, null); assert.deepEqual(done.n(), left, 'its work is merged');
+  const stop = await at(); stop.w.E.ttStop(stop.w.a('b1')); await stop.w.rest(); assert.deepEqual(stop.n(), left, 'stopped');
+  const shell = await at(); shell.t.state = 'dead'; shell.w.E.ttWindowGone(shell.w.a('b1')); await shell.w.rest(); assert.deepEqual(shell.n(), left, 'its shell ended'); assert.notEqual(shell.w.a('b1').t, shell.t, 'opened again');
+  const user = await at(); user.t.el.classList.add('closing'); user.w.P.tiles.splice(user.w.P.tiles.indexOf(user.t), 1); user.w.E.ttWindowGone(user.w.a('b1')); await user.w.rest(); assert.deepEqual(user.n(), left, 'the user closed its window');
+  const all = await at(); all.w.E.ttStop(); await all.w.rest(); assert.deepEqual([all.n(), all.two.brTab ?? null], [none, null], 'the team is stopped');
+  const close = await at(); close.w.E.ttClose(); await close.w.rest(); assert.deepEqual([close.n(), close.two.brTab ?? null], [none, null], 'the team is closed');
+  /* its page was just about to open */
+  const w = await webbed({ free: true }); let go; w.viewing = new Promise((r) => { go = r; }); await web(w, 'b1'); assert.equal(w.br.tabs.length, 1); w.E.ttStop(w.a('b1')); go(); await w.rest(); assert.deepEqual([w.br.tabs.length, w.views.size, w.acts], [0, 0, []]);
+});
+test('a window of the user\'s own, a helper and the team of three ask in their own window, on this PC too', async () => {
+  const w = await webbed({ free: true }), doc = w.P.document;
+  for (const tm of [undefined, 'builder']) {
+    const el = doc.createElement('section'), t = { tm, kind: 'agent', el, tmHold: null }; w.P.tiles.push(t); const got = await web(w, t, LOCAL); const card = el.querySelector('.br-ask'); assert.ok(card, String(tm)); has(card.textContent, 'Let Claude use the browser on localhost:5173?'); assert.deepEqual([got().text, t.tmWait, need(w).hidden], ['', true, true]);
+    card.querySelector('[data-bk=yes]').fire('click', false); await w.rest(); assert.equal(got().text, ''); card.querySelector('[data-bk=yes]').fire('click'); await w.rest(); assert.deepEqual([got().text, el.querySelector('.br-ask'), t.tmWait], ['The page of ' + LOCAL, null, false]);
+    const no = await web(w, t, SHOP); el.querySelector('[data-bk=no]').fire('click'); await w.rest(); assert.equal(no().error, true); has(no().text, 'did not allow'); }
 });

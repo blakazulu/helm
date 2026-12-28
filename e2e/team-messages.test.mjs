@@ -356,7 +356,7 @@ test('a page the user took over in the browser and closed: the step that waited 
 });
 
 /* part 136: what starts the agents */
-const start = () => new Function('TMR', 'SET', 'AIC', 'IN_TAURI', 'brTools', 'SL_SHELLS', 'shellBase', part('136-agents-ask.js') + ";TM.cfg={config:'C:/h/nova-tool.mcp',exe:'C:/h/nova.exe'};return{TM,TM_FIRST,tmArgs,tmEnv,tmCall,set:f=>f};")(TMR, {}, { on: ['claude'] }, true, () => false, new Set(['pwsh']), (x) => x);
+const start = (web = false) => new Function('TMR', 'SET', 'AIC', 'IN_TAURI', 'brTools', 'SL_SHELLS', 'shellBase', part('136-agents-ask.js') + ";TM.cfg={config:'C:/h/nova-tool.mcp',exe:'C:/h/nova.exe'};return{TM,TM_FIRST,TM_WEB,tmArgs,tmEnv,tmCall,set:f=>f};")(TMR, {}, { on: ['claude'] }, true, () => web, new Set(['pwsh']), (x) => x);
 const sh = { id: 'pwsh' }, NEW = ['lead', 'maker', 'checker', 'joiner'];
 test('the first texts: plain enough for every shell, with what each agent must know', () => {
   const { TM_FIRST } = start();
@@ -411,6 +411,13 @@ test('with the switch off an agent starts with the line it always had', () => {
   assert.equal(tmArgs('claude', 'maker', sh), ` "${TM_FIRST.maker}" --mcp-config "C:/h/nova-tool.mcp" --disallowedTools "Agent,Task,Workflow,EnterWorktree,Monitor" --allowedTools mcp__nova`);
   assert.equal(tmArgs('codex', 'maker', sh), `${nova} -c "agents.enabled=false" -c "features.multi_agent_v2=false" -s workspace-write -c "sandbox_workspace_write.network_access=false" -c "sandbox_workspace_write.writable_roots=[]" "${TM_FIRST.maker}"`);
   assert.equal(tmArgs('codex', 'checker', sh), `${nova} -s read-only -c "agents.enabled=false" -c "features.multi_agent_v2=false" "${TM_FIRST.checker}"`);
+});
+test('while agents have the browser, the builders and reviewers of such a team are told to use it and no other one', () => {
+  const on = start(true), off = start(), { TM_WEB, TM_FIRST } = on; assert.ok(!/["$`%\r\n\u2013\u2014]/.test(TM_WEB)); has(TM_WEB, 'nova browser tools', 'open no other browser');
+  for (const id of ['claude', 'codex', 'open']) for (const r of [...NEW, 'manager', 'builder', 'reviewer', 'helper']) {
+    const told = ['maker', 'checker', 'joiner'].includes(r); assert.equal(on.tmArgs(id, r, sh).includes(`"${TM_FIRST[r]}${told ? ' ' + TM_WEB : ''}"`), true, id + r);
+    /* with the tools off, and for a session that is opened again, nothing about it */
+    assert.ok(!off.tmArgs(id, r, sh).includes(TM_WEB)); assert.ok(!on.tmArgs(id, r, sh, true).includes(TM_WEB)); }
 });
 test('the team of today starts as it did', () => {
   const { tmArgs, tmEnv, TM_FIRST } = start();

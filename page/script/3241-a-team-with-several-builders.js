@@ -80,7 +80,8 @@ function ttTalk(a,tool,x){
    orchestrator has no window yet. began (ms): when it was started, or got this goal; took, how long it was at it without its pauses,
    0 when that is not known (after a restart). pushed: {ok, to}, how the last push of its work went (teamPushOf, part 324). halted: it was stopped, also when its work was put in after that. allWait: nothing goes on before the user answers.
    An agent also: stalled, it waits and owes something, and nothing Nova tells it helps; said, the user's last answer to it, for its card on
-   the map: at most 80 characters, in memory only (never kept, logged or told to Nova AI), and gone when its task is done or it leaves.
+   the map: at most 80 characters, in memory only (never kept, logged or told to Nova AI), and gone when its task is done or it leaves; site,
+   the browser's open question about a site, {id, site, at}, or null (ttSite): as said, in memory only.
    Pause holds the team, and st stays run, so that what runs can end: a git call, a command, a merge. paused: it is held now;
    heldAt (ms), since when; heldMs, how long all pauses were; heldSaid, the user knows that answers wait; gate: {p, open}, what
    waits before a window opens, a command runs or something is written into the project (ttGate). An agent's next call is held
@@ -108,7 +109,7 @@ const ttKeepTasks=l=>{const was=TT.tasks;TT.tasks=l.map(n=>{const o=was.find(t=>
 function ttPaint(){
   const T=TT;if(!T)return;const o=ttLead();
   if(o&&o.step!=='stopped')o.step=T.st==='met'||T.finish?'finishing':T.tasks.length?(T.tasks.some(t=>t.decide||t.held)?'deciding':'watching'):T.refused?'planning':'reading';
-  T.asked=TMR.fresh(T.asked,TMR.asks(T).map(q=>[q.id,JSON.stringify([q.text,q.choices,q.own,q.files])]),Date.now());ttDraw();ttSave();}
+  T.asked=TMR.fresh(T.asked,[...TMR.asks(T).map(q=>[q.id,JSON.stringify([q.text,q.choices,q.own,q.files])]),...T.agents.filter(a=>a.site).map(a=>[a.site.id,a.site.site])],Date.now());ttDraw();ttSave();}
 function ttAgent(role,opener,more){
   const T=TT,c={orchestrator:'o',builder:'b',reviewer:'r',git:'g'}[role];T.n[c]=(T.n[c]||0)+1;
   const a={id:c==='o'?c:c+T.n[c],role,opener,t:null,task:'',dir:'',step:'',box:[],out:[],waits:'',round:0,mark:0,opens:0,told:0,quiet:0,since:0,last:'',...more};
@@ -137,7 +138,10 @@ function ttKeepBack(a,held=null){const h=a.t.tmHold;if(held)h.held=held;else h.a
 /* true: it is paused now. Nova AI may do this too */
 function ttPause(){
   const T=TT;if(!T||T.st!=='run'||T.starting||T.paused)return false;
-  let open;const p=new Promise(r=>{open=r;});T.gate={p,open};T.paused=true;T.heldAt=Date.now();T.heldSaid=false;log.info('agents','team paused');ttSave(true);ttPaint();return true;}
+  let open;const p=new Promise(r=>{open=r;});T.gate={p,open};T.paused=true;T.heldAt=Date.now();T.heldSaid=false;log.info('agents','team paused');
+  /* nobody is asked about a site in a pause */
+  for(const a of T.agents)if(a.site)a.t?.brCard?.();
+  ttSave(true);ttPaint();return true;}
 /* the program in window t is gone */
 const ttEnded=t=>t.state==='dead'||t.ag?.st==='ended';
 /* Resume: only the user's own click, not the second half of a double click, and none that was meant for Pause, which was in this
@@ -305,7 +309,7 @@ function ttWhere(a){
   const full=ttTaskText(a);return head+full+(a.last.endsWith(full)?'':'\n\nThe last thing Nova told you:\n'+a.last)+(a.step==='building'||a.step==='fixing'||a.ask?'':'\n\nYour work is handed in. Call get_work and wait.');}
 /* closes a's window. What its call waited for does not come any more */
 function ttShutWindow(a,word='Stop here.'){
-  const t=a.t;if(!t)return;tmSay(t,word);a.t=null;if(tiles.includes(t)&&!t.el.classList.contains('closing'))setTimeout(()=>{if(tiles.includes(t)&&!t.el.classList.contains('closing'))closeTile(t);});}
+  const t=a.t;if(!t)return;tmSay(t,word);brLeave(t);a.t=null;if(tiles.includes(t)&&!t.el.classList.contains('closing'))setTimeout(()=>{if(tiles.includes(t)&&!t.el.classList.contains('closing'))closeTile(t);});}
 /* a has nothing left to do: its window closes and its place is free. A builder's folder goes too, when its work is merged */
 function ttLeave(a){
   const T=TT;if(!TMR.live(a))return;a.gone=true;a.waits=a.said='';a.mark++;ttGone(a);ttShutWindow(a,'Your work is done. Stop here.');
@@ -341,7 +345,7 @@ function ttStop(a=null,why='The user stopped it.',how=''){
   if(a&&a.role!=='orchestrator'){if(a.step==='merged'||a.step==='reported')ttLeave(a);else ttEnd(a,why);ttFill();ttPaint();return;}
   if(how==='drop')for(const x of T.agents)if(x.step==='merged')ttLeave(x);
   T.st='stopped';T.halted=true;T.how=how;ttForget(T);teamDone(T);T.finish=false;T.queue=[];ttDrop(T);if(T.ship?.st!=='run')T.ship=null;clearInterval(T.timer);TM.free=false;
-  for(const x of T.agents){if(!TMR.live(x))continue;x.step='stopped';x.waits='';x.lost=x.low=x.ask=false;x.mark++;const t=x.t;if(!t)continue;if(t.tmHold)tmSay(t,'The user stopped the team. Stop here.');else if(tmLive(t)&&!tmPrompted(t))t.sess?.write('\x1b');}
+  for(const x of T.agents){if(!TMR.live(x))continue;x.step='stopped';x.waits='';x.lost=x.low=x.ask=false;x.mark++;const t=x.t;if(!t)continue;if(t.tmHold)tmSay(t,'The user stopped the team. Stop here.');else if(tmLive(t)&&!tmPrompted(t))t.sess?.write('\x1b');brLeave(t);}
   /* what waits at the gate gives up now. Before the undo, which waits for a command that waits there */
   ttUngate(T);
   /* a merge that is not done goes back, so the merge folder holds only good work */
@@ -372,7 +376,7 @@ async function ttOut(T){
   log.info('agents','team closed',{stay:stay.length,kept:kept.length});return{stay,dirs,kept,before};}
 /* an agent's window was closed, or its shell ended (tmGone) */
 function ttWindowGone(a){
-  const T=TT,t=a.t;if(ttOver()){a.t=null;if(!T.agents.some(x=>x.t))ttAskClose();return;}
+  const T=TT,t=a.t;brLeave(t);if(ttOver()){a.t=null;if(!T.agents.some(x=>x.t))ttAskClose();return;}
   if(!t.el.classList.contains('closing')){ttLost(a);return;}
   a.t=null;ttStop(a,'The user closed its window.');}
 
@@ -399,7 +403,7 @@ function ttWatch(a){
   a.busy=tmRests(t)?0:(a.busy||0)+1;
   if((a.looked||a.stalled)&&(a.busy>=TT_WORKS||(t.tmKeyAt||0)>a.looked)){a.looked=a.stalled=false;a.quiet=0;}
   a.quiet=tmRests(t)?a.quiet+1:t.state==='busy'&&a.busy<TT_WORKS&&t.ag?.st!=='working'&&t.aiSt!=='working'?a.quiet:0;const owes=TMR.owes(TT,a);
-  const w=TMR.stuck({secs:a.quiet,slow:t.ai==='open',ended:ttEnded(t),met:!!t.tmMet,user:a.waits==='user'||(next?tmMenu(t)||tmPrompted(t):tmAsking(t)),owes,/* the first line about a next goal needs no more than at Send */stop:next&&!a.told||tmStopped(t,a.since,next),keys:tmKeys(t),told:a.told});
+  const w=TMR.stuck({secs:a.quiet,slow:t.ai==='open',ended:ttEnded(t),met:!!t.tmMet,user:TMR.asking(a)||(next?tmMenu(t)||tmPrompted(t):tmAsking(t)),owes,/* the first line about a next goal needs no more than at Send */stop:next&&!a.told||tmStopped(t,a.since,next),keys:tmKeys(t),told:a.told});
   if(w==='reopen')ttLost(a);
   else if(w==='remind'){a.told=1;a.quiet=0;a.since=Date.now();log.info('agents','a team agent reminded',{role:a.role});tmType(t,TT_REMIND[owes]);}
   /* only the user can see what it is */
@@ -500,10 +504,16 @@ const TT_TWICE=600;
 /* that answer as its card says it: the words of the choice as they are on its button, or the user's own */
 function ttSaid(id,{pick,text}){
   const c=TMR.calls(TT).find(c=>c.id===id),one=Number.isInteger(pick)&&c?.choices[pick]||'',own=ttText(text);return(c?.kind==='mockups'&&pick===c.choices.length-1&&own||one||own).replace(/\s+/g,' ').slice(0,80).trim();}
+/* the browser asks the user whether a may use site, or ('') does not any more: it was answered, or nobody waits for that */
+let TT_SITE=0;
+function ttSite(a,site){a.site=site?{id:'site'+ ++TT_SITE,site,at:Date.now()}:null;if(site)tmNote(a.t,'the team needs you');ttPaint();}
 function ttAnswer(e,id,x={}){
   const T=TT;if(!T||T.st!=='run'||e?.isTrusted!==true)return false;
   const words=ttSaid(id,x);
   if(e.detail>1||Date.now()-Math.max(T.answered||0,T.asked?.[id]?.at||0,T.el?T.drawn?.[id]?.at??Infinity:0)<TT_TWICE){log.info('agents','repeat answer ignored');return false;}
+  /* about a site: the browser has the answer, and the agent's call goes on */
+  const w=T.agents.find(a=>a.site?.id===id);
+  if(w){const k=['yes','always','no'][x.pick];if(!k||!w.t?.brTake?.(e,k))return false;w.said=words;T.answered=Date.now();ttPaint();return true;}
   const q=T.asks.find(q=>q.id===id&&q.to==='user'),a=q&&T.agents.find(a=>a.id===q.from);
   if(q?.kind==='program'&&q.st==='open'){
     /* the cockpit reads the screen again and refuses when the question changed. One it cannot read is answered in its window.
@@ -578,8 +588,8 @@ function ttWord(t){
 function ttDrop(T){for(const q of T.asks)if(q.st==='open'&&q.to==='user')TMR.end(T,q);}
 /* somebody asks the user, and everyone else only waits */
 function ttAllWait(T){
-  const l=T.agents.filter(a=>TMR.live(a)&&!ttHeld(a)&&(a.step!=='merged'||a.waits==='user')),rests=a=>{const h=a.t?.tmHold;return a.step!=='checking'&&!!h&&!h.look&&(h.tool==='get_work'||h.tool==='ask_opener');};
-  return l.some(a=>a.waits==='user')&&(!T.job||!!T.job.g)&&!T.filling&&l.every(a=>a.waits==='user'||rests(a));}
+  const l=T.agents.filter(a=>TMR.live(a)&&!ttHeld(a)&&(a.step!=='merged'||TMR.asking(a))),rests=a=>{const h=a.t?.tmHold;return a.step!=='checking'&&!!h&&!h.look&&(h.tool==='get_work'||h.tool==='ask_opener');};
+  return l.some(TMR.asking)&&(!T.job||!!T.job.g)&&!T.filling&&l.every(a=>TMR.asking(a)||rests(a));}
 
 /* ---- the plan ---- */
 const ttMerging=id=>{const b=ttHands(id);return b?.step==='merging'&&!ttTask(b).decide;};

@@ -273,3 +273,65 @@ test.describe('Websites in the browser panel (app)', { tag: ['@app', '@browser']
     }
   });
 });
+
+/** The made-up run of a team with several builders, held while both builders work; free: "Work without asking me for permission" */
+async function team(page: Page, free: boolean) {
+  await js(page, `(TT_DEMO_MS=150,document.querySelector('.banner')?.remove(),[...tiles].forEach(t=>closeTile(t)),
+    teamStart(DEMO_TOP+'/pixel-notes','A login that holds',{manager:'claude',builder:'claude',reviewer:'claude'},0,'',null,{free:${free},lim:{builders:2,reviewers:1,all:6}}).then(()=>1))`);
+  // the step that is on its way still comes, the one after that does not
+  await expect.poll(() => js<boolean>(page, "TT.agents.filter(a=>a.role==='builder'&&a.t).length===2&&!!(TT_DEMO_MS=1e9)"), { timeout: 20_000, intervals: [50] }).toBe(true);
+  await page.waitForTimeout(800);
+  // what each call of an agent gets; the demo has no program that reads it
+  await js(page, "(globalThis.__say=tmSay,globalThis.__got=[],globalThis.__b=TT.agents.find(a=>a.id==='b1'),tmSay=(t,x,bad)=>{if(t.tmHold)__got.push([x,!!bad]);return __say(t,x,bad);},1)");
+}
+const wants = (page: Page, url: string) => js(page, `(__b.t.tmHold={n:900+__got.length,tool:'browser_open'},brCall(__b.t,'browser_open',{url:${JSON.stringify(url)}}),1)`);
+const got = (page: Page) => js<[string, boolean][]>(page, '__got');
+const teamOff = async (page: Page) => {
+  await js(page, 'Promise.resolve(TT&&ttClose()).then(()=>(globalThis.__say&&(tmSay=__say),TT_DEMO_MS=3200,1))');
+  await expect(page.locator('.tmg')).toHaveCount(0);
+};
+
+test.describe('A team with several builders in the browser (demo)', { tag: ['@demo', '@browser', '@agents'] }, () => {
+  test('the team asks about a website in its popup, nothing is in the hidden window, and only a real click answers', async ({ preview: { page } }) => {
+    try {
+      await team(page, false);
+      await wants(page, 'https://nebula.example/start');
+      const need = page.locator('.tt-need'), ask = page.locator('.tt-over .tt-ask');
+      await expect(need).toContainText("It wants to use https://nebula.example in Nova's browser.");
+      await expect(need).toContainText('Builder 1 waits for you.');
+      await expect(page.locator('.br-ask')).toHaveCount(0);
+      expect(await js(page, '[__b.t.mz,BR.open]')).toEqual([true, false]);
+      await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+      await need.click();
+      await expect(ask.locator('[data-g=tta]')).toHaveText([/Yes$/, /Always on this site$/, /No$/]);
+      await expect(ask.locator('.tt-own')).toHaveCount(0);
+      await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+      // a script's click is no answer
+      await js(page, "(document.querySelector('.tt-over [data-g=tta]').click(),1)");
+      await expect(ask).toBeVisible();
+      expect(await got(page)).toEqual([]);
+      await ask.locator('[data-g=tta][data-i="0"]').click();
+      await expect.poll(async () => (await got(page)).map(([x, bad]) => [x.startsWith('Page:'), bad])).toEqual([[true, false]]);
+      await expect(page.locator('.tt-over')).toBeHidden();
+      await expect(need).toBeHidden();
+      // it leaves: its tab goes with it
+      expect(await js(page, 'BR.tabs.length')).toBe(1);
+      await js(page, "(ttLeave(__b),1)");
+      expect(await js(page, 'BR.tabs.length')).toBe(0);
+    } finally {
+      await teamOff(page);
+    }
+  });
+
+  test('a team that works without asking opens a website at once, and this PC is never asked about', async ({ preview: { page } }) => {
+    for (const [free, url] of [[true, 'https://nebula.example/start'], [false, 'http://localhost:5173/']] as const)
+      try {
+        await team(page, free);
+        await wants(page, url);
+        await expect.poll(async () => (await got(page)).map(([, bad]) => bad)).toEqual([false]);
+        expect(await js(page, "[TMR.calls(TT).filter(c=>c.kind==='site').length,document.querySelectorAll('.br-ask').length,BR.tabs.length]")).toEqual([0, 0, 1]);
+      } finally {
+        await teamOff(page);
+      }
+  });
+});
