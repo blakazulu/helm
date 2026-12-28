@@ -37,6 +37,10 @@
 .tt-big{position:relative;min-width:0;overflow:hidden;border-radius:12px;background:light-dark(#f3f4f8,#0c0e16);box-shadow:0 0 0 1px var(--hair)}
 .tt-big iframe{position:absolute;left:0;top:0;display:block;border:0;background:#fff;transform-origin:0 0}.tt-big .tt-none{display:grid;place-content:center;height:100%;margin:0;padding:16px;color:var(--dim);text-align:center}
 .tt-side{display:flex;flex-direction:column;gap:9px;min-width:0;min-height:0}.tt-side .mini{flex:none;height:calc(28px*var(--k))}
+/* more of them lie below */
+.tt-pis.more{mask-image:linear-gradient(#000 calc(100% - min(32px*var(--k),18%)),transparent)}
+/* Use while the page it is about still loads. Most are there before it shows */
+.tt-use{transition:transform .1s ease-out,filter .12s ease-out,opacity .12s}.tt-use[aria-disabled=true]{opacity:.5;cursor:default;transition-delay:0s,0s,.15s}.tt-use[aria-disabled=true]:is(:hover,:active){transform:none;filter:none}
 .tt-pis{display:flex;flex:1 1 0;flex-direction:column;gap:9px;min-height:0;overflow:auto;border-radius:11px}
 .tt-pi{position:relative;display:grid;flex:none;padding:0 0 7px;overflow:hidden;border:0;border-radius:11px;background:var(--i060);color:inherit;font:inherit;font-size:calc(11.5px*var(--k));line-height:1.35;text-align:left;cursor:pointer;transition:background-color .14s,scale .1s ease-out}
 .tt-pi:hover{background:var(--i100)}.tt-pi:active{scale:.985}.tt-pi>:is(b,small){margin:0;padding:0 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.tt-pi>b{padding-top:6px;font-weight:600}
@@ -111,5 +115,5 @@
   html:not(.lite) .ttg:not(.held) .tt-task .trk .on{animation:tt-beat 1.6s ease-in-out infinite}
   html:not(.lite) :is(.tt-task .now,.tt-task .said,.tt-need,.tt-over>.tt-ask){animation:tt-rise .35s var(--out)}
   @keyframes tt-turn{to{transform:rotate(1turn)}}@keyframes tt-beat{50%{opacity:.35}}@keyframes tt-rise{from{opacity:0;transform:translateY(5px)}}}
-@media (prefers-reduced-motion:reduce){.tt-need,.tt-pi,.tt-far::after,.tt-task,.tt-task :is(svg,.trk i),.tt-lines path{transition:none}}
-.lite :is(.tt-need,.tt-pi,.tt-task,.tt-task svg,.tt-task .trk i,.tt-lines path){transition:none}.lite .tt-far::after{transition:none}
+@media (prefers-reduced-motion:reduce){.tt-use{transition-duration:0s}.tt-need,.tt-pi,.tt-far::after,.tt-task,.tt-task :is(svg,.trk i),.tt-lines path{transition:none}}
+.lite .tt-use{transition-duration:0s}.lite :is(.tt-need,.tt-pi,.tt-task,.tt-task svg,.tt-task .trk i,.tt-lines path){transition:none}.lite .tt-far::after{transition:none}

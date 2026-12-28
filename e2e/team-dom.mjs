@@ -74,6 +74,8 @@ export function makeDom() {
     focus() { for (let e = this; e; e = e.parentElement) if (e.hidden || e.inert || e.classList.contains('mz')) return; doc.activeElement = this; }
     blur() { if (doc.activeElement === this) doc.activeElement = null; }
     scrollIntoView() {}
+    removeAttribute(k) { delete this.attrs[k]; }
+    getBoundingClientRect() { return { top: this.offsetTop, bottom: this.offsetTop + this.offsetHeight }; }
     /* an event of the user's on this element, or one that a script made (trusted false) */
     fire(type, trusted = true, more = {}) {
       let on = true, now = true; const e = { type, target: this, isTrusted: trusted, detail: 1, stopPropagation() { on = false; }, stopImmediatePropagation() { on = now = false; }, preventDefault() {}, ...more };

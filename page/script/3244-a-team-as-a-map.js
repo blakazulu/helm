@@ -64,7 +64,7 @@ function ttFrame(T){
   el.addEventListener('keydown',e=>{
     /* a key that is held down presses once: the button that has the keys after that is another one */
     if(e.repeat&&e.key==='Enter'&&e.target.closest('button'))e.preventDefault();
-    const f=e.target.closest('.tt-own');if(!f)return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing&&!e.repeat)ttSendOwn(e,f);else if(e.key==='Escape'&&!e.isComposing){e.preventDefault();ttShut(true);}});
+    const f=e.target.closest('.tt-own');if(!f)return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing&&!e.repeat){if(e.shiftKey||!ttToUse(e,f))ttSendOwn(e,f);}else if(e.key==='Escape'&&!e.isComposing){e.preventDefault();ttShut(true);}});
   /* the popup may show another question by the time the button of the mouse comes up */
   el.addEventListener('pointerdown',e=>{T.ui.down=e.target.closest('.tt-need')?T.ui.call||'':'';},true);
   const map=el.querySelector('.tt-map');map._ro=new ResizeObserver(()=>ttLines(T));map._ro.observe(map);
@@ -90,9 +90,13 @@ function ttClick(e){
   else if(g==='putin'){if(!(e.detail>1)&&Date.now()-T.readAt>=TT_TWICE)ttPutNow(e);}
   else if(!c)return;
   /* with what the user wrote under it. One that was taken takes the agent away again */
-  else if(g==='tta'){if(ttAnswer(e,c.id,{pick:+b.dataset.i,text:call.querySelector('.tt-own')?.value||''}))ttShut();}
+  /* Use waits for the page it is about (part 3246) */
+  else if(g==='tta'){if(b.getAttribute('aria-disabled')==='true')return;if(ttAnswer(e,c.id,{pick:+b.dataset.i,text:call.querySelector('.tt-own')?.value||''}))ttShut();}
   else if(g==='ttsend')ttSendOwn(e,call.querySelector('.tt-own'));
   else if(g==='mock'){const p=ttCopyAt(ttPickOne(c));if(p)svMockOpen(T.cwd,svMockRoot(p),p).catch(()=>{});}}
+/* Enter in the wish for a mockup could mean both answers, so it is none: it goes to Use, and the next press is a press of that button, which has
+   just come under the key (ttTakes, ttAnswer). false: this question has no Use */
+function ttToUse(e,f){const ask=f.closest('.tt-ask'),use=ask.querySelector('.tt-use'),d=TT.drawn?.[ask.dataset.q];if(!use)return false;e.preventDefault();if(d)d.at=Date.now();use.focus();return true;}
 /* the user's own words. In a list of mockups they are its last choice, "Something else" */
 function ttSendOwn(e,f){const c=TT.calls.get(f.closest('.tt-ask').dataset.q).c;if(!f.value.trim()){if(e.isTrusted===true)f.focus();return;}if(ttAnswer(e,c.id,{pick:c.kind==='mockups'?c.tips.length-1:null,text:f.value}))ttShut();}
 /* click e is the user's own, once, on the opened call id as it was drawn a moment ago */
@@ -202,7 +206,7 @@ function ttFit(){
     ttLines(T);}
   /* the opened one first: one that comes or goes behind it moves nothing of it. The preview can answer one that is not open (part 470) */
   const l=T.list||[],at=[r.x,r.y,r.w,r.h,SET.size].join(),now=Date.now();
-  T.drawn=TMR.fresh(T.drawn,[...l.filter(c=>c.id===u.open),...l.filter(c=>c.id!==u.open)].map(c=>[c.id,T.calls.get(c.id).sig+(c.id===u.open?[at,u.at.y,u.at.h,c.kind==='mockups'?T.calls.get(c.id).look:''].join():'')]),now);
+  T.drawn=TMR.fresh(T.drawn,[...l.filter(c=>c.id===u.open),...l.filter(c=>c.id!==u.open)].map(c=>[c.id,T.calls.get(c.id).sig+(c.id===u.open?[at,u.at.y,u.at.h,...c.kind==='mockups'?[T.calls.get(c.id).look,T.calls.get(c.id).wait]:[]].join():'')]),now);
   u.need=TMR.fresh(u.need,need.hidden?[]:[[u.call,[u.words,at,T.mode,T.askH].join('|')]],now);
   const alone=ttAlone(T),[x,y,w,h]=ttBody(T,r),map=q('.tt-map');for(const [k,on] of [['fold',T.mode==='fold'],['fill',T.mode==='fill'],['alone',alone]])el.classList.toggle(k,on);
   /* nothing in it takes the keys while it is out of sight */
@@ -355,8 +359,8 @@ function ttAskCard(T,c){
   if(pics){el.classList.add('tt-pick');add('div','tt-pk');}
   const acts=add('div','tt-acts');
   if(pics&&last>=0){
-    const f=ttPickOne(c),wish='Add a wish, or say what should change';
-    acts.innerHTML=`<div class="tt-field"><input class="tt-own" type="text" maxlength="4000" autocomplete="off" dir="auto" aria-label="${wish}" placeholder="${wish}">${b('ttsend','Ask for another round')}${b('tta','Use '+ttPickName(c,f),'pri tt-use',` data-i="${ttChoiceOf(c,f)}"`)}</div>`;return el;}
+    const f=ttPickOne(c),wish=TMR.PICK.wish;
+    acts.innerHTML=`<div class="tt-field"><input class="tt-own" type="text" maxlength="4000" autocomplete="off" dir="auto" aria-label="${wish}" placeholder="${wish}">${b('ttsend',TMR.PICK.again)}${b('tta',TMR.PICK.use+ttPickName(c,f),'pri tt-use',` data-i="${ttChoiceOf(c,f)}"`)}</div>`;return el;}
   acts.innerHTML=c.choices.map((x,i)=>i===last?'':b('tta',x,'tt-ch',` data-i="${i}"${c.tips[i]===x?'':` data-tip="${esc(c.tips[i])}"`}`,`<i aria-hidden="true">${i+1}</i>`)).join('')
     +(c.own?`<div class="tt-field"><input class="tt-own" type="text" maxlength="4000" autocomplete="off" dir="auto" aria-label="Your answer" placeholder="Your answer">${b('ttsend','Send')}</div>`+(c.choices.length-(last<0?0:1)>0?'<small>A choice above sends these words too.</small>':''):'');
   return el;}

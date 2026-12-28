@@ -477,6 +477,11 @@ const TT_TOOLS={
 function ttTell(q,kind,text){for(const id of q.told||[]){const b=TT.agents.find(a=>a.id===id);if(TMR.live(b))ttSend(b,{kind,from:'',text});}}
 /* every mockup in a's folder, or null when Nova could not look */
 async function ttMockups(T,a){try{return await T.git(()=>desktop.nova.teamMockups(a.dir));}catch{log.warn('agents','mockups could not be looked for');return null;}}
+/* the team writes mockups into the project while run goes on: at, their files there, or the folder they go into. The preview does not open by itself
+   for these (ttPickHas, part 3246), and it hears of a file only a while after it was written. After that they are files as any other */
+const TT_LAYS=8000;
+async function ttLays(T,at,run){
+  const l={at,till:Infinity};T.lays=[...(T.lays||[]).filter(l=>l.till>Date.now()),l];try{return await run();}finally{l.till=Date.now()+TT_LAYS;}}
 /* the mockups in a's folder that the user is asked about now (TMR.mockPick; ask: a's own question, or null), with their copies in
    the project: {files}, or null */
 async function ttMocks(a,ask){
@@ -484,7 +489,8 @@ async function ttMocks(a,ask){
   /* Nova could not look when its task began: what is there now counts as asked about */
   if(!a.mocked){a.mocked=all;return null;}
   const l=TMR.mockPick(a.mocked,all,ask);let copies=[];if(!l.length)return null;
-  try{copies=await T.git(()=>desktop.nova.teamMockupsCopy(a.dir,l,T.cwd,TMR.folder(ttTask(a)||{id:a.id})));}catch{log.warn('agents','mockups could not be copied');}
+  const to=TMR.folder(ttTask(a)||{id:a.id});
+  try{copies=await T.git(()=>ttLays(T,['mockups/'+to],()=>desktop.nova.teamMockupsCopy(a.dir,l,T.cwd,to)));}catch{log.warn('agents','mockups could not be copied');}
   return{files:l.map(file=>({file,at:copies.find(c=>c.file===file)?.at||''}))};}
 function ttAsk(a,x,fresh){
   const T=TT,t=a.t,r=TMR.askUser(T,a,t.tmHold.n,{...x,files:fresh?.files,at:Date.now()});
@@ -844,7 +850,7 @@ function ttDone(a,x){
   T.finish=true;ttPut();ttPaint();}
 /* one call that writes into the project. The settings know of it before and after */
 async function ttWrite(T){
-  const H=desktop.nova;T.writing=true;ttSave(true);let r;try{r=await T.git(()=>H.teamResult(T.cwd,T.id));}finally{T.writing=false;}
+  const H=desktop.nova;T.writing=true;ttSave(true);let r;try{r=await T.git(()=>ttLays(T,T.work.filter(f=>/\.html?$/i.test(f)),()=>H.teamResult(T.cwd,T.id)));}finally{T.writing=false;}
   T.kept=TMR.add(T.kept,r.kept,k=>k.at);T.before=TMR.back(T.before,r);
   if(r.t==='put'){
     T.put=TMR.add(T.put,r.files,TMR.path);T.modes=TMR.add(T.modes,r.modes);

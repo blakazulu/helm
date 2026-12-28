@@ -208,7 +208,7 @@ async function svPvThumb(t,btn){
   const pv=t.pv,p=btn.dataset.mk,box=btn.querySelector('.sv-thumb');let text='';
   try{const r=await FS.load(p);text=r.kind==='text'?r.text:'';}catch{}
   if(!tiles.includes(t)||!btn.isConnected)return;
-  const fr=document.createElement('iframe');fr.setAttribute('sandbox','');fr.setAttribute('referrerpolicy','no-referrer');fr.setAttribute('allow','');fr.tabIndex=-1;fr.title='';
+  const fr=svMockFrame('');fr.tabIndex=-1;
   const doc=pvSrcdoc(text,false);
   if(IN_TAURI&&desktop?.nova?.previewPut){try{const id=await desktop.nova.previewPut(doc,false);pv.thumbs.set(p,id);fr.src=window.__TAURI__.core.convertFileSrc(id,'novapreview');}catch{return;}}
   else fr.srcdoc=doc;

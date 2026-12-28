@@ -510,18 +510,27 @@ function svPvGo(t,url,push){
 }
 function svPvTop(t,top){if(!top||t.pv.top===top)return;t.pv.top=t.pvTop=top;t.label='Preview · '+baseName(top);t.el.querySelector('.bar b').textContent=baseName(top);
   t.color=pathColor(top);t.el.style.setProperty('--c',t.color);renderStrip();watchSoon();}
+/* a frame for a mockup, not in the page yet: no scripts until svMockInto allows them, and never Nova's own origin. Also for the small pictures
+   (svPvThumb, part 470) and for the question of a team (part 3246) */
+function svMockFrame(title){
+  const fr=document.createElement('iframe');fr.setAttribute('sandbox','');fr.setAttribute('referrerpolicy','no-referrer');fr.setAttribute('allow','');fr.title=title;return fr;}
+/* gives frame fr the mockup in file p. still: is it wanted by then? Gives the id of its page, which the caller drops (previewDrop), '' in
+   the demo, or null when it is not wanted any more or the app did not take it */
+async function svMockInto(fr,p,scripts,still,area){
+  let text='';try{const r=await FS.load(p);text=r.kind==='text'?r.text:'';}catch{}
+  if(!still())return null;
+  const viaApp=IN_TAURI&&!!desktop?.nova?.previewPut,doc=pvSrcdoc(text||'<p>Cannot read this file.</p>',scripts,viaApp);
+  fr.setAttribute('sandbox',scripts?'allow-scripts':'');
+  if(!viaApp){fr.removeAttribute('src');fr.srcdoc=doc;return'';}
+  try{
+    const id=await desktop.nova.previewPut(doc,scripts,FS.parent(p),baseName(p));if(!still()){desktop.nova.previewDrop(id).catch(()=>{});return null;}
+    fr.removeAttribute('srcdoc');fr.src=pvPageUrl(id,baseName(p));return id;}
+  catch(e){log.warn(area,'mockup not kept',{reason:e?.name||'Error'});return null;}}
 async function svPvLoad(t){
   const pv=t.pv,fr=svPvFrame(t),g=++pv.gen;svPvBusy(t,true);pv.at=Date.now();
   if(pv.mock){
-    let text='';try{const r=await FS.load(pv.mock);text=r.kind==='text'?r.text:'';}catch{}
-    if(g!==pv.gen)return;
-    const viaApp=IN_TAURI&&!!desktop?.nova?.previewPut;
-    const scripts=REAL,doc=pvSrcdoc(text||'<p>Cannot read this file.</p>',scripts,viaApp);
-    fr.setAttribute('sandbox',scripts?'allow-scripts':'');
-    if(viaApp){try{const id=await desktop.nova.previewPut(doc,scripts,FS.parent(pv.mock),baseName(pv.mock));if(g!==pv.gen){desktop.nova.previewDrop(id).catch(()=>{});return;}
-        if(pv.pid)desktop.nova.previewDrop(pv.pid).catch(()=>{});pv.pid=id;fr.removeAttribute('srcdoc');fr.src=pvPageUrl(id,baseName(pv.mock));}
-      catch(e){log.warn('servers','mockup not kept',{reason:e?.name||'Error'});}}
-    else{fr.removeAttribute('src');fr.srcdoc=doc;}
+    const id=await svMockInto(fr,pv.mock,REAL,()=>g===pv.gen,'servers');if(g!==pv.gen)return;
+    if(id){if(pv.pid)desktop.nova.previewDrop(pv.pid).catch(()=>{});pv.pid=id;}
   }else if(!REAL){fr.setAttribute('sandbox','');fr.removeAttribute('src');fr.srcdoc=svDemoPage(t);}
   else{fr.removeAttribute('srcdoc');
     /* a dev app needs scripts and its own origin (localhost, never Nova's); it never gets the top window or modal

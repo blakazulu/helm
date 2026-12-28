@@ -325,9 +325,13 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect(await js(page, "[...document.querySelectorAll('.tt-over iframe')].map(f=>f.getAttribute('sandbox')).sort().join()")).toBe(',,allow-scripts');
       await expect.poll(pages).toBe(3);
 
-      // a small one: it is the large one now, and what Use answers with
+      // a mockup of the user's own that is in the project already, one of the same name too: the preview is not kept from them
+      expect(await js(page, "['mockups/Task-1/one.html','mockups/one.html','mockups/Task-1/2/one.html'].map(f=>ttPickHas([TT.cwd,...f.split('/')].join(FS.sep)))")).toEqual([false, false, true]);
+
+      // a small one: it is the large one now, and what Use answers with once its page is there
       await small.nth(1).click();
       await expect(use).toHaveText('Use two.html');
+      await expect(use).toHaveAttribute('aria-disabled', 'false');
       await expect(small.nth(1)).toHaveAttribute('aria-pressed', 'true');
       await expect(large).toHaveAttribute('src', /\/two\.html$/);
       await expect(page.frameLocator('.tt-big iframe').locator('p')).toHaveText('two');
@@ -356,8 +360,13 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       // it opened over the whole board: the team's button in the bar brings the team back over it
       await page.locator('.tm-sb').click();
       await hold();
+      // Enter in the wish answers nothing: it goes to Use, and the next press answers
       await card.getByRole('textbox').fill('but rounder');
-      await use.click();
+      await card.getByRole('textbox').press('Enter');
+      await expect(use).toBeFocused();
+      await t.at('b1', 'Waits for you');
+      await hold();
+      await page.keyboard.press('Enter');
       expect(await t.reply(out)).toMatch(/mockups\/two\.html[^]*but rounder[^]*finish_work was not carried out/);
       await expect(page.locator('.tt-over')).toBeHidden();
       await js(page, '(svPreviews().forEach((t)=>closeTile(t)),1)');
@@ -392,8 +401,9 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await round.click();
       await expect(card.getByRole('textbox')).toBeFocused();
       await t.at('b1', 'Waits for you');
+      await hold();
       await card.getByRole('textbox').fill('All of them darker');
-      await round.click();
+      await card.getByRole('textbox').press('Shift+Enter');
       expect(await t.reply(more)).toMatch(/All of them darker[^]*finish_work was not carried out/);
 
       // one that it changed comes back when its own question names it, as it is now. The builder's own choices are the answers there

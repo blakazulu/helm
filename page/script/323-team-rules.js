@@ -607,6 +607,9 @@ const TMR=(()=>{
   const parted=c=>{const [a,...l]=c.text.split('\n');return[a,l.join('\n').trim()];};
   /* what stands under the window of an agent whose program asks where Nova cannot read it, when Nova has no more to say about it */
   const INSIDE='It asks in its window.';
+  /* a question about mockups (part 3246). use and again are the answers to Nova's own one, wish the field beside them */
+  const PICK={list:'Mockups',full:'Open full size',miss:'Not copied',lost:'This mockup could not be copied into your project, so it cannot be shown here.',bad:'This mockup cannot be shown.',
+    use:'Use ',again:'Ask for another round',wish:'Add a wish, or say what should change'};
   /* since when each question is what and where it is. l: [id, key] in their order, key being all that a click there would mean.
      One that just came, moved or changed takes no answer yet, and nor do those after it: they may have moved with it */
   function fresh(was,l,now){let news=false;
@@ -716,7 +719,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time: when that one has its answer, make this call again.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{asking,siteMay,SITE_MAY,same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,parted,INSIDE,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,mockPick,answerFirst,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{asking,siteMay,SITE_MAY,same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,parted,INSIDE,PICK,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,mockPick,answerFirst,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

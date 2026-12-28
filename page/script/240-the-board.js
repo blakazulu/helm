@@ -76,8 +76,8 @@ const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
     if(r!==t.er){t.er=r;t.el.classList.toggle('er',r);}if(b!==t.eb){t.eb=b;t.el.classList.toggle('eb',b);}}};
 /* an agent's window of a team that does not show is never the front window: its group comes instead (ttFront, part 3244) */
 function bringToFront(t){if(t.mz&&ttOf(t)){ttFront();return;}if(front===t&&t.el.style.zIndex==z)return;
-  /* the focus leaves another window's frame, so the next click into that frame is seen again (190's blur) */
-  const fa=document.activeElement;if(fa?.tagName==='IFRAME'&&fa.closest('section.tile')&&!t.el.contains(fa))fa.blur();
+  /* the focus leaves the frame of another window or of a team (a mockup, part 3246), so the next click into that frame is seen again (190's blur) */
+  const fa=document.activeElement;if(fa?.tagName==='IFRAME'&&fa.closest('section.tile,section.tmg')&&!t.el.contains(fa))fa.blur();
   t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
   strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));
   /* the window in focus moves to the bar's left end (renderStrip puts it first) */
