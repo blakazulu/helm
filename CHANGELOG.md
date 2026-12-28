@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-28
+
 ### Changed
 - A team with several builders shows its plan as a map: a card for each task with how far it is and who is on it, and lines to the tasks that wait for it. The windows of its agents stay out of the way, and Orchestrator in the team's bar brings the orchestrator's window back.
 - When an agent of a team needs you, one popup under the plan says who. A click opens that agent with its question, and after your answer the plan is back. The minimize light of its window brings you back to the plan too.
