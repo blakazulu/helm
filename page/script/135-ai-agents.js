@@ -130,6 +130,8 @@ function aiPaint(){
   for(const el of document.querySelectorAll('[data-ai-list]')){const h=aiRows();if(el._h===h)continue;
     const f=el.contains(document.activeElement)?document.activeElement:null,id=f?.closest('.ai-ln')?.dataset.id,k=f?.dataset.ai;
     el._h=h;el.innerHTML=h;
+    /* the permission switch is under it (pfFreeTakes) */
+    if(PF.el?.contains(el))PF.freeAt=Date.now();
     if(id)(el.querySelector(`.ai-ln[data-id="${id}"] [data-ai="${k}"]`)||el.querySelector(`.ai-ln[data-id="${id}"] button`))?.focus({preventScroll:true});}}
 document.addEventListener('click',e=>{
   const b=e.target.closest?.('[data-ai-list] [data-ai]');if(!b)return;const id=b.closest('.ai-ln').dataset.id,k=b.dataset.ai;

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - A Codex window that asked for a permission no longer keeps saying that it waits for you after you answered.
+- Nova AI's "reopen" no longer brings a closed window of a team or a helper back as one of your own windows.
 
 ## [0.24.0] - 2026-12-28
 

@@ -109,10 +109,11 @@ function stripHint(b,t,order=hkOrder()){
 }
 const stripTitle=t=>t.kind==='agent'?'':t.ai?aiOf(t.ai).s+' in '+t.cwd+'. Right-click for more.':t.kind==='preview'?t.label+' ('+(t.pv?.mock?'mockups':svHostPort(t.pv?.url||'')||'no server')+'). Right-click for more.':t.kind==='dock'?t.label+' (Control center window). Right-click for more.':'Terminal in '+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
 /* the windows closed in this run, newest first (REOPEN_MAX): kind, folder, file, session id, preview and rect. Memory
-   only, never store and never the log; Nova AI's reopen takes them (novaMapReopen) */
+   only, never store and never the log; Nova AI's reopen takes them (novaMapReopen). Never a helper's or a team's window: it
+   would come back as the user's own, and start without asking (agFree) */
 const REOPEN=[],REOPEN_MAX=10;
 function reopenNote(t){
-  if(!['term','agent','file','preview'].includes(t.kind))return;
+  if(t.tmRole||!['term','agent','file','preview'].includes(t.kind))return;
   const e={kind:t.kind,x:t.x,y:t.y,w:t.w,h:t.h};
   if(t.kind==='term'){e.cwd=t.cwd;e.shell=t.shellId;if(t.ai){e.ai=t.ai;e.sid=t.sid;}}
   else if(t.kind==='agent'){e.cwd=t.cwd;if(plcOk(t.sid))e.sid=t.sid;}

@@ -230,6 +230,25 @@ for (const w of ['app', 'demo'] as const)
               await js(page, '(SET.agentFree=false,1)');
               expect(await line(open), open).toBe(on);
             }
+
+        // such a window, closed, is not kept for Reopen, where it would come back as the user's own; the user's own is
+        await js(page, '(TM.cfg=null,1)');
+        const kept = () => js<number>(page, 'REOPEN.length');
+        for (const id of ['claude', 'codex', 'open']) {
+          await js(page, '(REOPEN.length=0,1)');
+          for (const role of ['helper', 'maker']) await js(page, `aiOpen('${id}',rootPath,{role:'${role}'}).then(t=>(closeTile(t),1))`);
+          expect(await kept(), id).toBe(0);
+          await js(page, `aiOpen('${id}',rootPath).then(t=>(closeTile(t),1))`);
+          expect(await kept(), id).toBe(1);
+        }
+        await js(page, '(REOPEN.length=0,1)');
+        // nor is it in the saved layout, also when Nova has no tool for it (only the app saves one)
+        const roles = await js<string[]>(page, `(async()=>{globalThis.__w=[];for(const [id,role] of [['codex',''],['codex','helper'],['claude','maker']])__w.push(await aiOpen(id,rootPath,{role}));
+          __w.forEach((t,i)=>{t.sid='${SID}'.slice(0,-1)+i;});saveLayout();return __w.map(t=>t.tmRole||'');})()`);
+        expect(roles).toEqual(['', 'helper', 'maker']);
+        if (w === 'app')
+          await expect.poll(() => js<string[]>(page, `(store.get('canvas-terminal-layout')||[]).map(s=>s.sid||'').filter(s=>s.startsWith('${SID}'.slice(0,-1)))`)).toEqual([SID.slice(0, -1) + '0']);
+        await js(page, '(__w.forEach(t=>closeTile(t)),REOPEN.length=0,1)');
       } finally {
         await js(page, '([aiLook,AIC.info,makeSession,cxaRun,SET.codexAuto,TM.free,TM.cfg]=__k,SET.agentFree=true,applySettings(true),1)');
       }

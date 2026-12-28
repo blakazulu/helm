@@ -425,9 +425,19 @@ bodies.push(['every setting applies at once and survives a reload', async (page,
 
       // Reset to defaults (About) puts back fonts, size, history, effects and logs; the shell goes back by hand
       await section(page, 'about');
+      // whether agents ask for permission stays as the user set it, on or off
+      const defaults = await read<object>(page, 'SET_DEFAULT');
+      await read(page, '(SET.agentFree=false,1)');
       await page.locator('.prefs [data-act="reset"]').click();
       await expect(page.locator('html')).not.toHaveClass(/\blite\b/);
-      expect(await read<object>(page, 'SET')).toEqual(await read<object>(page, 'SET_DEFAULT'));
+      expect(await read<object>(page, 'SET')).toEqual({ ...defaults, agentFree: false });
+      expect(await read<boolean>(page, "store.get('canvas-terminal-settings').agentFree")).toBe(false);
+      // Nova AI's press, after a spoken yes, is a script's click
+      await read(page, "(document.querySelector('.prefs [data-act=\"reset\"]').click(),1)");
+      expect(await read<boolean>(page, 'SET.agentFree')).toBe(false);
+      await read(page, '(SET.agentFree=true,1)');
+      await page.locator('.prefs [data-act="reset"]').click();
+      expect(await read<object>(page, 'SET')).toEqual(defaults);
       await section(page, 'terminal');
       await page.locator(`.prefs [data-shell="${shell0}"]`).click();
       expect(await read<string>(page, 'defaultShell().id')).toBe(shell0);
@@ -727,6 +737,20 @@ bodies.push(['Agents work without asking for permission: on at first, and only a
       const SW = '.prefs [data-sw="agentFree"]', sw = page.locator(SW);
       const now = () => read<boolean>(page, 'SET.agentFree!==false');
       const saved = () => read<boolean | undefined>(page, "store.get('canvas-terminal-settings')?.agentFree");
+      // the switch takes a click only some time after its row was drawn or moved
+      const settled = () => expect.poll(() => read<boolean>(page, 'Date.now()-PF.freeAt>=TT_TWICE')).toBe(true);
+      /** what is drawn in f, and the click after it, are at the same moment for Nova */
+      const still = async (f: () => Promise<unknown>) => {
+        await read(page, '(globalThis.__now=Date.now,(t=>{Date.now=()=>t;})(Date.now()),1)');
+        try {
+          await f();
+        } finally {
+          await read(page, '(Date.now=__now,1)');
+        }
+      };
+      // a look for the agents would draw their list again at any moment
+      await expect.poll(() => read<boolean>(page, '!!AIC.info||!IN_TAURI'), { timeout: 30_000 }).toBe(true);
+      await read(page, '(globalThis.__look=aiLook,aiLook=async()=>{},1)');
       try {
         expect(await read<boolean>(page, 'SET_DEFAULT.agentFree')).toBe(true);
         await openSettings(page, w);
@@ -745,7 +769,20 @@ bodies.push(['Agents work without asking for permission: on at first, and only a
           error: 'Only you decide whether agents ask for permission: click it yourself in Settings > Agents.',
         });
         expect(await now()).toBe(true);
-        // the user's click does, and it is saved
+        // nor does the user's click at the moment the row is drawn, or the list above it is drawn again
+        await still(async () => {
+          await read(page, "(pfShow('agents',false),1)");
+          await sw.click();
+          expect(await now()).toBe(true);
+        });
+        await settled();
+        await still(async () => {
+          await read(page, "(document.querySelector('.prefs [data-ai-list]')._h='',aiPaint(),1)");
+          await sw.click();
+          expect(await now()).toBe(true);
+        });
+        // the user's click after that does, and it is saved
+        await settled();
         await sw.click();
         await expect(sw).toHaveAttribute('aria-checked', 'false');
         expect([await now(), await saved()]).toEqual([false, false]);
@@ -754,13 +791,18 @@ bodies.push(['Agents work without asking for permission: on at first, and only a
         await expect(sw).toHaveAttribute('aria-checked', 'true');
         expect([await now(), await saved()]).toEqual([true, true]);
         // the search finds it, under its section, and it works there; the keyboard too
-        await page.locator('.prefs [data-navq]').fill('asking for permission');
-        await expect(page.locator('.prefs .pf-body .pf-card-t')).toHaveText(['Agents']);
+        await still(async () => {
+          await page.locator('.prefs [data-navq]').fill('asking for permission');
+          await expect(page.locator('.prefs .pf-body .pf-card-t')).toHaveText(['Agents']);
+          await sw.press('Space');
+          expect(await now()).toBe(true);
+        });
+        await settled();
         await sw.press('Space');
         await expect(sw).toHaveAttribute('aria-checked', 'false');
         expect(await now()).toBe(false);
       } finally {
-        await read(page, '(SET.agentFree=true,applySettings(true),closePrefs(true),1)');
+        await read(page, '(aiLook=__look,SET.agentFree=true,applySettings(true),closePrefs(true),1)');
       }
       expect(errors).toEqual([]);
 }]);

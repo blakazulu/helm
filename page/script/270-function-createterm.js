@@ -8,6 +8,8 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   /* home: a session's place as it was left (this board may clamp it); one that filled the board fills it again */
   if(agent){t.home=home||{x:t.x,y:t.y,w:t.w,h:t.h,full:false};
     if(t.home.full){t.saved={x:home.x,y:home.y,w:t.w,h:t.h};board.scrollLeft=board.scrollTop=0;fillBoard(t);}}
+  /* also when Nova's tool is off (tmEnv): such a window is in no saved layout and is not reopened */
+  if(role)t.tmRole=role;
   t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':aiA?aiA.s+' · ':'')+baseName(cwd);
   if(aiA){t.ai=ai;t.el.classList.add('k-ai');t.el.style.setProperty('--ac',aiA.c);t.el.querySelector('.bar b').insertAdjacentHTML('beforebegin',aiMark(aiA));}
   tileProj(t);relinkUnder(t);sideFollow(t);

@@ -7,7 +7,10 @@
    keyboard). Every change applies at once (applySettings) and is kept as before (canvas-terminal-settings,
    canvas-terminal-shell; Start as administrator in the app's settings file). */
 const NOVA_REPO='https://github.com/blakazulu/nova';
-const PF={el:null,scrim:null,cur:'appearance',last:'appearance',back:null,raf:0,version:null,closing:null,rec:null,msg:null};
+const PF={el:null,scrim:null,cur:'appearance',last:'appearance',back:null,raf:0,version:null,closing:null,rec:null,msg:null,/* when the row of agentFree was last drawn or moved */freeAt:0};
+/* the permission switch takes only the user's own click, once for a double click, and not one that was meant for what stood
+   there before (TT_TWICE, part 3241) */
+const pfFreeTakes=e=>e.isTrusted===true&&!(e.detail>1)&&Date.now()-PF.freeAt>=TT_TWICE;
 const PF_IC={
  web:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.6 5.4 3.6 8.5s-1.2 5.9-3.6 8.5c-2.4-2.6-3.6-5.4-3.6-8.5S9.6 6.1 12 3.5z"/></svg>',
  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -315,7 +318,7 @@ function pfShow(id,anim,q){
     id==='keys'?`<div class="pf-card">${PF_ROW.keytips()}</div><div class="pf-keys-top"><small>To change a window, layout or Needs you shortcut, click its keys and press new ones. Keys go by their position on the keyboard.</small><button class="mini" data-act="keys-reset"${Object.keys(HKB).length?'':' disabled'}>Reset all</button></div><div class="pf-keys">${keysHTML('')}</div>`:
     /* a group titled null is drawn without a card (Settings > Nova AI's studio and Nova AI API draw their own) */
     pfGroups(id).map(g=>g[0]===null?g[1].map(r=>PF_ROW[r]()).join(''):pfGroupHTML(g)).join(''))+'</div>';
-  body.scrollTop=0;
+  body.scrollTop=0;PF.freeAt=Date.now();
   /* Nova AI's on/off switch sits in the head, by the name; its page has the Apply bar at the sheet's bottom */
   /* Settings > Nova AI's head: Set up Nova AI (the wizard again, round 71 A) beside the switch */
   el.querySelector('.pf-head .pf-hsw').innerHTML=id==='nova'?'<button class="mini nv-setup" data-act="nova-setup">Set up Nova AI</button>'+pfSwitch('nova','Nova AI on',SET.nova!==false):id==='news'?'<button class="mini" data-sec="about">Back</button>':'';
@@ -435,7 +438,7 @@ function pfClick(e){
   if(rb){const id=rb.dataset.rb;PF.rec=PF.rec===id?null:id;PF.msg=null;hkPaint();return;}
   if(PF.rec){PF.rec=null;hkPaint();}
   const mo=t.closest('[data-more]');
-  if(mo){const l=mo.parentElement.nextElementSibling;l.hidden=!l.hidden;mo.textContent=l.hidden?'More':'Less';mo.setAttribute('aria-expanded',String(!l.hidden));return;}
+  if(mo){const l=mo.parentElement.nextElementSibling;l.hidden=!l.hidden;mo.textContent=l.hidden?'More':'Less';mo.setAttribute('aria-expanded',String(!l.hidden));PF.freeAt=Date.now();return;}
   const sec=t.closest('[data-sec]');
   if(sec){const q=PF.cur==='find'?PF.el.querySelector('[data-navq]').value:'',inNav=sec.matches('.pf-it');pfFindClear();
     if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);
@@ -454,8 +457,7 @@ function pfClick(e){
     else if(k==='codexAuto')cxaSwitch(!SET.codexAuto);
     else if(k==='agentHelp'){SET.agentHelp=SET.agentHelp===false;applySettings(true);}
     else if(k==='agentWeb'){SET.agentWeb=SET.agentWeb===false;applySettings(true);}
-    /* a permission switch: only the user's own click, and a double click counts once */
-    else if(k==='agentFree'){if(e.isTrusted!==true||e.detail>1)return;SET.agentFree=SET.agentFree===false;applySettings(true);}
+    else if(k==='agentFree'){if(!pfFreeTakes(e))return;SET.agentFree=SET.agentFree===false;applySettings(true);}
     else if(k==='webIn'){SET.webIn=!SET.webIn;applySettings(true);}
     else if(k==='claudeRow'){SET.claudeRow=SET.claudeRow===false;applySettings(true);ugPaint();}
     else if(k==='nova'){SET.nova=SET.nova===false;applySettings(true);}
@@ -486,7 +488,8 @@ function pfClick(e){
   else if(a==='openrepo')desktop.nova.openWeb(NOVA_REPO).catch(e=>toast('Could not open: '+e.message));
   else if(a==='tour'){closePrefs(true);onbStart(true);}
   else if(a==='nova-setup'){closePrefs(true);nwzOpen({via:'settings'});}
-  else if(a==='reset'){Object.assign(SET,SET_DEFAULT);applySettings(true);toast('Settings reset to defaults');}
+  /* whether agents ask is no part of it: only its own switch changes that, and Nova AI may press Reset */
+  else if(a==='reset'){Object.assign(SET,SET_DEFAULT,{agentFree:SET.agentFree});applySettings(true);toast('Settings reset to defaults');}
   else if(a==='keys-reset'){HKB={};hkSaved();hkApply();PF.rec=PF.msg=null;hkPaint();toast('Shortcuts reset to defaults');}
   else if(a==='restart')restartApp();
   else if(a==='hooks-install')hooksInstall();
