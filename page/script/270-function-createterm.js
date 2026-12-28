@@ -48,7 +48,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   if(QSB.off)termBarsAlways(t);
   try{fit.fit();}catch{}
   if(agent)t.agentCmd=agentCmd||'claude';
-  const sess=agent?makeAgent(cwd,term.cols,term.rows,sh,t.agentCmd,resumed,env):makeSession(cwd,term.cols,term.rows,sh,env);t.sess=sess;
+  const sess=agent?makeAgent(cwd,term.cols,term.rows,sh,t.agentCmd,resumed,env,role):makeSession(cwd,term.cols,term.rows,sh,env);t.sess=sess;
   t.elevated=sess.elevated??isElevated();
   const tag=document.createElement('span');tag.className='sh';tag.textContent=sh.name;tag.style.color=SHELL_C[shellBase(sh.id)]||'';
   t.el.querySelector('.bar b').after(tag);

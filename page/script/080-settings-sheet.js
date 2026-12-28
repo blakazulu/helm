@@ -172,6 +172,8 @@ const PF_ROW={
   :`<div class="pf-row top"><div class="lb">Claude Code hooks<small>In the Nova desktop app, Claude Code hooks can tell Nova when an agent waits. Here Nova reads each Claude window's screen.</small></div></div>`,
  /* only with more than one agent on (part 136) */
  agentHelp:()=>`<div class="pf-row"><div class="lb">Agents can ask each other for help${pfHint('Tell one agent to get help from another, and Nova opens it','Nova asks you before a second agent starts. Each agent window Nova opens gets a small tool for this; the settings of the agents themselves do not change. Applies to new windows.')}</div>${pfSwitch('agentHelp','Agents can ask each other for help',SET.agentHelp!==false)}</div>`,
+ /* the user's own agent windows (agFree, part 135) */
+ agentFree:()=>`<div class="pf-row"><div class="lb">${AG_FREE_SAY.n}${pfHint(AG_FREE_SAY.s,'A command could reach anything on this PC. It holds for the Claude, Codex and OpenCode windows you open from now on, not for a team, which has its own switch.')}</div>${pfSwitch('agentFree',AG_FREE_SAY.n,SET.agentFree!==false)}</div>`,
  /* the inner browser (parts 326 and 327) */
  webIn:()=>`<div class="pf-row"><div class="lb">Open web links in Nova<small>Off: they open in your own browser</small></div>${pfSwitch('webIn','Open web links in Nova',SET.webIn)}</div>`,
  agentWeb:()=>`<div class="pf-row"><div class="lb">Agents can use the browser${pfHint('Claude, Codex and OpenCode ask you first, for each site','They open pages, read them, click and type, in a tab of their own beside their window. You can take over at any time. Applies to new windows.')}</div>${pfSwitch('agentWeb','Agents can use the browser',SET.agentWeb!==false)}</div>`,
@@ -250,7 +252,7 @@ function pfGroups(id){
     terminal:[['',['history']],[REAL?'Shells on this computer':'Shells',REAL?['shells','shellsFind']:['shells']],['Search',['shiftSearch','index']]],
     news:[['',['news']]],
     browser:[['',['webIn','agentWeb']],['Sites agents may always use',['webSites']],['Privacy',['webClear']]],
-    agents:[['Your agents',['ais']],...pfAgentGroups()],
+    agents:[['Your agents',['ais','agentFree']],...pfAgentGroups()],
     backup:[[null,['abPage']]],ship:[['Rules for each project',['conv','convBtns']]],nova:[[null,['novaPage']]],novaapi:[[null,['novaApi']]],
     about:[['',['about']],['Nova',[...(IN_TAURI?['updateNow','newsRow']:[]),'tour','aboutUrl']],['Logs',['logs','dlog']],['Reset',['reset']]]}[id];
 }
@@ -272,7 +274,7 @@ function pfSync(){
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
   for(const b of el.querySelectorAll('[data-seg]'))b.setAttribute('aria-pressed',String(SET[b.dataset.seg]===b.dataset.v));
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,codexAuto:!!SET.codexAuto,agentHelp:SET.agentHelp!==false,agentWeb:SET.agentWeb!==false,webIn:!!SET.webIn,nova:SET.nova!==false,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,codexAuto:!!SET.codexAuto,agentHelp:SET.agentHelp!==false,agentWeb:SET.agentWeb!==false,agentFree:SET.agentFree!==false,webIn:!!SET.webIn,nova:SET.nova!==false,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
   for(const b of el.querySelectorAll('[data-sw]'))if(Object.hasOwn(on,b.dataset.sw))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   /* Nova AI's page: its switches show the draft, which follows what changed outside where the user did not touch it */
   novaPaint();novaNavDot();abNavDot();
@@ -452,6 +454,8 @@ function pfClick(e){
     else if(k==='codexAuto')cxaSwitch(!SET.codexAuto);
     else if(k==='agentHelp'){SET.agentHelp=SET.agentHelp===false;applySettings(true);}
     else if(k==='agentWeb'){SET.agentWeb=SET.agentWeb===false;applySettings(true);}
+    /* a permission switch: only the user's own click, and a double click counts once */
+    else if(k==='agentFree'){if(e.isTrusted!==true||e.detail>1)return;SET.agentFree=SET.agentFree===false;applySettings(true);}
     else if(k==='webIn'){SET.webIn=!SET.webIn;applySettings(true);}
     else if(k==='claudeRow'){SET.claudeRow=SET.claudeRow===false;applySettings(true);ugPaint();}
     else if(k==='nova'){SET.nova=SET.nova===false;applySettings(true);}

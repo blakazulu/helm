@@ -55,8 +55,10 @@ async function startReal(){
     const s=withActivity(desktop.pty.spawn(file,args,{cwd,cols:clamp(2,cols||80,500),rows:clamp(1,rows||24,300),...(all?{env:all}:{})}));
     s.elevated=ADMIN.mode==='elevated';return s;};
   /* start claude once the shell has printed something (after any admin approval) */
-  makeAgent=(cwd,cols,rows,sh,cmd,resumed,env)=>{const s=makeSession(cwd,cols,rows,sh,env);const on=s.onData;let sent=false;
-    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write(aiClaudeCmd(slCmd(cmd||'claude',sh||defaultShell(),env?.NOVA_TEAM_ROLE),sh||defaultShell())+(env?.NOVA_TEAM_KEY&&/^claude(\s|$)/.test(cmd||'claude')?tmArgs('claude',env.NOVA_TEAM_ROLE,sh||defaultShell(),/\s--resume\s/.test(cmd||'')):'')+'\r'),600);}f(d);});return s;};
+  makeAgent=(cwd,cols,rows,sh,cmd,resumed,env,role)=>{const s=makeSession(cwd,cols,rows,sh,env);const on=s.onData;let sent=false;
+    /* the user's own window may start without asking (agFree); never a team's or a helper's */
+    const line=()=>{const c=slCmd(cmd||'claude',sh||defaultShell(),env?.NOVA_TEAM_ROLE),l=role?c:agFree('claude',c);log.debug('agents','start line',{agent:'claude',free:l!==c});return aiClaudeCmd(l,sh||defaultShell());};
+    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write(line()+(env?.NOVA_TEAM_KEY&&/^claude(\s|$)/.test(cmd||'claude')?tmArgs('claude',env.NOVA_TEAM_ROLE,sh||defaultShell(),/\s--resume\s/.test(cmd||'')):'')+'\r'),600);}f(d);});return s;};
   /* the sidebar starts on the Code folder (all projects); falls back to home.
      In the end-to-end sandbox it is always the sandbox folder, and no saved layout comes back. */
   let root=E2E_ROOT||store.get('canvas-terminal-root');

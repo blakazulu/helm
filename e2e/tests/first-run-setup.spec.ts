@@ -24,6 +24,8 @@ for (const w of ['app', 'demo'] as const)
       expect(await js(page, 'store.get(SU_KEY)')).toBe('open');
       await next(page);
       await expect(el(page, '.ai-ln[data-id=open]').getByRole('button', { name: 'Install' })).toBeVisible();
+      // read before the first agent window opens
+      await expect(el(page, '.note').filter({ hasText: 'Agents work without asking for permission' })).toContainText('They run commands and change files without asking. You can turn this off in Settings > Agents.');
       // extras follow the agents that are on
       await el(page, '.ai-ln[data-id=codex] [role=switch]').click();
       await next(page);

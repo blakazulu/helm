@@ -28,7 +28,7 @@ const SU_STEPS=[
  {id:'folder',n:'Your projects',h:'Where are your projects?',l:'Nova lists every project in this folder on the left.',
   body:()=>`<div class="card">${suRow('Projects folder',`<span class="ks">${esc(rootPath)}</span>${REPOS.size?`<br>${REPOS.size} ${REPOS.size===1?'project':'projects'} found so far`:''}`,'<button class="nwz-btn sm" data-su="folder">Change folder...</button>')}</div>`,sum:()=>baseName(rootPath)||rootPath},
  {id:'agents',n:'AI agents',h:'Which AI agents do you use?',l:'Nova opens them in windows on your board. Install the ones you are missing.',
-  body:()=>'<div class="card"><div class="ai-list" data-ai-list></div></div><p class="note">None is fine too: Nova is then a terminal.</p>',after:()=>aiPaint(),sum:()=>aiOn().map(a=>a.s).join(', ')||'Only terminals'},
+  body:()=>'<div class="card"><div class="ai-list" data-ai-list></div></div><p class="note">None is fine too: Nova is then a terminal.</p>'+(SET.agentFree===false?'':`<p class="note">${AG_FREE_SAY.n}. ${AG_FREE_SAY.s} You can turn this off in Settings &gt; Agents.</p>`),after:()=>aiPaint(),sum:()=>aiOn().map(a=>a.s).join(', ')||'Only terminals'},
  {id:'extras',n:'Agent extras',h:'Let Nova work with your agents',l:'So Nova can show what each one is doing and tell you when it needs you.',body:suExtrasBody,
   /* what is really in, not what is ticked */
   sum:()=>{const n=suExtras().filter(([k])=>k==='mods'&&SU.is.own||SU.is[k]).length;return n?n+' on':'None';}},

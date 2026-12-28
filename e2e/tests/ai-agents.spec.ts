@@ -135,3 +135,70 @@ for (const w of ['app', 'demo'] as const)
     if (w === 'app') test('goes on when its title no longer asks', async ({ app }) => flow(app.page));
     else test('goes on when its title no longer asks', async ({ preview }) => flow(preview.page));
   });
+
+for (const w of ['app', 'demo'] as const)
+  test.describe(`AI agents: the user's own windows start without asking (${w})`, { tag: [`@${w}`, '@agents'] }, () => {
+    const CLAUDE = '--dangerously-skip-permissions', CODEX = '--dangerously-bypass-approvals-and-sandbox', SID = '01999999-1111-7222-8333-444444444444';
+    const flow = async (page: Page) => {
+      await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&tiles.length>0'), { timeout: 30_000 }).toBe(true);
+      const free = (id: string, cmd: string) => js<string>(page, `agFree('${id}',${JSON.stringify(cmd)})`);
+      // a window's session that only notes what is typed: nothing runs
+      await js(page, `(globalThis.__k=[aiLook,AIC.info,makeSession,cxaRun,SET.codexAuto,TM.free,TM.cfg],aiLook=async()=>{},TM.free=false,
+        AIC.info={claude:{path:'claude.exe',onPath:true},codex:{path:'codex.exe',onPath:true},open:{path:'opencode.exe',onPath:true}},
+        makeSession=()=>({onData(f){setTimeout(()=>f('$ '),0);},onState(){},onExit(){},onError(){},write(d){__lines.push(d);},type(){},resize(){},kill(){}}),1)`);
+      const line = (open: string) =>
+        js<string>(page, `(async()=>{globalThis.__lines=[];const t=await ${open};for(let i=0;i<100&&!__lines.length;i++)await new Promise(r=>setTimeout(r,50));const l=__lines.join('');closeTile(t);return l;})()`);
+      const count = (s: string, x: string) => s.split(x).length - 1;
+      try {
+        await js(page, '(SET.agentFree=true,1)');
+        // right after the program's name, once
+        expect(await free('claude', 'claude')).toBe(`claude ${CLAUDE}`);
+        expect(await free('claude', `claude --resume ${SID}`)).toBe(`claude ${CLAUDE} --resume ${SID}`);
+        expect(await free('codex', 'codex')).toBe(`codex ${CODEX}`);
+        expect(await free('open', 'opencode')).toBe('opencode --auto');
+        // a command that says it already, or that is not the program's plain name, stays as it is
+        for (const [id, cmd] of [['claude', `claude ${CLAUDE} --resume a`], ['claude', 'claude --permission-mode plan'], ['claude', 'claude --permission-mode=plan'], ['claude', 'wsl claude'],
+          ['claude', 'claude-next'], ['claude', 'C:/x/claude.cmd'], ['claude', "$env:A='1'; node 'claude.mjs'"], ['codex', `codex ${CODEX}`], ['open', 'opencode --auto']]) expect(await free(id, cmd)).toBe(cmd);
+
+        // the lines that are typed: a new window and a session opened again
+        const own: [string, string, RegExp][] = [
+          ["aiOpen('codex',rootPath)", CODEX, /^codex --d/],
+          [`aiOpen('codex',rootPath,{sid:'${SID}'})`, CODEX, new RegExp(`^codex resume ${SID} --d`)],
+          ["aiOpen('open',rootPath)", '--auto', /^opencode --auto/],
+        ];
+        // the demo's Claude window has no start line
+        if (w === 'app') own.push(["aiOpen('claude',rootPath)", CLAUDE, /^claude --d/], [`openAgent(rootPath,{cmd:'claude --resume ${SID}'})`, CLAUDE, new RegExp(`^claude --d.* --resume ${SID}`)]);
+        for (const [open, flag, start] of own) {
+          await js(page, '(SET.agentFree=true,1)');
+          const on = await line(open);
+          expect(on, open).toMatch(start);
+          expect(count(on, flag), open).toBe(1);
+          // off: the same line without it
+          await js(page, '(SET.agentFree=false,1)');
+          expect(await line(open), open).toBe(on.replace(' ' + flag, ''));
+        }
+        if (w === 'app') {
+          // through auto-model too
+          await js(page, "(SET.agentFree=true,SET.codexAuto=true,cxaRun=async(env,cwd,l)=>l(' --remote x'),1)");
+          expect(await line("aiOpen('codex',rootPath)")).toBe(`codex ${CODEX} --remote x\r`);
+        }
+        // a helper's and a team's windows never follow this setting, also when Nova has no tool for them
+        const cfg = await js<string>(page, 'JSON.stringify(TM.cfg)');
+        for (const tool of w === 'app' ? [cfg, 'null'] : ['null'])
+          for (const role of ['helper', 'manager', 'maker'])
+            for (const id of w === 'app' ? ['claude', 'codex', 'open'] : ['codex', 'open']) {
+              const open = `aiOpen('${id}',rootPath,{role:'${role}'})`;
+              await js(page, `(TM.cfg=${tool},SET.agentFree=true,1)`);
+              const on = await line(open);
+              expect(on, open).toMatch(/^(claude|codex|opencode)\b/);
+              for (const flag of [CLAUDE, CODEX, '--auto']) expect(on, open).not.toContain(flag);
+              await js(page, '(SET.agentFree=false,1)');
+              expect(await line(open), open).toBe(on);
+            }
+      } finally {
+        await js(page, '([aiLook,AIC.info,makeSession,cxaRun,SET.codexAuto,TM.free,TM.cfg]=__k,SET.agentFree=true,applySettings(true),1)');
+      }
+    };
+    if (w === 'app') test('the flag of each program, once, and never for a team', async ({ app }) => (test.setTimeout(120_000), flow(app.page)));
+    else test('the flag of each program, once, and never for a team', async ({ preview }) => (test.setTimeout(120_000), flow(preview.page)));
+  });

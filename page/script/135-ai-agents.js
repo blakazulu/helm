@@ -42,6 +42,15 @@ function aiCmd(id,sh,sid,more=''){
 /* the line for a Claude window: 'claude' as given, unless a terminal would not find or run it by that name (an install made
    while Nova runs, npm's .ps1). A Linux shell has a Claude of its own */
 const aiClaudeCmd=(cmd,sh)=>shellBase(sh.id)==='wsl'?cmd:cmd.replace(/^claude(?=\s|$)/,()=>aiCmd('claude',sh));
+/* the user's own windows start without asking for permission (Settings > Agents, SET.agentFree, on unless turned off): cmd with
+   the program's flag right after its name. Never for a team's window or a helper: those have the team's own switch (TM_FREE,
+   part 136). A command that is not the program's plain name, or that says itself how it asks, stays as it is */
+const AG_FREE={claude:'--dangerously-skip-permissions',codex:'--dangerously-bypass-approvals-and-sandbox',open:'--auto'};
+const AG_FREE_SAY={n:'Agents work without asking for permission',s:'They run commands and change files without asking.'};
+function agFree(id,cmd){
+  const f=AG_FREE[id],bin=aiOf(id)?.bin,has=x=>new RegExp('\\s'+x+'(?=[\\s=]|$)').test(cmd);
+  if(SET.agentFree===false||!f||cmd.trim().split(/\s/)[0]!==bin||has(f)||id==='claude'&&has('--permission-mode'))return cmd;
+  return cmd.replace(bin,()=>bin+' '+f);}
 /* opens an agent's window; null when it is not on this PC (a toast says so) */
 /* role: a helper or a team's member (parts 136 and 324) */
 async function aiOpen(id,cwd,{x,y,w,h,sid,role=''}={}){
@@ -52,10 +61,12 @@ async function aiOpen(id,cwd,{x,y,w,h,sid,role=''}={}){
   /* the agent is a Windows program: never through a Linux shell */
   const d=defaultShell(),sh=shellBase(d.id)==='wsl'?SHELLS.find(s=>shellKind(s.id)==='ps')||d:d,s=newSize();
   w??=s.w;h??=s.h;if(x==null||y==null){const p=boardSpot(w,h);x??=p.x;y??=p.y;}
-  const plain=aiCmd(id,sh,sid,tmArgs(id,role,sh,id==='codex'&&!!sid));
+  /* the flag alone: the name may become a full path, and a session comes before it */
+  const free=role?'':agFree(id,a.bin).slice(a.bin.length),plain=aiCmd(id,sh,sid,free+tmArgs(id,role,sh,id==='codex'&&!!sid));
+  log.debug('agents','start line',{agent:id,free:!!free});
   /* auto-model for Codex (part 081): not a team's window, whose tasks come through its tool */
   const auto=IN_TAURI&&id==='codex'&&!role&&SET.codexAuto;
-  const t=createTerm({cwd,x,y,w,h,shell:sh,ai:id,role,auto,run:auto?env=>env?cxaRun(env,cwd,more=>aiCmd(id,sh,sid,more),plain):plain:plain});
+  const t=createTerm({cwd,x,y,w,h,shell:sh,ai:id,role,auto,run:auto?env=>env?cxaRun(env,cwd,more=>aiCmd(id,sh,sid,free+more),plain):plain:plain});
   t.sid=sid;t.aiAt=Date.now();saveLayout();return t;}
 const aiFront=p=>p.then(t=>{if(t&&tiles.includes(t)){bringToFront(t);t.term?.focus();}return t;});
 /* Ctrl+Shift+A and a double-click on the board */

@@ -722,6 +722,49 @@ bodies.push(["hkCheck takes nova.chime's default", async (page, errors) => {
       expect(errors).toEqual([]);
 }]);
 
+bodies.push(['Agents work without asking for permission: on at first, and only a real click changes it', async (page, errors, w) => {
+      await ready(page);
+      const SW = '.prefs [data-sw="agentFree"]', sw = page.locator(SW);
+      const now = () => read<boolean>(page, 'SET.agentFree!==false');
+      const saved = () => read<boolean | undefined>(page, "store.get('canvas-terminal-settings')?.agentFree");
+      try {
+        expect(await read<boolean>(page, 'SET_DEFAULT.agentFree')).toBe(true);
+        await openSettings(page, w);
+        await section(page, 'agents');
+        const row = page.locator('.prefs .pf-row', { has: page.locator('[data-sw="agentFree"]') });
+        await expect(row).toContainText('Agents work without asking for permission');
+        await expect(row).toContainText('They run commands and change files without asking.');
+        await expect(row.locator('.long')).toBeHidden();
+        await row.locator('[data-more]').click();
+        await expect(row.locator('.long')).toHaveText('A command could reach anything on this PC. It holds for the Claude, Codex and OpenCode windows you open from now on, not for a team, which has its own switch.');
+        await expect(sw).toHaveAttribute('aria-checked', 'true');
+        // a script's click, and Nova AI, change nothing
+        await read(page, `(document.querySelector('${SW}').click(),1)`);
+        expect(await now()).toBe(true);
+        expect(await read<object>(page, "novaRunTool('use_app',{action:'toggle',name:'Agents work without asking for permission',on:false})")).toEqual({
+          error: 'Only you decide whether agents ask for permission: click it yourself in Settings > Agents.',
+        });
+        expect(await now()).toBe(true);
+        // the user's click does, and it is saved
+        await sw.click();
+        await expect(sw).toHaveAttribute('aria-checked', 'false');
+        expect([await now(), await saved()]).toEqual([false, false]);
+        // a double click counts once
+        await sw.dblclick();
+        await expect(sw).toHaveAttribute('aria-checked', 'true');
+        expect([await now(), await saved()]).toEqual([true, true]);
+        // the search finds it, under its section, and it works there; the keyboard too
+        await page.locator('.prefs [data-navq]').fill('asking for permission');
+        await expect(page.locator('.prefs .pf-body .pf-card-t')).toHaveText(['Agents']);
+        await sw.press('Space');
+        await expect(sw).toHaveAttribute('aria-checked', 'false');
+        expect(await now()).toBe(false);
+      } finally {
+        await read(page, '(SET.agentFree=true,applySettings(true),closePrefs(true),1)');
+      }
+      expect(errors).toEqual([]);
+}]);
+
 test.describe('settings sheet (app)', { tag: ['@app', '@settings'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
