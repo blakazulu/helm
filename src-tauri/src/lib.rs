@@ -328,7 +328,7 @@ pub fn run() {
     if let Some(code) = team::main() {
         std::process::exit(code);
     }
-    // Claude Code's guard in a team's builder or reviewer window (nova.exe --team-guard): deny commit and push, exit.
+    // The guard of a team's Claude Code and Codex windows (nova.exe --team-guard): deny the Git commands that are Nova's, exit.
     if let Some(code) = team_guard::main() {
         std::process::exit(code);
     }

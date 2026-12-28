@@ -46,7 +46,7 @@ fn guard_entry(exe: &Path) -> Value {
 fn own_guard(hook: &Value) -> Option<&str> {
     let command = hook["command"].as_str()?;
     let path = command.strip_prefix("& \"")?.strip_suffix(team_guard::ARG)?.strip_suffix("\" ")?;
-    let nova = !path.contains('"') && path.rsplit('/').next()?.to_lowercase().contains("nova");
+    let nova = !path.contains(['"', '\\']) && path.rsplit('/').next()?.eq_ignore_ascii_case("nova.exe");
     (nova && *hook == guard_hook(command)).then_some(command)
 }
 
@@ -98,8 +98,13 @@ fn merge_guard(v: &mut Value, exe: &Path) -> Result<bool, String> {
     Ok(created)
 }
 
-/// In for every event, for this Nova, and the guard too: a Nova that adds one shows Install again in Settings, and only
-/// the user's click there puts it in.
+/// Whether the live status of any Nova is in, for some event at least.
+fn has_status(v: &Value) -> bool {
+    EVENTS.iter().any(|e| !agents::ours_for(v, e).is_empty())
+}
+
+/// In for every event, for this Nova, and the guard too. Who has only a part of them sees Install again in Settings.
+/// They go in on that click, or with `keep` after Nova's own uninstall took the live status out.
 pub fn on(path: &Path, exe: &Path) -> Result<bool, String> {
     let (v, _) = agents::read_settings(path)?;
     let want = &entry(exe)["hooks"][0]["command"];
@@ -108,10 +113,10 @@ pub fn on(path: &Path, exe: &Path) -> Result<bool, String> {
 }
 
 pub fn install(path: &Path, exe: &Path, backups: &Path) -> Result<(), String> {
-    if on(path, exe)? {
+    let (v, _) = agents::read_settings(path)?;
+    if on(path, exe)? && guards(&v).len() == 1 {
         return Ok(());
     }
-    let (v, _) = agents::read_settings(path)?;
     let (mut merged, mut created) = agents::merge_for(v, &EVENTS, &entry(exe))?;
     if merge_guard(&mut merged, exe)? {
         created.push(GUARD_EVENT.into());
@@ -123,7 +128,7 @@ pub fn install(path: &Path, exe: &Path, backups: &Path) -> Result<(), String> {
 
 pub fn remove(path: &Path, backups: &Path) -> Result<bool, String> {
     let (v, _) = agents::read_settings(path)?;
-    if EVENTS.iter().all(|e| agents::ours_for(&v, e).is_empty()) && guards(&v).is_empty() {
+    if !has_status(&v) && guards(&v).is_empty() {
         return Ok(false);
     }
     let note = backups.join(CREATED);
@@ -143,9 +148,11 @@ pub fn remove(path: &Path, backups: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Nova itself goes: its hooks go too, and `app` notes it, so the next Nova puts them back.
+/// Nova itself goes: its hooks go too, and `app` notes it, so the next Nova puts them back. Not where the guard stood
+/// alone: that user had taken the live status out, so nothing comes back.
 pub fn remove_with_nova(path: &Path, backups: &Path, app: &mut settings::AppSettings) {
-    if remove(path, backups) == Ok(true) {
+    let had = agents::read_settings(path).is_ok_and(|(v, _)| has_status(&v));
+    if remove(path, backups) == Ok(true) && had {
         app.codex_hooks_back = true;
     }
 }
@@ -234,6 +241,20 @@ mod tests {
     }
 
     #[test]
+    fn a_guard_that_stood_alone_brings_nothing_back() {
+        let t = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = (t.path().join("hooks.json"), t.path().join("bk"), Path::new(r"C:\Nova\nova.exe"));
+        std::fs::write(&path, THERE).unwrap();
+        let mine = json!({"hooks": {"PreToolUse": [saved(&path)["hooks"]["PreToolUse"][0]]}});
+        let mut app = settings::AppSettings::default();
+        remove_with_nova(&path, &bk, &mut app);
+        assert!(!app.codex_hooks_back);
+        assert_eq!(saved(&path), mine);
+        keep(&path, exe, &bk, &mut app).unwrap();
+        assert_eq!(saved(&path), mine);
+    }
+
+    #[test]
     fn who_has_only_the_live_status_gets_the_guard_with_install() {
         let t = tempfile::tempdir().unwrap();
         let (path, bk, exe) = (t.path().join("hooks.json"), t.path().join("bk"), Path::new(r"C:\Nova\nova.exe"));
@@ -273,6 +294,14 @@ mod tests {
             install(&path, exe, &bk).unwrap();
             assert_eq!(saved(&path)["hooks"]["PreToolUse"], after);
             assert!(on(&path, exe).unwrap());
+            // the same with the live status in, when `on` is true already
+            let mut full = saved(&path);
+            full["hooks"]["PreToolUse"] = json!([old, mine, new]);
+            std::fs::write(&path, full.to_string()).unwrap();
+            assert!(on(&path, exe).unwrap());
+            install(&path, exe, &bk).unwrap();
+            full["hooks"]["PreToolUse"] = json!([mine, new]);
+            assert_eq!(saved(&path), full);
         }
     }
 
@@ -295,6 +324,9 @@ mod tests {
             with("statusMessage", json!("My guard")),
             with("command", json!("\"C:/Nova/nova.exe\" --team-guard")),
             with("command", json!("& \"C:/Tools/guard.exe\" --team-guard")),
+            with("command", json!("& \"C:\\Nova\\nova.exe\" --team-guard")),
+            with("command", json!("& \"C:/Nova/guard.exe\" --team-guard")),
+            with("command", json!("& \"C:/Tools/my-nova-guard.exe\" --team-guard")),
             with("command", json!("& \"C:/x.exe\" \"C:/Nova/nova.exe\" --team-guard")),
         ];
         let before = json!({"hooks": {"PreToolUse": others}});
