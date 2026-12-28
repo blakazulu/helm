@@ -185,7 +185,7 @@ function world(opts = {}) {
     aiOpen: async (id, cwd, { role, sid, behind }) => {
       if (gen !== w.gen) return never(); await w.opening?.(); if (w.noWindow?.(role)) return null;
       const t = { id: tiles.length, cwd, role, sid: sid || 's' + tiles.length, resumed: sid, tmHold: null, state: 'idle', kind: 'term', ai: id, el: { addEventListener() {}, contains: () => false, classList: { contains: () => false } }, sess: { write: (x) => w.typed.push([t.role, x]), onData() {}, kill() {} }, term: {} };
-      if (opts.view) Object.assign(t, { el: make('<div class="bar"><span class="state"></span></div>'), stop: [], mz: false, onFit() {}, term: { focus: () => { if (!t.mz) { w.keys = t; w.P.document.activeElement = t.el; } }, write() {}, cols: 80 } });
+      if (opts.view) Object.assign(t, { el: make('<div class="bar"><button class="l-min"></button><span class="state"></span></div>'), stop: [], mz: false, onFit() {}, term: { focus: () => { if (!t.mz) { w.keys = t; w.P.document.activeElement = t.el; } }, write() {}, cols: 80 } });
       tiles.push(t); if (opts.view && !behind) w.E.front(t); w.opened.push(role); (w.sids ??= []).push(role + ':' + sid); return t;
     },
     closeTile: (t) => { if (opts.view) t.el.classList.add('closing'); tiles.splice(tiles.indexOf(t), 1); w.closed.push(t.role); },
@@ -3126,10 +3126,37 @@ test('it closes by itself when there is no reason for it any more: the agent is 
   /* the user answered in the window itself */
   w = await opened(); w.clock += 1000; w.E.typed(w.a('b1').t); await w.rest(); shut(w, 'answered in its window'); assert.equal(w.a('b1').said ?? '', '');
 });
+test('the keys in the window of an agent that is stopped or lost go to the map, also when its terminal went first', async () => {
+  for (const [how, gone] of [['ask', false], ['ask', true], ['closing', false]]) {
+    const w = await seen(); await asks(w, 'b1'); await needs(w); const t = w.a('b1').t, x = w.P.document.createElement('div'); x.className = 'xterm'; t.el.append(x); x.focus(); assert.equal(active(w), x);
+    if (how === 'ask') w.E.ttAskStop(w.a('b1')); else { t.el.classList.add('closing'); w.E.ttTick(); } if (gone) x.blur(); await w.rest(); assert.equal(open(w), ''); assert.equal(active(w), w.E.TT.el.querySelector('.tt-map'), how); }
+  /* the user is somewhere else: the keys stay there */
+  const w = await seen(); await asks(w, 'b1'); await needs(w); const own = plain(w); own.el.focus(); w.E.ttAskStop(w.a('b1')); await w.rest(); shut(w); assert.equal(active(w), own.el);
+});
+test("the minimize light of the opened window is Back to the plan; the group's own light, and that of a window without a plan, are the group's", async () => {
+  const w = await seen(), E = w.E, map = E.TT.el.querySelector('.tt-map'), light = (id) => w.a(id).t.el.querySelector('.l-min'), press = async (id) => { light(id).addEventListener('click', () => assert.fail('the light of the window itself')); light(id).fire('click'); await w.rest(); };
+  await asks(w, 'b1'); await needs(w); assert.equal(light('b1').getAttribute('aria-label'), 'Back to the plan'); await press('b1'); shut(w); assert.deepEqual([E.TT.mode, active(w) === map, light('b1').getAttribute('aria-label')], ['open', true, 'Minimize']);
+  await orch(w); assert.deepEqual(showing(w), ['o']); await press('o'); shut(w); assert.equal(E.TT.mode, 'open');
+  await needs(w); E.TT.el.querySelector('[data-g=min]').fire('click'); await w.rest(); assert.equal(E.TT.mode, 'min'); E.mode('open'); await w.rest(); shut(w); calm(w);
+  const v = world({ view: true }); await v.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await v.rest(); let n = 0; const l = v.a('o').t.el.querySelector('.l-min'); assert.deepEqual([showing(v), open(v)], [['o'], '']); l.addEventListener('click', () => n++); l.fire('click'); await v.rest(); assert.equal(n, 1); calm(v);
+});
+test('a team that closes while one of its windows shows gives the front and the keys to another window, not to one that goes with it', async () => {
+  for (const id of ['o', 'b1']) {
+    const w = await seen(), E = w.E, own = plain(w); E.jump(own); if (id === 'o') await orch(w); else { await asks(w, 'b1'); await needs(w); } const t = w.a(id).t; assert.deepEqual([E.front2 === t, showing(w)], [true, [id]]); w.keys = null;
+    E.ttClose(); assert.deepEqual([E.front2 === own, w.keys === own, w.P.tiles.includes(t)], [true, true, true], id); await w.rest(); assert.deepEqual([E.front2 === own, w.P.tiles.includes(t), active(w) === own.el], [true, false, true], id); calm(w); }
+});
+test('a question whose words change is told again, and nothing else about it is', async () => {
+  const w = await seen(), say = () => w.E.TT.el.querySelector('.tt-say'); await asks(w, 'b1'); assert.equal(say().textContent, 'Builder 1 waits for you. Which one?');
+  say().textContent = ''; w.E.ttPause(); await w.rest(); assert.equal(say().textContent, ''); const q = w.E.TT.asks.find((q) => q.st === 'open'); q.choices = ['Table']; w.E.ttTick(); await w.rest(); assert.equal(say().textContent, '');
+  q.text = 'Which color?'; w.E.ttTick(); await w.rest(); assert.equal(say().textContent, 'Builder 1 waits for you. Which color?'); calm(w);
+});
 test('an answer of the user is on the card until the task is done, or the agent leaves', async () => {
   const w = await seen(); await asks(w, 'b1'); await needs(w); w.clock += 1000; inOver(w, '[data-g=tta]').fire('click'); await w.rest(); const said = () => w.E.TT.cards.get('t:1').el.querySelector('.said'); assert.deepEqual([said().hidden, said().textContent], [false, 'You said: Table']);
   const b = w.a('b1'); await w.whole('b1', 'v1', ['a']); await tick(w, 1); assert.deepEqual([w.st('1'), b.said, said().hidden], ['done', '', true]);
   await asks(w, 'b2'); await needs(w); w.clock += 1000; inOver(w, '[data-g=tta]').fire('click'); await w.rest(); const c = w.a('b2'); assert.equal(c.said, 'Table'); w.E.ttAskStop(c); await w.rest(); assert.equal(c.said, ''); calm(w);
+  /* a later question that is answered in the window: Nova does not know these words, and the old ones are not the answer to it */
+  const v = await seen(), d = v.a('b1'); await asks(v, 'b1'); await needs(v); v.clock += 1000; inOver(v, '[data-g=tta]').fire('click'); await v.rest(); assert.equal(d.said, 'Table');
+  await asks(v, 'b1', { question: 'And the color?', choices: ['Red'] }); assert.equal(d.said, 'Table'); v.clock += 1000; v.E.typed(d.t); await v.rest(); assert.deepEqual([d.said, TMR.calls(v.E.TT).length], ['', 0]); calm(v);
 });
 test('a program that asks, and an agent that does nothing: its window, and a line only where the window has no card of the cockpit', async () => {
   const w = await seen(); await w.get('b2'); await w.get('o'); w.a('b1').t.scr = SCR.codexTrust; w.a('b1').t.ai = 'codex'; await tick(w, 2); await needs(w); const t = w.a('b1').t;
@@ -3137,7 +3164,10 @@ test('a program that asks, and an agent that does nothing: its window, and a lin
   Object.assign(t, { kind: 'agent', ag: { st: 'waiting', ask: { q: 'x' }, trayOff: true } }); w.E.ttTick(); await w.rest(); assert.equal(inOver(w, '.tt-ask'), null, 'the cockpit has the question'); await back(w); await needs(w); assert.equal(t.ag.trayOff, false); await back(w); calm(w);
   /* one that needs a look: it is let go with the first key there, and stays open for as long as the user writes in it */
   const v = await seen(), a = v.a('b1'), x = v.P.document.createElement('div'); x.className = 'xterm'; a.t.el.append(x); a.looked = v.clock; v.E.ttTick(); await v.rest(); has(need(v).textContent, 'Builder 1 needs you.', 'Look at it'); await needs(v); assert.deepEqual([showing(v), inOver(v, '.tt-ask')], [['b1'], null]); assert.equal(active(v), a.t.el);
-  x.focus(); v.clock += 1000; a.t.tmKeyAt = v.clock; await tick(v, 1); assert.deepEqual([TMR.calls(v.E.TT).length, open(v)], [0, 'look:b1']); await tick(v, 3); assert.equal(open(v), 'look:b1'); a.t.state = 'busy'; await tick(v, 6); shut(v, 'it works again');
+  x.focus(); v.clock += 1000; a.t.tmKeyAt = v.clock; await tick(v, 1); assert.deepEqual([TMR.calls(v.E.TT).length, open(v)], [0, 'look:b1']); await tick(v, 3); assert.equal(open(v), 'look:b1');
+  /* what it types comes back on the screen, which looks like work: only the time since the last key counts */
+  a.t.state = 'busy'; const secs = async (n, key) => { for (let i = 0; i < n; i++) { v.clock += 1000; if (key) a.t.tmKeyAt = v.clock; await tick(v, 1); assert.equal(open(v), 'look:b1', `${key ? 'typing' : 'after it'}, second ${i + 1}`); } };
+  await secs(8, true); assert.ok(a.busy >= 8); await secs(4, false); v.clock += 1000; await tick(v, 1); shut(v, 'it works again'); assert.equal(active(v), v.E.TT.el.querySelector('.tt-map'));
 });
 test("the orchestrator's window over the map has no question, and a jump brings no other window", async () => {
   const w = await seen(); await orch(w); assert.deepEqual([open(w), showing(w), inOver(w, '.tt-ask'), inOver(w, 'b').textContent], ['o', ['o'], null, 'Orchestrator']); w.E.jump(w.a('b1').t); await w.rest(); assert.deepEqual([open(w), showing(w)], ['o', ['o']]);

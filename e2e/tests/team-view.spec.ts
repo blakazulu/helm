@@ -321,6 +321,78 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
     }
   });
 
+  test('an agent that is stopped while it is open goes away with its question, and the keys go to the map', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      await openAsk(page);
+      // the made-up run stands still
+      await js(page, "(TT_DEMO_MS=60000,TT.agents.find(a=>a.id==='b2').t.term.focus(),1)");
+      await expect.poll(() => js(page, "TT.agents.find(a=>a.id==='b2').t.el.contains(document.activeElement)")).toBe(true);
+      await js(page, "(ttAskStop(TT.agents.find(a=>a.id==='b2')),1)");
+      await expect(page.locator('.tt-over')).toBeHidden();
+      await expect(page.locator('.tt-ask')).toHaveCount(0);
+      await expect(page.locator('.tt-need')).toBeHidden();
+      expect(await shown(page)).toBe('');
+      await expect(page.locator('.tt-map')).toBeFocused();
+      // its window is gone, and the keys are still there after that
+      await expect(page.locator('.tile.closing')).toHaveCount(0);
+      await expect(page.locator('.tt-map')).toBeFocused();
+    } finally {
+      await over(page);
+    }
+  });
+
+  test('a click on the popup opens nothing when another call came to its place while the button was down', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      await js(page, '(TT_DEMO_MS=60000,1)');
+      const need = page.locator('.tt-need'), at = (await need.boundingBox())!;
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+      await page.mouse.down();
+      await js(page, "((T,b)=>{TMR.end(T,T.asks.find(q=>q.st==='open'));TMR.askUser(T,b,null,{kind:'ask',text:'Red or blue?',choices:['Red','Blue'],at:Date.now()});return 1;})(TT,TT.agents.find(a=>a.id==='b1'))");
+      await drawn(page);
+      await expect(need).toContainText('Red or blue?');
+      // also when the button stays down for longer than the first moment of the new one
+      await settle(page);
+      await page.mouse.up();
+      await drawn(page);
+      await expect(page.locator('.tt-over')).toBeHidden();
+      expect(await shown(page)).toBe('');
+      await openAsk(page);
+      expect(await shown(page)).toBe('b1');
+      await expect(page.locator('.tt-ask')).toContainText('Red or blue?');
+    } finally {
+      await over(page);
+    }
+  });
+
+  test('the minimize light of an opened window is Back to the plan, and a team closed with one open leaves the keys to the next window', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await toQuestion(page);
+      await js(page, "(TT_DEMO_MS=60000,globalThis.__k=createTerm({cwd:DEMO_TOP+'/pixel-notes',x:0,y:0}),bringToFront(__k),ttFront(),1)");
+      const light = page.locator('.tile.tt-in .l-min'), group = () => js(page, 'TT.mode');
+      await openAsk(page);
+      await light.click();
+      await expect(page.locator('.tt-over')).toBeHidden();
+      expect([await group(), await shown(page)]).toEqual(['open', '']);
+      await expect(page.locator('.tt-map')).toBeFocused();
+      await page.locator('.tm-acts [data-g=orch]').click();
+      expect(await shown(page)).toBe('o');
+      await light.click();
+      expect([await group(), await shown(page)]).toEqual(['open', '']);
+      await page.locator('.tm-acts [data-g=orch]').click();
+      await js(page, 'Promise.resolve(ttClose()).then(()=>1)');
+      await expect(page.locator('.tmg')).toHaveCount(0);
+      await expect(page.locator('.tile.closing')).toHaveCount(0);
+      expect(await js(page, 'front===__k&&__k.el.contains(document.activeElement)')).toBe(true);
+    } finally {
+      await over(page);
+    }
+  });
+
   test('an agent that does nothing is named, and a group made lower keeps everything inside', async ({ preview }) => {
     const { page } = preview;
     try {

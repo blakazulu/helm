@@ -35,15 +35,18 @@ ttSeat=a=>{
   /* the bar around it drags the group, and takes the pointer: not from here */
   const stop=t.el.querySelector('.tt-stop');for(const n of ['pointerdown','dblclick'])stop?.addEventListener(n,e=>e.stopPropagation());
   stop?.addEventListener('click',e=>{e.stopPropagation();if(e.isTrusted===true)ttStopOne(a);});
+  /* over the map its minimize light is Back to the plan, and only without a plan the group's */
+  t.el.querySelector('.l-min')?.addEventListener('click',e=>{if(!TT?.ui?.open||ttWinOf(ttAgentOf(TT.ui.who))!==t)return;e.stopImmediatePropagation();ttShut(!e.detail);},true);
   layRefitSoon();ttNow();if(front===t)teamRaise();else t.el.style.zIndex=TT.el.style.zIndex;renderStrip();};
 ttDraw=()=>{
   const T=TT;if(!T)return;if(!T.el){if(T.st!=='back')return;/* the user clicked Go on */ttFrame(T);ttFront();renderStrip();}
   if(!T.raf)T.raf=requestAnimationFrame(()=>{T.raf=0;if(TT===T)ttNow();});};
-/* TT is not this team any more. Was it in front, the next window takes that and the keys, however the team was closed */
+/* TT is not this team any more. Was it in front, the next window takes that and the keys, however the team was closed: none of its own, which
+   close only after this (ttShutWindow) */
 ttUndraw=T=>{
-  cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);if(!T.el)return;const up=ttUp(T);ttMapOff(T.el);T.el.remove();T.el=null;T.pop?.remove();T.pop=null;
-  for(const t of tiles)if(t.tm){t.tm=null;t.el.classList.remove('tm','ttw','tt-in','tm-need');}
-  for(const t of T.down||[])if(tiles.includes(t))restore(t);T.down=null;renderStrip();drawLinks();layRefitSoon();if(up)hkNext();};
+  cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);if(!T.el)return;const up=ttUp(T),own=tiles.filter(t=>t.tm);ttMapOff(T.el);T.el.remove();T.el=null;T.pop?.remove();T.pop=null;
+  for(const t of own){t.tm=null;t.el.classList.remove('tm','ttw','tt-in','tm-need');}
+  for(const t of T.down||[])if(tiles.includes(t))restore(t);T.down=null;renderStrip();drawLinks();layRefitSoon();if(up)hkNext(own);};
 /* no window of T changes: only the orchestrator's is left, and it stays as it is. Its terminal never gets the keys here, or Nova could not
    type its line there (tmKeys) */
 ttPass=(T,N)=>{
@@ -61,7 +64,7 @@ function ttFrame(T){
   el.addEventListener('keydown',e=>{
     /* a key that is held down presses once: the button that has the keys after that is another one */
     if(e.repeat&&e.key==='Enter'&&e.target.closest('button'))e.preventDefault();
-    const f=e.target.closest('.tt-own');if(!f)return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing&&!e.repeat)ttSendOwn(e,f);else if(e.key==='Escape'&&!e.isComposing){e.preventDefault();ttShut();}});
+    const f=e.target.closest('.tt-own');if(!f)return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing&&!e.repeat)ttSendOwn(e,f);else if(e.key==='Escape'&&!e.isComposing){e.preventDefault();ttShut(true);}});
   /* the popup may show another question by the time the button of the mouse comes up */
   el.addEventListener('pointerdown',e=>{T.ui.down=e.target.closest('.tt-need')?T.ui.call||'':'';},true);
   const map=el.querySelector('.tt-map');map._ro=new ResizeObserver(()=>ttLines(T));map._ro.observe(map);
@@ -102,7 +105,7 @@ const ttTakes=(e,id)=>e.isTrusted===true&&!(e.detail>1)&&!e.repeat&&TT.ui.open==
 function ttOpen(id,e){
   const T=TT;if(!T?.el)return;if(T.mode==='fold'||T.mode==='min')teamMode('open');
   const c=T.list?.find(c=>c.id===id);if(id==='o'?ttAlone(T)||!ttWinOf(ttLead()):!c)return;
-  Object.assign(T.ui,{open:id,who:id==='o'?ttLead().id:c.agent,kind:c?.kind||'',had:false});const t=ttWinOf(ttAgentOf(T.ui.who));if(t?.ag)t.ag.trayOff=false;
+  Object.assign(T.ui,{open:id,who:id==='o'?ttLead().id:c.agent,kind:c?.kind||'',had:false});const t=ttWinOf(ttAgentOf(T.ui.who));T.ui.win=t?.el||null;if(t?.ag)t.ag.trayOff=false;
   ttNow(e?.detail===0);if(t&&!t.mz)bringToFront(t);else ttFront();if(id==='o'||e?.isTrusted!==true)return;
   const card=T.el.querySelector('.tt-over .tt-ask');if(!card&&e.detail&&t?.term)t.term.focus();else(card||T.el.querySelector('.tt-over')).focus({preventScroll:true});}
 /* away again, however it is closed: the window goes back out of sight, and the keys that were there go to the map. still: at once */
@@ -110,15 +113,18 @@ function ttShut(still){
   const T=TT;if(!T?.el||!T.ui.open)return;const keys=ttHasKeys(T)||[null,document.body].includes(document.activeElement);T.ui.open='';ttNow(still);if(keys)ttKeys(true);}
 /* the window of a that is there */
 const ttWinOf=a=>a?.t&&!a.t.el.classList.contains('closing')?a.t:null;
-const ttHasKeys=T=>{const f=document.activeElement;return!!f&&(T.el.querySelector('.tt-over').contains(f)||!!ttAgentOf(T.ui.who)?.t?.el.contains(f));};
+/* the keys are in what is open. Its window (ui.win) can be gone already, and a terminal that went left them on the page */
+const ttHasKeys=T=>{const f=document.activeElement,w=T.ui.win;
+  return!!f&&f!==document.body?T.el.querySelector('.tt-over').contains(f)||!!w?.contains(f):!!w&&!ttWinOf(ttAgentOf(T.ui.who))&&ttUp(T);};
 /* what is open has no reason to be any more: the call is gone, its window is, or the team was paused, ended, folded or minimized. The user still
-   writes in the window of one that needed a look, or whose program asked: it stays until the agent is at work again */
+   writes in the window of one that needed a look, or whose program asked: it stays until the agent is at work again. What the user types shows
+   there too and looks like work (ttWatch), so only the time since the last key counts */
 function ttMustShut(T,calls,over){
-  const u=T.ui,a=ttAgentOf(u.who),t=ttWinOf(a),had=u.had,c=calls.find(c=>c.id===u.open);u.had=!!t;
+  const u=T.ui,a=ttAgentOf(u.who),t=ttWinOf(a),had=u.had,c=calls.find(c=>c.id===u.open);u.had=!!t;if(t)u.win=t.el;
   if(T.mode==='fold'||T.mode==='min'||had&&!t||T.paused&&!u.paused||over&&!u.over)return true;
   if(u.open==='o')return!t||ttAlone(T);
   if(c)return c.kind==='push'&&TMR.won(T);
-  return!(t&&(u.kind==='look'||u.kind==='program')&&document.activeElement?.closest?.('.xterm')&&t.el.contains(document.activeElement)&&!t.tmHold&&!(a.busy>=TT_WORKS));}
+  return!(t&&(u.kind==='look'||u.kind==='program')&&document.activeElement?.closest?.('.xterm')&&t.el.contains(document.activeElement)&&!t.tmHold&&!(a.busy>=TT_WORKS&&Date.now()-(t.tmKeyAt||0)>=TT_WORKS*1000));}
 /* the popup was clicked. It opens what it says, and that only: not one that just came to its place. The push of a team that met its goal is asked in
    the popup at the end (part 3245) */
 function ttNeedOpen(e){
@@ -214,7 +220,7 @@ function ttShow(still){
   const l=T.agents.filter(a=>a.t&&!a.t.el.classList.contains('closing')),was=u.last;u.last=u.open?u.who:'';
   still=!!still||document.hidden||T.el._up!==up;T.el._up=up;
   tmSwap(()=>{
-    for(const a of l){a.t.el.classList.toggle('tt-in',!!u.open&&a.id===u.who);if(ttInSight(T,a)&&a.t.mz){ttCard(a.t,true);restore(a.t,still||!u.open);}}
+    for(const a of l){const on=!!u.open&&a.id===u.who,c=a.t.el.classList;if(c.contains('tt-in')!==on){c.toggle('tt-in',on);a.t.el.querySelector('.l-min')?.setAttribute('aria-label',on?'Back to the plan':'Minimize');}if(ttInSight(T,a)&&a.t.mz){ttCard(a.t,true);restore(a.t,still||!u.open);}}
     for(const a of l)if(!ttInSight(T,a)&&!a.t.mz){a.t.saved=null;minimize(a.t,still||a.role!=='orchestrator'&&a.id!==was);}});}
 
 /* ---- the draw: only what changed ---- */
@@ -294,13 +300,13 @@ function ttCarry(was,el){
   return()=>{if(own&&to){i.focus({preventScroll:true});i.setSelectionRange(...at);}else if(keys)el.focus({preventScroll:true});};}
 /* what waits for the user, the oldest first. A card that was opened before stays as it is, with what is typed in it */
 function ttCallsDraw(T,list){
-  const say=T.el.querySelector('.tt-say'),news=list.filter(c=>!T.calls.has(c.id)).at(-1);T.list=list;
+  const say=T.el.querySelector('.tt-say'),news=list.filter(c=>T.calls.get(c.id)?.c.text!==c.text).at(-1);T.list=list;
   for(const id of T.calls.keys())if(!list.some(c=>c.id===id))T.calls.delete(id);
   for(const c of list){
     const {small,...rest}=c,S=c.kind==='push'?T.ship:null,sig=JSON.stringify(S?[rest,S.n,S.msg,S.files,S.top,S.branch,TMR.finished(T)]:rest);let x=T.calls.get(c.id);if(!x)T.calls.set(c.id,x={sig,el:null});
     if(x.sig!==sig){x.sig=sig;if(x.el){const el=ttAskCard(T,c),back=ttCarry(x.el,el);if(x.el.parentElement)x.el.replaceWith(el);x.el=el;back();T.askW='';}}
     x.c=c;}
-  /* told once, for who does not see it */
+  /* told once, for who does not see it, and again when it asks something else */
   if(news)say.textContent=news.title+' '+(TMR.parted(news)[0]||news.small);else if(!list.length)say.textContent='';}
 /* the popup under the map: the oldest call, and how many wait after it. All of it is one button. true: its words changed. Not while a call is open */
 function ttNeed(T){

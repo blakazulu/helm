@@ -76,8 +76,8 @@ export function makeDom() {
     scrollIntoView() {}
     /* an event of the user's on this element, or one that a script made (trusted false) */
     fire(type, trusted = true, more = {}) {
-      let on = true; const e = { type, target: this, isTrusted: trusted, detail: 1, stopPropagation() { on = false; }, preventDefault() {}, ...more };
-      for (let n = this; n && on; n = n.parentElement) for (const f of n.listeners[type] ?? []) f(e);
+      let on = true, now = true; const e = { type, target: this, isTrusted: trusted, detail: 1, stopPropagation() { on = false; }, stopImmediatePropagation() { on = now = false; }, preventDefault() {}, ...more };
+      for (let n = this; n && on; n = n.parentElement) for (const f of n.listeners[type] ?? []) if (now) f(e);
     }
   }
   function parse(s) {

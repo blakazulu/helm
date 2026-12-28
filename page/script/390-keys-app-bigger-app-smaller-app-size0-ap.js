@@ -153,10 +153,11 @@ async function hkClose(){
   const t=front;if(!t&&ttUp()){await ttAskClose();return;}if(!hkLive(t)){toast('No window in front');return;}
   await requestClose(t,true);if(t.el.classList.contains('closing'))hkNext();
 }
-/* what was in front is closed: the next one up, a window or the group of a team, takes the front and the keys */
-function hkNext(){
+/* what was in front is closed: the next one up, a window or the group of a team, takes the front and the keys. out: windows that are about to
+   close too */
+function hkNext(out=[]){
   if(ttUp()){ttFront();ttKeys();return;}
-  const top=tiles.filter(x=>hkLive(x)&&!x.mz&&x.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
+  const top=tiles.filter(x=>hkLive(x)&&!x.mz&&x.kind!=='watch'&&!out.includes(x)).sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
   if(top){bringToFront(top);hkFocus(top);}
 }
 function hkKey(e){

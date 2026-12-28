@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - A team with several builders shows its plan as a map: a card for each task with how far it is and who is on it, and lines to the tasks that wait for it. The windows of its agents stay out of the way, and Orchestrator in the team's bar brings the orchestrator's window back.
-- When an agent of a team needs you, one popup under the plan says who. A click opens that agent with its question, and after your answer it goes away again. A push that a stopped team asks for can be answered there too.
+- When an agent of a team needs you, one popup under the plan says who. A click opens that agent with its question, and after your answer it goes away again. The minimize light of its window brings you back to the plan too. A push that a stopped team asks for can be answered there too.
 - A team's agents use Nova's own browser when they need one. The team asks you about a website in its popup, and with "Work without asking me for permission" on its agents open websites there without asking. When an agent leaves the team, its pages close.
 - The window shortcuts and every jump to a window treat a team as one window: they bring the whole team, and fold, fill, minimize and close act on it while it is in front. An agent that opens in a team no longer comes before the window you work in.
 - Claude, Codex and OpenCode windows now start without asking for permission before they run a command or change a file. Settings > Agents turns it off. A team has its own switch.

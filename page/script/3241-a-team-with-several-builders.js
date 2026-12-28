@@ -541,7 +541,8 @@ function ttHeard(t){
   const T=TT,a=ttOf(t);if(!a||T.st!=='run')return;const q=TMR.holds(T,a);if(!q){ttWords(a);return;}if(Date.now()-q.at<TT_TWICE)return;
   const kind=q.kind,since=q.at,r=TMR.settle(T,q.id,{inWindow:true});if(!r.ok)return;
   log.info('agents','the user answered a team agent in its window',{role:a.role,kind,seconds:Math.round((Date.now()-since)/1000)});
-  ttAnswered(a,q,r,`The user answered ${TMR.who(a)} in its window. It has the answer, and you do not see the words.`);}
+  /* Nova does not know the words, and the ones on the card answered an earlier question */
+  a.said='';ttAnswered(a,q,r,`The user answered ${TMR.who(a)} in its window. It has the answer, and you do not see the words.`);}
 /* the open question about mockups that has the one at path, a file in the project: {t, the asker's window, id, pick}, or null.
    Send in the preview answers it (part 470) */
 function ttMockOf(path){
@@ -571,7 +572,7 @@ function ttProgram(a,said=''){
   const opts=key&&!k.items?k.opts||[]:[],x={kind:'program',text:key&&k.q||TMR.INSIDE,choices:opts.map(o=>String(o.t||o.label||o.k)),keys:opts.map(o=>String(o.k)),key,own,at:Date.now()};
   /* now it can be read: still the same one */
   if(is&&was&&!was.key){Object.assign(was,{text:x.text,choices:x.choices,keys:x.keys,key,own});ttPaint();return;}
-  if(was){TMR.end(T,was);a.quiet=a.told=0;ttTell(was,'notice',said?`The user answered what the program of ${TMR.who(a)} asked:\n${said}`:`${TMR.who(a)} goes on: what its program asked is answered.`);}
+  if(was){if(!said)a.said='';TMR.end(T,was);a.quiet=a.told=0;ttTell(was,'notice',said?`The user answered what the program of ${TMR.who(a)} asked:\n${said}`:`${TMR.who(a)} goes on: what its program asked is answered.`);}
   if(is){const q=TMR.askUser(T,a,null,x).q;q.told=TMR.tells(T,a).map(b=>b.id);log.info('agents',"a team agent's program asks the user",{role:a.role});
     ttTell(q,'notice',`${TMR.who(a)} waits for the user: its program asks something, such as for a permission.${key?' It asks:\n'+q.text:''}\n\nThe others go on, and you hear when it is answered. Call get_work.`);}
   ttPaint();}
