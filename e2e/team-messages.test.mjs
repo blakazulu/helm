@@ -779,6 +779,23 @@ test("Nova's own question about mockups: the last choice is something else, and 
   const s = TMR.settle(S, 'q3', { pick: 2, text: 'Rounder' }).say;
   has(s, 'Rounder'); assert.ok(!s.includes('Something else'));
 });
+test('the answer about mockups says that each is asked about once; the same words about the same mockups are the same question', () => {
+  const f = { file: 'mockups/a.html', at: 'mockups/T/a.html' }, once = 'call ask_user and name its file';
+  { const { S, b1 } = team(); mine(S, b1, 1, 'x', { files: [f] }); has(TMR.settle(S, 'q1', { pick: 0 }).say, once);
+    mine(S, b1, 2, 'y'); assert.ok(!TMR.settle(S, 'q2', { pick: 0 }).say.includes(once), 'a question without mockups'); }
+  /* a was in the first question, which was given up before its answer came */
+  const { S, b1 } = team(); mine(S, b1, 1, 'Is a.html right?', { files: [f] }); b1.mocked = [f.file]; TMR.off(S, b1, 1); TMR.settle(S, 'q1', { text: 'bluer' }); TMR.called(S, b1, 2);
+  has(mine(S, b1, 2, 'Is a.html right?', { files: [f] }).say, 'bluer'); assert.equal(TMR.asks(S).length, 0);
+  /* a new one beside it makes it another question */
+  mine(S, b1, 3, 'z', { files: [f] }); TMR.off(S, b1, 3); TMR.settle(S, 'q2', { text: 'no' }); TMR.called(S, b1, 4);
+  assert.equal(mine(S, b1, 4, 'z', { files: [f, { file: 'mockups/b.html', at: '' }] }).q?.id, 'q3');
+});
+test('an answer that was not read yet comes before what the builder asks next, and Nova says that it did not ask', () => {
+  const { S, b1 } = team(); mine(S, b1, 1, 'x'); TMR.off(S, b1, 1); TMR.settle(S, 'q1', { text: 'blue' }); TMR.called(S, b1, 2);
+  has(TMR.answerFirst(b1, 2), 'blue', 'did not ask', 'call ask_user again'); assert.equal(b1.box.length, 0);
+  /* that answer can be lost too */
+  TMR.off(S, b1, 2); assert.equal(b1.box.length, 1);
+});
 test('who is told that an agent waits for the user: its opener, and for a reviewer the orchestrator too', () => {
   const { S, o, b1, r1, g1 } = team(), ids = (a) => TMR.tells(S, a).map((x) => x.id);
   assert.deepEqual([ids(o), ids(b1), ids(r1), ids(g1)], [[], ['o'], ['o', 'b1'], ['o']]);

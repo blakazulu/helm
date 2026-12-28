@@ -72,8 +72,8 @@ function ttTalk(a,tool,x){
    An agent also: task, dir, round, base (the commit its folder began with), ver (the version that was handed in), files (what
    it changed), made (those of them that nobody owns: they came while the check ran), looks, look, report, last (what Nova
    told it last), opens (how often it was opened again), due (how often in a row it was told what it owes), mark (goes up when
-   what Nova does with its work is off), lost (its window is to be opened again), low (that waits for memory), gone, mocks (ms: a mockup in its folder that
-   is newer was not asked about yet), heard (the user answered it after it handed in), sure (its approved work waits until it
+   what Nova does with its work is off), lost (its window is to be opened again), low (that waits for memory), gone, mocks (a builder's
+   task has begun), mocked (the mockups in its folder that count as asked about; none: Nova could not look yet), heard (the user answered it after it handed in), sure (its approved work waits until it
    says whether that answer changes it).
    answered (ms): when the user last answered a question; asked: since when each open one says and offers
    what it does, by TMR.fresh; drawn: the same on the board, with its place there (part 3244). starting: the
@@ -242,18 +242,20 @@ async function ttBuild(a){
     /* that can take long, so the memory is looked at once more. It waits with its copy ready (ttFill comes back to it) */
     a.ready=true;const fits=await ttRoom(T,a);if(!ok())return;if(!fits){a.waits='memory';return;}
   }catch(e){if(ok())ttEnd(a,'It could not start. '+ttSay(e));return;}
-  a.mocks=Date.now();a.step='building';ttWork(a,ttTaskText(a));if(!await ttWindow(a)&&ok())ttLost(a);}
+  const l=await ttMockups(T,a);if(!ok())return;a.mocks=Date.now();a.mocked=l;a.step='building';ttWork(a,ttTaskText(a));if(!await ttWindow(a)&&ok())ttLost(a);}
 /* one without a window is not needed any more; its copy may be there already */
 function ttUnheld(a){const T=TT;T.agents=T.agents.filter(x=>x!==a);if(a.dir&&a.role==='builder')ttTree(T,a.id);}
 /* a builder whose work is merged takes the task of one that waits (p), in its own window */
 async function ttReuse(b,p){
   const T=TT,J=T.job={kind:'next',a:b};let to=null;ttSave(true);try{to=await ttTries(T,()=>desktop.nova.teamNext(T.cwd,T.id,b.id));}catch{}
+  /* the mockups of others came with it */
+  const mocked=to?await ttMockups(T,b):null;
   if(TT!==T)return;if(T.job===J)T.job=null;if(T.st!=='run')return;
   /* its folder cannot be used again: another builder opens */
   if(!to)ttLeave(b);
   else if(TMR.live(b)&&TMR.live(p)&&T.agents.includes(p)){
     ttUnheld(p);b.box.push(...p.box);const t=T.tasks.find(t=>t.id===p.task);t.st='now';t.by=b.id;
-    Object.assign(b,{task:t.id,base:to,ver:'',files:[],made:[],looks:null,ask:false,round:0,opens:0,step:'building',mocks:Date.now()});
+    Object.assign(b,{task:t.id,base:to,ver:'',files:[],made:[],looks:null,ask:false,round:0,opens:0,step:'building',mocks:Date.now(),mocked});
     ttWork(b,'Your last task is merged. This is a new one, and your folder has the merged work of all builders now.\n\n'+ttTaskText(b));}
   ttMerge();}
 const ttList=l=>l.map(x=>'- '+x).join('\n'),ttShort=(l,n=60)=>ttList(l.slice(0,n))+(l.length>n?`\n- and ${l.length-n} more`:'');
@@ -431,12 +433,19 @@ function ttCall(a,tool,x){
   if(T.asks.some(q=>q.st==='open'&&q.kind==='program'&&q.from===a.id))ttProgram(a);
   if(T.paused&&tool!=='ask_user'){ttKeepBack(a,{tool,x});return;}
   /* a builder's mockups first, and only then what it calls for: until then a second call does not take its place (tmCall) */
-  if(!a.mocks||TMR.holds(T,a)&&tool!=='ask_user'){ttCalled(a,tool,x,null);return;}
-  const h=t.tmHold;h.look={tool,x};
-  ttMocks(a).then(l=>{h.look=null;if(TT===T&&a.t===t&&t.tmHold===h){
+  const h=t.tmHold,ask=tool==='ask_user';
+  if(!a.mocks||TMR.holds(T,a)&&!ask){ttCalled(a,tool,x,null);return;}
+  /* an answer of the user's that it has not read comes first: what it asks or saved can be from before that. It can also come back
+     while Nova looks (ttBack) */
+  const unread=()=>!TMR.holds(T,a)&&a.box.some(m=>m.from==='user'),first=()=>{
+    if(!ask){ttCalled(a,tool,x,null);return;}
+    TMR.called(T,a,h.n);ttReply({to:a,n:h.n,say:TMR.answerFirst(a,h.n)});};
+  if(unread()){first();return;}
+  h.look={tool,x};
+  ttMocks(a,ask?ttQuestion(x):null).then(l=>{h.look=null;if(TT===T&&a.t===t&&t.tmHold===h){
     /* paused meanwhile: it is held too, but for a question about its mockups */
-    if(T.paused&&!l&&tool!=='ask_user'&&!ttOver())ttKeepBack(a,{tool,x});else ttCalled(a,tool,x,l);}});}
-/* fresh: the mockups that nobody asked about (ttMocks), or null */
+    const was=unread();if(T.paused&&(!l||was)&&!ask&&!ttOver())ttKeepBack(a,{tool,x});else if(was)first();else ttCalled(a,tool,x,l);}});}
+/* fresh: the mockups that the user is asked about now (ttMocks), or null */
 function ttCalled(a,tool,x,fresh){
   const T=TT,q=TMR.holds(T,a),n=a.t.tmHold.n;
   if(tool!=='ask_user'&&(q||fresh)){TMR.called(T,a,n);if(q)Object.assign(q,{n,tool});else ttAsk(a,{kind:'mockups',tool},fresh);return;}
@@ -446,8 +455,9 @@ function ttCalled(a,tool,x,fresh){
     else if(tool==='finish_work'){T.queue=T.queue.filter(b=>b!==a);a.sure=false;a.step='building';}}
   if(ttTalk(a,tool,x))return;
   const f=TT_TOOLS[a.role][tool];if(f)f(a,x,fresh);else ttNo(a,'That cannot be done now. Call get_work.');}
+const ttQuestion=x=>({text:ttText(x.question),choices:(Array.isArray(x.choices)?x.choices:[]).map(ttText).filter(Boolean)});
 /* the tools of all roles, then each role's own */
-const TT_ALL={ask_user:(a,x,fresh)=>ttAsk(a,{kind:'ask',tool:'ask_user',text:ttText(x.question),choices:(Array.isArray(x.choices)?x.choices:[]).map(ttText).filter(Boolean)},fresh)};
+const TT_ALL={ask_user:(a,x,fresh)=>ttAsk(a,{kind:'ask',tool:'ask_user',...ttQuestion(x)},fresh)};
 const TT_TOOLS={
   orchestrator:{...TT_ALL,set_plan:ttPlan,give_file:ttGiveFile,change_task:ttChange,accept:ttAccept,goal_met:ttDone,ship:a=>ttNo(a,'The work is not in the project yet. Call goal_met first, when every task is merged, and then ship.')},
   builder:{...TT_ALL,finish_work:ttFinish,open_reviewers:ttLooks},reviewer:{...TT_ALL,finish_work:ttReport},git:{...TT_ALL,finish_work:ttSolved}};
@@ -457,18 +467,21 @@ const TT_TOOLS={
    says what is on them), so they outlive the call, the program and the window ---- */
 /* a note or a notice to those who know of question q */
 function ttTell(q,kind,text){for(const id of q.told||[]){const b=TT.agents.find(a=>a.id===id);if(TMR.live(b))ttSend(b,{kind,from:'',text});}}
-/* the mockups in a's folder that nobody asked about, with their copies in the project: {files, at}, or null. at: from when
-   on the next ones count, once the question is there */
-async function ttMocks(a){
-  const T=TT,H=desktop.nova,at=Date.now(),since=a.mocks;let l=[],copies=[];
-  try{l=await T.git(()=>H.teamMockups(a.dir,since));}catch{log.warn('agents','mockups could not be looked for');}
-  if(!l.length)return null;
-  try{copies=await T.git(()=>H.teamMockupsCopy(a.dir,since,T.cwd,TMR.folder(ttTask(a)||{id:a.id})));}catch{log.warn('agents','mockups could not be copied');}
-  return{at,files:l.map(file=>({file,at:copies.find(c=>c.file===file)?.at||''}))};}
+/* every mockup in a's folder, or null when Nova could not look */
+async function ttMockups(T,a){try{return await T.git(()=>desktop.nova.teamMockups(a.dir));}catch{log.warn('agents','mockups could not be looked for');return null;}}
+/* the mockups in a's folder that the user is asked about now (TMR.mockPick; ask: a's own question, or null), with their copies in
+   the project: {files}, or null */
+async function ttMocks(a,ask){
+  const T=TT,all=await ttMockups(T,a);if(!all)return null;
+  /* Nova could not look when its task began: what is there now counts as asked about */
+  if(!a.mocked){a.mocked=all;return null;}
+  const l=TMR.mockPick(a.mocked,all,ask);let copies=[];if(!l.length)return null;
+  try{copies=await T.git(()=>desktop.nova.teamMockupsCopy(a.dir,l,T.cwd,TMR.folder(ttTask(a)||{id:a.id})));}catch{log.warn('agents','mockups could not be copied');}
+  return{files:l.map(file=>({file,at:copies.find(c=>c.file===file)?.at||''}))};}
 function ttAsk(a,x,fresh){
   const T=TT,t=a.t,r=TMR.askUser(T,a,t.tmHold.n,{...x,files:fresh?.files,at:Date.now()});
   if(!r.ok)return ttNo(a,r.why);if(r.say){ttReply({to:a,n:t.tmHold.n,say:r.say});return;}
-  if(fresh)a.mocks=fresh.at;if(r.again){ttPaint();return;}
+  if(fresh)a.mocked=TMR.add(a.mocked,fresh.files.map(f=>f.file));if(r.again){ttPaint();return;}
   const q=r.q,n=q.files.length;q.told=TMR.tells(T,a).map(b=>b.id);log.info('agents','a team agent asks the user',{role:a.role,kind:q.kind,choices:q.choices.length,mockups:n});
   ttTell(q,'notice',`${TMR.who(a)} waits for the user${n?`: ${n} ${n===1?'mockup to look at':'mockups to choose from'}`:''}.${q.kind==='ask'?' It asked:\n'+q.text:''}\n\nThe others go on, and you hear the answer. Call get_work.`);
   for(const f of fresh?.files||[])if(f.at)T.shown=TMR.add(T.shown||[],[f.at.split('/').slice(0,2).join('/')]);

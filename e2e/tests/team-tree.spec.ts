@@ -297,16 +297,16 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', 'one.html'), 'utf8')).toBe('<p>mine</p>\n');
       expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', '2', 'two.html'), 'utf8')).toBe('<p>two</p>\n');
       // Send in the preview that Nova opened would answer it: not by Nova AI, and not by a script's click
-      const two = "[...svPreviews()[0]?.el.querySelectorAll('.sv-mk')??[]].find(b=>b.dataset.mk.endsWith('two.html'))", send = "svPreviews()[0].el.querySelector('[data-wv=send]')";
+      const mk = (name: string) => `[...svPreviews()[0]?.el.querySelectorAll('.sv-mk')??[]].find(b=>b.dataset.mk.endsWith('${name}'))`, two = mk('two.html'), three = mk('three.html'), send = "svPreviews()[0].el.querySelector('[data-wv=send]')";
       await expect.poll(() => js(page, `!!${two}`)).toBe(true);
       // the first click shows a mockup, the second one picks it
-      const pick = async () => {
-        await js(page, `(${two}.click(),1)`);
-        await expect.poll(() => js(page, `${two}.classList.contains('cur')`)).toBe(true);
+      const pick = async (one: string) => {
+        await js(page, `(${one}.click(),1)`);
+        await expect.poll(() => js(page, `${one}.classList.contains('cur')`)).toBe(true);
         expect(await js(page, `${send}.disabled`)).toBe(true);
-        await js(page, `(${two}.click(),1)`);
+        await js(page, `(${one}.click(),1)`);
       };
-      await pick();
+      await pick(two);
       await expect.poll(() => js(page, `${send}.disabled`)).toBe(false);
       expect((await js<{ error?: string }>(page, `novaRunTool('use_app',{action:'press',ref:seeRef(${send})})`)).error).toContain('only you choose');
       await js(page, `(${send}.click(),1)`);
@@ -319,18 +319,30 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await card.getByRole('textbox').fill('but rounder');
       await card.getByRole('button', { name: 'two.html' }).click();
       expect(await t.reply(out)).toMatch(/mockups\/two\.html[^]*but rounder[^]*finish_work was not carried out/);
-      // it changed them, and is asked about them again: the user's own click on Send answers too
-      await page.waitForTimeout(50);
+      // it writes them again, with two new ones: only these are asked about. The user's own click on Send answers too
       await t.write('b1', 'mockups/one.html', '<p>one, rounder</p>\n');
       await t.write('b1', 'mockups/two.html', '<p>two, rounder</p>\n');
+      await t.write('b1', 'mockups/three.html', '<p>three</p>\n');
+      await t.write('b1', 'mockups/four.html', '<p>four</p>\n');
       const again = await t.ask('b1', 'finish_work', { result: 'Done' });
       await t.at('b1', 'Waits for you');
-      await t.card('b1');
-      await expect.poll(() => js(page, `!!${two}&&!${two}.classList.contains('cur')`)).toBe(true);
-      await pick();
+      await expect((await t.card('b1')).getByRole('button')).toHaveText(['Open the mockups', 'four.html', 'three.html', 'Write an answer']);
+      expect(fs.readdirSync(path.join(t.dir, 'mockups', 'Task-1')).sort()).toEqual(['2', 'four.html', 'one.html', 'three.html']);
+      await expect.poll(() => js(page, `!!${three}&&!${three}.classList.contains('cur')`)).toBe(true);
+      await pick(three);
       await page.locator('.k-preview [data-wv=send]').click();
-      expect(await t.reply(again)).toMatch(/mockups\/two\.html[^]*finish_work was not carried out/);
+      expect(await t.reply(again)).toMatch(/mockups\/three\.html[^]*finish_work was not carried out/);
       expect(await js(page, `${send}.disabled`)).toBe(true);
+      // one that it changed comes back when its own question names it, as it is now
+      const named = await t.ask('b1', 'ask_user', { question: 'Is two.html round enough?', choices: ['Yes', 'No'] });
+      await t.at('b1', 'Waits for you');
+      expect(await js(page, "TMR.asks(TT)[0].files")).toEqual([{ file: 'mockups/two.html', at: 'mockups/Task-1/two.html' }]);
+      expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', 'two.html'), 'utf8')).toBe('<p>two, rounder</p>\n');
+      expect(fs.readFileSync(path.join(t.dir, 'mockups', 'Task-1', '2', 'two.html'), 'utf8')).toBe('<p>two</p>\n');
+      const last = await t.card('b1');
+      await page.locator('.tm-sb').click();
+      await last.getByRole('button', { name: 'Yes' }).click();
+      expect(await t.reply(named)).toMatch(/Is two\.html round enough[^]*Yes/);
       // chosen: now it can hand in
       expect(await t.call('b1', 'finish_work', { result: 'Done' })).not.toMatch(/^ERR/);
       await t.at('b1', 'In review');

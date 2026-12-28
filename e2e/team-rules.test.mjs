@@ -140,6 +140,18 @@ test('ready: what waits for nothing that is not done, in the order of the plan',
   assert.deepEqual(TMR.ready([]), []);
 });
 
+test('mockPick: what was never asked about, and what the question of a builder names', () => {
+  const pages = ['mocks/n.htm', 'mockups/a.html', 'mockups/data.html', 'mockups/r/b.html', 'mockups/x-a.html'], all = pages.slice(1), pick = (text, ...choices) => TMR.mockPick(all, pages, { text, choices });
+  assert.deepEqual(TMR.mockPick([], pages, null), pages); assert.deepEqual(TMR.mockPick(all, pages, null), ['mocks/n.htm']); assert.deepEqual(TMR.mockPick(pages, pages, null), []);
+  assert.deepEqual(TMR.mockPick(['mockups/gone.html'], [], { text: 'gone.html', choices: [] }), []);
+  assert.deepEqual(pick('Which font?', 'Serif'), ['mocks/n.htm']);
+  assert.deepEqual(pick('Is A.html right?'), ['mocks/n.htm', 'mockups/a.html']); assert.deepEqual(pick('Which?', 'mockups/r/b.html', 'data.html.'), ['mocks/n.htm', 'mockups/data.html', 'mockups/r/b.html']);
+  /* a name inside a longer one is another file; a Hebrew letter before it is only the word for "in" */
+  assert.deepEqual(pick('x-a.html'), ['mocks/n.htm', 'mockups/x-a.html']); assert.deepEqual(pick('\u05d1-a.html'), ['mocks/n.htm', 'mockups/a.html']);
+  assert.deepEqual(TMR.mockPick(pages, pages, { text: 'n.html', choices: [] }), []);
+  /* signs in a name are only signs */
+  assert.deepEqual(TMR.mockPick(['mockups/a(1)+.html'], ['mockups/a(1)+.html'], { text: 'See a(1)+.html', choices: [] }), ['mockups/a(1)+.html']);
+});
 test('outside: every changed file that nobody gave the builder, but no mockups', () => {
   assert.deepEqual(TMR.outside(['Src/Login/A.ts', 'src/log.ts', 'package.json'], ['src\\login\\']), ['src/log.ts', 'package.json']);
   assert.deepEqual(TMR.outside(['mockups/r1/a.html', 'Mocks/b.html', 'src/mockups/c.html', 'mockups.md'], ['lib']), ['src/mockups/c.html', 'mockups.md']);

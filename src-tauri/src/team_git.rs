@@ -14,6 +14,7 @@
 //! All of it goes through `git` below, never through Ship's `git::run`. An error is a sentence for the user or an agent:
 //! no path, no file name and nothing of what Git said.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -2860,9 +2861,9 @@ fn millis(t: SystemTime) -> u64 {
     t.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
-/// The mockups (HTML files) in a worktree that were saved after `ms`, with forward slashes, in order.
-pub fn mockups_since(dir: &str, ms: u64) -> Vec<String> {
-    mock_files(Path::new(dir), MOCKUPS_MOST).0.into_iter().filter(|f| f.is_page() && f.at > ms).map(|f| f.path).collect()
+/// Every mockup (HTML file) in a worktree, with forward slashes, in order.
+pub fn mockups(dir: &str) -> Vec<String> {
+    mock_files(Path::new(dir), MOCKUPS_MOST).0.into_iter().filter(MockFile::is_page).map(|f| f.path).collect()
 }
 
 /// A file in one of the folders for mockups.
@@ -2890,7 +2891,6 @@ impl MockFile {
 fn mock_files(dir: &Path, most: usize) -> (Vec<MockFile>, bool) {
     let mut out = Vec::new();
     let mut todo: Vec<String> = MOCKUPS.iter().map(|x| x.to_string()).collect();
-    let now = millis(SystemTime::now());
     let (mut seen, mut more) = (0, false);
     'all: while let Some(at) = todo.pop() {
         let full = dir.join(&at);
@@ -2911,9 +2911,8 @@ fn mock_files(dir: &Path, most: usize) -> (Vec<MockFile>, bool) {
                     todo.push(path);
                 }
             } else if m.is_file() {
-                // a copy keeps the time of its original, and only its own beginning is new. A time that has not come yet
-                // says nothing, or the file would be new for ever
-                let at = [m.modified(), m.created()].into_iter().flatten().map(millis).filter(|t| *t <= now).max().unwrap_or(0);
+                // a copy keeps the time of its original, and only its own beginning is new
+                let at = [m.modified(), m.created()].into_iter().flatten().map(millis).max().unwrap_or(0);
                 out.push(MockFile { path, len: m.len(), at });
             }
         }
@@ -2929,15 +2928,17 @@ pub struct Copied {
     pub at: String,
 }
 
-/// Copies the mockups a builder saved after `ms` in its worktree `dir` into the project's own `mockups/<folder>/`, where
-/// Nova's preview shows them, and names them. What they can load comes along, however old it is: the preview gives a page
-/// the files of its own folder and below. Never over a file: when one is there that is not the same, all of them go into
-/// `mockups/<folder>/2/` (3 and so on), so that they stay together.
-pub fn mockups_copy(dir: &str, ms: u64, top: &str, folder: &str) -> Result<Vec<Copied>, String> {
-    copy_mockups(dir, ms, top, folder, CAPS)
+/// Copies these mockups (`pages`, as `mockups` names them) of a builder's worktree `dir` into the project's own
+/// `mockups/<folder>/`, where Nova's preview shows them, and names them. What they can load comes along: the preview gives a
+/// page the files of its own folder and below. A page that is there already, or in one of the numbered folders below, is not
+/// copied again when all it can load is the same there too: another page beside it counts for nothing. Never over a file:
+/// when one is in the way that is not the same, all that have to be copied go into `mockups/<folder>/2/` (3 and so on), so
+/// that they stay together.
+pub fn mockups_copy(dir: &str, pages: &[String], top: &str, folder: &str) -> Result<Vec<Copied>, String> {
+    copy_mockups(dir, pages, top, folder, CAPS)
 }
 
-fn copy_mockups(dir: &str, ms: u64, top: &str, folder: &str, caps: Caps) -> Result<Vec<Copied>, String> {
+fn copy_mockups(dir: &str, pages: &[String], top: &str, folder: &str, caps: Caps) -> Result<Vec<Copied>, String> {
     if !Path::new(top).is_absolute() || !Path::new(top).is_dir() {
         return Err("This folder was not found.".into());
     }
@@ -2958,15 +2959,36 @@ fn copy_mockups(dir: &str, ms: u64, top: &str, folder: &str, caps: Caps) -> Resu
     if is_link(&top.join("mockups")) || is_link(&root) {
         return Err(NO_MOCKUPS.into());
     }
-    let mut all = mock_files(&dir, MOCKUPS_MOST).0;
-    let pages: Vec<String> = all.iter().filter(|f| f.is_page() && f.at > ms).map(|f| f.path.clone()).collect();
-    if pages.is_empty() {
-        return Ok(vec![]);
-    }
-    let folders: BTreeSet<String> = all.iter().filter(|f| f.is_page() && f.at > ms).map(|f| f.folder().to_string()).collect();
-    all.retain(|f| f.at > ms || !f.is_page() && folders.iter().any(|d| f.path.starts_with(d.as_str())));
-    // as far as the size goes: the pages first, then what else is new
-    all.sort_by_key(|f| (!f.is_page(), f.at <= ms));
+    let there = mock_files(&dir, MOCKUPS_MOST).0;
+    // only what is a mockup of this worktree, whatever was asked for
+    let pages: Vec<&MockFile> = there.iter().filter(|f| f.is_page() && pages.contains(&f.path)).collect();
+    // where a file comes from, and its name in the copy
+    let split = |p: &str| match p.strip_prefix("mockups/") {
+        Some(x) => (dir.join("mockups"), x.to_string()),
+        None => (dir.clone(), p.to_string()),
+    };
+    let numbered = |n: usize| if n == 1 { root.clone() } else { root.join(n.to_string()) };
+    // no link and no file where one of its folders has to be
+    let open = |to: &Path, name: &str| {
+        Path::new(name).ancestors().skip(1).all(|a| fs::symlink_metadata(to.join(a)).map_or(true, |m| m.is_dir() && !m.is_symlink()))
+    };
+    let same = |f: &MockFile, to: &Path| {
+        let (from, name) = split(&f.path);
+        let (a, b) = (from.join(&name), to.join(&name));
+        let len = |p: &Path| fs::symlink_metadata(p).ok().filter(|m| m.is_file()).map(|m| m.len());
+        open(to, &name) && len(&b).is_some() && len(&a) == len(&b) && matches!((fs::read(a), fs::read(b)), (Ok(a), Ok(b)) if a == b)
+    };
+    let free = |f: &MockFile, to: &Path| {
+        let name = split(&f.path).1;
+        open(to, &name) && fs::symlink_metadata(to.join(&name)).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) || same(f, to)
+    };
+    let loads = |p: &MockFile, f: &MockFile| !f.is_page() && f.path.starts_with(p.folder());
+    let is = |p: &MockFile, to: &Path| same(p, to) && there.iter().filter(|f| loads(p, f)).all(|f| same(f, to));
+    let places: Vec<Option<usize>> = pages.iter().map(|p| (1..100).find(|n| is(p, &numbered(*n)))).collect();
+    let new: Vec<&MockFile> = pages.iter().zip(&places).filter(|(_, n)| n.is_none()).map(|(p, _)| *p).collect();
+    // as far as the size goes: the pages first, then what they can load, the newest first
+    let mut all: Vec<&MockFile> = there.iter().filter(|f| new.iter().any(|p| p.path == f.path || loads(p, f))).collect();
+    all.sort_by_key(|f| if f.is_page() { (0, Reverse(0)) } else { (1, Reverse(f.at)) });
     let (n, mut size) = (all.len(), 0);
     all.retain(|f| {
         let fits = f.len <= caps.one && size + f.len <= caps.all;
@@ -2976,36 +2998,20 @@ fn copy_mockups(dir: &str, ms: u64, top: &str, folder: &str, caps: Caps) -> Resu
     if all.len() < n {
         tracing::warn!(area = "team", files = n, left = n - all.len(), "mockups: some are too large to copy");
     }
-    // where each comes from, and its name in the copy
-    let split = |p: &str| match p.strip_prefix("mockups/") {
-        Some(x) => (dir.join("mockups"), x.to_string()),
-        None => (dir.clone(), p.to_string()),
-    };
-    let list: Vec<(PathBuf, String)> = all.iter().map(|f| split(&f.path)).collect();
-    let same = |from: &Path, to: &Path, name: &str| {
-        let (a, b) = (from.join(name), to.join(name));
-        let len = |p: &Path| fs::symlink_metadata(p).ok().filter(|m| m.is_file()).map(|m| m.len());
-        len(&b).is_some() && len(&a) == len(&b) && matches!((fs::read(a), fs::read(b)), (Ok(a), Ok(b)) if a == b)
-    };
-    let free = |from: &Path, to: &Path, name: &str| {
-        let folders = Path::new(name).ancestors().skip(1).all(|a| fs::symlink_metadata(to.join(a)).map_or(true, |m| m.is_dir() && !m.is_symlink()));
-        folders && (fs::symlink_metadata(to.join(name)).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) || same(from, to, name))
-    };
-    let (n, to) = (1..100)
-        .map(|n| (n, if n == 1 { root.clone() } else { root.join(n.to_string()) }))
-        .find(|(_, to)| list.iter().all(|(from, name)| free(from, to, name)))
-        .ok_or(NO_MOCKUPS)?;
-    for (from, name) in &list {
+    let to = (1..100).find(|n| all.iter().all(|f| free(f, &numbered(*n)))).ok_or(NO_MOCKUPS)?;
+    for f in &all {
+        let (from, name) = split(&f.path);
         // one that cannot be copied is told below
-        let _ = copy_new(from, &to, name);
+        let _ = copy_new(&from, &numbered(to), &name);
     }
-    let sub = if n == 1 { String::new() } else { format!("{n}/") };
     Ok(pages
-        .into_iter()
-        .map(|file| {
-            let (from, name) = split(&file);
-            let at = if same(&from, &to, &name) { format!("mockups/{folder}/{sub}{name}") } else { String::new() };
-            Copied { file, at }
+        .iter()
+        .zip(places)
+        .map(|(p, place)| {
+            let n = place.unwrap_or(to);
+            let sub = if n == 1 { String::new() } else { format!("{n}/") };
+            let at = if place.is_some() || same(p, &numbered(n)) { format!("mockups/{folder}/{sub}{}", split(&p.path).1) } else { String::new() };
+            Copied { file: p.path.clone(), at }
         })
         .collect())
 }
@@ -7032,59 +7038,44 @@ mod tests {
         assert!(ok);
     }
 
-    /// The time as the page has it, with everything written so far before it.
-    fn now_ms() -> u64 {
-        std::thread::sleep(Duration::from_millis(20));
-        let ms = millis(SystemTime::now());
-        std::thread::sleep(Duration::from_millis(20));
-        ms
-    }
-
     #[test]
-    fn mockups_since_sees_new_pages_only() {
+    fn mockups_are_the_pages_in_their_folders() {
         let l = Lab::new();
         l.put("mockups/old.html", "old\n");
-        l.put("mockups/changed.html", "one\n");
         l.commit("mockups");
         l.put(".gitignore", "mockups/\n");
         let (d, _) = l.tree("b1");
-        assert_eq!(mockups_since(s(&d), 0), ["mockups/changed.html", "mockups/old.html"]);
-        let ms = now_ms();
-        assert_eq!(mockups_since(s(&d), ms), Vec::<String>::new());
-        put(&d, "mockups/changed.html", "two\n");
+        assert_eq!(mockups(s(&d)), ["mockups/old.html"]);
         put(&d, "mockups/round 2/\u{5d0}.HTM", "x\n");
         put(&d, "mocks/a.html", "x\n");
         // not pages, or not in the folders for them
         for f in ["mockups/a.css", "mockups/html", "src/mockups/x.html", "page.html", "mockups/node_modules/p/i.html", "mockups/.git2/x.html"] {
             put(&d, f, "x\n");
         }
-        assert_eq!(mockups_since(s(&d), ms), ["mocks/a.html", "mockups/changed.html", "mockups/round 2/\u{5d0}.HTM"]);
-        assert_eq!(mockups_since(s(&d), now_ms()), Vec::<String>::new());
-        // a file with a time that has not come yet would be new for ever
-        let f = File::options().write(true).open(d.join("mocks/a.html")).unwrap();
-        f.set_modified(SystemTime::now() + Duration::from_secs(9999)).unwrap();
-        assert_eq!(mockups_since(s(&d), now_ms()), Vec::<String>::new());
-        // an old file that was copied here just now is new here
-        let ms = now_ms();
-        put(&d, "mocks/copy.html", "x\n");
-        File::options().write(true).open(d.join("mocks/copy.html")).unwrap().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000)).unwrap();
-        assert_eq!(mockups_since(s(&d), ms), ["mocks/copy.html"]);
-        assert_eq!(mockups_since(s(&l.dir.path().join("nothing")), 0), Vec::<String>::new());
+        assert_eq!(mockups(s(&d)), ["mocks/a.html", "mockups/old.html", "mockups/round 2/\u{5d0}.HTM"]);
+        assert_eq!(mockups(s(&l.dir.path().join("nothing"))), Vec::<String>::new());
     }
 
     #[test]
-    fn mockups_since_never_follows_a_link() {
+    fn mockups_are_never_looked_for_through_a_link() {
         let l = Lab::new();
         let far = l.dir.path().join("far");
         put(&far, "x.html", "x\n");
         l.put("mockups/a.html", "a\n");
         junction(&l.top.join("mockups").join("far"), &far);
         junction(&l.top.join("mocks"), &far);
-        assert_eq!(mockups_since(l.t(), 0), ["mockups/a.html"]);
+        assert_eq!(mockups(l.t()), ["mockups/a.html"]);
     }
 
     fn at(l: &[Copied]) -> Vec<(&str, &str)> {
         l.iter().map(|c| (c.file.as_str(), c.at.as_str())).collect()
+    }
+    /// All the mockups there are, or these.
+    fn copy_all(d: &Path, top: &str, folder: &str) -> Result<Vec<Copied>, String> {
+        mockups_copy(s(d), &mockups(s(d)), top, folder)
+    }
+    fn copy_these(d: &Path, pages: &[&str], l: &Lab) -> Vec<Copied> {
+        mockups_copy(s(d), &pages.iter().map(|p| p.to_string()).collect::<Vec<_>>(), l.t(), "Login").unwrap()
     }
 
     #[test]
@@ -7092,11 +7083,10 @@ mod tests {
         let l = Lab::new();
         l.put("mockups/a.html", "the user's\n");
         let (d, _) = l.tree("b1");
-        let ms = now_ms();
         for (f, x) in [("mockups/a.html", "one\n"), ("mockups/r/b.html", "two\n"), ("mockups/a.css", "css\n"), ("mocks/a.html", "three\n")] {
             put(&d, f, x);
         }
-        let copy = || mockups_copy(s(&d), ms, l.t(), "Login").unwrap();
+        let copy = || copy_all(&d, l.t(), "Login").unwrap();
         let first = [("mocks/a.html", "mockups/Login/mocks/a.html"), ("mockups/a.html", "mockups/Login/a.html"), ("mockups/r/b.html", "mockups/Login/r/b.html")];
         assert_eq!(at(&copy()), first);
         assert_eq!(read(l.top.join("mockups/Login/r/b.html")), "two\n");
@@ -7107,14 +7097,49 @@ mod tests {
         let before = files(&l.top, &[".git"]);
         assert_eq!(at(&copy()), first);
         assert_eq!(files(&l.top, &[".git"]), before);
-        // another version, and one the user changed: all go into a folder of their own, together
+        // another version goes into a folder of its own, with its files. The others stay where they are
         put(&d, "mockups/a.html", "newer\n");
-        assert_eq!(at(&copy())[1], ("mockups/a.html", "mockups/Login/2/a.html"));
-        assert_eq!(read(l.top.join("mockups/Login/2/a.css")), "css\n");
+        let next = [first[0], ("mockups/a.html", "mockups/Login/2/a.html"), first[2]];
+        assert_eq!(at(&copy()), next);
+        assert_eq!(names(&l.top.join("mockups/Login/2")), ["a.css", "a.html"]);
         assert_eq!(read(l.top.join("mockups/Login/a.html")), "one\n");
+        assert_eq!(at(&copy()), next);
+        // the user changed what it loads there: a new place, and theirs stays
         l.put("mockups/Login/2/a.css", "mine\n");
         assert_eq!(at(&copy())[1].1, "mockups/Login/3/a.html");
         assert_eq!(read(l.top.join("mockups/Login/2/a.css")), "mine\n");
+    }
+
+    #[test]
+    fn a_mockup_is_copied_again_only_when_it_looks_different() {
+        let l = Lab::new();
+        let (d, _) = l.tree("b1");
+        for (f, x) in [("mockups/a.html", "a\n"), ("mockups/b.html", "b\n"), ("mockups/a.css", "css\n"), ("mockups/r/c.html", "c\n")] {
+            put(&d, f, x);
+        }
+        let all = ["mockups/a.html", "mockups/b.html", "mockups/r/c.html"];
+        copy_these(&d, &all, &l);
+        let login = l.top.join("mockups/Login");
+        // only another page changed: b stays where it is, and only a goes on
+        put(&d, "mockups/a.html", "a 2\n");
+        assert_eq!(at(&copy_these(&d, &["mockups/b.html"], &l)), [("mockups/b.html", "mockups/Login/b.html")]);
+        assert!(!login.join("2").exists());
+        assert_eq!(at(&copy_these(&d, &all, &l)).iter().map(|x| x.1).collect::<Vec<_>>(), ["mockups/Login/2/a.html", "mockups/Login/b.html", "mockups/Login/r/c.html"]);
+        assert_eq!(names(&login.join("2")), ["a.css", "a.html"]);
+        // only the stylesheet changed: the user must not see the old look. It is nothing to a page in a folder below
+        put(&d, "mockups/a.css", "css 2\n");
+        assert_eq!(at(&copy_these(&d, &["mockups/b.html", "mockups/r/c.html"], &l)), [("mockups/b.html", "mockups/Login/3/b.html"), ("mockups/r/c.html", "mockups/Login/r/c.html")]);
+        assert_eq!(names(&login.join("3")), ["a.css", "b.html"]);
+        assert_eq!((read(login.join("3/a.css")), read(login.join("a.css"))), ("css 2\n".into(), "css\n".into()));
+        // a file it had not before comes beside it, and nothing else moves
+        put(&d, "mockups/r/c.css", "new\n");
+        assert_eq!(at(&copy_these(&d, &["mockups/r/c.html"], &l)), [("mockups/r/c.html", "mockups/Login/r/c.html")]);
+        assert_eq!(read(login.join("r/c.css")), "new\n");
+        // back as it was: the first place has it
+        put(&d, "mockups/a.css", "css\n");
+        put(&d, "mockups/a.html", "a\n");
+        assert_eq!(at(&copy_these(&d, &["mockups/a.html"], &l)), [("mockups/a.html", "mockups/Login/a.html")]);
+        assert!(!login.join("4").exists());
     }
 
     #[test]
@@ -7123,41 +7148,50 @@ mod tests {
         let (d, _) = l.tree("b1");
         put(&d, "mockups/a.html", "a\n");
         for bad in ["", ".", "..", "a/b", "a\\b", "../x", "C:", "C:\\x", "x:y", "x.", "x ", "/x"] {
-            assert!(mockups_copy(s(&d), 0, l.t(), bad).is_err(), "{bad}");
+            assert!(copy_all(&d, l.t(), bad).is_err(), "{bad}");
         }
         // names Windows keeps for devices, also with an ending
         for bad in ["con", "CON", "nul.x", "Aux", "prn", "com1", "LPT9.html", "com\u{b9}", "conin$"] {
-            assert!(mockups_copy(s(&d), 0, l.t(), bad).is_err(), "{bad}");
+            assert!(copy_all(&d, l.t(), bad).is_err(), "{bad}");
         }
-        assert!(mockups_copy(s(&d), 0, "proj", "T").is_err());
+        assert!(copy_all(&d, "proj", "T").is_err());
         // only from a worktree of Nova's, and only into the project it belongs to
         let (other, own) = (l.dir.path().join("other"), l.dir.path().join("own"));
         put(&other, "mockups/a.html", "a\n");
         put(&own, "mockups/a.html", "a\n");
         git(&other, &["init", "--quiet"]);
         for (from, to) in [(&other, &l.top), (&l.top, &l.top), (&own, &l.top), (&d, &other), (&d, &own), (&d, &d)] {
-            assert!(mockups_copy(s(from), 0, s(to), "T").is_err(), "{from:?} {to:?}");
+            assert!(copy_all(from, s(to), "T").is_err(), "{from:?} {to:?}");
             assert!(!to.join("mockups/T").exists());
         }
         assert!(!l.top.join("mockups").exists());
-        // nothing new, nothing made
-        assert_eq!(mockups_copy(s(&d), now_ms(), l.t(), "T").unwrap(), []);
+        // nothing asked for, or only what is no mockup of its folder: nothing made
+        put(&d, "mockups/a.css", "css\n");
+        put(&d, "page.html", "x\n");
+        assert_eq!(copy_these(&d, &[], &l), []);
+        assert_eq!(copy_these(&d, &["mockups/none.html", "mockups/a.css", "page.html", "../b1/mockups/a.html", "mockups/../mockups/a.html", "mockups\\a.html"], &l), []);
         assert!(!l.top.join("mockups").exists());
         // a file where a folder has to be: beside it
         l.put("mockups/T/r", "a file\n");
         put(&d, "mockups/r/b.html", "b\n");
-        assert_eq!(at(&mockups_copy(s(&d), 0, l.t(), "T").unwrap())[1].1, "mockups/T/2/r/b.html");
+        assert_eq!(at(&copy_all(&d, l.t(), "T").unwrap())[1].1, "mockups/T/2/r/b.html");
         // never through a link
         let far = l.dir.path().join("far");
         fs::create_dir(&far).unwrap();
         junction(&l.top.join("mockups").join("U"), &far);
-        assert!(mockups_copy(s(&d), 0, l.t(), "U").is_err());
+        assert!(copy_all(&d, l.t(), "U").is_err());
         fs::create_dir(l.top.join("mockups/V")).unwrap();
         junction(&l.top.join("mockups").join("V").join("r"), &far);
-        assert_eq!(at(&mockups_copy(s(&d), 0, l.t(), "V").unwrap())[1].1, "mockups/V/2/r/b.html");
+        assert_eq!(at(&copy_all(&d, l.t(), "V").unwrap())[1].1, "mockups/V/2/r/b.html");
+        // a page that is there already, but only behind a link
+        let far2 = l.dir.path().join("far2");
+        put(&far2, "b.html", "b\n");
+        fs::create_dir(l.top.join("mockups/W")).unwrap();
+        junction(&l.top.join("mockups").join("W").join("r"), &far2);
+        assert_eq!(at(&copy_all(&d, l.t(), "W").unwrap())[1].1, "mockups/W/2/r/b.html");
         fs::remove_dir_all(l.top.join("mockups")).unwrap();
         junction(&l.top.join("mockups"), &far);
-        assert!(mockups_copy(s(&d), 0, l.t(), "T").is_err());
+        assert!(copy_all(&d, l.t(), "T").is_err());
         assert_eq!(fs::read_dir(&far).unwrap().count(), 0);
     }
 
@@ -7175,31 +7209,23 @@ mod tests {
         l.put("mockups/far/z.css", "z\n");
         l.commit("mockups");
         let (d, _) = l.tree("b1");
-        let copy = |ms| mockups_copy(s(&d), ms, l.t(), "Login").unwrap();
-        let ms = now_ms();
         put(&d, "mockups/r/b.html", "one\n");
         put(&d, "mockups/r/b.css", "css\n");
-        assert_eq!(at(&copy(ms)), [("mockups/r/b.html", "mockups/Login/r/b.html")]);
+        let b = ["mockups/r/b.html"];
+        assert_eq!(at(&copy_these(&d, &b, &l)), [("mockups/r/b.html", "mockups/Login/r/b.html")]);
         // from its own folder and below, as the preview gives them to it, also what was there before
         assert_eq!(names(&l.top.join("mockups/Login")), ["r/b.css", "r/b.html", "r/img/x.png"]);
         // only the page is changed since then
-        let ms = now_ms();
         put(&d, "mockups/r/b.html", "two\n");
-        assert_eq!(at(&copy(ms)), [("mockups/r/b.html", "mockups/Login/2/r/b.html")]);
+        assert_eq!(at(&copy_these(&d, &b, &l)), [("mockups/r/b.html", "mockups/Login/2/r/b.html")]);
         let two = l.top.join("mockups/Login/2");
         assert_eq!(names(&two), ["r/b.css", "r/b.html", "r/img/x.png"]);
         assert_eq!((read(two.join("r/b.html")), read(two.join("r/b.css"))), ("two\n".into(), "css\n".into()));
-        // a page at the top has all of them below it, but no other page that is not new
-        let ms = now_ms();
+        // a page at the top has all of them below it, but no other page
         put(&d, "mockups/top.html", "top\n");
-        assert_eq!(at(&copy(ms)), [("mockups/top.html", "mockups/Login/top.html")]);
+        assert_eq!(at(&copy_these(&d, &["mockups/top.html"], &l)), [("mockups/top.html", "mockups/Login/top.html")]);
         assert_eq!(read(l.top.join("mockups/Login/shared.css")), "shared\n");
         assert!(l.top.join("mockups/Login/far/z.css").exists() && !l.top.join("mockups/Login/old.html").exists());
-        // no page, nothing to show
-        let ms = now_ms();
-        put(&d, "mockups/r/b.css", "newer\n");
-        assert_eq!(copy(ms), []);
-        assert!(!l.top.join("mockups/Login/3").exists() && read(two.join("r/b.css")) == "css\n");
     }
 
     #[test]
@@ -7221,20 +7247,21 @@ mod tests {
     fn mockups_are_copied_within_a_size() {
         let l = Lab::new();
         let (d, _) = l.tree("b1");
-        put(&d, "mockups/old.css", &"o".repeat(30));
-        let ms = now_ms();
+        // the older one comes first by its name
+        put(&d, "mockups/0old.css", &"o".repeat(30));
+        std::thread::sleep(Duration::from_millis(40));
         put(&d, "mockups/a.css", &"c".repeat(40));
         put(&d, "mockups/b.html", &"b".repeat(50));
         put(&d, "mockups/big.html", &"x".repeat(101));
         put(&d, "mockups/z.html", &"z".repeat(5));
         let copy = |name: &str, one, all| {
-            let c = copy_mockups(s(&d), ms, l.t(), name, Caps { one, all }).unwrap();
+            let c = copy_mockups(s(&d), &mockups(s(&d)), l.t(), name, Caps { one, all }).unwrap();
             let there = names(&l.top.join("mockups").join(name));
             (c.into_iter().map(|c| !c.at.is_empty()).collect::<Vec<_>>(), there)
         };
         // one that is too large is named, without a copy
-        assert_eq!(copy("one", 100, 1000), (vec![true, false, true], ["a.css", "b.html", "old.css", "z.html"].map(String::from).to_vec()));
-        // the pages first, then what is new, then the rest, as far as it goes
+        assert_eq!(copy("one", 100, 1000), (vec![true, false, true], ["0old.css", "a.css", "b.html", "z.html"].map(String::from).to_vec()));
+        // the pages first, then what is newest, as far as it goes
         assert_eq!(copy("two", 100, 95), (vec![true, false, true], ["a.css", "b.html", "z.html"].map(String::from).to_vec()));
         assert_eq!(copy("three", 100, 54), (vec![true, false, false], ["b.html"].map(String::from).to_vec()));
     }

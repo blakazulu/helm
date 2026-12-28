@@ -83,6 +83,8 @@ async function ttPlaces(T,job,there){
   if(job?.kind==='next'&&there.has(b?.id))try{await T.git(()=>H.teamNext(T.cwd,T.id,b.id));}catch{}
   for(const a of T.agents.filter(a=>a.role==='builder')){
     if(!TMR.live(a))continue;
+    /* kept by a Nova without this list: what is there now counts as asked about */
+    if(a.mocks&&!a.mocked&&there.has(a.id))a.mocked=await ttMockups(T,a);
     if(a.step==='merged'){if(TMR.holds(T,a))a.lost=true;else ttLeave(a);continue;}
     if(a.step==='preparing'){
       a.waits='place';Object.assign(ttTask(a),{st:'next',by:''});if(there.has(a.id)&&a.dir&&a.base)continue;

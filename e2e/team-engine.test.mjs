@@ -54,7 +54,7 @@ afterEach(() => { const l = broken; broken = []; assert.deepEqual(l, []); });
    Once the last of its folders is gone `at` knows of no team any more, and says so to each
    A snapshot of the project is another commit once the project changed (w.edits: a result, or the user), and the same one until then */
 function world(opts = {}) {
-  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: null, toasts: [], sheets: [], held: new Set(), waits: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, copied: [], shown: [], logs: [], asked: [], picks: [], apr: [], trees: new Set(), past: new Map(), snaps: [], edits: 0, hooks: new Map(), kept: {}, gen: 0, clock: 1000 };
+  const calls = [], w = { calls, changed: {}, ver: {}, clash: {}, checks: [], check: () => ({ code: 0 }), refuse: null, results: [], settled: [], early: null, next: null, gone: null, toasts: [], sheets: [], held: new Set(), waits: [], typed: [], notes: [], opened: [], closed: [], pushes: [], mocks: {}, place: new Map(), copied: [], shown: [], logs: [], asked: [], picks: [], apr: [], trees: new Set(), past: new Map(), snaps: [], edits: 0, hooks: new Map(), kept: {}, gen: 0, clock: 1000 };
   /* no two moments are the same, so what came before a call and what came after it never mix */
   const now = () => ++w.clock;
   let busy = 0, heavy = 0;
@@ -89,6 +89,10 @@ function world(opts = {}) {
     m.has.add(key); const c = commit(); return { t: 'done', head: c, files: diff(old, m.now) };
   };
   const ver = (n) => w.ver[n] ?? 'v0';
+  /* the files in a builder's folders for mockups (w.mocks: {f, t}, t being what is in it, the last one counts), and those in the
+     project by their place (w.place). As in team_git.rs: a page is there already when it and the files it can load are the
+     same there, and the others go together into the first folder where nothing is in the way */
+  const mocks = (dir) => new Map((w.mocks[nameOf(dir)] ?? []).map((x) => [x.f, x.t])), isPage = (f) => /\.html?$/i.test(f), pagesOf = (m) => [...m.keys()].filter(isPage).sort();
   const nova = {
     teamOwn: async () => { if (!w.own) throw new Error('Not read.'); return w.own; },
     teamCan: git('can', () => { if (opts.cannot) throw new Error(opts.cannot); return { inner: 0 }; }),
@@ -134,10 +138,15 @@ function world(opts = {}) {
       if (w.others) (w.mocks[n] ??= []).push({ f: w.others, t: now() });
       return head();
     }),
-    teamMockups: git('mockups', (dir, ms) => { rule(ms > 1000, 'no time to look from'); if (w.noLook) throw new Error('Not read.'); return [...new Set((w.mocks[nameOf(dir)] ?? []).filter((x) => x.t > ms).map((x) => x.f))].sort(); }),
-    teamMockupsCopy: git('copy', (dir, ms, top, folder) => {
+    teamMockups: git('mockups', (dir) => { rule(w.trees.has(nameOf(dir)), 'looked for mockups in no folder of the team'); if (w.noLook) throw new Error('Not read.'); return pagesOf(mocks(dir)); }),
+    teamMockupsCopy: git('copy', (dir, pages, top, folder) => {
+      const m = mocks(dir); rule(Array.isArray(pages) && pages.length > 0 && pages.every((p) => isPage(p) && m.has(p)), 'copied no pages of its folder: ' + pages);
       rule(top === 'C:/p' && TMR.path(folder) !== null && !folder.includes('/'), 'copied to ' + folder); if (w.noCopy) throw new Error('No place.');
-      return [...new Set((w.mocks[nameOf(dir)] ?? []).filter((x) => x.t > ms).map((x) => x.f))].sort().map((file) => { const at = `mockups/${folder}/${file.slice(8)}`; w.copied.push(at); return { file, at }; });
+      const at = (n, f) => `mockups/${folder}/${n > 1 ? n + '/' : ''}${f.replace(/^mockups\//, '')}`, same = (n, f) => w.place.get(at(n, f)) === m.get(f), first = (ok) => { for (let n = 1; n < 100; n++) if (ok(n)) return n; return 0; };
+      const withFiles = (p) => [p, ...[...m.keys()].filter((f) => !isPage(f) && f.startsWith(p.slice(0, p.lastIndexOf('/') + 1)))], is = new Map(pages.map((p) => [p, first((n) => withFiles(p).every((f) => same(n, f)))]));
+      const go = [...new Set(pages.filter((p) => !is.get(p)).flatMap(withFiles))], to = first((n) => go.every((f) => !w.place.has(at(n, f)) || same(n, f)));
+      for (const f of go) if (!w.place.has(at(to, f))) { w.place.set(at(to, f), m.get(f)); w.copied.push(at(to, f)); }
+      return [...pages].sort().map((file) => ({ file, at: at(is.get(file) || to, file) }));
     }),
     teamResult: git('result', (top, team) => { mine(team, 'result'); const r = w.results.shift() ?? { t: 'put', files: ['a.txt'], failed: [], modes: [], before: 'before1', kept: [] }; if (r.t === 'put') { m.writing = false; m.part = r.failed.length > 0; if (r.files.length) { m.put = head(); w.edits++; } } return r; }),
     /* without force: only what is merged, or has nothing in it; and the merge folder when the project has all of it */
@@ -1033,7 +1042,7 @@ test('a mockup without a question: every call waits until the user chose, and no
   assert.equal(step(w, 'b1'), 'In review, round 1 of 3');
 });
 
-test('ask_user takes the new mockups along; what is saved after it is asked about again', async () => {
+test('ask_user takes the new mockups along; one that is saved again after it is not asked about again, a new one is', async () => {
   const w = await two();
   await w.get('b1'); mock(w, 'b1', 'x.html');
   await w.call('b1', 'ask_user', { question: 'Like this?', choices: ['Yes', 'No'] });
@@ -1043,14 +1052,84 @@ test('ask_user takes the new mockups along; what is saved after it is asked abou
   assert.notEqual((await w.call('b1', 'get_work')).text, '');
   assert.equal(w.E.TT.asks.length, 1);
   mock(w, 'b1', 'x.html');
-  assert.equal((await w.call('b1', 'get_work')).text, '');
-  assert.equal(TMR.asks(w.E.TT)[0].kind, 'mockups');
-  await answer(w, TMR.asks(w.E.TT)[0].id, { pick: 0 });
+  await w.call('b1', 'get_work');
+  assert.deepEqual([w.E.TT.asks.length, step(w, 'b1')], [1, 'Building']);
   /* an empty question covers nothing */
   mock(w, 'b1', 'z.html');
   assert.equal((await w.call('b1', 'ask_user', { question: ' ', choices: [] })).error, true);
   assert.equal((await w.call('b1', 'finish_work', { result: 'x' })).text, '');
-  has(w.list[0].choices.join(), 'z.html');
+  assert.deepEqual(w.list[0].choices, ['mockups/z.html', 'Something else']);
+});
+
+const filesOf = (w) => TMR.asks(w.E.TT).map((q) => q.files.map((f) => [f.file, f.at]));
+/* its call n ended before the answer came, and the program says so */
+const drops = (w, id) => { const b = w.a(id), n = b.t.tmHold.n; b.t.tmHold = null; w.E.ttOff(b, n); return n; };
+test('every mockup is written again and one is new: the user is asked about the new one alone', async () => {
+  const w = await two(); await w.get('b1');
+  mock(w, 'b1', 'a.html', 'b.html'); await w.call('b1', 'get_work'); await answer(w, 'q1', { pick: 0 });
+  /* the script that builds them runs again, twice */
+  for (let i = 0; i < 2; i++) { mock(w, 'b1', 'a.html', 'b.html'); await w.call('b1', 'get_work'); assert.equal(w.list.length, 0); }
+  mock(w, 'b1', 'a.html', 'b.html', 'c.html'); await w.call('b1', 'get_work');
+  assert.deepEqual(filesOf(w), [[['mockups/c.html', 'mockups/T1/c.html']]]);
+  assert.deepEqual(w.copied, ['mockups/T1/a.html', 'mockups/T1/b.html', 'mockups/T1/c.html'], 'nothing is copied twice');
+  assert.deepEqual(w.a('b1').mocked, ['mockups/a.html', 'mockups/b.html', 'mockups/c.html']);
+  await answer(w, 'q2', { pick: 0 }); has(w.a('b1').t.said.at(-1).text, 'call ask_user and name its file');
+});
+test('an edited mockup comes back when the question of its builder names it, and one that is not named stays away', async () => {
+  const w = await two(); await w.get('b1');
+  mock(w, 'b1', 'a.html', 'b.html', 'c.html'); await w.call('b1', 'get_work'); await answer(w, 'q1', { pick: 0 });
+  mock(w, 'b1', 'a.html', 'b.html');
+  await w.call('b1', 'ask_user', { question: 'I made A.html rounder. Is it right now?', choices: ['Yes', 'No, as in mockups/c.html'] });
+  /* a is another file now, and c is the one that is there */
+  assert.deepEqual(filesOf(w), [[['mockups/a.html', 'mockups/T1/2/a.html'], ['mockups/c.html', 'mockups/T1/c.html']]]);
+  await answer(w, 'q2', { pick: 0 });
+  await w.call('b1', 'ask_user', { question: 'Which font?', choices: ['Serif'] }); assert.deepEqual(filesOf(w), [[]]); await answer(w, 'q3', { pick: 0 });
+  /* only what it loads is changed: the user sees the new look, but Nova does not ask by itself */
+  mock(w, 'b1', 'a.css'); await w.call('b1', 'get_work'); assert.equal(w.list.length, 0);
+  await w.call('b1', 'ask_user', { question: 'And a.html now?', choices: [] }); assert.deepEqual(filesOf(w), [[['mockups/a.html', 'mockups/T1/2/a.html']]]); await answer(w, 'q4', { text: 'No' });
+  mock(w, 'b1', 'a.css'); await w.call('b1', 'ask_user', { question: 'And a.html with this?', choices: [] }); assert.deepEqual(filesOf(w), [[['mockups/a.html', 'mockups/T1/3/a.html']]]);
+});
+test('an answer of the user that the builder has not read comes before the look for mockups', async () => {
+  const lost = async () => { const w = await two(); await w.get('b1'); mock(w, 'b1', 'a.html'); await w.call('b1', 'ask_user', { question: 'Is a.html right?', choices: ['Yes'] }); drops(w, 'b1'); await answer(w, 'q1', { text: 'Bluer' }); mock(w, 'b1', 'a.html', 'b.html'); return w; };
+  const looks = (w) => w.calls.filter((c) => c.startsWith('mockups')).length;
+  const w = await lost(), n = looks(w); has(await w.get('b1'), 'Is a.html right?', 'Bluer'); assert.deepEqual([looks(w), w.list.length], [n, 0]);
+  await w.call('b1', 'get_work'); assert.deepEqual(filesOf(w), [[['mockups/b.html', 'mockups/T1/b.html']]]);
+  /* it hands in without having read it */
+  const v = await lost(); v.ver.b1 = 'v1'; v.changed.b1 = ['a']; const r = await v.call('b1', 'finish_work', { result: 'x' }); assert.equal(r.error, true); has(r.text, 'Call get_work'); assert.deepEqual([v.list.length, v.checks], [0, []]);
+  /* it asks the same again, or something else: it gets the answer, and the user no question */
+  for (const question of ['Is a.html right?', 'a.html or b.html?']) {
+    const u = await lost(), s = (await u.call('b1', 'ask_user', { question, choices: [] })).text; has(s, 'Bluer', 'did not ask'); assert.deepEqual([u.list.length, u.E.TT.asks.length, u.a('b1').box.length], [0, 1, 0]);
+    await u.call('b1', 'ask_user', { question, choices: [] }); assert.equal(filesOf(u)[0].at(-1)[0], 'mockups/b.html'); }
+  /* Nova hears that the answer was lost while it looks */
+  for (const [tool, x] of [['get_work', {}], ['ask_user', { question: 'And b.html?', choices: [] }]]) {
+    const l = await two(); await l.get('b1'); mock(l, 'b1', 'a.html'); await l.call('b1', 'ask_user', { question: 'Is a.html right?', choices: [] }); const k = l.a('b1').t.tmHold.n; await answer(l, 'q1', { text: 'Bluer' }); mock(l, 'b1', 'b.html');
+    const g = hold(l, 'teamMockups'), c = l.call('b1', tool, x); await spin(() => g.in); l.E.ttOff(l.a('b1'), k); g.go(); await c; await l.rest(); has(l.a('b1').t.said.at(-1).text, 'Bluer'); assert.equal(l.list.length, 0, tool); }
+  /* in a pause the answer waits, and comes on Resume */
+  const p = await lost(); p.E.ttPause(); assert.equal((await p.call('b1', 'ask_user', { question: 'a.html?', choices: [] })).text, ''); assert.equal(p.list.length, 0); p.clock += 1000; p.E.ttGoOn(click); await p.rest(); has(p.a('b1').t.said.at(-1).text, 'Bluer');
+});
+test('the same question about the same mockups, asked before Nova heard that its answer was lost, goes with that answer', async () => {
+  const w = await two(); await w.get('b1'); mock(w, 'b1', 'a.html'); const q = { question: 'Is a.html right?', choices: ['Yes'] };
+  await w.call('b1', 'ask_user', q); const b = w.a('b1'), n = b.t.tmHold.n; await answer(w, 'q1', { text: 'Bluer' });
+  await w.call('b1', 'ask_user', q); assert.equal(w.list.length, 1); w.E.ttOff(b, n); await w.rest();
+  has(b.t.said.at(-1).text, 'Bluer'); assert.equal(w.list.length, 0);
+});
+test('the mockups that are in the copy when a task starts are not asked about, also when Nova could not look for them then', async () => {
+  const old = () => { const w = world(); for (const id of ['b1', 'b2']) mock(w, id, 'old.html', 'r/older.html'); return w; };
+  const w = await old().start([task('1', 'a')]); assert.deepEqual(w.a('b1').mocked, ['mockups/old.html', 'mockups/r/older.html']);
+  await w.get('b1'); await w.call('b1', 'get_work'); assert.equal(w.list.length, 0);
+  mock(w, 'b1', 'old.html', 'new.html'); await w.call('b1', 'get_work'); assert.deepEqual(filesOf(w), [[['mockups/new.html', 'mockups/T1/new.html']]]);
+  const v = old(); v.noLook = true; await v.start([task('1', 'a')]); v.noLook = false;
+  await v.get('b1'); assert.equal(v.list.length, 0); mock(v, 'b1', 'new.html'); await v.call('b1', 'get_work'); assert.deepEqual(filesOf(v), [[['mockups/new.html', 'mockups/T1/new.html']]]);
+});
+test('after a restart the mockups that were asked about stay so; a team kept without that list is asked about none that is there', async () => {
+  const kept = async (f) => { const w = await two(); await w.get('b1'); mock(w, 'b1', 'a.html'); await w.call('b1', 'get_work'); await answer(w, 'q1', { pick: 0 }); mock(w, 'b1', 'a.html', 'b.html'); await tick(w, 1);
+    const r = w.restart(); f(r); assert.equal(await w.E.ttResume(r), ''); await w.rest(); return w; };
+  const w = await kept((r) => assert.deepEqual(r.agents.find((a) => a.id === 'b1').mocked, ['mockups/a.html']));
+  await w.get('b1'); await w.call('b1', 'get_work'); assert.deepEqual(filesOf(w), [[['mockups/b.html', 'mockups/T1/b.html']]]);
+  /* as Nova 0.24.0 kept it */
+  const v = await kept((r) => { for (const a of r.agents) delete a.mocked; }); assert.deepEqual(v.a('b1').mocked, ['mockups/a.html', 'mockups/b.html']);
+  /* also one that was saved before its first call */
+  mock(v, 'b1', 'a.html', 'c.html'); await v.get('b1'); await v.call('b1', 'get_work'); assert.deepEqual(filesOf(v), [[['mockups/c.html', 'mockups/T1/c.html']]]);
 });
 
 test('a question that cannot be shown with its mockups is asked all the same, and a folder that cannot be read holds nobody', async () => {
@@ -2605,7 +2684,7 @@ const FIELDS = {
   agent: {
     'rules engine restart': { step: "a word of TMR's steps", waits: "a word of TMR's waits", t: 'its window', dir: 'its folder', opens: 'how often it was opened again', told: 'it was reminded', quiet: 'seconds at rest', since: 'when it called last', mark: 'goes up when what Nova does with its work is off' },
     'rules engine': { id: 'its name', role: 'its role', opener: 'who opened it', task: 'its task', last: 'what Nova told it last', box: 'what it has not got yet', out: 'what its last calls got', round: 'the round of the review', report: 'what it found' },
-    'engine restart': { base: 'the commit its folder began with', ready: 'its copy is ready', due: 'how often it was told what it owes', lost: 'its window is to be opened again' },
+    'engine restart': { base: 'the commit its folder began with', ready: 'its copy is ready', due: 'how often it was told what it owes', lost: 'its window is to be opened again', mocked: 'the mockups in its folder that count as asked about' },
   },
 };
 /* the fields that each part writes, by the names its code has for a team and for an agent */

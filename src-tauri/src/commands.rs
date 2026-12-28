@@ -1240,12 +1240,12 @@ pub async fn team_changed(dir: String, base: String) -> Result<Vec<String>, Stri
     .await?
 }
 
-/// The mockups a builder saved in its worktree after `ms`. Asked at every call of a builder.
+/// Every mockup in a builder's worktree. Asked at every call of a builder.
 #[tauri::command]
-pub async fn team_mockups(dir: String, ms: u64) -> Result<Vec<String>, String> {
+pub async fn team_mockups(dir: String) -> Result<Vec<String>, String> {
     blocking(move || {
         timed_slow("team", "mockups", OkLevel::Debug, TEAM_GIT_SLOW_MS, |kv| {
-            let l = team_git::mockups_since(&dir, ms);
+            let l = team_git::mockups(&dir);
             kv.num("files", l.len());
             Ok(l)
         })
@@ -1253,12 +1253,12 @@ pub async fn team_mockups(dir: String, ms: u64) -> Result<Vec<String>, String> {
     .await?
 }
 
-/// Copies them into the project's own mockups folder, never over a file.
+/// Copies those in `pages` into the project's own mockups folder, never over a file.
 #[tauri::command]
-pub async fn team_mockups_copy(dir: String, ms: u64, top: String, folder: String) -> Result<Vec<team_git::Copied>, String> {
+pub async fn team_mockups_copy(dir: String, pages: Vec<String>, top: String, folder: String) -> Result<Vec<team_git::Copied>, String> {
     blocking(move || {
         timed_slow("team", "mockups copy", OkLevel::Info, TEAM_GIT_SLOW_MS, |kv| {
-            let l = team_git::mockups_copy(&dir, ms, &top, &folder)?;
+            let l = team_git::mockups_copy(&dir, &pages, &top, &folder)?;
             kv.num("files", l.len()).num("failed", l.iter().filter(|c| c.at.is_empty()).count());
             Ok(l)
         })

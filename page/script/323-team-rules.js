@@ -218,17 +218,26 @@ const TMR=(()=>{
   const asks=S=>S.asks.filter(q=>q.st==='open'&&q.to==='user').sort((a,b)=>a.at-b.at).map(q=>({id:q.id,agent:q.from,who:who(S.agents.find(a=>a.id===q.from)),kind:q.kind,text:q.text,choices:q.choices,files:q.files,at:q.at,own:q.own}));
   /* who is told about a's: the one who opened it, and the orchestrator */
   const tells=(S,a)=>S.agents.filter(x=>live(x)&&(x.id===a.opener||x.role==='orchestrator'&&a.role!=='orchestrator'));
+  /* the mockups that the user is asked about now. mocked: those a builder's questions had before; pages: all in its copy; ask: its own
+     question {text, choices}, or null when Nova looks by itself. One that was asked about comes again only when ask has its
+     file name, whatever was changed in it. A name that is only the end of a longer one (x-a.html) is another file */
+  function mockPick(mocked,pages,ask){
+    const said=ask?[ask.text,...ask.choices].join('\n'):'',named=p=>!!said&&new RegExp('(?<![a-z0-9_]-?)'+p.split('/').at(-1).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![a-z0-9_])','i').test(said);
+    return pages.filter(p=>!mocked.includes(p)||named(p));}
+  /* a builder asks the user something in its call n, and has not read an earlier answer of the user's: it gets that first */
+  const answerFirst=(a,n)=>take(a,n,true)+'\n\n---\n\nThe user answered before you asked this, so Nova did not ask it. Read the answer first. If it does not settle what you ask now, call ask_user again.';
   /* x: {kind, text, choices, files, at, tool, key, keys, own}; n is the call that waits. say: the answer is there already; again:
      the same words once more, so nothing new to show. A new question takes the place of the one before, which nobody waits for */
   function askUser(S,a,n,x){
-    const files=x.files||[],was=x.kind==='program'?null:holds(S,a);let text=str(x.text),choices=x.choices||[];
+    /* fresh: with a mockup that was in no question yet, so the same words are a new question */
+    const files=x.files||[],fresh=files.some(f=>!(a.mocked||[]).includes(f.file)),was=x.kind==='program'?null:holds(S,a);let text=str(x.text),choices=x.choices||[];
     if(x.kind==='mockups'){
       text=files.length===1?'It saved a mockup and did not ask about it. Should it be built like this?':`It saved ${files.length} mockups and did not ask about them. Which one should it build?`;
       choices=[...files.map(f=>f.file),ELSE];}
     if(!text)return no('The question is empty.');
-    if(x.kind==='ask'&&!was&&!files.length){const say=had(a,n,text,true);if(say)return{ok:true,say};}
+    if(x.kind==='ask'&&!was&&!fresh){const say=had(a,n,text,true);if(say)return{ok:true,say};}
     if(was&&was.kind===x.kind&&was.text===text){Object.assign(was,{n,tool:x.tool,files:add(was.files,files,f=>f.file),...(x.kind==='ask'?{choices}:{})});return{ok:true,q:was,again:true};}
-    const old=was?.files||[],last=x.kind==='ask'&&!files.length&&!old.length&&(a.out||[]).find(o=>o.age===1),m=last&&last.l.find(m=>m.from==='user'&&m.asked===text);if(was)end(S,was);
+    const old=was?.files||[],last=x.kind==='ask'&&!fresh&&!old.length&&(a.out||[]).find(o=>o.age===1),m=last&&last.l.find(m=>m.from==='user'&&m.asked===text);if(was)end(S,was);
     const q={id:'q'+(S.asks.length+1),from:a.id,to:'user',n,text,st:'open',kind:x.kind,choices,files:add(old,files,f=>f.file),at:x.at,tool:x.tool||'',told:[],key:x.key||'',keys:x.keys||[],own:x.kind!=='program'||!!x.own,old:m?{n:last.n,id:m.id}:null};
     S.asks.push(q);a.waits='user';return{ok:true,q};}
   /* the user's answer to question id: one of its choices (pick, its place in the list), words of their own (text), or both.
@@ -241,7 +250,8 @@ const TMR=(()=>{
     if(!one&&!more&&!inWindow)return no('Pick an answer or write one.');
     const said=inWindow?'The user wrote to you in your window instead. Take what they wrote there as the answer. If it does not answer this, ask again with ask_user.':other?more||'It should be something else, none of them.':one&&more?`${one}\nThe user adds: ${more}`:one||more;
     const to=(q.kind==='mockups'?`You saved mockups and did not ask the user about them, so Nova asked: ${q.files.map(f=>f.file).join(', ')}.`:`You asked:\n${q.text}`)+`\n\nThe answer:\n${said}`
-      +(other?'\n\nIf that does not tell you what to make, ask with ask_user. After you saved new mockups, ask again.':'')
+      +(other?'\n\nIf that does not tell you what to make, ask with ask_user.':'')
+      +(q.files.length?'\n\nNova asks about each mockup only once. If you change one and the user should look at it again, call ask_user and name its file in the question.':'')
       +(['','get_work','ask_user'].includes(q.tool)?'':`\n\nYour call of ${q.tool} was not carried out, because it waited for this answer. Follow the answer first, then make the call again.`);
     const r=close(S,q,{kind:'answer',from:'user',asked:q.kind==='ask'&&!inWindow?q.text:'',text:to});
     return r?{...r,said}:no('The one who asked is gone.');}
@@ -685,7 +695,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time: when that one has its answer, make this call again.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,mockPick,answerFirst,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */
