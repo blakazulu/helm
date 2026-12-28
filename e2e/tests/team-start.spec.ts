@@ -11,16 +11,16 @@ import { expect, test } from '../fixtures';
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 
-/** all three programs are on, nothing is kept from before, the PC has 21 GB free, and a start is only written down */
+/** all three programs are on, nothing is kept from before, the PC has 21 GB free, Codex has Nova's hooks (__hooks), and a start is only written down */
 async function setUp(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
-  await js(page, `(globalThis.__k=[aiLook,AIC.info,teamStart,desktop?.nova?.teamMem,...['codex','open'].map(id=>aiOn().some(a=>a.id===id))],aiLook=async()=>{},
+  await js(page, `(globalThis.__k=[aiLook,AIC.info,teamStart,desktop?.nova?.teamMem,...['codex','open'].map(id=>aiOn().some(a=>a.id===id)),desktop?.nova?.codexHooksLook],aiLook=async()=>{},
     AIC.info=Object.fromEntries(['claude','codex','open'].map(k=>[k,{path:k,onPath:true}])),aiSet('codex',true),aiSet('open',true),
-    globalThis.__st=[],globalThis.__no=false,teamStart=async(...a)=>{__st.push(a);return __no?null:{}},globalThis.__free=21,desktop?.nova&&(desktop.nova.teamMem=async()=>({free:__free*2**30,used:[]})),
+    globalThis.__st=[],globalThis.__no=false,teamStart=async(...a)=>{__st.push(a);return __no?null:{}},globalThis.__free=21,globalThis.__hooks=true,desktop?.nova&&(desktop.nova.teamMem=async()=>({free:__free*2**30,used:[]}),desktop.nova.codexHooksLook=async()=>__hooks),
     ['canvas-terminal-team','canvas-terminal-team-setups','canvas-terminal-team-mem'].forEach(k=>localStorage.removeItem(k)),document.querySelector('.banner')?.remove(),1)`);
 }
 const putBack = (page: Page) =>
-  js(page, `(document.querySelector('.tm-sheet [data-a=no]')?.click(),aiSet('codex',__k[4]),aiSet('open',__k[5]),desktop?.nova&&(desktop.nova.teamMem=__k[3]),[aiLook,AIC.info,teamStart]=__k,
+  js(page, `(document.querySelector('.tm-sheet [data-a=no]')?.click(),aiSet('codex',__k[4]),aiSet('open',__k[5]),desktop?.nova&&(desktop.nova.teamMem=__k[3],desktop.nova.codexHooksLook=__k[6]),[aiLook,AIC.info,teamStart]=__k,
     ['canvas-terminal-team','canvas-terminal-team-setups','canvas-terminal-team-mem'].forEach(k=>localStorage.removeItem(k)),1)`);
 const open = async (page: Page, dir?: string) => {
   await js(page, `(teamSheet(${dir ? JSON.stringify(dir) : 'rootPath'},'All tests pass'),1)`);
@@ -31,6 +31,14 @@ const open = async (page: Page, dir?: string) => {
     pick: (k: string, v: string) => s.locator(`[data-k=${k}][data-v="${v}"]`),
     several: s.locator('[data-t=several]'),
     free: s.locator('[data-t=free]'),
+    said: s.locator('#tm-fr-s'),
+    /** the switch takes a click only some time after it came or moved */
+    flip: (to: boolean) =>
+      expect(async () => {
+        const f = s.locator('[data-t=free]');
+        if ((await f.getAttribute('aria-checked')) !== String(to)) await f.click();
+        await expect(f).toHaveAttribute('aria-checked', String(to), { timeout: 100 });
+      }).toPass({ timeout: 10_000 }),
     mem: s.locator('.tm-mem'),
     go: async () => { await s.locator('[data-a=go]').click(); await expect(page.locator('.tm-sheet')).toHaveCount(0); },
   };
@@ -81,8 +89,33 @@ for (const w of ['app', 'demo'] as const)
         await expect(t.pick('custom', '')).toHaveAttribute('aria-pressed', 'true');
         await expect(t.s.locator('.tm-cus')).toBeHidden();
         await expect(t.s.locator('[data-size]')).toHaveText('Up to 3 builders, 1 reviewer for each, 8 agents in all.');
-        await expect(t.free).toHaveAttribute('aria-checked', 'false');
         await expect(t.mem).toHaveText('The whole team can use about 7.6 GB. 21 GB is free, so it fits.');
+
+        // working without asking: for every agent, on at first, with what it means for the programs that are picked
+        await expect(t.s.locator('#tm-fr')).toHaveText('Work without asking me for permission');
+        await expect(t.free).toHaveAttribute('aria-checked', 'true');
+        await expect(t.said).toContainText('For every agent: orchestrator, builders and reviewers. You are asked only for decisions, and before a push.');
+        await expect(t.said).toContainText("any website in Nova's browser");
+        await expect(t.said).not.toContainText('Codex');
+        await t.pick('reviewer', 'codex').click();
+        await expect(t.said).toContainText("Codex reviewers run without Codex's sandbox");
+        await expect(t.said).toContainText("held back from Git by Nova's guard");
+        await t.pick('reviewer', 'open').click();
+        await expect(t.said).not.toContainText('Codex');
+        // only the user's own click, and not one from the moment the switch came or moved
+        await js(page, "(document.querySelector('.tm-sheet [data-t=free]').click(),1)");
+        await expect(t.free).toHaveAttribute('aria-checked', 'true');
+        await js(page, '(globalThis.__now=Date.now,(t=>{Date.now=()=>t;})(Date.now()),1)');
+        try {
+          await t.pick('custom', '1').click();
+          await t.free.click();
+          await expect(t.free).toHaveAttribute('aria-checked', 'true');
+        } finally {
+          await js(page, '(Date.now=__now,1)');
+        }
+        await t.flip(false);
+        await expect(t.said).not.toContainText('website');
+        await t.flip(true);
 
         // a size of the user's own
         await t.pick('custom', '1').click();
@@ -93,7 +126,7 @@ for (const w of ['app', 'demo'] as const)
         await expect(t.mem).toHaveText('The whole team can use about 11.4 GB. 21 GB is free, so it fits.');
         await expect(t.mem).not.toHaveClass(/\blow\b/);
         await t.pick('all', '8').click();
-        await t.free.click();
+        await t.flip(false);
         await t.s.locator('.tm-set').fill('npm run get');
         // the rows scroll, the memory and Start stay in view
         for (const x of [t.mem, t.s.locator('[data-a=go]')]) await expect(x).toBeInViewport({ ratio: 1 });
@@ -104,19 +137,19 @@ for (const w of ['app', 'demo'] as const)
         await expect.poll(() => js(page, '__st.length')).toBe(2);
         await expect(t.s.locator('[data-a=go]')).toBeEnabled();
         await expect(t.s.locator('textarea')).toHaveValue('A goal of my own');
-        await expect(t.free).toHaveAttribute('aria-checked', 'true');
+        await expect(t.free).toHaveAttribute('aria-checked', 'false');
         await js(page, '(__no=false,__st.pop(),1)');
         await t.go();
         const [, goal, who, rounds, , kept, several] = await js<any[]>(page, '__st[1]');
         expect([goal, who.builder, rounds, kept]).toEqual(['A goal of my own', 'claude', 0, null]);
-        expect(several).toEqual({ lim: { builders: 5, reviewers: 1, all: 8 }, free: true, setup: 'npm run get' });
+        expect(several).toEqual({ lim: { builders: 5, reviewers: 1, all: 8 }, free: false, setup: 'npm run get' });
 
-        // kept for next time, but builders that do not ask are off again; and an agent that takes more than there is
+        // kept for next time, the switch for permission too; and an agent that takes more than there is
         await js(page, "(store.set('canvas-terminal-team-mem',{claude:20}),1)");
         t = await open(page, dir);
         await expect(t.several).toHaveAttribute('aria-checked', 'true');
         await expect(t.free).toHaveAttribute('aria-checked', 'false');
-        expect(await js(page, "'free' in store.get('canvas-terminal-team')")).toBe(false);
+        expect(await js(page, "store.get('canvas-terminal-team').free")).toBe(false);
         for (const [k, v] of [['custom', '1'], ['builders', '5'], ['reviewer', 'open']]) await expect(t.pick(k, v)).toHaveAttribute('aria-pressed', 'true');
         await expect(t.s.locator('.tm-set')).toHaveValue('npm run get');
         await expect(t.mem).toHaveClass(/\blow\b/);
@@ -181,7 +214,7 @@ test.describe('What the start window of a team finds out (app)', { tag: ['@app',
       await t.several.click();
       await t.pick('builder', 'claude').click();
       // the answer about both is there with this line; before it, Codex looks allowed too
-      await expect(t.s.locator('#tm-fr-s')).toContainText('its own settings say so');
+      await expect(t.said).toContainText('its own settings say so');
       await expect(t.pick('builder', 'codex')).toBeEnabled();
       await t.pick('builder', 'codex').click();
       await expect(t.pick('builder', 'codex')).toHaveAttribute('aria-pressed', 'true');
@@ -196,9 +229,18 @@ test.describe('What the start window of a team finds out (app)', { tag: ['@app',
       await t.several.click();
       await expect(t.pick('builder', 'codex')).toBeDisabled();
       await t.pick('builder', 'claude').click();
-      await t.free.click();
-      await expect(t.s.locator('#tm-fr-s')).toContainText('MCP servers');
-      await expect(t.s.locator('#tm-fr-s')).toContainText('you have to accept it there');
+      await expect(t.free).toHaveAttribute('aria-checked', 'true');
+      await expect(t.said).toContainText('MCP servers');
+      await expect(t.said).toContainText('you have to accept it there');
+      await t.s.locator('[data-a=no]').click();
+      await expect(t.s).toHaveCount(0);
+
+      // Codex without Nova's hooks: nothing holds its agents back from Git, and Settings is where that changes
+      await js(page, '(__hooks=false,1)');
+      t = await open(page, dir);
+      await t.several.click();
+      await t.pick('reviewer', 'codex').click();
+      await expect(t.said).toContainText("Nothing but their instructions keeps a Codex agent from Git. Settings > Agents installs Nova's guard for Codex.");
       expect(fs.readFileSync(claude, 'utf8')).toBe('{"permissions":{"defaultMode":"bypassPermissions"}}');
     } finally {
       for (const [f, b] of was) if (b) fs.writeFileSync(f, b); else fs.rmSync(f, { force: true });

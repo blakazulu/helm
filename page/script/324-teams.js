@@ -42,6 +42,9 @@ async function teamRuns(cwd){
 const teamCan=async cwd=>{if(!REAL)return{inner:0};try{return await desktop.nova.teamCan(cwd);}catch(e){return{why:ttSay(e)};}};
 const teamOwn=async cwd=>{if(!REAL)return{claude:'',codex:'on'};try{return await desktop.nova.teamOwn(cwd);}catch{return{claude:'',codex:'unknown'};}};
 
+/* whether Nova's hooks are all in Codex, as Settings > Agents says: with them its agents have the guard for Git */
+const teamGuard=async()=>{if(!REAL)return true;try{return await desktop.nova.codexHooksLook();}catch{return false;}};
+
 /* ---- the setup (round 95, mockups start-window.html and start-window-low-memory.html). What holds, what it says and what is
    kept for next time come from TMR.start and the functions around it; here it is only drawn ---- */
 /* fill: Nova AI opens it for the user (part 757), with {who, several} and maybe {custom, lim} or {rounds} picked */
@@ -50,8 +53,8 @@ function teamSheet(cwd,goal='',then,fill=null){
   const on=aiOn();if(!on.length){toast('No agent is on. Turn one on in Settings > Agents.');return;}
   if(REAL&&teamKept()){teamClear().then(ok=>{if(ok)teamSheet(cwd,goal,then,fill);});return;}
   closePrefs(true);closeShip(true);ckPanel(false,true);closeMenu(true);dialogOpen=true;
-  /* who: the user's picks; several, free (off each time), custom, lim: their switches and team size; can, own and mem: what Nova looks up below */
-  const S={...TMR.lastTime(store.get(TEAM_KEY),on.map(a=>a.id)),can:null,own:null,mem:0,...fill},gb=memTakes(),t0=Date.now();
+  /* who: the user's picks; several, free, custom, lim: their switches and team size; can, own, guard and mem: what Nova looks up below */
+  const S={...TMR.lastTime(store.get(TEAM_KEY),on.map(a=>a.id)),can:null,own:null,guard:null,mem:0,...fill},gb=memTakes(),t0=Date.now();
   const scrim=document.createElement('div');scrim.className='peek-scrim dlg-scrim';
   const d=document.createElement('div');d.className='dlg tm-sheet';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','Start a team');
   const seg=(k,label,list)=>`<div class="tm-seg" role="group" aria-label="${label}">${list.map(([id,h])=>`<button data-k="${k}" data-v="${id}">${h}</button>`).join('')}</div>`,nums=l=>l.map(n=>[n,n]);
@@ -62,7 +65,7 @@ function teamSheet(cwd,goal='',then,fill=null){
     +`<div class="tm-more" hidden>${ln('<b>Team size</b>','<small data-size></small>',seg('custom','Team size',[['','Default'],['1','Custom']]))}`
     +`<div class="tm-cus" hidden>${[['builders','Builders at once'],['reviewers','Reviewers for each'],['all','Agents in all']].map(([k,n])=>`<div><b>${n}</b>${seg(k,n,nums(TMR.SIZES[k]))}</div>`).join('')}</div>`
     +`<label class="tm-ln"><div><b>Get each copy ready</b><small>Runs once in each copy. Your .env files are copied too.</small></div><input class="tm-in tm-set" type="text" spellcheck="false" autocomplete="off" placeholder="npm ci"></label>`
-    +ln('<b id="tm-fr">Builders do not ask for permission</b>','<small id="tm-fr-s"></small>',sw('free','tm-fr'))+'</div>'
+    +ln(`<b id="tm-fr">${TMR.FREE}</b>`,'<small id="tm-fr-s"></small>',sw('free','tm-fr'))+'</div>'
     +ln('<b>Rounds</b>','<small data-rn></small>',seg('rounds','Rounds',[[0,'Until done'],[3,'3'],[5,'5'],[10,'10']]),' data-rounds')
     +`<label class="tm-ln"><div><b>Check before each review</b><small data-chk></small></div><input class="tm-in tm-chk" type="text" spellcheck="false" autocomplete="off" placeholder="npm test"></label></div>`
     +`<div class="tm-foot"><div class="tm-mem" role="status"><span class="gauge" aria-hidden="true"><i></i></span><span data-mem></span></div><small class="tm-n"></small><div class="acts"><button class="btn ghosty" data-a="no">Cancel</button><button class="btn" data-a="go"></button></div></div>`;
@@ -71,6 +74,8 @@ function teamSheet(cwd,goal='',then,fill=null){
   const late=new Set(),kept=(k,el,guess)=>{const v=(store.get(k)||{})[FS.norm(cwd)];el.value=v??'';if(v==null){late.add(el);guess().then(c=>{late.delete(el);if(c&&!el.value&&document.activeElement!==el)el.value=c;});}};
   const keep=(el,key)=>{const c=el.value.trim();if(TMR.keeps(c,late.has(el)))teamCheckKeep(cwd,c,key);return c;};
   kept(TM_CHECKS,ck,async()=>REAL?teamCheckGuess(cwd):'');kept(TM_SETUPS,su,()=>teamSetupGuess(cwd));
+  /* the switch for permission takes no click in the first moment after it came or moved (freeAt), nor the second half of a double click */
+  let freeAt=t0,freeWas='';const freeTakes=e=>e.isTrusted===true&&!(e.detail>1)&&Date.now()-freeAt>=TT_TWICE;
   const now=()=>TMR.start({pick:S.who,on:on.map(a=>a.id),several:S.several,can:S.can,codex:S.own?.codex??'on'});
   function paint(){
     const v=now(),n=TMR.sizes(S.custom,S.lim),several=v.several;S.lim=S.custom?n.lim:S.lim;
@@ -84,12 +89,13 @@ function teamSheet(cwd,goal='',then,fill=null){
     const s=q('[data-t=several]'),f=q('[data-t=free]');s.setAttribute('aria-checked',String(several));s.disabled=!!v.why;f.setAttribute('aria-checked',String(S.free));
     const sv=q('#tm-sv-s');put(sv,v.why||'Each builder works in its own copy of the project (a git worktree). The team opens its own agents.');sv.classList.toggle('tm-warn',!!v.why);
     q('.tm-more').hidden=!several;q('[data-rounds]').hidden=several;q('.tm-cus').hidden=!S.custom;put(q('[data-size]'),n.text);
-    put(q('#tm-fr-s'),TMR.freeLine(S.free,v.who.builder,S.own?.claude));
+    put(q('#tm-fr-s'),TMR.freeLine(S.free,v.who,S.own?.claude,{web:brTools(),guard:S.guard}));
     put(q('[data-chk]'),`Nova runs it when ${several?'a':'the'} builder is done. Leave it empty for none.`);
     put(q('[data-rn]'),S.rounds?'Asks you after this many, even if there is more to fix':'Goes on until the orchestrator says the goal is met');
     const {manager,...who}=v.who,m=TMR.memLine(TMR.memory({orchestrator:manager,...who},several?n.lim:{builders:1,reviewers:1,all:3},gb,S.mem),several);
     q('.tm-mem').classList.toggle('low',m.low);q('.tm-mem .gauge i').style.width=m.part*100+'%';put(q('[data-mem]'),m.text);
-    const r=repoFor(cwd);put(q('.tm-n'),several?TMR.startNote(true,S.can,r?repoChanges(r).length:0):`Nova asks you when the same problem comes back ${TM_STUCK} times, and before anything is committed or pushed.`);ok();edge();}
+    const r=repoFor(cwd);put(q('.tm-n'),several?TMR.startNote(true,S.can,r?repoChanges(r).length:0):`Nova asks you when the same problem comes back ${TM_STUCK} times, and before anything is committed or pushed.`);ok();edge();
+    const at=f.offsetTop+' '+d.offsetHeight;if(at!==freeWas){freeWas=at;freeAt=Date.now();}}
   const ok=()=>go.disabled=!TMR.mayStart(ta.value,S.several,S.can);
   /* the foot has a line above it only while the rest is longer than the window */
   const body=q('.tm-body'),edge=()=>d.classList.toggle('long',body.scrollHeight>body.clientHeight+1);new ResizeObserver(edge).observe(body);
@@ -111,8 +117,8 @@ function teamSheet(cwd,goal='',then,fill=null){
     /* the second half of a double click on Cancel is no Close */
     if(busy){if(a==='no'&&e.detail<2)stop();return;}
     if(k){if(TM_KEYS.includes(k))S.who[k]=v;else if(k==='custom')S.custom=!!v;else if(k==='rounds')S.rounds=+v;else S.lim={...S.lim,[k]:+v};paint();}
-    /* the switches are the user's yes: to agents that the team opens, and to builders that do not ask */
-    else if(t&&(e.isTrusted||!IN_TAURI)){S[t]=!S[t];paint();if(t==='several'&&S[t])mem();}
+    /* the switches are the user's yes: to agents that the team opens, and to agents that do not ask */
+    else if(t==='free'?freeTakes(e):t&&(e.isTrusted||!IN_TAURI)){S[t]=!S[t];paint();if(t==='several'&&S[t])mem();}
     else if(a==='no')done();
     /* the user did not open it when Nova AI did, so a click that was on its way to something else does not start it */
     else if(a==='go'&&(e.isTrusted||!IN_TAURI)&&!(fill&&Date.now()-t0<TT_TWICE)){
@@ -128,7 +134,7 @@ function teamSheet(cwd,goal='',then,fill=null){
     /* the team's size shows too where there is room, but never for the first lines of the goal */
     if(fill){tall();q('.tm-more').scrollIntoView({block:'nearest'});if(ta.getBoundingClientRect().top<body.getBoundingClientRect().top)body.scrollTop=0;}});
   document.addEventListener('keydown',key,true);
-  mem();look(()=>teamCan(cwd),r=>{S.can=r;});look(()=>teamOwn(cwd),r=>{S.own=r;});}
+  mem();look(()=>teamCan(cwd),r=>{S.can=r;});look(()=>teamOwn(cwd),r=>{S.own=r;});if(on.some(a=>a.id==='codex'))look(teamGuard,r=>{S.guard=r;});}
 
 /* ---- the work ---- */
 /* kept: a team from before Nova closed goes on (teamResume). several: the user allowed several builders, so the other engine

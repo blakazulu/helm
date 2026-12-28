@@ -4,7 +4,7 @@
    holds only fixed text (TM_FIRST), and tasks and answers go through the tool. They are never logged.
    On a window: t.tmKey (its own word; a call without it is ignored), t.tmRole ('' asks; helper, or a team's member: part
    324, or with several builders part 3241), t.tmHold (the call that waits: {n, tool}), t.tmQuiet (Don't ask again for this session). */
-/* free: the builders of the team that is open do not ask for permission (part 3241; the user's switch) */
+/* free: the agents of the team that is open do not ask for permission (part 3241; the user's switch) */
 const TM={cfg:null,pairs:[],reading:false,again:false,free:false,/* ms */retry:300};
 const TM_AGENT={claude:'claude',codex:'codex',opencode:'open'};
 const TM_FIRST={
@@ -33,10 +33,9 @@ const tmReads=role=>['reviewer','manager','checker','lead'].includes(role);
    was called Task; Workflow starts agents too, EnterWorktree makes a branch, and Monitor runs commands past the guard
    (team_guard.rs sees Bash and PowerShell). Codex's features.multi_agent is only its old switch */
 const TM_ALONE={claude:' --disallowedTools "Agent,Task,Workflow,EnterWorktree,Monitor"',codex:' -c "agents.enabled=false" -c "features.multi_agent_v2=false"'};
-/* its builders with the user's yes to work without asking */
-const TM_FREE={claude:' --dangerously-skip-permissions',codex:' -a never',open:' --auto'};
-/* what holds a builder and a git reviewer back from git, whether they ask or not. Claude Code: the guard. Codex: its
-   sandbox, which keeps .git read-only, without the network or other folders to write in. That takes the place of the user's own Codex settings: with
+/* what holds a builder and a git reviewer back from git, whether they ask or not. Claude Code: the guard. Codex: the guard, once
+   the user installed Nova's hooks for it, and its sandbox (TMR.flags), which keeps .git read-only, without the network or other
+   folders to write in. A Codex reviewer that does not ask has no sandbox, so only the guard. The sandbox takes the place of the user's own Codex settings: with
    read-only they can write in their folder here, with full access or the network on they have less. OpenCode: these rules for its shell. * is any text and ? one
    character; the last rule that fits wins, so what only reads comes after; --auto never overrides a deny. A command inside
    a chain is looked at by itself, but a script can hide one */
@@ -51,10 +50,9 @@ const TM_GIT=(()=>{
 function tmArgs(id,role,sh,again=false,free=TM.free){
   const c=TM.cfg;if(!c||!(role||tmHas())||!SL_SHELLS.has(shellBase(sh?.id)))return '';
   if(![c.config,c.exe].every(p=>/^[\p{L}\p{N} _.:/()~-]+$/u.test(p)))return '';
-  const first=role?` "${TM_FIRST[again?'again':role]}"`:'',reads=tmReads(role),kind=TMR.roleOf(role),
-    more=(kind&&TM_ALONE[id]||'')+(kind==='builder'&&free?TM_FREE[id]:'')+(id==='codex'&&kind&&!reads?' -s workspace-write -c "sandbox_workspace_write.network_access=false" -c "sandbox_workspace_write.writable_roots=[]"':'');
+  const first=role?` "${TM_FIRST[again?'again':role]}"`:'',reads=tmReads(role),kind=TMR.roleOf(role),alone=kind&&TM_ALONE[id]||'',may=TMR.flags(id,kind,free),more=alone+may;
   if(id==='claude')return `${first} --mcp-config "${c.config}"${reads?' --tools "Read,Grep,Glob"':''}${more} --allowedTools mcp__nova`;
-  if(id==='codex')return ` -c "mcp_servers.nova=${tmCodexNova(c.exe)}"${reads?' -s read-only':''}${more}${first}`;
+  if(id==='codex')return ` -c "mcp_servers.nova=${tmCodexNova(c.exe)}"${!reads?more:(kind?may:' -s read-only')+alone}${first}`;
   return ' --standalone'+more+(role?' --prompt'+first:'');}
 /* the variables its window starts with */
 function tmEnv(t,id,role){

@@ -377,18 +377,38 @@ const TMR=(()=>{
     const builder=may.includes(pick.builder)?pick.builder:may[0],no=on.filter(i=>!may.includes(i)),who={...pick,builder};
     return{several:true,why,who:{...who,git:joiner(who,codex)},no,warn:no.length?`Codex cannot be a builder yet: its own sandbox is off, so it could not change files. ${fix}.`
       :builder==='codex'&&codex==='unknown'?'Nova could not see whether Codex may change files on this PC. If its builders cannot, pick another agent.':''};}
+  /* what an agent's start line has about permission and its sandbox (tmArgs, part 136). free: the team works without asking. A Claude
+     orchestrator or reviewer has only tools that ask nothing. A Codex that may do all takes no other word about it: it refuses -a
+     beside that. '' for the team of three and a helper, which have none of these roles */
+  const WRITES=' -s workspace-write -c "sandbox_workspace_write.network_access=false" -c "sandbox_workspace_write.writable_roots=[]"';
+  function flags(id,role,free){
+    if(!ROLES[role])return'';const reads=role==='orchestrator'||role==='reviewer';
+    if(id==='claude')return free&&!reads?' --dangerously-skip-permissions':'';
+    if(id==='open')return free?' --auto':'';
+    if(id!=='codex')return'';
+    return free&&role==='reviewer'?' --dangerously-bypass-approvals-and-sandbox':(free?' -a never':'')+(reads?' -s read-only':WRITES);}
+  /* the switch for that, for every agent of a team: on at first, and kept as the user left it (toKeep, lastTime) */
+  const FREE='Work without asking me for permission';
   /* unasked: a Claude builder whose own settings let it work without asking (own_mode, agents.rs); Nova AI reads it out too (readBack).
-     Whether any other builder asks, Nova does not know: there she says only what Nova does. freeLine: under "Builders do not ask for
-     permission" (on). mode: Claude Code's own, from its settings. In auto Claude checks by itself what it does, and the switch takes
+     Whether any other builder asks, Nova does not know: there she says only what Nova does. freeLine: under the switch (on), for the
+     programs of who. mode: Claude Code's own, from its settings. In auto Claude checks by itself what it does, and the switch takes
      that away too, so with it on that mode has the plain line. A Claude builder keeps the user's own MCP servers (tmArgs, part 136),
-     and the guard sees only shell commands */
+     and the guard sees only shell commands. web: agents have Nova's browser; guard: Nova's hooks are all in Codex, so its agents have
+     the guard for Git too (codexhooks.rs), null while that is not known */
   const TOOLS='Claude can also use the tools you connected to it (MCP servers) without asking, and Nova does not hold those back.';
   const unasked=(builder,mode)=>builder==='claude'&&(mode==='bypassPermissions'||mode==='auto')?'Claude already works without asking: its own settings say so. A command could reach outside their copy.':'';
-  const freeLine=(on,builder,mode)=>((!on||mode!=='auto')&&unasked(builder,mode)
-    ||'They work without asking. A command could reach outside their copy.')+(on&&builder==='claude'?' '+TOOLS:'')+(on&&builder==='claude'&&mode!=='bypassPermissions'?' The first time, Claude shows a warning in its window, and you have to accept it there.':'');
-  /* beside the button that gives a team its next goal: whether its builders ask is as it was started, or as Claude's own settings say
+  const ALL='For every agent: orchestrator, builders and reviewers. You are asked only for decisions, and before a push.',WEB="Agents may open any website in Nova's browser, also where you are signed in.";
+  function freeLine(on,who,mode,{web=false,guard=null}={}){
+    if(!on)return ALL+' '+(unasked(who.builder,mode)||'A command could reach outside their copy.');
+    const claude=who.builder==='claude'||who.git==='claude',codex=Object.values(who).includes('codex');
+    return[ALL,mode!=='auto'&&unasked(who.builder,mode)||'Builders and the git reviewer run commands and change files without asking. A command could reach outside their copy.',
+      claude&&TOOLS,claude&&mode!=='bypassPermissions'&&'The first time, Claude shows a warning in its window, and you have to accept it there.',
+      who.reviewer==='codex'&&"Codex reviewers run without Codex's sandbox, so they can run the project's tests, and could reach anything on this PC.",web&&WEB,
+      codex&&guard===true&&"Codex agents are held back from Git by Nova's guard. If Codex asks to review Nova's hooks, open a Codex window and accept it before you start.",
+      codex&&guard===false&&"Nothing but their instructions keeps a Codex agent from Git. Settings > Agents installs Nova's guard for Codex."].filter(Boolean).join(' ');}
+  /* beside the button that gives a team its next goal: whether its agents ask is as it was started, or as Claude's own settings say
      now; '' when Nova knows of nothing that keeps them from asking */
-  const unasking=(free,builder,mode)=>free?'"Builders do not ask for permission" is on for this team. '+freeLine(true,builder,mode):unasked(builder,mode);
+  const unasking=(free,builder,mode)=>free?`"${FREE}" is on for this team. `+freeLine(true,{builder},mode):unasked(builder,mode);
   const noteLine=(files,inner)=>(files?`The builders also see your ${files} uncommitted file${files>1?'s':''}. `:'')
     +(inner?`${inner} git project${inner>1?'s':''} inside this one ${inner>1?'are':'is'} left out of their copies. `:'')+'Nova asks before it commits or pushes.';
   /* the tip of a program that takes gb. It holds for the team of three too, which does not wait */
@@ -397,12 +417,12 @@ const TMR=(()=>{
   const mayStart=(goal,several,can)=>!!goal.trim()&&(!several||!!can);
   /* whether a command field is kept for the project. late: its suggestion is still on its way, so empty is not the user's word */
   const keeps=(cmd,late)=>!late||!!cmd;
-  /* what is kept of the choices for next time. Not free: builders that do not ask are off each time until the user turns it on */
-  const toKeep=({who,rounds,several,custom,lim})=>({...who,rounds,several,custom,lim});
+  /* what is kept of the choices for next time */
+  const toKeep=({who,rounds,several,free,custom,lim})=>({...who,rounds,several,free,custom,lim});
   /* the choices as they were kept (s), with what is missing or wrong as at the first time. on: the programs that are on */
   function lastTime(s,on){
     const who={};['manager','builder','reviewer'].forEach((k,i)=>who[k]=on.includes(s?.[k])?s[k]:on[i%on.length]);
-    return{who,rounds:[3,5,10].includes(s?.rounds)?s.rounds:0,several:s?.several===true,free:false,custom:s?.custom===true,lim:sizes(true,s?.lim).lim};}
+    return{who,rounds:[3,5,10].includes(s?.rounds)?s.rounds:0,several:s?.several===true,free:s?.free!==false,custom:s?.custom===true,lim:sizes(true,s?.lim).lim};}
   /* what Nova AI reads out before she starts such a team (part 757). who: the program of each role, as start gives it; names: from a
      program's id to its name; mode: Claude Code's own (unasked); low: the line about too little free memory, or '' */
   function readBack({project,goal,who,names,lim,setup,check,mode,low}){
@@ -431,12 +451,13 @@ const TMR=(()=>{
   /* the commands of a team, in words; '' without any */
   const runs=(setup,check)=>[setup&&`"${setup}" in each copy`,check&&`"${check}" to check the work`].filter(Boolean).join(' and ');
   /* the question whether it goes on. project: its name; why: what stopped the last try; old: git has more than these settings
-     know, so their numbers say nothing; fresh: a new team is to start; gone: the project's folder is not there */
-  function offer(r,project,why='',{old,fresh,gone}={}){
+     know, so their numbers say nothing; fresh: a new team is to start; gone: the project's folder is not there; web: as in freeLine.
+     A team kept by Nova 0.24.0 or older had free for its builders only, and nothing in it tells: so it is said what free covers now */
+  function offer(r,project,why='',{old,fresh,gone,web}={}){
     const done=r.tasks.filter(t=>t.st==='done').length,q=asks(r).filter(q=>q.kind!=='program').length;
     const cmds=runs(r.setup,r.check);
     return(why?`The team could not go on. ${why}\n\n`:'')+`A team with several builders was at work in ${project} when Nova closed${old?'. Some of its work is merged':r.tasks.length?`, with ${done} of ${many(r.tasks.length,'task')} merged`:''}.`
-      +(q?` ${q===1?'1 question waits':q+' questions wait'} for you.`:'')+(r.free===true?' "Builders do not ask for permission" is on for this team, so its builders work without asking.':'')+(r.paused===true&&!gone?' It was paused, and "Go on" ends the pause too.':'')
+      +(q?` ${q===1?'1 question waits':q+' questions wait'} for you.`:'')+(r.free===true?` "${FREE}" is on for this team. It covers every agent now: orchestrator, builders and reviewers work without asking.`+(r.who.reviewer==='codex'?" Codex reviewers run without Codex's sandbox, and could reach anything on this PC.":'')+(web?' '+WEB:''):'')+(r.paused===true&&!gone?' It was paused, and "Go on" ends the pause too.':'')
       +(gone?' The project\'s folder is not there now. If you let the team go, its work stays in its own folders, and Nova names them.':cmds?` When it goes on, Nova runs ${cmds}.`:'')
       +(fresh?' Nova can keep only one team, so decide about this one before you start another.':'');}
   /* the question at Stop (stop) or Close: merged work that the project does not have. It says what throwing it away deletes.
@@ -660,7 +681,7 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time: when that one has its answer, make this call again.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  return{same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

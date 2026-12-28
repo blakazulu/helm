@@ -26,7 +26,7 @@ const TT_ELSE='This team is at work in another Nova window.';
 
 /* ---- Go on ---- */
 /* the question about the kept team r (teamOfferOne, part 324, has how, why and what it gives). A real click only: it can turn
-   on builders that do not ask, and runs commands */
+   on agents that do not ask, and runs commands */
 async function ttOffer(r,why='',how=''){
   const gone=!(await desktop.fs.exists(r.cwd).catch(()=>false)),free=()=>{if(TT?.id!==r.id&&!TT_CLOSING.has(r.id))ttFree(r.id);};
   /* another team is open, or this one is not kept any more */
@@ -36,7 +36,7 @@ async function ttOffer(r,why='',how=''){
   if(!await ttHold(r.id)){if(how||why)toast(TT_ELSE+' One team at a time.',6000);return;}
   let old=false;if(!gone)try{const s=await desktop.nova.teamAt(r.cwd,r.id,'');old=s.head!==(r.head||s.start);}catch{}
   if(off()){free();return;}
-  teamOffer.shown?.(gone);const a=await askChoice('Go on with the team?',TMR.offer(r,baseName(r.cwd),why,{old,fresh:how==='new',gone}),[['cancel','Not now'],['tt-no','Let it go',false,false,true],...(gone?[]:[['tt-go','Go on',true,false,true]])]);
+  teamOffer.shown?.(gone);const a=await askChoice('Go on with the team?',TMR.offer(r,baseName(r.cwd),why,{old,fresh:how==='new',gone,web:brTools()}),[['cancel','Not now'],['tt-no','Let it go',false,false,true],...(gone?[]:[['tt-go','Go on',true,false,true]])]);
   if(off())free();
   else if(a==='tt-no')await ttLetGo(r);else if(a==='tt-go'){const no=await ttResume(r);if(no)await teamOfferOne(no,how);}
   /* nothing on the board shows a kept team, so where it is */

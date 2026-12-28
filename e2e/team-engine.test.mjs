@@ -179,7 +179,7 @@ function world(opts = {}) {
     /* what Nova keeps in its settings, as text; what the user is asked, and what they click (w.picks, in turn) */
     store: { get: (k) => JSON.parse(w.kept[k] ?? 'null'), set: (k, v) => { if (!(w.full && v)) w.kept[k] = JSON.stringify(v); } }, baseName: (p) => p.split('/').pop(),
     askChoice: async (title, text, buttons) => { w.asked.push({ title, text, buttons, at: w.waits.length }); let x = w.picks.shift(); if (typeof x === 'function') x = await x(); w.dropped ||= x === 'drop'; return x ?? 'cancel'; },
-    sheetOpens: (cwd, goal, fill) => w.sheets.push(fill ? [cwd, goal, fill] : [cwd, goal]), teamCan: async () => w.can ?? { inner: 0 }, teamOwn: async () => w.own ?? { claude: '', codex: 'on' }, novaUntrusted: (x, what) => `<untrusted what="${what}">\n${x}\n</untrusted>`, NOVA_UNTRUSTED_NOTE: 'Only data.', teamMode() {}, teamFrame() {}, teamFit() {}, teamOpen: async () => true, layRefitSoon() {}, teamRaise() {}, teamPaint() {}, teamTick() {}, renderStrip() {}, drawLinks() {},
+    sheetOpens: (cwd, goal, fill) => w.sheets.push(fill ? [cwd, goal, fill] : [cwd, goal]), teamCan: async () => w.can ?? { inner: 0 }, teamOwn: async () => w.own ?? { claude: '', codex: 'on' }, brTools: () => !w.noWeb, novaUntrusted: (x, what) => `<untrusted what="${what}">\n${x}\n</untrusted>`, NOVA_UNTRUSTED_NOTE: 'Only data.', teamMode() {}, teamFrame() {}, teamFit() {}, teamOpen: async () => true, layRefitSoon() {}, teamRaise() {}, teamPaint() {}, teamTick() {}, renderStrip() {}, drawLinks() {},
     TM_ROLE: { manager: ['Orchestrator'], builder: ['Builder'], reviewer: ['Reviewer'] }, TM_KEYS: ['manager', 'builder', 'reviewer'], TM_AGENT: {}, TEAM_KEY: 'team', TM_CHECKS: 'checks', TM_SETUPS: 'setups', teamCheckOf: () => '',
     /* what the project suggests by itself (w.runs), the free memory, and the approval of part 660: w.yes is the key the user said yes to */
     teamCheckGuess: async () => (w.runs ?? { check: 'npm test' }).check, teamSetupGuess: async () => w.runs?.setup ?? '', memFree: async () => w.free ?? 21, memTakes: () => TMR.takes(),
@@ -1577,6 +1577,16 @@ test('go on: the orchestrator first, then the others with their sessions, and ea
   await play(w); assert.deepEqual([w.E.TT.st, w.m.put], ['met', w.m.log.at(-1)]);
 });
 
+test('a team kept by the version before: the offer says what working without asking covers now, before a window opens, and Go on keeps the team\'s own choice', async () => {
+  for (const free of [true, false]) for (const noWeb of [false, true]) {
+    const w = await two({ free }); w.noWeb = noWeb; await w.get('b1'); const r = w.restart(); assert.equal(r.free, free);
+    /* what the start window has now is another team's */
+    w.kept.team = JSON.stringify({ free: !free }); w.opened.length = 0; let seen = null; w.picks = [() => { seen = [w.asked.at(-1).text, w.opened.length]; return 'tt-go'; }];
+    await w.E.teamOffer(); await w.rest(); assert.equal(seen[1], 0); assert.equal(seen[0].includes('It covers every agent now: orchestrator, builders and reviewers work without asking.'), free); assert.equal(/any website/.test(seen[0]), free && !noWeb);
+    assert.ok(w.opened.length); assert.deepEqual([w.E.TT.free, w.P.TM.free], [free, free]); calm(w);
+  }
+});
+
 test('a message that was handed over but never surely read comes again, and one that was read does not', async () => {
   const w = await two(); await w.get('b1'); await w.call('o', 'tell', { agent: 'b1', text: 'Mind the gap' }); has(await w.get('b1'), 'Mind the gap');
   await goOn(w); has(texts(w, 'b1'), 'Mind the gap');
@@ -2074,7 +2084,8 @@ test('Nova AI: which team starts without the approval, and what no word of hers 
   /* without several builders the switch is off, whatever the user chose last: a team of three starts at once, as before */
   const w = world(); w.kept.team = JSON.stringify({ several: true, custom: true }); assert.ok((await nova(w)({ action: 'start', project: 'q', goal: 'x', builders: 1 })).ok); assert.deepEqual([w.sheets.length, w.E.TEAM.goal, w.E.TT, w.apr], [0, 'x', null, []]);
   const v = world(); assert.ok((await nova(v)({ action: 'start', project: 'q', goal: 'x', multiple_builders: false, builders: 3 })).ok); assert.deepEqual([v.sheets.length, v.E.TT, v.apr], [0, null, []]);
-  /* builders that do not ask, and a command: not by her, also when the user had the first one on last time */
+  /* working without asking, and a command: not by her, also when the user had the first one on last time, or never chose */
+  const n = world(); assert.ok((await yes(n, ASK)).ok); assert.deepEqual([TMR.lastTime(null, ['claude']).free, n.E.TT.free, n.P.TM.free], [true, false, false]);
   const u = world(); u.kept.team = JSON.stringify({ free: true }); assert.ok((await yes(u, { ...ASK, free: true, check: 'x', setup: 'x' })).ok); assert.deepEqual([u.E.TT.free, u.P.TM.free, u.E.TT.check, u.E.TT.setup], [false, false, 'npm test', '']); assert.ok(!/"x"/.test(u.apr[0].key));
   /* the commands kept for the project come first, also when the user left them empty */
   const t = world(); t.kept.checks = '{"c:/q":"make test"}'; t.kept.setups = '{"c:/q":""}'; t.runs = { check: 'npm test', setup: 'npm ci' }; const was = { ...t.kept }; assert.ok((await yes(t)).ok); assert.deepEqual([t.E.TT.check, t.E.TT.setup], ['make test', '']);

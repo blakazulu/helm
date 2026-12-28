@@ -390,17 +390,27 @@ test('the new roles start without helper agents of their own', () => {
     assert.equal(tmEnv({}, 'claude', r).NOVA_TEAM_ROLE, r);
   }
 });
-test('only builders work without asking, and only with the switch on', () => {
+test('every agent of a team with several builders works without asking, and only with the switch on', () => {
   const { TM, tmArgs } = start();
-  const free = / --dangerously-skip-permissions| -a never| --auto/;
-  for (const id of ['claude', 'codex', 'open']) for (const r of [...NEW, 'manager', 'builder', 'reviewer', 'helper']) {
-    assert.doesNotMatch(tmArgs(id, r, sh), free, id + r);
-    TM.free = true;
-    assert.equal(free.test(tmArgs(id, r, sh)), r === 'maker', id + r);
-    TM.free = false;
+  const free = / --dangerously-[a-z-]+| -a never| --auto/;
+  for (const id of ['claude', 'codex', 'open']) for (const r of [...NEW, 'manager', 'builder', 'reviewer', 'helper']) for (const again of [false, true]) {
+    const off = tmArgs(id, r, sh, again); assert.doesNotMatch(off, free, id + r);
+    TM.free = true; const on = tmArgs(id, r, sh, again); TM.free = false;
+    /* a Claude that only reads has nothing to ask about; the team of three and a helper start as ever */
+    const same = !NEW.includes(r) || id === 'claude' && (r === 'lead' || r === 'checker'); assert.equal(free.test(on), !same, id + r); if (same) assert.equal(on, off);
   }
+  assert.match(tmArgs('claude', 'joiner', sh, false, true), / --disallowedTools "[^"]+" --dangerously-skip-permissions --allowedTools mcp__nova$/);
   assert.match(tmArgs('codex', 'maker', sh, false, true), / -a never -s workspace-write -c "[^"]+" -c "[^"]+" "You are/);
-  assert.match(tmArgs('open', 'maker', sh, false, true), /^ --standalone --auto --prompt "You are/);
+  assert.match(tmArgs('codex', 'lead', sh, false, true), /'approve'}" -a never -s read-only -c "[^"]+" -c "[^"]+" "You are/);
+  /* Codex refuses the last of these beside one of the others */
+  const c = tmArgs('codex', 'checker', sh, false, true); assert.match(c, /'approve'}" --dangerously-bypass-approvals-and-sandbox -c "agents\.enabled=false" -c "features\.multi_agent_v2=false" "You are/); assert.doesNotMatch(c, / -s | -a /);
+  for (const r of NEW) assert.match(tmArgs('open', r, sh, false, true), /^ --standalone --auto --prompt "You are/);
+});
+test('with the switch off an agent starts with the line it always had', () => {
+  const { tmArgs, TM_FIRST } = start(), nova = ` -c "mcp_servers.nova={command='C:/h/nova.exe',args=['--team-tool'],env_vars=['NOVA_AGENT_ID','NOVA_AGENT_DIR','NOVA_TEAM_KEY','NOVA_TEAM_ROLE','NOVA_AGENT_TOOLS'],tool_timeout_sec=86400,default_tools_approval_mode='approve'}"`;
+  assert.equal(tmArgs('claude', 'maker', sh), ` "${TM_FIRST.maker}" --mcp-config "C:/h/nova-tool.mcp" --disallowedTools "Agent,Task,Workflow,EnterWorktree,Monitor" --allowedTools mcp__nova`);
+  assert.equal(tmArgs('codex', 'maker', sh), `${nova} -c "agents.enabled=false" -c "features.multi_agent_v2=false" -s workspace-write -c "sandbox_workspace_write.network_access=false" -c "sandbox_workspace_write.writable_roots=[]" "${TM_FIRST.maker}"`);
+  assert.equal(tmArgs('codex', 'checker', sh), `${nova} -s read-only -c "agents.enabled=false" -c "features.multi_agent_v2=false" "${TM_FIRST.checker}"`);
 });
 test('the team of today starts as it did', () => {
   const { tmArgs, tmEnv, TM_FIRST } = start();
@@ -572,7 +582,7 @@ test('Codex keeps a builder and a git reviewer in its sandbox, whether it asks o
     const c = tmArgs('codex', r, sh, false, free);
     assert.equal(c.split(' -s ').length, 2, c);
     assert.match(c, / -s workspace-write -c "sandbox_workspace_write\.network_access=false" -c "sandbox_workspace_write\.writable_roots=\[\]" "You are/);
-    assert.equal(/ -a never/.test(c), free && r === 'maker');
+    assert.equal(/ -a never/.test(c), free);
   }
   for (const r of ['builder', 'helper']) assert.doesNotMatch(tmArgs('codex', r, sh), / -s /);
 });

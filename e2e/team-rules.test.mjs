@@ -329,19 +329,59 @@ test('the git reviewer writes files too: not Codex, unless its sandbox is on', (
   assert.deepEqual([g('on'), g('off'), g('unknown'), g('off', 'open', 'claude')], ['codex', 'claude', 'claude', 'claude']);
   assert.equal(TMR.start({ pick: PICK, on: ['claude', 'codex'], several: true, can: null, codex: 'off' }).who.git, 'claude');
 });
-test('the line under the permission switch', () => {
-  const plain = 'They work without asking. A command could reach outside their copy.';
-  assert.equal(TMR.freeLine(false, 'claude', ''), plain);
-  assert.equal(TMR.freeLine(true, 'codex', 'bypassPermissions'), plain);
-  assert.match(TMR.freeLine(true, 'claude', 'acceptEdits'), /^They work without asking\. .*warning.*accept/);
-  /* a Claude builder keeps the user's own MCP servers, whichever way it came to not ask */
+test('flags: what each program starts with in each role, with the permission switch on and off', () => {
+  const F = TMR.flags;
+  assert.match(F('claude', 'builder', true), /--dangerously-skip-permissions/);
+  assert.match(F('claude', 'git', true), /--dangerously-skip-permissions/);
+  assert.doesNotMatch(F('claude', 'reviewer', true), /dangerously/);
+  assert.doesNotMatch(F('claude', 'git', false), /dangerously/);
+  assert.match(F('codex', 'builder', true), / -a never\b.* -s workspace-write\b/);
+  assert.match(F('codex', 'git', true), / -a never\b.* -s workspace-write\b/);
+  assert.match(F('codex', 'orchestrator', true), / -a never\b/);
+  assert.match(F('codex', 'reviewer', true), /--dangerously-bypass-approvals-and-sandbox/);
+  assert.doesNotMatch(F('codex', 'reviewer', true), /-s read-only/);
+  assert.doesNotMatch(F('codex', 'reviewer', false), /never|bypass/);
+  assert.match(F('open', 'reviewer', true), / --auto\b/);
+  /* the whole table, where the lines above leave something open. A Codex that may do all has no other word about it: it refuses both */
+  const W = ' -s workspace-write -c "sandbox_workspace_write.network_access=false" -c "sandbox_workspace_write.writable_roots=[]"', all = (id, free) => ['orchestrator', 'builder', 'reviewer', 'git'].map((r) => F(id, r, free));
+  assert.deepEqual(all('claude', true), ['', ' --dangerously-skip-permissions', '', ' --dangerously-skip-permissions']);
+  assert.deepEqual(all('codex', true), [' -a never -s read-only', ' -a never' + W, ' --dangerously-bypass-approvals-and-sandbox', ' -a never' + W]);
+  assert.deepEqual(all('open', true), Array(4).fill(' --auto'));
+  assert.deepEqual([all('claude', false), all('codex', false), all('open', false)], [Array(4).fill(''), [' -s read-only', W, ' -s read-only', W], Array(4).fill('')]);
+  /* the team of three and a helper have no such role */
+  for (const id of ['claude', 'codex', 'open']) for (const env of ['manager', 'builder', 'reviewer', 'helper', '']) assert.equal(F(id, TMR.roleOf(env), true), '', id + env);
+});
+test('the line under the permission switch: every agent, and what it means for the programs that are picked', () => {
+  const lead = 'For every agent: orchestrator, builders and reviewers. You are asked only for decisions, and before a push.', run = 'Builders and the git reviewer run commands and change files without asking. A command could reach outside their copy.';
+  const who = (builder, reviewer = 'open', git = reviewer, manager = 'open') => ({ manager, builder, reviewer, git }), L = TMR.freeLine;
+  assert.equal(L(false, who('claude'), ''), lead + ' A command could reach outside their copy.');
+  assert.equal(L(true, who('open'), 'bypassPermissions'), lead + ' ' + run);
+  /* a Claude that does not ask keeps the user's own MCP servers, whichever way it came to that; and it shows a warning once */
   const tools = 'Claude can also use the tools you connected to it (MCP servers) without asking, and Nova does not hold those back.';
-  for (const mode of ['', 'acceptEdits', 'bypassPermissions']) { assert.ok(TMR.freeLine(true, 'claude', mode).includes(tools), mode); assert.ok(!TMR.freeLine(false, 'claude', mode).includes(tools), mode); }
-  for (const b of ['codex', 'open']) assert.ok(!TMR.freeLine(true, b, '').includes('MCP'), b);
-  for (const on of [true, false]) assert.match(TMR.freeLine(on, 'claude', 'bypassPermissions'), /^Claude already works without asking.*own settings/);
+  for (const w of [who('claude'), who('open', 'claude')]) {
+    for (const mode of ['', 'acceptEdits', 'bypassPermissions']) { has(L(true, w, mode), lead, tools); assert.ok(!L(false, w, mode).includes(tools), mode); }
+    assert.match(L(true, w, 'acceptEdits'), /The first time, Claude shows a warning in its window, and you have to accept it there\./); assert.ok(!L(true, w, 'bypassPermissions').includes('warning'));
+  }
+  /* a Claude that only reads asks nothing anyway */
+  assert.ok(!/MCP|warning/.test(L(true, who('open', 'claude', 'open', 'claude'), '')));
+  for (const on of [true, false]) has(L(on, who('claude'), 'bypassPermissions'), lead + ' Claude already works without asking: its own settings say so. A command could reach outside their copy.');
   /* in auto it checks by itself what it does, and the switch takes that away too: so the switch is not said to change nothing */
-  assert.match(TMR.freeLine(false, 'claude', 'auto'), /^Claude already works without asking: its own settings say so\./);
-  assert.equal(TMR.freeLine(true, 'claude', 'auto'), TMR.freeLine(true, 'claude', 'acceptEdits'));
+  has(L(false, who('claude'), 'auto'), 'Claude already works without asking: its own settings say so.');
+  assert.equal(L(true, who('claude'), 'auto'), L(true, who('claude'), 'acceptEdits'));
+  /* a Codex reviewer, and only a reviewer */
+  const box = "Codex reviewers run without Codex's sandbox, so they can run the project's tests, and could reach anything on this PC.";
+  has(L(true, who('claude', 'codex'), ''), box); assert.ok(!L(false, who('claude', 'codex'), '').includes('sandbox')); assert.ok(!L(true, who('codex', 'claude'), '').includes('sandbox'));
+  /* the websites, while agents have the browser */
+  const web = "Agents may open any website in Nova's browser, also where you are signed in.";
+  has(L(true, who('open'), '', { web: true }), web); assert.ok(!L(true, who('open'), '', { web: false }).includes('website')); assert.ok(!L(false, who('open'), '', { web: true }).includes('website'));
+  /* Git, for a Codex in any role: held back by Nova's hook, or by nothing. Not a word before Nova knows which */
+  const held = "Codex agents are held back from Git by Nova's guard. If Codex asks to review Nova's hooks, open a Codex window and accept it before you start.", loose = "Nothing but their instructions keeps a Codex agent from Git. Settings > Agents installs Nova's guard for Codex.";
+  for (const w of [who('codex'), who('open', 'codex', 'open'), who('open', 'open', 'codex'), who('open', 'open', 'open', 'codex')]) {
+    has(L(true, w, '', { guard: true }), held); has(L(true, w, '', { guard: false }), loose);
+    for (const x of [L(true, w, '', { guard: null }), L(true, w, ''), L(false, w, '', { guard: false })]) assert.ok(!/Git\b/.test(x), x);
+  }
+  assert.ok(!/Git\b/.test(L(true, who('claude'), '', { guard: false })));
+  for (const w of [who('claude', 'codex'), who('codex', 'claude')]) for (const guard of [true, false]) assert.doesNotMatch(L(true, w, '', { web: true, guard }), /[\u2013\u2014]|  |undefined/);
 });
 test('the note: what the copies have and what they do not', () => {
   const end = 'Nova asks before it commits or pushes.';
@@ -351,16 +391,18 @@ test('the note: what the copies have and what they do not', () => {
   assert.equal(TMR.noteLine(0, 0), end);
 });
 test('the choices of last time, whatever is stored', () => {
-  const first = { who: { manager: 'claude', builder: 'codex', reviewer: 'claude' }, rounds: 0, several: false, free: false, custom: false, lim: { builders: 3, reviewers: 1, all: 8 } };
+  const first = { who: { manager: 'claude', builder: 'codex', reviewer: 'claude' }, rounds: 0, several: false, free: true, custom: false, lim: { builders: 3, reviewers: 1, all: 8 } };
   for (const s of [null, undefined, 'x', { manager: 'gone', rounds: 4, several: 'yes', free: 1, lim: 'x' }]) assert.deepEqual(TMR.lastTime(s, ['claude', 'codex']), first);
   /* as today's team stored them */
   assert.deepEqual(TMR.lastTime({ manager: 'codex', builder: 'claude', reviewer: 'claude', rounds: 5 }, ['claude', 'codex']), { ...first, who: { manager: 'codex', builder: 'claude', reviewer: 'claude' }, rounds: 5 });
   const all = { manager: 'codex', builder: 'claude', reviewer: 'codex', rounds: 3, several: true, free: true, custom: true, lim: { builders: 5, reviewers: 2, all: 12 } };
   const { manager, builder, reviewer, ...rest } = all, who = { manager, builder, reviewer };
-  /* builders that do not ask: off every time until the user turns it on, also when an older Nova stored it */
-  assert.deepEqual(TMR.lastTime(all, ['claude', 'codex']), { who, ...rest, free: false });
-  const { free, ...kept } = all;
-  assert.deepEqual(TMR.toKeep({ who, ...rest, can: null, mem: 3 }), kept);
+  /* working without asking is on until the user turns it off, and then stays as they left it */
+  for (const free of [true, false]) {
+    assert.deepEqual(TMR.lastTime({ ...all, free }, ['claude', 'codex']), { who, ...rest, free });
+    assert.deepEqual(TMR.toKeep({ who, ...rest, free, can: null, mem: 3 }), { ...all, free });
+  }
+  const { free, ...before } = all; assert.equal(TMR.lastTime(before, ['claude', 'codex']).free, true, 'an older Nova did not keep it');
 });
 test('Start waits for a goal, and with several builders until the project was looked at', () => {
   for (const [goal, several, can, is] of [['x', false, null, true], ['  ', false, null, false], ['x', true, null, false], ['x', true, { inner: 0 }, true], ['x', true, { why: 'No.' }, true], ['', true, { inner: 0 }, false]])
@@ -514,9 +556,13 @@ test('keep: the team as plain data, without what a window or a moment is', () =>
   assert.ok(TMR.kept(r));
   for (const bad of [null, {}, { ...r, v: 1 }, { ...r, id: '..' }, { ...r, cwd: '' }, { ...r, tasks: null }, { ...r, agents: r.agents.slice(1) }, { ...r, agents: [{ ...r.agents[0], step: 'stopped' }] }]) assert.equal(!!TMR.kept(bad), false);
 });
-test('offer: says how far it was, what waits, and that the builders do not ask', () => {
+test('offer: says how far it was, what waits, and that its agents do not ask', () => {
   const k = TMR.keep(crew(), () => ''); has(TMR.offer(k, 'shop'), 'in shop', '1 of 2 tasks merged'); assert.ok(!/without asking|waits/.test(TMR.offer(k, 'shop')));
-  has(TMR.offer({ ...k, free: true }, 'shop'), '"Builders do not ask for permission" is on for this team', 'work without asking');
+  /* also a team of the version before, whose switch was for its builders only: the same kept form, with free and nothing new */
+  const free = TMR.offer({ ...k, free: true }, 'shop', '', { web: true });
+  has(free, '"Work without asking me for permission" is on for this team. It covers every agent now: orchestrator, builders and reviewers work without asking.', "Codex reviewers run without Codex's sandbox", "any website in Nova's browser"); assert.ok(!free.includes('Builders do not ask'));
+  const less = TMR.offer({ ...k, free: true, who: { ...k.who, reviewer: 'claude' } }, 'shop'); has(less, 'It covers every agent now'); assert.ok(!/sandbox|website/.test(less));
+  assert.ok(!/sandbox|website|every agent/.test(TMR.offer(k, 'shop', '', { web: true })));
   has(TMR.offer({ ...k, asks: [{ id: 'q1', from: 'b2', to: 'user', kind: 'ask', st: 'open', at: 1 }] }, 'shop'), '1 question waits for you');
   has(TMR.offer(k, 'shop', 'In use.'), 'could not go on. In use.');
   const run = { ...k, setup: 'npm ci', check: 'npm test' }; has(TMR.offer(run, 'shop'), 'Nova runs "npm ci" in each copy and "npm test" to check the work'); assert.ok(!/Nova runs/.test(TMR.offer({ ...k, setup: '', check: '' }, 'shop')));
@@ -797,10 +843,10 @@ test('the end says only what Nova knows', () => {
 test('lasted: a time in words', () => {
   assert.deepEqual([45000, 440000, 3900000, 60000, 3600000, 300, 59700].map(TMR.lasted), ['45 s', '7 min 20 s', '1 h 5 min', '1 min', '1 h', '1 s', '1 min']);
 });
-test('unasking: before the next goal, whether its builders ask, in the words of the start window', () => {
+test('unasking: before the next goal, whether its agents ask, in the words of the start window', () => {
   assert.equal(TMR.unasking(false, 'claude', ''), ''); assert.equal(TMR.unasking(false, 'codex', 'bypassPermissions'), '');
-  assert.equal(TMR.unasking(false, 'claude', 'auto'), TMR.freeLine(false, 'claude', 'auto')); has(TMR.unasking(false, 'claude', 'auto'), 'already works without asking');
-  for (const [who, mode] of [['claude', ''], ['claude', 'auto'], ['claude', 'bypassPermissions'], ['codex', '']]) { const x = TMR.unasking(true, who, mode); has(x, '"Builders do not ask for permission" is on', TMR.freeLine(true, who, mode)); }
+  has(TMR.unasking(false, 'claude', 'auto'), 'already works without asking'); has(TMR.freeLine(false, { builder: 'claude' }, 'auto'), TMR.unasking(false, 'claude', 'auto'));
+  for (const [builder, mode] of [['claude', ''], ['claude', 'auto'], ['claude', 'bypassPermissions'], ['codex', '']]) { const x = TMR.unasking(true, builder, mode); has(x, '"Work without asking me for permission" is on for this team.', TMR.freeLine(true, { builder }, mode)); }
 });
 
 test('finished: the result, what was accepted or left out, other versions, and the way back', () => {
@@ -912,7 +958,7 @@ Nova does not turn off the builders' questions for permission. Whether they ask 
   /* a Claude builder whose own settings let it work without asking: the words of the start window, and never the other line */
   const UP = "Nova does not turn off the builders' questions for permission. Whether they ask is up to their own settings.";
   const asks = (builder, mode) => TMR.readBack({ ...x, who: { ...who, builder }, mode }).split('\n')[5];
-  for (const mode of ['bypassPermissions', 'auto']) { assert.equal(asks('claude', mode), TMR.freeLine(false, 'claude', mode)); assert.match(asks('claude', mode), /^Claude already works without asking: its own settings say so\./); assert.equal(asks('codex', mode), UP); }
+  for (const mode of ['bypassPermissions', 'auto']) { assert.equal(asks('claude', mode), TMR.unasking(false, 'claude', mode)); assert.match(asks('claude', mode), /^Claude already works without asking: its own settings say so\./); assert.equal(asks('codex', mode), UP); }
   /* never that they ask: Nova does not read what Codex and OpenCode do, and Claude's dontAsk refuses instead */
   for (const mode of ['', 'default', 'acceptEdits', 'plan', 'dontAsk', undefined]) for (const b of ['claude', 'codex', 'open']) assert.equal(asks(b, mode), UP, b + ' ' + mode);
   /* the builder's program decides which of the two it is, whatever the others are */
