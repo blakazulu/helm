@@ -85,7 +85,9 @@ for (const w of ['app', 'demo'] as const)
       const ready = (name: string) =>
         expect.poll(() => js<boolean>(page, `(t=>t.state==='idle'&&!!t.term.buffer.active.getLine(0)?.translateToString(true))(${name})`), { timeout: 20_000 }).toBe(true);
       const title = (name: string, text: string) => js(page, `new Promise(r=>${name}.term.write('\\x1b]0;${text}\\x07',()=>r(1)))`);
-      const hook = (event: string) => js(page, `(aiHook(__t,{event:'${event}',ts:Math.max(Date.now(),(__t.aiTs||0)+1),session:''}),1)`);
+      // a time between the last event and the next title; a hook's file is read later than its time (the watcher waits)
+      const time = () => js<number>(page, '(async()=>{const z=()=>new Promise(r=>setTimeout(r,10));await z();const at=Math.max(Date.now(),(__t.aiTs||0)+1);await z();return at;})()');
+      const hook = async (event: string, at?: number) => js(page, `(aiHook(__t,{event:'${event}',ts:${at ?? (await time())},session:''}),1)`);
       const now = () => js<string>(page, "[__t.aiSt||'',__t.state].join()");
       await js(page, "(window.__t=createTerm({cwd:rootPath,x:40,y:40,w:480,h:260,ai:'codex'}),1)");
       await ready('__t');
@@ -109,8 +111,41 @@ for (const w of ['app', 'demo'] as const)
 
       // a second question, whose title comes before its hook
       await title('__t', '[ ! ] Action Required | nebula-app');
-      expect(await now()).toBe('working,busy');
       await hook('PermissionRequest');
+      expect(await now()).toBe('waiting,busy');
+      await title('__t', '* nebula-app');
+      expect(await now()).toBe('working,busy');
+
+      // answered before Nova read the hook's file: that question is over
+      await hook('UserPromptSubmit');
+      const quick = await time();
+      await title('__t', '[ ! ] Action Required | nebula-app');
+      await title('__t', '* nebula-app');
+      await hook('PermissionRequest', quick);
+      for (let i = 0; i < 3; i++) {
+        expect(await now()).toBe('working,busy');
+        await title('__t', `${i} nebula-app`);
+      }
+      // a new one after it waits, before its title and with it
+      await hook('PermissionRequest');
+      expect(await now()).toBe('waiting,busy');
+      await title('__t', '[ ! ] Action Required | nebula-app');
+      expect(await now()).toBe('waiting,busy');
+
+      // two at once: the second one's hook ran while the first was still open, and Codex shows it a moment after the answer
+      const second = await time();
+      await title('__t', '* nebula-app');
+      await hook('PermissionRequest', second);
+      await title('__t', '[ ! ] Action Required | nebula-app');
+      expect(await now()).toBe('waiting,busy');
+      await title('__t', '* nebula-app');
+      expect(await now()).toBe('working,busy');
+      // the same with the second one's file read while the first was open
+      await hook('PermissionRequest');
+      await title('__t', '[ ! ] Action Required | nebula-app');
+      await hook('PermissionRequest');
+      await title('__t', '* nebula-app');
+      await title('__t', '[ ! ] Action Required | nebula-app');
       expect(await now()).toBe('waiting,busy');
       await title('__t', '* nebula-app');
       expect(await now()).toBe('working,busy');

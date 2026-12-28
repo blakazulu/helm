@@ -146,16 +146,22 @@ function aiHook(t,s){
   if(SESSION_ID.test(s.session||'')&&t.sid!==s.session){t.sid=s.session;saveLayout();}
   /* the user's own keys there, since the question came: no line that Nova typed */
   if(s.event==='UserPromptSubmit'&&(t.tmKeyAt||0)>(ttAskedAt(t)||Infinity))ttHeard(t);
-  aiState(t,s.event==='PermissionRequest'?'waiting':s.event==='UserPromptSubmit'?'working':s.event==='Interrupt'?'':'done');}
+  /* a question answered before its file was read (the watcher waits 0.3 s): its title's words went after the hook's time */
+  const over=!t.aiAsk&&s.ts<(t.aiAskEnd||0);
+  aiState(t,s.event==='PermissionRequest'?over?'working':'waiting':s.event==='UserPromptSubmit'?'working':s.event==='Interrupt'?'':'done');}
 function aiState(t,st){
   const was=t.aiSt||'';if(was===st)return;t.aiSt=st;ckDot(t);svPaint();log.debug('agents','codex state',{from:was,to:st});
   if(st==='waiting'||st==='done'&&was)aiNote(t,st);}
 /* Codex has no hook for the user's answer, but its title says "Action Required" for as long as it waits: once the words go, it
-   is at work again. A working Codex changes its title ten times a second, so this stays one look at the text. Only whether
-   the words are there is kept (t.aiAsk): the title itself is never kept or logged */
+   is at work again. The words back with no new event are another question that waited behind the first, or for the user to stop
+   typing: its hook ran before the first was answered. A working Codex changes its title ten times a second, so this stays one
+   look at the text. Only whether the words are there (t.aiAsk) and when they last went (t.aiAskEnd) is kept: the title itself is
+   never kept or logged */
 function aiTitle(t,title){
   if(t.ai!=='codex')return;const ask=title.includes('Action Required');if(ask===!!t.aiAsk)return;
-  t.aiAsk=ask;if(!ask&&t.aiSt==='waiting')aiState(t,'working');}
+  t.aiAsk=ask;
+  if(!ask){t.aiAskEnd=Date.now();if(t.aiSt==='waiting')aiState(t,'working');}
+  else if(t.aiEv==='PermissionRequest'&&t.aiSt==='working')aiState(t,'waiting');}
 /* the same without a title (the user can turn it off in Codex): the terminal was quiet while it asked, and goes on */
 function aiEdge(t,s){if(s==='busy'&&t.aiSt==='waiting'&&Date.now()-t.aiTs>1500)aiState(t,'working');}
 function aiNote(t,st){
