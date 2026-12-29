@@ -1180,3 +1180,14 @@ What this changes in earlier decisions:
 - **"Its minimize light brings you back to the plan"** and the builders' call that the orange light of an opened agent is Back to the plan (round 103 C): gone with the lights. Back to the plan is the button above the window, and Esc.
 - **"Stay folds the card to one line"** (rounds 96 B and 103 C): it still does, and now opens the orchestrator's window too, under the name "Back to the orchestrator".
 - **Status opens out of its button (round 108 C, the user, 2026-12-29).** After a click the button itself grows into the panel, one surface, and the parts follow in reading order. Not picked: A, a panel that springs open beside the button, and B, a panel from the right with the summary word by word. A key brings the panel with the short slide it had; reduced motion and Reduce effects show it at once.
+
+## Calmer grounds: the app and the website's film (rounds 109 and 110, the user, 2026-12-29)
+
+Someone sent the user a review of the website that called out purple fog around the film. The user asked for mockups of that, and of the app's background, whose colors looked alike.
+
+1. **App: the carbon weave with one tint** (`mockups/round109/`, A and B together): graphite, the weave on the board, and one faint steel blue from the top. It replaces the four glows (indigo, crimson, amber, teal) of the glass look, in dark and in light. Not picked: C, the same four colors turned down. The flat look keeps its plain ground and its dots.
+2. **Website: one warm lamp behind the film** (`mockups/round110/`, C): a soft gold light that stays the same, in place of a blurred copy of the film, which let every color of the film onto the page. The film itself stands on the site's graphite weave in place of its violet, lavender and peach sky. Not picked: A, only no glow, and B, graphite without the lamp.
+3. **The headings keep Unbounded.** The review said it is on two headings only; it is on every main heading, as picked in round 101.
+4. The website's pictures and film are taken again, so they show the app as it is now. The film keeps its sound (`--keep-sound`, `video/nova-film/README.md`).
+5. **One picture in place of six same-looking blocks** (`mockups/round111/`, B): a large picture of a finished team and a short list replace "And while you are there". "Or just say it." is now "Run Nova by voice", and "You direct." is "Get Nova for Windows". Not picked: A, one working day; C, one big paragraph.
+6. **Fewer lines and buttons, and nothing follows the mouse.** Download is the one main button and other links are plain. The slogan "Every agent. One board." and the gold star stay (the user's yes), though the user's own list of design habits to avoid (`design-do-not.md`) speaks against both.

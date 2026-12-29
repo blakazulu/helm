@@ -4,8 +4,13 @@
 /* isolation: windows' z-index (it only grows, bringToFront) stays inside the board, so the peek, Spotlight, the bar,
    toasts and every other layer of the surface always sit above them */
 .board{position:absolute;inset:0;isolation:isolate;background:radial-gradient(circle at 1px 1px,var(--i090) 1px,transparent 0) 0 0/24px 24px}
+/* the carbon weave (round 109 A): two ways of 45 degree threads, a light and a dark one in turn. One small tile, so a large board costs no more
+   than the dots did, and 12px is where both ways meet again. The flat look keeps its dots */
+html:not([data-look=flat]) .board{--wl:light-dark(rgba(255,255,255,.3),rgba(255,255,255,.027));--wd:light-dark(rgba(30,42,60,.028),rgba(0,0,0,.2));
+  background:linear-gradient(45deg,var(--wl) 12.5%,#0000 0 25%,var(--wd) 0 37.5%,#0000 0 50%,var(--wl) 0 62.5%,#0000 0 75%,var(--wd) 0 87.5%,#0000 0) 0 0/12px 12px,
+    linear-gradient(-45deg,var(--wl) 12.5%,#0000 0 25%,var(--wd) 0 37.5%,#0000 0 50%,var(--wl) 0 62.5%,#0000 0 75%,var(--wd) 0 87.5%,#0000 0) 0 0/12px 12px}
 /* only while a window reaches past the board's right or bottom edge (boardScroll): thin scrollbars, the dots scroll with the windows */
-.board.scroll{overflow:auto;background-attachment:local}
+html .board.scroll{overflow:auto;background-attachment:local}
 .board.scroll svg.links{overflow:visible}
 @keyframes materialize{from{opacity:0;filter:blur(10px)}to{opacity:1;filter:blur(0)}}
 svg.links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}

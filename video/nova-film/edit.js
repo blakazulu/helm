@@ -11,8 +11,8 @@ export const SHOTS = [
   [12.4, 'ai', [[12.4, 13.6], [13.5, 14.7]], 0.15],             /* Started a team in nebula-app. */
   [13.5, 'ai', [[13.5, 19], [14.3, 19.8], [20, 22]]], /* the plan as a map, two builders start */
   [20, 'teams', [[20, 1.3], [21.3, 2.6], [22.9, 5.1], [23.5, 6]], 0.2], /* one asks, the question opens, one click */
-  [23.5, 'teams', [[23.5, 7.5], [25.6, 8.6]], 0.2],             /* its card in review */
-  [25.6, 'teams', [[25.6, 15.9], [29, 19.3]], 0.25],            /* the goal is met, nothing is pushed */
+  [23.5, 'teams', [[23.5, 7.6], [25.6, 8.6]], 0.2],             /* its card in review */
+  [25.6, 'teams', [[25.6, 16], [29, 19.4]], 0.25],            /* the goal is met, nothing is pushed */
   [29, 'mockups', [[29, 2.3], [29.6, 2.9], [32.2, 2.9], [32.95, 3.9], [33.9, 5.5], [34.8, 7.1], [36.2, 9]]], /* designs A, B, C and B again */
   [36.2, 'mockups', [[36.2, 14.95], [37.3, 15.9], [38.4, 15.9], [38.85, 16.25], [42, 19.4]], 0.25], /* the code, then the page at phone size */
   [42, 'point', [[42, 0], [44.4, 0.5], [45.8, 1.95], [46.7, 3.4], [47.8, 3.9], [48.95, 5.3], [49.3, 5.6]]], /* Point, the button, the words */
@@ -44,14 +44,6 @@ export const CAMERA = {
   ],
 };
 
-/* The sky, dusk to dawn: one look for each chapter. day: dark words on a light sky */
-export const SKY = [
-  { from: 0, css: 'radial-gradient(70% 60% at 72% 58%,#ffcd5c33,transparent 70%),linear-gradient(#120a30,#1b1240 40%,#3a2470)' },
-  { from: 13.5, css: 'radial-gradient(80% 50% at 40% 108%,#d86f9055,transparent 70%),linear-gradient(#1b1240,#2f1d66 45%,#5b3585)' },
-  { from: 29, css: 'radial-gradient(80% 60% at 70% 110%,#ffb07a88,transparent 70%),linear-gradient(#2a1a5e,#573382 50%,#a8658f)' },
-  { from: 42, day: true, css: 'radial-gradient(80% 50% at 50% 106%,#ffd06a99,transparent 70%),linear-gradient(#e6d6fb,#f0dbe6 45%,#ffcfb0)' },
-  { from: 53, day: true, css: 'radial-gradient(75% 48% at 50% 104%,#ffd06a,#ffd06a00 70%),linear-gradient(#f1eafb,#e3d0fb 45%,#ffc9a8)' },
-];
 /* where each clip is looked for: a sharper copy first */
 export const CLIPS = { agents: ['agents-master.mp4'], ai: ['ai-master.mp4', 'ai.mp4'], teams: ['teams-master.mp4', 'teams.mp4'], mockups: ['mockups-master.mp4', 'mockups.mp4'], point: ['point-master.mp4', 'point.mp4'] };
 /* the picture before the film starts, and the seconds in which a QR code is there: it is made up, and the film says so */

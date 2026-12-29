@@ -446,11 +446,18 @@ test('the homepage has every place that nova.js looks for', () => {
   const ids = [...init.matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]);
   assert.ok(ids.length > 6);
   for (const id of ids) assert.ok(page('/').includes(`id="${id}"`), id);
-  for (const c of ['hero', 'txt', 'bd', 'screen', 'spill', 'ctl', 'lost', 'con', 'cs', 'deck', 'rail', 'demo', 'slow', 'nav']) assert.match(page('/'), new RegExp(`class="${c}[" ]`), c);
+  for (const c of ['hero', 'txt', 'bd', 'screen', 'ctl', 'lost', 'con', 'cs', 'deck', 'rail', 'demo', 'slow', 'nav']) assert.match(page('/'), new RegExp(`class="${c}[" ]`), c);
   /* and the data-* marks of the film's buttons, as its selectors write them */
   const marks = new Set([...init.matchAll(/\[(data-[\w-]+)\]/g)].map((m) => m[1]).filter((m) => m !== 'data-t'));
   for (const m of ['data-play', 'data-sound', 'data-captions', 'data-full', 'data-at', 'data-motion']) assert.ok(marks.has(m), 'nova.js no longer asks for ' + m);
   for (const m of marks) assert.match(page('/'), new RegExp(`<button[^>]* ${m}[ =>]`), m);
+});
+
+/* the user, 2026-12-29 (round 110 C): one lamp in one color. A copy of the film there let all of its colors onto the page */
+test('behind the film is one still lamp, and nothing follows the mouse', () => {
+  assert.match(page('/'), /<div class="screen"><div class="lamp" aria-hidden="true"><\/div>/);
+  const js = readFileSync(join(SITE, 'nova.js'), 'utf8');
+  assert.doesNotMatch(js, /drawImage\(v\b|pointermove|mousemove/);
 });
 
 test('without scripts every feature still has its words and a picture', () => {

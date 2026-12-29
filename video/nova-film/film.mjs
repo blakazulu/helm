@@ -3,6 +3,7 @@
      node video/nova-film/film.mjs --look 3,24.5,57       only pictures of these seconds (video/out/nova-film/look)
      node video/nova-film/film.mjs --only vertical        one format (landscape also makes the website's copy)
      node video/nova-film/film.mjs --encode               only the videos again, from the frames of the last run
+     node video/nova-film/film.mjs --keep-sound           only the website's copy, with the sound it has now (README.md, "the voice in the repo is an older one")
    Before it: node video/nova-film/agents.mjs. It films the three agents of the first seconds.
    Reads  video/nova-social.json (words and times), video/social/voice/nova-voice.flac, site/media/nova and site/fonts.
      NOVA_FILM_MEDIA, NOVA_FILM_FONTS   other folders for the clips and pictures, and for the fonts
@@ -22,7 +23,8 @@ const MEDIA = path.resolve(process.env.NOVA_FILM_MEDIA || path.join(REPO, 'site/
 const VOICE = path.join(REPO, 'video/social/voice/nova-voice.flac'), SCRIPT = path.join(REPO, 'video/nova-social.json');
 const args = process.argv.slice(2), opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : '');
 const FPS = 30, SIZE = { landscape: [1920, 1080], vertical: [1080, 1920] }, S = JSON.parse(fs.readFileSync(SCRIPT, 'utf8')), TOTAL = S.duration * FPS;
-const formats = opt('--only') ? [opt('--only')] : Object.keys(SIZE), WORKERS = 3; /* pages for each format */
+const KEEP = args.includes('--keep-sound'); /* the website's copy alone: the social videos have the voice of the repo */
+const formats = KEEP ? ['landscape'] : opt('--only') ? [opt('--only')] : Object.keys(SIZE), WORKERS = 3; /* pages for each format */
 if (formats.some((f) => !SIZE[f])) throw new Error('--only landscape or --only vertical');
 const run = (name, a) => { const r = spawnSync(name, a, { encoding: 'utf8', maxBuffer: 1 << 26 }); if (r.error || r.status !== 0) throw new Error(`${name}: ${r.error?.message ?? r.stderr.slice(-900)}`); return r.stdout; };
 const ff = (...a) => run('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...a]);
@@ -82,11 +84,11 @@ async function draw() {
       await Promise.all(formats.map(async (f) => { const p = await open(browser, url, f); for (const t of opt('--look').split(',').map(Number)) await p.shot(t, true, path.join(WORK, 'look', `${f}-${t.toFixed(1)}.jpg`)); }));
       return;
     }
-    for (const f of formats) for (const k of f === 'landscape' ? ['', '-plain'] : ['']) { fs.rmSync(place(f, k), { recursive: true, force: true }); fs.mkdirSync(place(f, k), { recursive: true }); }
+    for (const f of formats) for (const k of KEEP ? ['-plain'] : f === 'landscape' ? ['', '-plain'] : ['']) { fs.rmSync(place(f, k), { recursive: true, force: true }); fs.mkdirSync(place(f, k), { recursive: true }); }
     await Promise.all(formats.flatMap((f) => Array.from({ length: WORKERS }, async (_, w) => {
       const p = await open(browser, url, f), from = Math.floor((TOTAL * w) / WORKERS), to = Math.floor((TOTAL * (w + 1)) / WORKERS);
       for (let i = from; i < to; i++) {
-        await p.shot(i / FPS, true, path.join(place(f, ''), name(i)));
+        if (!KEEP) await p.shot(i / FPS, true, path.join(place(f, ''), name(i)));
         if (f === 'landscape') await p.shot(i / FPS, false, path.join(place(f, '-plain'), name(i)));
       }
     })));
@@ -96,11 +98,14 @@ async function draw() {
 /* ---- the videos ---- */
 const COLOR = ['-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'];
 function encode(dir, file, crf, scale = '') {
+  /* the sound goes over as it is, from a copy: the file it comes from is written again */
+  let voice = VOICE, sound = ['-c:a', 'aac', '-b:a', '160k', '-ac', '2', '-ar', '48000'];
+  if (KEEP) { voice = path.join(WORK, 'sound-wide.m4a'); ff('-i', file, '-map', '0:a', '-c', 'copy', voice); sound = ['-c:a', 'copy']; }
   if (fs.readdirSync(dir).length !== TOTAL) throw new Error(`${dir}: not all ${TOTAL} frames are there`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  ff('-framerate', String(FPS), '-i', path.join(dir, '%05d.jpg'), '-i', VOICE, '-map', '0:v', '-map', '1:a',
+  ff('-framerate', String(FPS), '-i', path.join(dir, '%05d.jpg'), '-i', voice, '-map', '0:v', '-map', '1:a',
     '-vf', `${scale}scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p`, '-c:v', 'libx264', '-preset', 'medium', '-threads', '6', '-profile:v', 'high', '-crf', String(crf), '-g', '60', ...COLOR,
-    '-c:a', 'aac', '-b:a', '160k', '-ac', '2', '-ar', '48000', '-t', String(S.duration), '-map_metadata', '-1', '-movflags', '+faststart', file);
+    ...sound, '-t', String(S.duration), '-map_metadata', '-1', '-movflags', '+faststart', file);
   console.log(`${path.relative(REPO, file).replaceAll('\\', '/')}  ${(fs.statSync(file).size / 1048576).toFixed(1)} MB`);
 }
 const clock = (t) => { const ms = Math.round(t * 1000), p = (n, w = 2) => String(n).padStart(w, '0'); return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)}.${p(ms % 1000, 3)}`; };
@@ -108,7 +113,7 @@ const clock = (t) => { const ms = Math.round(t * 1000), p = (n, w = 2) => String
 if (!args.includes('--encode')) await draw();
 if (!opt('--look')) {
   if (formats.includes('landscape')) {
-    encode(place('landscape', ''), path.join(REPO, 'video/social/landscape/nova-60s-landscape.mp4'), 17);
+    if (!KEEP) encode(place('landscape', ''), path.join(REPO, 'video/social/landscape/nova-60s-landscape.mp4'), 17);
     const web = path.join(REPO, 'site/media/nova-tour');
     encode(place('landscape', '-plain'), web + '.mp4', 24, 'scale=1600:900:flags=lanczos,');
     fs.writeFileSync(web + '.vtt', 'WEBVTT\n\n' + S.scenes.flatMap((x) => x.lines).map((l, i) => `${i + 1}\n${clock(l.from)} --> ${clock(l.to)}\n${l.text}\n`).join('\n'));

@@ -17,7 +17,7 @@ Where the film stands beside the other video files: [docs/VIDEO.md](../../docs/V
 
 Found on 2026-12-29. The website's two films have a newer sound, and `video/nova-social.json` and `nova-tour.vtt` have its times. The voice file `video/social/voice/nova-voice.flac`, its `nova-voice.vtt` and the two films in `video/social` still have the voice before it. `node video/nova-voice.mjs --check` says so: "the voice does not match voiceAt or its lines".
 
-So `film.mjs` and `mobile.mjs` would now put the **old voice under the new captions**, and write over the website's films. There are two ways out:
+So `film.mjs` and `mobile.mjs` would now put the **old voice under the new captions**, and write over the website's films. For new pictures only, keep the sound the website has: `film.mjs --keep-sound` and `mobile.mjs --keep-sound` take it from the website's two films as it is, and leave the social videos alone. For a new sound there are two ways out:
 
 - **Bring the newer voice** into `video/social/voice/nova-voice.flac`. `--check` still fails then, because it also compares the script's times with each other (`voiceAt`, the start of each scene), and the newer times do not fit those rules. So listen: does the voice fit the captions?
 - **Render the voice again** with `node video/nova-voice.mjs`. Only this makes `--check` clean. It also writes new times into the script, so the films, the captions and `edit.js` need another look after it.
@@ -43,7 +43,7 @@ The other clips come from `video/nova-capture/film/<name>-master.mp4`, or from `
 
 - Words and times: `video/nova-social.json`, then `node video/nova-voice.mjs` (it needs VoiceStudio running). It writes the measured times into the script. The captions come from the script: `nova-voice.mjs` writes `video/social/voice/nova-voice.vtt`, and `film.mjs` the website's `nova-tour.vtt`.
 - What shows when, and where the camera looks: `edit.js`. The voice and the clips are matched there by hand, so new times need a look at it. The times inside the clips are in `video/nova-capture/README.md`.
-- Type, sky and layout: `film.html`. The layout for phones: `mobile.mjs`.
+- Type, ground and layout: `film.html`. The ground is the website's graphite with the carbon weave (2026-12-29); the social videos have the violet sky from before until they are made again. The layout for phones: `mobile.mjs`.
 
 ## Then change the website
 

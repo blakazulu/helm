@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-29
+
+### Changed
+- Nova's background is calm graphite with a fine carbon weave and one faint blue tint from the top, in dark and in light. The four colored glows are gone, so the colors that are left mean something. The flat look stays as it was.
+- The film on the homepage stands on the same graphite as the page, with one soft gold light behind it, so no purple spills onto the page any more. The pictures and clips of Nova on the website show the new background.
+- The website says in plain headings what each part is ("Run Nova by voice", "Get Nova for Windows"), and one big picture of a finished team and a short list replace the six same-looking blocks.
+- The links on the website are easier to tap on a phone.
+- The website is calmer: one main button (Download) with plain links beside it, far fewer thin lines between items, and the gold star no longer moves with the mouse.
+
 ## [0.26.0] - 2026-12-29
 
 ### Added
@@ -259,7 +268,8 @@ A version number that is a link shows what changed in the code since the tag bef
 
 <!-- With each release: add its line below, and start [Unreleased] at the new tag. -->
 
-[Unreleased]: https://github.com/blakazulu/nova/compare/v0.26.0...master
+[Unreleased]: https://github.com/blakazulu/nova/compare/v0.26.1...master
+[0.26.1]: https://github.com/blakazulu/nova/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/blakazulu/nova/compare/v0.25.3...v0.26.0
 [0.25.3]: https://github.com/blakazulu/nova/compare/v0.25.1...v0.25.3
 [0.25.1]: https://github.com/blakazulu/nova/compare/v0.24.0...v0.25.1

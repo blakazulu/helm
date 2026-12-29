@@ -2,22 +2,22 @@
 <style>
 @font-face{font-family:Unbounded;src:url(fonts/unbounded.woff2) format("woff2");font-weight:200 900}
 @font-face{font-family:Mona;src:url(fonts/mona-sans.woff2) format("woff2");font-weight:200 900;font-stretch:75% 125%}
-*{box-sizing:border-box;margin:0}html,body{width:100%;height:100%;overflow:hidden;background:#1b1240}
+*{box-sizing:border-box;margin:0}html,body{width:100%;height:100%;overflow:hidden;background:#1c1c1f}
 body{font:400 30px/1.35 Mona;color:#f6f1fd;-webkit-font-smoothing:antialiased}
-#sky,#stars{position:absolute;inset:0;width:100%;height:100%}
+/* the website's ground: graphite with the carbon weave (site/nova.css) */
+#sky{position:absolute;inset:0;background:repeating-linear-gradient(45deg,#ffffff0b 0 2px,#0000 2px 4px,#0006 4px 6px,#0000 6px 8px),repeating-linear-gradient(-45deg,#ffffff07 0 2px,#0000 2px 4px,#0005 4px 6px,#0000 6px 8px),radial-gradient(120% 90% at 0 0,#28292d,transparent 70%),radial-gradient(120% 90% at 100% 0,#2a2b2e,transparent 70%),radial-gradient(120% 90% at 0 100%,#26272b,transparent 70%),radial-gradient(120% 90% at 100% 100%,#2b2c31,transparent 70%),#1c1c1f}
 #stage{position:absolute;overflow:hidden;perspective:2600px}
-#plane{position:absolute;left:0;top:0;width:1200px;height:700px;transform-origin:0 0;border-radius:14px;overflow:hidden;background:#0b0b14;box-shadow:0 0 0 1px #d6c4ff40,0 30px 90px #0a062099}
+#plane{position:absolute;left:0;top:0;width:1200px;height:700px;transform-origin:0 0;border-radius:14px;overflow:hidden;background:#0b0b14;box-shadow:0 0 0 1px #ffffff26,0 30px 90px #0009}
 #plane canvas{position:absolute;inset:0;width:100%;height:100%}
 #head{position:absolute;text-align:center}
 h1{font:620 60px/1.06 Unbounded;letter-spacing:-.045em;text-wrap:balance}
-#note{margin-top:14px;font-size:27px;color:#d8cfec}
+#note{margin-top:14px;font-size:27px;color:#d3d3d5}
 #cap{position:absolute;display:flex;justify-content:center}
-#cap span{background:#0d0726e0;color:#fff;border-radius:18px;font-weight:600;text-align:center;text-wrap:balance}
-#tag{position:absolute;white-space:nowrap;font-size:20px;color:#fff;background:#0d0726c0;border-radius:9px;padding:3px 11px 5px}
-.day{color:#1d1236}.day #note{color:#43365e}
-#end{position:absolute;left:0;right:0;text-align:center;color:#1d1236}
+#cap span{background:#0d0d0fe0;color:#fff;border-radius:18px;font-weight:600;text-align:center;text-wrap:balance}
+#tag{position:absolute;white-space:nowrap;font-size:20px;color:#fff;background:#0d0d0fc0;border-radius:9px;padding:3px 11px 5px}
+#end{position:absolute;left:0;right:0;text-align:center}
 #end div{display:flex;justify-content:center;align-items:center;gap:22px;margin-bottom:26px;font:700 84px/1 Mona;font-stretch:112%;letter-spacing:-.02em}#end img{width:120px;height:120px}
-#end p{font-weight:560;text-wrap:balance;color:#3a2c57}#end b{display:inline-block;font:620 60px/1 Unbounded;letter-spacing:-.04em;color:#241546}
+#end p{font-weight:560;text-wrap:balance;color:#d3d3d5}#end b{display:inline-block;font:620 60px/1 Unbounded;letter-spacing:-.04em}
 /* landscape, 1920 x 1080 */
 .landscape #stage{left:0;right:0;top:158px;bottom:0;-webkit-mask:linear-gradient(transparent,#000 34px)}
 .landscape #head{left:60px;right:60px;top:46px}.landscape #note{position:absolute;left:0;right:0;top:66px;margin:0;font-size:25px}
@@ -34,13 +34,13 @@ h1{font:620 60px/1.06 Unbounded;letter-spacing:-.045em;text-wrap:balance}
 .vertical.end #stage{height:auto;bottom:0;-webkit-mask:none}
 .vertical #end{top:330px}.vertical #end div{font-size:104px;margin-bottom:44px}.vertical #end img{width:160px;height:160px}.vertical #end h1{font-size:118px}.vertical #end p{font-size:46px;margin:30px 110px 56px}.vertical #end b{font-size:76px}
 </style>
-<div id="sky"></div><canvas id="stars"></canvas>
+<div id="sky"></div>
 <div id="stage"><div id="plane"><canvas id="a" width="1920" height="1120"></canvas><canvas id="b" width="1920" height="1120"></canvas></div></div>
 <div id="head"><div><h1></h1><p id="note"></p></div></div>
 <div id="end"><div><img src="media/icon.png" alt=""><span></span></div><h1></h1><p></p><b></b></div>
 <div id="cap"><span></span></div><div id="tag">Sample data</div>
 <script type="module">
-import { SHOTS, CAMERA, SKY, CODE } from './edit.js';
+import { SHOTS, CAMERA, CODE } from './edit.js';
 const S = await (await fetch('script.json')).json(), N = await (await fetch('frames.json')).json();
 const q = new URLSearchParams(location.search), F = q.get('format'), $ = (s) => document.querySelector(s), B = document.body;
 B.classList.add(F);
@@ -67,17 +67,6 @@ async function paint(id, shot, t) {
   c.drawImage(await image(pic(shot, t)), 0, 0, 1920, 1120);
 }
 
-/* ---- sky ---- */
-let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-const STARS = Array.from({ length: 170 }, () => [rnd(), rnd() * 0.8, 0.8 + rnd() * 1.7, rnd() * 6.3, 0.4 + rnd()]);
-const sc = $('#stars'), W = innerWidth, H = innerHeight; sc.width = W; sc.height = H;
-function sky(t) {
-  const k = SKY[last(SKY, t, (x) => x.from)], g = sc.getContext('2d');
-  $('#sky').style.background = k.css; B.classList.toggle('day', !!k.day);
-  g.clearRect(0, 0, W, H); if (k.day) return;
-  for (const [x, y, r, p, v] of STARS) { g.globalAlpha = (0.35 + 0.35 * Math.sin(t * v * 1.6 + p)) * (1 - y) * (k.from >= 29 ? 0.5 : 1); g.fillStyle = '#fff'; g.beginPath(); g.arc(((x + t * 0.0012) % 1) * W, y * H, r, 0, 7); g.fill(); }
-}
-
 /* ---- camera ---- */
 const C = CAMERA[F], st = $('#stage').getBoundingClientRect(), sw = st.width, sh = st.height;
 /* the middle of what can be seen: above the caption in the wide format */
@@ -94,7 +83,7 @@ window.seek = async (t, captions) => {
   const i = last(SHOTS, t), shot = SHOTS[i], fade = shot[3] ? clamp((t - shot[0]) / shot[3]) : 1;
   await Promise.all([paint('#a', shot, t), fade < 1 ? paint('#b', SHOTS[i - 1], t) : 0]);
   $('#b').style.opacity = 1 - fade;
-  sky(t); camera(t);
+  camera(t);
   const scene = S.scenes[last(S.scenes, t, (x) => x.start)], end = scene.id === 'close' || scene.id === 'address', h = $('#head');
   B.classList.toggle('end', end); $('#tag').textContent = t >= CODE[0] && t < CODE[1] ? 'Sample data. The code is an example.' : 'Sample data';
   h.style.display = end ? 'none' : ''; $('#end').style.display = end ? '' : 'none';

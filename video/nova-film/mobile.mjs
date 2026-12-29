@@ -3,6 +3,7 @@
      node video/nova-film/mobile.mjs                    both files
      node video/nova-film/mobile.mjs --look 3,24.5,57   only pictures of these seconds (video/out/nova-film/look)
      node video/nova-film/mobile.mjs --encode           only the files again, from the frames of the last run
+     node video/nova-film/mobile.mjs --keep-sound       with the sound the file has now (README.md, "the voice in the repo is an older one")
    Before it: node video/nova-film/agents.mjs. Nothing else runs this: run it by hand after a change to the film.
    Result: site/media/nova-tour-mobile.mp4 and .webp. The words, the times and the camera are those of the vertical
    social video (film.html, edit.js). Only the layout differs: no space is kept free for the buttons of social apps.
@@ -87,10 +88,13 @@ async function draw() {
 if (!args.includes('--encode')) await draw();
 if (!look) {
   if (!fs.existsSync(CUT) || fs.readdirSync(CUT).length !== TOTAL) throw new Error(`${CUT}: not all ${TOTAL} frames are there`);
-  ff('-framerate', String(FPS), '-i', path.join(CUT, '%05d.jpg'), '-i', path.join(REPO, 'video/social/voice/nova-voice.flac'), '-map', '0:v', '-map', '1:a',
+  /* the sound goes over as it is, from a copy: the file it comes from is written again */
+  let voice = path.join(REPO, 'video/social/voice/nova-voice.flac'), sound = ['-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-ar', '48000'];
+  if (args.includes('--keep-sound')) { voice = path.join(WORK, 'sound-tall.m4a'); ff('-i', WEB + '.mp4', '-map', '0:a', '-c', 'copy', voice); sound = ['-c:a', 'copy']; }
+  ff('-framerate', String(FPS), '-i', path.join(CUT, '%05d.jpg'), '-i', voice, '-map', '0:v', '-map', '1:a',
     '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-threads', '6', '-profile:v', 'high', '-crf', '27', '-g', '60',
     '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-    '-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-ar', '48000', '-t', String(S.duration), '-map_metadata', '-1', '-movflags', '+faststart', WEB + '.mp4');
+    ...sound, '-t', String(S.duration), '-map_metadata', '-1', '-movflags', '+faststart', WEB + '.mp4');
   ff('-i', path.join(CUT, name(Math.round(POSTER * FPS))), '-c:v', 'libwebp', '-quality', '84', WEB + '.webp');
   for (const e of ['.mp4', '.webp']) console.log(`${path.relative(REPO, WEB + e).replaceAll('\\', '/')}  ${(fs.statSync(WEB + e).size / 1048576).toFixed(2)} MB`);
 }

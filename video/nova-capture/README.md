@@ -6,7 +6,7 @@
 NOVA_PAGE_ROOT=<checkout with the page to show> node video/nova-capture/capture.mjs [name ...]
 ```
 
-Without `NOVA_PAGE_ROOT` it shows this copy's page. Each run prints the version of Nova that it films. The current files show 0.25.3.
+Without `NOVA_PAGE_ROOT` it shows this copy's page. Each run prints the version of Nova that it films. The current files show 0.26.1, filmed just before its number was raised.
 
 - No name: everything. `--stills`: every picture and no clip. `--clips`: the six clips only, no picture is touched and no font is needed.
 - `--clips --master` also writes a 1920 x 1120 copy of each clip to `video/nova-capture/film/<name>-master.mp4`.
@@ -37,11 +37,11 @@ The four chapters tell one story, a login page for the project nebula-app:
 | Chapter | From | Use |
 | --- | --- | --- |
 | One board | 0 s | `agents-master.mp4`, the film's own clip, then `ai.mp4` without its pauses |
-| Agent teams | 13.5 s | `ai.mp4` from 19 s (the map), then `teams.mp4`, 0 to 9.7 s at most, and its goal from 15.8 s |
+| Agent teams | 13.5 s | `ai.mp4` from 19 s (the map), then `teams.mp4`, 0 to 9.7 s at most, and its goal from 15.9 s |
 | Mockups and phone | 29 s | `mockups.mp4`, 13 s of it: all three designs, without the map, the server's start and the waits |
 | Point and refine | 42 s | `point.mp4`, not `browser.mp4`. The end, from 53 s: `board.webp` and `icon.png` |
 
-**The order matters.** `mockups.mp4` starts with 2 of 5 tasks merged, and builder 3 has just finished three designs. In `teams.mp4` that builder goes on without asking. So leave `teams.mp4` between 8.7 and 9.7 s, and come back to it only for the goal at 15.8 s. The card there counts every builder of the run (5), while Nova AI speaks of up to 2 at a time in `ai.mp4`: both are right, but keep them apart.
+**The order matters.** `mockups.mp4` starts with 2 of 5 tasks merged, and builder 3 has just finished three designs. In `teams.mp4` that builder goes on without asking. So leave `teams.mp4` between 8.7 and 9.7 s, and come back to it only for the goal at 15.9 s. The card there counts every builder of the run (5), while Nova AI speaks of up to 2 at a time in `ai.mp4`: both are right, but keep them apart.
 
 ### Cues (seconds in the clip)
 
@@ -56,10 +56,10 @@ The four chapters tell one story, a login page for the project nebula-app:
 | 11.5 | You: "I approve starting." |
 | 13.5 | Nova AI: "Started a team in nebula-app." |
 | 15.4 | She flies back into her place in the bar |
-| 15.9 | The Codex window is put away. The board is empty for a moment |
-| 16.5 | The team opens, its orchestrator reads the project |
+| 16.0 | The Codex window is put away. The board is empty for a moment |
+| 16.6 | The team opens, its orchestrator reads the project |
 | 17.9 | The plan as a map, 5 tasks |
-| 19.4 | Two builders at work. It holds to the end (`ai-team.webp`) |
+| 19.5 | Two builders at work. It holds to the end (`ai-team.webp`) |
 
 `teams.mp4`, 19.5 s
 
@@ -68,12 +68,12 @@ The four chapters tell one story, a login page for the project nebula-app:
 | 0.0 | The map: 1 merged, "Sign-in on the server" waits for you, "Login page" is being built (`teams.webp`) |
 | 2.6 | The question opens: "How long should a sign-in last?" |
 | 5.1 | "Until the browser closes" is pressed, back to the map. The card keeps the answer |
-| 6.3 | Its checks run |
-| 7.5 | It is in review |
-| 8.7 | 2 of 5 merged, tasks 3 and 4 at work. **Go to `mockups.mp4` from here** |
+| 6.4 | Its checks run |
+| 7.6 | It is in review |
+| 8.8 | 2 of 5 merged, tasks 3 and 4 at work. **Go to `mockups.mp4` from here** |
 | 9.9 | "Login page" is in review: too late for `mockups.mp4` |
-| 12.2 | 4 of 5 merged, the last task runs |
-| 15.8 | "The goal is met", with the files and the checks. It holds to the end (`teams-done.webp`) |
+| 12.4 | 4 of 5 merged, the last task runs |
+| 15.9 | "The goal is met", with the files and the checks. It holds to the end (`teams-done.webp`) |
 
 `mockups.mp4`, 19.8 s
 
@@ -83,10 +83,10 @@ The four chapters tell one story, a login page for the project nebula-app:
 | 2.1 | Design A, large |
 | 3.9 | Design B (`mockups.webp` is 4.8) |
 | 5.5 | Design C |
-| 7.1 | B again |
-| 9.0 | "Use B" is pressed, back to the map. The card says "You said: B" |
+| 7.2 | B again |
+| 9.1 | "Use B" is pressed, back to the map. The card says "You said: B" |
 | 10.4 | The preview window opens on design B |
-| 12.2 | The Phone tab |
+| 12.3 | The Phone tab |
 | 14.9 | The QR code and the address |
 | 16.2 | The page at phone size. It holds to the end (`phone.webp`) |
 
@@ -101,7 +101,7 @@ The four chapters tell one story, a login page for the project nebula-app:
 | 7.4 | Send to Claude |
 | 7.8 | Claude works on it, to the end (`point-sent.webp`; by eye) |
 
-`browser.mp4`, 12.6 s: the question at 0, Yes at 2.3, the page is open at 3.0, signed in at 7.6. `ask.mp4`, 7.1 s: the question at 0, Yes at 2.4, the next question at 4.8.
+`browser.mp4`, 12.6 s: the question at 0, Yes at 2.3, the page is open at 3.0, signed in at 7.7. `ask.mp4`, 7.0 s: the question at 0, Yes at 2.4, the next question at 4.8.
 
 ### Where things are
 
@@ -165,5 +165,5 @@ Say "sample data" where these are shown.
 - The team works at a film's speed: a real one takes minutes and hours.
 - The three sign-in designs (`designs/`) and the page in the browser. That page is the demo's own, drawn as design B with a button that is too small.
 - The phone: no server runs and port 8124 is not opened. 192.168.1.24 is a made-up example address, and the QR code holds it. Nothing of ours is behind it, but it is an ordinary home address: on a viewer's own network another device can have it. Do not ask anyone to scan the code.
-- Two clicks are left out: at 10.4 s in `mockups.mp4` the preview opens by itself, and at 15.9 s in `ai.mp4` the Codex window is put away by itself. In the app a button does each.
+- Two clicks are left out: at 10.4 s in `mockups.mp4` the preview opens by itself, and at 16.0 s in `ai.mp4` the Codex window is put away by itself. In the app a button does each.
 - Nova AI's read-back is shorter than the real one, and `point.mp4` stops when Claude starts: no finished edit is shown.

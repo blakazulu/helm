@@ -114,11 +114,11 @@ for(const b of all('[data-motion]')){b.textContent=STILL?'Turn motion on':'Turn 
 if(!$('console')){guidePage();return;}
 
 /* ---- the film ---- */
-const v=q('#film-video'),ch=all('[data-at]'),pl=q('[data-play]'),snd=q('[data-sound]'),big=q('[data-big]'),cc=q('[data-captions]'),ctl=q('.ctl'),lost=q('.lost'),fs=q('[data-full]'),spill=q('.spill'),sx=spill.getContext('2d'),at=ch.map(b=>+b.dataset.at),AUTO=!STILL&&!navigator.connection?.saveData;
-let choice=null,near=false,cur=0,lit=0;
+const v=q('#film-video'),ch=all('[data-at]'),pl=q('[data-play]'),snd=q('[data-sound]'),big=q('[data-big]'),cc=q('[data-captions]'),ctl=q('.ctl'),lost=q('.lost'),fs=q('[data-full]'),at=ch.map(b=>+b.dataset.at),AUTO=!STILL&&!navigator.connection?.saveData;
+let choice=null,near=false,cur=0;
 const chapter=()=>{const t=v.currentTime;cur=Math.max(0,at.findLastIndex(a=>t>=a-.05));const e=at[cur+1]??(v.duration||60);ch.forEach((b,i)=>{b.style.setProperty('--p',i<cur?1:i>cur?0:cl((t-at[i])/(e-at[i])));b.setAttribute('aria-current',String(i===cur));});};
 const label=()=>{pl.dataset.s=v.paused?'play':'pause';pl.setAttribute('aria-label',(v.paused?'Play':'Pause')+' the film');v.loop=v.muted;snd.lastElementChild.textContent=v.muted?'Sound on':'Sound off';snd.dataset.s=v.muted?'off':'on';big.hidden=!lost.hidden||!v.paused&&!v.muted;};
-const play=()=>v.play().catch(label),glow=()=>{try{sx.drawImage(v,0,0,40,24);}catch{}};
+const play=()=>v.play().catch(label);
 /* in full screen the page behind does not count */
 const full=()=>document.fullscreenElement||v.webkitDisplayingFullscreen,gate=on=>{if(on===near||full())return;near=on;if(on&&(choice??AUTO))play();else if(!on)v.pause();};
 ch.forEach((b,i)=>b.onclick=()=>{if(!lost.hidden)return;v.currentTime=at[i]+.01;choice=true;play();chapter();});
@@ -143,7 +143,7 @@ const side=matchMedia('(max-height:540px) and (min-width:480px),(max-height:800p
 const turn=()=>{if(tall.matches===had||full())return;had=tall.matches;if(!v.currentSrc||v.networkState===3)return;const t=v.currentTime,on=!v.paused;v.load();if(t)v.addEventListener('loadedmetadata',()=>{v.currentTime=t;chapter();},{once:true});if(on)play();label();};
 tall.addEventListener('change',turn);document.addEventListener('fullscreenchange',turn);v.addEventListener('webkitendfullscreen',turn);}
 if(v.requestFullscreen||v.webkitEnterFullscreen)fs.onclick=()=>v.requestFullscreen?v.requestFullscreen().catch(()=>{}):v.webkitEnterFullscreen();else fs.hidden=true;
-for(const e of ['play','pause','volumechange','ended'])v.addEventListener(e,label);v.addEventListener('timeupdate',chapter);v.addEventListener('loadeddata',()=>{glow();v.style.backgroundImage='none';});v.addEventListener('seeked',glow);label();chapter();
+for(const e of ['play','pause','volumechange','ended'])v.addEventListener(e,label);v.addEventListener('timeupdate',chapter);v.addEventListener('loadeddata',()=>{v.style.backgroundImage='none';});label();chapter();
 
 
 /* it plays while enough of it is on the screen, and never by itself when the visitor wants no motion */
@@ -243,7 +243,7 @@ const cv=$('star'),nav=q('.nav');let star=null;
 const light=()=>{try{star=novaStar3D(cv,small()?15000:26000);}catch(e){console.warn(e);star=null;}root.classList.toggle('gl',!!star);};
 /* no WebGL, or the graphics card went away: the drawn star of nova.css and plain grounds take its place */
 light();cv.addEventListener('webglcontextlost',e=>{e.preventDefault();star=null;root.classList.remove('gl');});cv.addEventListener('webglcontextrestored',()=>{light();kick();});
-let P=[],last=0,moved=true;const s={x:scrollY,v:0},ml={x:0,v:0},mt={x:0,v:0};let clock=0,mx=0,my=0;
+let P=[],last=0,moved=true;const s={x:scrollY,v:0};let clock=0;
 const place=()=>{const H=innerHeight;let was=-1e9;P=KEYS.map(k=>was=Math.max(was+1,pageTop(k.el)+(k.at??.5)*k.el.offsetHeight-(k.view??.5)*H));moved=true;};
 /* where the features stand under each other, the star is faint: there is text on it */
 const val=k=>({...BASE,...k.v,...(small()?k.m:plain()&&k.el===con?{fade:.16,flare:0}:null)});
@@ -266,10 +266,9 @@ function draw(now){
     const g=dt/.2;L={...(out?shown:L),sky:out||dim<1?shown.sky.map((c,j)=>c+(L.sky[j]-c)*Math.min(1,g)):L.sky};}
   moved=false;shown=L;const V={...L.V};V.fade*=dim;
   V.born=STILL?1:cl((t-.15)/1.5);if(!STILL&&t<3){const c=cl(V.flare/.4);V.flare+=2.6*c*(1-sm(.4,2.8,t))*sm(.05,.4,t);V.heat+=1.2*c*(1-sm(.3,2.2,t));}
-  V.turn=STILL?.5:.55*Math.sin(t*.11)+spring(ml,mx,.5,dt)*.3;if(!STILL)V.tilt+=spring(mt,my,.5,dt)*.16;
+  V.turn=STILL?.5:.55*Math.sin(t*.11);
   if(star){star.sky(L.sky);star.shape(L.a,L.b,L.k);star.draw(STILL?2:t,V,STILL);}
-  nav.classList.toggle('day',star?L.sky.slice(0,6).reduce((a,b)=>a+b)/6>.52:more.getBoundingClientRect().top<40);nav.classList.toggle('over',scrollY>innerHeight*.12);
-  if(near&&!v.paused&&now-lit>90){lit=now;glow();}}
+  nav.classList.toggle('day',star?L.sky.slice(0,6).reduce((a,b)=>a+b)/6>.52:more.getBoundingClientRect().top<40);nav.classList.toggle('over',scrollY>innerHeight*.12);}
 /* the headline, the board and the window of the console */
 function frame(S){
   const H=innerHeight;
@@ -288,7 +287,6 @@ function frame(S){
 let on=false;function kick(){if(!on&&!document.hidden){on=true;requestAnimationFrame(tick);}}
 function tick(now){on=false;draw(now);if(!STILL)kick();}
 place();new ResizeObserver(()=>{place();kick();}).observe(document.body);addEventListener('resize',()=>{place();kick();});document.fonts?.ready.then(()=>{place();kick();});
-addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5;},{passive:true});
 if(STILL)for(const e of ['scroll','load'])addEventListener(e,kick,{passive:true});
 document.addEventListener('visibilitychange',()=>{last=0;kick();});kick();
 
