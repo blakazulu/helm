@@ -20,7 +20,7 @@ const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function tea
 const taking = part('136-agents-ask.js').match(/^function tmCall\([^]*?\n(?=\/\*)/m)[0];
 /* the close of a window, by its light or by the shortcut */
 const closing = part('340-closing-a-working-claude-window-always-a.js').match(/^const stillRunning=.*$/m)[0] + part('340-closing-a-working-claude-window-always-a.js').match(/^async function requestClose\([^]*?\n}\n/m)[0];
-const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + '\n' + three.match(/^const teamOn=.*$/m)[0] + '\n' + cut('function teamGrip(', '/* d: the edge or corner') + cut('/* what shows of a folded group */', '/* the layout ended') + cut('function tmSwap(', '/* the frame under its windows') + cut('function teamRaise(', '/* words and colors, only what changed') + cut('async function teamPushOf(', '/* the team waits for the user: what Continue does').replace('teamPushOf(', 'pushReal(') + part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js') + part('3246-picking-a-mockup.js') + '\n' + part('460-dev-servers-and-the-preview-window.js').match(/^function svMockFrame\([^]*?\n(?=async function svPvLoad)/m)[0]
+const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + '\n' + three.match(/^const teamOn=.*$/m)[0] + '\n' + cut('function teamGrip(', '/* d: the edge or corner') + cut('/* what shows of a folded group */', '/* the layout ended') + cut('function tmSwap(', '/* the frame under its windows') + cut('function teamRaise(', '/* words and colors, only what changed') + cut('async function teamPushOf(', '/* the team waits for the user: what Continue does').replace('teamPushOf(', 'pushReal(') + part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js') + part('3246-picking-a-mockup.js') + part('3247-team-status.js') + '\n' + part('460-dev-servers-and-the-preview-window.js').match(/^function svMockFrame\([^]*?\n(?=async function svPvLoad)/m)[0]
   + part('310-mission-control-strip.js').match(/^function jump\(.*$/m)[0] + closing + (() => {
     const b = part('240-the-board.js'), k = part('390-keys-app-bigger-app-smaller-app-size0-ap.js'), of = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return s.slice(i, j) + '\n'; };
     return ';let z=1,STRIP_LEAD=null;' + of(b, 'function bringToFront(', 'function ping(') + of(b, 'const canMin=', 'function mzButton(') + of(b, 'function mzMark(', '/* the way down') + of(b, 'function mzClean(', '\nfunction restore(') + b.match(/^function restore\([^]*?\n}/m)[0]
@@ -178,11 +178,14 @@ function world(opts = {}) {
     within: (p, q) => (p + '/').startsWith(q + '/'), /* it lays nothing out, so no size ever changes */ ResizeObserver: class { observe() {} disconnect() {} }, LAY: {}, SET: { size: 13 }, RZ_DIRS: ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'],
     esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
     requestAnimationFrame: (f) => setImmediate(() => { if (gen !== w.gen) return; try { f(); w.draws = (w.draws ?? 0) + 1; } catch (e) { rule(false, 'a draw threw: ' + e.message); } }), cancelAnimationFrame: clearImmediate,
-    addEventListener: (n, f) => { (w.win ??= {})[n] = f; }, place() {}, /* a motion that is over at once */ mzAnim: () => ({ set onfinish(f) { f(); } }), fillBoard() {}, pullIn() {}, layRefit() {}, useGpu() {}, plcStop() {}, fitBoardSoon() {}, ckTimerSync() {}, mxSync() {}, sideFollow() {}, tmPlaceMsg() {}, railCur() {}, hkCovered: () => !!w.covers, shipOf: () => ({ st: '', steps: [{ t: 'Push', out: 'refused' }], i: 0 }), shipRun: async () => { await w.shipping; return !w.shipFails; }, ping() {}, openShip() {}, teamShipSay: new Function('document', 'baseName', 'FS', three.match(/^function teamShipSay\([^]*?\n(?=\/\*)/m)[0] + ';return teamShipSay;')(doc, (p) => p.split('/').pop(), { sep: '/' }), ckOf: (t) => t.ck ?? {}, ckPaint() {}, teamDrag() {},
+    /* a capture listener, and one of blur, can be taken off again: those are sets */
+    addEventListener: (n, f, c) => { if (c === true || n === 'blur') ((w.caps ??= {})[n] ??= new Set()).add(f); else (w.win ??= {})[n] = f; }, removeEventListener: (n, f) => { w.caps?.[n]?.delete(f); }, place() {}, /* a motion that is over at once */ mzAnim: () => ({ set onfinish(f) { f(); } }), fillBoard() {}, pullIn() {}, layRefit() {}, useGpu() {}, plcStop() {}, fitBoardSoon() {}, ckTimerSync() {}, mxSync() {}, sideFollow() {}, tmPlaceMsg() {}, railCur() {}, hkCovered: () => !!w.covers, shipOf: () => ({ st: '', steps: [{ t: 'Push', out: 'refused' }], i: 0 }), shipRun: async () => { await w.shipping; return !w.shipFails; }, ping() {}, openShip() {}, teamShipSay: new Function('document', 'baseName', 'FS', three.match(/^function teamShipSay\([^]*?\n(?=\/\*)/m)[0] + ';return teamShipSay;')(doc, (p) => p.split('/').pop(), { sep: '/' }), ckOf: (t) => t.ck ?? {}, ckPaint() {}, teamDrag() {},
+    /* the Status panel (part 3247) */ aiBg: (t) => t.bg ?? 0, ndClock: () => '11:05',
     hkHint: (b) => { b.dataset.tip = b.dataset.tl + ' (its keys)'; b.setAttribute('aria-keyshortcuts', 'its keys'); },
   };
   const P = {
-    TMR, tiles, REAL: !opts.demo, IN_TAURI: true, TEAM: null, TM: { free: false }, TM_STUCK: 3, SESSION_ID: /^s\d+$/, desktop: { nova: mine, fs: { exists: async () => !w.away } },
+    /* the hooks' files as they are now (w.hooks), which the real one (part 440) reads the same way; w.deaf: they cannot be read */
+    ckHooksRead: async () => { w.reads440 = (w.reads440 ?? 0) + 1; await w.reading?.(); if (w.deaf) return; for (const t of tiles) w.E.turns(t, w.hooks.get(t.aid)); return true; }, CK: { hooks: w.hooks }, TMR, tiles, REAL: !opts.demo, IN_TAURI: true, TEAM: null, TM: { free: false }, TM_STUCK: 3, SESSION_ID: /^s\d+$/, desktop: { nova: mine, fs: { exists: async () => !w.away } },
     log: { debug: (...a) => w.logs.push(a), info: (...a) => w.logs.push(a), warn: (...a) => { w.logs.push(a); calls.push('WARN ' + a[1]); } }, Date: { now },
     /* the cockpit's own: what it types into a window counts */
     ckTryAnswer: new Function('ttHeard,ttFirst,ckScan,ckDot,ckPaint,ckSleep,ckSoon,dgAnswered,toast,log', part('450-the-drawer-and-its-cards.js').match(/function ckTryAnswer[^]*?(?=\nfunction ckFocus)/)[0] + ';return ckTryAnswer;')((t) => w.E.typed(t), (t) => w.E.first(t), (t) => w.scan?.(t), () => {}, () => {}, async () => {}, () => {}, () => {}, () => {}, { info() {} }),
@@ -214,7 +217,7 @@ function world(opts = {}) {
       brB: () => ({ browserOpen: async () => { const id = (w.viewNo = (w.viewNo ?? 0) + 1); await w.viewing; w.views.add(id); return id; }, browserClose: async (id) => { w.views.delete(id); }, browserAct: async (id, site, act) => { if (act.what === 'end') return {}; w.acts.push([id, site, act.what]); return w.page?.(site, act) ?? { at: site, text: 'The page of ' + site }; } }) }),
   };
   w.P = P;
-  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + (opts.web ? browsing : '') + ';return{brCall,brMine:typeof brMine==="undefined"?null:brMine,brEv:typeof brEv==="undefined"?null:brEv,tmGone:typeof tmGone==="undefined"?null:tmGone,sitesOff:typeof ttSitesOff==="undefined"?null:ttSitesOff,typed:ttHeard,teamDone:typeof teamDone==="undefined"?null:teamDone,write:ttWrite,has:typeof ttPickHas==="undefined"?null:ttPickHas,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},ACT:typeof NOVA_ACT==="undefined"?null:NOVA_ACT,WORD:typeof NOVA_WORD==="undefined"?null:NOVA_WORD,shows:typeof novaShows==="undefined"?null:novaShows,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},undrawNow:T=>ttUndraw(T),ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf,held:typeof ttHidesKeys==="undefined"?null:ttHidesKeys,fillHides:typeof ttFillHides==="undefined"?null:ttFillHides};')(...Object.values(P)); w.E.seen(() => !w.covered);
+  w.E = new Function(...Object.keys(P), part('3241-a-team-with-several-builders.js') + part('3242-a-team-after-a-restart.js') + around + taking + (opts.view ? drawing : '') + (opts.web ? browsing : '') + ';return{brCall,brMine:typeof brMine==="undefined"?null:brMine,brEv:typeof brEv==="undefined"?null:brEv,tmGone:typeof tmGone==="undefined"?null:tmGone,sitesOff:typeof ttSitesOff==="undefined"?null:ttSitesOff,typed:ttHeard,turns:ttTurns,sent:ttSent,teamDone:typeof teamDone==="undefined"?null:teamDone,write:ttWrite,has:typeof ttPickHas==="undefined"?null:ttPickHas,fit:typeof ttFit==="undefined"?null:ttFit,mode:typeof ttKeys==="undefined"?null:teamMode,keys:typeof ttKeys==="undefined"?null:ttKeys,front:typeof bringToFront==="undefined"?null:bringToFront,pushReal:typeof pushReal==="undefined"?null:pushReal,jump:typeof jump==="undefined"?null:jump,look:typeof ttLook==="undefined"?null:ttLook,hkFocus:typeof hkFocus==="undefined"?null:hkFocus,popKeys:typeof ttPopKeys==="undefined"?null:ttPopKeys,HK:typeof HK_RUN==="undefined"?null:HK_RUN,order:typeof hkOrder==="undefined"?null:hkOrder,up:typeof ttUp==="undefined"?null:ttUp,get front2(){return front;},ACT:typeof NOVA_ACT==="undefined"?null:NOVA_ACT,WORD:typeof NOVA_WORD==="undefined"?null:NOVA_WORD,shows:typeof novaShows==="undefined"?null:novaShows,requestClose:typeof requestClose==="undefined"?null:requestClose,tmCall,dialog:x=>{dialogOpen=x;},word:ttWord,first:ttFirst,teamSheet,teamForget,teamUngroup,get TEAM(){return TEAM;},teamStart,teamOffer,teamClear:typeof teamClear==="undefined"?null:teamClear,seen:f=>{ttSeen=f;},ttStart,ttTick,ttStop,ttClose,ttCall,ttOff,ttPush,ttWindowGone,ttFill,ttSend,ttAnswer,ttAgain,ttKept,ttResume,ttLetGo,ttAskStop,ttAskClose,ttCloseOne,ttSweep,get TT(){return TT;},fits:f=>{ttFits=f;},ttPutNow:typeof ttPutNow==="undefined"?null:ttPutNow,draw:f=>{ttDraw=f;},undraw:f=>{ttUndraw=f;},undrawNow:T=>ttUndraw(T),ttStartOff,ttNextGoal:typeof ttNextGoal==="undefined"?undefined:ttNextGoal,ttPause:typeof ttPause==="undefined"?undefined:ttPause,ttGoOn:typeof ttGoOn==="undefined"?undefined:ttGoOn,ttMockOf:typeof ttMockOf==="undefined"?null:ttMockOf,held:typeof ttHidesKeys==="undefined"?null:ttHidesKeys,fillHides:typeof ttFillHides==="undefined"?null:ttFillHides};')(...Object.values(P)); w.E.seen(() => !w.covered);
   };
   boot();
   /* Nova is closed at this moment, whatever it was doing, and started again: only its settings and the folders are left */
@@ -1538,9 +1541,15 @@ test('the answer tray of an agent that waits for the user: words end its questio
 });
 
 test('what counts as words that the user sent in a Claude window', () => {
-  const src = part('440-agent-cockpit.js'), f = src.slice(src.indexOf('function ckTyped('), src.indexOf('const ckWaiting=')), sentIn = (t, ...keys) => { let n = 0; const F = new Function('ttHeard', 'capAct', f + ';return ckTyped;')(() => { n++; }, () => {}); for (const k of keys) F(t, k); return n; }, sent = (...keys) => sentIn({}, ...keys);
+  const src = part('440-agent-cockpit.js'), f = src.slice(src.indexOf('const CK_ODD='), src.indexOf('const ckWaiting=')), sentIn = (t, ...keys) => { let n = 0; const F = new Function('ttHeard', 'capAct', f + ';return ckTyped;')(() => { n++; }, () => {}); for (const k of keys) F(t, k); return n; }, sent = (...keys) => sentIn({}, ...keys);
   assert.equal(sentIn({ ag: { ask: { menu: true } } }, '2', '\r'), 0, 'a choice in a menu');
   assert.deepEqual([sent('a', '\r'), sent('\x1b[200~a long text\x1b[201~', '\r'), sent('a'), sent('\r'), sent('/model', '\r'), sent('!ls', '\r'), sent('a', '\x03', '\r'), sent('\x1b[200~a\x1b[201~', '\x15', '\r'), sent('\x1b[A', '\r'), sent('a\r', '\r')], [1, 1, 0, 0, 0, 0, 0, 0, 0, 1]);
+  /* what is in the box for sure: a key that can take more than Nova can count leaves nothing of that. Esc and Ctrl+C end a turn */
+  const F = new Function('ttHeard', 'capAct', f + ';return ckTyped;')(() => {}, () => {}), sure = (...keys) => { const t = {}; for (const k of keys) F(t, k); return t.ckSure; }, PASTE = '\x1b[200~add it\x1b[201~';
+  assert.deepEqual([sure('hello'), sure('hello', '\x7f'), sure('a', '\x7f', '\x7f'), sure('ab', '\x1b[D', 'c'), sure(PASTE), sure('\x1b[200~a\r\nb\x1b[201~'), sure('\x1b[200~' + 'a'.repeat(300) + '\x1b[201~')], ['hello', 'hell', '', 'abc', 'add it', 'p', 'p']);
+  for (const k of ['\x17', '\x1b\x7f', '\x1bd', '\b', '\x0b', '\x15', '\x03', '\x13', '\x1f', '\x1b[3;5~', '\r']) { assert.equal(sure('hello', k), '', JSON.stringify(k)); assert.equal(sure(PASTE, k), '', JSON.stringify(k)); assert.equal(sure('hello', k, 'x'), 'x'); }
+  assert.equal(sure('\x1b[200~a\nb\x1b[201~', '\x7f'), '', 'a block of text goes with one key'); assert.equal(sure('\u{1F600}', '\x7f'), '', 'an emoji too');
+  for (const k of ['\x1b', '\x03']) { const t = { tmSentAt: 5 }; F(t, k); assert.equal(t.tmSentAt, 0); assert.ok(t.tmEnded > 0); } const t = { tmSentAt: 5 }; F(t, '\x1b[A'); F(t, 'x'); assert.equal(t.tmSentAt, 5);
 });
 
 test('a double click answers one question, also when the next one is drawn in its place', async () => {
@@ -2296,9 +2305,9 @@ const presses = (act = 'press') => {
   };
 };
 test('Nova AI presses only the buttons of a team that change nothing: every one of them is named here', () => {
-  const never = presses(), tree = part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js') + part('3246-picking-a-mockup.js') + three.slice(three.indexOf('function teamShipSay('), three.indexOf('function teamRead(')), all = new Set([...tree.matchAll(/data-g="(\w+)"/g), ...tree.matchAll(/(?<![\w.])b\('(\w+)'/g), ...tree.matchAll(/\w+:\['(\w+)','[A-Z]/g)].map((m) => m[1]));
+  const never = presses(), tree = part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js') + part('3246-picking-a-mockup.js') + part('3247-team-status.js') + three.slice(three.indexOf('function teamShipSay('), three.indexOf('function teamRead(')), all = new Set([...tree.matchAll(/data-g="(\w+)"/g), ...tree.matchAll(/(?<![\w.])b\('(\w+)'/g), ...tree.matchAll(/\w+:\['(\w+)',(?:'[A-Z]|TMR\.)/g)].map((m) => m[1]));
   /* stop and close ask the user (ttAskStop and ttAskClose, tested above) */
-  const may = ['orch', 'close', 'min', 'fill', 'fold', 'stop', 'pause', 'diff', 'mock', 'need', 'back', 'next'], pop = ['stay', 'nextsend'], no = ['go', 'tta', 'ttsend', 'push', 'nopush', 'putin'];
+  const may = ['orch', 'close', 'min', 'fill', 'fold', 'stop', 'pause', 'diff', 'mock', 'need', 'back', 'next'], pop = ['stay', 'nextsend'], no = ['go', 'tta', 'ttsend', 'push', 'nopush', 'putin', 'status', 'stagain', 'stshut'];
   assert.deepEqual([...all].sort(), [...may, ...pop, ...no].sort()); for (const g of may) assert.ok(!never(['tmg', 'ttg'], 'button', ['mini'], { g }), g); for (const g of no) assert.ok(never(['tmg', 'ttg'], 'button', ['mini'], { g }), g);
   assert.ok(never(['tmg', 'ttg'], 'input', ['tt-own']) && never(['tile'], 'button', ['mini', 'tt-stop']));
   /* what would hide the window that the user types in: which buttons, and when, is tested with the team itself below */
@@ -2347,7 +2356,7 @@ const ENDS = {
   '450 ckEnd 1': 'press', '450 ckStop 1': 'press', '450 ckClick 1': 'press', '460 svStop 1': 'other', '660 win.close 2': 'ask', '757 ttDoes 1': 'ask', '757 team 1': 'other', '760 novaMediaStep 1': 'other', '790 wtRemove 1': 'other', '800 dockRestore 2': 'other' };
 /* who calls the functions above that type into the window they are given, and the answer of the cockpit */
 const THROUGH = {
-  '275 tfSendTo 1': 'shut', '324 teamFrame 1': 'press', '324 teamGo 1': 'engine', '324 teamNudge 1': 'engine', '324 teamWake 1': 'engine', '324 tmLater 1': 'engine', '3241 ttAnswer 1': 'user', '3241 ttWatch 1': 'engine', '3242 ttNextGoal 1': 'user', '450 ckClick 2': 'press', '450 ckTryAnswer 1': 'press', '450 wkSend 1': 'press',
+  '275 tfSendTo 1': 'shut', '324 teamFrame 1': 'press', '324 teamGo 1': 'engine', '324 teamNudge 1': 'engine', '324 teamWake 1': 'engine', '324 tmLater 1': 'engine', '3241 ttAnswer 1': 'user', '3241 ttWatch 1': 'engine', '3242 ttNextStart 1': 'user', '450 ckClick 2': 'press', '450 ckTryAnswer 1': 'press', '450 wkSend 1': 'press',
   '670 novaTypeTask 1': 'shut', '670 novaTypeWhenReady 2': 'shut', '670 send_to_claude 1': 'shut', '755 clmSwitch 1': 'shut', '768 padSendTo 1': 'shut', '7693 nsAnswer 1': 'press', '76991 tkPump 1': 'shut' };
 test('every place that types into a window, or closes or ends one, has its reason why Nova AI cannot use it on an agent', () => {
   assert.deepEqual(calls(/sess\??\.write\(|\bmnWrite\??\.?\(|\bterm\??\.(?:paste|input)\(|\bclipPaste\??\.?\(/g), Object.keys(TYPES).sort());
@@ -2720,7 +2729,7 @@ function writes() {
   /* of part 324 only what both kinds of team use: the functions that take the team, or ask which one is open */
   const both = plain('324-teams.js').split(/\n(?=(?:async )?function |const |let )/).filter((f) => /^(?:async )?function \w+\(T[,)]/.test(f) && !/^function team(?:Take|Demo)\(/.test(f) || /T=teamOn\(\)/.test(f));
   for (const f of ['teamGrip', 'teamDrag', 'teamRoom', 'teamMode', 'teamShipAsk', 'teamPushOf']) assert.ok(both.some((x) => x.includes(`function ${f}(`)), f);
-  const src = { rules: [plain('323-team-rules.js'), 'S', 'a|to|x'], both: [both.join('\n'), 'T', 'a'], engine: [plain('3241-a-team-with-several-builders.js'), 'T|TT', 'a|b|g|o|r|x|back|one|was'], restart: [plain('3242-a-team-after-a-restart.js'), 'T|TT|N', 'a|b|g|o'], memory: [plain('3243-what-an-agent-takes.js'), 'T', 'a|x'], view: [plain('3244-a-team-as-a-map.js') + plain('3245-the-goal-is-met.js') + plain('3246-picking-a-mockup.js'), 'T|TT|N', 'a'] };
+  const src = { rules: [plain('323-team-rules.js'), 'S', 'a|to|x'], both: [both.join('\n'), 'T', 'a'], engine: [plain('3241-a-team-with-several-builders.js'), 'T|TT', 'a|b|g|o|r|x|back|one|was'], restart: [plain('3242-a-team-after-a-restart.js'), 'T|TT|N', 'a|b|g|o'], memory: [plain('3243-what-an-agent-takes.js'), 'T', 'a|x'], view: [plain('3244-a-team-as-a-map.js') + plain('3245-the-goal-is-met.js') + plain('3246-picking-a-mockup.js') + plain('3247-team-status.js'), 'T|TT|N', 'a'] };
   /* the names in an object that is written out, from its first brace on */
   const names = (s, i) => {
     const out = []; let deep = 0, key = true;
@@ -2747,7 +2756,7 @@ function writes() {
 test('no two parts give a field of the team, or of an agent, each their own meaning', () => {
   const l = writes(), two = (o) => Object.keys(o).filter((n) => o[n].length > 1).sort();
   /* the search finds what each part is known to write */
-  for (const [n, p] of [['m', 'engine'], ['cut', 'restart'], ['ui', 'view'], ['rect', 'both'], ['pushed', 'both'], ['popOff', 'view'], ['sum', 'rules'], ['trees', 'restart'], ['lim', 'engine']]) assert.ok(l.team[n]?.includes(p), p + ' writes ' + n);
+  for (const [n, p] of [['m', 'engine'], ['cut', 'restart'], ['ui', 'view'], ['rect', 'both'], ['pushed', 'both'], ['popOff', 'view'], ['sta', 'view'], ['sum', 'rules'], ['trees', 'restart'], ['lim', 'engine']]) assert.ok(l.team[n]?.includes(p), p + ' writes ' + n);
   for (const [n, p] of [['step', 'rules'], ['lost', 'engine'], ['due', 'restart'], ['opener', 'rules']]) assert.ok(l.agent[n]?.includes(p), p + ' writes ' + n);
   /* a name or a part more: read all the places. One and the same thing? Then into FIELDS with it. Else one of them needs another name */
   for (const k of ['team', 'agent']) assert.deepEqual(two(l[k]).map((n) => n + ': ' + l[k][n].join(' ')), Object.entries(FIELDS[k]).flatMap(([p, o]) => Object.keys(o).map((n) => n + ': ' + p)).sort(), k);
@@ -2785,6 +2794,79 @@ test('drawn on the board: a card says after its line what the cockpit says that 
   const w = await seen(), now = () => w.E.TT.el.querySelector('[data-id=t:1] .now').textContent; await w.get('b1'); await tick(w, 1); assert.equal(now(), 'claudeBuilder 1: Building');
   const t = w.a('b1').t; t.kind = 'agent'; t.ck = { st: 'working', task: 'Reading the tests' }; await tick(w, 1); assert.equal(now(), 'claudeBuilder 1: Building. Reading the tests');
   t.ck.st = 'idle'; await tick(w, 1); assert.equal(now(), 'claudeBuilder 1: Building'); calm(w);
+});
+/* ---- the Status panel (part 3247) ---- */
+/* its two calls: reads and asks are what the page sent; w.facts what the files say, by agent; each summary waits until the test ends it (asks[i].ok, .no) */
+const statused = async () => {
+  const w = await seen(); w.reads = []; w.asks = []; w.facts = {}; const nova = w.P.desktop.nova;
+  nova.teamStatus = async (who) => { w.reads.push(who); if (w.factsFail) throw new Error('x'); return who.map(({ id }) => ({ id, read: true, at: w.clock, call: null, cmd: false, ...w.facts[id] })); };
+  nova.teamSummary = (who, names, plan) => new Promise((ok, no) => w.asks.push({ who, names, plan, ok: (x) => ok({ done: x + ' done', now: x + ' now', left: x + ' left', finish: x + ' finish' }), raw: ok, no: (why) => no(new Error(why)) }));
+  w.q = (sel) => w.E.TT.el.querySelector(sel); w.press = async (g, trusted = true, more = {}) => { w.q(`[data-g=${g}]`).fire('click', trusted, more); await w.rest(); }; return w;
+};
+const SAID = (x) => ['done', 'now', 'left', 'finish'].map((k) => x + ' ' + k), sums = (w) => w.E.TT.el.querySelectorAll('.st-sum dd').map((d) => d.textContent);
+test('Status: the facts at once, the summary later, and only for the user', async () => {
+  const w = await statused(), T = w.E.TT, map = w.q('.tt-map'), wide = parseInt(map.style.width), b = w.q('[data-g=status]');
+  T.rect.w = 1200; w.E.fit(); const full = parseInt(map.style.width); assert.equal(full, 1196); assert.ok(wide > 0);
+  await w.press('status', false); await w.press('status', true, { detail: 2 }); assert.deepEqual([T.sta, w.reads.length, b.getAttribute('aria-pressed')], [null, 0, 'false']);
+  const b1 = w.a('b1').t, b2 = w.a('b2').t; Object.assign(b1, { kind: 'agent', aid: 'w1', ag: { stop: { event: 'Stop', ts: 5, agents: 1, jobs: 1 } } }); Object.assign(b2, { ai: 'codex', bg: 1 }); w.facts.b1 = { read: false, at: null };
+  const keys = w.P.document.activeElement; await w.press('status'); assert.equal(w.P.document.activeElement, keys, 'the keys stay');
+  assert.deepEqual([b.getAttribute('aria-pressed'), parseInt(map.style.width), w.q('.st-wrap').dataset.t], ['true', 796, 'run']);
+  assert.deepEqual(w.reads[0].map((x) => [x.id, x.kind]), [['o', 'open'], ['b1', 'claude'], ['b2', 'codex']]); assert.ok(w.reads[0].every((x) => /^s\d+$/.test(x.sid)));
+  assert.equal(w.q('.st-ttl').textContent, 'Working'); assert.deepEqual(T.el.querySelectorAll('.st-ag li').map((l) => l.querySelector('b').textContent + ': ' + l.querySelector('.w').textContent), ['Orchestrator: Watching', 'Builder 1: Something still runs in the background', 'Builder 2: Something still runs in the background']);
+  assert.ok(w.q('.st-read')); assert.equal(w.q('.st-by').textContent, 'Checked at 11:05.');
+  assert.deepEqual(w.asks[0].names, ['Orchestrator', 'Builder 1', 'Builder 2']); assert.equal(w.asks[0].plan, "1. T1: Building\n2. T2: Building\nNova's own reading: Working. Nothing needs you.");
+  const mid = w.q('.st-mid'); assert.deepEqual([mid.getAttribute('tabindex'), mid.getAttribute('role'), mid.getAttribute('aria-label')], ['0', 'group', TMR.STATUS.mid]); assert.ok(TMR.STATUS.mid);
+  w.asks[0].ok('A <b>x</b>'); await w.rest(); assert.deepEqual(sums(w), SAID('A <b>x</b>')); assert.ok(w.q('.st-by').textContent.endsWith('so it can be wrong.')); assert.equal(w.q('.st-read'), null);
+  /* a narrow group: over the map */
+  T.rect.w = 800; w.E.fit(); assert.equal(parseInt(map.style.width), 796);
+  await w.press('status'); assert.deepEqual([T.sta, w.q('.st-wrap'), b.getAttribute('aria-pressed')], [null, null, 'false']);
+  const mine = w.logs.filter((l) => /^team (?:status|summary)$/.test(l[1])); assert.deepEqual(mine.map((l) => [l[0], l[1], { ...l[2], ms: typeof l[2].ms }]), [['agents', 'team status', { agents: 3, read: 2, ms: 'number' }], ['agents', 'team summary', { ok: true, why: '', ms: 'number' }]]); calm(w);
+});
+/* the real reader of the hooks' files and the real cockpit (part 440), which keeps the last Stop: only that one says what still runs */
+test('Status: a command in the background counts until a new turn begins, also after Claude said that it waits', async () => {
+  const w = await statused(), t = w.a('b1').t, s = cockpit, CK = Object.assign(w.P.CK, { sess: new Map() }), none = () => {}, st = { list: [] }, line = () => w.E.TT.el.querySelectorAll('.st-ag li')[1].querySelector('.w').textContent; Object.assign(t, { kind: 'agent', aid: 'w1' });
+  const NONE = ['wkAsk', 'dgRekey', 'dgState', 'capReply', 'capCount', 'ckNotify', 'ckDoneNote', 'ckDot', 'ckPaint', 'nsAgentState', 'tkAgentState', 'tkSeen'], src = s.slice(s.indexOf('function ckOf('), s.indexOf('\n', s.indexOf('function ckOf('))) + '\n' + s.slice(s.indexOf('const HOOK_ST='), s.indexOf('\n}\n', s.indexOf('function ckApply(')) + 3) + s.slice(s.indexOf('async function ckHooksRead('), s.indexOf('async function ckHooksStart('));
+  const read = new Function('IN_TAURI', 'desktop', 'CK', 'tiles', 'plcSession', 'ckAgents', 'ckScan0', 'aiHook', 'ttTurns', 'log', ...NONE, 'const ckScan=t=>ckApply(t,ckScan0(t));' + src + ';return ckHooksRead;')(
+    true, { nova: { agentsStates: async () => st.list } }, CK, [t], none, () => [t], () => ({ st: 'idle', box: true, subs: [] }), none, w.E.turns, { info: none, debug: none, warn: (...a) => assert.fail(JSON.stringify(a)) }, ...NONE.map(() => none));
+  /* what the file has after each event: the counts only at a Stop, the times always (agents.rs) */
+  let ended = 0, began = 0; const hear = async (event, more = {}) => { const ts = w.clock += 60000; if (event === 'Stop') ended = ts; if (event === 'UserPromptSubmit') began = ts; st.list = [{ id: 'w1', event, kind: '', session: 's', ts, agents: 0, jobs: 0, ended, began, ...more }]; await read(); };
+  const bg = async () => { if (w.E.TT.sta) await w.press('status'); await w.press('status'); return line() === 'Something still runs in the background'; };
+  await hear('UserPromptSubmit'); assert.equal(await bg(), false); await hear('Stop', { jobs: 1 }); assert.equal(await bg(), true);
+  await hear('Notification', { kind: 'idle' }); assert.equal(await bg(), true, 'the note a minute later has no counts');
+  /* long after it, too: it is not stuck */
+  w.clock += 20 * 60000; w.facts.b1 = { at: w.clock - 20 * 60000 }; assert.equal(await bg(), true); assert.notEqual(w.q('.st-wrap').dataset.t, 'stuck');
+  await hear('UserPromptSubmit'); assert.equal(await bg(), false, 'a new turn'); await hear('Stop'); assert.equal(await bg(), false); await hear('Stop', { agents: 1 }); assert.equal(await bg(), true); calm(w);
+});
+test('Status: one summary at a time, also after the panel was closed, and only the last read shows its own', async () => {
+  const w = await statused(); await w.press('status'); assert.equal(w.asks.length, 1);
+  await w.press('stagain'); await w.press('stagain'); assert.deepEqual([w.reads.length, w.asks.length], [3, 1]);
+  await w.press('stshut'); assert.equal(w.q('.st-wrap'), null); await w.press('status'); assert.deepEqual([w.reads.length, w.asks.length], [4, 1]);
+  w.asks[0].ok('OLD'); await w.rest(); assert.equal(w.asks.length, 2); assert.ok(w.q('.st-read'), 'the old one counts for nothing');
+  w.asks[1].ok('NEW'); await w.rest(); assert.deepEqual([sums(w), w.asks.length], [SAID('NEW'), 2]);
+  /* closed while one is written: the next opening waits, and nothing of it starts once that is closed too */
+  await w.press('stagain'); await w.press('status'); await w.press('status'); await w.press('status'); w.asks[2].no('time'); await w.rest(); assert.deepEqual([w.asks.length, w.E.TT.sta], [3, null]);
+  await w.press('status'); assert.equal(w.asks.length, 4); calm(w);
+});
+test('Status: a summary that fails says why, and Try again asks once more', async () => {
+  const w = await statused(), miss = () => w.q('.st-miss')?.textContent; await w.press('status'); w.asks[0].no('limit'); await w.rest();
+  assert.equal(miss(), 'The summary could not be written: Claude has reached its limit. What Nova sees itself is still right.Try again');
+  const again = w.q('.st-miss [data-g=stagain]'); again.focus(); again.fire('click'); await w.rest(); assert.deepEqual([w.asks.length, miss()], [2, undefined]); assert.equal(w.P.document.activeElement, w.q('.st-ft [data-g=stagain]'));
+  /* a word that Nova does not know, and an answer without its four parts */
+  w.asks[1].no('constructor'); await w.rest(); has(miss(), 'could not be written. What'); await w.press('stagain'); w.asks[2].raw({ done: 'x' }); await w.rest(); has(miss(), 'could not be written. What');
+  await w.press('stagain'); w.asks[3].no('empty'); await w.rest(); assert.equal(miss(), 'The agents have not written anything yet.');
+  /* without the files Nova still says what it sees */
+  w.factsFail = true; await w.press('stagain'); assert.equal(w.q('.st-ttl').textContent, 'Working'); has(w.q('.st-ag').textContent, 'Nova cannot read its notes'); calm(w);
+});
+test('Status: it goes by itself when it cannot stay, takes no place then, and loses no keys', async () => {
+  for (const how of ['open', 'fold', 'min', 'stop']) {
+    const w = await statused(), T = w.E.TT, map = w.q('.tt-map'); T.rect.w = 1200; await w.press('status'); w.q('.st-ft button').focus();
+    if (how === 'open') await orch(w); else if (how === 'stop') { w.picks = ['drop']; await w.press('stop'); } else { w.E.mode(how); await w.rest(); }
+    assert.deepEqual([T.sta, w.q('.st-wrap')], [null, null], how); if (how === 'open') assert.equal(map.style.width, '1196px'); const at = w.P.document.activeElement; if (how !== 'min') assert.ok(at && T.el.contains(at), how); calm(w);
+    if (how !== 'open') continue;
+    /* and Status brings the plan back with it */
+    await w.press('status'); assert.deepEqual([T.ui.open, !!T.sta, showing(w)], ['', true, []]);
+    const el = w.q('.st-wrap'); w.q('.st-x').focus(); el.fire('keydown', true, { key: 'Escape', defaultPrevented: true }); await w.rest(); assert.ok(T.sta && w.q('.st-wrap'), 'an Esc that something else took'); el.fire('keydown', true, { key: 'Escape' }); await w.rest(); assert.deepEqual([T.sta, w.P.document.activeElement], [null, w.q('[data-g=status]')]);
+  }
 });
 /* a window of the user's own beside the team */
 const plain = (w) => { const el = w.P.document.createElement('section'), t = { id: 'own' + w.P.tiles.length, kind: 'term', label: 'own', mz: false, stop: [], el, onFit() {}, term: { focus: () => { if (!t.mz) { w.keys = t; w.P.document.activeElement = el; } } } }; w.P.tiles.push(t); return t; };
@@ -3271,22 +3353,13 @@ test('the keys in the window of an agent that is stopped or lost go to the map, 
   /* the user is somewhere else: the keys stay there */
   const w = await seen(); await asks(w, 'b1'); await needs(w); const own = plain(w); own.el.focus(); w.E.ttAskStop(w.a('b1')); await w.rest(); shut(w); assert.equal(active(w), own.el);
 });
-test("the minimize light of the opened window is Back to the plan; the group's own light, and that of a window without a plan, are the group's", async () => {
-  const w = await seen(), E = w.E, map = E.TT.el.querySelector('.tt-map'), light = (id) => w.a(id).t.el.querySelector('.l-min'), press = async (id) => { light(id).addEventListener('click', () => assert.fail('the light of the window itself')); light(id).fire('click'); await w.rest(); };
-  await asks(w, 'b1'); await needs(w); assert.equal(light('b1').getAttribute('aria-label'), 'Back to the plan'); await press('b1'); shut(w); assert.deepEqual([E.TT.mode, active(w) === map, light('b1').getAttribute('aria-label')], ['open', true, 'Minimize']);
-  await orch(w); assert.deepEqual(showing(w), ['o']); await press('o'); shut(w); assert.equal(E.TT.mode, 'open');
-  await needs(w); E.TT.el.querySelector('[data-g=min]').fire('click'); await w.rest(); assert.equal(E.TT.mode, 'min'); E.mode('open'); await w.rest(); shut(w); calm(w);
-  const v = world({ view: true }); await v.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await v.rest(); let n = 0; const l = v.a('o').t.el.querySelector('.l-min'); assert.deepEqual([showing(v), open(v)], [['o'], '']); l.addEventListener('click', () => n++); l.fire('click'); await v.rest(); assert.equal(n, 1); calm(v);
-});
-test('the tip of that light says what it does while it is the way back, without the keys of Minimize, and is the old one after that', async () => {
-  const tip = (t) => { const b = t.el.querySelector('.l-min'); return [b.getAttribute('aria-label'), b.dataset.tip, b.dataset.key, b.dataset.tl, b.getAttribute('aria-keyshortcuts')]; }, OLD = ['Minimize', 'Minimize (its keys)', 'win.minimize', 'Minimize', 'its keys'], way = (x) => [x, x, undefined, undefined, null];
-  const w = await seen(); await asks(w, 'b1'); await needs(w); assert.deepEqual(tip(w.a('b1').t), way('Back to the plan')); await back(w); assert.deepEqual(tip(w.a('b1').t), OLD);
-  await orch(w); assert.deepEqual([tip(w.a('o').t), tip(w.a('b1').t)], [way('Back to the plan'), OLD]);
-  /* the team goes while it is open, and its window stays */
-  const t = w.a('o').t; w.E.undrawNow(w.E.TT); assert.deepEqual(tip(t), OLD); calm(w);
-  /* there is no plan yet: the words of the button over it */
-  const v = world({ view: true }); await v.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await v.rest(); assert.deepEqual(tip(v.a('o').t), OLD);
-  v.a('o').t.scr = SCR.claudeTrust; await tick(v, 2); await needs(v); assert.deepEqual([tip(v.a('o').t), inOver(v, '[data-g=back]').textContent], [way('Back'), 'Back']); await back(v); assert.deepEqual(tip(v.a('o').t), OLD); calm(v);
+test("the windows of a team's agents have no lights: nothing of theirs is renamed or taken over, and the group keeps its three", async () => {
+  const css = readFileSync(new URL('../page/style/2031-team-map.css', import.meta.url), 'utf8'); assert.ok(css.includes('.tile.ttw .lights{display:none}'));
+  const w = await seen(), light = w.a('b1').t.el.querySelector('.l-min'), name = () => [light.getAttribute('aria-label'), light.dataset.tip, light.dataset.key];
+  const old = name(); await asks(w, 'b1'); await needs(w); assert.deepEqual(name(), old);
+  /* a click of it is the window's own, not Back to the plan */
+  let n = 0; light.addEventListener('click', () => n++); light.fire('click'); await w.rest(); assert.deepEqual([n, open(w) !== ''], [1, true]);
+  assert.deepEqual(['.l-close', '.l-min', '.l-max'].map((c) => !!w.E.TT.el.querySelector(c)), [true, true, true]); calm(w);
 });
 test('a team that closes while one of its windows shows gives the front and the keys to another window, not to one that goes with it', async () => {
   for (const id of ['o', 'b1']) {
@@ -3640,10 +3713,10 @@ test('Pause and Resume in one place take one click each', async () => {
 });
 test('drawn on the board: Pause and Resume change places, keep the focus, and the map says who is held', async () => {
   const w = await seen(), el = w.E.TT.el, acts = () => el.querySelectorAll('.tm-acts button').map((b) => b.textContent).join(', '), b = (g) => el.querySelector(`.tm-acts [data-g=${g}]`); await w.get('b1'); await w.get('b2'); await tick(w, 1);
-  assert.equal(acts(), 'Orchestrator, Pause, Stop, Fold'); b('pause').focus(); b('pause').fire('click', true, { detail: 2 }); assert.equal(w.E.TT.paused, false); b('pause').fire('click'); await w.rest();
-  assert.equal(acts(), 'Orchestrator, Resume, Stop, Fold'); assert.equal(w.P.document.activeElement, b('go')); await w.call('b1', 'finish_work', { result: 'x' });
+  assert.equal(acts(), 'Status, Orchestrator, Pause, Stop, Fold'); b('pause').focus(); b('pause').fire('click', true, { detail: 2 }); assert.equal(w.E.TT.paused, false); b('pause').fire('click'); await w.rest();
+  assert.equal(acts(), 'Status, Orchestrator, Resume, Stop, Fold'); assert.equal(w.P.document.activeElement, b('go')); await w.call('b1', 'finish_work', { result: 'x' });
   assert.deepEqual([cardsOf(w), el.querySelector('.tm-num').textContent], [['T1: Paused', 'T2: Building'], 'Paused, 0 of 2 tasks merged']);
-  b('go').fire('click'); assert.equal(w.E.TT.paused, true, 'too soon'); w.clock += 1000; b('go').fire('click', false); assert.equal(w.E.TT.paused, true); b('go').fire('click'); await w.rest(); assert.equal(acts(), 'Orchestrator, Pause, Stop, Fold'); assert.equal(w.P.document.activeElement, b('pause'));
+  b('go').fire('click'); assert.equal(w.E.TT.paused, true, 'too soon'); w.clock += 1000; b('go').fire('click', false); assert.equal(w.E.TT.paused, true); b('go').fire('click'); await w.rest(); assert.equal(acts(), 'Status, Orchestrator, Pause, Stop, Fold'); assert.equal(w.P.document.activeElement, b('pause'));
   b('stop').focus(); w.E.ttPause(); await w.rest(); assert.equal(w.P.document.activeElement, b('stop'), 'the focus stays where it was'); calm(w);
 });
 test('Nova AI pauses a team with several builders, and never goes on with it', async () => {
@@ -3735,6 +3808,169 @@ test('an open push question is answered with not now', async () => {
   has(texts(w, 'o'), 'Add a search'); assert.deepEqual(w.typed, [], 'its program goes on by itself with that answer'); has(await w.get('o'), 'Add a search');
   /* Nova still looks at the changes, and the question is not there yet: the call is answered all the same */
   const v = await met(), u = v.a('o').t; v.call('o', 'ship', { message: 'Add it' }); await v.rest(); const m = u.tmHold.n; v.E.TT.ship.st = 'wait'; assert.equal(await next(v), true); assert.deepEqual([v.pushes, u.tmHold, u.said.filter((s) => s.n === m).length], [[false], null, 1]);
+});
+/* ---- a next goal that the user wrote to the orchestrator in its own window (next_goal) ---- */
+/* what the keys are to the box of a program (part 440), with the clock of world w */
+const typing = (w) => { const s = part('440-agent-cockpit.js'); return new Function('ttHeard', 'capAct', 'Date', s.slice(s.indexOf('const CK_ODD='), s.indexOf('const ckWaiting=')) + ';return ckTyped;')(() => {}, () => {}, { now: () => ++w.clock }); };
+/* a met team that is drawn, with the orchestrator in Claude, Codex or OpenCode. hear: an event of its hooks, in a file as agents.rs keeps it; key: a key in its terminal, and what
+   xterm sends for it (d); sends: the user writes text there and presses Enter */
+const chat = async (ai = 'claude', o = {}) => {
+  const w = await seen(o); await play(w); assert.equal(w.E.TT.st, 'met'); const t = w.a('o').t, x = w.P.document.createElement('div'), typed = typing(w); x.className = 'xterm'; t.el.append(x); w.xterm = x; t.aid = 'w1'; t.kind = ai === 'claude' ? 'agent' : 'term'; t.ai = ai === 'claude' ? undefined : ai; if (ai === 'claude') t.ag = {};
+  w.hear = async (event, { kind = '', miss } = {}) => { const ts = ++w.clock, was = w.hooks.get('w1') ?? { ended: 0, began: 0 }; w.hooks.set('w1', { event, kind, ts, ended: ['Stop', 'Interrupt'].includes(event) ? ts : was.ended, began: event === 'UserPromptSubmit' ? ts : was.began }); if (!miss) await w.P.ckHooksRead(); };
+  w.key = (key, more = {}, trusted = true, at = x, d = key === 'Enter' && !more.shiftKey ? '\r' : key.length === 1 && !more.ctrlKey ? key : '') => { w.clock++; at.fire('keydown', trusted, { key, ...more }); if (d) typed(t, d); };
+  w.write = (d) => typed(t, d); w.sends = (more, trusted, text = 'add a search') => { typed(t, '\x15'); typed(t, text); w.key('Enter', more, trusted); };
+  w.next = (goal = 'Add a search') => w.call('o', 'next_goal', { goal }); return w;
+};
+/* the user sends it, and the turn it begins is at work. first: the turn that met the goal has ended */
+const wrote = async (w, text) => { if (!w.hooks.get('w1')?.ended) await w.hear('Stop'); w.sends({}, true, text); await w.hear('UserPromptSubmit'); };
+const WHY = TMR.nextMay({ won: true });
+/* the call was refused with why, and nothing of the team changed */
+const stays = async (w, what, why = WHY) => {
+  const T = w.E.TT, n = w.calls.length, k = [w.opened.length, w.toasts.length, w.closed.length, [...w.held].join()], r = await w.next();
+  assert.deepEqual([r.error, r.text], [true, why], what); assert.deepEqual([w.E.TT === T, T.st, !!T.nexting, w.calls.length, [w.opened.length, w.toasts.length, w.closed.length, [...w.held].join()]], [true, 'met', false, n, k], what);
+};
+test('next_goal after the user sent a message starts the round as Send does', async () => {
+  const w = await chat(), T = w.E.TT, t = w.a('o').t, n = w.calls.length, k = w.logs.length; await wrote(w); const r = await w.next('  Add a search\n'), N = w.E.TT;
+  assert.ok(N !== T && N.id !== T.id && w.a('o').t === t); assert.deepEqual([N.st, N.goal, N.who, N.lim, N.free, N.check], ['run', 'Add a search', T.who, T.lim, T.free, T.check]);
+  /* its call has the answer, so nothing is typed and nothing waits */
+  assert.deepEqual([r.error, r.text, t.tmHold, w.a('o').box, w.typed], [false, TMR.nextGoal('Add a search', N.lim.builders), null, [], []]); assert.equal(t.said.filter((s) => s.n === r.n).length, 1);
+  assert.deepEqual(oldFolders(w, T), []); assert.ok(!w.held.has(T.id) && w.held.has(N.id)); assert.equal(kept(w).id, N.id);
+  /* its next call is about the new goal, and the old folders went first */
+  w.plan = [task('1', 'c')]; assert.equal((await w.call('o', 'set_plan', { tasks: w.plan })).error, false); const l = w.calls.slice(n); assert.ok(l.findLastIndex((c) => c.startsWith('remove')) < l.findIndex((c) => /^(snapshot|add)/.test(c)));
+  assert.deepEqual(w.logs.slice(k).filter((x) => x[1] === 'next goal from the chat'), [['agents', 'next goal from the chat', { ok: true }]]); assert.ok(!/search/i.test(JSON.stringify(w.logs)));
+  /* the message is used up: after this goal it opens nothing */
+  await play(w); assert.equal(w.E.TT.st, 'met'); await stays(w, 'the message of the goal before'); calm(w);
+});
+test("the user's window stays with the keys in it when the goal they wrote there begins, until there is a plan", async () => {
+  const w = await chat(), t = w.a('o').t; await orch(w); w.xterm.focus(); await wrote(w); assert.equal((await w.next()).error, false); await w.rest(); assert.deepEqual([showing(w), w.P.document.activeElement === w.xterm], [['o'], true]); calm(w);
+});
+test('next_goal with no message of the user is refused and nothing changes', async () => {
+  const w = await chat(), k = w.logs.length; await stays(w, 'nothing was sent'); assert.deepEqual(w.logs.slice(k).filter((x) => x[1] === 'next goal from the chat').map((x) => x[2]), [{ ok: false }]);
+  /* sent before the goal was met */
+  const v = await seen(), t = v.a('o').t; t.tmSentAt = v.clock + 1e6; await play(v); assert.equal(t.tmSentAt, 0, 'a clock that was set back opens nothing'); v.next = () => v.call('o', 'next_goal', { goal: 'x' }); await stays(v, 'before the goal');
+  /* only the orchestrator has it, and a team that was stopped takes none, also after its work was put in: it is told to stop */
+  const u = await half(); u.picks = ['put']; await u.E.ttAskStop(); await u.rest(); const T = u.E.TT, n = u.calls.length, m = u.opened.length; assert.deepEqual([T.st, TMR.won(T)], ['met', false]); u.a('o').t.tmSentAt = ++u.clock;
+  const r = await u.call('o', 'next_goal', { goal: 'x' }); has(r.text, 'Stop here.'); assert.ok(!r.text.includes('not met')); assert.deepEqual([u.E.TT === T, T.st, !!T.nexting, u.calls.length, u.opened.length], [true, 'met', false, n, m]);
+});
+test('a key that sends nothing opens nothing', async () => {
+  const w = await chat(), t = w.a('o').t; await w.hear('Stop'); const box = (d = '') => { w.write('\x15'); if (d) w.write(d); };
+  for (const [key, more] of [['ArrowUp'], ['Escape'], ['c', { ctrlKey: true }], ['a'], [' '], ['Tab'], /* the box is empty */ ['Enter']]) { box(); w.key(key, more); assert.ok(!t.tmSentAt, key); }
+  /* with text there: a new line, a key that is held down, one that writes a letter of another script, a shortcut */
+  for (const more of [{ shiftKey: true }, { repeat: true }, { isComposing: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }]) { w.sends(more); assert.ok(!t.tmSentAt, JSON.stringify(more)); }
+  /* a command of the program's own, and the answer to a menu of its */
+  for (const x of ['/model', '!ls']) { w.sends({}, true, x); assert.ok(!t.tmSentAt, x); }
+  box('x'); t.ag.ask = { menu: true }; w.key('Enter'); assert.ok(!t.tmSentAt, 'a menu'); t.ag = {}; t.kind = 'term'; t.aiSt = 'waiting'; w.sends(); assert.ok(!t.tmSentAt, 'a menu of Codex'); t.aiSt = 'done'; t.kind = 'agent';
+  /* the text was taken out again, by a key that Nova cannot count */
+  for (const text of ['hello', '\x1b[200~hello\x1b[201~', '\x1b[200~a\nb\x1b[201~']) for (const k of ['\x17', '\x1b\x7f', '\b']) { box(text); w.write(k); w.key('Enter'); assert.ok(!t.tmSentAt, JSON.stringify([text, k])); }
+  /* elsewhere in the window */
+  box('x'); w.key('Enter', {}, true, t.el); assert.ok(!t.tmSentAt, 'the bar'); await stays(w, 'keys');
+  /* what was pasted is text too */
+  box('\x1b[200~add a search\x1b[201~'); w.key('Enter'); assert.ok(t.tmSentAt > 0); await w.hear('UserPromptSubmit'); assert.equal((await w.next()).error, false);
+});
+test('an untrusted Enter does not count', async () => { const w = await chat(); await w.hear('Stop'); w.sends({}, false); await w.hear('UserPromptSubmit'); await stays(w, 'made by a script'); });
+test('a line that Nova types takes back what was open', async () => {
+  const w = await chat(), x = typer(), t = w.a('o').t; await wrote(w); assert.ok(t.tmSentAt > 0); x.t.tmSentAt = t.tmSentAt; x.t.scr = ''; x.tmType(x.t, 'Go on.'); assert.equal(x.t.tmSentAt, 0); t.tmSentAt = x.t.tmSentAt; await stays(w, 'typed over');
+  /* also one that waits first, a line of Nova AI's, and the question about a failed CI run */
+  const y = typer(); y.t.tmSentAt = 5; y.tmType(y.t, 'x'); assert.equal(y.t.tmSentAt, 0);
+  const says = part('670-nova-acts-the-claude-tools.js'), nova = new Function('picText', 'setTimeout', says.match(/^function novaType\([^]*?\n}/m)[0] + ';return novaType;')((t, a, b) => b, () => {}), n = { tmSentAt: 5, sess: { write() {} } }; nova(n, 'x'); assert.equal(n.tmSentAt, 0);
+  const ci = part('420-remote-status-round-13.js'); assert.match(ci.slice(ci.indexOf('async function rmAskWhy(')), /t\.tmSentAt=0;t\.sess\.write\(text\)/);
+});
+test('one message opens one next_goal', async () => {
+  /* refused once: the project cannot be used now */
+  const o = {}, w = await world({ view: true, ...o }).start([task('1', 'a')]); await play(w); const t = w.a('o').t; w.next = () => w.call('o', 'next_goal', { goal: 'Add a search' }); t.tmSentAt = ++w.clock; w.missing = true;
+  const T = w.E.TT, r = await w.next(); assert.deepEqual([r.error, r.text, w.E.TT === T, T.nexting], [true, 'The next goal did not start. Tell the user to click "What is next?" in the team.', true, false]); has(w.toasts.at(-1), 'The next goal did not start.');
+  w.missing = false; await stays(w, 'used up'); t.tmSentAt = ++w.clock; assert.equal((await w.next()).error, false); assert.equal(w.E.TT.goal, 'Add a search');
+  /* one that had no message uses nothing that comes later, and an empty goal starts nothing */
+  const v = await chat(); await stays(v, 'none'); await wrote(v); const e = await v.next('  '); assert.deepEqual([e.error, v.E.TT.st], [true, 'met']); has(e.text, 'did not start'); await stays(v, 'the empty one used it');
+  /* a push that runs */
+  const u = await chat(); await wrote(u); u.E.TT.ship = { st: 'run' }; has((await u.next()).text, 'did not start'); assert.equal(u.E.TT.st, 'met');
+});
+test('a message from before the turn ended does not count, whatever its hooks say after that', async () => {
+  for (const ai of ['claude', 'codex']) {
+    const end = ai === 'claude' ? ['Stop'] : ['Stop', 'Interrupt'];
+    for (const stop of end) for (const later of [[], [['Notification', { kind: 'idle' }]], [['PermissionRequest']], [['UserPromptSubmit']], [['Notification', { kind: 'idle' }], ['UserPromptSubmit']]])
+      /* miss: Nova never read the file while it had that Stop */
+      for (const miss of [false, true]) {
+        const w = await chat(ai), what = [ai, stop, miss, ...later.map((l) => l[0])].join(' '); await wrote(w, 'what did you change?'); await w.hear(stop, { miss }); for (const [e, x] of later) await w.hear(e, { ...x, miss }); await stays(w, what);
+      }
+    /* the next message counts again, in its own turn */
+    const v = await chat(ai); await wrote(v, 'a question'); await v.hear('Stop'); await wrote(v); assert.equal((await v.next()).error, false, ai);
+  }
+});
+test('a send that began no turn opens nothing, also not for a later turn', async () => {
+  for (const ai of ['claude', 'codex']) {
+    /* it sent nothing: no turn follows */
+    const w = await chat(ai); await w.hear('Stop'); w.sends(); await stays(w, ai + ' no turn'); w.sends(); w.clock += 41000; await w.hear('UserPromptSubmit'); await stays(w, ai + ' one that begins by itself much later');
+    /* into a turn that is at work: it counts, until that ends */
+    const v = await chat(ai), t = v.a('o').t; await v.hear('UserPromptSubmit'); t.state = 'busy'; v.sends(); assert.equal(t.tmSentIn, true); assert.equal((await v.next()).error, false, ai);
+    const u = await chat(ai), b = u.a('o').t; await u.hear('UserPromptSubmit'); b.state = 'busy'; u.sends(); await u.hear('Stop'); await stays(u, ai + ' that turn ended');
+    /* it was over before the send, and Nova heard that later */
+    const x = await chat(ai), c = x.a('o').t; await x.hear('UserPromptSubmit'); c.state = 'busy'; await x.hear('Stop', { miss: true }); x.sends(); assert.equal(c.tmSentIn, true); await stays(x, ai + ' heard late');
+    /* the user stopped it with Esc: what comes into the window after that is in no turn */
+    const y = await chat(ai), d = y.a('o').t; await y.hear('UserPromptSubmit'); d.state = 'busy'; y.sends(); y.write('\x1b'); assert.equal(d.tmSentAt, 0); y.sends(); assert.equal(d.tmSentIn, false); await stays(y, ai + ' Esc');
+  }
+  /* the hooks cannot be read now */
+  const w = await chat(); await wrote(w); w.deaf = true; await stays(w, 'not read');
+});
+test('a turn that ended without a word leaves nothing open for one that begins by itself', async () => {
+  for (const ai of ['claude', 'codex']) for (const idle of [true, false]) {
+    /* a usage limit: no Stop comes. Then a subagent reports back, or a scheduled task runs */
+    const w = await chat(ai), t = w.a('o').t; await wrote(w, 'what did you change?'); assert.ok(t.tmSentAt && t.tmSentIn); if (idle) await w.hear('Notification', { kind: 'idle' }); assert.ok(t.tmSentAt, 'its own turn'); await w.hear('UserPromptSubmit'); assert.equal(t.tmSentAt, 0); await stays(w, ai + ' soon after');
+    /* the next message counts again */
+    await wrote(w); assert.equal((await w.next()).error, false, ai);
+    /* sent into a turn at work: the next begin can be its own, also much later, and never the one after that */
+    const v = await chat(ai), u = v.a('o').t, into = async () => { await v.hear('UserPromptSubmit'); u.state = 'busy'; v.sends(); assert.equal(u.tmSentIn, true); u.state = 'idle'; v.clock += 90000; await v.hear('UserPromptSubmit'); assert.ok(u.tmSentAt && u.tmSentIn, ai + ' taken'); };
+    await into(); if (idle) await v.hear('Notification', { kind: 'idle' }); await v.hear('UserPromptSubmit'); await stays(v, ai + ' the one after'); await into(); assert.equal((await v.next()).error, false, ai);
+    /* a second message in the turn of the first is a message of its own */
+    const x = await chat(ai), c = x.a('o').t; await wrote(x, 'a question'); c.state = 'busy'; x.sends(); await x.hear('UserPromptSubmit'); assert.equal((await x.next()).error, false, ai);
+  }
+  /* a begin that comes too late for a send into a window at rest is not its own, and neither is one after it */
+  const w = await chat(); await w.hear('Stop'); w.sends(); w.clock += 41000; await w.hear('UserPromptSubmit'); assert.equal(w.a('o').t.tmSentAt, 0);
+});
+test('without hooks a message stays open until it is used', async () => {
+  const w = await chat('open'); w.sends(); w.clock += 500000; assert.equal((await w.next()).error, false); w.plan = [task('1', 'c')]; await play(w); await stays(w, 'used');
+});
+test('the call itself reads what the hooks say, before Nova judges it', async () => {
+  /* the turn began just now, and the watcher did not come to it */
+  const w = await chat(); await w.hear('Stop'); w.sends(); await w.hear('UserPromptSubmit', { miss: true }); assert.equal(w.a('o').t.tmSentIn, false); assert.equal((await w.next()).error, false);
+  /* Send begins a round while it reads: this call is answered, and the goal comes with get_work */
+  const v = await chat(); await wrote(v); let go; v.reading = () => new Promise((r) => (go = r)); const p = v.next('From the chat'); await spin(() => go); assert.equal(await v.E.ttNextGoal(CLICK, 'From the card'), true); go(); v.reading = null; assert.equal((await p).text, 'Nova already looks at a next goal. Call get_work and wait.'); assert.equal(v.E.TT.goal, 'From the card'); has(await v.get('o'), 'From the card');
+});
+test('ckHooksRead tells every window when its turns began and ended, and whether it could read', async () => {
+  const s = part('440-agent-cockpit.js'), src = s.slice(s.indexOf('async function ckHooksRead('), s.indexOf('async function ckHooksStart(')), w = world(), tiles = [{ aid: 'a', kind: 'agent' }, { aid: 'b', kind: 'term', ai: 'codex' }, { aid: 'c' }], st = { list: [] };
+  const read = new Function('IN_TAURI', 'desktop', 'CK', 'tiles', 'plcSession', 'ckAgents', 'ckScan', 'aiHook', 'ttTurns', 'log', src + ';return ckHooksRead;')(true, { nova: { agentsStates: async () => { if (st.bad) throw new Error('x'); return st.list; } } }, { hooks: new Map(), sess: new Map() }, tiles, () => {}, () => [], () => {}, () => {}, w.E.turns, { warn() {} });
+  for (const t of tiles) Object.assign(t, { tmSentAt: 200 }); st.list = ['a', 'b'].map((id) => ({ id, event: 'Stop', ts: 300, session: 's' })); assert.equal(await read(), true); assert.deepEqual(tiles.map((t) => [t.tmSentAt, t.tmHears, t.tmEnded]), [[0, true, 300], [0, true, 300], [200, undefined, undefined]]);
+  /* the Stop was never seen: the file still says when it was; and an older file takes nothing back */
+  for (const t of tiles) t.tmSentAt = 400; st.list = ['a', 'b'].map((id) => ({ id, event: 'Notification', kind: 'idle', ts: 600, ended: 500, began: 100, session: 's' })); await read(); assert.deepEqual(tiles.map((t) => t.tmSentAt), [0, 0, 400]);
+  /* Codex's own word for a turn that the user stopped, from a Nova that did not keep the times */
+  const b = { aid: 'b2', kind: 'term', ai: 'codex', tmSentAt: 5 }; tiles.push(b); st.list = [{ id: 'b2', event: 'Interrupt', ts: 9, session: 's' }]; await read(); assert.deepEqual([b.tmSentAt, b.tmEnded], [0, 9]); tiles.pop();
+  st.list = [{ id: 'a', event: 'UserPromptSubmit', ts: 50, session: 's' }]; await read(); assert.deepEqual([tiles[0].tmEnded, tiles[0].tmBegan], [500, 100]); st.bad = true; assert.ok(!await read());
+});
+test('next_goal while the team works cannot be done', async () => {
+  const w = await two(), T = w.E.TT; w.a('o').t.tmSentAt = ++w.clock; const r = await w.call('o', 'next_goal', { goal: 'x' }); assert.deepEqual([r.error, r.text, w.E.TT === T, T.goal], [true, 'That cannot be done now. Call get_work.', true, 'All good']);
+  assert.equal((await w.call('b1', 'next_goal', { goal: 'x' })).error, true); assert.equal(w.E.TT, T);
+});
+test('next_goal beside Send, and one whose call is given up while Nova looks, begin nothing', async () => {
+  const w = await chat(), h = slow(w, 'teamCan'), p = w.E.ttNextGoal(CLICK, 'From the card'); await spin(() => h.in); await wrote(w); const r = await w.next(); assert.deepEqual([r.error, r.text], [true, 'Nova already looks at a next goal. Call get_work and wait.']);
+  /* it does: the goal is the answer to that get_work, and nothing is typed */
+  const g = w.call('o', 'get_work'); await g; const t0 = w.a('o').t, n0 = t0.tmHold.n; assert.equal(t0.tmHold.tool, 'get_work'); h.go(); assert.equal(await p, true); assert.equal(w.E.TT.goal, 'From the card'); has(t0.said.find((s) => s.n === n0).text, 'From the card'); assert.deepEqual([w.typed, t0.tmHold], [[], null]);
+  /* it could not begin: that get_work hears what it would have */
+  const z = await chat(), k0 = slow(z, 'teamCan'), q = z.E.ttNextGoal(CLICK, 'x'); await spin(() => k0.in); await z.call('o', 'get_work'); const u = z.a('o').t, m = u.tmHold.n; z.missing = true; z.kept[KEPT] = JSON.stringify({ v: 2, id: 'tother' }); k0.go(); assert.equal(await q, false); assert.deepEqual([u.tmHold, u.said.find((s) => s.n === m).error], [null, false]); has(u.said.find((s) => s.n === m).text, 'Stop here');
+  /* Esc in its window: the user may have changed their mind */
+  const v = await chat(), T = v.E.TT, t = v.a('o').t, k = slow(v, 'teamCan'); await wrote(v); v.next(); await spin(() => k.in); const n = t.tmHold.n; t.tmHold = null; v.E.ttOff(v.a('o'), n); k.go(); await v.rest(); assert.deepEqual([v.E.TT === T, T.st, T.nexting, [...v.held]], [true, 'met', false, [T.id]]); has(v.toasts.at(-1), 'The next goal did not start.'); assert.equal(t.said.filter((s) => s.n === n).length, 0);
+});
+test('a call beside next_goal does not take its place while Nova looks', async () => {
+  const w = await chat(), T = w.E.TT; await wrote(w); const h = slow(w, 'teamCan'), t = w.a('o').t, x = wired(w, 'o'); w.hooks.set('o', { ...w.hooks.get('w1') }); const n = x.send('next_goal', { goal: 'Add a search' }); await spin(() => h.in);
+  for (const tool of ['get_work', 'next_goal', 'ship']) refused(x.got(x.send(tool, { goal: 'Other', message: 'x' }))); assert.deepEqual([x.got(n), t.tmHold.n], [null, n]); h.go(); await spin(() => w.E.TT !== T); await w.rest();
+  assert.deepEqual([x.got(n).error, x.got(n).text], [false, TMR.nextGoal('Add a search', w.E.TT.lim.builders)]); assert.equal(w.E.TT.goal, 'Add a search');
+});
+test('a dictation that the user sent counts, and only that', () => {
+  const src = part('440-agent-cockpit.js'), from = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a))), now = { t: 100 }, S = { team: true }, NOVA = {};
+  const click = new Function('ttOf', 'NOVA', 'IN_TAURI', 'Date', 'micShow', 'micRefuse', 'micAfterNova', 'micWatch', 'ttSent', 'log', from('function micClick(', '/* Nova AI') + ';return micClick;')(() => S.team, NOVA, true, { now: () => now.t }, (t, st) => (t.mic.st = st), () => {}, () => {}, () => {}, (t) => { t.tmSentAt = now.t; }, { info() {} });
+  const win = (st) => ({ mic: { st }, sess: { write() {} }, term: { focus() {} } }), sent = (st, own, more = {}) => { const t = win(st); Object.assign(S, { team: true }, more); click(t, own); return t.tmSentAt; };
+  assert.equal(sent('rec', true), 100); assert.equal(sent('idle', true), undefined, 'it only starts'); for (const st of ['wait', 'busy']) assert.equal(sent(st, true), undefined, st);
+  assert.equal(sent('rec', false), undefined, 'no press of the user'); assert.equal(sent('rec'), undefined); assert.equal(sent('rec', true, { team: false }), undefined, 'no window of the team');
+  NOVA.live = true; assert.equal(sent('rec', true), undefined, 'Nova AI talks'); const after = from('function micAfterNova(', 'function micWatch('); has(after, 'micClick(t);');
 });
 test('the orchestrator is told at once, or later when the user types there', async () => {
   const GET = ['lead', 'Nova has something for you. Call the nova tool get_work.'];
@@ -3929,8 +4165,6 @@ test('Nova AI opens and closes a window of the team, and the keys stay where the
   for (const [open1, close] of [['orch', 'orch'], ['orch', 'back'], ['need', 'back']]) for (const at of [outside(w), body]) {
     w.clock += 1000; w.P.document.activeElement = at; btnOf(w, open1).fire('click', false); await w.rest(); assert.deepEqual([open(w) !== '', active(w) === at], [true, true], open1);
     w.clock += 1000; btnOf(w, close).fire('click', false); await w.rest(); assert.deepEqual([open(w), active(w) === at], ['', true], close); }
-  /* the light of the window is Back too */
-  btnOf(w, 'orch').fire('click', false); await w.rest(); w.P.document.activeElement = body; w.a('o').t.el.querySelector('.l-min').fire('click', false); await w.rest(); assert.deepEqual([open(w), active(w) === body], ['', true]);
   /* the user's own Back brings them to the map */
   await orch(w); w.P.document.activeElement = body; await back(w); assert.equal(active(w), w.E.TT.el.querySelector('.tt-map')); calm(w);
 });
@@ -3943,19 +4177,22 @@ test("the team's button in the bar brings the team for Nova AI, and the keys onl
   new Function('teamOn', 'document', 'aiOf', 'TMR', 'teamMode', 'ttFront', 'ttKeys', 'teamRaise', cut('function teamStrip(', '/* the demo: a made-up run') + ';return teamStrip;')(() => T, { createElement: () => b }, () => ({ c: '' }), { brief: () => '' }, (m) => { T.mode = m; log.push(m); }, () => log.push('front'), () => log.push('keys'), () => {})({ prepend() {} });
   b.onclick({ isTrusted: false }); assert.deepEqual(log, ['open', 'front']); b.onclick({ isTrusted: true }); assert.deepEqual(log.slice(2), ['front', 'keys']);
 });
+test("a double-click on the bar of an agent's window fills or restores the team, never that one window; any other window still fills", () => {
+  const src = part('260-function-makewindow.js').match(/^  bar\.addEventListener\('dblclick',.*$/m)[0];
+  const press = (ttw) => { const did = [], t = { saved: null }; let on; new Function('bar', 'el', 'ttMode', src)({ addEventListener: (_, f) => { on = f; } }, { classList: { contains: (c) => ttw && c === 'ttw' }, querySelector: () => ({ click: () => { t.saved = {}; did.push('window'); } }) }, (m) => did.push(m)); on({ target: { closest: () => null } }); return [did, t.saved]; };
+  assert.deepEqual(press(true), [['fill'], null]); assert.deepEqual(press(false), [['window'], {}]);
+});
 test('while the user types in the team, Nova AI presses nothing that takes the keys from there; their own click does it', async () => {
-  const kept = async (w, l, at, why) => { for (const b of l) { const now = () => [open(w), showing(w), w.E.TT.mode, !!w.E.TT.paused, shows(w), w.asked.length], was = now(); assert.equal(w.E.held(b), true, why + ' ' + (b.dataset.g || 'light')); b.fire('click', false); await w.rest(); assert.deepEqual([...now(), active(w) === at], [...was, true], why + ' ' + (b.dataset.g || 'light')); } };
-  const w = await seen(), t = w.a('o').t, lights = (a) => ['.l-min', '.l-close'].map((s) => a.t.el.querySelector(s)), all = () => ['orch', 'back', 'fold', 'min', 'pause', 'stop', 'close'].map((g) => btnOf(w, g)); await orch(w); t.term.focus(); await kept(w, [...all(), ...lights(w.a('o'))], t.el, 'its window');
+  const kept = async (w, l, at, why) => { for (const b of l) { const now = () => [open(w), showing(w), w.E.TT.mode, !!w.E.TT.paused, shows(w), w.asked.length], was = now(); assert.equal(w.E.held(b), true, why + ' ' + b.dataset.g); b.fire('click', false); await w.rest(); assert.deepEqual([...now(), active(w) === at], [...was, true], why + ' ' + b.dataset.g); } };
+  const w = await seen(), t = w.a('o').t, all = () => ['orch', 'back', 'fold', 'min', 'pause', 'stop', 'close'].map((g) => btnOf(w, g)); await orch(w); t.term.focus(); await kept(w, all(), t.el, 'its window');
   assert.equal(w.E.held(btnOf(w, 'fill')), false);
-  /* the light of a window that is not the team's */
-  const x = w.P.document.createElement('button'); x.classList.add('l-min'); assert.equal(w.E.held(x), false);
   /* in the field of a question too */
   await back(w); await asks(w, 'b1'); await needs(w); inOver(w, '.tt-own').focus(); await kept(w, all(), inOver(w, '.tt-own'), 'a question'); await back(w);
   /* the keys are elsewhere: she may */
-  await orch(w); outside(w); for (const b of [...all(), ...lights(w.a('o'))]) assert.equal(w.E.held(b), false); t.term.focus(); btnOf(w, 'fold').fire('click'); await w.rest(); assert.deepEqual([w.E.TT.mode, open(w)], ['fold', '']); calm(w);
+  await orch(w); outside(w); for (const b of all()) assert.equal(w.E.held(b), false); t.term.focus(); btnOf(w, 'fold').fire('click'); await w.rest(); assert.deepEqual([w.E.TT.mode, open(w)], ['fold', '']); calm(w);
   /* before there is a plan the orchestrator's window shows, and nothing is open */
   const v = world({ view: true }); await v.E.ttStart({ cwd: 'C:/p', goal: 'All good', who: { manager: 'claude', builder: 'claude', reviewer: 'codex' }, check: '' }); await v.rest(); const o = v.a('o').t; assert.deepEqual([showing(v), open(v)], [['o'], '']);
-  o.term.focus(); await kept(v, [...['fold', 'min', 'stop', 'close'].map((g) => btnOf(v, g)), ...lights(v.a('o'))], o.el, 'no plan'); outside(v); assert.equal(v.E.held(btnOf(v, 'fold')), false);
+  o.term.focus(); await kept(v, ['fold', 'min', 'stop', 'close'].map((g) => btnOf(v, g)), o.el, 'no plan'); outside(v); assert.equal(v.E.held(btnOf(v, 'fold')), false);
   /* Pause hides nothing there, so she may */
   o.term.focus(); assert.equal(v.E.held(btnOf(v, 'pause')), false); btnOf(v, 'pause').fire('click', false); await v.rest(); assert.deepEqual([v.E.TT.paused, showing(v), active(v) === o.el], [true, ['o'], true]); btnOf(v, 'min').fire('click'); await v.rest(); assert.equal(v.E.TT.mode, 'min'); calm(v);
   /* the next goal in the card at the end */
@@ -4012,12 +4249,36 @@ test('Stay leaves the orchestrator, the map and What is next?', async () => {
   const read = line(w), acts = () => w.E.TT.el.querySelector('.tm-acts').querySelectorAll('button').map((b) => b.textContent).join(', '); assert.ok(folded(w)); assert.equal(read.textContent, 'Goal reachedWhat is next?'); assert.equal(acts(), 'Orchestrator, See changes, Fold'); assert.equal(step(w, 'o'), 'Finishing'); assert.equal(TMR.word(w.E.TT, w.a('o')).w, 'Waiting for your next goal');
   await again(w); assert.ok(shows(w) && !folded(w)); assert.equal(acts(), 'Orchestrator, See changes, Fold'); assert.equal(field(w).value, 'Add a search'); assert.equal(w.P.document.activeElement, field(w), 'their own click: the keys go to the field');
   /* Esc is Stay, with the keys in the popup or nowhere */
-  w.clock += 1000; assert.equal(await key(w, 'Escape'), true); assert.ok(!shows(w)); assert.equal(w.P.document.activeElement, read.querySelector('[data-g=next]')); assert.equal(await key(w, 'Escape'), false);
-  await again(w); w.P.document.activeElement = null; w.clock += 1000; await key(w, 'Escape'); assert.ok(!shows(w)); assert.equal(w.P.document.activeElement, null);
+  w.clock += 1000; assert.equal(await key(w, 'Escape'), true); assert.ok(!shows(w)); assert.equal(w.P.document.activeElement, w.a('o').t.el);
+  await again(w); w.P.document.activeElement = null; w.clock += 1000; await key(w, 'Escape'); assert.ok(!shows(w)); assert.equal(w.P.document.activeElement, w.a('o').t.el);
   /* not from a terminal or another field, nor while text is composed, nor one that something else took, one held down, one a script made, or with a question over it */
   await again(w); w.clock += 1000; const x = w.P.document.createElement('textarea'); x.focus(); assert.equal(await key(w, 'Escape'), false); assert.ok(shows(w)); field(w).focus();
   for (const more of [{ isComposing: true }, { defaultPrevented: true }, { repeat: true }, { isTrusted: false }, { ctrlKey: true }, { key: 'a' }]) { await key(w, 'Escape', more); assert.ok(shows(w), Object.keys(more)[0]); }
   w.covers = true; await key(w, 'Escape'); assert.ok(shows(w)); w.covers = false; w.E.TT.popAt = w.clock; await key(w, 'Escape'); assert.ok(shows(w), 'one that was on its way'); w.clock += 1000; await key(w, 'Escape'); assert.ok(!shows(w)); calm(w);
+});
+test('Back to the orchestrator: only the card goes, its chat opens with the keys in its terminal, and without its window the button is Stay as before', async () => {
+  const w = await atEnd(), t = w.a('o').t, at = () => [shows(w), folded(w), showing(w), w.P.document.activeElement === t.el]; assert.equal(its(w, 'stay').textContent, 'Back to the orchestrator');
+  await write(w, 'Add a search'); field(w).focus(); await press(w, 'stay'); assert.deepEqual(at(), [false, true, ['o'], true]); assert.deepEqual(w.P.tiles.map((x) => x.role), ['lead']);
+  /* What is next? brings the card back with what was typed, and Esc in it does what the button does */
+  await again(w); assert.deepEqual([...at(), field(w).value], [true, false, [], false, 'Add a search']); w.clock += 1000; assert.equal(await key(w, 'Escape'), true); assert.deepEqual(at(), [false, true, ['o'], true]);
+  /* its window is closed: the other name, which takes no click at once, and the card folds with the keys on the line */
+  await again(w); t.el.classList.add('closing'); w.clock += 1000; w.E.popKeys(); await w.rest(); assert.equal(its(w, 'stay').textContent, 'Stay, I will say later'); its(w, 'stay').fire('click'); await w.rest(); assert.ok(shows(w), 'another name under the pointer');
+  await press(w, 'stay'); assert.deepEqual([shows(w), folded(w), showing(w)], [false, true, []]); assert.equal(w.P.document.activeElement, line(w).querySelector('[data-g=next]')); calm(w);
+});
+test('the key that went back to the orchestrator repeats into nothing: only its repeats, and only until it is let go', async () => {
+  const w = await atEnd(), t = w.a('o').t, x = w.P.document.createElement('div'); x.className = 'xterm'; t.el.append(x);
+  const send = (type, k, more) => { const e = { type, key: k, repeat: false, no: 0, preventDefault() { this.no++; }, stopPropagation() { this.no++; }, ...more }; for (const f of [...(w.caps?.[type] ?? [])]) f(e); return e.no === 2; };
+  const held = (k) => [send('keydown', k, { repeat: true }), send('keypress', k, { repeat: true })], eats = [true, true], passes = [false, false], left = () => Object.values(w.caps ?? {}).reduce((n, s) => n + s.size, 0), had = left();
+  const back = async (how) => { w.clock += 1000; await how(); x.focus(); assert.equal(open(w), 'o'); }, byEsc = () => key(w, 'Escape'), byEnter = async () => { its(w, 'stay').fire('click', true, { detail: 0 }); await w.rest(); };
+  /* Esc: the repeats are eaten, the release of a modifier changes nothing, that of the key ends it */
+  await back(byEsc); assert.deepEqual(held('Escape'), eats); send('keyup', 'Shift'); assert.deepEqual(held('Escape'), eats); send('keyup', 'Escape'); assert.deepEqual([held('Escape'), left()], [passes, had]);
+  /* a second Esc, pressed by itself, is the terminal's: Nova takes it for nothing, and the window stays */
+  assert.deepEqual([await key(w, 'Escape'), await esc(w), open(w)], [false, false, 'o']);
+  /* Enter on the button. The release never comes: another key, or Nova losing the keys, ends it, and neither is eaten */
+  await again(w); await back(byEnter); assert.deepEqual(held('Enter'), eats); assert.equal(send('keydown', 'a'), false); assert.deepEqual([held('a'), left()], [passes, had]);
+  await again(w); await back(byEnter); assert.ok(left() > had); for (const f of [...w.caps.blur]) f({ type: 'blur' }); assert.deepEqual([held('Enter'), left()], [passes, had]);
+  /* a click of the mouse holds no key down */
+  await again(w); w.clock += 1000; its(w, 'stay').fire('click', true, { detail: 1 }); await w.rest(); assert.deepEqual([open(w), held('Enter'), left()], ['o', passes, had]); calm(w);
 });
 test('Nova AI opens it, and the keys stay where they are', async () => {
   const w = await atEnd(); await press(w, 'stay'); const own = w.P.document.createElement('input'); own.focus(); const b = w.E.TT.el.querySelector('[data-g=next]');
@@ -4085,11 +4346,11 @@ test('not on the screen, not shown', async () => {
   const u = await seen(); await u.whole('b1', 'v1', ['a']); u.picks = ['put']; await u.E.ttAskStop(); await u.rest(); assert.equal(u.E.TT.st, 'met'); assert.ok(!u.E.TT.pop); assert.equal(u.E.TT.el.querySelector('[data-g=next]'), null); assert.notEqual(TMR.word(u.E.TT, u.a('o')).w, 'Waiting for your next goal');
 });
 test('a plan nobody asked for is refused after the goal', async () => {
-  const w = await seen(); await play(w, 80, 'x'); has(w.a('o').t.said.findLast((x) => x.tool === 'goal_met').text, 'call ship', 'Then stop.', 'click "What is next?" in the team.');
-  for (const [tool, x] of [['set_plan', { tasks: [task('9', 'z')] }], ['tell', { agent: 'b1', text: 'x' }], ['ask_user', { question: 'More?' }]]) { const n = w.opened.length, r = await w.call('o', tool, x); assert.equal(r.error, true, tool); has(r.text, 'What is next?', 'nothing was changed'); assert.deepEqual([w.opened.length, w.E.TT.st, w.E.TT.asks.filter((q) => q.st === 'open')], [n, 'met', []]); }
+  const w = await seen(); await play(w, 80, 'x'); has(w.a('o').t.said.findLast((x) => x.tool === 'goal_met').text, 'call ship', 'Then stop.', TMR.MORE);
+  for (const [tool, x] of [['set_plan', { tasks: [task('9', 'z')] }], ['tell', { agent: 'b1', text: 'x' }], ['ask_user', { question: 'More?' }]]) { const n = w.opened.length, r = await w.call('o', tool, x); assert.equal(r.error, true, tool); has(r.text, 'What is next?', 'next_goal', 'nothing was changed'); assert.deepEqual([w.opened.length, w.E.TT.st, w.E.TT.asks.filter((q) => q.st === 'open')], [n, 'met', []]); }
   assert.equal((await w.call('o', 'get_work')).error, false);
   /* nothing had to change */
-  const v = world(); await v.start(); await v.call('o', 'goal_met', { summary: 'Fine' }); has(v.a('o').t.said.at(-1).text, 'nothing in the project had to change', 'What is next?');
+  const v = world(); await v.start(); await v.call('o', 'goal_met', { summary: 'Fine' }); has(v.a('o').t.said.at(-1).text, 'nothing in the project had to change', TMR.MORE);
   /* one that was stopped has no such button */
   const u = await half(); u.picks = ['put']; await u.E.ttAskStop(); await u.rest(); assert.equal(u.E.TT.st, 'met'); assert.ok(!(await u.call('o', 'set_plan', { tasks: [] })).text.includes('What is next?'));
 });
@@ -4161,14 +4422,14 @@ test('a jump to the orchestrator under the popup brings the keys to the field, a
   t.ag = { st: 'waiting' }; const { querySelector } = t.el; t.el.querySelector = () => tray; focus(t); t.el.querySelector = querySelector; t.ag = null; assert.equal(w.P.document.activeElement, field(w));
   /* another window is no member */
   let other = 0; w.P.document.activeElement = null; w.E.hkFocus({ term: { focus() { other++; } } }); assert.deepEqual([other, w.P.document.activeElement], [1, null]);
-  await press(w, 'stay'); await orch(w); keys = 0; w.E.jump(t); w.E.hkFocus(t); assert.equal(keys, 2); assert.ok(!shows(w)); calm(w); keys = 0;
+  await press(w, 'stay'); assert.deepEqual(showing(w), ['o']); keys = 0; w.E.jump(t); w.E.hkFocus(t); assert.equal(keys, 2); assert.ok(!shows(w)); calm(w); keys = 0;
   /* the notification of a team whose end came while Nova was hidden: the popup is there for the keys */
   const h = await seen(); await tick(h, 1); h.P.document.hidden = true; await play(h); await h.rest(); const o = h.a('o').t; o.term.focus = () => { keys++; }; h.E.jump(o); assert.ok(shows(h)); assert.equal(h.P.document.activeElement, field(h)); assert.equal(keys, 0);
 });
 test('what moves or changes under the pointer takes no click yet', async () => {
   const none = async (w, g, why) => { const T = w.E.TT; its(w, g).fire('click'); await w.rest(); assert.ok(w.E.TT === T && shows(w) && !T.nexting && w.pushes.length === 0, why); };
   /* shown again at the same place, here by Nova AI, who moves no keys */
-  const w = await atEnd(); await press(w, 'stay'); w.clock += 1000; w.E.TT.el.querySelector('[data-g=next]').fire('click', false); await w.rest(); await none(w, 'stay', 'shown again');
+  const w = await atEnd(); await press(w, 'stay'); w.P.document.activeElement = null; w.clock += 1000; w.E.TT.el.querySelector('[data-g=next]').fire('click', false); await w.rest(); await none(w, 'stay', 'shown again');
   /* the facts changed, and nothing else did */
   const v = await atEnd(); v.clock += 1000; v.E.TT.pushed = { ok: true, to: 'main' }; v.E.popKeys(); await v.rest(); has(pop(v).textContent, 'Committed and pushed'); await none(v, 'stay', 'other facts');
   /* Look at it scrolls to the question */

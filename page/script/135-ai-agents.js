@@ -177,9 +177,11 @@ function aiSubs(t,list){
   t.aiOwed=null;if(t.aiSt==='done')aiDone(t);else aiState(t,'done');}
 /* Codex shows its commands that still run under the reply, but not while it writes it: read a moment after the end */
 const AI_AFTER=1000,AI_BG=/^(?:.*·)?\s*(\d+) background terminals? running\b/;
+/* how many it shows now */
+const aiBg=t=>+(ckLines(t,12).map(l=>AI_BG.exec(l)?.[1]).find(Boolean)||0);
 function aiDone(t){
   clearTimeout(t.aiDoneT);t.aiDoneT=setTimeout(()=>{if(!tiles.includes(t)||t.aiSt!=='done'||t.aiOwed)return;
-    aiNote(t,'done',+(ckLines(t,12).map(l=>AI_BG.exec(l)?.[1]).find(Boolean)||0));},AI_AFTER);}
+    aiNote(t,'done',aiBg(t));},AI_AFTER);}
 /* Codex has no hook for the user's answer, but its title says "Action Required" for as long as it waits: once the words go, it
    is at work again. The words back with no new event are another question that waited behind the first, or for the user to stop
    typing: its hook ran before the first was answered. A working Codex changes its title ten times a second, so this stays one

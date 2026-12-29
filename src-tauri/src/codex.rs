@@ -119,12 +119,17 @@ fn folder(p: &str) -> String {
     p.trim_start_matches(r"\\?\").replace('/', "\\").trim_end_matches('\\').to_lowercase()
 }
 
-/// The id in a session file's first line, if it is a terminal session started in `cwd` at or after `since`.
-fn session_in(path: &Path, cwd: &str, since: i64) -> Option<String> {
+/// What a session file's first line says about the session.
+pub(crate) fn meta(path: &Path) -> Option<Value> {
     let mut line = String::new();
     BufReader::new(File::open(path).ok()?.take(HEAD)).read_line(&mut line).ok()?;
-    let v: Value = serde_json::from_str(&line).ok()?;
-    let p = v.get("payload").filter(|_| v.get("type").and_then(Value::as_str) == Some("session_meta"))?;
+    let mut v: Value = serde_json::from_str(&line).ok()?;
+    (v.get("type").and_then(Value::as_str) == Some("session_meta")).then(|| v.get_mut("payload").map(Value::take))?
+}
+
+/// The id in a session file's first line, if it is a terminal session started in `cwd` at or after `since`.
+fn session_in(path: &Path, cwd: &str, since: i64) -> Option<String> {
+    let p = meta(path)?;
     let s = |k: &str| p.get(k).and_then(Value::as_str);
     let id = s("id").filter(|i| i.len() == 36 && i.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))?;
     // through Nova's port (codexauto.rs) the terminal's own sessions are named differently

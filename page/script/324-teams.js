@@ -215,6 +215,8 @@ function teamWake(k){const T=TEAM,t=T.t[k];if(!T.rest?.[k])return;T.rest[k]=fals
    paste for Codex, a new line and no Enter, and a busy PC brings the two closer together */
 const /* ms */TM_ENTER=400;
 function tmType(t,x){
+  /* what the user sent there before is not what the program goes on with now (ttNextCall, part 3241) */
+  t.tmSentAt=0;
   if(t.tmLine!=null){t.tmLine=x;return;}
   if(tmPrompted(t)){tmLater(t,x);return;}
   t.sess?.write(x);setTimeout(()=>{if(tmPrompted(t))tmLater(t,x);else t.sess?.write('\r');},TM_ENTER);}

@@ -503,6 +503,13 @@ const TMR=(()=>{
   const wasPut=n=>`The team's work was put into your project: ${many(n,'file')}.`;
   /* ---- a next goal for a team whose goal is met (ttNextGoal, part 3242) ---- */
   const nextGoal=(goal,builders)=>`The user has a next goal for this team:\n\n${goal}\n\nYour last goal is met, and its work is in the user's project. The user may have changed or committed it since. Builders start from the project as it is now. Plan only the new goal with set_plan: the old tasks are done, and Nova does not know them any more.\n\nAt most ${builders} builders work at the same time. Tasks beyond that wait.`;
+  /* how the orchestrator hears at the end of a goal that more can come, and what for */
+  const MORE_GOAL='If the user writes you more work here, call next_goal with it and do nothing of it yourself. A question is no new work: answer it.';
+  /* whether its call next_goal may start a round: '', or what it is told. Only a message that the user sent in its window opens that (sent), after
+     the goal was met (met), after its last turn ended (stop) and after the last such call (used), all in ms, 0 for none; and only in the turn that
+     this message began, or came into (began). won: the goal is met; nexting: Nova looks at a next goal already. What is not known, or at the same moment, is a no */
+  const nextMay=x=>!x.won?'The goal is not met yet.':x.nexting?'Nova already looks at a next goal. Call get_work and wait.':x.began===true&&x.sent>x.met&&x.sent>x.stop&&x.sent>x.used?''
+    :'Only the user gives this team a next goal. Nothing was started. If the user asked for more work, tell them to write it to you here and send it, or to click "What is next?" in the team.';
   /* the goals up to this one, which is met, with their summaries: for an orchestrator that lost its session. The newest is the last,
      and always there; the oldest go when it gets too long */
   const PAST=4000,PAST_GOAL=1200,PAST_SUM=2500,PART='\n\n---\n\n';
@@ -551,7 +558,7 @@ const TMR=(()=>{
   const rest=S=>won(S)?'Waiting for your next goal':STEPS.git.done;
   const won=S=>S.st==='met'&&!S.halted;
   /* for Nova AI, while it waits for that goal */
-  const NEXT='Only the user sends the next goal, with "What is next?" in the team\'s window. You may open that card for them.';
+  const NEXT='Only the user sends the next goal, in one of two ways: with "What is next?" in the team\'s window, or with "Back to the orchestrator" and a message that they write and send there. You may open "What is next?" for them, but you never write or send the goal.';
   const flat=l=>l.flatMap(r=>[r,...flat(r.kids)]);
   /* ---- the plan as a map: cols, the cards from left to right, each in the column after the last task it needs; lines, one for each
      need, from and to being ids of cards; loose, what a git reviewer without a task does. A card has the words of its row in tree
@@ -632,6 +639,49 @@ const TMR=(()=>{
   function word(S,a){
     const done=rests(S,a);
     return{w:done?rest(S):step(a),st:asking(a)?'waiting':a.paused?'idle':done||['merged','reported','done'].includes(a.step)?'done':a.waits||a.step==='stopped'?'idle':'working'};}
+  /* ---- the Status panel: its words, and what it says. All from the team and from facts about each window that somebody else read ---- */
+  const STATUS=Object.freeze({read:'Reading what the agents wrote',sum:'Summary',last:'Last sign of each agent',terms:Object.freeze(['Done','Now','Left','Finish']),again:'Try again',fresh:'Refresh',button:'Status',
+    tip:'What the team is doing right now',shut:'Close the status',label:'Status of the team',mid:'Summary and last signs',still:' What Nova sees itself is still right.',by:' Claude wrote the summary from what the agents wrote, so it can be wrong.',checked:t=>'Checked at '+t+'.',
+    why:Object.freeze({none:'The summary needs Claude Code, and Nova did not find it on this PC.',signin:'The summary needs Claude Code, and it is not signed in.',limit:'The summary could not be written: Claude has reached its limit.',
+      time:'The summary took too long.',bad:'The summary could not be written.',empty:'The agents have not written anything yet.'})});
+  /* minutes without a word: from here on an agent is quiet, or looks stuck */
+  const STATUS_MIN=5,mins=ms=>Math.floor(ms/60000);
+  const ago=ms=>ms==null?'':ms<60000?'just now':ms<3600000?many(mins(ms),'minute')+' ago':lasted(ms)+' ago';
+  /* facts, by an agent's id; one without a window has none, and gets no row: {rests, its window rests; held, it waits inside a call to
+     Nova; bg, how many commands and agents of it run in the background; read, its file could be read; at, when it last wrote (ms, or
+     null); call, since when a tool call is open (ms, or null); cmd, that call runs a command}. The open call of one that is held is its wait for Nova (Codex calls Nova
+     through its command runner), so it is no open work. took: how long the team is at work.
+     Gives t (need, held, stuck or run), title, why, a row for each agent, and total. A command that still runs always wins over
+     silence, also over the engine's own alarm: a long one is never called stuck. Nor is one that waits in a call to Nova, for its
+     silence alone, and while the team is paused nobody is */
+  function status(S,facts,now,took){
+    const l=S.agents.filter(a=>live(a)&&facts[a.id]).map(a=>{
+      const f=facts[a.id],call=f.call!=null&&!f.held,open=call||f.bg>0,min=f.at==null?0:mins(now-f.at),free=!asking(a)&&!a.waits&&!a.paused,alarm=!!(a.looked||a.stalled);
+      return{a,f,call,open,min,alarm,bad:!open&&!S.paused&&(alarm||f.read&&f.rests&&!f.held&&min>=STATUS_MIN&&free&&!!owes(S,a)),
+        quiet:free&&min>=STATUS_MIN&&!['merged','reported','done'].includes(a.step)&&(open||!f.rests&&!f.held)};});
+    const say=({a,f,call,bad})=>asking(a)?(a.site?'Asks to use a website':'Asked you a question'):bad?'Nothing is running':call&&f.cmd?'A command has been running for '+many(Math.max(1,mins(now-f.call)),'minute')
+      :f.bg>0?'Something still runs in the background':step(a)+(f.read?'':'. Nova cannot read its notes');
+    const c=calls(S).find(c=>c.kind!=='look'),b=l.find(x=>x.bad),q=l.filter(x=>x.quiet).reduce((m,x)=>!m||x.min>m.min?x:m,null);
+    const [t,title,why]=c?['need','Waiting for you',c.title+(c.small?' '+c.small:'')]:S.paused?['held','Paused','Nobody goes on until you click Resume.']
+      :b?['stuck',short(b.a)+' looks stuck',b.alarm?'It does nothing, and Nova cannot see why. Its window may show a sign-in or a limit.':`It did nothing for ${many(b.min,'minute')}, and none of its commands is running.`]
+      :q?['run','Working, quiet for '+many(q.min,'minute'),q.open?short(q.a)+(q.f.cmd||q.f.bg>0?' waits for a command that is still running. Long commands look like this.':' started something that has not come back yet.'):`${short(q.a)} wrote nothing for ${many(q.min,'minute')}, but its window still shows work.`]:['run','Working','Nothing needs you.'];
+    return{t,title,why,agents:l.map(x=>({id:x.a.id,role:x.a.role,name:short(x.a),ago:x.f.at==null?'':ago(now-x.f.at),line:say(x),mark:asking(x.a)?'ask':x.bad?'bad':''})),
+      total:(took?lasted(took)+' so far. ':'')+`${S.tasks.filter(t=>t.st==='done').length} of ${many(S.tasks.length,'task')} merged, ${many(S.work.length,'file')} in the merged work.`};}
+  /* what the one who writes the summary gets from Nova: the tasks, each with the word on its card, and v, what status gave. Titles are an
+     agent's words and can be long: each is cut, and so are all the tasks together, but never v */
+  const SUM_TITLE=100,SUM_PLAN=3000;
+  function sumPlan(S,v){
+    const cut=(s,n)=>s.length>n?s.slice(0,n).replace(/[\uD800-\uDBFF]$/,'')+'...':s,cards=map(S).cols.flat(),tasks=S.tasks.map(t=>`${t.id}. ${cut(t.title,SUM_TITLE)}: ${cards.find(c=>c.task===t.id).word}`).join('\n');
+    return cut(tasks,SUM_PLAN)+`\nNova's own reading: ${v.title}. ${v.why}`;}
+  /* the same for the demo's made-up run (demo): facts, with a long command of builder 1 while it builds and checks, and the summary, which follows the run */
+  function statusDemo(S,now){
+    const cmds=a=>['building','checking'].includes(a?.step),facts=Object.fromEntries(S.agents.filter(a=>live(a)&&a.t).map((a,i)=>{const cmd=a.id==='b1'&&cmds(a),lead=a.role==='orchestrator',at=now-(cmd?7*60000:(i+1)*8000);
+      return[a.id,{rests:lead||asking(a),held:lead,bg:0,read:true,at,call:cmd?at:null,cmd}];}));
+    const TWO={1:['Login stops after 5 tries a minute.',cmds(S.agents.find(a=>a.id==='b1'))?'Builder 1 limits login to 5 tries a minute, and its tests are running.':'The limit on login tries is written, and is being reviewed and merged.','The limit on login tries still has to be merged.'],2:['The login history page is there.','Builder 2 makes the login history page.','The login history page still has to be merged.']};
+    const of=(i,l)=>l.map(t=>TWO[t.id]?.[i]).filter(Boolean).join(' '),done=S.tasks.filter(t=>t.st==='done'),open=S.tasks.filter(t=>t.st!=='done'),b2=S.agents.find(a=>a.id==='b2'),by=t=>S.agents.some(a=>a.role==='builder'&&a.task===t.id&&live(a));
+    const at=open.filter(by),wait=!!b2&&live(b2)&&asking(b2);
+    return{facts,sum:{done:of(0,done)||'No task is finished yet.',now:[of(1,wait?at.filter(t=>t.id!=='2'):at),wait&&'Builder 2 waits for your answer: a table or a timeline.'].filter(Boolean).join(' ')||(open.length?'Nobody works on the open tasks right now.':S.tasks.length?'The orchestrator looks at all the work together.':'The orchestrator reads the project and makes a plan.'),
+      left:of(2,open)||(S.tasks.length?'Only the last look at all the work together.':'The whole goal: the plan comes first.'),finish:'Nobody gave a time.'}};}
   /* a's program asks whether the user trusts the folder, before it does anything. who: its name; no: the marked choice says no */
   const first=(who,no)=>`${who} asks whether to trust this folder. Answer in its window`+(no?': "No" is marked there, so choose Yes before you press Enter.':'.');
   /* the same for the bar of windows */
@@ -721,7 +771,9 @@ const TMR=(()=>{
   const ABOUT={answer:'id',tell:'agent',give_file:'task',change_task:'task',accept:'task',ask_opener:'question',ask_user:'question'},aim=(tool,x)=>String(x?.[ABOUT[tool]]??'').trim();
   const same=(held,tool,x)=>held.tool===tool&&aim(tool,held.x)===aim(tool,x);
   const busy='Another call of yours is still waiting. Do one thing at a time: when that one has its answer, make this call again.',took=(tool,paused)=>`Your new ${tool} took the place of this call. This one is not carried out: the new one is${paused?', when the team goes on':''}.`;
-  return{asking,siteMay,SITE_MAY,same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,parted,INSIDE,PICK,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,mockPick,answerFirst,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
+  /* the button of the card at the end that only puts the card away: chat while the orchestrator's window is there to go back to */
+  const STAY=Object.freeze({chat:'Back to the orchestrator',fold:'Stay, I will say later'});
+  return{STAY,STATUS,STATUS_MIN,ago,status,statusDemo,sumPlan,asking,siteMay,SITE_MAY,same,busy,took,demo,demoNext,stopAsk,tree,flat,map,sigCard,need,parted,INSIDE,PICK,part,calls,fresh,line,brief,about,word,first,finished,lasted,goalMet,spoken,detail,startNote,won,NEXT,short,keep,kept,nextGoal,MORE:MORE_GOAL,nextMay,earlier,offer,endAsk,putLine,keptLine,shortLine,wasPut,ended,KEEP,SIZES,LOCKS,takes,peak,gbs,room,sizes,wish,memLine,joiner,start,flags,FREE,freeLine,unasking,noteLine,tip,mayStart,keeps,toKeep,lastTime,readBack,readAll,startKey,runs,setupOf,ROUNDS,ROLES,roleOf,path,overlap,plan,folder,give,ready,outside,place,memory,step,send,take,called,off,ask,answer,mockPick,answerFirst,askUser,asks,holds,tells,settle,end,tell,open,still,gone,lost,
     who,name,live,limits,replan,owner,fill,verdict,unsaid,dropped,add,back,owes,stuck};
 })();
 /* @tmr-end */

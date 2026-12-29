@@ -61,7 +61,7 @@ const HK_RUN={
   'side.back':()=>{if(DECK?.on)deckBack();},'side.forward':()=>{if(DECK?.on)deckForward();},
   /* keys: win.talk */
   'win.talk':()=>IN_TAURI?hkOn(t=>{if(t.kind!=='agent'){toast('Talk works in a Claude window');return;}
-    if(!t.mic||t.state==='dead'){toast('Talk is not ready in this window yet');return;}if(t.mz)jump(t,true);micClick(t);}):toast('Talk to Claude needs the Nova app'),
+    if(!t.mic||t.state==='dead'){toast('Talk is not ready in this window yet');return;}if(t.mz)jump(t,true);micClick(t,true);}):toast('Talk to Claude needs the Nova app'),
   /* keys: nova.talk */
   'nova.talk':()=>novaTalkKey(),
   /* keys: nova.dock */

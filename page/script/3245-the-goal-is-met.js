@@ -2,7 +2,8 @@
    Round 96 B's words and round 103 C's place (docs/superpowers/specs/2026-12-28-team-map-design.md): at the end a card has the bottom
    of the group of a team with several builders, under the map, which stays as it is. When the goal is met it has what was done, a field
    for the next goal, and Close, Stay and Send. Stay folds it to one line, "Goal reached", and "What is next?" there brings it back with
-   what was typed. While a window of the team lies over the map (ui.open) it is that line too. Its words are TMR's (goalMet, finished,
+   what was typed. While the orchestrator's window is there, Stay is "Back to the orchestrator" (TMR.STAY) and also opens that window over
+   the map, with the keys in its terminal. While a window of the team lies over the map (ui.open) it is that line too. Its words are TMR's (goalMet, finished,
    unasking), a push is asked by the same code as in the team of three (teamShipSay) and answered by the same handler as the rest of the
    group (ttClick), and Send is ttNextGoal. It brings nothing to the front and never takes the keyboard by itself. A push, a next
    goal and the end of the team are one click here (with text in the field Close asks first, ttTyped), so a click counts only when it is the user's, and aimed at what shows now
@@ -21,7 +22,7 @@ function ttPopMake(T){
     +'<div class="tt-cols"><div class="tt-put"></div><div class="tt-rest"></div></div><div class="tt-ship" hidden></div><div class="tt-more" hidden></div></div>'
     +'<div class="tt-next"><label>What is next?<textarea rows="2" dir="auto" spellcheck="true" placeholder="Give the team more to do, for example: add a search to the notes"></textarea></label>'
     +'<div class="tt-free" hidden><p id="tt-free"></p><details><summary>More</summary><p></p></details></div>'
-    +'<div class="tt-pb"><button class="mini" data-g="close">Close the team</button><span></span><button class="mini" data-g="stay">Stay, I will say later</button><button class="mini pri" data-g="nextsend" aria-describedby="tt-free">Send to the team</button></div></div>';
+    +'<div class="tt-pb"><button class="mini" data-g="close">Close the team</button><span></span><button class="mini" data-g="stay"></button><button class="mini pri" data-g="nextsend" aria-describedby="tt-free">Send to the team</button></div></div>';
   const f=el.querySelector('textarea');f.addEventListener('input',()=>ttPopCan(T));
   /* all of what the next goal may do opens over the buttons, which then stand elsewhere in a low group */
   el.querySelector('details').addEventListener('toggle',()=>{if(TT!==T)return;T.popAt=Date.now();T.askW='';ttFit();});
@@ -59,6 +60,7 @@ function ttPopFill(T){
     if(had)q('.tt-told').focus({preventScroll:true});}
   if(el._free!==say){
     const d=q('details');el._free=say;news=true;q('.tt-free').hidden=!free.head;q('#tt-free').textContent=free.head;d.hidden=!free.more;d.lastElementChild.textContent=free.more;}
+  const stay=q('[data-g=stay]'),name=TMR.STAY[ttWinOf(ttLead())?'chat':'fold'];if(stay.textContent!==name){stay.textContent=name;news=true;}
   if(news)T.popAt=Date.now();ttPopCan(T);return news;}
 /* while Nova looks whether the next goal can begin, the text and the card stay as they are */
 function ttPopCan(T){const q=s=>T.pop.querySelector(s),f=q('textarea'),busy=!!T.nexting;f.readOnly=q('[data-g=stay]').disabled=busy;q('[data-g=nextsend]').disabled=busy||T.ship?.st==='run'||T.pop._own==null||!f.value.trim();}
@@ -100,8 +102,18 @@ function ttPopKeys(t){
 /* "What is next?" in the line. A window that lies over the map goes away, so without
    the user's click (own, which brings the keys to the field) nothing comes here while the user types in that (ttKeysHeld) */
 function ttPopOpen(own){const T=TT;T.popOff=false;T.ui.open='';if(T.pop)ttPopOwn(T);ttNow();if(own)ttPopKeys();}
-function ttPopStay(){
-  const T=TT,had=T.pop.contains(document.activeElement);T.popOff=true;ttNow();
+/* the key that moved the keys into a program can still be down, and what it repeats would arrive there, where it can stop a turn or answer a
+   question. Repeats and nothing else are eaten, until that key is let go, another one is pressed, or Nova loses the keys (the release can get lost) */
+function ttPopEatRepeats(){
+  const eat=k=>{if(k.repeat){k.preventDefault();k.stopPropagation();}else if(k.type==='keydown')off();},up=k=>{if(k.key==='Enter'||k.key==='Escape')off();};
+  const off=()=>{for(const n of ['keydown','keypress'])removeEventListener(n,eat,true);removeEventListener('keyup',up,true);removeEventListener('blur',off);};
+  for(const n of ['keydown','keypress'])addEventListener(n,eat,true);addEventListener('keyup',up,true);addEventListener('blur',off);}
+/* e, the click or the key: back to the orchestrator's own chat while its window is there. The keys go into it for the user only, after a key
+   too, where ttOpen would not: here the user asked for that chat, to write in it, and what the held key repeats is eaten */
+function ttPopStay(e){
+  const T=TT,had=T.pop.contains(document.activeElement),t=ttWinOf(ttLead());T.popOff=true;
+  if(t){ttOpen('o',e);if(e.isTrusted===true){if(!e.detail)ttPopEatRepeats();t.term?.focus();}return;}
+  ttNow();
   if(had){const b=T.el.querySelector('.tt-off [data-g=next]');if(b)b.focus({preventScroll:true});else ttKeys();}}
 /* refused, the text is still there, and a toast says why */
 async function ttPopSend(e){
@@ -113,4 +125,4 @@ async function ttPopSend(e){
 /* keys: app.escape */
 document.addEventListener('keydown',e=>{
   const T=TT,f=document.activeElement;if(e.key!=='Escape'||!ttPopOn(T)||e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||hkCovered()||f&&f!==document.body&&!T.pop.contains(f))return;
-  if(ttPopTakes(e)&&!T.nexting){e.preventDefault();ttPopStay();}});
+  if(ttPopTakes(e)&&!T.nexting){e.preventDefault();ttPopStay(e);}});

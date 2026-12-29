@@ -78,7 +78,8 @@ function ttTalk(a,tool,x){
    answered (ms): when the user last answered a question; asked: since when each open one says and offers
    what it does, by TMR.fresh; drawn: the same on the board, with its place there (part 3244). starting: the
    orchestrator has no window yet. began (ms): when it was started, or got this goal; took, how long it was at it without its pauses,
-   0 when that is not known (after a restart). pushed: {ok, to}, how the last push of its work went (teamPushOf, part 324). halted: it was stopped, also when its work was put in after that. allWait: nothing goes on before the user answers.
+   0 when that is not known (after a restart). pushed: {ok, to}, how the last push of its work went (teamPushOf, part 324). halted: it was stopped, also when its work was put in after that. metAt (ms): when its goal was met; nextAt (ms): the last next_goal of its
+   orchestrator, also a refused one (ttNextCall). allWait: nothing goes on before the user answers.
    An agent also: stalled, it waits and owes something, and nothing Nova tells it helps; said, the user's last answer to it, for its card on
    the map: at most 80 characters, in memory only (never kept, logged or told to Nova AI), and gone when its task is done or it leaves; site,
    the browser's open question about a site, {id, site, at}, or null (ttSite): as said, in memory only.
@@ -192,13 +193,32 @@ async function ttStart(x){
   }catch(e){log.warn('agents','team with several builders could not start',{kind:e?.name||'error'});for(const a of T.agents)ttShutWindow(a);return no('The team did not start. '+ttSay(e));}}
 /* the user cancels a start, which is possible until the orchestrator's window is there. true: it is cancelled */
 function ttStartOff(){const T=TT;if(!T?.starting||T.agents.some(a=>a.t))return false;TT=null;TM.free=false;ttUndraw(T);log.info('agents','team start cancelled');return true;}
+/* whether key e sends the user's own words to the program in window t: their press of Enter in its terminal, while something they can send stands
+   in its box for sure (t.ckSure, ckTyped). A key that is held down, a new line, an empty box, the answer to a menu and a command of the program's
+   own are none. Of the words only that is looked at, and nothing of them is kept */
+const ttSends=(t,e)=>{
+  if(e.isTrusted!==true||e.key!=='Enter'||e.repeat||e.isComposing||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey||!e.target.closest?.('.xterm')||tmMenu(t)||t.ag?.ask?.menu)return false;
+  const own=x=>/^[/!]/.test((x||'').trim());return!!(t.ckSure||'').trim()&&!own(t.ckSure)&&!own(t.ckLine);};
+/* the user sent something to the program in window t, now: with Enter, or a dictation (micClick). On the window: tmSentAt (ms), when that was, and 0
+   once the turn ended (ttTurns), was interrupted (ckTyped, ckStop) or Nova or Nova AI typed a line; tmSentIn, a turn has it: one that was at work then,
+   or one that began with it; tmTook (ms), the begin that took it, or 0. Nova cannot see whether anything was sent, so without that turn it counts for nothing (ttNextCall) */
+function ttSent(t){t.tmSentAt=Date.now();t.tmTook=0;t.tmSentIn=(t.tmBegan||0)>(t.tmEnded||0)&&!tmRests(t);}
+/* what the hooks of the program in window t say now (h, agents.rs). tmHears: they say something; tmBegan and tmEnded (ms): its last turn's begin and end,
+   which no later event takes back. A dictation is written down first, so its turn begins up to TT_BEGINS later. A turn can end without a word (a usage
+   limit, an error), and one can begin by itself: so only the next begin after a send can be its own, and with the one after that the message is over.
+   Sent while a turn was at work, it can wait for that begin longer */
+const /* ms */TT_BEGINS=40000;
+function ttTurns(t,h){
+  if(!h)return;t.tmHears=true;const at=(own,was,...ev)=>Math.max(was||0,own||0,ev.includes(h.event)&&h.ts||0),end=at(h.ended,t.tmEnded,'Stop','Interrupt'),began=at(h.began,t.tmBegan,'UserPromptSubmit');
+  if(end>(t.tmEnded||0)){t.tmEnded=end;if(end>=(t.tmSentAt||0))t.tmSentAt=0;/* the turn that seemed to be at work was over before that */else if(!t.tmTook)t.tmSentIn=false;}
+  if(began>(t.tmBegan||0)){t.tmBegan=began;if(t.tmSentAt&&began>=t.tmSentAt){if(!t.tmTook&&(t.tmSentIn||began-t.tmSentAt<=TT_BEGINS)){t.tmTook=began;t.tmSentIn=true;}else t.tmSentAt=0;}}}
 /* starts an agent's window. The group takes it (part 3244) */
 async function ttWindow(a,sid=''){
   const T=TT;await ttGate(T);if(TT!==T||ttOver()||!TMR.live(a))return TT===T&&!TMR.live(a);
   const t=await aiOpen(T.who[a.role],a.dir||T.cwd,{...ttSpot(a),role:TMR.ROLES[a.role].env,sid}).catch(()=>null);
   if(TT!==T||ttOver()||!TMR.live(a)){if(t)closeTile(t);return TT===T&&!TMR.live(a);}
   if(!t)return false;
-  a.t=t;a.words=false;a.told=a.quiet=a.busy=a.off=0;a.since=Date.now();a.looked=false;ttSeat(a);t.el.addEventListener('keydown',()=>{t.tmKeyAt=Date.now();},true);
+  a.t=t;a.words=false;a.told=a.quiet=a.busy=a.off=0;a.since=Date.now();a.looked=false;ttSeat(a);t.el.addEventListener('keydown',e=>{t.tmKeyAt=Date.now();if(ttSends(t,e))ttSent(t);},true);
   ttPaint();return true;}
 
 /* ---- who opens: one window after another ---- */
@@ -424,13 +444,28 @@ function ttDue(a){
     goal:()=>'Every task is merged. If the whole goal is met, call goal_met. If something is missing, add it with set_plan.',
     reviewers:()=>'Your work waits for its review: call open_reviewers and say what to look at.',
     finish:()=>'You have not handed in yet. Go on, and call finish_work when you are done. The last thing Nova told you:\n\n'+a.last}[owes]());}
+/* the orchestrator says that the user wrote it new work after the goal was met. That they sent something, and that this turn began with it, is Nova's
+   to know (TMR.nextMay), and each call uses up what they sent before it. The hooks are read first: what came just now counts too. A program whose hooks
+   Nova does not hear (OpenCode, or none installed) says nothing of its turns: there a message stays open until it is used. The round then begins as with Send,
+   and this call has the goal as its answer */
+async function ttNextCall(a,goal){
+  const T=TT,t=a.t,h=t.tmHold,read=await ckHooksRead(),may=x=>TMR.nextMay({won:TMR.won(T),nexting:!!T.nexting,...x});let why;
+  /* the round that Send began meanwhile: its goal comes with get_work */
+  if(TT!==T)why=may({won:true,nexting:true});
+  else{why=may({sent:t.tmSentAt||0,met:T.metAt||0,stop:t.tmEnded||0,used:T.nextAt||0,began:!t.tmHears||!!read&&!!t.tmSentIn});T.nextAt=Date.now();}
+  const ok=!why&&await ttNextStart(goal,h);log.info('agents','next goal from the chat',{ok});
+  /* the card at the end can have been opened meanwhile: its buttons go on again */
+  if(!ok&&TT===T)ttPaint();
+  if(!ok&&t.tmHold===h)tmSay(t,why||'The next goal did not start. Tell the user to click "What is next?" in the team.',true);}
 /* every call of the team's agents (tmCall, part 136) */
 function ttCall(a,tool,x){
   const T=TT,t=a.t;Object.assign(a,{told:0,quiet:0,looked:false,since:Date.now()});if(tool!=='get_work'){a.due=0;a.stalled=false;}
   if(ttOver()){
     TMR.called(T,a,t.tmHold.n);const o=a.role==='orchestrator'&&T.st==='met';
-    if(o&&TMR.won(T)&&!['get_work','ship'].includes(tool)){ttNo(a,'The goal is met, and nothing was changed. New work starts only when the user clicks "What is next?" in the team and sends it there. Tell the user that, and stop.');return;}
-    if(o&&tool==='ship')ttShip(a,ttText(x.message));else if(!(o&&tool==='get_work'&&ttTake(a,true)))tmSay(t,T.st==='met'?'The goal is met'+(o?', and the user sees your summary':'')+'. Stop here.':'This team was stopped. Stop here.');
+    if(o&&TMR.won(T)&&tool==='next_goal'){ttNextCall(a,ttText(x.goal));return;}
+    if(o&&TMR.won(T)&&!['get_work','ship'].includes(tool)){ttNo(a,'The goal is met, and nothing was changed. New work starts only when the user writes it to you here and you call next_goal with it, or when they click "What is next?" in the team and send it there. Tell the user that, and stop.');return;}
+    /* while Nova looks whether a next goal can begin, a get_work waits for it (ttNextStart) */
+    if(o&&tool==='ship')ttShip(a,ttText(x.message));else if(!(o&&tool==='get_work'&&(ttTake(a,true)||T.nexting)))tmSay(t,T.st==='met'?'The goal is met'+(o?', and the user sees your summary':'')+'. Stop here.':'This team was stopped. Stop here.');
     return;}
   /* a call from before it read the next goal (ttNextGoal) is about the last one: it does nothing for this one */
   if(tool!=='get_work'&&ttUnread(a))return ttNo(a,'The user has a next goal for this team, and you made this call before you read it. Nothing was done. Call get_work.');
@@ -847,7 +882,7 @@ function ttDone(a,x){
   if(T.finish||T.job)return ttNo(a,'Nova is still at it. Call get_work and wait.');
   const w=T.agents.find(b=>b!==a&&TMR.live(b)&&TMR.holds(T,b));if(w)return ttNo(a,TMR.who(w)+' still waits for an answer of the user, and it may change something. Call get_work: you hear it.');
   if(T.short)return ttNo(a,TT_SHORT+' Nothing was put into the project. Tell the user.');
-  T.sum=ttText(x.summary);if(!T.head){ttMet('The goal is met, and nothing in the project had to change. Stop here. '+TT_MORE);return;}
+  T.sum=ttText(x.summary);if(!T.head){ttMet('The goal is met, and nothing in the project had to change. Stop here. '+TMR.MORE);return;}
   T.finish=true;ttPut();ttPaint();}
 /* one call that writes into the project. The settings know of it before and after */
 async function ttWrite(T){
@@ -876,7 +911,7 @@ async function ttPutting(T){
       if(!on())return ttLate(T,r);if(r.t!=='put'||!r.failed.length||i>=2)break;await ttWait(TT_MS.pause);if(!on())return ttLate(T,r);}
     log.info('agents','team result',{put:T.put.length,failed:r.failed?.length||0,clash:r.t==='clash'});
     if(r.t==='put'){
-      if(!r.failed.length){ttMet(`The goal is met. The work is in the user's project, ${T.put.length} ${T.put.length===1?'file':'files'}, as changes that are not committed. The user sees your summary. If it should be pushed, call ship with a commit message, once. Then stop. ${TT_MORE}`);return;}
+      if(!r.failed.length){ttMet(`The goal is met. The work is in the user's project, ${T.put.length} ${T.put.length===1?'file':'files'}, as changes that are not committed. The user sees your summary. If it should be pushed, call ship with a commit message, once. Then stop. ${TMR.MORE}`);return;}
       T.finish=false;ttTold(`${T.put.length?'Not all of the work':'The work'} could be put into the project. These files are in the way:\n${ttShort(r.failed.map(f=>f.file+': '+f.why))}\n\nTell the user what to do about them. Then call goal_met again: Nova goes on where it was.`,true);tmNote(ttLead().t,'the team needs you');ttPaint();return;}
     /* the user changed the same lines: a clash like any other. The call is answered now, since the git reviewer may ask */
     await ttGate(T);if(!on())return ttLate(T,r);
@@ -885,11 +920,9 @@ async function ttPutting(T){
     if(m.t==='clash'){ttClash(T,J,m.files);return;}
     J.head=m.head;const c=await ttProve(T,J);if(!ttOn(T,J))return;if(c.ok)await ttJobGood(T,J);else ttClash(T,J,null,c.out);
   }catch(e){if(!on())return;T.job=null;T.finish=false;ttTold('The work could not be put into the project. '+ttSay(e)+'\n\nIt is safe in the merge folder. Tell the user if they have to do something, then call goal_met again.',true);ttPaint();}}
-/* the only way to more work (ttNextGoal, part 3242) */
-const TT_MORE='If the user writes you more work here, tell them to click "What is next?" in the team.';
 const ttTook=T=>T.began?Date.now()-T.began-T.heldMs:0;
 function ttMet(text){
-  const T=TT;T.st='met';ttUngate(T);T.took=ttTook(T);ttForget(T);teamDone(T);T.finish=false;ttDrop(T);clearInterval(T.timer);TM.free=false;for(const a of T.agents)if(a.role!=='orchestrator')ttLeave(a);
+  const T=TT;T.st='met';T.metAt=Date.now();if(ttLead().t)ttLead().t.tmSentAt=0;ttUngate(T);T.took=ttTook(T);ttForget(T);teamDone(T);T.finish=false;ttDrop(T);clearInterval(T.timer);TM.free=false;for(const a of T.agents)if(a.role!=='orchestrator')ttLeave(a);
   log.info('agents','team goal met',{tasks:T.tasks.length,files:T.put.length,kept:T.kept.length});ttTold(text+(T.kept.length?'\n\nOther versions of some of the user\'s files are beside them. Tell the user:\n'+ttShort(T.kept.map(k=>k.file+': '+k.at)):'')
     +(T.modes.length?'\n\nWindows cannot mark a file as a program. Tell the user to do it with git update-index --chmod for:\n'+ttShort(T.modes):''));
   /* a call of the orchestrator's that the pause held */

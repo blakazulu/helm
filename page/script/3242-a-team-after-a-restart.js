@@ -204,18 +204,23 @@ const ttDir=(T,n)=>(n==='m'?T.m:T.agents.find(a=>a.id===n)?.dir)||T.dirs?.[n]||'
 /* ---- a next goal, after the first one is met. The round that is over is closed out as at Close, and a new one begins as at Start, with
    the same settings and around the same orchestrator: its window, its session and the group on the board stay. The new round is a team
    of its own (N), with its own id, folders and line of calls to git, so nothing of the two mixes ---- */
-/* text: the goal; e: the user's own click or key, and nothing else begins it. true: it began. false: it did not, and nothing
-   changed; when something stands in the way a toast said what */
-async function ttNextGoal(e,text){
-  const T=TT,goal=ttText(text);if(!T||e?.isTrusted!==true||e.detail>1||!goal||!TMR.won(T)||T.nexting)return false;
+/* text: the goal; e: the user's own click or key. Nothing else begins it but what the user wrote to the orchestrator (ttNextCall, part 3241) */
+const ttNextGoal=async(e,text)=>e?.isTrusted===true&&!(e.detail>1)&&ttNextStart(text);
+/* only for those two. h: the orchestrator's call that brought the goal, or none: it is given up when that call is. true: it began.
+   false: it did not, and nothing changed; when something stands in the way a toast said what */
+async function ttNextStart(text,h=null){
+  const T=TT,goal=ttText(text);if(!T||!goal||!TMR.won(T)||T.nexting)return false;
   const N=ttNew({cwd:T.cwd,goal,who:T.who,lim:T.lim,free:T.free,setup:T.setup,check:T.check});
   /* only one team can be kept, and ttKept tells of no other one while a team is open */
   const bars=()=>!ttLead()?.t?'The window of the orchestrator is closed. Close the team and start a new one.':T.ship?.st==='run'?'Nova still commits and pushes. Try again when that is done.':REAL&&store.get(TM_KEPT)?'Nova can keep only one team, and there is another one: it is at work in another Nova window, or waits to go on.':'';
-  const no=why=>{T.nexting=false;ttFree(N.id);if(why&&TT===T)toast('The next goal did not start. '+why,6000);return false;};
+  const no=why=>{
+    const was=T.nexting;T.nexting=false;ttFree(N.id);if(why&&TT===T)toast('The next goal did not start. '+why,6000);
+    /* a get_work that waited for it */
+    if(was&&TT===T&&ttLead().t?.tmHold?.tool==='get_work')ttCall(ttLead(),'get_work',{});return false;};
   let why=bars();if(why)return no(why);T.nexting=true;
   /* the last builders' folders are still on their way out. In T's line, as the look at the project is a call to git: Close waits for it */
   try{await Promise.all(T.leaving||[]);why=REAL?await T.git(()=>ttAble(N,()=>TT!==T)):'';}catch(e){why=ttSay(e);}
-  if(TT!==T)return no('');why||=bars();if(why)return no(why);
+  if(TT!==T)return no('');why||=bars();if(!why&&h&&ttLead().t.tmHold!==h)why='The orchestrator was stopped before that. Write it there again, or click "What is next?" in the team.';if(why)return no(why);
   /* from here on without a pause, so nobody sees half of it. mid: its program is in the middle of a call, and goes on by itself */
   const a=ttLead(),t=a.t,sid=ttSid(a),mid=!!t.tmHold;
   /* the question about a push is answered with "Not now", also one that Nova was still getting ready: that call would wait for ever */
@@ -225,7 +230,8 @@ async function ttNextGoal(e,text){
   log.info('agents','team goes on with a next goal',{tasks:T.tasks.length,files:T.put.length});if(!REAL){ttDemo(N);return true;}
   /* first in N's line: no folder of N is made before those of T are gone */
   TT_CLOSING.add(T.id);N.git(()=>ttOut(T)).catch(e=>{log.warn('agents','folders of the last goal could not be closed out',{kind:e?.name||'error'});TT_CLOSING.delete(T.id);ttFree(T.id);});N.timer=setInterval(ttTick,1000);
-  ttWork(o,TMR.nextGoal(goal,N.lim.builders));ttSave(true);
+  /* the call that brought the goal gets this as its answer, as any does that only lacks one (ttTake) */
+  if(h)h.any=true;ttWork(o,TMR.nextGoal(goal,N.lim.builders));ttSave(true);
   /* it is told now, if that disturbs nobody. Else ttWatch does it later, as with any message */
   if(!mid&&o.box.length&&ttClear(t)){tmType(t,TT_REMIND.get);o.told=1;o.since=Date.now();}
   ttPaint();return true;}

@@ -1157,3 +1157,19 @@ What this changes in earlier decisions:
 ## Site background: carbon weave (2026-12-29)
 
 The user did not like the site's background colors and picked `mockups/round106/c-carbon-weave.html`: dark graphite over black with a carbon weave, on every section and page. This replaces the violet sky and the dawn (light) sections of "Night film, dusk to dawn"; its fonts, layout, accents and golden star stay.
+
+## A team's status, Stay and the lights (round 107 A, the user, 2026-12-29)
+
+Design: `docs/superpowers/specs/2026-12-29-team-status-design.md`. Mockups: `mockups/round107/` (A a panel beside the plan, B a page over the plan, C written on the plan; not committed). The user ran a real team for more than an hour and had to ask Claude, six times, whether it was stuck. At its end "Stay, I will say later" led back to the same card, and the agents' windows showed lights the user had no use for.
+
+1. **A Status button in the team's bar, as mockup A:** a panel at the right, beside the plan. Not B or C.
+2. **Both parts:** what Nova sees itself, at once, and a short summary in plain words a few seconds later.
+3. **The summary is written by Claude, also from what Codex agents wrote.** The user was told that the Codex agents' words then go to Claude.
+4. **Stay closes the card and goes back to the orchestrator's chat** ("It's like Send to the team, but without any text, just waiting for the user to send something"). What the user then writes to the orchestrator is the next goal, and runs as a team goal. The user was told that the orchestrator decides whether a message is new work or a question, and that it can get that wrong.
+5. **No red, orange and green lights in the windows of a team's agents.**
+
+What this changes in earlier decisions:
+
+- **"A met team gets new work only from the click on Send":** replaced. New work comes from that click, or from the orchestrator's `next_goal` after a message that the user sent in its window.
+- **"Its minimize light brings you back to the plan"** and the builders' call that the orange light of an opened agent is Back to the plan (round 103 C): gone with the lights. Back to the plan is the button above the window, and Esc.
+- **"Stay folds the card to one line"** (rounds 96 B and 103 C): it still does, and now opens the orchestrator's window too, under the name "Back to the orchestrator".

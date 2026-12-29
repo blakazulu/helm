@@ -1197,6 +1197,44 @@ pub async fn team_mem(pids: Vec<u32>) -> Result<TeamMem, String> {
     .await?
 }
 
+/// What each agent of a team is doing, from the end of its session file (team_status.rs), for the Status panel. The log
+/// gets how many there are and how many could be read. Both homes are the sandbox's own in sandbox mode.
+#[tauri::command]
+pub async fn team_status(who: Vec<crate::team_status::Who>) -> Result<Vec<crate::team_status::Fact>, String> {
+    blocking(move || {
+        timed_with("team", "status", OkLevel::Info, |kv| {
+            let by = Instant::now() + crate::team_status::TIME_BOX;
+            let f = crate::team_status::facts(claude::home().as_deref(), codex::home().as_deref(), &who, by);
+            kv.num("agents", f.len()).num("read", f.iter().filter(|f| f.read).count());
+            Ok(f)
+        })
+    })
+    .await?
+}
+
+/// A summary slower than this is logged as a warning (Claude Code needs seconds to start and to write).
+const TEAM_SUMMARY_SLOW_MS: u128 = 20_000;
+
+/// Claude's summary of what a team's agents wrote in the last hour (team_status.rs), for the Status panel: `names[i]` is the
+/// name of `who[i]`. The error is one word: `none` (no Claude Code), `signin`, `limit`, `time`, `bad` or `empty` (no agent
+/// wrote anything, and Claude Code was not run). The log gets that word and how much was sent, never a word of the text. In
+/// sandbox mode only the sandbox's own `ai\claude.cmd` is run (`aicli::look`).
+#[tauri::command]
+pub async fn team_summary(who: Vec<crate::team_status::Who>, names: Vec<String>, plan: String) -> Result<crate::team_status::Sum, String> {
+    blocking(move || {
+        timed_slow("team", "summary", OkLevel::Info, TEAM_SUMMARY_SLOW_MS, |kv| {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64);
+            let by = Instant::now() + crate::team_status::SUM_BOX;
+            let text = crate::team_status::collect(claude::home().as_deref(), codex::home().as_deref(), &who, &names, &plan, now, by);
+            kv.num("agents", who.len()).num("chars", text.as_ref().map_or(0, |t| t.chars().count()));
+            let text = text.ok_or("empty")?;
+            let exe = aicli::look(false).agents.into_iter().find(|a| a.id == "claude").and_then(|a| a.path).ok_or("none")?;
+            Ok(crate::team_status::ask(&exe, &text)?)
+        })
+    })
+    .await?
+}
+
 /// The project as it is, as a commit nothing points to.
 #[tauri::command]
 pub async fn team_snapshot(top: String) -> Result<String, String> {

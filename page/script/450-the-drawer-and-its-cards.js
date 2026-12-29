@@ -346,7 +346,7 @@ function ckEnd(t){
 /* Stop: Ctrl+C to the terminal; if it still runs, end it after asking */
 async function ckStop(t){
   if(!t?.sess||t.state==='dead')return;
-  t.sess.write('\x03');log.info('agents','stop sent',{kind:t.kind});
+  t.tmSentAt=0;t.tmEnded=Date.now();t.sess.write('\x03');log.info('agents','stop sent',{kind:t.kind});
   /* give it up to 4 s to stop (a shell can take a moment to show its prompt again) */
   const still=()=>t.kind==='agent'?t.ag?.st==='working':(t.state==='busy'||!!t.dev);
   for(let i=0;i<10;i++){await ckSleep(400);if(!tiles.includes(t)||t.state==='dead')return;ckScan(t);if(!still())return;}

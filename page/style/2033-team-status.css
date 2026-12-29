@@ -1,0 +1,30 @@
+/* Status of a team with several builders (round 107 A, part 3247): the panel beside the plan. Its place is set there (ttStatusPut). --c, the
+   state's color: violet while the team works or is paused, amber when it waits for the user, red when an agent looks stuck */
+.st-wrap{--run:light-dark(color-mix(in srgb,var(--indigo),var(--purple)),color-mix(in srgb,color-mix(in srgb,var(--indigo),var(--purple)) 60%,#fff));--c:var(--run);
+  position:absolute;display:flex;flex-direction:column;border-radius:14px;background:light-dark(#fff,#22222d);box-shadow:inset 0 0 0 1px var(--hair),0 14px 36px var(--sh350);overflow:hidden}
+.st-wrap[data-t=need]{--c:var(--amber)}.st-wrap[data-t=stuck]{--c:light-dark(#d5342a,#ff7a70)}
+.st-wrap :is(h3,h4,p,dl,dd,ul){margin:0;padding:0;list-style:none}
+.st-top{display:grid;flex:none;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 13px;align-items:center;padding:15px 10px 14px 18px;background:color-mix(in srgb,var(--c) 11%,transparent)}.st-top .st-why{grid-column:2/4;padding-right:8px}
+.st-dot{position:relative;flex:none;width:11px;height:11px;border-radius:50%;background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 22%,transparent)}
+.st-ttl{font-size:calc(14.5px*var(--k));font-weight:600;line-height:1.25;color:light-dark(color-mix(in srgb,var(--c) 45%,#10121c),color-mix(in srgb,var(--c) 55%,#fff));overflow-wrap:anywhere}
+.st-why{color:var(--text);font-size:calc(11.75px*var(--k));line-height:1.45;overflow-wrap:anywhere}
+.st-mid{display:grid;flex:1;align-content:start;gap:18px;min-height:0;padding:16px 18px;overflow:auto}.st-mid section{display:grid;gap:10px;min-width:0}.st-mid section[hidden]{display:none}
+.st-h{color:var(--dim);font-size:calc(11px*var(--k));font-weight:600}
+.st-num{font-variant-numeric:tabular-nums}
+.st-sum{display:grid;gap:9px;font-size:calc(12px*var(--k));line-height:1.5}
+.st-sum>div{display:grid;grid-template-columns:calc(46px*var(--k)) minmax(0,1fr);gap:10px}.st-sum dt{color:var(--dim)}.st-sum dd{text-wrap:pretty;overflow-wrap:anywhere}
+.st-read{display:grid;gap:10px}.st-read p{color:var(--dim);font-size:calc(11.5px*var(--k))}.st-read i{display:block;height:9px;border-radius:9px;background:var(--i140)}.st-read i:nth-of-type(2){width:86%}.st-read i:nth-of-type(3){width:62%}
+.st-miss{display:grid;gap:9px;justify-items:start;font-size:calc(12px*var(--k))}
+.st-ag{display:grid;gap:11px}.st-ag li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 10px;align-items:baseline;font-size:calc(11.75px*var(--k))}.st-ag .ai-mk{align-self:center;grid-row:1/3}.st-ag b{font-weight:600}
+.st-ag time{color:var(--dim);font-size:calc(10.75px*var(--k))}.st-ag .w{grid-column:2/4;color:var(--dim);font-size:calc(11px*var(--k))}.st-ag .bad time{color:light-dark(#b3261e,#ff9a92)}.st-ag .ask time{color:light-dark(#985a04,#ffc069)}
+.st-tot{color:var(--dim);font-size:calc(11px*var(--k))}
+.st-ft{display:flex;flex:none;align-items:center;gap:10px;padding:10px 12px 10px 18px;border-top:1px solid var(--hair)}.st-ft .mini{flex:none}
+.st-by{flex:1;min-width:0;color:var(--dim);font-size:calc(10.5px*var(--k));line-height:1.4}
+.st-x{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:none;color:var(--dim);cursor:pointer}.st-x:hover{background:var(--i100);color:var(--text)}.st-x svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.st-wrap button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}.st-mid:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+html[data-look=flat] .st-wrap{background:var(--flat)}
+@media (prefers-reduced-motion:no-preference){
+  html:not(.lite) .st-wrap{animation:st-in .24s var(--out)}
+  html:not(.lite) .st-read i{animation:tt-beat 1.5s ease-in-out infinite}html:not(.lite) .st-read i:nth-of-type(2){animation-delay:.12s}html:not(.lite) .st-read i:nth-of-type(3){animation-delay:.24s}
+  html:not(.lite) :is(.st-sum,.st-miss){animation:tt-rise .3s var(--out)}
+  @keyframes st-in{from{opacity:0;transform:translateX(18px)}}}

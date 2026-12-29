@@ -48,8 +48,9 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null,behind=false}){
       t.stop.push(spring(t.x,tx,vx,opt,(v,done)=>{t.x=v;place(t);drawLinks();if(done){t.fly--;saveLayout();fitBoardSoon();}}));
       t.stop.push(spring(t.y,ty,vy,opt,(v,done)=>{t.y=v;place(t);drawLinks();if(done){t.fly--;saveLayout();fitBoardSoon();}}));layRefitSoon();};
     bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up);});
+  /* the window of an agent of a team with several builders fills the team, as the team's own bar does: filled by itself it would cover the way back */
   /* keys: win.fill */
-  bar.addEventListener('dblclick',e=>{if(!e.target.closest('.lights,.tprob'))el.querySelector('.l-max').click();});
+  bar.addEventListener('dblclick',e=>{if(e.target.closest('.lights,.tprob'))return;if(el.classList.contains('ttw'))ttMode('fill');else el.querySelector('.l-max').click();});
   /* resize from any edge or corner (the grip is the bottom-right one): 1:1 with the pointer, clamped as the grip
      always was (300 x 170 at least, the right and bottom edges no further than the board unless already past it);
      the left and top edges move the window, so the opposite edges stay put. The terminal refits in the pointer event itself (one per frame), not in a later frame: xterm repaints in the

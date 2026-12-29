@@ -28,8 +28,8 @@ const SEE_CTRL='button,a[href],input:not([type=hidden]),select,textarea,summary,
 /* never read: terminals (screen text), the key tips overlay, what is hidden from screen readers */
 const SEE_OUT='.xterm,#keytips,[aria-hidden="true"]';
 /* Claude's own words (its question, its last lines, what runs under it, Ship's steps), those of a team's agents (their
-   questions and the map), and the files and repos of Settings > Backup: named by their label only */
-const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x,.ns-q,.ns-qt,.ns-pl,.tt-need,.tt-over,.tt-map,.ab-q';
+   questions, the map and the Status panel), and the files and repos of Settings > Backup: named by their label only */
+const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x,.ns-q,.ns-qt,.ns-pl,.tt-need,.tt-over,.tt-map,.st-wrap,.ab-q';
 /* the answers to Claude's question: counted, never listed (only the user answers Claude) */
 const SEE_ANSWER='[data-ck="answer"],[data-ck="pick"],[data-ck="wk-pick"],[data-ck="wk-send"],[data-ck="send-picks"],[data-ck-ans],[data-ck-note],.tmg [data-g="tta"]';
 /* fields whose value is never said */
@@ -246,6 +246,8 @@ const NOVA_PRESS_NEVER=[
      member's question, Continue, Push, the work into the project and Stop for one agent; they act only on the user's own click
      too. Her own way is nova_tool team */
   {sel:'.tm-ask button,.tm-ask input,.tmg [data-g=go],.tmg [data-g=ans],.tmg [data-g=push],.tmg [data-g=nopush],.tmg [data-g=tta],.tmg [data-g=ttsend],.tmg [data-g=putin],.tt-own,.tt-stop,.tm-msg button',why:'Only you start agents this way, answer them or decide about their work: click it yourself.'},
+  /* the Status panel of a team (part 3247): each press can send what the agents wrote to Claude */
+  {sel:'.tmg [data-g=status],.tmg [data-g=stagain],.tmg [data-g=stshut]',why:'Only you ask for the team\'s status: click it yourself.'},
   /* the card at the end of a team (part 3245): Send, Close, Stay, a push, and the field */
   {sel:'.tt-pop button,.tt-pop textarea',why:'Only you say what the team does next'},
   /* what would take the keys from where the user types: in the team, or in a window that goes when the team fills the board (part 3244) */

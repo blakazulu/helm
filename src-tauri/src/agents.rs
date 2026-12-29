@@ -6,8 +6,9 @@
 //!   and `UserPromptSubmit` (`STATE_EVENTS`) it reads the hook's JSON from stdin and,
 //!   only inside a Nova terminal (`NOVA_AGENT_ID` and `NOVA_AGENT_DIR` set on
 //!   the shell by Nova), writes a small state file `<dir>\<id>.json`: the event,
-//!   a kind (permission, idle, other), the session id, the time and, for `Stop`,
-//!   how many agents and commands still run in the background. Never the
+//!   a kind (permission, idle, other), the session id, the time, when the last
+//!   turn ended and began and, for `Stop`, how many agents and commands still
+//!   run in the background. Never the
 //!   prompt or the notification's text. It always exits 0 at once, so a hook
 //!   can never hold Claude up or show an error.
 //! - **Where mockups go.** For `SessionStart` and `SubagentStart` (again only
@@ -103,6 +104,35 @@ pub struct HookState {
     pub agents: u32,
     #[serde(default)]
     pub jobs: u32,
+    /// When this window's last turn ended (`Stop`, Codex's `Interrupt`) and when its last one began (`UserPromptSubmit`),
+    /// also after other events came: the file has only the newest one (`next_state`). 0: not that Nova knows.
+    #[serde(default)]
+    pub ended: u64,
+    #[serde(default)]
+    pub began: u64,
+}
+
+impl HookState {
+    /// The times of its own event are in it, also in a file that an older Nova wrote.
+    fn with_own_times(mut self) -> Self {
+        match self.event.as_str() {
+            "Stop" | "Interrupt" => self.ended = self.ended.max(self.ts),
+            "UserPromptSubmit" => self.began = self.began.max(self.ts),
+            _ => {}
+        }
+        self
+    }
+}
+
+/// `state` with the times that the file it takes the place of knew.
+fn next_state(dir: &Path, state: HookState) -> HookState {
+    let old = std::fs::read_to_string(dir.join(format!("{}.json", state.id))).ok().and_then(|t| serde_json::from_str::<HookState>(&t).ok());
+    let mut state = state.with_own_times();
+    if let Some(old) = old.map(HookState::with_own_times) {
+        state.ended = state.ended.max(old.ended);
+        state.began = state.began.max(old.began);
+    }
+    state
 }
 
 /// The counts for a `Stop` from Claude Code's own list. A teammate is not
@@ -166,7 +196,10 @@ pub fn state_from_input(id: &str, input: &str, ts: u64) -> Option<HookState> {
         ts,
         agents,
         jobs,
-    })
+        ended: 0,
+        began: 0,
+    }
+    .with_own_times())
 }
 
 /// What hook mode prints for a hook's stdin: the mockups note, as the JSON
@@ -225,7 +258,7 @@ pub fn hook_main() -> Option<i32> {
         if codex && state.event == "Stop" {
             state.agents = work::subs(Path::new(&dir), &id, &state.session).len() as u32;
         }
-        let _ = write_state(Path::new(&dir), &state);
+        let _ = write_state(Path::new(&dir), &next_state(Path::new(&dir), state));
     } else if let Some(note) = note_for_input(&input) {
         // Never `println!`: it panics when Claude Code has closed the pipe.
         let mut out = std::io::stdout();
@@ -912,7 +945,9 @@ mod tests {
                 session: "abc-123".into(),
                 ts: 5,
                 agents: 0,
-                jobs: 0
+                jobs: 0,
+                ended: 0,
+                began: 5
             }
         );
         let text = serde_json::to_string(&s).unwrap();
@@ -955,7 +990,37 @@ mod tests {
         assert_eq!((s.agents, s.jobs), (0, 0));
         // a file that an older Nova wrote has no counts
         let old = r#"{"id":"w1","event":"Stop","kind":"","session":"s","ts":5}"#;
-        assert_eq!(serde_json::from_str::<HookState>(old).unwrap(), s);
+        assert_eq!(serde_json::from_str::<HookState>(old).unwrap().with_own_times(), s);
+    }
+
+    #[test]
+    fn a_later_event_keeps_when_the_last_turn_ended_and_began() {
+        // Claude Code's events, and Codex's own two
+        for (end, others) in [("Stop", ["Notification", "UserPromptSubmit"]), ("Stop", ["PermissionRequest", "UserPromptSubmit"]), ("Interrupt", ["UserPromptSubmit", "PermissionRequest"])] {
+            let dir = tempfile::tempdir().unwrap();
+            let t = now_ms() as u64;
+            let at = |event: &str, ts: u64| {
+                let s = state_from_input("w1", &json!({ "hook_event_name": event, "session_id": "s" }).to_string(), ts).unwrap();
+                write_state(dir.path(), &next_state(dir.path(), s)).unwrap();
+                let s = read_states(dir.path()).remove(0);
+                (s.event == event && s.ts == ts, s.ended, s.began)
+            };
+            assert_eq!(at("UserPromptSubmit", t), (true, 0, t));
+            assert_eq!(at(end, t + 1), (true, t + 1, t));
+            for (i, e) in others.iter().enumerate() {
+                let ts = t + 2 + i as u64;
+                let (own, ended, began) = at(e, ts);
+                assert!(own && ended == t + 1, "{end} {e}");
+                if *e == "UserPromptSubmit" {
+                    assert_eq!(began, ts);
+                }
+            }
+        }
+        // the file of an older Nova has only its event
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("w1.json"), r#"{"id":"w1","event":"Stop","kind":"","session":"s","ts":5}"#).unwrap();
+        let s = state_from_input("w1", r#"{"hook_event_name":"Notification"}"#, 9).unwrap();
+        assert_eq!(next_state(dir.path(), s).ended, 5);
     }
 
     #[test]

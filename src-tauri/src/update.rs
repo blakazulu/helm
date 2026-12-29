@@ -735,6 +735,23 @@ mod tests {
         )
     }
 
+    /// A release holds the installer three times: the versioned name is the one the update check takes, also when the
+    /// copy under the fixed name (the website's direct link) and the old app's name come first in the list.
+    #[test]
+    fn the_versioned_installer_is_taken_from_a_release_with_copies() {
+        let asset = |name: &str| serde_json::json!({"name": name, "size": 10, "browser_download_url": format!("https://github.com/blakazulu/nova/releases/download/v0.11.3/{name}"), "digest": format!("sha256:{HEX}")});
+        let json = serde_json::json!({
+            "tag_name": "v0.11.3",
+            "draft": false,
+            "prerelease": false,
+            "body": "",
+            "assets": [asset("Helm_0.11.3_x64-setup.exe"), asset("Nova-setup.exe"), asset("Nova_0.11.3_x64-setup.exe"), asset("SHA256SUMS.txt")],
+        })
+        .to_string();
+        let offer = offer_from(&json, "0.11.2").expect("an offer");
+        assert_eq!(offer.url, "https://github.com/blakazulu/nova/releases/download/v0.11.3/Nova_0.11.3_x64-setup.exe");
+    }
+
     #[test]
     fn newer_only_for_plain_versions() {
         assert!(is_newer("0.11.2", "v0.11.3"));

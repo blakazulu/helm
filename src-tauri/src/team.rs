@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -359,6 +359,12 @@ fn several_tools(role: &str) -> Value {
                 json!({ "summary": text("What was done, in a few short lines for the user") }),
                 &["summary"],
             ),
+            tool(
+                "next_goal",
+                "Only after goal_met, and only when the user wrote new work to you here: hand it to Nova, which starts the team on it. Do nothing of that work yourself. A question of the user is no new work: answer it.",
+                json!({ "goal": text("What the user wants now, in the user's own words as far as you can") }),
+                &["goal"],
+            ),
         ]),
         "maker" => l.extend([
             tool(
@@ -407,6 +413,27 @@ fn several_tools(role: &str) -> Value {
         ]),
     }
     Value::Array(l)
+}
+
+/// The names of every tool in `several_tools`.
+static SEVERAL: LazyLock<HashSet<String>> = LazyLock::new(|| {
+    ["lead", "maker", "checker", "joiner"]
+        .iter()
+        .flat_map(|r| several_tools(r).as_array().cloned().unwrap_or_default())
+        .filter_map(|t| t["name"].as_str().map(String::from))
+        .collect()
+});
+
+/// Whether a call in an agent's session file is to one of these tools. The program writes the server's name before it,
+/// as in `mcp__nova__get_work`.
+pub fn own_tool(name: &str) -> bool {
+    SEVERAL.contains(name.rsplit("__").next().unwrap_or(name))
+}
+
+/// The same for a call that can run other tools: Codex's `exec` calls them from a script, its `input`. A name of one plain
+/// word (`answer`, `ship`) counts there only with the server's name before it: a command can hold such a word too.
+pub fn own_call(name: &str, input: &str) -> bool {
+    own_tool(name) || input.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w.contains('_') && own_tool(w))
 }
 
 struct Window {
@@ -850,7 +877,7 @@ mod tests {
     fn a_team_with_several_builders_has_tools_by_role() {
         assert_eq!(
             names("lead", "ask"),
-            ["get_work", "ask_user", "set_plan", "answer", "tell", "give_file", "change_task", "accept", "ship", "goal_met"]
+            ["get_work", "ask_user", "set_plan", "answer", "tell", "give_file", "change_task", "accept", "ship", "goal_met", "next_goal"]
         );
         assert_eq!(names("maker", "ask"), ["get_work", "ask_user", "open_reviewers", "finish_work", "ask_opener", "answer", "tell"]);
         assert_eq!(names("checker", "ask"), ["get_work", "ask_user", "finish_work", "ask_opener", "tell"]);
@@ -944,5 +971,26 @@ mod tests {
         assert_eq!(v["mcpServers"]["nova"]["command"], "C:/Program Files/Nova/nova.exe");
         assert_eq!(v["mcpServers"]["nova"]["args"][0], ARG);
         assert!(!c.config.contains('\\'));
+    }
+
+    #[test]
+    fn own_call_finds_the_tool_in_a_script() {
+        assert!(own_call("mcp__nova__get_work", ""));
+        for i in ["const r = await tools.mcp__nova__get_work({}); text(r)", "tools.get_work()", "await tools.mcp__nova__ship({message:\"x\"})", r#"{"tool":"ask_user"}"#] {
+            assert!(own_call("exec", i), "{i}");
+        }
+        for i in ["", "await tools.exec_command({cmd:\"npm test\"})", "git commit -m 'ship the answer'", "forget_work()", "get_worker()", "tools.mcp__nova__browser_open({})"] {
+            assert!(!own_call("exec", i), "{i}");
+        }
+    }
+
+    #[test]
+    fn own_tool_knows_prefixed_names() {
+        for n in ["get_work", "mcp__nova__get_work", "mcp__nova__ask_user", "set_plan", "mcp__nova__open_reviewers", "mcp__nova__finish_work"] {
+            assert!(own_tool(n), "{n}");
+        }
+        for n in ["Bash", "exec", "Read", "", "mcp__nova__", "mcp__nova__browser_open", "forget_work", "mcp__other__show_answer"] {
+            assert!(!own_tool(n), "{n}");
+        }
     }
 }

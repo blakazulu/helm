@@ -3,7 +3,7 @@
 //! Every child joins Nova's global kill-on-close job, plus a job of its own so
 //! a timeout can end the whole tree (cmd and whatever it started).
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
@@ -133,6 +133,26 @@ pub fn run_program_without(
     cap: usize,
     timeout_ms: u64,
 ) -> ExecResult {
+    run_with(command(program, args, env, without), program, cwd, None, timeout_ms, true, cap)
+}
+
+/// `run_program_without` for a program that reads `input` from its standard
+/// input, which is closed after it.
+#[allow(clippy::too_many_arguments)]
+pub fn run_program_in(
+    program: &str,
+    args: &[String],
+    cwd: Option<&str>,
+    env: &[(&str, &str)],
+    without: &[&str],
+    input: &str,
+    cap: usize,
+    timeout_ms: u64,
+) -> ExecResult {
+    run_with(command(program, args, env, without), program, cwd, Some(input), timeout_ms, true, cap)
+}
+
+fn command(program: &str, args: &[String], env: &[(&str, &str)], without: &[&str]) -> Command {
     let mut cmd = Command::new(program);
     cmd.args(args);
     for k in without {
@@ -141,7 +161,7 @@ pub fn run_program_without(
     for (k, v) in env {
         cmd.env(k, v);
     }
-    run_with(cmd, program, cwd, timeout_ms, true, cap)
+    cmd
 }
 
 /// `own_job` false skips the per-command job, so a timeout ends only cmd.exe
@@ -149,18 +169,19 @@ pub fn run_program_without(
 fn run(command: &str, cwd: Option<&str>, timeout_ms: u64, own_job: bool) -> ExecResult {
     let mut cmd = Command::new("cmd.exe");
     cmd.raw_arg(format!("/d /s /c \"{command}\""));
-    run_with(cmd, "cmd.exe", cwd, timeout_ms, own_job, OUTPUT_CAP)
+    run_with(cmd, "cmd.exe", cwd, None, timeout_ms, own_job, OUTPUT_CAP)
 }
 
 fn run_with(
     mut cmd: Command,
     name: &str,
     cwd: Option<&str>,
+    input: Option<&str>,
     timeout_ms: u64,
     own_job: bool,
     cap: usize,
 ) -> ExecResult {
-    cmd.stdin(Stdio::null())
+    cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW.0);
@@ -187,6 +208,16 @@ fn run_with(
     } else {
         None
     };
+
+    // From a thread of its own: the pipe holds little, and the program may
+    // write before it has read all. Nothing waits for this thread. It ends
+    // with an error when the program goes away without reading.
+    if let (Some(input), Some(mut pipe)) = (input, child.stdin.take()) {
+        let input = input.as_bytes().to_vec();
+        thread::spawn(move || {
+            let _ = pipe.write_all(&input);
+        });
+    }
 
     let (done_tx, done) = mpsc::channel();
     let out_sink = Sink::default();
@@ -358,6 +389,21 @@ mod tests {
         assert_eq!(run(&["USERNAME", "NOVA_X"], 1024).stdout.trim(), "[%USERNAME%][1]");
         let cut = run(&[], 3);
         assert!(cut.truncated && cut.stdout.len() == 3);
+    }
+
+    #[test]
+    fn run_program_in_hands_over_the_input() {
+        let args = ["/d", "/c", "findstr x"].map(String::from);
+        let run = |args: &[String], input: &str| run_program_in("cmd.exe", args, None, &[], &[], input, OUTPUT_CAP, 30_000);
+        // it ends by itself, so its input was closed
+        let r = run(&args, "x1\r\ny\r\n");
+        assert_eq!((r.stdout.trim(), r.code), ("x1", Some(0)));
+        // more than a pipe holds, while the program writes as much back
+        let big = "x234567\r\n".repeat(100_000);
+        assert_eq!(run(&args, &big).stdout.len(), big.len());
+        // a program that never reads it is not waited for
+        let r = run(&["/d", "/c", "exit /b 3"].map(String::from), &big);
+        assert_eq!(r.code, Some(3));
     }
 
     // A command that exits shortly before its deadline reports its exit code.

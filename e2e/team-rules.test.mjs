@@ -1094,3 +1094,148 @@ test('the address of a site is neither told to Nova AI nor kept', () => {
   const S = drawn(); S.agents[2].site = site(); const s = TMR.spoken(S); has(s.asks, "It wants to use a website in Nova's browser.", '1. Yes; 2. Always on this site; 3. No'); has(s.waits, 'Builder 2 waits for you.');
   assert.ok(!JSON.stringify(s).includes('shop.example')); const k = TMR.keep({ ...S, trees: new Set(), queue: [], job: null }, () => ''); assert.ok(!JSON.stringify(k).includes('shop.example') && k.agents.every((a) => !('site' in a)));
 });
+/* ---- the Status panel: what it says, from the team and from facts about each window ---- */
+const NOW = 1_800_000_000_000, MIN = 60_000;
+/* builder 1 builds, builder 2 too, the orchestrator waits in get_work */
+const atWork = (b1 = {}, more = {}) => drawn({ agents: [say('o', 'orchestrator', 'watching'), say('b1', 'builder', 'building', { task: '1', ...b1 }), say('b2', 'builder', 'building', { task: '2' })], ...more });
+const fact = (more = {}) => ({ rests: false, held: false, bg: 0, read: true, at: NOW - 10_000, call: null, cmd: false, ...more });
+const status = (S, b1 = {}, more = {}) => TMR.status(S, { o: fact({ rests: true, held: true }), b1: fact(b1), b2: fact(), ...more }, NOW);
+const sign = (v, id = 'b1') => v.agents.find((a) => a.id === id);
+
+test('status: a question comes before everything', () => {
+  const S = atWork({ waits: 'user' }, { asks: [ask('q1', 'b1')], paused: true }); S.agents[2].stalled = true;
+  const v = status(S, { rests: true }, { b2: fact({ rests: true, at: NOW - 30 * MIN }) });
+  assert.deepEqual([v.t, v.title, sign(v).mark, sign(v).line], ['need', 'Waiting for you', 'ask', 'Asked you a question']);
+  const c = TMR.calls(S)[0]; assert.equal(v.why, c.title + ' ' + c.small);
+  const web = atWork({ site: site() }), w = status(web); assert.deepEqual([w.t, sign(w).mark, sign(w).line], ['need', 'ask', 'Asks to use a website']);
+});
+test('status: an alarm of the engine (looked) is stuck, not need', () => {
+  const S = atWork({ looked: true }); assert.deepEqual(TMR.calls(S).map((c) => c.kind), ['look']);
+  const v = status(S, { rests: true }); assert.deepEqual([v.t, v.title, sign(v).mark, sign(v).line], ['stuck', 'Builder 1 looks stuck', 'bad', 'Nothing is running']);
+  assert.equal(v.why, 'It does nothing, and Nova cannot see why. Its window may show a sign-in or a limit.');
+});
+test('status: paused wins over an agent that is flagged', () => {
+  const v = status(atWork({ stalled: true }, { paused: true }), { rests: true }); assert.deepEqual([v.t, v.title, v.why], ['held', 'Paused', 'Nobody goes on until you click Resume.']);
+  /* its row is no alarm either: nobody goes on, so an agent that does nothing is no news */
+  assert.deepEqual([sign(v).mark, sign(v).line], ['', 'Building']);
+  const w = status(atWork({}, { paused: true }), { rests: true, at: NOW - 30 * MIN }); assert.deepEqual([sign(w).mark, sign(w).line], ['', 'Building']);
+});
+test('status: silent 5 minutes, rests, owes, nothing open is stuck', () => {
+  const v = status(atWork(), { rests: true, at: NOW - TMR.STATUS_MIN * MIN });
+  assert.deepEqual([TMR.STATUS_MIN, v.t, v.title, v.why, sign(v).mark, sign(v).ago], [5, 'stuck', 'Builder 1 looks stuck', 'It did nothing for 5 minutes, and none of its commands is running.', 'bad', '5 minutes ago']);
+  /* who waits for something, was paused or owes nothing is not */
+  for (const x of [{ waits: 'answer' }, { waits: 'memory' }, { paused: true }, { step: 'review', round: 1 }]) { const w = status(atWork(x), { rests: true, at: NOW - 30 * MIN }); assert.deepEqual([w.t, w.title, sign(w).mark], ['run', 'Working', ''], JSON.stringify(x)); }
+});
+test('status: 4 minutes 59 seconds is not stuck', () => {
+  for (const rests of [true, false]) { const v = status(atWork(), { rests, at: NOW - 299_000 }); assert.deepEqual([v.t, v.title, v.why], ['run', 'Working', 'Nothing needs you.']); }
+});
+test('status: an open command is quiet, never stuck', () => {
+  const v = status(atWork({ stalled: true }), { rests: true, at: NOW - 10 * MIN, call: NOW - 10 * MIN, cmd: true });
+  assert.deepEqual([v.t, v.title, sign(v).mark, sign(v).line], ['run', 'Working, quiet for 10 minutes', '', 'A command has been running for 10 minutes']);
+  assert.equal(v.why, 'Builder 1 waits for a command that is still running. Long commands look like this.');
+  assert.equal(sign(status(atWork(), { call: NOW - 5000, cmd: true })).line, 'A command has been running for 1 minute');
+  /* a call that runs no command holds it back from stuck too, and the row has its step */
+  const w = status(atWork(), { rests: true, at: NOW - 10 * MIN, call: NOW - 10 * MIN }); assert.deepEqual([w.t, w.title, sign(w).line], ['run', 'Working, quiet for 10 minutes', 'Building']);
+  assert.equal(w.why, 'Builder 1 started something that has not come back yet.');
+  has(status(atWork(), { at: NOW - 10 * MIN, call: NOW - 10 * MIN, bg: 1 }).why, 'a command that is still running');
+});
+test('status: background work wins over the alarm', () => {
+  const v = status(atWork({ looked: true }), { rests: true, bg: 1 }); assert.deepEqual([v.t, v.title, sign(v).mark, sign(v).line], ['run', 'Working', '', 'Something still runs in the background']);
+});
+test('status: a window that shows work with a silent file is quiet with its own why', () => {
+  const v = status(atWork(), { at: NOW - 12 * MIN }, { b2: fact({ at: NOW - 7 * MIN }) });
+  assert.deepEqual([v.t, v.title, v.why], ['run', 'Working, quiet for 12 minutes', 'Builder 1 wrote nothing for 12 minutes, but its window still shows work.']);
+  assert.equal(status(atWork(), { at: NOW - 5 * MIN }).title, 'Working, quiet for 5 minutes');
+  /* the longest silence counts, not the first */
+  has(status(atWork(), { at: NOW - 7 * MIN }, { b2: fact({ at: NOW - 12 * MIN }) }).why, 'Builder 2');
+});
+test('status: an agent whose work is over is not quiet', () => {
+  const S = atWork({ step: 'merged' }); S.agents.push(say('r1', 'reviewer', 'reported'), say('g1', 'git', 'done')); const old = fact({ at: NOW - 30 * MIN, bg: 1 });
+  assert.equal(status(S, old, { r1: old, g1: old }).title, 'Working');
+});
+test('status: an orchestrator that waits in get_work is neither quiet nor stuck', () => {
+  const v = status(atWork(), {}, { o: fact({ rests: true, held: true, at: NOW - 60 * MIN }) }); assert.deepEqual([v.t, v.title, sign(v, 'o').mark, sign(v, 'o').ago], ['run', 'Working', '', '1 h ago']);
+  assert.equal(status(atWork(), {}, { o: fact({ held: true, at: NOW - 60 * MIN }) }).title, 'Working');
+});
+test('status: an agent that waits inside a call to Nova is never stuck by silence, only by the alarm', () => {
+  const S = atWork(); S.tasks[0].decide = 'rounds'; assert.equal(TMR.owes(S, S.agents[0]), 'decide'); const o = { o: fact({ rests: true, held: true, at: NOW - 60 * MIN }) };
+  const v = status(S, {}, o); assert.deepEqual([v.t, v.title, sign(v, 'o').mark], ['run', 'Working', '']);
+  S.agents[0].looked = true; assert.equal(status(S, {}, o).title, 'Orchestrator looks stuck');
+});
+test('status: the open call of an agent that waits inside a call to Nova is that wait, no open work', () => {
+  const x = { rests: true, held: true, at: NOW - 40 * MIN, call: NOW - 40 * MIN, cmd: true }, v = status(atWork(), x); assert.deepEqual([v.t, v.title, sign(v).mark, sign(v).line], ['run', 'Working', '', 'Building']);
+  /* what runs in the background still is, also against the alarm */
+  const w = status(atWork({ looked: true }), { ...x, bg: 1 }); assert.deepEqual([w.t, w.title, sign(w).line], ['run', 'Working, quiet for 40 minutes', 'Something still runs in the background']); has(w.why, 'a command that is still running');
+  assert.equal(status(atWork({ looked: true }), x).t, 'stuck');
+});
+test('status: an agent whose file cannot be read is never stuck by silence', () => {
+  const v = status(atWork(), { rests: true, read: false, at: null }); assert.deepEqual([v.t, v.title, sign(v).ago, sign(v).line], ['run', 'Working', '', 'Building. Nova cannot read its notes']);
+  /* the engine's alarm still counts */
+  assert.equal(status(atWork({ stalled: true }), { rests: true, read: false, at: null }).t, 'stuck');
+});
+test('status: an agent without a window has no row', () => {
+  const S = atWork(); S.agents.push(say('b3', 'builder', 'stopped')); const v = TMR.status(S, { b2: fact(), o: fact(), b3: fact() }, NOW);
+  assert.deepEqual(v.agents.map((a) => [a.id, a.role, a.name]), [['o', 'orchestrator', 'Orchestrator'], ['b2', 'builder', 'Builder 2']]);
+});
+test('ago says just now, minutes and hours', () => {
+  assert.deepEqual([0, 59_000, 60_000, 14 * MIN, 65 * MIN, null, undefined].map(TMR.ago), ['just now', 'just now', '1 minute ago', '14 minutes ago', '1 h 5 min ago', '', '']);
+});
+test('the total names time, tasks and files', () => {
+  const S = atWork({}, { work: Array.from({ length: 9 }, (_, i) => i + '.ts') }); S.tasks[0].st = 'done';
+  assert.equal(TMR.status(S, {}, NOW, 47 * MIN).total, '47 min so far. 1 of 4 tasks merged, 9 files in the merged work.');
+  for (const took of [0, undefined]) assert.equal(TMR.status(S, {}, NOW, took).total, '1 of 4 tasks merged, 9 files in the merged work.');
+});
+test('sumPlan: each task with the word of its card, then what Nova says', () => {
+  const S = atWork(); S.tasks[2].st = 'done';
+  assert.equal(TMR.sumPlan(S, status(S)), "1. Limit login: Building\n2. Login history page: Building\n3. Mail: Merged\n4. Docs: Waits for tasks 1 and 2\nNova's own reading: Working. Nothing needs you.");
+});
+test('sumPlan: long titles and many tasks are cut, what Nova says is not', () => {
+  const S = atWork(), v = status(S), end = "\nNova's own reading: Working. Nothing needs you."; S.tasks[0].title = 'x'.repeat(5000);
+  assert.equal(TMR.sumPlan(S, v).split('\n')[0], '1. ' + 'x'.repeat(100) + '...: Building');
+  S.tasks = Array.from({ length: 60 }, (_, i) => ({ ...S.tasks[1], id: String(i + 1), title: 'y'.repeat(200) })); const all = TMR.sumPlan(S, v); assert.ok(all.endsWith('...' + end)); assert.equal(all.length, 3003 + end.length);
+});
+test('statusDemo gives a fact for every live agent with a window and four sentences', () => {
+  const S = { ...drawn({ tasks: [], agents: [say('o', 'orchestrator', 'reading')] }), said: [], ship: null }, sums = new Set(), ran = new Set();
+  for (const s of [null, ...TMR.demo()]) {
+    if (s?.hold) TMR.settle(S, TMR.asks(S)[0].id, { pick: 0 });
+    for (const id of s?.f(S) || []) S.agents.find((a) => a.id === id).t = { w: id };
+    for (const id of s?.leave || []) Object.assign(S.agents.find((a) => a.id === id), { gone: true, t: null });
+    const { facts, sum } = TMR.statusDemo(S, NOW), v = TMR.status(S, facts, NOW);
+    assert.deepEqual(Object.keys(facts), S.agents.filter((a) => TMR.live(a) && a.t).map((a) => a.id)); assert.notEqual(v.t, 'stuck');
+    const b1 = S.agents.find((a) => a.id === 'b1'), runs = ['building', 'checking'].includes(b1?.step);
+    /* the long command is there only while it builds and checks, and the summary says so only then */
+    if (facts.b1) { ran.add(b1.step); assert.deepEqual([facts.b1.call, facts.b1.cmd], runs ? [NOW - 7 * MIN, true] : [null, false], b1.step); assert.equal(sum.now.includes('tests are running'), runs, b1.step); }
+    for (const [id, f] of Object.entries(facts)) if (id !== 'b1' || !runs) assert.ok(NOW - f.at < MIN && f.at <= NOW);
+    assert.deepEqual(Object.keys(sum), ['done', 'now', 'left', 'finish']); for (const x of Object.values(sum)) assert.match(x, /^[A-Z][^\u2013\u2014]+\.$/);
+    sums.add(sum.done);
+  }
+  /* what it says is done follows the run */
+  assert.deepEqual([...ran], ['building', 'checking', 'review', 'merging']); assert.equal(sums.size, 3);
+});
+test('STATUS: a sentence for every reason, and no long dash', () => {
+  assert.deepEqual(Object.keys(TMR.STATUS.why), ['none', 'signin', 'limit', 'time', 'bad', 'empty']); for (const x of Object.values(TMR.STATUS.why)) assert.match(x, /^[A-Z].+\.$/);
+  const all = Object.values(TMR.STATUS).flatMap((x) => typeof x === 'function' ? x('11:05') : typeof x === 'object' ? Object.values(x) : x);
+  assert.ok(all.includes('Checked at 11:05.') && all.every((x) => typeof x === 'string' && x && !/[\u2013\u2014]/.test(x))); assert.ok(Object.isFrozen(TMR.STATUS));
+});
+test('STAY: the two names of the button of the card at the end', () => {
+  assert.deepEqual(TMR.STAY, { chat: 'Back to the orchestrator', fold: 'Stay, I will say later' }); assert.ok(Object.isFrozen(TMR.STAY));
+});
+/* ---- a next goal that the user wrote to the orchestrator ---- */
+const may = (x) => TMR.nextMay({ won: true, nexting: false, began: true, sent: 50, met: 10, stop: 20, used: 30, ...x });
+test('nextMay: a sent message after the goal, the last turn end and the last try opens it', () => {
+  assert.equal(may(), ''); assert.equal(may({ stop: 0, used: 0 }), ''); assert.equal(may({ sent: 31 }), '');
+});
+test('nextMay: no message, one from before the goal, before the last Stop, or used up is refused', () => {
+  const l = [{ sent: 0, met: 0, stop: 0, used: 0 }, { sent: 0 }, { met: 60 }, { stop: 60 }, { used: 60 }, /* no turn is known to have begun with it */ { began: false }, { began: undefined }, /* the same moment is a doubt */ { met: 50 }, { stop: 50 }, { used: 50 }].map(may);
+  for (const why of l) assert.equal(why, 'Only the user gives this team a next goal. Nothing was started. If the user asked for more work, tell them to write it to you here and send it, or to click "What is next?" in the team.');
+});
+test('nextMay: not won, and already looking, each say so', () => {
+  assert.equal(may({ won: false }), 'The goal is not met yet.'); assert.equal(may({ won: false, nexting: true }), 'The goal is not met yet.');
+  assert.equal(may({ nexting: true }), 'Nova already looks at a next goal. Call get_work and wait.');
+  /* what is missing is no word of the user */
+  assert.notEqual(TMR.nextMay({ won: true }), '');
+});
+test('Nova AI is told both ways to a next goal, and that neither is hers', () => { for (const x of ['What is next?', TMR.STAY.chat, 'never write or send']) assert.ok(TMR.NEXT.includes(x), x); });
+test('the orchestrator is told how more work begins', () => {
+  assert.equal(TMR.MORE, 'If the user writes you more work here, call next_goal with it and do nothing of it yourself. A question is no new work: answer it.');
+});

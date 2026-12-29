@@ -98,6 +98,8 @@
 .ttg :is(.mini,.tt-own,.tt-map,.tt-need):focus-visible,.tt-stop:focus-visible{outline:2px solid var(--blue);outline-offset:1px}.tt-map:focus-visible{outline-offset:-3px}
 /* its windows: the name first, then what it may do */
 .tile.ttw .bar :is(b,.sh,.adm,.ai-mk,.ck-tag,.wg-w,.state,.ck-bell){display:none}.tile.ttw .bar{gap:9px}
+/* no lights of their own: the team's bar has the three for all of them */
+.tile.ttw .lights{display:none}
 /* over the map: it can be lower than another window, and its name stands above it */
 .tile.ttw.tt-in{min-height:100px}.tile.ttw.tt-in .bar :is(.tm-role,.tt-mk){display:none}
 .tile.ttw .tm-role{padding:0;background:none;color:var(--text);font-size:calc(11.5px*var(--k));font-weight:600}

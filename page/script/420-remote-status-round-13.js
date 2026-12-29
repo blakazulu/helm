@@ -98,7 +98,8 @@ async function rmAskWhy(r){
     if(!t){t=openAgent(r.top);for(let i=0;i<60&&tiles.includes(t)&&t.ag?.st!=='idle';i++)await ckSleep(500);
       if(!tiles.includes(t)||t.ag?.st!=='idle'){toast('That Claude window is not ready, so nothing was typed');return;}}
     log.info('remote','asked claude why',{});
-    t.sess.write(text);await ckSleep(80);t.sess.write(String.fromCharCode(13));
+    /* it can be the orchestrator of a team whose goal is met: this is no message of the user's to it (ttNextCall, part 3241) */
+    t.tmSentAt=0;t.sess.write(text);await ckSleep(80);t.sess.write(String.fromCharCode(13));
     toast('Asked Claude in '+ckName(t));jump(t);ckSoon(t,500);
   }finally{RM_ASKING.delete(k);}
 }

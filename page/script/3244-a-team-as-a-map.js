@@ -5,14 +5,14 @@
    the map. The others run hidden. What waits for the user is one popup under the map, for the oldest question (ttNeed). A click on it
    opens the agent over the map, with its window and its question (ttOpen), and after the answer that goes away again (ttShut).
    The words, the cards, their columns and lines are TMR's (part 323); the engine calls ttDraw (part 3241); the bar has
-   Pause, and Resume in its place while the team is paused (ttPause, ttGoOn), before Stop and Fold; the
+   Status first (part 3247), Pause, and Resume in its place while the team is paused (ttPause, ttGoOn), before Stop and Fold; the
    group's frame, place and modes are shared with the team of three (part 324). On TT, none of it kept: el, rect, mode and lay
    as there; cards, the drawn ones by id ({el, sig}); lineSig, the lines as drawn; list, the calls as drawn; calls, the same by id ({c, sig, el}: el,
    the question's card, made when it is opened and kept while it waits, with what is typed in it); askH, the height of the popup with the gap under it, and
    askW, for what sizes that and the place of the opened window were read; ui: open, what lies over the map (the id of a call, 'o' for the orchestrator's
    window, or ''), who, whose window that is, kind, of that call, had, that window showed, last, the one that showed last, at, its place there, head, its name as drawn, call and
    words, what the popup shows, need, since when it is what and where it is (TMR.fresh), down, what it said when the pointer went down on it, paused and over, how the team was at the last draw, pick, the mockups in the opened question while they show: {el, its card, close} (part 3246);
-   demoMark, the demo's own step after a draw. The card at the end, in the place of the popup, is part 3245. The engine and the restart write on the same TT: no name here may be one of theirs
+   demoMark, the demo's own step after a draw; sta, the Status panel (part 3247). The card at the end, in the place of the popup, is part 3245. The engine and the restart write on the same TT: no name here may be one of theirs
    (FIELDS in e2e/team-engine.test.mjs) */
 const TT_BAR=48,TT_PAD=10;
 
@@ -35,10 +35,6 @@ ttSeat=a=>{
   /* the bar around it drags the group, and takes the pointer: not from here */
   const stop=t.el.querySelector('.tt-stop');for(const n of ['pointerdown','dblclick'])stop?.addEventListener(n,e=>e.stopPropagation());
   stop?.addEventListener('click',e=>{e.stopPropagation();if(e.isTrusted===true)ttStopOne(a);});
-  /* its lights, when Nova AI presses one while the user types in the team: nothing */
-  for(const l of t.el.querySelectorAll('.l-min,.l-close'))l.addEventListener('click',e=>{if(e.isTrusted!==true&&ttHidesKeys(l))e.stopImmediatePropagation();},true);
-  /* over the map its minimize light is Back to the plan, and only without a plan the group's */
-  t.el.querySelector('.l-min')?.addEventListener('click',e=>{if(!TT?.ui?.open||ttWinOf(ttAgentOf(TT.ui.who))!==t)return;e.stopImmediatePropagation();ttShut(!e.detail,e.isTrusted===true);},true);
   layRefitSoon();ttNow();if(front===t)teamRaise();else t.el.style.zIndex=TT.el.style.zIndex;renderStrip();};
 ttDraw=()=>{
   const T=TT;if(!T)return;if(!T.el){if(T.st!=='back')return;/* the user clicked Go on */ttFrame(T);ttFront();renderStrip();}
@@ -47,7 +43,7 @@ ttDraw=()=>{
    close only after this (ttShutWindow) */
 ttUndraw=T=>{
   cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);if(!T.el)return;ttPickOff(T);const up=ttUp(T),own=tiles.filter(t=>t.tm);ttMapOff(T.el);T.el.remove();T.el=T.pop=null;
-  for(const t of own){t.tm=null;t.el.classList.remove('tm','ttw','tt-in','tm-need');ttLight(t);}
+  for(const t of own){t.tm=null;t.el.classList.remove('tm','ttw','tt-in','tm-need');}
   for(const t of T.down||[])if(tiles.includes(t))restore(t);T.down=null;renderStrip();drawLinks();layRefitSoon();if(up)hkNext(own);};
 /* no window of T changes: only the orchestrator's is left, and it stays as it is. Its terminal never gets the keys here, or Nova could not
    type its line there (tmKeys) */
@@ -57,7 +53,7 @@ ttPass=(T,N)=>{
   ttFrame(N);Object.assign(N,{rect,mode,lay,down});teamRaise();ttNow();if(keys)ttKeys();};
 
 function ttFrame(T){
-  const el=T.el=document.createElement('section');T.mode='open';T.lay=null;T.askH=0;T.askW='';T.ui={open:'',who:'',last:''};T.cards=new Map();T.lineSig='';T.calls=new Map();
+  const el=T.el=document.createElement('section');T.mode='open';T.lay=null;T.askH=0;T.askW='';T.ui={open:'',who:'',last:''};T.sta=null;T.cards=new Map();T.lineSig='';T.calls=new Map();
   el.className='tmg ttg';el.setAttribute('aria-label','Team in '+baseName(T.cwd));
   el.innerHTML=`<div class="tm-bar"><div class="lights"><button class="l-close" data-g="close" aria-label="Close the team" data-tip="Close the team">×</button><button class="l-min" data-g="min" aria-label="Minimize the team" data-tip="Minimize the team">−</button><button class="l-max" data-g="fill" aria-label="Fill the board with the team" data-tip="Fill the board with the team, again to restore">+</button></div><b>Team</b><span class="tt-goal"></span><span class="tm-num" role="status"></span><div class="tm-acts"></div></div><span class="tt-say" role="status"></span><i class="tt-far" aria-hidden="true"></i><div class="tt-map" role="list" aria-label="The plan" tabindex="0"><svg class="tt-lines" aria-hidden="true"></svg><div class="tt-loose" id="tt-loose" hidden></div></div><button class="tt-need" data-g="need" hidden><span class="tt-nm"></span><span class="tt-nt"><b></b><span dir="auto"></span><small></small></span><span class="tt-ng"></span></button><div class="tt-over" role="group" tabindex="-1" hidden><div class="tt-oh"><span class="tt-nm"></span><b></b><span class="tt-ot" dir="auto"></span><button class="mini" data-g="back"></button></div><div class="tt-place"></div></div>`+RZ_DIRS.map(d=>`<div class="wrz" data-d="${d}" aria-hidden="true"></div>`).join('');
   const goal=el.querySelector('.tt-goal');goal.textContent=goal.dataset.tip=T.goal;
@@ -67,6 +63,8 @@ function ttFrame(T){
     /* a key that is held down presses once: the button that has the keys after that is another one */
     if(e.repeat&&e.key==='Enter'&&e.target.closest('button'))e.preventDefault();
     const f=e.target.closest('.tt-own');if(!f)return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing&&!e.repeat){if(e.shiftKey||!ttToUse(e,f))ttSendOwn(e,f);}else if(e.key==='Escape'&&!e.isComposing){e.preventDefault();ttShut(true);}});
+  /* Status leaves the keys where the user types, also with the mouse */
+  el.addEventListener('mousedown',e=>{if(e.target.closest('[data-g=status]'))e.preventDefault();});
   /* the popup may show another question by the time the button of the mouse comes up */
   el.addEventListener('pointerdown',e=>{T.ui.down=e.target.closest('.tt-need')?T.ui.call||'':'';},true);
   const map=el.querySelector('.tt-map');map._ro=new ResizeObserver(()=>ttLines(T));map._ro.observe(map);
@@ -78,6 +76,8 @@ function ttClick(e){
   if(g==='orch'){if(e.detail>1)return;if(T.ui.open==='o')ttShut(!e.detail,e.isTrusted===true);else ttOpen('o',e);}
   else if(g==='need')ttNeedOpen(e);
   else if(g==='back'){if(!(e.detail>1))ttShut(!e.detail,e.isTrusted===true);}
+  /* the panel beside the plan (part 3247): the user's own clicks only, each once */
+  else if(g==='status')ttStatus(e);else if(g==='stagain')ttStatusRead(e);else if(g==='stshut'){if(e.isTrusted===true&&!(e.detail>1))ttStatusShut(true);}
   /* never waits for what it gives: that can take as long as a command that still runs */
   else if(g==='close')ttAskClose(e.isTrusted===true);
   else if(g==='stop')ttAskStop(null,e.isTrusted===true);
@@ -88,7 +88,7 @@ function ttClick(e){
   /* in the card at the end, which took this click as the user's own (ttPopTakes), or with an opened call, under the same rules */
   else if(g==='push'||g==='nopush'){if(pop)ttPush(g==='push');else if(c?.kind==='push'&&ttTakes(e,c.id)){ttPush(g==='push');ttShut();}}
   /* only opens the card. The other two are in it */
-  else if(g==='next'){if(!(e.detail>1))ttPopOpen(e.isTrusted===true);}else if(g==='stay')ttPopStay();else if(g==='nextsend')ttPopSend(e);
+  else if(g==='next'){if(!(e.detail>1))ttPopOpen(e.isTrusted===true);}else if(g==='stay')ttPopStay(e);else if(g==='nextsend')ttPopSend(e);
   else if(g==='putin'){if(!(e.detail>1)&&Date.now()-T.readAt>=TT_TWICE)ttPutNow(e);}
   else if(!c)return;
   /* with what the user wrote under it. One that was taken takes the agent away again */
@@ -120,11 +120,6 @@ function ttShut(still,own=true){
   const T=TT;if(!T?.el||!T.ui.open)return;const keys=own&&(ttHasKeys(T)||[null,document.body].includes(document.activeElement));T.ui.open='';ttNow(still);if(keys)ttKeys(true);}
 /* what brings the plan back is called; without a plan there is none to go back to */
 const ttBackSay=T=>ttAlone(T)?'Back':'Back to the plan';
-/* the minimize light of window t says what it does: back, or '' when it is the light of any window again, with its keys (part 260). Those minimize
-   the team, so the way back shows none */
-function ttLight(t,back=''){
-  const b=t.el.querySelector('.l-min'),x=back||'Minimize';if(!b||b.getAttribute('aria-label')===x)return;b.setAttribute('aria-label',x);
-  if(back){delete b.dataset.key;delete b.dataset.tl;b.removeAttribute('aria-keyshortcuts');b.dataset.tip=x;}else{b.dataset.key='win.minimize';b.dataset.tl=x;hkHint(b);}}
 /* the window of a that is there */
 const ttWinOf=a=>a?.t&&!a.t.el.classList.contains('closing')?a.t:null;
 /* call c is about mockups: they show in place of the agent's window (part 3246) */
@@ -134,15 +129,14 @@ function ttPickOff(T){T.ui.pick?.close();T.ui.pick=null;}
 const ttHasKeys=T=>{const f=document.activeElement,w=T.ui.win;
   return!!f&&f!==document.body?T.el.querySelector('.tt-over').contains(f)||!!w?.contains(f):!!w&&!ttWinOf(ttAgentOf(T.ui.who))&&ttUp(T);};
 /* nothing that Nova AI presses in a team moves the user's keys. What moves them asks for a trusted event, and what would take them from where the
-   user types in the team is refused (ttClick, ttSeat, and NOVA_PRESS_NEVER in part 690, which tells her why), and so are the pause and
+   user types in the team is refused (ttClick, and NOVA_PRESS_NEVER in part 690, which tells her why), and so are the pause and
    the stop of her tool team (ttDoes, part 757). One exception: while the user types
    somewhere else, her Close, Stop and See changes open their question or sheet, which takes the keys as every question of Nova does, with the safe
    button in focus. The user types in what lies over the map, in the orchestrator's window while there is no plan yet, or in the card at the end: */
 const ttKeysHeld=()=>!!TT?.el&&(!!TT.ui.open&&ttHasKeys(TT)||ttAlone(TT)&&!!ttWinOf(ttLead())?.el.contains(document.activeElement)||ttPopOn(TT)&&TT.pop.contains(document.activeElement));
-/* button b would hide that, or opens something that takes the keys. The lights of a window of the team are Back to the plan or the group's, and
-   Close, which asks. Pause takes away only what lies over the map */
+/* button b would hide that, or opens something that takes the keys. Pause takes away only what lies over the map */
 const TT_HIDES=['next','need','orch','back','fold','min','close','stop','diff'];
-const ttHidesKeys=b=>(TT_HIDES.includes(b.dataset?.g)||b.dataset?.g==='pause'&&!!TT?.ui?.open||!!b.closest('.ttw')&&['l-min','l-close'].some(c=>b.classList.contains(c)))&&ttKeysHeld();
+const ttHidesKeys=b=>(TT_HIDES.includes(b.dataset?.g)||b.dataset?.g==='pause'&&!!TT?.ui?.open)&&ttKeysHeld();
 /* b fills the board with the team, which minimizes the window outside it that has the keys (teamMode) */
 const ttFillHides=b=>b.dataset?.g==='fill'&&!!TT?.el&&TT.mode!=='fill'&&tiles.some(t=>!t.tm&&!t.mz&&canMin(t)&&t.el.contains(document.activeElement));
 /* what is open has no reason to be any more: the call is gone, its window is, or the team was paused, ended, folded or minimized. The user still
@@ -231,8 +225,8 @@ function ttFit(){
   for(const a of T.agents){const t=a.t;if(!t||t.saved||!t.mz&&!ttInSight(T,a))continue;const big=t.w!==w||t.h!==h;if(big||t.x!==r.x+x||t.y!==r.y+y)ttCard(t,true);
     t.stop.forEach(s=>s());t.stop=[];Object.assign(t,{x:r.x+x,y:r.y+y,w,h});
     if(big){t.el.style.width=w+'px';t.el.style.height=h+'px';}place(t);if(big&&!t.mz)t.onFit();}
-  /* the map goes to the edges of the group, so a card that is scrolled away ends there */
-  Object.assign(map.style,{left:'2px',top:TT_BAR+'px',width:r.w-4+'px',height:Math.max(60,r.h-TT_BAR-2-T.askH)+'px'});
+  /* the map goes to the edges of the group, or to the Status panel, so a card that is scrolled away ends there */
+  ttStatusPut(T);Object.assign(map.style,{left:'2px',top:TT_BAR+'px',width:r.w-4-ttStatusW(T)+'px',height:Math.max(60,r.h-TT_BAR-2-T.askH)+'px'});
   ttPopSeen(T);drawLinks();}
 /* the cockpit's card in window t of the team: since when its question is there, and the card in its place (ttAt). Like
    Nova's own questions, it takes no answer in the first moment (ckClick) */
@@ -249,20 +243,20 @@ function ttShow(still){
   const l=T.agents.filter(a=>a.t&&!a.t.el.classList.contains('closing')),was=u.last;u.last=u.open?u.who:'';
   still=!!still||document.hidden||T.el._up!==up;T.el._up=up;
   tmSwap(()=>{
-    for(const a of l){const on=!!u.open&&a.id===u.who,c=a.t.el.classList;if(c.contains('tt-in')!==on)c.toggle('tt-in',on);ttLight(a.t,on?ttBackSay(T):'');if(ttInSight(T,a)&&a.t.mz){ttCard(a.t,true);restore(a.t,still||!u.open);}}
+    for(const a of l){const on=!!u.open&&a.id===u.who,c=a.t.el.classList;if(c.contains('tt-in')!==on)c.toggle('tt-in',on);if(ttInSight(T,a)&&a.t.mz){ttCard(a.t,true);restore(a.t,still||!u.open);}}
     for(const a of l)if(!ttInSight(T,a)&&!a.t.mz){a.t.saved=null;minimize(a.t,still||a.role!=='orchestrator'&&a.id!==was);}});}
 
 /* ---- the draw: only what changed ---- */
 function ttNow(still){
   const T=TT;if(!T?.el)return;const el=T.el,q=s=>el.querySelector(s),over=ttOver(),put=(e,x)=>{if(e.textContent!==x)e.textContent=x;};
-  const calls=TMR.calls(T),plan=!ttAlone(T),up=T.mode!=='fold',o=ttLead(),u=T.ui,gone=!!u.open&&ttMustShut(T,calls,over),keys=gone&&ttHasKeys(T);if(gone)u.open='';u.paused=T.paused;u.over=over;
+  const calls=TMR.calls(T),plan=!ttAlone(T),up=T.mode!=='fold',o=ttLead(),u=T.ui,gone=!!u.open&&ttMustShut(T,calls,over),can=T.st==='run'&&up&&plan;let keys=gone&&ttHasKeys(T);if(gone)u.open='';if(ttStatusOff(T,can))keys=true;u.paused=T.paused;u.over=over;
   put(q('.tm-num'),TMR.line(T));
-  const acts=[up&&plan&&o?.t?'orch':'',T.st==='run'&&!T.starting?T.paused?'go':'pause':'',T.st==='run'?'stop':'',over&&T.put.length?'diff':'',T.mode==='fold'?'open':'fold'].filter(Boolean).join();
-  if(T.acts!==acts){T.acts=acts;const b={orch:['orch','Orchestrator'],pause:['pause','Pause'],go:['go','Resume'],stop:['stop','Stop'],diff:['diff','See changes'],open:['fold','Open'],fold:['fold','Fold']},f=document.activeElement,was=q('.tm-acts').contains(f)?f.dataset.g:'';
-    q('.tm-acts').innerHTML=acts.split(',').map(k=>`<button class="mini" data-g="${b[k][0]}"${k==='orch'?' data-tip="Show or hide the orchestrator\'s window"':''}>${b[k][1]}</button>`).join('');
+  const acts=[can?'status':'',up&&plan&&o?.t?'orch':'',T.st==='run'&&!T.starting?T.paused?'go':'pause':'',T.st==='run'?'stop':'',over&&T.put.length?'diff':'',T.mode==='fold'?'open':'fold'].filter(Boolean).join();
+  if(T.acts!==acts){T.acts=acts;const b={status:['status',TMR.STATUS.button,TMR.STATUS.tip],orch:['orch','Orchestrator',"Show or hide the orchestrator's window"],pause:['pause','Pause'],go:['go','Resume'],stop:['stop','Stop'],diff:['diff','See changes'],open:['fold','Open'],fold:['fold','Fold']},f=document.activeElement,was=q('.tm-acts').contains(f)?f.dataset.g:'';
+    q('.tm-acts').innerHTML=acts.split(',').map(k=>`<button class="mini" data-g="${b[k][0]}"${b[k][2]?` data-tip="${b[k][2]}"`:''}>${b[k][1]}</button>`).join('');
     /* the keys stay on the same button, or on the one that took its place */
     if(was)(q(`.tm-acts [data-g=${{pause:'go',go:'pause'}[was]||was}]`)||q('.tm-acts').lastChild).focus({preventScroll:true});}
-  q('.tm-acts [data-g=orch]')?.setAttribute('aria-pressed',String(T.ui.open==='o'));
+  q('.tm-acts [data-g=orch]')?.setAttribute('aria-pressed',String(T.ui.open==='o'));ttStatusDraw(T);
   const need=calls.length>0,met=TMR.won(T)&&!need;el.classList.toggle('need',need);el.classList.toggle('met',met);el.classList.toggle('held',T.paused||over);
   const n=T.tasks.length,far=(n?T.tasks.filter(t=>t.st==='done').length/n:0)+' 1';if(el._far!==far){el._far=far;q('.tt-far').style.setProperty('--far',far);}
   ttCallsDraw(T,calls);if([ttEndDraw(T),ttNeed(T),ttOverDraw(T)].includes(true))T.askW='';

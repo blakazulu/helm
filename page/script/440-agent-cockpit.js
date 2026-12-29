@@ -211,25 +211,33 @@ const ckSleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ckAgents=()=>tiles.filter(t=>t.kind==='agent');
 /* a keep-alive window (every prompt typed there was just "hi", like the Prism keeper) stays out of the counts and notifications */
 const ckKeeper=t=>!!t.ckPrompts&&!t.ckReal;
+/* t.ckLine is what was typed since the last Enter, and can have more than the box: a key that deletes a word is not known there. t.ckSure has only what
+   is in the box for sure (ttSends, part 3241), so any key that can take more than Nova can count empties it */
+const CK_ODD=/[\u0300-\u036f\u0591-\u05c7\u200d\ufe0f\ud800-\udfff]/,CK_WORD=/^\x1b(?:[\x7f\bdD]|\[3;\d+~|\[[\d;:]+u)/,ckLess=s=>CK_ODD.test(s)?'':s.slice(0,-1);
 function ckTyped(t,d){
+  t.ckSure??='';
   /* a second Esc within a second clears Claude Code's input box ("Esc again to clear"; Ctrl+U and Ctrl+C below clear
      it at once); other sequences are keys, not text */
   if(d.startsWith('\x1b')){
     /* text that was pasted into the box: the next Enter sends it */
-    if(d.startsWith('\x1b[200~')&&!t.ag?.ask?.menu)t.ckPasted=true;
-    if(/^\x1b+$/.test(d)){const now=Date.now();if(d.length>1||now-(t.ckEscAt||0)<1000){t.ckLine='';t.ckPasted=false;t.ckEscAt=0;}else t.ckEscAt=now;}
+    if(d.startsWith('\x1b[200~')&&!t.ag?.ask?.menu){t.ckPasted=true;const x=d.slice(6).replace(/\x1b\[201~$/,'');/* a long one can be one thing to the program, which one key takes away */t.ckSure=(t.ckSure+(/[\r\n]/.test(x)||x.length>200?'p':x)).slice(0,64);}
+    else if(d==='\x1b[3~')t.ckSure=ckLess(t.ckSure);else if(CK_WORD.test(d))t.ckSure='';
+    /* Esc ends the turn, and Nova does not install Claude Code's hook that says so */
+    if(/^\x1b+$/.test(d)){t.tmSentAt=0;const now=t.tmEnded=Date.now();if(d.length>1||now-(t.ckEscAt||0)<1000){t.ckLine=t.ckSure='';t.ckPasted=false;t.ckEscAt=0;}else t.ckEscAt=now;}
     return;}
   t.ckTypedAt=Date.now();
   t.ckLine??='';
   for(const ch of d){
-    if(ch==='\r'){const w=t.ckLine.trim().toLowerCase(),pasted=t.ckPasted;t.ckLine='';t.ckPasted=false;
+    if(ch==='\r'){const w=t.ckLine.trim().toLowerCase(),pasted=t.ckPasted;t.ckLine=t.ckSure='';t.ckPasted=false;
       /* a team's agent that waits for the user has its answer; a command of Claude Code's own is none */
       if((w||pasted)&&!/^[/!]/.test(w)&&!t.ag?.ask?.menu)ttHeard(t);
       if(!w)continue;t.ckPrompts=(t.ckPrompts||0)+1;capAct();if(w!=='hi')t.ckReal=true;}
-    else if(ch==='\x7f'||ch==='\b')t.ckLine=t.ckLine.slice(0,-1);
-    else if(ch==='\x03'||ch==='\x15'){t.ckLine='';t.ckPasted=false;}
+    else if(ch==='\x7f'||ch==='\b'){t.ckLine=t.ckLine.slice(0,-1);t.ckSure=ch==='\b'?'':ckLess(t.ckSure);}
+    else if(ch==='\x03'||ch==='\x15'){t.ckLine=t.ckSure='';t.ckPasted=false;if(ch==='\x03'){t.tmSentAt=0;t.tmEnded=Date.now();}}
+    /* only what moves the cursor, a new line and Tab take nothing away */
+    else if(ch<' '){if(!'\t\n\x01\x02\x05\x06'.includes(ch))t.ckSure='';}
     /* keys typed while a menu is up pick in the menu, they never land in the input box */
-    else if(ch>=' '&&t.ckLine.length<64&&!t.ag?.ask?.menu)t.ckLine+=ch;}
+    else if(!t.ag?.ask?.menu){if(t.ckLine.length<64)t.ckLine+=ch;if(t.ckSure.length<64)t.ckSure+=ch;}}
 }
 const ckWaiting=()=>ckAgents().filter(t=>t.ag?.st==='waiting'&&!ckKeeper(t));
 const ckAlive=t=>t.ag&&t.ag.st!=='ended';
@@ -365,6 +373,7 @@ function ckDot(t){
   t.el.classList.toggle('need',wait);
 }
 /* ---- hooks (Nova app): one state file per window under the agents folder, watched ---- */
+/* true: they were read */
 async function ckHooksRead(){
   if(!IN_TAURI||!desktop?.nova?.agentsStates)return;
   /* a window's hooks belong to the first Claude session that reported there: a nested claude (claude -p run by
@@ -380,9 +389,10 @@ async function ckHooksRead(){
       /* (not a state from before Claude ended there) */
       const w=tiles.find(x=>x.aid===s.id);if(w&&s.ts>(w.slFrom||0))plcSession(w,CK.sess.get(s.id));
       next.set(s.id,s);}
-    CK.hooks=next;
+    CK.hooks=next;for(const t of tiles)ttTurns(t,next.get(t.aid));
     for(const t of ckAgents())if(CK.hooks.has(t.aid))ckScan(t);
-    for(const t of tiles)if(t.ai==='codex')aiHook(t,next.get(t.aid));}
+    for(const t of tiles)if(t.ai==='codex')aiHook(t,next.get(t.aid));
+    return true;}
   catch(e){log.warn('agents','hook states could not be read',{reason:e?.message??String(e)});}
 }
 async function ckHooksStart(){
@@ -437,10 +447,11 @@ function micAdd(t){
     const m=t.mic;if(!m)return;m.down=e.pointerId;try{b.setPointerCapture(e.pointerId);}catch{}});
   b.addEventListener('pointerup',e=>{e.stopPropagation();const m=t.mic;if(!m||m.down!==e.pointerId)return;m.down=null;
     const r=b.getBoundingClientRect(),near=e.clientX>=r.left-12&&e.clientX<=r.right+12&&e.clientY>=r.top-12&&e.clientY<=r.bottom+12;
-    if(near){m.upAt=performance.now();micClick(t);}else log.info('agents','mic press left',{});});
+    if(near){m.upAt=performance.now();micClick(t,e.isTrusted);}else log.info('agents','mic press left',{});});
   b.addEventListener('pointercancel',()=>{const m=t.mic;if(m&&m.down!=null){m.down=null;log.info('agents','mic press cancelled',{});}});
   /* the keyboard's click (Enter or Space on the button: detail 0); a mouse's click was handled at the release */
-  b.addEventListener('click',e=>{e.stopPropagation();if(e.detail===0&&performance.now()-(t.mic?.upAt??-1e9)>400)micClick(t);});
+  let held=false;b.addEventListener('keydown',e=>{held=e.repeat;});
+  b.addEventListener('click',e=>{e.stopPropagation();if(e.detail===0&&performance.now()-(t.mic?.upAt??-1e9)>400)micClick(t,e.isTrusted&&!held);});
   t.mic={b,st:'idle',timer:0,since:0,asked:0,down:null,upAt:-1e9,nova:false};micShow(t,'idle');micMount(t);
 }
 /* the button is the first thing in the status row; it waits detached until the row is drawn (slPaint calls this too) */
@@ -460,7 +471,8 @@ function micShow(t,st){
 }
 /* a click on Talk that does nothing always says why: a toast, and a reason code in the log (never text) */
 function micRefuse(reason,msg,ms){log.info('agents','mic refused',{reason});toast(msg,ms);}
-function micClick(t){
+/* own: the user's own press, not one that Nova makes later or a key that is held down */
+function micClick(t,own=false){
   const m=t.mic;if(!m||t.state==='dead'){micRefuse('ended','Talk is not ready in this window');return;}
   /* one microphone at a time: a click here ends Nova AI's talk and dictation starts after it (the user, 2026-12-07) */
   if(m.nova){micRefuse('nova-stopping','Nova AI is stopping. Dictation starts in a moment');return;}
@@ -470,7 +482,7 @@ function micClick(t){
   if(m.st==='idle'){
     if(t.ag?.st==='waiting'){micRefuse('waiting','Claude is waiting for an answer. Answer it first',3200);return;}
     m.asked=Date.now();micShow(t,'wait');log.info('agents','mic start',{});
-  }else{m.since=Date.now();micShow(t,'busy');log.info('agents','mic send',{});}
+  }else{m.since=Date.now();micShow(t,'busy');log.info('agents','mic send',{});/* a message of the user's, as Enter is one (ttSends, part 3241) */if(own&&ttOf(t))ttSent(t);}
   t.sess.write(' ');t.term.focus();micWatch(t);
 }
 /* Nova AI's talk ends (her voice stops at once) and dictation starts when Rust has let her microphone go (her ended

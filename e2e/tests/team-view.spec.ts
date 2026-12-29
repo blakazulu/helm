@@ -54,10 +54,13 @@ async function toEnd(page: Page) {
   await expect(page.locator('.tt-pop')).toBeVisible();
   await settle(page);
 }
+/** the card's button while the orchestrator's window is there: the card goes to its line, the orchestrator's chat shows over the map, and the keys are in its terminal */
 const stay = async (page: Page) => {
-  await page.locator('.tt-pop').getByRole('button', { name: 'Stay, I will say later' }).click();
+  await page.locator('.tt-pop').getByRole('button', { name: 'Back to the orchestrator' }).click();
   await expect(page.locator('.tt-pop')).toBeHidden();
   await expect(page.locator('.tt-off')).toHaveText(/Goal reached\s*What is next\?/);
+  expect(await shown(page)).toBe('o');
+  await expect.poll(() => js(page, "!!document.activeElement.closest('.tile.ttw:not(.mz) .xterm')")).toBe(true);
 };
 
 test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] }, () => {
@@ -125,7 +128,7 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await toQuestion(page);
       const g = page.locator('.tmg.ttg'), cards = g.locator('.tt-task');
       await expect(cards).toHaveCount(2);
-      await expect(g.locator('.tm-acts button')).toHaveText(['Orchestrator', 'Pause', 'Stop', 'Fold']);
+      await expect(g.locator('.tm-acts button')).toHaveText(['Status', 'Orchestrator', 'Pause', 'Stop', 'Fold']);
       await js(page, PLAN);
       await drawn(page);
       await expect(cards).toHaveCount(6);
@@ -369,31 +372,54 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
     }
   });
 
-  test('the minimize light of an opened window is Back to the plan, and a team closed with one open leaves the keys to the next window', async ({ preview }) => {
+  test('the windows of the agents have no lights, the team keeps its three, and a team closed with one open leaves the keys to the next window', async ({ preview }) => {
     const { page } = preview;
     try {
       await toQuestion(page);
       await js(page, "(TT_DEMO_MS=60000,globalThis.__k=createTerm({cwd:DEMO_TOP+'/pixel-notes',x:0,y:0}),bringToFront(__k),ttFront(),1)");
-      const light = page.locator('.tile.tt-in .l-min'), group = () => js(page, 'TT.mode');
-      const says = (sel: string) => js(page, `(b=>[b.getAttribute('aria-label'),b.dataset.tip,b.getAttribute('aria-keyshortcuts')])(document.querySelector('${sel}'))`);
+      const lights = page.locator('.tile.ttw:not(.mz) .lights'), own = page.locator('.tmg .tm-bar .lights button'), group = () => js(page, 'TT.mode');
       await openAsk(page);
-      // its tip says so, without the keys of Minimize, also after the shortcuts were drawn again
-      await js(page, '(hkApply(),globalThis.__w=document.querySelector(".tile.tt-in"),__w.classList.add("e2e-was"),1)');
-      expect(await says('.tile.tt-in .l-min')).toEqual(['Back to the plan', 'Back to the plan', null]);
-      await light.click();
+      await expect(page.locator('.tile.ttw:not(.mz)')).toHaveCount(1);
+      await expect(lights).toBeHidden();
+      await expect(own).toHaveCount(3);
+      for (const b of await own.all()) await expect(b).toBeVisible();
+      // a double-click on the window's bar fills the team, not that window, and the next one restores it
+      for (const mode of ['fill', 'open']) {
+        await page.locator('.tile.ttw:not(.mz) .bar').dblclick();
+        expect([await group(), await js(page, 'TT.agents.filter(a=>a.t&&a.t.saved).length')]).toEqual([mode, 0]);
+      }
+      await page.locator('.tt-oh').getByRole('button', { name: 'Back to the plan' }).click();
       await expect(page.locator('.tt-over')).toBeHidden();
-      expect(await says('.e2e-was .l-min')).toEqual(['Minimize', 'Minimize (Ctrl+Shift+D)', 'Control+Shift+D']);
       expect([await group(), await shown(page)]).toEqual(['open', '']);
       await expect(page.locator('.tt-map')).toBeFocused();
       await page.locator('.tm-acts [data-g=orch]').click();
       expect(await shown(page)).toBe('o');
-      await light.click();
+      // the builder's window may still be on its way down
+      await expect(page.locator('.tile.ttw:not(.mz)')).toHaveCount(1);
+      await expect(lights).toBeHidden();
+      // in a terminal Esc is meant for the program: from the button over the window it is Back to the plan
+      await page.locator('.tt-oh [data-g=back]').focus();
+      await page.keyboard.press('Escape');
       expect([await group(), await shown(page)]).toEqual(['open', '']);
       await page.locator('.tm-acts [data-g=orch]').click();
       await js(page, 'Promise.resolve(ttClose()).then(()=>1)');
       await expect(page.locator('.tmg')).toHaveCount(0);
       await expect(page.locator('.tile.closing')).toHaveCount(0);
       expect(await js(page, 'front===__k&&__k.el.contains(document.activeElement)')).toBe(true);
+    } finally {
+      await over(page);
+    }
+  });
+
+  test('before there is a plan the orchestrator stands alone, without lights', async ({ preview }) => {
+    const { page } = preview;
+    try {
+      await js(page, `(TT_DEMO_MS=600000,document.querySelector('.banner')?.remove(),[...tiles].forEach(t=>closeTile(t)),
+        teamStart(DEMO_TOP+'/pixel-notes','A login that holds',{manager:'claude',builder:'claude',reviewer:'claude'},0,'',null,{lim:{builders:2,reviewers:1,all:6}}).then(()=>1))`);
+      await expect(page.locator('.tile.ttw:not(.mz)')).toHaveCount(1);
+      expect(await shown(page)).toBe('o');
+      await expect(page.locator('.tile.ttw:not(.mz) .lights')).toBeHidden();
+      await expect(page.locator('.tmg .tm-bar .lights button')).toHaveCount(3);
     } finally {
       await over(page);
     }
@@ -493,7 +519,7 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
     }
   });
 
-  test('the goal is met: the card under the plan in dark and light, everything in reach, Stay, What is next, and Send', async ({ preview }) => {
+  test('the goal is met: the card under the plan in dark and light, everything in reach, Back to the orchestrator, What is next, and Send', async ({ preview }) => {
     const { page } = preview;
     const size = page.viewportSize()!;
     try {
@@ -533,7 +559,7 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await page.setViewportSize(size);
       await js(page, '(TT.rect.h=600,teamFit(),1)');
       await settle(page);
-      // Stay keeps the orchestrator and the map; the line that is left brings back what was typed. Enter is a new line
+      // Back to the orchestrator opens its chat; the line that is left brings back what was typed. Enter is a new line
       await field.click();
       await page.keyboard.type('Add a search');
       await page.keyboard.press('Enter');
@@ -541,12 +567,27 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       const high = () => js<number>(page, "TT.el.querySelector('.tt-map').offsetHeight"), had = await high();
       await stay(page);
       const again = page.locator('.tt-off').getByRole('button', { name: 'What is next?' });
-      await expect(again).toBeFocused();
-      expect(await high()).toBeGreaterThan(had + 100);
       expect(await js(page, 'TT.agents.filter(a=>a.t).map(a=>a.id).join()')).toBe('o');
       await again.click();
       await expect(field).toBeFocused();
       await expect(field).toHaveValue('Add a search\nand a filter');
+      expect(await shown(page)).toBe('');
+      // without a window of the orchestrator the button has its old name, and folds the card with the keys on the line. Closing that window
+      // closes a met team, so the window is only taken from the team for a moment
+      await js(page, '(globalThis.__orch=TT.agents[0].t,TT.agents[0].t=null,1)');
+      try {
+        await drawn(page);
+        await settle(page);
+        await pop.getByRole('button', { name: 'Stay, I will say later' }).click();
+        await expect(pop).toBeHidden();
+        await expect(again).toBeFocused();
+        expect(await high()).toBeGreaterThan(had + 100);
+      } finally {
+        await js(page, '(TT.agents[0].t=__orch,1)');
+      }
+      await drawn(page);
+      await again.click();
+      await expect(field).toBeFocused();
       // the orchestrator's window has the place of the map and most of the card's, and gives it back
       await page.locator('.tm-acts [data-g=orch]').click();
       expect(await shown(page)).toBe('o');
@@ -556,10 +597,12 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       await expect(pop).toBeVisible();
       await expect(field).toHaveValue('Add a search\nand a filter');
       await field.click();
-      // Esc is Stay
+      // Esc does what the button does
       await settle(page);
       await page.keyboard.press('Escape');
       await expect(pop).toBeHidden();
+      expect(await shown(page)).toBe('o');
+      await expect.poll(() => js(page, "!!document.activeElement.closest('.tile.ttw:not(.mz) .xterm')")).toBe(true);
       await again.click();
       await settle(page);
       // two presses of Enter on the team in the bar of windows: the keys go to the field, and nothing is closed

@@ -64,6 +64,7 @@ mod team;
 mod team_git;
 mod team_guard;
 mod team_mem;
+mod team_status;
 mod transfer;
 mod update;
 mod watch;
@@ -553,6 +554,8 @@ pub fn run() {
             commands::git_last_commit,
             commands::claude_recent,
             commands::claude_last_turn,
+            commands::team_status,
+            commands::team_summary,
             commands::watch_set,
             commands::log_write,
             commands::log_set_detailed,

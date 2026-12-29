@@ -859,7 +859,7 @@ pub fn last_turn_of<'a>(lines: impl IntoIterator<Item = &'a str>) -> Option<Last
     })
 }
 
-fn session_path(home: &Path, id: &str) -> Option<PathBuf> {
+pub(crate) fn session_path(home: &Path, id: &str) -> Option<PathBuf> {
     let name = format!("{id}.jsonl");
     std::fs::read_dir(home.join("projects"))
         .ok()?

@@ -469,9 +469,9 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt']), task('2', ['b.txt'])] });
       for (const id of ['b1', 'b2']) await t.call(id, 'get_work');
       await t.write('b1', 'a.txt', 'a two\n');
-      await expect(acts).toHaveText(['Orchestrator', 'Pause', 'Stop', 'Fold']);
+      await expect(acts).toHaveText(['Status', 'Orchestrator', 'Pause', 'Stop', 'Fold']);
       await hold.click();
-      await expect(acts).toHaveText(['Orchestrator', 'Resume', 'Stop', 'Fold']);
+      await expect(acts).toHaveText(['Status', 'Orchestrator', 'Resume', 'Stop', 'Fold']);
       await expect(page.locator('.tm-num')).toHaveText('Paused, 0 of 2 tasks merged');
 
       // what b1 hands in waits, with what it says
@@ -493,7 +493,7 @@ test.describe('A team with several builders (app)', { tag: ['@app', '@agents'] }
       expect([fs.existsSync(work), fs.existsSync(out)]).toEqual([false, false]);
 
       await hold.click();
-      await expect(acts).toHaveText(['Orchestrator', 'Pause', 'Stop', 'Fold']);
+      await expect(acts).toHaveText(['Status', 'Orchestrator', 'Pause', 'Stop', 'Fold']);
       expect(await t.reply(work)).toContain('Nova looks at it now');
       expect(await t.reply(out)).toMatch(/Which color\?[^]*Blue/);
       await t.at('b1', 'In review');
@@ -747,7 +747,7 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       await expect(field).toBeFocused();
       await expect(field).toHaveValue('Add part 2');
       await wait();
-      await pop.getByRole('button', { name: 'Stay, I will say later' }).click();
+      await pop.getByRole('button', { name: 'Back to the orchestrator' }).click();
       await expect(pop).toBeHidden();
       // "Look at it" brings the card back, with the question in view and what was typed
       await wait();
@@ -764,7 +764,7 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
     }, 'claude');
   });
 
-  test('after the goal: Stay, then a next goal with the same orchestrator', async ({ app, sandbox }) => {
+  test('after the goal: Back to the orchestrator, then a next goal with the same orchestrator', async ({ app, sandbox }) => {
     const { page } = app;
     await withTeam(page, sandbox, 'tree-next', { builders: 1, reviewers: 1, all: 6 }, async (t) => {
       const pop = page.getByRole('region', { name: 'The goal is met' }), wait = async () => page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
@@ -779,7 +779,7 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
         await t.merged('1');
         await t.told('o', 'Every task is merged');
         await t.call('o', 'get_work');
-        expect(await t.call('o', 'goal_met', { summary: 'Part ' + file + ' is written.' })).toContain('click "What is next?" in the team.');
+        expect(await t.call('o', 'goal_met', { summary: 'Part ' + file + ' is written.' })).toContain('If the user writes you more work here, call next_goal with it');
         await expect(pop).toContainText('Part ' + file + ' is written.');
         return had;
       };
@@ -787,7 +787,7 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       expect(await round('a.txt', 'a two\n')).toBe('a one\n');
       const orchestrator = await js<string>(page, '(globalThis.__o=TT.agents[0].t,TT.id)');
       await wait();
-      await pop.getByRole('button', { name: 'Stay, I will say later' }).click();
+      await pop.getByRole('button', { name: 'Back to the orchestrator' }).click();
       await expect(pop).toBeHidden();
       expect(await js(page, 'TT.agents.filter(a=>a.t).map(a=>a.id).join()+tiles.includes(__o)')).toBe('otrue');
       // nobody but the user gives it more work
@@ -805,6 +805,50 @@ process.stdin.setRawMode(true);process.stdin.on('data',d=>{fs.appendFileSync(log
       expect(['a.txt', 'b.txt'].map((f) => fs.readFileSync(path.join(t.dir, f), 'utf8'))).toEqual(['a two\n', 'b two\n']);
       expect(t.git('status', '--porcelain').trim().split(/\r?\n/).map((l) => l.trim())).toEqual(['M a.txt', 'M b.txt']);
       expect(t.git('rev-list', '--count', 'HEAD').trim()).toBe('1');
+    });
+  });
+
+  test('after the goal: what the user writes to the orchestrator and sends is the next goal, and nothing else is', async ({ app, sandbox }) => {
+    const { page } = app;
+    await withTeam(page, sandbox, 'tree-chat', { builders: 1, reviewers: 1, all: 6 }, async (t) => {
+      const pop = page.getByRole('region', { name: 'The goal is met' });
+      await t.call('o', 'get_work');
+      // while the team works there is no next goal
+      expect(await t.call('o', 'next_goal', { goal: 'Part b too' })).toMatch(/^ERR That cannot be done now/);
+      expect(await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['a.txt'])] })).not.toMatch(/^ERR/);
+      await t.call('b1', 'get_work');
+      await t.write('b1', 'a.txt', 'a two\n');
+      await t.call('b1', 'finish_work', { result: 'Done' });
+      await t.at('b1', 'In review');
+      await t.approve('b1');
+      await t.merged('1');
+      await t.told('o', 'Every task is merged');
+      await t.call('o', 'get_work');
+      await t.call('o', 'goal_met', { summary: 'Part a is written.' });
+      await expect(pop).toContainText('Part a is written.');
+      const first = await js<string>(page, '(globalThis.__o=TT.agents[0].t,TT.id)');
+      await page.waitForTimeout(await js<number>(page, 'TT_TWICE+100'));
+      await pop.getByRole('button', { name: 'Back to the orchestrator' }).click();
+      await expect(pop).toBeHidden();
+      await expect.poll(() => js(page, '__o.el.contains(document.activeElement)')).toBe(true);
+      // the orchestrator on its own, and after keys that send nothing
+      const no = async () => {
+        expect(await t.call('o', 'next_goal', { goal: 'Part b too' })).toMatch(/^ERR Only the user gives this team a next goal\..*What is next\?/);
+        expect(await js(page, "TT.st+(TT.id==='" + first + "')")).toBe('mettrue');
+      };
+      await no();
+      for (const k of ['ArrowUp', 'Escape', 'Control+c', 'Enter']) await page.keyboard.press(k);
+      await no();
+      // the user writes it there and sends it
+      await page.keyboard.type('part b too');
+      await no();
+      await page.keyboard.press('Enter');
+      expect(await t.call('o', 'next_goal', { goal: 'Part b too' })).toMatch(/^The user has a next goal for this team:\s+Part b too/);
+      await expect(page.locator('.tt-goal')).toHaveText('Part b too');
+      expect(await js(page, "TT.st+(TT.agents[0].t===__o&&TT.id!=='" + first + "')")).toBe('runtrue');
+      expect(await t.call('o', 'set_plan', { goal_facts: '', tasks: [task('1', ['b.txt'])] })).not.toMatch(/^ERR/);
+      await t.call('b1', 'get_work');
+      expect(fs.readFileSync(path.join(await t.agent<string>('b1', 'a.dir'), 'a.txt'), 'utf8')).toBe('a two\n');
     });
   });
 

@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Each release also has the installer as `Nova-setup.exe`, the same file under a name that never changes, so a link can download the newest version directly.
+- A Status button on a team with several builders. It opens a panel beside the plan that says whether the team is working, waiting for you, paused, quiet or stuck, and why, with the last sign of each agent. A command that takes long is not called stuck. A few seconds later a short summary follows: what is done, what goes on now, what is left and when it may finish. Claude writes it from what the agents wrote, Codex agents too, so their messages then go to Claude and the summary can be wrong. It needs Claude Code, signed in. Status only reads: it does not interrupt any agent.
+- A next goal can be written to the orchestrator. After a goal is met, click "Back to the orchestrator", write what you want next and send it, and the team starts on it. A question is just answered. The orchestrator decides which of the two your message is, so it can get that wrong. "What is next?" and "Send to the team" work as before.
+
 ### Changed
+- In the card of a met goal, "Stay, I will say later" is now "Back to the orchestrator" and opens the orchestrator's chat. Esc in the card does the same.
+- The windows of the agents in a team with several builders have no red, orange and green lights any more. "Back to the plan" is the button above the window, or Esc. A double-click on such a window's title bar fills or restores the whole team.
 - The film plays by itself without sound, and a big play button on it starts it from the beginning with sound.
 - The homepage's film is updated, in both its wide and its phone version. Its captions follow the new voice.
 - The website is dark graphite and black with a carbon weave texture, from top to bottom, on the homepage and the features page. The violet sky and the light lower sections are gone.

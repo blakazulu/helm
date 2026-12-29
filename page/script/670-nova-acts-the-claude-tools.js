@@ -41,7 +41,8 @@ function novaClaudeReady(t){
 function novaType(t,text){
   const line=text.replace(/\s*\n\s*/g,' ');
   const body=text.includes('\n')||text.length>200?picText(t,text.replace(/\n/g,'\r'),line):line,paste=body.startsWith('\x1b[200~');
-  t.novaTyping=true;t.novaNoEnter=false;try{t.sess.write(body);}catch(e){t.novaTyping=false;throw e;}
+  /* no message of the user's (ttNextCall, part 3241) */
+  t.tmSentAt=0;t.novaTyping=true;t.novaNoEnter=false;try{t.sess.write(body);}catch(e){t.novaTyping=false;throw e;}
   setTimeout(()=>{t.novaTyping=false;if(!tiles.includes(t)||t.state==='dead')return;
     /* the screen again right before Enter: a menu that came up meanwhile gets no Enter from Nova AI (it would pick in it) */
     let menu=false;try{const p=AGP.screen(ckLines(t));ckApply(t,p);menu=!!(p.ask?.menu||t.ag?.ask?.menu);}catch{}
