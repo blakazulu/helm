@@ -1191,3 +1191,10 @@ Someone sent the user a review of the website that called out purple fog around 
 4. The website's pictures and film are taken again, so they show the app as it is now. The film keeps its sound (`--keep-sound`, `video/nova-film/README.md`).
 5. **One picture in place of six same-looking blocks** (`mockups/round111/`, B): a large picture of a finished team and a short list replace "And while you are there". "Or just say it." is now "Run Nova by voice", and "You direct." is "Get Nova for Windows". Not picked: A, one working day; C, one big paragraph.
 6. **Fewer lines and buttons, and nothing follows the mouse.** Download is the one main button and other links are plain. The slogan "Every agent. One board." and the gold star stay (the user's yes), though the user's own list of design habits to avoid (`design-do-not.md`) speaks against both.
+
+## Structured data for simple checkers (the user, 2026-12-29)
+
+- A schema checker gave the site 4 of 20: no organization name or logo, no FAQ, and no web page, although the web page was there inside an `@graph`.
+- Each thing now has its own JSON-LD block, linked by the same `@id`s as before. Nova is an `Organization` with its logo, the publisher of the site and the app.
+- The homepage's questions are now also a `FAQPage`, which the site's rules did not allow before. Google stopped showing it in 2026, so it brings nothing there; other tools may read it.
+- No `Article`: neither page is one.

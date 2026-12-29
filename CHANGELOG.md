@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The website tells search engines and other tools who is behind it (Nova, with its logo and its GitHub page) and holds the homepage's questions and answers in a form they can read. Each of these facts stands on its own in the page, so simple checkers find them too.
+
 ## [0.26.1] - 2026-12-29
 
 ### Changed

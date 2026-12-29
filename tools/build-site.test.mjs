@@ -212,12 +212,16 @@ const meta = (path, name) => {
 const title = (path) => esc(page(path).match(/<title>([^<]+)<\/title>/)[1]);
 const graph = (path) => {
   const all = [...page(path).matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)];
-  assert.equal(all.length, 1, path);
-  const data = JSON.parse(all[0][1]);
-  assert.equal(data['@context'], 'https://schema.org');
-  return data['@graph'];
+  assert.ok(all.length, path);
+  /* one block for each thing, as some checkers do not look inside an @graph. The @ids still link them */
+  return all.map(([, text]) => {
+    const { '@context': context, ...node } = JSON.parse(text);
+    assert.equal(context, 'https://schema.org');
+    assert.ok(node['@type'] && !('@graph' in node), text.slice(0, 80));
+    return node;
+  });
 };
-/** Every object and text in a JSON-LD graph, at any depth. */
+/** Every object and text in a page's JSON-LD, at any depth. */
 const deep = (x) => [x, ...(x && typeof x === 'object' ? Object.values(x).flatMap(deep) : [])];
 /** The words of a page without its scripts, as a visitor without scripts gets them. */
 const words = (path) => esc(page(path).split('<body')[1].replace(/<script[^]*?<\/script>/g, '').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ');
@@ -281,6 +285,29 @@ test('the structured data is one linked graph that says what the pages say', () 
   }
   const crumbs = seen.get(HOME + '/features/#breadcrumb').itemListElement;
   assert.deepEqual(crumbs.map((c) => [c.position, c.item]), [[1, HOME + '/'], [2, HOME + '/features/']]);
+});
+
+test('both pages name Nova as the publisher, with its logo and its GitHub page', () => {
+  for (const p of Object.keys(PAGES)) {
+    const nodes = graph(p), org = nodes.find((n) => n['@type'] === 'Organization');
+    assert.deepEqual([org['@id'], org.name, org.url], [HOME + '/#organization', 'Nova', HOME + '/']);
+    assert.ok(page('/').includes(`href="${org.sameAs}"`), org.sameAs);
+    /* a search engine wants a logo of 112 pixels or more on each side */
+    const png = readFileSync(join(SITE, new URL(org.logo).pathname));
+    assert.ok(png.readUInt32BE(16) >= 112 && png.readUInt32BE(16) === png.readUInt32BE(20), org.logo);
+    for (const type of ['WebSite', 'SoftwareApplication']) assert.equal(nodes.find((n) => n['@type'] === type).publisher['@id'], org['@id'], `${p}: ${type}`);
+  }
+});
+
+test('the questions in the structured data are those on the page, word for word', () => {
+  const faq = page('/').split('id="faq"')[1].split('</section>')[0];
+  /* a link that stands after the last sentence is a way to go on, not part of the answer */
+  const shown = [...faq.matchAll(/<summary>([^<]+)<\/summary><p>([^]*?)<\/p>/g)].map(([, q, a]) => [q, esc(a.replace(/(?<=[.!?]) <a [^>]*>[^<]*<\/a>$/, '').replace(/<[^>]+>/g, ''))]);
+  const node = graph('/').find((n) => n['@type'] === 'FAQPage');
+  assert.deepEqual([node['@id'], node.isPartOf['@id']], [HOME + '/#faq', HOME + '/#webpage']);
+  assert.deepEqual(node.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), shown);
+  for (const q of node.mainEntity) assert.deepEqual([q['@type'], q.acceptedAnswer['@type']], ['Question', 'Answer']);
+  assert.ok(!graph('/features/').some((n) => n['@type'] === 'FAQPage'));
 });
 
 test('the app and the film in the structured data are those on the page', () => {
