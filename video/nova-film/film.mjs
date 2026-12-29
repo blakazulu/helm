@@ -3,11 +3,11 @@
      node video/nova-film/film.mjs --look 3,24.5,57       only pictures of these seconds (video/out/nova-film/look)
      node video/nova-film/film.mjs --only vertical        one format (landscape also makes the website's copy)
      node video/nova-film/film.mjs --encode               only the videos again, from the frames of the last run
-   Before it: node video/nova-film/limits.mjs. It films the usage cards and the models.
+   Before it: node video/nova-film/agents.mjs. It films the three agents of the first seconds.
    Reads  video/nova-social.json (words and times), video/social/voice/nova-voice.flac, site/media/nova and site/fonts.
      NOVA_FILM_MEDIA, NOVA_FILM_FONTS   other folders for the clips and pictures, and for the fonts
-     video/out/nova-film/in/<clip>-master.mp4 is used instead of a clip when it is there. capture.mjs --clips --master
-     makes sharper copies (1920 px wide) in video/out/site: copy them there.
+     A sharper copy (1920 px wide) is used instead of a clip when it is there: video/nova-capture/film/<clip>-master.mp4,
+     from capture.mjs --clips --master. A copy in video/out/nova-film/in/ goes before both.
    edit.js says what shows when. film.html draws one moment of it. Needs ffmpeg on PATH, and Playwright (e2e). */
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLIPS, POSTER } from './edit.js';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../..'), WORK = path.join(REPO, 'video/out/nova-film');
+const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../..'), WORK = path.join(REPO, 'video/out/nova-film'), MASTERS = path.join(REPO, 'video/nova-capture/film');
 const MEDIA = path.resolve(process.env.NOVA_FILM_MEDIA || path.join(REPO, 'site/media/nova')), FONTS = path.resolve(process.env.NOVA_FILM_FONTS || path.join(REPO, 'site/fonts'));
 const VOICE = path.join(REPO, 'video/social/voice/nova-voice.flac'), SCRIPT = path.join(REPO, 'video/nova-social.json');
 const args = process.argv.slice(2), opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : '');
@@ -31,8 +31,8 @@ const ff = (...a) => run('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...a]);
 const frames = {};
 function unpack() {
   for (const [name, files] of Object.entries(CLIPS)) {
-    const src = files.flatMap((f) => [path.join(WORK, 'in', f), path.join(MEDIA, f)]).find((f) => fs.existsSync(f));
-    if (!src) throw new Error(`no clip ${files.join(' or ')}` + (name === 'limits' ? ': run node video/nova-film/limits.mjs' : ''));
+    const src = files.flatMap((f) => [path.join(WORK, 'in', f), path.join(MASTERS, f), path.join(MEDIA, f)]).find((f) => fs.existsSync(f));
+    if (!src) throw new Error(`no clip ${files.join(' or ')}` + (name === 'agents' ? ': run node video/nova-film/agents.mjs' : ''));
     const dir = path.join(WORK, 'frames', name), stamp = path.join(dir, 'from.txt'), st = fs.statSync(src), is = `${src} ${st.size} ${st.mtimeMs}`;
     if (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== is) {
       fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });

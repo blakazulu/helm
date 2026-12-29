@@ -1,7 +1,7 @@
 // Run from the repo root: node --test tools/build-site.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,7 @@ function pageTree(dir, scriptText) {
   mkdirSync(join(dir, 'page', 'script'), { recursive: true });
   mkdirSync(join(dir, 'lib', 'xterm'), { recursive: true });
   writeFileSync(join(dir, 'lib', 'xterm', 'xterm.js'), '/* xterm */');
+  writeFileSync(join(dir, 'lib', 'README.md'), 'about the repo');
   writeFileSync(join(dir, 'page', 'order.txt'), 'head.html\nscript/010-a.js\ntail.html\n');
   writeFileSync(join(dir, 'page', 'head.html'), '<title>Nova</title>\n<script>\n');
   writeFileSync(join(dir, 'page', 'script', '010-a.js'), scriptText);
@@ -56,6 +57,7 @@ test('build rebuilds the folder and copies lib', async (t) => {
   await build({ root: ROOT, out });
   assert.ok(existsSync(join(out, 'index.html')));
   assert.ok(existsSync(join(out, 'lib/xterm/xterm.js')));
+  assert.ok(!existsSync(join(out, 'lib/README.md')));
   assert.ok(!existsSync(join(out, 'stale.txt')));
 });
 
@@ -167,13 +169,13 @@ const SITE = join(ROOT, 'site');
 const PAGES = { '/': 'index.html', '/features/': 'features/index.html' };
 const HOME = 'https://nova.esekpo.co.il';
 const page = (path) => readFileSync(join(SITE, PAGES[path]), 'utf8');
-/* made elsewhere: the demo by the build, the pictures and the film by video/ (video/nova-film, video/nova-capture) */
-const MADE = /^\/(demo\/|media\/)/;
+/* made by the build on each deploy. The pictures and the film (video/nova-capture, video/nova-film) are committed */
+const MADE = /^\/demo\//;
 
 test('every link and file on the pages exists, also the place a link points to', () => {
   for (const from of Object.keys(PAGES)) {
-    for (const [, url] of page(from).matchAll(/\s(?:href|src|poster)="([^"]+)"/g)) {
-      if (/^https:\/\//.test(url)) continue;
+    for (const [, url] of page(from).matchAll(/\s(?:href|src|poster|srcset)="([^"]+)"/g)) {
+      if (/^https:\/\//.test(url) || url.startsWith('data:')) continue;
       const u = new URL(url, HOME + from);
       if (MADE.test(u.pathname)) continue;
       if (PAGES[u.pathname]) assert.ok(!u.hash || page(u.pathname).includes(`id="${u.hash.slice(1)}"`), `${from}: ${url}`);
@@ -195,7 +197,7 @@ test('each page names itself, and the map lists them all', () => {
   for (const from of Object.keys(PAGES)) {
     assert.ok(page(from).includes(`<link rel="canonical" href="${HOME + from}">`), from);
     assert.ok(page(from).includes(`<meta property="og:url" content="${HOME + from}">`), from);
-    assert.ok(page(from).includes(`${HOME}/media/nova/share.png`), from);
+    assert.ok(page(from).includes(`${HOME}/media/nova/share.png?v=`), from);
     assert.ok(map.includes(`<loc>${HOME + from}</loc>`), from);
   }
 });
@@ -210,9 +212,87 @@ test('the pages load nothing from another server, and hold no long dashes', () =
   }
 });
 
-test('the old name is only where the pages explain it, and the old address still leads here', () => {
-  for (const from of Object.keys(PAGES)) assert.doesNotMatch(page(from).replaceAll("Had Helm, Nova's old name?", ''), /helm/i, from);
+test('the files that nova.css and nova.js name exist too', () => {
+  const css = readFileSync(join(SITE, 'nova.css'), 'utf8');
+  const urls = [...css.matchAll(/url\((\/[^)"']+)\)/g)].map((m) => m[1]);
+  assert.ok(urls.length >= 4);
+  for (const u of urls) assert.ok(existsSync(join(SITE, u)), u);
+  for (const [, id] of readFileSync(join(SITE, 'nova.js'), 'utf8').matchAll(/href='\/features\/#([^']+)'/g)) assert.ok(page('/features/').includes(`id="${id}"`), id);
+});
+
+test('a link to the site shows the new card: one version of the picture everywhere', () => {
+  const all = Object.keys(PAGES).flatMap((p) => page(p).match(/share\.png[^"]*/g));
+  assert.equal(new Set(all).size, 1, String(all));
+  assert.match(all[0], /^share\.png\?v=\d+$/);
+  assert.equal(all.length, 5);
+});
+
+test('the old name is nowhere a visitor or a search engine can see it, and the old address still leads here', () => {
+  for (const name of [...Object.values(PAGES), 'nova.css', 'nova.js', 'llms.txt', 'robots.txt', 'sitemap.xml']) assert.doesNotMatch(readFileSync(join(SITE, name), 'utf8'), /helm/i, name);
   assert.match(readFileSync(join(SITE, '_redirects'), 'utf8'), /^https:\/\/helm\.esekpo\.co\.il\/\*\s+https:\/\/nova\.esekpo\.co\.il\/:splat\s+301!/m);
+});
+
+test('the pictures with the old name lead to those of today, and no page uses one', () => {
+  const rules = readFileSync(join(SITE, '_redirects'), 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
+  /* the first rule that fits wins, so the old address stays on top */
+  assert.equal(rules[0][0], 'https://helm.esekpo.co.il/*');
+  const old = ['share.jpg', 'share-v2.png', 'icon.png', 'hero-full.webp', 'hero-narrow.webp', 'mockup-1.webp', 'mockup-2.webp', 'mockup-3.webp'].map((f) => '/media/' + f);
+  assert.deepEqual(rules.slice(1).map((r) => r[0]), old);
+  for (const [from, to, status] of rules.slice(1)) {
+    /* without the "!" Netlify serves the old file, as it still exists */
+    assert.equal(status, '301!', from);
+    assert.ok(to.startsWith('/media/nova/') && existsSync(join(SITE, to)), to);
+    for (const name of [...Object.values(PAGES), 'nova.css', 'nova.js', 'llms.txt']) assert.ok(!readFileSync(join(SITE, name), 'utf8').includes(from), `${name}: ${from}`);
+  }
+});
+
+test('the built demo does not say the old name either', async (t) => {
+  const out = join(tempDir(t), 'demo');
+  await build({ root: ROOT, out });
+  const demo = readFileSync(join(out, 'index.html'), 'utf8');
+  assert.deepEqual(demo.match(/.{0,40}helm.{0,40}/gi) ?? [], []);
+  assert.ok(demo.includes('Documents\\\\Nova\\\\Memory'));
+  /* what the build copies next to it */
+  for (const f of readdirSync(join(out, 'lib'), { recursive: true, withFileTypes: true })) {
+    if (f.isFile()) assert.doesNotMatch(readFileSync(join(f.parentPath, f.name), 'utf8'), /\bhelm\b/i, f.name);
+  }
+});
+
+test('nothing on the site comes from a mockup folder', () => {
+  for (const name of [...Object.values(PAGES), 'nova.css', 'nova.js']) assert.doesNotMatch(readFileSync(join(SITE, name), 'utf8'), /["'(]\/?(?:\.\.\/)*mockups\//, name);
+});
+
+test('the homepage has every place that nova.js looks for', () => {
+  const js = readFileSync(join(SITE, 'nova.js'), 'utf8');
+  const init = js.slice(js.indexOf('function init(){'), js.indexOf('function guidePage(){'));
+  const ids = [...init.matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]);
+  assert.ok(ids.length > 6);
+  for (const id of ids) assert.ok(page('/').includes(`id="${id}"`), id);
+  for (const c of ['hero', 'txt', 'bd', 'screen', 'spill', 'ctl', 'lost', 'con', 'cs', 'deck', 'rail', 'demo', 'slow', 'nav']) assert.match(page('/'), new RegExp(`class="${c}[" ]`), c);
+  /* and the data-* marks of the film's buttons, as its selectors write them */
+  const marks = new Set([...init.matchAll(/\[(data-[\w-]+)\]/g)].map((m) => m[1]).filter((m) => m !== 'data-t'));
+  for (const m of ['data-play', 'data-sound', 'data-captions', 'data-full', 'data-at', 'data-motion']) assert.ok(marks.has(m), 'nova.js no longer asks for ' + m);
+  for (const m of marks) assert.match(page('/'), new RegExp(`<button[^>]* ${m}[ =>]`), m);
+});
+
+test('without scripts every feature still has its words and a picture', () => {
+  const deck = page('/').split('<div class="deck">')[1].split('</section>')[0];
+  const all = deck.split(/<div><h3>/).slice(1);
+  assert.equal(all.length, 6);
+  for (const f of all) assert.match(f, /^[^<]+<\/h3><p>[^<]+<\/p><div class="(?:shot|dials)/);
+  /* nova.js puts something to try in the place of these */
+  for (const i of [0, 2, 3]) assert.ok(all[i].includes('class="shot'), all[i].slice(0, 40));
+  assert.match(page('/'), /<html lang="en" class="still">/);
+});
+
+test('the film can be used without a mouse and without sound', () => {
+  const film = page('/').split('id="film"')[1].split('</section>')[0];
+  for (const m of ['data-play', 'data-sound', 'data-captions', 'data-full']) assert.equal(film.split(new RegExp(` ${m}[ >]`)).length, 2, m);
+  assert.equal(film.match(/<button/g).length, 8);
+  for (const [b] of film.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)) assert.ok(/aria-label="[^"]+"/.test(b) || b.replace(/<[^>]+>/g, '').trim(), b);
+  assert.match(film, /<video[^>]* controls muted playsinline preload="none"/);
+  assert.match(film, /<track kind="captions" src="\/media\/nova-tour\.vtt" srclang="en" label="English" default>/);
+  assert.match(readFileSync(join(SITE, 'media/nova-tour.vtt'), 'utf8'), /^WEBVTT/);
 });
 
 test('the fonts come with their license', () => {
@@ -226,8 +306,24 @@ test("the homepage listens for the demo's own messages", () => {
   for (const m of ['nova-demo-ready', 'nova-demo-leave']) assert.ok(js.includes(m) && made.includes(m), m);
 });
 
-test("the film's chapters are those of its script", () => {
-  const { chapters } = JSON.parse(readFileSync(join(ROOT, 'video/nova-social.json'), 'utf8'));
-  const shown = [...page('/').matchAll(/data-at="([\d.]+)">([^<]+)</g)].map((m) => [Number(m[1]), m[2]]);
-  assert.deepEqual(shown, chapters.map((c) => [c.start, c.title]));
+/* one list for the page, the film, its captions and its script */
+const CHAPTERS = [[0, 'One board'], [13.5, 'Agent teams'], [29, 'Mockups and phone'], [42, 'Point and refine']];
+
+test("the film's chapters have the shared names and times", () => {
+  assert.deepEqual([...page('/').matchAll(/data-at="([\d.]+)">([^<]+)</g)].map((m) => [Number(m[1]), m[2]]), CHAPTERS);
+});
+
+const script = JSON.parse(readFileSync(join(ROOT, 'video/nova-social.json'), 'utf8'));
+test("the film's script has the same chapters", () => {
+  assert.deepEqual(script.chapters.map((c) => [c.start, c.title]), CHAPTERS);
+});
+test('the captions and the film in words say what the voice says', () => {
+  const lines = script.scenes.flatMap((x) => x.lines), clock = (t) => `00:00:${t.toFixed(3).padStart(6, '0')}`;
+  const cues = readFileSync(join(SITE, 'media/nova-tour.vtt'), 'utf8').replaceAll('\r', '').trim().split('\n\n').slice(1).map((c) => c.split('\n').slice(1));
+  assert.deepEqual(cues, lines.map((l) => [`${clock(l.from)} --> ${clock(l.to)}`, l.text]));
+  /* the words of each scene stand together, under the chapter they belong to; the last two scenes are the end */
+  const part = page('/features/').match(/id="film-text">([\s\S]*?)<\/section>/)[1], said = [...part.matchAll(/<h3>([^<]+), 0:(\d\d)<\/h3>\s*<p>([^<]+)<\/p>\s*<p><b>On screen:<\/b> [^<]{40}/g)].map((m) => [m[1], Number(m[2]), m[3]]);
+  const words = (...ids) => script.scenes.filter((x) => ids.includes(x.id)).flatMap((x) => x.lines).map((l) => l.text).join(' ');
+  assert.deepEqual(said, [...script.chapters.map((c) => [c.title, Math.floor(c.start), words(c.scene)]), ['The end', 53, words('close', 'address')]]);
+  for (const x of script.scenes) assert.ok(part.includes(`"${x.headline}"`), `the film in words leaves out the headline of ${x.id}`);
 });

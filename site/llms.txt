@@ -2,14 +2,17 @@
 
 > Nova is a free, open source (MIT) desktop terminal for Windows 10 and 11. It runs Claude Code, Codex and OpenCode side by side on one board, for experienced developers and for people who build by prompting.
 
-The app is called Nova. Its voice assistant is called Nova AI. Until December 2026 the app was called Helm.
+The app is called Nova. Its voice assistant is called Nova AI.
 
-- Agent teams: give one goal to an orchestrator, which opens builders and reviewers. A team has one builder unless "Allow multiple builders" is on. Then the default limits are 3 builders, 1 reviewer each and 8 agents in all, and each builder works in its own Git worktree. The result lands as changes that are not committed, and a push waits for the user's click.
+- Agent teams: give one goal to an orchestrator, which opens builders and reviewers. A team has one builder unless "Allow multiple builders" is on. Then the default limits are 3 builders, 1 reviewer each and 8 agents in all, and each builder works in its own Git worktree, and the plan shows as a map of tasks. The result lands as changes that are not committed, and a push waits for the user's click.
 - Nova AI: a voice assistant that arranges windows, passes work to agents, starts teams (one with several builders only after a full read-back and a spoken approval) and searches the web, in English or Hebrew. It needs the user's own Google AI key (a free one works; web search may also need a free Tavily key). What is said in a talk goes to Google, with the profile and notes it recalls and any terminal output or Claude reply the user asks about.
+- Mockups: HTML designs that an agent saves in the project's mockups folder show full size, in rounds. The user picks one, and in a team can add a wish or ask for another round.
+- Phone: a QR code opens a dev server's page or a mockup on a phone on the same Wi-Fi. A mockup needs Python on the PC, and while its server runs, anyone on that network can open its folder.
+- Permission: agent windows, and teams with several builders, start without asking before each command or change. Each agent and each such team has a switch for it. A team that Nova AI starts has it off.
 - Usage meters: the 5-hour and 7-day limits of Claude and Codex. OpenCode has none.
 - Auto model: picks the model and effort for each message in Claude Code (as a mod) and Codex, within limits the user sets. The first setup offers it for Claude Code, already switched on; for Codex it is off until turned on. A model the user names is used, unless the conversation is too long to switch.
-- Built-in browser: a panel beside the windows. Agents can use a site only after the user allows it. With Point, the user clicks something on a page and says what should change.
-- Also: terminals for every installed shell, file previews and an editor, search and replace, Git, dev servers with a phone preview, CI and deploy status, Android tools, scheduled jobs, and a backup of the Claude Code and Codex setup.
+- Built-in browser: a panel beside the windows. Agents ask before they use a site, except in a team with several builders that works without asking. With Point, the user clicks something on a page and says what should change.
+- Also: terminals for every installed shell, file previews and an editor, search and replace, Git, dev servers with a preview at phone, tablet and desktop size, CI and deploy status, Android tools, scheduled jobs, and a backup of the Claude Code and Codex setup.
 
 Good to know: the installer is not signed, and Nova starts as administrator unless that is turned off. The agents are not included: Claude Code and Codex run on the user's own accounts, OpenCode with the provider the user chose. Nova is built with Rust and Tauri 2. It is not affiliated with Anthropic, OpenAI or Google.
 

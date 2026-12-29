@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The website and the film speak of Nova only. The demo shows a made-up path with today's name, and the old pictures of the Helm site lead to their new places, so links from before the rename still work.
+- The homepage has a new one-minute film, "Every agent. One board.", with captions, a sound and motion control, and a version that works without a mouse or sound. The features page explains the film in words, and has a picture of the mockups and of the phone.
+- The site's pages keep their pictures in one place, and the sharing picture is refreshed on every page.
+- The film's voice, pictures and captions are rebuilt from one script, in vertical and landscape formats.
+
+### Fixed
+- The site's build no longer copies the README of the libraries it ships with.
+
 ## [0.25.3] - 2026-12-29
 
 ### Changed

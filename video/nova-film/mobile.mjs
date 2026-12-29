@@ -3,7 +3,7 @@
      node video/nova-film/mobile.mjs                    both files
      node video/nova-film/mobile.mjs --look 3,24.5,57   only pictures of these seconds (video/out/nova-film/look)
      node video/nova-film/mobile.mjs --encode           only the files again, from the frames of the last run
-   Before it: node video/nova-film/limits.mjs. Nothing else runs this: run it by hand after a change to the film.
+   Before it: node video/nova-film/agents.mjs. Nothing else runs this: run it by hand after a change to the film.
    Result: site/media/nova-tour-mobile.mp4 and .webp. The words, the times and the camera are those of the vertical
    social video (film.html, edit.js). Only the layout differs: no space is kept free for the buttons of social apps.
    NOVA_FILM_MEDIA, NOVA_FILM_FONTS: as in film.mjs. Needs ffmpeg on PATH, and Playwright (e2e). */
@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLIPS, POSTER } from './edit.js';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../..'), WORK = path.join(REPO, 'video/out/nova-film');
+const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../..'), WORK = path.join(REPO, 'video/out/nova-film'), MASTERS = path.join(REPO, 'video/nova-capture/film');
 const MEDIA = path.resolve(process.env.NOVA_FILM_MEDIA || path.join(REPO, 'site/media/nova')), FONTS = path.resolve(process.env.NOVA_FILM_FONTS || path.join(REPO, 'site/fonts'));
 const CUT = path.join(WORK, 'cut/mobile'), WEB = path.join(REPO, 'site/media/nova-tour-mobile'), S = JSON.parse(fs.readFileSync(path.join(REPO, 'video/nova-social.json'), 'utf8'));
 const args = process.argv.slice(2), FPS = 30, TOTAL = S.duration * FPS, PAGES = 6, look = args.includes('--look') ? args[args.indexOf('--look') + 1].split(',').map(Number) : null;
@@ -31,8 +31,8 @@ const W = 1080, H = 1320, SCALE = 0.75, CSS = `
 function unpack() {
   const n = {};
   for (const [clip, files] of Object.entries(CLIPS)) {
-    const src = files.flatMap((f) => [path.join(WORK, 'in', f), path.join(MEDIA, f)]).find((f) => fs.existsSync(f));
-    if (!src) throw new Error(`no clip ${files.join(' or ')}` + (clip === 'limits' ? ': run node video/nova-film/limits.mjs' : ''));
+    const src = files.flatMap((f) => [path.join(WORK, 'in', f), path.join(MASTERS, f), path.join(MEDIA, f)]).find((f) => fs.existsSync(f));
+    if (!src) throw new Error(`no clip ${files.join(' or ')}` + (clip === 'agents' ? ': run node video/nova-film/agents.mjs' : ''));
     const dir = path.join(WORK, 'frames', clip), stamp = path.join(dir, 'from.txt'), st = fs.statSync(src), is = `${src} ${st.size} ${st.mtimeMs}`;
     if (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== is) {
       fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });

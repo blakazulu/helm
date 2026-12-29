@@ -34,6 +34,9 @@ export function checkSource(html) {
   if (missing.length) throw new Error('the page no longer has: ' + missing.join(', '));
 }
 
+/** The app keeps its old data folder, so that nobody loses their notes. The demo only shows a made-up path, with today's name. */
+export const demoName = (html) => html.replaceAll('Documents\\\\Helm\\\\Memory', 'Documents\\\\Nova\\\\Memory');
+
 export function wrap(html, before, scene) {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -67,8 +70,9 @@ export async function build({ root, out }) {
   const scene = await readFile(join(TOOLS, 'site-scene.js'), 'utf8');
   await rm(target, { recursive: true, force: true });
   await mkdir(target, { recursive: true });
-  await cp(join(root, 'lib'), join(target, 'lib'), { recursive: true });
-  await writeFile(join(target, 'index.html'), wrap(html, before, scene));
+  /* its README is about this repo, not for visitors. The licenses go along */
+  await cp(join(root, 'lib'), join(target, 'lib'), { recursive: true, filter: (f) => !/[\\/]README\.md$/i.test(f) });
+  await writeFile(join(target, 'index.html'), wrap(demoName(html), before, scene));
 }
 
 if (startedAs(process.argv[1])) {

@@ -1,74 +1,80 @@
 {
-  "_about": "The 60-second Nova film, one script for both formats (1920 x 1080 and 1080 x 1920). Render the voice with: node video/nova-voice.mjs. You write: slot, voiceAt, headline, picture, and each line's say, text and tts. The script fills in: start, end, and every line's from and to (seconds in the film), from the rendered voice. A note is small on-screen text under the headline, not spoken.",
-  "title": "One login page, start to finish",
+  "_about": "The 60-second Nova trailer, one script for both formats (1920 x 1080 and 1080 x 1920). Render the voice with: node video/nova-voice.mjs. You write: slot, voiceAt, headline, note, picture, and each line's say, text and tts, and pause (the silence after it, in ms). The script fills in: start, end, and every line's from and to (seconds in the film), from the rendered voice. A note is small on-screen text under the headline, not spoken.",
+  "title": "Every agent. One board.",
   "duration": 60,
-  "look": "A5, dusk to dawn: the board as a film set, one camera, violet dusk at the start and warm dawn at the end. Headlines in Unbounded. Captions, notes and all other text in Mona Sans. Hard cuts only at chapter starts, smooth camera paths inside them. No music.",
+  "look": "A5, dusk to dawn: the board as a film set, one camera, violet dusk at the start and warm dawn at the end. Headlines in Unbounded. Captions, notes and all other text in Mona Sans. Hard cuts at chapter starts, and quick, smooth camera moves inside them that land on the spoken word. 'Sample data' stays in the picture. No music.",
   "voice": {
     "app": "VoiceStudio, on this PC",
-    "about": "Designed voice, not a clone of a person: young adult man, American accent. The user's pick for the earlier one-minute video. Which saved voice that is on this PC is not kept here: nova-voice.mjs takes it from NOVA_VOICE_PROFILE.",
+    "about": "High-energy trailer read. Designed voice, not a clone of a person: young adult man, American accent. Which saved voice that is on this PC is not kept here: nova-voice.mjs takes it from NOVA_VOICE_PROFILE. The energy comes from the reference take, an excited line in the same designed voice, which every scene copies.",
+    "reference": "Whoa, look at this! Every agent, one board, and it's all moving at once! You want it built? Say the word. Boom! Let's go!",
     "seed": 101,
-    "speed": 0.96,
+    "speed": 1,
     "steps": 64,
-    "pause": 300
+    "pause": 260
   },
   "chapters": [
     {
-      "scene": "ask",
-      "title": "Ask Nova AI",
+      "scene": "board",
+      "title": "One board",
       "start": 0
     },
     {
       "scene": "team",
-      "title": "A team builds it",
+      "title": "Agent teams",
       "start": 13.5
     },
     {
-      "scene": "usage",
-      "title": "Usage and Auto model",
+      "scene": "mockups",
+      "title": "Mockups and phone",
       "start": 29
     },
     {
-      "scene": "browser",
-      "title": "Point at the page",
+      "scene": "point",
+      "title": "Point and refine",
       "start": 42
     }
   ],
   "scenes": [
     {
-      "id": "ask",
+      "id": "board",
       "slot": 13.5,
-      "voiceAt": 0.5,
-      "headline": "Say what you want built.",
+      "voiceAt": 0.35,
+      "headline": "Every agent. One board.",
+      "note": "Nova AI is optional and needs your own free Google AI key.",
       "lines": [
         {
-          "say": "You need a login page.",
-          "text": "You need a login page.",
-          "from": 0.5,
-          "to": 1.64
+          "say": "Stop hunting through terminals!",
+          "text": "Stop hunting through terminals!",
+          "pause": 450,
+          "from": 0.35,
+          "to": 2.74
         },
         {
-          "say": "So say it.",
-          "text": "So say it.",
-          "from": 1.64,
-          "to": 3.24
+          "say": "Claude Code, Codex and OpenCode.",
+          "text": "Claude Code, Codex and OpenCode.",
+          "pause": 200,
+          "from": 2.74,
+          "to": 4.77
         },
         {
-          "say": "Nova AI is the voice inside Nova.",
-          "text": "Nova AI is the voice inside Nova.",
-          "from": 3.24,
-          "to": 5.72
+          "say": "Every agent. One board!",
+          "text": "Every agent. One board!",
+          "pause": 550,
+          "from": 4.77,
+          "to": 7.16
         },
         {
-          "say": "Ask for two builders, and she reads back the goal, the project and the agents.",
-          "text": "Ask for two builders, and she reads back the goal, the project and the agents.",
-          "from": 5.72,
-          "to": 10.16
+          "say": "Need a login page? Say the word.",
+          "text": "Need a login page? Say the word.",
+          "pause": 300,
+          "from": 7.16,
+          "to": 9.64
         },
         {
-          "say": "It starts when you approve.",
-          "text": "It starts when you approve.",
-          "from": 10.16,
-          "to": 11.88
+          "say": "Nova AI lines up your whole team, and you give the go!",
+          "text": "Nova AI lines up your whole team, and you give the go!",
+          "from": 9.64,
+          "to": 12.11
         }
       ],
       "picture": {
@@ -77,169 +83,180 @@
           "ai.mp4",
           "ai.webp"
         ],
-        "action": "0 s: the board at dusk, the camera already moving in slowly. From the second line it goes on to Nova AI. Her words show as a short talk: You: 'Start a team with two builders in nebula-app: build a login page.' Nova AI: the goal, nebula-app, the agents, up to 2 builders. You: 'I approve starting.' Keep the two builders in the words: only a team with several builders is read back and approved. The last line lands with 'It starts when you approve.'",
-        "landscape": "Headline centered above the board. The whole board first, then Nova AI and the talk right of the middle.",
-        "vertical": "Headline on top, Nova AI in the middle, the talk under her. The board is cropped to its right side at the start. Captions above the bottom 320 px, which social apps cover."
+        "action": "The board at dusk, the camera already moving. On the agents' names, touch the Claude Code, Codex and OpenCode windows one after the other. On 'One board!' pull back to the whole board. From 'Need a login page?' go to Nova AI and her short talk about the login page. 'You give the go' lands on the user's approval: the team starts only after it.",
+        "landscape": "Headline centered above the board, then Nova AI and the talk right of the middle.",
+        "vertical": "Headline on top, one window at a time for the names, then Nova AI with the talk under her. Captions above the bottom 320 px, which social apps cover."
       },
       "start": 0,
       "end": 13.5,
       "voice": {
-        "from": 0.5,
-        "to": 11.88
-      },
-      "note": "Nova AI needs your own free Google AI key."
+        "from": 0.35,
+        "to": 12.11
+      }
     },
     {
       "id": "team",
       "slot": 15.5,
-      "voiceAt": 0.4,
-      "headline": "One goal in. Reviewed work out.",
+      "voiceAt": 0.35,
+      "headline": "One goal in. A whole team on it.",
       "lines": [
         {
-          "say": "An orchestrator splits the goal into tasks.",
-          "text": "An orchestrator splits the goal into tasks.",
-          "from": 13.9,
-          "to": 16.64
+          "say": "Now watch them move!",
+          "text": "Now watch them move!",
+          "pause": 450,
+          "from": 13.85,
+          "to": 15.43
         },
         {
-          "say": "Builders work side by side, each in its own copy of the project.",
-          "text": "Builders work side by side, each in its own copy of the project.",
-          "from": 16.64,
-          "to": 20.7
+          "say": "One goal becomes a live map of tasks.",
+          "text": "One goal becomes a live map of tasks.",
+          "pause": 350,
+          "from": 15.43,
+          "to": 18.06
         },
         {
-          "say": "Reviewers check what they made.",
-          "text": "Reviewers check what they made.",
-          "from": 20.7,
-          "to": 22.42
+          "say": "Builders work side by side.",
+          "text": "Builders work side by side.",
+          "pause": 550,
+          "from": 18.06,
+          "to": 20.21
         },
         {
-          "say": "If one agent needs an answer, it asks you, while the others keep going.",
-          "text": "If one agent needs an answer, it asks you, while the others keep going.",
-          "from": 22.42,
-          "to": 26.26
+          "say": "One has a question? You answer. The rest keep going!",
+          "text": "One has a question? You answer. The rest keep going!",
+          "pause": 500,
+          "from": 20.21,
+          "to": 23.52
         },
         {
-          "say": "And nothing is pushed until you click.",
-          "text": "And nothing is pushed until you click.",
-          "from": 26.26,
-          "to": 28.36
+          "say": "Reviewers check the work.",
+          "text": "Reviewers check the work.",
+          "pause": 750,
+          "from": 23.52,
+          "to": 25.74
+        },
+        {
+          "say": "And the push? That is always your call.",
+          "text": "And the push? That is always your call.",
+          "from": 25.74,
+          "to": 27.55
         }
       ],
       "picture": {
         "media": [
-          "ai.mp4",
           "teams.mp4",
+          "teams.webp",
           "teams-done.webp"
         ],
-        "action": "The team opens and plans (the end of ai.mp4), then teams.mp4: the builders, a reviewer that has reported, and the question at the top. On 'it asks you', one click on an answer. That click answers the agent and is not a push. The last line is over the team's result, which says 'Nothing is pushed.', with no click in it.",
-        "landscape": "Almost the whole team at first. The camera moves in on the reviewer, then to the question and its answers, then to the result.",
-        "vertical": "The camera goes across the team: the orchestrator, then builder 1. It moves in on the list with both builders and the reviewer, then goes from the question to its answers, and ends on the result."
+        "action": "The current team map (round 103 C), not the old tree. The whole map on 'a live map of tasks', across the task cards on 'side by side', then the popup under the plan with the builder's question and one click on an answer. Then a card in review. The last line is over the result with the push still waiting: no click on Push.",
+        "landscape": "The whole map first, then in on the cards, the question, the review and the result.",
+        "vertical": "Follow the map from the goal to its cards, then the question fills the width, then the review and the result."
       },
       "start": 13.5,
       "end": 29,
       "voice": {
-        "from": 13.9,
-        "to": 28.36
+        "from": 13.85,
+        "to": 27.55
       }
     },
     {
-      "id": "usage",
-      "slot": 6.5,
-      "voiceAt": 0.4,
-      "headline": "See the limit coming.",
+      "id": "mockups",
+      "slot": 13,
+      "voiceAt": 0.35,
+      "headline": "Pick it. Then try it on your phone.",
+      "note": "Phone and PC on the same Wi-Fi.",
       "lines": [
         {
-          "say": "Usage meters show how much of your Claude and Codex limits is gone,",
-          "text": "Usage meters show how much of your Claude and Codex limits is gone,",
-          "from": 29.4,
-          "to": 32.52
+          "say": "Which sign-in page feels right?",
+          "text": "Which sign-in page feels right?",
+          "pause": 350,
+          "from": 29.35,
+          "to": 31.49
         },
         {
-          "say": "and when each one starts over.",
-          "text": "and when each one starts over.",
-          "from": 32.52,
-          "to": 34.1
+          "say": "Don't guess!",
+          "text": "Don't guess!",
+          "pause": 400,
+          "from": 31.49,
+          "to": 32.89
+        },
+        {
+          "say": "Open the designs, flip through them, and pick your favorite.",
+          "text": "Open the designs, flip through them, and pick your favorite.",
+          "pause": 700,
+          "from": 32.89,
+          "to": 36.62
+        },
+        {
+          "say": "Now scan the code with your phone.",
+          "text": "Now scan the code with your phone.",
+          "pause": 600,
+          "from": 36.62,
+          "to": 38.77
+        },
+        {
+          "say": "And there it is. Your page, in your hand!",
+          "text": "And there it is. Your page, in your hand!",
+          "from": 38.77,
+          "to": 40.83
         }
       ],
       "picture": {
         "media": [
-          "limits-master.mp4 (filmed by video/nova-film/limits.mjs)"
+          "mockups.mp4",
+          "mockups.webp",
+          "phone.webp"
         ],
-        "action": "Real clicks on the two meters in Nova's top bar: Claude's card opens, then Codex's, each with 5 hours, 7 days and when they start over. Red only from 80%.",
-        "landscape": "One card at a time, with both meters in view above it.",
-        "vertical": "One card at a time, close up, with the meters above it."
+        "action": "mockups.mp4 shows both halves. First the sign-in designs in Nova's preview window: change design on 'Open the designs', settle on one on 'pick your favorite'. On 'scan the code' the Phone tab with its QR code. On 'there it is' the chosen page at phone size.",
+        "landscape": "The preview window nearly fills the width, then in on the QR code, then the phone.",
+        "vertical": "The design fills the frame, then the QR code, then the phone as large as it goes."
       },
       "start": 29,
-      "end": 35.5,
-      "voice": {
-        "from": 29.4,
-        "to": 34.1
-      }
-    },
-    {
-      "id": "auto",
-      "slot": 6.5,
-      "voiceAt": 0.3,
-      "headline": "A model for every message.",
-      "lines": [
-        {
-          "say": "Turn on Auto model, and it picks the model and effort for each message,",
-          "text": "Turn on Auto model, and it picks the model and effort for each message,",
-          "from": 35.8,
-          "to": 39.32
-        },
-        {
-          "say": "from the ones you allow.",
-          "text": "from the ones you allow.",
-          "from": 39.32,
-          "to": 40.85
-        }
-      ],
-      "picture": {
-        "media": [
-          "limits-master.mp4 (filmed by video/nova-film/limits.mjs)"
-        ],
-        "action": "The same clip goes on without a cut: a click on the gear in Claude's window opens the models Auto model may use, with their switches and effort sliders. On 'from the ones you allow', a click turns Fable on. Say nothing on screen that suggests Auto model is on from the start: it is a choice.",
-        "landscape": "Headline centered above the panel. The camera moves in on the switch that is clicked.",
-        "vertical": "The panel nearly fills the width, headline on top. The camera moves in on the switch that is clicked."
-      },
-      "start": 35.5,
       "end": 42,
       "voice": {
-        "from": 35.8,
-        "to": 40.85
+        "from": 29.35,
+        "to": 40.83
       }
     },
     {
-      "id": "browser",
+      "id": "point",
       "slot": 11,
-      "voiceAt": 0.4,
+      "voiceAt": 0.35,
       "headline": "Point at it. Say what should change.",
       "lines": [
         {
-          "say": "Now open the page, right beside your agents.",
-          "text": "Now open the page, right beside your agents.",
-          "from": 42.4,
-          "to": 44.84
+          "say": "That sign-in button? Way too small!",
+          "text": "That sign-in button? Way too small!",
+          "pause": 400,
+          "from": 42.35,
+          "to": 44.76
         },
         {
-          "say": "Button too small?",
-          "text": "Button too small?",
-          "from": 44.84,
-          "to": 46.52
+          "say": "Don't explain where it is.",
+          "text": "Don't explain where it is.",
+          "pause": 250,
+          "from": 44.76,
+          "to": 46.37
         },
         {
-          "say": "Point at it, and write what should change.",
-          "text": "Point at it, and write what should change.",
-          "from": 46.52,
-          "to": 49.14
+          "say": "Just point at it!",
+          "text": "Just point at it!",
+          "pause": 500,
+          "from": 46.37,
+          "to": 47.98
         },
         {
-          "say": "Your agent gets the note, and the exact place.",
-          "text": "Your agent gets the note, and the exact place.",
-          "from": 49.14,
-          "to": 51.84
+          "say": "Write what should change,",
+          "text": "Write what should change,",
+          "pause": 0,
+          "from": 47.98,
+          "to": 49.13
+        },
+        {
+          "say": "and your agent gets the note, and the exact spot to fix!",
+          "text": "and your agent gets the note, and the exact spot to fix!",
+          "from": 49.13,
+          "to": 51.85
         }
       ],
       "picture": {
@@ -248,22 +265,22 @@
           "point.webp",
           "point-sent.webp"
         ],
-        "action": "The login page in Nova's browser. Click Point, click the Sign in button, type 'Make this button bigger', click Send to Claude. The note arrives in Claude's window with the exact place, and Claude starts. It ends there: no bigger button is shown, because the clip has no finished edit.",
-        "landscape": "Claude's window at the left and the page at the right, both in view. The camera moves in on the button and the note, then to Claude's window.",
+        "action": "The login page in Nova's browser. In on the small Sign in button at once. On 'point at it' the click on Point and on the button, then the note is typed, then Send to Claude. The note arrives in Claude's window with the exact place. No bigger button is shown unless the clip has the finished edit.",
+        "landscape": "Claude's window at the left and the page at the right. In on the button and the note, then to Claude's window.",
         "vertical": "The page fills the frame, then the camera moves to Claude's window for the last line."
       },
       "start": 42,
       "end": 53,
       "voice": {
-        "from": 42.4,
-        "to": 51.84
+        "from": 42.35,
+        "to": 51.85
       }
     },
     {
       "id": "close",
       "slot": 3.3,
-      "voiceAt": 0.4,
-      "headline": "You direct.",
+      "voiceAt": 0.3,
+      "headline": "Every agent. One board.",
       "card": [
         "Nova",
         "Free and open source, for Windows 10 and 11",
@@ -271,10 +288,10 @@
       ],
       "lines": [
         {
-          "say": "Nova. Free and open source, for Windows.",
-          "text": "Nova. Free and open source, for Windows.",
-          "from": 53.4,
-          "to": 55.45
+          "say": "Nova! Free and open source, for Windows!",
+          "text": "Nova! Free and open source, for Windows!",
+          "from": 53.3,
+          "to": 55.33
         }
       ],
       "picture": {
@@ -289,15 +306,16 @@
       "start": 53,
       "end": 56.3,
       "voice": {
-        "from": 53.4,
-        "to": 55.45
+        "from": 53.3,
+        "to": 55.33
       }
     },
     {
       "id": "address",
       "slot": 3.7,
-      "voiceAt": 0.2,
-      "headline": "You direct.",
+      "voiceAt": 0.1,
+      "speed": 0.84,
+      "headline": "Every agent. One board.",
       "card": [
         "Nova",
         "Free and open source, for Windows 10 and 11",
@@ -305,11 +323,11 @@
       ],
       "lines": [
         {
-          "say": "nova dot esekpo dot co dot I L.",
-          "tts": "Nova dot E Sek Po, dot co, dot eye el.",
-          "text": "nova.esekpo.co.il",
-          "from": 56.5,
-          "to": 58.67
+          "say": "Get it at nova dot esekpo dot co dot I L.",
+          "tts": "Get it at Nova dot, E Sek Po, dot co, dot I L.",
+          "text": "Get it at nova.esekpo.co.il",
+          "from": 56.4,
+          "to": 58.86
         }
       ],
       "picture": {
@@ -324,11 +342,11 @@
       "start": 56.3,
       "end": 60,
       "voice": {
-        "from": 56.5,
-        "to": 58.67
+        "from": 56.4,
+        "to": 58.86
       },
-      "speed": 0.85
+      "seed": 42
     }
   ],
-  "transcript": "You need a login page. So say it. Nova AI is the voice inside Nova. Ask for two builders, and she reads back the goal, the project and the agents. It starts when you approve. An orchestrator splits the goal into tasks. Builders work side by side, each in its own copy of the project. Reviewers check what they made. If one agent needs an answer, it asks you, while the others keep going. And nothing is pushed until you click. Usage meters show how much of your Claude and Codex limits is gone, and when each one starts over. Turn on Auto model, and it picks the model and effort for each message, from the ones you allow. Now open the page, right beside your agents. Button too small? Point at it, and write what should change. Your agent gets the note, and the exact place. Nova. Free and open source, for Windows. nova.esekpo.co.il"
+  "transcript": "Stop hunting through terminals! Claude Code, Codex and OpenCode. Every agent. One board! Need a login page? Say the word. Nova AI lines up your whole team, and you give the go! Now watch them move! One goal becomes a live map of tasks. Builders work side by side. One has a question? You answer. The rest keep going! Reviewers check the work. And the push? That is always your call. Which sign-in page feels right? Don't guess! Open the designs, flip through them, and pick your favorite. Now scan the code with your phone. And there it is. Your page, in your hand! That sign-in button? Way too small! Don't explain where it is. Just point at it! Write what should change, and your agent gets the note, and the exact spot to fix! Nova! Free and open source, for Windows! Get it at nova.esekpo.co.il"
 }

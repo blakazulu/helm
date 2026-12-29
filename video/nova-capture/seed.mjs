@@ -53,25 +53,71 @@ __cap.codex=async function(cwd,box,ask,lines,task){
     return{onData(f){out=f;t=setInterval(draw,600);draw();},onState(){},onExit(){},onError(){},kill(){clearInterval(t);},write(){},type(){},resize(c,r){W=c;H=r;draw();}};};
   const t=await aiOpen('codex',cwd,box);makeSession=was;aiState(t,'working');return t;};
 
-/* ---- a team with several builders: the demo's own run. A window that changes its size says its lines again, so no word is cut ---- */
-/* its goal is a login page here: the same steps, with other words */
-__cap.words=[['Limit login to 5 tries a minute','Login page'],['limit login to 5 tries a minute','login page'],['Login history page','Sign-in on the server'],['login history page','sign-in on the server'],
-  ['Should the history be a table or a timeline?','How long should a sign-in last?'],['A table','30 days'],['A timeline','Until the browser closes'],['src/pages/history/page.ts','src/routes/session.ts'],['src/pages/history','src/routes'],
-  ['src/auth/limit.ts','src/pages/login.tsx'],['src/auth/login.ts','src/pages/login.css'],['src/auth','src/pages'],['can the limit be got around','does it work with a keyboard'],['does it show every login','does a wrong password stay out'],
-  ['Login stops after 5 tries a minute, and there is a page with the login history.','The login page works, and a sign-in lasts until the browser closes.']];
-__cap.word=x=>typeof x==='string'?__cap.words.reduce((s,[a,b])=>s.replaceAll(a,b),x):x;
-__cap.reword=o=>{for(const k of Object.keys(o)){if(k==='t'||k==='id'||k==='goal')continue;const v=o[k];if(typeof v==='string')o[k]=__cap.word(v);else if(v&&typeof v==='object'&&(Array.isArray(v)||Object.getPrototypeOf(v)===Object.prototype))__cap.reword(v);}};
-(()=>{const run=TMR.demo;TMR.demo=()=>run().map(s=>{const f=s.f;s.say=s.say.map(([id,x])=>[id,__cap.word(x)]);return{...s,f:S=>{for(const [id,x] of s.say)(__cap.said[id]??=[]).push(x);const r=f(S);for(const k of ['tasks','agents','asks','work','put'])if(S[k])__cap.reword(S[k]);if(S.sum)S.sum=__cap.word(S.sum);setTimeout(__cap.retell,320);return r;}};});
-  __cap.retell=()=>{if(!TT)return;for(const a of TT.agents){const t=a.t,l=__cap.said[a.id];if(!t?.term||!t.ttQuiet||!l)continue;
-    if(!t.__fit){t.__fit=true;let w=0;t.term.onResize(()=>{clearTimeout(w);w=setTimeout(__cap.retell,30);});}
-    t.term.write('\x1b[2J\x1b[3J\x1b[H'+l.flatMap(x=>[...x.split(/\r?\n/).flatMap(y=>__cap.fit('  '+y.replace(/^ {2}(?=\S)/,''),t.term.cols-1)),'']).join('\r\n'));}};})();
-__cap.team=async function(goal,ms,began=17*60000+12000){TT_DEMO_MS=ms;__cap.said={};const T=await teamStart(DEMO_ROOT,goal,{manager:'claude',builder:'claude',reviewer:'codex'},0,'npm test',null,{lim:{builders:2,reviewers:1,all:5}});
+/* ---- a team with several builders: Nova's own demo run (ttDemo) with the steps of a login page. Its map, cards, questions and end are
+   the page's own code; only the plan, the words and the times are made up. A window that changes its size says its lines again, so no
+   word is cut ---- */
+/* one plan in every clip, so they can follow each other: ai ends when tasks 1 and 2 begin, teams starts when task 2 asks, and mockups
+   when both are merged and task 3 asks */
+__cap.tasks=[['1','Page layout','src/layout',[]],['2','Sign-in on the server','src/routes',[]],['3','Login page','src/pages/login',['1']],['4','Password reset','src/pages/reset',['2']],['5','Try it all together','tests',['3','4']]];
+__cap.designs=['a-quiet','b-split','c-night'];
+/* doing: what the cockpit reads off each agent's screen, on its card */
+__cap.doing={};
+__cap.steps=function(kind){
+  const at=(S,id)=>S.agents.find(a=>a.id===id),task=(S,id)=>S.tasks.find(t=>t.id===id),FILES_OF={b1:['src/layout/page.tsx'],b2:['src/routes/session.ts'],b3:['src/pages/login/page.tsx','src/pages/login/page.css'],b4:['src/pages/reset/page.tsx'],b5:['tests/login.test.ts']};
+  const agent=(S,id,role,opener,more)=>{S.agents.push({id,role,opener,t:null,task:'',dir:'',box:[],out:[],waits:'',round:0,mark:0,opens:0,told:0,quiet:0,since:0,last:'',...more});return id;};
+  /* builder i takes task i */
+  const build=(i,doing)=>S=>{const t=task(S,String(i));t.st='now';t.by='b'+i;__cap.doing['b'+i]=doing;return[agent(S,'b'+i,'builder','o',{task:t.id,step:'building'})];};
+  const check=i=>S=>{at(S,'b'+i).step='checking';__cap.doing['b'+i]='Running npm test';};
+  const review=(i,r,look)=>S=>{Object.assign(at(S,'b'+i),{step:'review',round:1});return[agent(S,'r'+r,'reviewer','b'+i,{task:String(i),step:'reading',look})];};
+  const merged=i=>S=>{at(S,'b'+i).step='merged';task(S,String(i)).st='done';S.work.push(...FILES_OF['b'+i]);};
+  const all=(...l)=>S=>l.flatMap(f=>f(S)||[]),name=i=>__cap.tasks[i-1][1].toLowerCase(),starts=i=>['b'+i,'Task: '+name(i)],reads=(r,i)=>['r'+r,'Reading '+FILES_OF['b'+i][0]],passed=(i,n)=>['b'+i,'Check passed, '+n+' tests. Opened a reviewer.'];
+  const plan={say:[['o','The plan has 5 tasks. 1 and 2 can start now.\r\n'+__cap.tasks.map(t=>'  '+t[0]+'. '+t[1]).join('\r\n')]],f:S=>{S.tasks=__cap.tasks.map(([id,title,f,needs])=>({id,title,task:title,files:[f],needs,st:'next',by:'',round:0}));at(S,'o').step='watching';}};
+  const two={say:[['o','Opened builder 1 and builder 2.'],starts(1),starts(2)],f:all(build(1,'Writing the page frame'),build(2,'Writing the session route'))};
+  const three={say:[['o','Task 1 is merged. Opened builder 3.'],starts(3),['b3','Reading the page layout']],leave:['b1'],f:all(merged(1),build(3,'Writing the form'))};
+  if(kind==='mockups')return[plan,two,three,
+    {say:[['o','Task 2 is merged. Opened builder 4.'],starts(4)],leave:['b2'],f:all(merged(2),build(4,'Writing the email'))},
+    {say:[['b3','Saved 3 designs of the login page in mockups.\r\n  Stopped until you choose.'],['o','Builder 3 waits for the user. Builder 4 goes on.']],f:S=>{
+      const files=__cap.designs.map(n=>({file:'mockups/'+n+'.html',at:'mockups/Login-page/'+n+'.html'}));TMR.askUser(S,at(S,'b3'),null,{kind:'mockups',files,at:Date.now()});}},
+    {hold:true,say:[['b3','The user chose. Building it.']],f:()=>{}}];
+  /* a run that ends before its goal would say why: ai is held long before these two */
+  return[plan,two,...kind==='ai'?[{say:[],f:()=>{}},{say:[],f:()=>{}}]:[three,
+    {say:[['b2','How long should a sign-in last?\r\n  Stopped until you answer.'],['o','Builder 2 waits for the user. Builder 3 goes on.']],f:S=>{TMR.askUser(S,at(S,'b2'),null,{kind:'ask',text:'How long should a sign-in last?',choices:['30 days','Until the browser closes'],at:Date.now()});}},
+    {hold:true,say:[['b2','The user answered. Building it.\r\n  Wrote src/routes/session.ts']],f:check(2)},
+    {say:[passed(2,14),reads(1,2)],f:review(2,1,'does a wrong password stay out')},
+    {say:[['o','Task 2 is merged, and the check passed. Opened builder 4.'],starts(4)],leave:['r1','b2'],f:all(merged(2),build(4,'Writing the email'))},
+    {say:[passed(3,17),reads(2,3)],f:all(review(3,2,'does it work with a keyboard'),check(4))},
+    {say:[passed(4,19),reads(3,4),['o','Task 3 is merged, and the check passed.']],leave:['r2','b3'],f:all(merged(3),review(4,3,'can an old link be used twice'))},
+    {say:[['o','Task 4 is merged, and the check passed. Opened builder 5.'],starts(5)],leave:['r3','b4'],f:all(merged(4),build(5,'Signing in as a test user'))},
+    {say:[passed(5,21),reads(4,5)],f:review(5,4,'does every step have a test')},
+    {say:[['o','Task 5 is merged, and the check passed on all the work together.']],leave:['r4','b5'],f:merged(5)},
+    {say:[['o','The goal is met.']],f:S=>{Object.assign(S,{st:'met',put:[...S.work],sum:'The login page works, and a sign-in lasts until the browser closes. 21 tests pass.'});at(S,'o').step='finishing';}}]];};
+TMR.demo=()=>__cap.steps(__cap.kind).map(s=>({...s,f:S=>{for(const [id,x] of s.say)(__cap.said[id]??=[]).push(x);const r=s.f(S);setTimeout(__cap.retell,320);return r;}}));
+/* the demo's windows say "Working in the team": here it is what each one does, as the app reads it off a real agent's screen */
+(()=>{const of=ckOf;ckOf=t=>{const g=of(t),d=t.tm&&__cap.doing[t.tm];if(d&&g.st==='working')g.task=d;return g;};})();
+__cap.retell=()=>{if(!TT)return;for(const a of TT.agents){const t=a.t,l=__cap.said[a.id];if(!t?.term||!t.ttQuiet||!l)continue;
+  if(!t.__fit){t.__fit=true;let w=0;t.term.onResize(()=>{clearTimeout(w);w=setTimeout(__cap.retell,30);});}
+  t.term.write('\x1b[2J\x1b[3J\x1b[H'+l.flatMap(x=>[...x.split(/\r?\n/).flatMap(y=>__cap.fit('  '+y.replace(/^ {2}(?=\S)/,''),t.term.cols-1)),'']).join('\r\n'));}};
+/* kind: ai, teams or mockups. ms: from one step to the next, a number that no other timer of the page has (what is held
+   is known by it). __cap.pace changes it while the run is held */
+__cap.team=async function(kind,ms,began=23*60000+8000){__cap.kind=kind;TT_DEMO_MS=ms;__cap.said={};__cap.doing={};const T=await teamStart(DEMO_ROOT,'Build a login page',{manager:'claude',builder:'claude',reviewer:'codex'},0,'npm test',null,{lim:{builders:2,reviewers:1,all:5}});
   /* a run of a real length: the clip shows its end */
   T.began=Date.now()-began;return true;};
+__cap.pace=ms=>{TT_DEMO_MS=ms;};
+/* the project's own mockups folder has the designs, as after a real team copied them there */
+__cap.mocks=o=>{for(const [n,x] of Object.entries(o)){const k='nebula-app/mockups/Login-page/'+n+'.html';FILES[k]=ORIG[k]=x;}};
+/* a mockup that is served shows the file itself, as the app does (the demo has another sample page there). The address is made up and nothing
+   listens: no server runs and no phone is reached */
+(()=>{const page=svDemoPage;svDemoPage=t=>{let f='';try{f=FILES['nebula-app/mockups'+decodeURIComponent(new URL(t.pv.url).pathname)];}catch{}return f?pvSrcdoc(f,false):page(t);};svFreePort=()=>8124;})();
 
 /* the made-up run can be held between two steps (__cap.held), so a scene is set before it is filmed; go: on it goes */
 (()=>{const later=window.setTimeout;window.setTimeout=(f,ms,...a)=>ms===TT_DEMO_MS&&TT?later(()=>{if(__cap.held)__cap.step=f;else f();},ms):later(f,ms,...a);
   __cap.go=()=>{const f=__cap.step;__cap.held=false;__cap.step=null;f?.();};})();
+
+/* ---- the login page as the team built it: the picked design (designs/b-split.html) in the narrow panel, with a button that is too small.
+   Only the look of the demo's page: its words and what it does stay ---- */
+(()=>{const hill="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 220" preserveAspectRatio="xMidYMax slice"><circle cx="318" cy="84" r="62" fill="#ff9f7a"/><circle cx="318" cy="84" r="33" fill="#ffe2b8"/><path d="M0 130C150 60 260 80 390 135S620 175 700 110V220H0Z" fill="#3c2280"/><path d="M0 178C120 130 240 130 360 178S600 212 700 180V220H0Z" fill="#231653"/></svg>');
+  const css='header{height:124px;align-items:flex-start!important;border:0!important;color:#fff;background:url("'+hill+'") center bottom/cover,linear-gradient(#5b3bb8,#e88aa0)}header b{font-size:18px}main{margin:24px auto 0!important}h1{font-size:32px!important;letter-spacing:-.025em}p{margin-bottom:18px!important}input{height:44px!important;border-color:#ddd5e4!important;border-radius:14px!important;background:#f6f3f8}.go{width:auto!important;height:30px!important;padding:0 16px;border-radius:99px!important;background:#d9482b!important;font-size:13px!important}';
+  const paint=BR_DEMO.paint;BR_DEMO.paint=(el,t)=>{paint(el,t);const r=el.shadowRoot;if(!r||!r.querySelector('.go')||r.querySelector('.b-split'))return;const s=document.createElement('style');s.className='b-split';s.textContent=css;r.append(s);};})();
 
 /* ---- an agent on a page: the demo's page answers the calls, with the pointer the app draws there (POINTER in browser.rs) ---- */
 (()=>{const at=n=>{const r=BR.el.querySelector('.br-demo').shadowRoot;return[r,[r.querySelector('input'),r.querySelector('input[type=password]'),r.querySelector('.go')][n-1]];},wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -84,9 +130,9 @@ __cap.team=async function(goal,ms,began=17*60000+12000){TT_DEMO_MS=ms;__cap.said
     if(a.what==='open'){await act.call(this,id,ok,a);await wait(700);return{text:'Page: Nebula\n[1] input Email\n[2] password Password\n[3] button Sign in',at:ok};}
     if(a.what!=='type'&&a.what!=='click')return{text:'',at:ok};
     const [r,e]=at(a.n);await aim(r,e,a.color);
-    if(a.what==='type'){e.style.cssText='outline:2px solid #4b45d6;outline-offset:-1px';for(const c of a.text){e.value+=c;await wait(34);}e.style.cssText='';return{text:'[1] input Email\n[2] password Password\n[3] button Sign in',at:ok};}
+    if(a.what==='type'){e.style.cssText='outline:2px solid #5b3bb8;outline-offset:-1px';for(const c of a.text){e.value+=c;await wait(34);}e.style.cssText='';return{text:'[1] input Email\n[2] password Password\n[3] button Sign in',at:ok};}
     e.style.filter='brightness(.8)';await wait(160);
-    r.querySelector('main').outerHTML='<main style="max-width:520px"><h1>Welcome back, Sam</h1><p>Your projects</p>'+[['Aurora','Deployed 2 hours ago'],['Comet','3 open tasks'],['Orbit','Draft']].map(([n,s])=>'<div style="display:flex;align-items:center;gap:14px;padding:15px 16px;margin-bottom:10px;border:1px solid #e2e2ea;border-radius:11px"><i style="width:30px;height:30px;border-radius:8px;background:#4b45d6"></i><b style="font-weight:600">'+n+'</b><span style="margin-left:auto;color:#5b5e6d">'+s+'</span></div>').join('')+'</main>';
+    r.querySelector('main').outerHTML='<main style="max-width:520px"><h1>Welcome back, Sam</h1><p>Your projects</p>'+[['Aurora','Deployed 2 hours ago'],['Comet','3 open tasks'],['Orbit','Draft']].map(([n,s])=>'<div style="display:flex;align-items:center;gap:14px;padding:15px 16px;margin-bottom:10px;border:1px solid #e2e2ea;border-radius:11px"><i style="width:30px;height:30px;border-radius:8px;background:#5b3bb8"></i><b style="font-weight:600">'+n+'</b><span style="margin-left:auto;color:#5b5e6d">'+s+'</span></div>').join('')+'</main>';
     r.querySelector('header').innerHTML='<b>Nebula</b><a>Projects</a><a>Sam</a>';return{text:'Page: Nebula, your projects',at:ok,name:'Sign in'};};
   let n=1e6;__cap.use=(t,tool,x)=>new Promise(res=>{const say=tmSay;tmSay=(w,s)=>{tmSay=say;w.tmHold=null;res(s);};t.tmHold={n:++n};brCall(t,'browser_'+tool,x);});})();
 

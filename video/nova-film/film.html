@@ -13,7 +13,7 @@ h1{font:620 60px/1.06 Unbounded;letter-spacing:-.045em;text-wrap:balance}
 #note{margin-top:14px;font-size:27px;color:#d8cfec}
 #cap{position:absolute;display:flex;justify-content:center}
 #cap span{background:#0d0726e0;color:#fff;border-radius:18px;font-weight:600;text-align:center;text-wrap:balance}
-#tag{position:absolute;font-size:20px;color:#fff;background:#0d0726c0;border-radius:9px;padding:3px 11px 5px}
+#tag{position:absolute;white-space:nowrap;font-size:20px;color:#fff;background:#0d0726c0;border-radius:9px;padding:3px 11px 5px}
 .day{color:#1d1236}.day #note{color:#43365e}
 #end{position:absolute;left:0;right:0;text-align:center;color:#1d1236}
 #end div{display:flex;justify-content:center;align-items:center;gap:22px;margin-bottom:26px;font:700 84px/1 Mona;font-stretch:112%;letter-spacing:-.02em}#end img{width:120px;height:120px}
@@ -40,7 +40,7 @@ h1{font:620 60px/1.06 Unbounded;letter-spacing:-.045em;text-wrap:balance}
 <div id="end"><div><img src="media/icon.png" alt=""><span></span></div><h1></h1><p></p><b></b></div>
 <div id="cap"><span></span></div><div id="tag">Sample data</div>
 <script type="module">
-import { SHOTS, CAMERA, SKY } from './edit.js';
+import { SHOTS, CAMERA, SKY, CODE } from './edit.js';
 const S = await (await fetch('script.json')).json(), N = await (await fetch('frames.json')).json();
 const q = new URLSearchParams(location.search), F = q.get('format'), $ = (s) => document.querySelector(s), B = document.body;
 B.classList.add(F);
@@ -96,11 +96,11 @@ window.seek = async (t, captions) => {
   $('#b').style.opacity = 1 - fade;
   sky(t); camera(t);
   const scene = S.scenes[last(S.scenes, t, (x) => x.start)], end = scene.id === 'close' || scene.id === 'address', h = $('#head');
-  B.classList.toggle('end', end);
+  B.classList.toggle('end', end); $('#tag').textContent = t >= CODE[0] && t < CODE[1] ? 'Sample data. The code is an example.' : 'Sample data';
   h.style.display = end ? 'none' : ''; $('#end').style.display = end ? '' : 'none';
   $('#plane').style.opacity = end ? 1 - 0.12 * clamp((t - 53) / 2) : 1;
   if (!end) {
-    h.querySelector('h1').textContent = scene.headline; $('#note').textContent = scene.note ?? ''; h.classList.toggle('noted', !!scene.note);
+    h.querySelector('h1').textContent = scene.headline.replace(' A ', ' A\u00a0'); /* no line ends in "A" */ $('#note').textContent = scene.note ?? ''; h.classList.toggle('noted', !!scene.note);
     /* the first picture already has its headline: some apps show it as the cover */
     rise(h, scene.start ? (t - scene.start) / 0.8 : 1);
   } else {

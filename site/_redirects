@@ -1,2 +1,12 @@
 # helm.esekpo.co.il moved to nova.esekpo.co.il on 2026-12-27
 https://helm.esekpo.co.il/*  https://nova.esekpo.co.il/:splat  301!
+
+# pictures from before the new name. The files are still there, hence the "!"
+/media/share.jpg         /media/nova/share.png         301!
+/media/share-v2.png      /media/nova/share.png         301!
+/media/icon.png          /media/nova/icon.png          301!
+/media/hero-full.webp    /media/nova/board.webp        301!
+/media/hero-narrow.webp  /media/nova/board-narrow.webp 301!
+/media/mockup-1.webp     /media/nova/board.webp        301!
+/media/mockup-2.webp     /media/nova/board.webp        301!
+/media/mockup-3.webp     /media/nova/board.webp        301!
