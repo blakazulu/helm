@@ -395,13 +395,17 @@ test('links to files and places in the repo are right', () => {
   for (const u of links) {
     const [path, hash] = u.slice(REPO.length).split('#'), file = path.match(/^\/blob\/master\/(.+)$/)?.[1];
     if (file) assert.ok(existsSync(join(ROOT, file)), u);
-    else assert.ok(['', '/issues', '/releases', '/releases/latest', '/security/advisories/new'].includes(path), u);
+    else assert.ok(['', '/issues', '/releases', '/releases/latest', '/releases/latest/download/Nova-setup.exe', '/security/advisories/new'].includes(path), u);
     if (hash && hash !== 'readme' && (!path || file?.endsWith('.md'))) assert.ok(heads(file ?? 'README.md').includes(hash), u);
   }
 });
 
 /* Words of what no published release has yet (a version in CHANGELOG.md can be ahead of the releases), so not on the site. Keep the list with each release: it knows only these */
-const UNRELEASED = [/Nova-setup\.exe/, /Status button/i, /next[_ ]goal/i, /Back to the orchestrator/i];
+const UNRELEASED = [];
+test('each big download button gives the installer itself, not a page to look for it', () => {
+  for (const p of Object.keys(PAGES)) assert.deepEqual([...page(p).matchAll(/<a class="btn" href="(https:[^"]+)">Download/g)].map((m) => m[1]), ['https://github.com/blakazulu/nova/releases/latest/download/Nova-setup.exe'], p);
+});
+
 test('the pages do not use the listed words of what is not released yet', () => {
   for (const name of [...Object.values(PAGES), 'llms.txt']) for (const w of UNRELEASED) assert.doesNotMatch(readFileSync(join(SITE, name), 'utf8'), w, name);
 });

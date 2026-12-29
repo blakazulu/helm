@@ -7,7 +7,7 @@
 A free, open source desktop terminal for Windows. You prompt, review, decide and ship,
 while Claude Code, Codex and OpenCode do the typing. Nova keeps all of them in sight.
 
-[Website](https://nova.esekpo.co.il/) | [Features and limits](https://nova.esekpo.co.il/features/) | [Demo in the browser](https://nova.esekpo.co.il/demo/) | [Download](https://github.com/blakazulu/nova/releases/latest)
+[Website](https://nova.esekpo.co.il/) | [Features and limits](https://nova.esekpo.co.il/features/) | [Demo in the browser](https://nova.esekpo.co.il/demo/) | [Download](https://github.com/blakazulu/nova/releases/latest/download/Nova-setup.exe)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6)
@@ -119,7 +119,7 @@ Nova runs on Windows 10 and 11.
 
 ### Install
 
-[Download for Windows](https://github.com/blakazulu/nova/releases/latest): run `Nova_<version>_x64-setup.exe`. It installs for your user only and needs no admin rights. Then open **Nova** from the Start menu.
+[Download for Windows](https://github.com/blakazulu/nova/releases/latest/download/Nova-setup.exe) and run `Nova-setup.exe`, the installer of the newest version. It installs for your user only and needs no admin rights. Then open **Nova** from the Start menu.
 
 **Nova needs no account.** With all agents turned off in the first setup, it is a terminal with your files, Git and previews. To use an agent, you set that agent up:
 
@@ -128,13 +128,13 @@ Nova runs on Windows 10 and 11.
 
 The first setup can install an agent that is missing.
 
-The file `Helm_<version>_x64-setup.exe` on the same page is the same installer. It is there for people who still have Helm, Nova's old name. If the page also has `Nova-setup.exe`, that is the same installer too, under a name that never changes.
+The [release page](https://github.com/blakazulu/nova/releases/latest) has the same installer under two more names: `Nova_<version>_x64-setup.exe`, and `Helm_<version>_x64-setup.exe` for people who still have Helm, Nova's old name.
 
 The installer is not signed, so Windows may warn you the first time. To check the file you downloaded, compare its hash with `SHA256SUMS.txt` on the release page. With the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`, you can also verify its build record:
 
 ```powershell
-Get-FileHash .\Nova_<version>_x64-setup.exe
-gh attestation verify .\Nova_<version>_x64-setup.exe --repo blakazulu/nova
+Get-FileHash .\Nova-setup.exe
+gh attestation verify .\Nova-setup.exe --repo blakazulu/nova
 ```
 
 These checks show that the file matches the release and that GitHub built it from this repo. They do not prove that the code is safe.

@@ -30,7 +30,8 @@ Good to know: the installer is not signed (each release has checksums and a buil
 - [Everything that leaves the PC, and permission](https://nova.esekpo.co.il/features/#privacy)
 - [Install, and check the file](https://nova.esekpo.co.il/features/#install)
 - [Demo in the browser, with sample data](https://nova.esekpo.co.il/demo/)
-- [Download for Windows (latest release)](https://github.com/blakazulu/nova/releases/latest)
+- [Download for Windows (the installer of the latest release)](https://github.com/blakazulu/nova/releases/latest/download/Nova-setup.exe)
+- [Latest release, with its notes and checksums](https://github.com/blakazulu/nova/releases/latest)
 - [Source code](https://github.com/blakazulu/nova)
 - [README](https://github.com/blakazulu/nova#readme)
 - [Changelog](https://github.com/blakazulu/nova/blob/master/CHANGELOG.md): what each version has. It can be ahead of the installer: the latest release, linked above, is what you can install
