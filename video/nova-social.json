@@ -46,35 +46,35 @@
           "say": "Stop hunting through terminals!",
           "text": "Stop hunting through terminals!",
           "pause": 450,
-          "from": 0.35,
-          "to": 2.74
+          "from": 0.46,
+          "to": 2.1
         },
         {
           "say": "Claude Code, Codex and OpenCode.",
           "text": "Claude Code, Codex and OpenCode.",
           "pause": 200,
-          "from": 2.74,
-          "to": 4.77
+          "from": 2.52,
+          "to": 4.6
         },
         {
           "say": "Every agent. One board!",
           "text": "Every agent. One board!",
           "pause": 550,
-          "from": 4.77,
-          "to": 7.16
+          "from": 4.74,
+          "to": 6.5
         },
         {
           "say": "Need a login page? Say the word.",
           "text": "Need a login page? Say the word.",
           "pause": 300,
-          "from": 7.16,
-          "to": 9.64
+          "from": 6.78,
+          "to": 8.92
         },
         {
           "say": "Nova AI lines up your whole team, and you give the go!",
           "text": "Nova AI lines up your whole team, and you give the go!",
-          "from": 9.64,
-          "to": 12.11
+          "from": 9.22,
+          "to": 12.9
         }
       ],
       "picture": {
@@ -104,42 +104,42 @@
           "say": "Now watch them move!",
           "text": "Now watch them move!",
           "pause": 450,
-          "from": 13.85,
-          "to": 15.43
+          "from": 13.46,
+          "to": 14.6
         },
         {
           "say": "One goal becomes a live map of tasks.",
           "text": "One goal becomes a live map of tasks.",
           "pause": 350,
-          "from": 15.43,
-          "to": 18.06
+          "from": 14.88,
+          "to": 17.52
         },
         {
           "say": "Builders work side by side.",
           "text": "Builders work side by side.",
           "pause": 550,
-          "from": 18.06,
-          "to": 20.21
+          "from": 18.2,
+          "to": 19.86
         },
         {
           "say": "One has a question? You answer. The rest keep going!",
           "text": "One has a question? You answer. The rest keep going!",
           "pause": 500,
-          "from": 20.21,
-          "to": 23.52
+          "from": 19.96,
+          "to": 23.1
         },
         {
           "say": "Reviewers check the work.",
           "text": "Reviewers check the work.",
           "pause": 750,
-          "from": 23.52,
-          "to": 25.74
+          "from": 23.84,
+          "to": 25
         },
         {
           "say": "And the push? That is always your call.",
           "text": "And the push? That is always your call.",
-          "from": 25.74,
-          "to": 27.55
+          "from": 25.1,
+          "to": 28.02
         }
       ],
       "picture": {
@@ -170,35 +170,35 @@
           "say": "Which sign-in page feels right?",
           "text": "Which sign-in page feels right?",
           "pause": 350,
-          "from": 29.35,
-          "to": 31.49
+          "from": 29,
+          "to": 30.64
         },
         {
           "say": "Don't guess!",
           "text": "Don't guess!",
           "pause": 400,
-          "from": 31.49,
-          "to": 32.89
+          "from": 31.1,
+          "to": 31.9
         },
         {
           "say": "Open the designs, flip through them, and pick your favorite.",
           "text": "Open the designs, flip through them, and pick your favorite.",
           "pause": 700,
-          "from": 32.89,
-          "to": 36.62
+          "from": 32.4,
+          "to": 35.32
         },
         {
           "say": "Now scan the code with your phone.",
           "text": "Now scan the code with your phone.",
           "pause": 600,
-          "from": 36.62,
-          "to": 38.77
+          "from": 35.75,
+          "to": 37.86
         },
         {
           "say": "And there it is. Your page, in your hand!",
           "text": "And there it is. Your page, in your hand!",
-          "from": 38.77,
-          "to": 40.83
+          "from": 38.1,
+          "to": 41.1
         }
       ],
       "picture": {
@@ -228,35 +228,35 @@
           "say": "That sign-in button? Way too small!",
           "text": "That sign-in button? Way too small!",
           "pause": 400,
-          "from": 42.35,
-          "to": 44.76
+          "from": 42,
+          "to": 44.04
         },
         {
           "say": "Don't explain where it is.",
           "text": "Don't explain where it is.",
           "pause": 250,
-          "from": 44.76,
-          "to": 46.37
+          "from": 44.65,
+          "to": 46.12
         },
         {
           "say": "Just point at it!",
           "text": "Just point at it!",
           "pause": 500,
-          "from": 46.37,
-          "to": 47.98
+          "from": 46.14,
+          "to": 47.28
         },
         {
           "say": "Write what should change,",
           "text": "Write what should change,",
           "pause": 0,
-          "from": 47.98,
-          "to": 49.13
+          "from": 47.45,
+          "to": 48.64
         },
         {
           "say": "and your agent gets the note, and the exact spot to fix!",
           "text": "and your agent gets the note, and the exact spot to fix!",
-          "from": 49.13,
-          "to": 51.85
+          "from": 48.7,
+          "to": 51.78
         }
       ],
       "picture": {
@@ -290,8 +290,8 @@
         {
           "say": "Nova! Free and open source, for Windows!",
           "text": "Nova! Free and open source, for Windows!",
-          "from": 53.3,
-          "to": 55.33
+          "from": 52.9,
+          "to": 55.78
         }
       ],
       "picture": {
@@ -326,8 +326,8 @@
           "say": "Get it at nova dot esekpo dot co dot I L.",
           "tts": "Get it at Nova dot, E Sek Po, dot co, dot I L.",
           "text": "Get it at nova.esekpo.co.il",
-          "from": 56.4,
-          "to": 58.86
+          "from": 56.46,
+          "to": 59.26
         }
       ],
       "picture": {

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - The film plays by itself without sound, and a big play button on it starts it from the beginning with sound.
-- The homepage's film is updated, in both its wide and its phone version.
+- The homepage's film is updated, in both its wide and its phone version. Its captions follow the new voice.
 - The website is dark graphite and black with a carbon weave texture, from top to bottom, on the homepage and the features page. The violet sky and the light lower sections are gone.
 
 ### Changed
