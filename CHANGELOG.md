@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Download buttons on the website and the download links in the README give you the installer of the newest version directly, without a stop at the GitHub page.
 - The website tells search engines and other tools who is behind it (Nova, with its logo and its GitHub page) and holds the homepage's questions and answers in a form they can read. Each of these facts stands on its own in the page, so simple checkers find them too.
 
+### Fixed
+- Closing a video or audio preview while its player still read from the file could log an error. The file now stays readable for two more seconds.
+- The browser tests keep why a test failed when it passes on a second try, and name the address behind a console error.
+
 ## [0.26.1] - 2026-12-29
 
 ### Changed

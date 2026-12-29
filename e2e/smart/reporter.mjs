@@ -8,6 +8,13 @@ import { changed, keep, note, snapshot } from './memory.mjs';
 const BUILT = /^(page|src-tauri|lib|tools)\//;
 const E2E = join(dirname(fileURLToPath(import.meta.url)), '..');
 
+/** Why a test failed: its first error and where. A second try wipes Playwright's own record of the first. */
+export function why(result) {
+  const e = result.error ?? result.errors?.[0], at = e?.location;
+  const text = (e?.message ?? result.status ?? '').replace(/\x1b\[[0-9;]*m/g, '').trim().slice(0, 1200);
+  return at ? `${at.file.split(/[\\/]/).pop()}:${at.line}: ${text}` : text;
+}
+
 export default class Memory {
   printsToStdio() { return false; }
   onBegin(_config, suite) {
@@ -32,7 +39,7 @@ export default class Memory {
       if (result.status === 'skipped' && !skip) return;
       const ok = skip || result.status === test.expectedStatus;
       if (ok && this.edited(test.location.file)) return;
-      note({ k: `${project}|${file.replace(/\\/g, '/')}|${titles.join(' > ')}`, s: this.snap.id, ok, ms: result.duration, run: process.env.NOVA_E2E_RUN, ...(skip && { skip }) });
+      note({ k: `${project}|${file.replace(/\\/g, '/')}|${titles.join(' > ')}`, s: this.snap.id, ok, ms: result.duration, run: process.env.NOVA_E2E_RUN, ...(skip && { skip }), ...(!ok && { err: why(result) }) });
     } catch { /* the memory is a help, never a reason to fail */ }
   }
   edited(spec) {

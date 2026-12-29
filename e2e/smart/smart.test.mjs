@@ -117,3 +117,10 @@ test('the memory: the last result counts, a cut off line does not', (t) => {
   assert.deepEqual(changed(m.snap('x'), { files: { b: '2' } }), ['a', 'b']);
   assert.equal(m.snap('gone'), null);
 });
+
+test('a failure is kept with its place and its plain text, and a very long one is cut', async () => {
+  const { why } = await import('./reporter.mjs');
+  assert.equal(why({ error: { message: '\x1b[31mError: no\x1b[39m\n', location: { file: 'C:\\e2e\\tests\\a.spec.ts', line: 7 } } }), 'a.spec.ts:7: Error: no');
+  assert.equal(why({ status: 'timedOut', errors: [] }), 'timedOut');
+  assert.equal(why({ errors: [{ message: 'x'.repeat(5000) }] }).length, 1200);
+});

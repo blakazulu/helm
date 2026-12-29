@@ -154,7 +154,7 @@ export async function launchApp(
     );
     const consoleErrors: string[] = [];
     page.on('console', (m) => {
-      if (m.type() === 'error') consoleErrors.push(m.text());
+      if (m.type() === 'error') consoleErrors.push(m.text().startsWith('Failed to load resource') ? `${m.text()} <${m.location().url}>` : m.text()); // that one does not say what
     });
     page.on('pageerror', (e) => consoleErrors.push(String(e)));
     if (reload) await page.reload({ waitUntil: 'load' });

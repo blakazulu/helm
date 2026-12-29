@@ -385,6 +385,30 @@ test.describe('media previews', { tag: ['@app', '@media'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('a closed preview still answers a read on its way, then its token is gone', async ({ app, sandbox }) => {
+    const { page } = app;
+    await ready(page);
+    const file = path.join(sandbox, 'notes', 'media', 'closing.webm');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, mediaFiles()['tiny.webm']);
+    const peek = await open({ page, errors: app.consoleErrors, files: {} as any, app: true }, file);
+    await expect(peek.locator('.vidv video')).toBeVisible();
+    // a query gets past WebView2's own media cache; the scheme ignores it
+    const load = (u: string) =>
+      page.evaluate((u) => new Promise<string>((r) => { const v = document.createElement('video'); v.onloadedmetadata = () => r('meta'); v.onerror = () => r('error'); v.src = u; }), u);
+    const src: string = await media(page, 'm.src');
+    // closed and read in one step, as a player that still waits for a part of the file
+    const late = await page.evaluate(
+      (u) => new Promise<string>((r) => { (globalThis as any).eval('closePeek')(true); const v = document.createElement('video'); v.onloadedmetadata = () => r('meta'); v.onerror = () => r('error'); setTimeout(() => (v.src = u), 200); }),
+      src + '?late',
+    );
+    expect(late).toBe('meta');
+    expect(app.consoleErrors).toEqual([]);
+    let n = 0;
+    await expect.poll(() => load(`${src}?gone${n++}`), { timeout: 10_000 }).toBe('error');
+    app.consoleErrors.splice(0); // the 404 of the read above
+  });
+
   test('a stream the app dropped is opened again where it was', async ({ app, sandbox }) => {
     const { page } = app;
     await ready(page);

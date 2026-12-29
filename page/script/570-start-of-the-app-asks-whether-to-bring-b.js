@@ -30,13 +30,15 @@ async function startReal(){
       return{kind:'bytes',bytes,size:Math.max(st.size,bytes.length),partial:st.size>bytes.length};},
     /* video and audio stream from disk (a token for this one file, media.rs) */
     async media(p){const mime=MEDIA_MIME[extOf(p)]||'application/octet-stream',cap=waveCap(p);
+      /* the player may still have a read on its way when it lets go of a token: closed at once, that read is a 404 */
+      const drop=id=>setTimeout(()=>desktop.nova.mediaClose(id).catch(()=>{}),2000);
       const o=await desktop.nova.mediaOpen(p);let open=true,id=o.id;
         const m={kind:'url',url:'http://novamedia.localhost/'+id,size:o.size,mime,stream:true,
           read:async()=>o.size<=cap?new Uint8Array(await desktop.nova.readBytes(p,cap)):null,
           /* a new token for the same file (the player lost its stream), the old one dropped */
           async reopen(){const n=await desktop.nova.mediaOpen(p);if(!open){desktop.nova.mediaClose(n.id).catch(()=>{});throw new Error('closed');}
-            desktop.nova.mediaClose(id).catch(()=>{});id=n.id;return m.url='http://novamedia.localhost/'+id;},
-          close(){if(open){open=false;desktop.nova.mediaClose(id).catch(()=>{});}}};return m;},
+            drop(id);id=n.id;return m.url='http://novamedia.localhost/'+id;},
+          close(){if(open){open=false;drop(id);}}};return m;},
     async orig(p){const o=chgOf(p),repo=repoFor(p);if(!o||!repo)return null;if(o.st==='U'||o.st==='A')return '';
       const rel=p.slice(repo.top.length+1).replace(/\\/g,'/');
       const r=await desktop.childProcess.exec(`git show "HEAD:${rel}"`,{cwd:repo.top,timeout:8000});return r.code===0&&!r.truncated?r.stdout:null;},

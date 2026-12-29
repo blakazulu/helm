@@ -9,8 +9,8 @@
 //!
 //! This is never a general file server: the URL carries only the token, never
 //! a path, and a token stands for exactly the one file it was made for. Tokens
-//! live in memory until the page closes them (`media_close`, when its preview
-//! closes); past `KEEP` the one used longest ago goes (the page then asks for a
+//! live in memory until the page closes them (`media_close`, two seconds after its
+//! preview closed, so a read on its way still gets its answer); past `KEEP` the one used longest ago goes (the page then asks for a
 //! new token for the same file if that view is still open). Unknown tokens, anything that is not
 //! `/<token>`, and methods other than GET and HEAD get a 404 or 405. Only
 //! video and audio types can be opened at all.

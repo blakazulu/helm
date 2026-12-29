@@ -257,8 +257,9 @@ function runTests(p) {
   const whole = new Set(again.filter((t) => t.project === 'app').map((t) => t.file));
   const b = runList('again', lines, [...new Set([...again, ...p.run.filter((t) => t.project === 'app' && whole.has(t.file))])], [...opt.pw, '--workers=2']);
   const shaky = a.failed.filter((t) => b.got.get(keyOf(t))?.ok);
-  shaky.forEach((t) => note({ ...b.got.get(keyOf(t)), shaky: true }));
-  if (shaky.length) console.log(`\nUnreliable: failed, then passed on their own (${shaky.length}):\n${named(shaky)}`);
+  const first = (t) => a.got.get(keyOf(t))?.err;
+  shaky.forEach((t) => note({ ...b.got.get(keyOf(t)), shaky: true, err: first(t) }));
+  if (shaky.length) console.log(`\nUnreliable: failed, then passed on their own (${shaky.length}):\n${named(shaky, 40)}\n\nWhy each failed the first time (kept in e2e/.memory/results.jsonl):\n${shaky.map((t) => `  ${t.title}\n    ${(first(t) ?? 'not known').split('\n').join('\n    ')}`).join('\n')}`);
   const bad = [...b.failed, ...b.missing];
   if (bad.length) console.log(`\nFAILED (${bad.length}):\n${named(bad, 40)}`);
   return done(bad.length ? 1 : 0);
