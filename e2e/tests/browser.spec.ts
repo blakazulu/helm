@@ -18,7 +18,7 @@ const shown = (page: Page) => js<boolean>(page, 'JSON.parse(BR.sent).show');
 async function site() {
   const srv = http.createServer((q, r) => {
     r.setHeader('content-type', 'text/html');
-    r.end(`<title>Page ${q.url}</title><h1>Welcome</h1><label>Email <input id=em></label>
+    r.end(`<title>Page ${q.url}</title>${q.url === '/blue' ? '<body style="background:#0000ff">' : ''}<h1>Welcome</h1><label>Email <input id=em></label>
       <button onclick="o.textContent='hello '+em.value">Sign in</button><p id=o></p>
       <a target=_blank href="/two">two</a> <a href="http://localhost:${(srv.address() as AddressInfo).port}/other">other</a>
       <div style="height:0;overflow:hidden"><a href="/m1">shut menu</a></div><div style="opacity:0"><a href="/m2">faded menu</a></div><div hidden="until-found"><a href="/m3">folded part</a></div>
@@ -148,6 +148,62 @@ test.describe('Websites in the browser panel (app)', { tag: ['@app', '@browser']
       expect(await js(page, `(()=>{const r=BR.stage.getBoundingClientRect(),d=devicePixelRatio;return !side.br&&JSON.parse(BR.sent).x===Math.round(r.left*d);})()`)).toBe(true);
       // closed for the next test, which shares this app
       await page.click('#tb-web');
+      await expect(page.locator('.brw')).toBeHidden();
+    } finally {
+      s.close();
+    }
+  });
+
+  test('a tab switched to shows its page, also while something of Nova\'s lies over the panel', async ({ app }) => {
+    const { page } = app;
+    const s = await site();
+    /** the picture that stands in for the page: the color at its middle, or none */
+    const pic = () => js<string>(page, `(async()=>{const i=BR.el.querySelector('.br-pic');if(i.hidden||!i.src)return 'none';await i.decode().catch(()=>{});
+      const c=document.createElement('canvas');c.width=c.height=1;const x=c.getContext('2d');x.drawImage(i,i.naturalWidth/2,i.naturalHeight*.9,1,1,0,0,1,1);const [r,g,b]=x.getImageData(0,0,1,1).data;return b>200&&r<60&&g<60?'blue':r>200&&g>200?'white':[r,g,b].join();})()`);
+    const seen = () => js(page, '(()=>{const s=JSON.parse(BR.sent);return [s.show,s.id===BR.cur.id];})()');
+    const tab = (n: number) => page.locator('.br-t button[role=tab]').nth(n);
+    const menu = "openMenu(innerWidth-420,200,{title:'x',noShells:true,groups:[{title:'',items:[['a','One','#fff',()=>{}]]}]});1";
+    try {
+      await ready(page);
+      // the tests before this one share the app and leave their tabs
+      await js(page, '[...BR.tabs].forEach(brClose);1');
+      await js(page, `brTo('${s.url}/one');1`);
+      await expect(page.locator('.br-t.on')).toContainText('Page /one');
+      await js(page, `brNew('${s.url}/blue');1`);
+      await expect(page.locator('.br-t.on')).toContainText('Page /blue');
+      // there and back, with nothing over the panel, and by way of an empty tab
+      for (const n of [0, 1, 0]) {
+        await tab(n).click();
+        await expect.poll(seen).toEqual([true, true]);
+      }
+      await page.locator('[data-br=new]').click();
+      await expect(page.locator('.br-new')).toBeVisible();
+      await tab(0).click();
+      await expect.poll(seen).toEqual([true, true]);
+      await expect(page.locator('.br-new')).toBeHidden();
+      // a menu lies over it: each tab switched to has its own picture there
+      await js(page, menu);
+      await expect.poll(pic).toBe('white');
+      await js(page, 'brShow(BR.tabs[1]);1');
+      await expect.poll(pic).toBe('blue');
+      await js(page, 'brShow(BR.tabs[0]);1');
+      await expect.poll(pic).toBe('white');
+      // an empty tab has none, and the way back has one again
+      await js(page, 'brShow(BR.tabs[2]);1');
+      await expect.poll(pic).toBe('none');
+      await js(page, 'brShow(BR.tabs[1]);1');
+      await expect.poll(pic).toBe('blue');
+      expect(await js(page, 'JSON.parse(BR.sent).show')).toBe(false);
+      await js(page, 'closeMenu();1');
+      await expect.poll(seen).toEqual([true, true]);
+      await expect.poll(pic).toBe('none');
+      // a page that takes long to give its picture still gives it
+      await js(page, "window.__shot=desktop.nova.browserShot;desktop.nova.browserShot=id=>new Promise(r=>setTimeout(r,700)).then(()=>__shot(id));1");
+      await js(page, menu);
+      await expect.poll(pic).toBe('blue');
+      await js(page, 'desktop.nova.browserShot=__shot;closeMenu();1');
+      await expect.poll(seen).toEqual([true, true]);
+      await js(page, '[...BR.tabs].forEach(brClose);1');
       await expect(page.locator('.brw')).toBeHidden();
     } finally {
       s.close();

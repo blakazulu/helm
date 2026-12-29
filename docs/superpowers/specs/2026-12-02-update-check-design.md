@@ -1,5 +1,7 @@
 # Update check and in-app update: design
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Implemented in [update.rs](../../../src-tauri/src/update.rs) and [part 780](../../../page/script/780-update-check-a-popup-at-the-bottom-left.js), tested in [update.spec.ts](../../../e2e/tests/update.spec.ts). The repo is now `blakazulu/nova`, the file is `Nova_<version>_x64-setup.exe`, and the test variables start with `NOVA_`, not `HELM_`. The review on 2026-12-02 added rules about hosts and admin rights that this text does not have: see "Update check and in-app update" in [DECISIONS.md](../../DECISIONS.md). Steps: [the plan](../plans/2026-12-02-update-check.md).
+
 **Status:** design, 2026-12-02. Look: `mockups/round21/3-release.html` (the user's pick). Model: Findra's update window (`C:\Code\Personal\findra\docs\superpowers\specs\2026-09-28-update-window-design.md`).
 
 ## Why

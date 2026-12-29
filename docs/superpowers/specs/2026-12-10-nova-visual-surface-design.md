@@ -1,5 +1,7 @@
 # Nova's visual surface: design
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The cards start at [part 762](../../../page/script/762-nova-s-surface-the-dock-round-65-b.js) and [part 764](../../../page/script/764-nova-s-surface-the-cards.js). Three things differ from this text: the dock sits in the hub ([part 763](../../../page/script/763-nova-s-surface-in-the-hub.js)), Answer and News are one Web card ([part 7690](../../../page/script/7690-nova-s-web-card.js)), and web search works through Google Search or a Tavily key. The "Look at Nova" picture is still an open item in [ROADMAP.md](../../ROADMAP.md). Slices: [the overview](../plans/2026-12-10-nova-surface-overview.md).
+
 Date: 2026-12-10. Status: design, waiting for the user's check of "Calls to check" below. Plans: `docs/superpowers/plans/2026-12-10-nova-surface-overview.md` (all slices) and `docs/superpowers/plans/2026-12-10-nova-surface-slice-1.md` (the first one in full).
 
 ## Intent

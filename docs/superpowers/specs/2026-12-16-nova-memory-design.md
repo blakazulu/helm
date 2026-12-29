@@ -1,5 +1,7 @@
 # Nova's memory - design
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The notes are kept by [nova_memory.rs](../../../src-tauri/src/nova_memory.rs); the tools are in [part 7695](../../../page/script/7695-nova-s-memory.js) and the card in [part 76951](../../../page/script/76951-nova-s-memory-card.js). The default folder in the code is still `Documents\Helm\Memory`, so the old name in that path is right. The card's look was picked after this design (round 80 D, "Nova AI's Memory card" in [DECISIONS.md](../../DECISIONS.md)). Steps: [the plan](../plans/2026-12-16-nova-memory.md).
+
 2026-12-16. The first of four steps the user set for Nova (memory, then routines, then show anything, then self-fix).
 
 ## Why

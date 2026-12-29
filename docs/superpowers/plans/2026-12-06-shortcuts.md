@@ -1,5 +1,7 @@
 # Shortcuts for (almost) everything Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The key lists here were the starting point. Today's keys are in [part 060](../../../page/script/060-keyboard-shortcuts-one-table.js), and [settings-sheet.spec.ts](../../../e2e/tests/settings-sheet.spec.ts) checks that each handler names the keys it serves. The keys that act only in one place are in [part 200](../../../page/script/200-scoped-keys-they-act-only-where-their-sc.js), the hold-Ctrl tips in [part 070](../../../page/script/070-hold-ctrl-key-tips-round-39-b.js). Design: [the shortcuts](../specs/2026-12-06-shortcuts-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Nearly every Helm action gets a shortcut, every shortcut is shown (tooltips, menus, hold-Ctrl key tips) and listed in Settings > Keyboard shortcuts, and hints follow rebinding.

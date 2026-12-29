@@ -1,6 +1,6 @@
 # Stress and soak report
 
-Date: 2026-11-27. Harness: `e2e/stress` (`npm run stress`, see the README). Builds: the release test build (`cargo tauri build --no-bundle --config e2e/tauri.e2e.json`) of `1d8ce58` (before) and of master with the fixes below (after), both in sandbox mode.
+Date: 2026-11-27. Harness: `e2e/stress` (`npm run stress`, see [CONTRIBUTING.md](../CONTRIBUTING.md#testing-a-change)). Builds: the release test build (`cargo tauri build --no-bundle --config e2e/tauri.e2e.json`) of `1d8ce58` (before) and of master with the fixes below (after), both in sandbox mode.
 
 Machine: AMD Ryzen 9 9900X3D (12 cores, 24 threads), 48 GB RAM, NVIDIA GeForce RTX 5070 Ti, Windows 11 Pro 10.0.26200, WebView2 158.0.4370.45. Windows on the test screen (a second monitor).
 

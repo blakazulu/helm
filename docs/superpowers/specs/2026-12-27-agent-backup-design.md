@@ -1,5 +1,7 @@
 # Backup of the agent setup, in Nova
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The backup is the module [agent_backup](../../../src-tauri/src/agent_backup/mod.rs) and Settings page [part 082](../../../page/script/082-agent-backup.js), tested in [agent-backup.spec.ts](../../../e2e/tests/agent-backup.spec.ts). After the first build the top of the page changed to two tiles (round 100 B), and limits, Change repo and Delete copy were settled: "Backup of the agent setup" in [DECISIONS.md](../../DECISIONS.md) has the current rules on what is saved and uploaded. Steps: [the plan](../plans/2026-12-27-agent-backup.md).
+
 Status: approved by the user on 2026-12-27. Look: round 99 C (`mockups/round99/c-what-is-saved.html`), picked by the user on 2026-12-27.
 
 ## Why

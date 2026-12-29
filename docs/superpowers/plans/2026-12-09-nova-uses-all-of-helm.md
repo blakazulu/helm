@@ -1,5 +1,7 @@
 # Nova uses all of Helm Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Task 15, replace in files, was left for later in this plan; the app has it now in [part 300](../../../page/script/300-replace-in-files-round-60-c.js), and Nova AI reaches it through [part 750](../../../page/script/750-the-map-s-entry-replace-in-files.js). `docs/NOVA-ROADMAP.md` is gone, open items are in [ROADMAP.md](../../ROADMAP.md). The tool catalog limit of 20,000 characters is 25,000 now ([nova-acts.spec.ts](../../../e2e/tests/nova-acts.spec.ts)), and `see_helm`, `use_helm` and `helm_action` are `see_app`, `use_app` and `nova_action`. Design: [the design](../specs/2026-12-09-nova-uses-all-of-helm-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Whatever a mouse and a keyboard can do inside Helm, Nova can do by voice: scroll and right-click moves for `see_helm` / `use_helm`, one declared tool with a map (`helm_tool`) for the rare flows, full tools for the frequent ones (`ship`, `scripts`, `media`), media keys while a video is in front, and a coverage test so new features cannot leave Nova behind.

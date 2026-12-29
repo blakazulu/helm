@@ -2,6 +2,8 @@
 
 A video of up to 3 minutes that shows friends what Nova is and why it exists. Narration in English, voiced with VoiceStudio.
 
+This is the plan and script of that first film, kept as it was, so it shows Nova before Codex, OpenCode, teams, the inner browser and Nova AI. The current one-minute film, "Every agent. One board.", is described in [video/nova-film/README.md](../video/nova-film/README.md), and the website's pictures and clips in [video/nova-capture/README.md](../video/nova-capture/README.md). What Nova does today is in the [README](../README.md).
+
 ## Why Nova exists
 
 As a senior developer today, I hardly write code. I write prompts, review results, make decisions, watch GitHub and Netlify, and run several agents on the same project or on different projects at once. VS Code, WebStorm and Antigravity are built around an editor, with agents added on the side. Nova is built around the agents, with an editor added on the side.
@@ -49,8 +51,8 @@ As a senior developer today, I hardly write code. I write prompts, review result
 - **Sidebar as Explorer:** copy, cut, paste, drag to move, Recycle Bin; a locked file names its program ("in use by WINWORD.EXE (1234)").
 
 ### Under the hood
-- Native Rust/Tauri app, next to nothing while idle, polls only while it has focus. Also runs as a Claude artifact.
-- Coming next (not in the video as a live feature): GitHub Actions and Netlify deploy status per project.
+- Native Rust/Tauri app, next to nothing while idle, polls only while it has focus. (When this was written, Nova also ran as a Claude artifact; that ended on 2026-11-29.)
+- Not in the video: GitHub Actions and Netlify deploy status per project. It was still to come then, and Nova has it now.
 
 ## Script (about 2:55)
 
@@ -72,7 +74,7 @@ The scenes, captions and narration live in `video/script.json` (the recorder and
 
 ## Recording and narration
 
-- `node video/narrate.mjs <voice profile id> "<output folder>" <seed>` renders one WAV per scene with VoiceStudio (speed 1.08). Then `node video/record.mjs --shots` records the screen (demo data only, 1920 x 1080, about 3 minutes) and mixes the narration at each scene's start. Output: `video/out/nova-video.mp4`.
+- `node video/narrate.mjs <voice profile id> "<output folder>" <seed>` renders one WAV per scene with VoiceStudio (speed 1.08). Then `node video/record.mjs --shots` records the screen (demo data only, 1920 x 1080, about 3 minutes) and mixes the narration at each scene's start. Output: `video/out/nova-video.mp4`. `--short` makes the 60-second version from `video/script-60.json` (`video/out/nova-video-60.mp4`).
 - Demo data only: the fake ~/Code folder (nebula-app, orbit-api, pixel-notes, docs), fake shells, the demo Claude and its fake dev servers. Nothing on this PC is read or shown.
 - The pixel-notes Claude window is scripted for the video (it makes the three mockups the demo folder already has), because the demo's own Claude works on nebula-app's files.
 - Real footage still worth filming: a real phone beside the screen (scene 8), and optionally a real project with its own mockups (scene 6).

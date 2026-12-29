@@ -1,6 +1,6 @@
 # Agent teams, swarms, and Claude with Codex: sources
 
-Collected 2026-12-25. Stars are from GitHub on that day.
+Collected 2026-12-25. Stars, names and states (such as "archived") are from that day. Every link answered on 2026-12-29; what is behind it may have changed. What Nova built after reading them is in [DECISIONS.md](../DECISIONS.md#a-team-with-several-builders-round-95-a-the-user-2026-12-25).
 
 ## Claude and Codex talking to each other
 

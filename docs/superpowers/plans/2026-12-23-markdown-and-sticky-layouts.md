@@ -1,5 +1,7 @@
 # Markdown Viewer and Sticky Layouts Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The checkboxes are as they were left that day. Task 1 is [part 032](../../../page/script/032-markdown-preview.js) with [markdown.test.mjs](../../../tools/markdown.test.mjs); Task 2 is [part 322](../../../page/script/322-sticky-layouts.js) with [sticky-layout.spec.ts](../../../e2e/tests/sticky-layout.spec.ts). For which markdown-it is in the app now, see [lib/README.md](../../../lib/README.md). Design: [Markdown and sticky layouts](../specs/2026-12-23-markdown-and-sticky-layouts-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The Markdown preview shows real Markdown, and an arranged board stays arranged until the user moves or resizes a window.

@@ -1,5 +1,7 @@
 # Clone from GitHub (design)
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. See [clone.rs](../../../src-tauri/src/clone.rs), [part 380](../../../page/script/380-clone-from-github-round-45-c.js) (its file name still says round 45 C, the dialog is round 48 A) and [clone.spec.ts](../../../e2e/tests/clone.spec.ts). The key is Ctrl+Shift+I. Since 2026-12-24 any Git host works, not only GitHub ([DECISIONS.md](../../DECISIONS.md), "Clone from GitHub"). Steps: [the plan](../plans/2026-12-08-clone-from-github.md).
+
 Mockup picked: `mockups/round48/a-dialog.html` (round 48, option A, a popup wizard; the user, 2026-12-08). It replaced round 45 C (`mockups/round45/c-inline.html`, the inline row under the folder), which was built first; the section "Round 48: the wizard" below is what runs now, and the older sections stay as the record of how it started.
 
 ## Intent

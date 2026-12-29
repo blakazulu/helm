@@ -1,5 +1,7 @@
 # Nova's surface, slice 2 (the answer page and the news reader) Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The two cards planned here share one Web card since 2026-12-15 ([its plan](2026-12-15-nova-web-card.md)). [Part 7691](../../../page/script/7691-nova-s-answer-round-67-b.js) and [part 7692](../../../page/script/7692-nova-s-news-reader-round-67-c.js) still hold the answer and the story, shown inside [part 7690](../../../page/script/7690-nova-s-web-card.js). Google Search is also no longer the only source: a key that cannot search uses Tavily ([that plan](2026-12-11-nova-tavily-web-search.md)). All slices: [the overview](2026-12-10-nova-surface-overview.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Nova answers web questions on an answer card with numbered sources (round 67 B) and shows news in a wide reader window (round 67 C), grounded by Google Search in the Live talk on the rungs that allow it, with typed follow-ups going into the talk (`nova_text_turn`, the plumbing of "Type to Nova").

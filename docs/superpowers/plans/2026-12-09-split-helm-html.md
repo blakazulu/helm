@@ -1,5 +1,7 @@
 # Split `helm.html` and `nova_session.rs` Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. These are one-time steps for the move away from `helm.html`. To add or change a part today: put it in [page/order.txt](../../../page/order.txt) and in `html.parts` of [areas.json](../../../e2e/areas.json), as [CLAUDE.md](../../../CLAUDE.md) says. The guard in [stitch.mjs](../../../tools/stitch.mjs) now refuses a `nova.html`, and a change in `order.txt` no longer runs the whole suite ([shared.mjs](../../../e2e/smart/shared.mjs)). Design: [the design](../specs/2026-12-09-split-helm-html-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build Helm's one page from part files under `page/` with a Node stitch step (output byte-identical to today's `helm.html`), and turn `nova_session.rs` into the module directory `nova_session/`.

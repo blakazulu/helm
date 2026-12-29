@@ -1,5 +1,7 @@
 # A team with several builders: implementation plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. File names moved: the engine is [part 3241](../../../page/script/3241-a-team-with-several-builders.js), the view planned as `3242` is [part 3244](../../../page/script/3244-a-team-as-a-map.js) and draws a map, not a tree, and `3242` is now [what happens after a restart](../../../page/script/3242-a-team-after-a-restart.js). "Off at first" for working without asking was reversed on 2026-12-28. The Git rules of Tasks 3 and 4 are in [team_git.rs](../../../src-tauri/src/team_git.rs); the rules that hold now are in [architecture.md](../../../.claude/rules/architecture.md). Design: [several builders](../specs/2026-12-25-dynamic-team-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** With "Allow multiple builders" on, an orchestrator opens up to N builders in their own git worktrees, each builder opens its reviewers, and Helm merges the work and puts it into the project.

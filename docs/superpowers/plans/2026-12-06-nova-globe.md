@@ -1,5 +1,7 @@
 # Nova's shape-changing swarm (round 42 A) Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The shapes planned here went in steps: the helix on 2026-12-08, the galaxy, knot and atom on 2026-12-09, and the rest with their timed changes on 2026-12-20, when Nova AI became a star with one shape for each state. That plan is [the star, round 82 B](2026-12-20-nova-star.md), and the code of both is [part 600](../../../page/script/600-nova-on-the-board-round-34-c.js). The dots, depth and glow planned here are what the star is drawn with. This plan has no spec; the look was the round 42 A mockup.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace Nova's drawing (round 34's sphere of points and threads) with the picked look: a swarm of gold dots in lines that flows into a new random shape every 7 to 10 seconds (round 42 A, `mockups/round42/a-random.html` + `mockups/round42/morph.js`), with every shape from rounds 40 to 42, perfectly smooth and sharp at any size.

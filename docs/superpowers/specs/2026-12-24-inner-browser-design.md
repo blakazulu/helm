@@ -1,5 +1,7 @@
 # The inner browser (round 91 D)
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The panel is [part 326](../../../page/script/326-inner-browser.js) over [browser.rs](../../../src-tauri/src/browser.rs), and the agents' tools are in [part 327](../../../page/script/327-agents-in-the-browser.js). Two rules moved since: Nova AI can open a page or a search but still does not read or use it ([part 758](../../../page/script/758-nova-s-browser.js)), and in a team with several builders the question about a site comes in the team's popup, or not at all while the team works without asking ([the team map](2026-12-28-team-map-design.md)). Tests: [browser.spec.ts](../../../e2e/tests/browser.spec.ts).
+
 **Why.** Look at a site or a dev server beside the terminals, tell an agent what to change by pointing at it, and let agents try what they built.
 
 **Approaches.** (A) a browser window on the board: moves with the layouts, but takes a window's place in each project. (B) a side panel: always in the same place, one for all projects. (C) the agent's window and the page as one. Picked: B, that turns into C while an agent uses it.

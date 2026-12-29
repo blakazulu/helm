@@ -1,5 +1,7 @@
 # Agents working together
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The "manager" here is the orchestrator since 2026-12-25; only the inner role key kept the old word. Asking for help is in [part 136](../../../page/script/136-agents-ask.js), the team of three in [part 324](../../../page/script/324-teams.js), and the tool the agents call in [team.rs](../../../src-tauri/src/team.rs). How that team works was changed by [the team flow](2026-12-24-team-flow-design.md) and [the reliability work](2026-12-24-team-reliability-design.md); a team with several builders is a separate design, [from 2026-12-25](2026-12-25-dynamic-team-design.md). Steps: [the plan](../plans/2026-12-24-agents-together.md).
+
 Round 89, the user's pick: linked windows (A) with a team on top (C). The user then asked for a manager and for no round limit unless one is set: `mockups/round89/e-team-with-a-manager.html`. OpenCode takes part like Claude and Codex.
 
 **Why:** the user wants to open one agent and have it bring in another and get its results back, as in another app, but inside Helm's real windows.

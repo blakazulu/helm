@@ -1,5 +1,7 @@
 # Team flow: one member at a time
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. This is about the team of three, one member at a time, which is still what starts without several builders ([part 324](../../../page/script/324-teams.js), [agents-together.spec.ts](../../../e2e/tests/agents-together.spec.ts)). Read "manager" as orchestrator. It builds on [Agents working together](2026-12-24-agents-together-design.md) and continues in [Teams that hold up on their own](2026-12-24-team-reliability-design.md). For several builders at once see [the later design](2026-12-25-dynamic-team-design.md).
+
 Date: 2026-12-24. Mockup: `mockups/round93/c-tasks-in-middle.html` (the user's pick, C). Builds on
 `2026-12-24-agents-together-design.md`; what is not named here stays as it is.
 

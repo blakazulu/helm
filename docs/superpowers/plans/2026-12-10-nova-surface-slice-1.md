@@ -1,5 +1,7 @@
 # Nova's surface, slice 1 (the dock, the pad and time) Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Current parts: the dock [762](../../../page/script/762-nova-s-surface-the-dock-round-65-b.js), the cards [764](../../../page/script/764-nova-s-surface-the-cards.js), the `show` tool [766](../../../page/script/766-nova-s-surface-the-show-tool.js), the pad [768](../../../page/script/768-nova-s-pad-round-66-c.js) and time [769](../../../page/script/769-nova-s-time-round-66-d.js). The dock that could stand at any edge now lives in the hub ([part 763](../../../page/script/763-nova-s-surface-in-the-hub.js)). Tests: [nova-surface.spec.ts](../../../e2e/tests/nova-surface.spec.ts). All slices: [the overview](2026-12-10-nova-surface-overview.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Nova's dock of chips and cards (round 65 B, final) with the `show` tool and its first two kinds, the checklist pad (round 66 C) and the timer chip with its time card (round 66 D), in the app and the demo.

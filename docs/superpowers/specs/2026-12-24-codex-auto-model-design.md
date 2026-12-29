@@ -1,5 +1,7 @@
 # Auto-model for Codex
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Follow the code in [codexauto.rs](../../../src-tauri/src/codexauto.rs) (the pick), [codexhelper.rs](../../../src-tauri/src/codexhelper.rs) and [codexmodels.rs](../../../src-tauri/src/codexmodels.rs), and in the page [part 081](../../../page/script/081-codex-models.js), with [codex-models.spec.ts](../../../e2e/tests/codex-models.spec.ts). What Codex can and cannot do was found on 2026-12-24 with the version of that day, so test it again before building on it. Claude's version is [the live model list](2026-12-22-auto-model-live-list-design.md).
+
 Date: 2026-12-24. The user said yes after the research; this records what was found and what is built.
 
 ## What Codex allows (0.180.0, tried with its real terminal and a fake model)

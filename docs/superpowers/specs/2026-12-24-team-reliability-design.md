@@ -1,5 +1,7 @@
 # Teams that hold up on their own
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. These safeguards are for the team of three, in [part 324](../../../page/script/324-teams.js). A team with several builders has its own rules for reminders, checks and restarts, in [part 3241](../../../page/script/3241-a-team-with-several-builders.js) and [part 3242](../../../page/script/3242-a-team-after-a-restart.js). The later call that a builder may ask the orchestrator about its task is under "Agents working together" in [DECISIONS.md](../../DECISIONS.md).
+
 Date: 2026-12-24. Builds on `2026-12-24-team-flow-design.md`. The user approved these five after a look at how about ten
 other projects run teams of agents (AWS's CLI Agent Orchestrator, OpenAI's Codex plugin for Claude Code, ralphex,
 zeroshot, Claude Code's agent teams and others). Waiting for a usage limit was listed too, and is not part of this.

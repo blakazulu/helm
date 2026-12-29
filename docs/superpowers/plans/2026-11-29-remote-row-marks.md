@@ -1,5 +1,7 @@
 # Remote status row marks Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The page side is [part 420](../../../page/script/420-remote-status-round-13.js), where the state called `RM` here is `REM`, and the checks run in [remote.rs](../../../src-tauri/src/remote.rs). Tests: [remote.spec.ts](../../../e2e/tests/remote.spec.ts) and [remote-app.spec.ts](../../../e2e/tests/remote-app.spec.ts). It has no spec file: the design was the round 13 mockup, which `git show f668771:mockups/round13-remote.html` brings back. `helm.html` line numbers and `html.regions` no longer apply.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Each project row and rail chip in Helm shows small marks for CI, the live Netlify site, PRs and the changelog, and the changes popover gets a Remote section with the details, Open logs and Ask Claude why. Then the watch mod stops showing and polling the same things.

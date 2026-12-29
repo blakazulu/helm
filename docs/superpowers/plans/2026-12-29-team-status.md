@@ -1,5 +1,7 @@
 # Team Status, Stay to the Orchestrator, No Lights: Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. It describes changes made since 0.25.3: [CHANGELOG.md](../../../CHANGELOG.md) says which version has them, and the [releases](https://github.com/blakazulu/nova/releases) which versions are out. Status is [part 3247](../../../page/script/3247-team-status.js) and [team_status.rs](../../../src-tauri/src/team_status.rs); the `next_goal` tool is in [team.rs](../../../src-tauri/src/team.rs), and whether it is accepted is decided by `TMR.nextMay` in [part 323](../../../page/script/323-team-rules.js). Specs written with it: [team-status.spec.ts](../../../e2e/tests/team-status.spec.ts). Design: [Status, Stay and the lights](../specs/2026-12-29-team-status-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A Status panel in the window of a team with several builders, Stay that goes back to the orchestrator's chat where a next goal can be written, and no lights in the agents' windows.

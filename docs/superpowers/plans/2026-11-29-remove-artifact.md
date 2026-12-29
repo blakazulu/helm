@@ -1,5 +1,7 @@
 # Remove the Claude artifact world: implementation plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The reason is recorded as "The Claude artifact is gone" in [DECISIONS.md](../../DECISIONS.md); do not bring that world back. The two worlds left, the app and the demo, are described in [CLAUDE.md](../../../CLAUDE.md). The part of this plan that adds Claude's hooks by itself is in [agents.rs](../../../src-tauri/src/agents.rs). `docs/TODO.md` is now [ROADMAP.md](../../ROADMAP.md), and `helm.html` is the parts under `page/`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Helm runs only as the installable Tauri app and as the browser demo; every code path, setting, test and doc that exists only for the Claude artifact real mode (`claude.use('desktop')`) is gone.

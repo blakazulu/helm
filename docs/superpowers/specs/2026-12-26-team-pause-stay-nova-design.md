@@ -1,5 +1,7 @@
 # A team with several builders: Pause, the end, more work, and a start by Nova
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Pause and Nova AI's start after a spoken approval work as described ([part 3241](../../../page/script/3241-a-team-with-several-builders.js), [part 757](../../../page/script/757-nova-s-team.js)). The end of a goal changed twice: the popup is now a card under the plan ([part 3245](../../../page/script/3245-the-goal-is-met.js)), and in the unreleased changes "Stay" is "Back to the orchestrator", where a next goal can also be written ([2026-12-29](2026-12-29-team-status-design.md)). So "only the popup gives a met team new work" no longer holds. Steps: [the plan](../plans/2026-12-26-team-pause-stay-nova.md).
+
 Date: 2026-12-26. Four additions to `2026-12-25-dynamic-team-design.md`, which stays the base. What is not named here stays
 as it is. Mockups: `mockups/round95/a-team-tree.html` (the bar), `mockups/round96/b-result-and-next.html` (the popup),
 `mockups/round96/d-after-stay.html` (after Stay).

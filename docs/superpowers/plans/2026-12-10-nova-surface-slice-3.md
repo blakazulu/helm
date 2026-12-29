@@ -1,5 +1,7 @@
 # Nova's surface, slice 3 (the digest glance and tell me when it is done) Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The digest is [part 7693](../../../page/script/7693-nova-s-digest-round-67-f.js), with [nova-digest.spec.ts](../../../e2e/tests/nova-digest.spec.ts). The "tell me when it is done" choices planned here were replaced on 2026-12-13 by one choice for each event with new defaults (round 70 A in [DECISIONS.md](../../DECISIONS.md)), tested in [nova-announce.spec.ts](../../../e2e/tests/nova-announce.spec.ts). All slices: [the overview](2026-12-10-nova-surface-overview.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Helm notices when a Claude session finishes, fails or waits, a CI run or deploy changes, or a scheduled job ends. It keeps these events in memory and shows them as the digest glance (round 67 F: count tiles that open their rows, rows that jump to their window, ask rows with answer buttons only the user presses). When a session finishes it tells the user quietly (a chime, a green glow on the chip and NOVA AI, one fading line) or, by choice, in Nova's voice: inside a live talk as Helm's own note, outside one as a one-line sample. Due reminders and timers are said the same way. Settings > Nova gets the choice, do not disturb and quiet hours, and the chime gets a shortcut.

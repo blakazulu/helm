@@ -1,5 +1,7 @@
 # Auto-model live list and effort limits: Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. `MODS` was the user's own folder when this was written. Copies of both mods now ship with the app: [auto-model](../../../src-tauri/mods/auto-model) and [watch](../../../src-tauri/mods/watch), installed by [mods.rs](../../../src-tauri/src/mods.rs). Nova and the mods share file formats, so change both sides together ([CLAUDE.md](../../../CLAUDE.md)). The sliders are in [part 080](../../../page/script/080-settings-sheet.js), the reading and writing in [automodel.rs](../../../src-tauri/src/automodel.rs). Design: [the live list](../specs/2026-12-22-auto-model-live-list-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Auto-model picks from the current Claude models, and each model has a highest allowed effort set with a slider.

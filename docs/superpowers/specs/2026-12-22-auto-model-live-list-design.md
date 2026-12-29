@@ -1,5 +1,7 @@
 # Auto-model: a live model list and a highest effort for each model
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Nova's side is [automodel.rs](../../../src-tauri/src/automodel.rs) with [auto-models.spec.ts](../../../e2e/tests/auto-models.spec.ts). The mods this text places in the user's own folder now also ship with Nova, in [src-tauri/mods](../../../src-tauri/mods), and are installed only when the user asks ([mods.rs](../../../src-tauri/src/mods.rs)). Model names and versions below are examples of that day: the list itself is live. Steps: [the plan](../plans/2026-12-22-auto-model-live-list.md). Codex has its own version in [Auto-model for Codex](2026-12-24-codex-auto-model-design.md).
+
 Status: design agreed in chat on 2026-12-22 (round 83, variant C: `mockups/round83/c-per-model.html`).
 
 ## Why

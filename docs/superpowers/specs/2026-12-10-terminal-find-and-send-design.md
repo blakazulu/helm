@@ -1,5 +1,7 @@
 # Terminal find and Send to Claude (round 63 B)
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. See [part 275](../../../page/script/275-terminal-find-and-send.js) and [terminal-find.spec.ts](../../../e2e/tests/terminal-find.spec.ts). Find uses xterm's search addon, one of the files kept in the repo ([lib/README.md](../../../lib/README.md)). The picks are under "Terminal find and Send to Claude" in [DECISIONS.md](../../DECISIONS.md). Steps: [the plan](../plans/2026-12-10-terminal-find-and-send.md).
+
 ## Why
 
 When a build or a dev server fails, the user copies the whole output of the terminal and pastes it into Claude. This makes that one click, and adds find in a terminal's output (which the roadmap needed anyway for "Send last error to Claude"). Roadmap: "What a developer would add next" 6 and "Logs into agents".

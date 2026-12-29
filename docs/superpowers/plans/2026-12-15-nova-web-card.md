@@ -1,5 +1,7 @@
 # Nova's Web card (Answer and News in one) Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The card is [part 7690](../../../page/script/7690-nova-s-web-card.js), and `answer` and `news` are aliases of it as planned. One number moved: a news search waits longer than a general one before the card opens by itself (6 s against 1 s, "Answer and News are one Web card" in [DECISIONS.md](../../DECISIONS.md)). Tests: [nova-web.spec.ts](../../../e2e/tests/nova-web.spec.ts). It replaces the two separate cards of [slice 2](2026-12-10-nova-surface-slice-2.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace Nova's Answer chip and News chip with one "Web" chip and one card (the user's pick, `mockups/round77/a-one-feed.html`): a single feed of answers and news stories, newest first, with All / Answers / News filters, a reader on the right, and a notification dot while anything is unread.

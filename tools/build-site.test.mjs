@@ -202,6 +202,183 @@ test('each page names itself, and the map lists them all', () => {
   }
 });
 
+/* ---- what search and answer engines read ---- */
+const esc = (s) => s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&nbsp;', ' ').replaceAll('&#8209;', '-').replaceAll('&amp;', '&');
+const meta = (path, name) => {
+  const all = [...page(path).matchAll(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)">`, 'g'))];
+  assert.equal(all.length, 1, `${path}: ${name}`);
+  return esc(all[0][1]);
+};
+const title = (path) => esc(page(path).match(/<title>([^<]+)<\/title>/)[1]);
+const graph = (path) => {
+  const all = [...page(path).matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)];
+  assert.equal(all.length, 1, path);
+  const data = JSON.parse(all[0][1]);
+  assert.equal(data['@context'], 'https://schema.org');
+  return data['@graph'];
+};
+/** Every object and text in a JSON-LD graph, at any depth. */
+const deep = (x) => [x, ...(x && typeof x === 'object' ? Object.values(x).flatMap(deep) : [])];
+/** The words of a page without its scripts, as a visitor without scripts gets them. */
+const words = (path) => esc(page(path).split('<body')[1].replace(/<script[^]*?<\/script>/g, '').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ');
+/** Does this address of the site exist: a page and its anchor, a file, or the demo that the build makes? */
+const lives = (url) => {
+  const u = new URL(url);
+  if (MADE.test(u.pathname)) return true;
+  if (PAGES[u.pathname]) return !u.hash || page(u.pathname).includes(`id="${u.hash.slice(1)}"`);
+  return existsSync(join(SITE, u.pathname));
+};
+
+test('each page has a title and a description of its own, the same in every card', () => {
+  const paths = Object.keys(PAGES);
+  for (const p of paths) {
+    assert.ok(title(p).length >= 30 && title(p).length <= 65, `${title(p).length}: ${title(p)}`);
+    assert.ok(meta(p, 'description').length >= 100 && meta(p, 'description').length <= 170, String(meta(p, 'description').length));
+    for (const n of ['og:title', 'twitter:title']) assert.equal(meta(p, n), title(p));
+    for (const n of ['og:description', 'twitter:description']) assert.equal(meta(p, n), meta(p, 'description'));
+    assert.equal(page(p).match(/<link rel="canonical"/g).length, 1);
+    assert.doesNotMatch(page(p), /<meta name="(?:robots|googlebot)"/, p);
+  }
+  assert.equal(new Set(paths.map(title)).size, paths.length);
+  assert.equal(new Set(paths.map((p) => meta(p, 'description'))).size, paths.length);
+});
+
+test('each page has one h1, and no heading level is skipped', () => {
+  for (const p of Object.keys(PAGES)) {
+    const levels = [...page(p).matchAll(/<h([1-6])[ >]/g)].map((m) => Number(m[1]));
+    assert.equal(levels[0], 1, p);
+    assert.equal(levels.filter((l) => l === 1).length, 1, p);
+    levels.forEach((l, i) => assert.ok(!i || l <= levels[i - 1] + 1, `${p}: h${levels[i - 1]} then h${l}`));
+  }
+});
+
+test('the structured data is one linked graph that says what the pages say', () => {
+  const seen = new Map();
+  for (const p of Object.keys(PAGES)) {
+    const nodes = graph(p);
+    const ids = nodes.map((n) => n['@id']);
+    assert.equal(new Set(ids).size, ids.length, p);
+    /* a page is read on its own: what it points to by id alone stands on that same page */
+    for (const x of deep(nodes)) if (x && typeof x === 'object' && Object.keys(x).length === 1 && x['@id']) assert.ok(ids.includes(x['@id']), `${p}: nothing has the id ${x['@id']}`);
+    for (const n of nodes) {
+      assert.ok(n['@type'] && n['@id'].startsWith(HOME + '/'), JSON.stringify(n).slice(0, 80));
+      /* one thing, one description: a node that stands on both pages is the same on both */
+      if (seen.has(n['@id'])) assert.deepEqual(n, seen.get(n['@id']));
+      seen.set(n['@id'], n);
+    }
+    const own = nodes.find((n) => n['@id'] === `${HOME + p}#webpage`);
+    assert.deepEqual([own.url, own.name, own.description], [HOME + p, title(p), meta(p, 'description')]);
+    assert.equal(own.isPartOf['@id'], HOME + '/#website');
+    assert.equal((own.mainEntity ?? own.about)['@id'], HOME + '/#app');
+  }
+  for (const x of [...seen.values()].flatMap(deep)) {
+    /* no made-up praise, and nothing that goes stale by itself */
+    if (x && typeof x === 'object') for (const k of ['aggregateRating', 'review', 'softwareVersion', 'interactionStatistic']) assert.ok(!(k in x), k);
+  }
+  /* every address in it is there. An @id is a name, not an address */
+  for (const n of [...seen.values()].flatMap(deep)) {
+    if (n && typeof n === 'object') for (const [k, v] of Object.entries(n)) if (k !== '@id' && typeof v === 'string' && v.startsWith(HOME)) assert.ok(lives(v), `${k}: ${v}`);
+  }
+  const crumbs = seen.get(HOME + '/features/#breadcrumb').itemListElement;
+  assert.deepEqual(crumbs.map((c) => [c.position, c.item]), [[1, HOME + '/'], [2, HOME + '/features/']]);
+});
+
+test('the app and the film in the structured data are those on the page', () => {
+  const nodes = graph('/'), app = nodes.find((n) => n['@type'] === 'SoftwareApplication'), film = nodes.find((n) => n['@type'] === 'VideoObject');
+  assert.deepEqual([app.offers.price, app.isAccessibleForFree], [0, true]);
+  for (const u of [app.downloadUrl, app.license, app.releaseNotes, app.sameAs]) assert.ok(page('/').includes(`href="${u}"`), u);
+  assert.match(words('/'), /Nova is free/);
+  assert.ok(page('/').includes(`<source src="${new URL(film.contentUrl).pathname}"`));
+  assert.ok(film.description.startsWith(page('/').match(/<video[^>]* aria-label="([^"]+)"/)[1]));
+  assert.match(film.uploadDate, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)$/);
+  /* the length is read from the film itself: its mvhd box has the time scale and the duration */
+  const mp4 = readFileSync(join(SITE, new URL(film.contentUrl).pathname)), at = mp4.indexOf('mvhd') + 4;
+  assert.ok(at > 4 && mp4[at] === 0, 'no mvhd box of version 0');
+  const s = Math.round(mp4.readUInt32BE(at + 16) / mp4.readUInt32BE(at + 12)), [, m, sec] = film.duration.match(/^PT(?:(\d+)M)?(?:(\d+)S)?$/);
+  assert.equal(Number(m ?? 0) * 60 + Number(sec ?? 0), s);
+});
+
+test('the main questions have their answer in the page itself, without scripts', () => {
+  const faq = page('/').split('id="faq"')[1].split('</section>')[0];
+  const items = [...faq.matchAll(/<details[^>]*><summary>([^<]+)<\/summary><p>([^]*?)<\/p><\/details>/g)].map((m) => [m[1], esc(m[2].replace(/<[^>]+>/g, ''))]);
+  assert.equal(items.length, faq.match(/<details/g).length);
+  for (const [q, a] of items) assert.ok(q.endsWith('?') && a.length > 60, q);
+  const answer = (q) => items.find((i) => i[0] === q)?.[1] ?? assert.fail('no answer to: ' + q);
+  assert.match(answer('What is Nova?'), /free.*Windows.*Claude Code, Codex and OpenCode/);
+  assert.match(answer('What does it cost?'), /free.*account/);
+  assert.match(answer('Does it run on macOS or Linux?'), /^No\b.*Windows/);
+  assert.match(answer('What leaves my PC?'), /Google.*GitHub/);
+  assert.match(answer('Is it signed?'), /^No\b/);
+});
+
+/** The text of markup, and of Markdown, with each block (a heading, a list item, a cell, a paragraph) on a line of its own. */
+const blocks = (html) => esc(html.replace(/<script[^]*?<\/script>/g, '').replace(/\s+/g, ' ').replace(/<\/?(?:p|li|ol|ul|h[1-6]|div|section|summary|details|dt|dd|dl|td|th|tr|table|figcaption|figure|br|main|header|footer|nav)\b[^>]*>/g, '\n').replace(/<[^>]+>/g, ''));
+const mdBlocks = (md) => md.replaceAll('\r', '').replace(/^[ \t]*(?:#+|[-*+>]|\d+\.)[ \t]+/gm, '').replace(/ *\| */g, '\n').replace(/[*`]/g, '');
+/** The sentences that say that everybody needs an account. One that says for which agent or service is fine. */
+const forAll = (text) => text.split(/\n+|(?<=[.!?:])\s+/).map((s) => s.trim()).filter((s) =>
+  /^(?:You (?:also |will |always )*need|Every(?:one|body) needs|Nova (?:itself )?(?:needs|requires))\b(?! no\b).*\baccount\b/i.test(s) && !/^[^,]*\b(?:to use|for) (?:Claude|Codex|OpenCode|Nova AI)/i.test(s) && !/\baccount (?:with|at|for) (?:Anthropic|OpenAI|Google|Claude|Codex)/i.test(s)
+  || /\ban account is (?:required|needed)\b/i.test(s));
+
+test('the check for a general need of an account knows the wrong sentences from the right ones', () => {
+  for (const s of ['You also need an account for at least one agent.', 'You need Windows 10 or 11 and one coding agent with an account: Claude Code, Codex or OpenCode.', 'Everyone needs an account.', 'An account is required.', 'Nova needs an account.']) assert.equal(forAll(s).length, 1, s);
+  for (const s of ['Nova needs no account.', 'Nova itself needs no account: with every agent off, it is a terminal.', 'To use Codex, you need an account with OpenAI.', 'You need an account with OpenAI to use Codex.', 'Claude Code and Codex need a sign-in with your own account.']) assert.deepEqual(forAll(s), [], s);
+  /* also as the first words of an answer, a list item, a heading's text or a table cell */
+  for (const s of ['<summary>What does it cost?</summary><p>You need an account for one agent.</p>', '<li>Install Nova</li><li><b>You need</b> an account.</li>', '<dt>Start</dt><dd>Everyone needs an account</dd>']) assert.equal(forAll(blocks(s)).length, 1, s);
+  for (const s of ['### Install\n\nYou also need an account.', 'Steps\n- You need an account', '1. **You need** an account', '| Start | You need an account |']) assert.equal(forAll(mdBlocks(s)).length, 1, s);
+});
+
+test('no place says that Nova itself needs an account, and each says what an agent needs', () => {
+  /* the first setup says it too: "None is fine too: Nova is then a terminal." */
+  assert.ok(readFileSync(join(ROOT, 'page/script/597-first-run-setup-round-88-a.js'), 'utf8').includes('None is fine too: Nova is then a terminal.'), 'the first setup changed: is Nova still usable without an agent?');
+  const md = (f) => mdBlocks(readFileSync(join(ROOT, f), 'utf8')), body = (p) => blocks(page(p).split('<body')[1]);
+  const start = blocks(page('/features/').match(/id="start">([^]*?)<\/section>/)[1]);
+  assert.deepEqual(forAll(body('/features/')), [], 'the guide says that everybody needs an account');
+  for (const [where, text] of [['the homepage', body('/')], ['the first steps of the guide', start], ['README.md', md('README.md')], ['llms.txt', md('site/llms.txt')]]) {
+    assert.match(text, /Nova (?:itself )?needs no account|Nova itself needs none/, where);
+    assert.match(text, /sign(?:-| )in[^.]*own account/i, where);
+    assert.match(text, /OpenCode[^.]*provider/, where);
+    assert.deepEqual(forAll(text), [], `${where} says that everybody needs an account. Nova itself needs none: say which agent needs it`);
+  }
+});
+
+test('the map and robots.txt fit the pages, and the demo is kept out only by its own noindex', () => {
+  const locs = [...readFileSync(join(SITE, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.deepEqual(locs, Object.keys(PAGES).map((p) => HOME + p));
+  const robots = readFileSync(join(SITE, 'robots.txt'), 'utf8');
+  assert.ok(robots.includes(`Sitemap: ${HOME}/sitemap.xml`));
+  /* a page that robots.txt blocks is never read, so its noindex would not count */
+  assert.doesNotMatch(robots, /^Disallow:[ \t]*\S/mi);
+});
+
+test('llms.txt links to places that exist and names the same basics as the pages', () => {
+  const text = readFileSync(join(SITE, 'llms.txt'), 'utf8').replaceAll('\r', '');
+  assert.match(text, /^# Nova\n\n> Nova is a free, open source/);
+  const links = [...text.matchAll(/\]\((https:[^)]+)\)/g)].map((m) => m[1]);
+  for (const u of links.filter((u) => u.startsWith(HOME))) assert.ok(lives(u), u);
+  for (const p of Object.keys(PAGES)) assert.ok(links.includes(HOME + p), p);
+  for (const t of [text, words('/'), words('/features/')]) for (const w of [/Windows 10/, /not (?:on )?macOS or Linux|macOS or Linux\? ?No\b/i, /not signed|signed\? ?No\b/, /\bfree\b/, /Claude Code, Codex and OpenCode/]) assert.match(t, w);
+});
+
+test('links to files and places in the repo are right', () => {
+  const REPO = 'https://github.com/blakazulu/nova';
+  const slug = (h) => h.trim().toLowerCase().replace(/[^\w\- ]/g, '').replaceAll(' ', '-');
+  const heads = (file) => [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^#+ (.+)$/gm)].map((m) => slug(m[1]));
+  const text = [...Object.keys(PAGES).map(page), readFileSync(join(SITE, 'llms.txt'), 'utf8')].join('\n');
+  const links = new Set([...text.matchAll(/https:\/\/github\.com\/blakazulu\/nova[^"\s)]*/g)].map((m) => m[0]));
+  for (const u of links) {
+    const [path, hash] = u.slice(REPO.length).split('#'), file = path.match(/^\/blob\/master\/(.+)$/)?.[1];
+    if (file) assert.ok(existsSync(join(ROOT, file)), u);
+    else assert.ok(['', '/issues', '/releases', '/releases/latest', '/security/advisories/new'].includes(path), u);
+    if (hash && hash !== 'readme' && (!path || file?.endsWith('.md'))) assert.ok(heads(file ?? 'README.md').includes(hash), u);
+  }
+});
+
+/* Words of what no published release has yet (a version in CHANGELOG.md can be ahead of the releases), so not on the site. Keep the list with each release: it knows only these */
+const UNRELEASED = [/Nova-setup\.exe/, /Status button/i, /next[_ ]goal/i, /Back to the orchestrator/i];
+test('the pages do not use the listed words of what is not released yet', () => {
+  for (const name of [...Object.values(PAGES), 'llms.txt']) for (const w of UNRELEASED) assert.doesNotMatch(readFileSync(join(SITE, name), 'utf8'), w, name);
+});
+
 test('the pages load nothing from another server, and hold no long dashes', () => {
   for (const name of [...Object.values(PAGES), 'nova.css', 'nova.js', 'llms.txt']) {
     const text = readFileSync(join(SITE, name), 'utf8');
@@ -221,10 +398,11 @@ test('the files that nova.css and nova.js name exist too', () => {
 });
 
 test('a link to the site shows the new card: one version of the picture everywhere', () => {
-  const all = Object.keys(PAGES).flatMap((p) => page(p).match(/share\.png[^"]*/g));
+  /* in both cards and in the structured data of each page */
+  const each = Object.keys(PAGES).map((p) => page(p).match(/share\.png[^"]*/g)), all = each.flat();
   assert.equal(new Set(all).size, 1, String(all));
   assert.match(all[0], /^share\.png\?v=\d+$/);
-  assert.equal(all.length, 5);
+  for (const l of each) assert.equal(l.length, 3);
 });
 
 test('the old name is nowhere a visitor or a search engine can see it, and the old address still leads here', () => {

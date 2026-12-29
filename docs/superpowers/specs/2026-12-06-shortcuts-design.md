@@ -1,5 +1,7 @@
 # Shortcuts for (almost) everything, and seeing them (round 39 B)
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The current keys are the `KEYS` table in [part 060](../../../page/script/060-keyboard-shortcuts-one-table.js), not the tables below: keys were added and changed since. The hold-Ctrl tips are in [part 070](../../../page/script/070-hold-ctrl-key-tips-round-39-b.js). A new shortcut follows the `KEYS` rule in [CLAUDE.md](../../../CLAUDE.md). Steps: [the plan](../plans/2026-12-06-shortcuts.md).
+
 ## Why
 
 Helm has about 50 shortcuts, but many actions are mouse-only, and many shortcuts are invisible: the bottom bar, its right-click menu and the window lights show no keys. The user wants nearly every action on a key, every key visible, and every key listed in Settings > Keyboard shortcuts. A full, named list of actions is also what Nova's later tools will call (phase 3): Nova runs an action by its id, it never presses keys.

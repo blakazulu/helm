@@ -1,5 +1,7 @@
 # Nova: a voice assistant inside Helm - design
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Here "Nova" is the assistant, now called Nova AI, and "Helm" is the app, now called Nova. The engine is in [nova_session](../../../src-tauri/src/nova_session/mod.rs), the model order in [nova_ladder.rs](../../../src-tauri/src/nova_ladder.rs), and what she may do in [part 660](../../../page/script/660-nova-acts-tools.js). Many choices moved on later (her look is the star of round 82 B, the wake word model is downloaded on first use, web search can also use a Tavily key), so check [DECISIONS.md](../../DECISIONS.md) before relying on one. Plans: [phase 1](../plans/2026-12-06-nova-phase1.md), [phase 2](../plans/2026-12-06-nova-phase2.md), [acting](../plans/2026-12-06-nova-acts.md).
+
 Date: 2026-12-06. Status: approved by the user (2026-12-06).
 
 ## Intent

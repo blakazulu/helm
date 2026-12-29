@@ -1,5 +1,7 @@
 # Helm on Tauri: design
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. This is the design of the first desktop build, when the app was called Helm and one `helm.html` also ran as a Claude artifact. The artifact is gone since 2026-11-29 ([decision](../../DECISIONS.md)), the page is now part files listed in [page/order.txt](../../../page/order.txt), and xterm ships with the app ([lib/README.md](../../../lib/README.md)) instead of loading from a CDN. For how the app works now read [ARCHITECTURE.md](../../ARCHITECTURE.md); the matching plan is [the Tauri plan](../plans/2026-11-26-tauri-app.md).
+
 Date: 2026-11-26. Status: updated after the builder check; for the user's approval.
 
 ## Intent

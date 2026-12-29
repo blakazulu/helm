@@ -1,5 +1,7 @@
 # Split `helm.html` into part files, and `nova_session.rs` into modules (design)
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The status line below is from the day it was written. The split it proposes is how the page is made now: parts listed in [page/order.txt](../../../page/order.txt), joined by [stitch.mjs](../../../tools/stitch.mjs), with tags in [areas.json](../../../e2e/areas.json); the Rust side is [nova_session](../../../src-tauri/src/nova_session/mod.rs). `helm.html` no longer exists, and neither may a `nova.html`. For adding a part, follow [CLAUDE.md](../../../CLAUDE.md) rather than this text. Steps: [the plan](../plans/2026-12-09-split-helm-html.md).
+
 Status: proposed 2026-12-09, waiting for the user's approval. Roadmap: `docs/ROADMAP.md`, "Improve what exists", item 1.
 
 ## Intent

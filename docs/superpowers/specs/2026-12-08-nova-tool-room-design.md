@@ -1,5 +1,7 @@
 # Room for more tools (Nova roadmap, Now 3)
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The sizes below are a measurement of 2026-12-08, and `helm_action` is now `nova_action`. The catalog is built in [part 660](../../../page/script/660-nova-acts-tools.js); its limit was raised from the 16,000 characters named here to 25,000, checked in [nova-acts.spec.ts](../../../e2e/tests/nova-acts.spec.ts). Later tools mostly avoid the catalog by going through the map in [part 710](../../../page/script/710-nova-s-tool-map-app-tool.js), designed in [Nova uses all of Helm](2026-12-09-nova-uses-all-of-helm-design.md).
+
 ## Why
 
 Nova's tool catalog goes to Google with the setup and counts as input with every turn (roughly 3,700 tokens today, at about 4 characters a token), so a bigger catalog costs free daily quota and can blur the choice of tool. The e2e tests hold it under 16,000 characters (`nova-acts.spec.ts`); Rust accepts up to 32 KB. Today: 22 tools, 14,617 bytes. Every next item (memory, undo, Claude hand-off, reminders) needs tools, so room comes first.

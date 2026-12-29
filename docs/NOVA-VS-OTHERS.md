@@ -2,7 +2,9 @@
 
 How Nova AI compares with the two assistants studied in `docs/NOVA-RESEARCH.md` (2026-12-08), area by area, and what to take from them. Each idea we take has a place in `docs/ROADMAP.md`. Their license is non-commercial: we rebuild ideas in our own code, never copy theirs.
 
-## The short version
+**Read this as a snapshot of 2026-12-08.** "Nova AI today" in the tables means that day, and the projects compared with have moved on since ([Mark LVIII](https://github.com/FatihMakes/Mark-LVIII) was still being changed in December 2026). The tables stay as they were written. What Nova AI got from this comparison since then, checked against the code on 2026-12-29, is in [What we take, still open](#what-we-take-still-open). What she does now: [features page](https://nova.esekpo.co.il/features/#nova-ai).
+
+## The short version (2026-12-08)
 
 - **They are ahead on:** memory across talks, the stall watchdog, honest "did it work" answers, undo, speaking up on their own (routines, check-ins, recaps), computer use outside their own window, and a model that knows its own limits.
 - **Nova AI is ahead on:** a measured eval set (they have none), voice barge-in on speakers, tool calls that never freeze the talk, a dropped link that never leaves a tool answer hanging, key failover, privacy in the logs, the activity list, and spoken approval that Nova checks against what the user said.
@@ -133,12 +135,12 @@ They show a running transcript with `SYS`, `ERR` and `NET` lines, and only probl
 
 ## What we take, still open
 
-The table above compares Nova AI as it was on 2026-12-08. Taken since: the stall watchdog, `unverified` answers, the generated "what you cannot do", the readiness gate with quiet hours, the untrusted wrapper for the new readers, a click on the plan and command cards, and seeing and pressing Nova by name. Proactive audio and voice-activity tuning were tried in the eval and not turned on; push-to-talk is not planned. What is still open, with its place in `docs/ROADMAP.md`:
+The table above compares Nova AI as it was on 2026-12-08. Taken since: the stall watchdog, `unverified` answers, the generated "what you cannot do", the readiness gate with quiet hours, the untrusted wrapper for the new readers, a click on the plan and command cards, seeing and pressing Nova by name, and memory across talks (2026-12-16: a profile and notes as Markdown files the user can read and delete, a recall tool and a Memory card; [design](superpowers/specs/2026-12-16-nova-memory-design.md)). She also searches the web, with Google or Tavily, and speaks up about finished sessions, builds and timers as the user chose for each event. Proactive audio and voice-activity tuning were tried in the eval and not turned on; push-to-talk is not planned. What is still open, with its place in `docs/ROADMAP.md`:
 
 | # | Idea | Where in the roadmap | Size |
 |---|---|---|---|
 | 1 | `started` for slow work; "acknowledge before a silence" | Now, batch 1 | S |
-| 2 | Memory: three layers, recall tool, language as an observation, one-time recap; visible and deletable | Now, batch 2: Nova AI remembers | M |
+| 2 | Memory: the one-time recap (the rest is built) | Now, batch 2: Nova AI remembers | S |
 | 3 | Untrusted wrapper for `claude_status` (the last reader without it) | Now, batch 2 | S |
 | 4 | Undo: stack of 10, popped first, only when the old state was read | Now, batch 5 | M |
 | 5 | A click as well as the voice for the approvals that have no card | Now, batch 5 | S |
@@ -152,5 +154,5 @@ The table above compares Nova AI as it was on 2026-12-08. Taken since: the stall
 - **File tools across the whole home folder.** Nova AI's file actions stay where Nova's sidebar reaches.
 - **Logging tool arguments and memory values**, and **a clipboard helper that reads passwords**.
 - **Silent saves to memory from anything but the user's own words.**
-- **Control outside Nova** (opening, closing, clicking and typing in other apps): Nova AI acts only inside Nova (the user, 2026-12-08). Item 10 takes the ideas behind it into Nova.
+- **Control outside Nova** (opening, closing, clicking and typing in other apps): Nova AI acts only inside Nova (the user, 2026-12-08). Item 6 above takes the ideas behind it into Nova.
 - **Their research agents:** Claude Code is the agent; Nova AI hands off.

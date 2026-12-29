@@ -2,6 +2,8 @@
 
 Written 2026-12-25. The sources are listed in [2026-12-25-agent-teams-sources.md](2026-12-25-agent-teams-sources.md).
 
+**What came of it (added 2026-12-29).** The text below is as it was written: Helm is Nova's old name, stars and project states are of that day, and "recommendations" were not decisions. Nova built teams with several builders from it, first released in 0.23.0 ([changelog](../../CHANGELOG.md)). What the user decided is in [DECISIONS.md](../DECISIONS.md#a-team-with-several-builders-round-95-a-the-user-2026-12-25), the design in [2026-12-25-dynamic-team-design.md](../superpowers/specs/2026-12-25-dynamic-team-design.md), what is left in [ROADMAP.md](../ROADMAP.md#later). The projects described here may have changed; follow the links in the sources before relying on a detail.
+
 **The goal this was read for:** the user gives a goal to an orchestrator. It opens as many builders as the goal needs, and each builder opens as many reviewers as its work needs. Whoever opens an agent and the agent it opened can always talk both ways, and a reviewer can also reach the orchestrator. No two agents do the same work.
 
 **How it was read:** docs, articles, papers and selected source code. No project was installed or run, so nothing here says how well a project works in practice. Large projects were read in part. "Not found" means not found in what was read. The marks inside each part say what was seen in code and what is only a project's claim.

@@ -1,5 +1,7 @@
 # Nova check (round 81 B) Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The Rust side is [nova_check.rs](../../../src-tauri/src/nova_check.rs), the card [part 76992](../../../page/script/76992-nova-s-check-round-81-b.js), the tests [nova-check.spec.ts](../../../e2e/tests/nova-check.spec.ts). The row texts below say "Helm" where the app now says Nova, and `use_helm` is `use_app`. What the card shows when the check itself fails was ruled after this plan ("Nova AI check" in [DECISIONS.md](../../DECISIONS.md)). The spec is the section below; there is no separate file.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** One Nova card, "Nova check", that checks everything Nova needs (key, web search, microphone, speaker, wake word, today's use, connection) and puts a Fix button on each problem.

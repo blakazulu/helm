@@ -1,5 +1,7 @@
 # The Fleet Deck sidebar and the Nova hub: design
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Later decisions changed parts of this ([DECISIONS.md](../../DECISIONS.md)): the bar no longer floats and the dock sits left, center or right (2026-12-14), and folders open in place in a project instead of one level at a time (round 84, 2026-12-22). Current code: the deck in [part 405](../../../page/script/405-the-fleet-deck.js), its drawer in [part 406](../../../page/script/406-the-fleet-deck-drawer.js), the hub in [part 315](../../../page/script/315-the-nova-hub.js) and Nova AI at rest in it in [part 605](../../../page/script/605-nova-in-the-hub.js). Steps: [the plan](../plans/2026-12-13-fleet-deck-nova-hub.md).
+
 Date: 2026-12-13. Status: picked by the user; the open questions at the end are answered (the user, 2026-12-13), the build follows the answers.
 
 ## The picks and what they come from

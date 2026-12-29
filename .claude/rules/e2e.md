@@ -7,7 +7,16 @@ paths:
 
 # End-to-end test rules
 
-When and what to run is the testing routine in `CLAUDE.md`. This file is how the tests work and how to write them.
+When and what to run is the testing routine in `CLAUDE.md` (`CONTRIBUTING.md` has the short version for people from outside). This file is how the tests work and how to write them.
+
+## What a change asks for
+
+`npm run e2e:affected` looks up each changed file in `e2e/areas.json`: `files` (globs, the first that fits wins), `rust` and `html.parts`. `-- --dry` prints the choice and runs nothing.
+
+- A spec asks for itself. The rest of a page part or a Rust module asks for its area tags.
+- These fixtures have tags of their own: `fake-claude.mjs`, `fake-adb.*`, `clipboard.ts`, `explorer.*`, `deck.ts`, `media.ts`, `files/**`, `tui-samples.ts`, `recycle.ts`, `mouse.ts`. **A file that no glob fits runs every area:** the other fixtures (`app.ts`, `sandbox.ts`, `fake-codex.mjs` ...), `playwright.config.ts`, `src-tauri/vendor/**` (see `src-tauri/vendor/NOVA-PATCH.md`), the scripts in `video/` (not `video/site-media.mjs`), and `tools/stitch.test.mjs`, `tools/markdown.test.mjs` and `tools/sheets.test.mjs`.
+- So a new fixture that only some tests use gets a line in `files`. Markdown, `docs/`, `site/` and the other Node tests ask for nothing.
+- Logic that needs no window belongs in a Node test (`node --test`, the list is in `CLAUDE.md`): `e2e/team-*.test.mjs` run the team engine with stand-ins, and `e2e/team-dom.mjs` is a small stand-in for the page.
 
 ## Sandbox mode
 
@@ -15,7 +24,7 @@ When and what to run is the testing routine in `CLAUDE.md`. This file is how the
 - Sandbox mode (`src-tauri/src/e2e.rs`) puts logs, the WebView2 profile and settings (`e2e::app_data_dir()`) under `<sandbox>\.nova-e2e\`, never the user's `C:\Code` or `%LOCALAPPDATA%\Helm`, and never relaunches through UAC. The page reads the root into `E2E_ROOT` via the `nova_e2e` command.
 - Each test file gets a fresh sandbox (`alpha`: git, one modified and one untracked file; `beta`: clean git; `notes`: plain folder) and its own app.
 - `stop()` (from `launchApp`) ends the app's process tree plus every process whose command line names a sandbox path (orphaned WebView2 processes) and waits until they exit; then `await removeSandbox(root)` deletes it (async on purpose: Node 24's `fs.rmSync` ignores `maxRetries`). A test that launches its own app does both in `finally`.
-- The app tests point `CK.agentCmd()` at `e2e/fixtures/fake-claude.mjs`, which logs every key it receives.
+- The app tests point `CK.agentCmd()` at `e2e/fixtures/fake-claude.mjs`, which logs every key it receives. Other stand-ins there: `fake-codex.mjs` (auto-model for Codex), `claude-print.ts` (`claude -p`), `fake-github.ts` and `fake-installer.mjs` (updates), `fake-adb.*` (Android).
 
 ## Test screen (second-screen rule)
 
@@ -31,7 +40,7 @@ When and what to run is the testing routine in `CLAUDE.md`. This file is how the
 - Wait for the app (terminal echo, prompt, log line), not fixed `waitForTimeout` pauses. Poll page state with `expect.poll(() => page.evaluate(...))`, not `page.waitForFunction` (its in-page polling hits the CSP's no-eval rule).
 - Only `clipboard.spec.ts` writes the Windows clipboard (its helpers retry while another program has it open).
 - Close requests go through one long-lived PowerShell helper (`windowsClose` in `close.spec.ts`) so their timing holds under load.
-- App tests run at most a quarter of the logical processors at once (project `workers`; `NOVA_E2E_APP_WORKERS` overrides). 12 at once kept the machine at 100% CPU and made timing checks flaky. Demo tests fill the other workers.
+- App tests run at most a quarter of the logical processors at once (project `workers`; `NOVA_E2E_APP_WORKERS` overrides). 12 at once kept the machine at 100% CPU and made timing checks flaky. A whole run has 6 workers, app and demo together (`workers` in `playwright.config.ts`, the user's limit): demo tests fill what the app tests leave.
 
 ## Stress and soak (only when the user asks)
 

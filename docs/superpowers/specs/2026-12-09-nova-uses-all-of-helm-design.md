@@ -1,5 +1,7 @@
 # Nova uses all of Helm (Nova roadmap, Next)
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. "Nova uses all of Helm" would read "Nova AI uses all of Nova" today. The pieces are the moves in [part 700](../../../page/script/700-nova-s-moves-scroll-and-right-click-menu.js), the tool map in [part 710](../../../page/script/710-nova-s-tool-map-app-tool.js) and the flows in [part 760](../../../page/script/760-nova-s-flows-ship-scripts-media.js). Which controls she covers is checked by [nova-coverage.spec.ts](../../../e2e/tests/nova-coverage.spec.ts). Replace in files has its own window, [part 300](../../../page/script/300-replace-in-files-round-60-c.js). Steps: [the plan](../plans/2026-12-09-nova-uses-all-of-helm.md).
+
 ## Why
 
 The goal (the user, 2026-12-08, confirmed 2026-12-09): whatever a mouse and a keyboard can do inside Helm, Nova can do by voice. Never outside Helm. `see_helm` and `use_helm` (2026-12-08 spec, "Nova sees and uses Helm") cover buttons, fields, selects and switches, and `helm_action` runs every `KEYS` id. What is still out of reach: anything that needs a scroll, a right-click menu, or a flow across several screens.

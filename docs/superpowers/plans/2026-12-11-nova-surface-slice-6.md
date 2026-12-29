@@ -1,5 +1,7 @@
 # Nova's surface, slice 6 (the hand off task card) Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The task card is [part 76991](../../../page/script/76991-nova-s-task-round-68-f.js), with [nova-task.spec.ts](../../../e2e/tests/nova-task.spec.ts). It hands one job to one Claude window. Handing a goal to several agents came later and is a different feature: [Agents working together](../specs/2026-12-24-agents-together-design.md). All slices: [the overview](2026-12-10-nova-surface-overview.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** "Ask Claude in dagi to run the tests and fix what fails, tell me when it's done." Every task Nova hands to Claude (`send_to_claude`, `open_claude` with instructions) becomes a tracked task with round 68 F's card: Sent, Working, Waiting for you, Done; the window strip with Jump; "Claude now" (the cockpit's current step); "Claude asks" with the user-only answer buttons; the done line through slice 3's quiet form and queue; "Your other tasks"; and a task that waits for a busy window and goes in once Claude is free, only when the user agreed to wait.

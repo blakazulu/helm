@@ -1,5 +1,7 @@
 # Nova onboarding wizard (round 71 A) and the key's web search check
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The wizard is [part 595](../../../page/script/595-nova-setup-wizard-round-71-a.js), tested in [nova-onboarding.spec.ts](../../../e2e/tests/nova-onboarding.spec.ts). D1 is out of date for new users: since 2026-12-24 the first run has a setup of its own that uses this wizard's steps ([part 597](../../../page/script/597-first-run-setup-round-88-a.js)). In D6 the orb is the resting star now, not a globe. The search check of D4 is `search_body` in [nova.rs](../../../src-tauri/src/nova.rs). It has no spec; the look was round 71 A.
+
 **Goal:** the user's pick, round 71 A "Setup wizard" (`mockups/round71/a-setup-wizard.html`, `r71.css`, `r71.js`), built into Helm word for word, plus a new part of the Google key test: one extra small request that tells whether the key can search the web (the user, 2026-12-13).
 
 **Brief:** the user's request of 2026-12-13 (ROADMAP Batch 1 item 5). Rules: `.claude/rules/architecture.md` (Nova acts, the tour and the one-time card, the keys' `novaAddTested`, `NOVA_PRESS_NEVER`), `docs/DECISIONS.md` (round 36 C, 44 A, 69 C/D/E, 70 A).

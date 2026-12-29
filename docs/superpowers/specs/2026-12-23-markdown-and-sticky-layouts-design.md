@@ -1,5 +1,7 @@
 # Markdown viewer and sticky layouts
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Two features, two places: the viewer is [part 032](../../../page/script/032-markdown-preview.js) with [markdown.spec.ts](../../../e2e/tests/markdown.spec.ts), and layouts that stay on are [part 322](../../../page/script/322-sticky-layouts.js) with [sticky-layout.spec.ts](../../../e2e/tests/sticky-layout.spec.ts). The version of markdown-it in use is in [lib/README.md](../../../lib/README.md). Steps: [the plan](../plans/2026-12-23-markdown-and-sticky-layouts.md).
+
 Approved by the user on 2026-12-23. The first two of seven items the user picked after looking at another app; the other five (usage at the top, Codex and OpenCode, agents working together, light mode, inner browser) are separate projects.
 
 ## 1. Markdown viewer

@@ -1,14 +1,20 @@
 # Decisions
 
-What the user chose while building Nova, in order, and why. Keep to these unless the user changes them.
+What the user chose while building Nova, mostly in order, and why. Keep to these unless the user changes them.
 
-The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-29; `git show f668771:mockups/<name>` brings one back.
+How to read it:
+
+- **A later entry wins over an earlier one.** Older entries stay as they were written, so some describe a look or a rule that is gone. Notes in brackets point to the entry that replaced them.
+- **"The builders' calls, not yet seen by the user" are not the user's decisions.** Each can be overruled.
+- **Names:** the app was called Helm and its assistant Nova until 2026-12-27 ("The app is called Nova", below). `docs/NOVA-ROADMAP.md`, named in some entries, was folded into [`ROADMAP.md`](ROADMAP.md) on 2026-12-10.
+- **Mockups:** `mockups/` is not in git now. Rounds 1 to 13 come back with `git show f668771:mockups/<name>`; the onboarding round and rounds 14, 18 and 19 from commit `574bf3d` the same way. Rounds 15 to 17 and those from 20 on were not kept in git, so the entries here and the dated designs in [`superpowers/specs`](superpowers/specs) are the record.
+- **Built or released?** An entry says what was decided. [`CHANGELOG.md`](../CHANGELOG.md) says which version has it.
 
 ## Concept and style
 
 - **Goal:** "a new terminal, colorful, drag and drop, shows my files in the sidebar, something unusual and advanced", installable as a Claude artifact app.
 - **Three concepts were mocked** (`mockups/round1-concepts.html`): Prism (tabbed panes), Canvas (free board of floating windows), Orbit. All three in **apple-design** style at the user's request. **Picked: Canvas**, which became Nova.
-- **Look:** dark only, glass materials (heavy for the sidebar, lighter for windows), Apple system colors, springs with damping and response, momentum and rubber-banding. Every existing animation stays exactly as it is.
+- **Look:** dark only (light mode came on 2026-12-24, see "Light mode"), glass materials (heavy for the sidebar, lighter for windows), Apple system colors, springs with damping and response, momentum and rubber-banding. Every existing animation stays exactly as it is.
 
 ## Files and Antigravity ideas
 
@@ -39,7 +45,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - **Top bar and Settings (round 6, `mockups/round6-topbar.html`):** three designs were mocked (Board windows, System Settings sheet, Command center). **Picked: System Settings sheet.** The app's top bar reads Fleet icon, "Nova", ADMIN, then Settings and Keyboard shortcuts; the gear leaves the sidebar there. The artifact and the demo (no top bar) keep Settings and Keyboard shortcuts in the sidebar header. Settings is one centered glass sheet over a dimmed board with sections on the left; every setting lives there, including Default shell and the administrator switch (moved out of the + menu). Keyboard shortcuts is its last section: searchable, grouped by area, drawn from one table in the code. `Ctrl+,` opens Settings everywhere (terminals included) except while a dialog is open. `Ctrl+/` opens the shortcuts the same way, except when a terminal (or agent window) has the focus: there it stays the shell's (undo), the user's decision.
 - **File icons: Chips** (tinted tile with a short type code), picked from Chips / Sheets / Shapes. Drawn for Nova, not taken from an icon set.
 - **Voice (round 23, `mockups/round23`):** a mic button for Claude windows only, using Claude Code's own voice dictation, turned on in tap mode by Nova's window settings (the user, 2026-12-02). Picked: variant 3, the button beside the prompt that widens while recording. Moved 2026-12-04 (round 27, `mockups/round27`, variant C): the mic is the blue Talk zone at the left end of the Claude status row, which is taller (46px) to hold it; red with a timer and Send while recording.
-- **The bar:** movable, resizable in width and height (contents refit), remembers its place. Until it is moved it sits in the middle of the whole window, not of the board beside the sidebar (the user, 2026-12-02); a bar too wide for that stays on the board. Right-click: Show / Fold / Close per window and layouts (Grid, Side by side, Stacked, Cascade, Focus). Ends with a **Files** dropdown; right-clicking a file there opens Show / Fold / Close on top of the list without closing it.
+- **The bar:** (Since 2026-12-14 it no longer floats, see "The bar no longer floats".) movable, resizable in width and height (contents refit), remembers its place. Until it is moved it sits in the middle of the whole window, not of the board beside the sidebar (the user, 2026-12-02); a bar too wide for that stays on the board. Right-click: Show / Fold / Close per window and layouts (Grid, Side by side, Stacked, Cascade, Focus). Ends with a **Files** dropdown; right-clicking a file there opens Show / Fold / Close on top of the list without closing it.
 - **Dragging selected text** shows the blue drag ghost. Dropping it on another window (file or terminal) opens a popup **inside that window** with only **Cancel** and **Paste**.
 
 ## Performance
@@ -482,7 +488,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - **On a wake Nova's window comes to the front and maximizes** (the user's answer in the Nova AI spec, 2026-12-06; an earlier line here said a wake changes nothing but the talk, which was wrong). Rust does it at the wake, before the page hears of it: restore when minimized, maximize, focus the way Tauri does it (when Windows refuses the foreground to a background program, an Alt tap and a second try); if Nova still is not in front 300 ms later its taskbar button flashes, and Nova AI answers by voice either way. Never in sandbox mode.
 - **A false wake never streams the room to Google for long (review, 2026-12-07).** A talk the wake word started is marked by the page: `novaOnTalk(true)` passes `wake` to `nova_start`, and a click never does (at first Rust took every talk started within 5 s of a wake for one, so a click soon after a wake got the chime and the short limit; corrected the same day). It plays a short soft chime first (two rising notes made in code, 190 ms, through the talk's own speaker), so the user always hears that the microphone is live. Nova AI is told how the talk started and to say nothing and end it when what she hears is not said to her. And a hard limit: when Google heard no words within 8 s of the talk going live it ends quietly (1.5 s after the last voice, so a sentence at the limit is not cut; 15 s at the latest, however loud the room). Once words were heard it is a talk like any other (20 s of quiet ends it). The last rung (a text model with Windows' voice) has no such limit yet: it sends only what it takes for speech, and it runs only when the day's live models are used up.
 - **Words right after the phrase are not lost.** After a wake the listener keeps the microphone open and keeps, unscored, what is said (the last 3 s at most) until the talk's own microphone brings its first frame; then it hands that over and lets go. Measured on this PC with the microphone cold: the talk's speaker opens in 33 ms, its microphone at 62 ms, and its first sound arrives at 568 ms, so about 0.6 s plus the page's round trip used to be lost and now nothing is. When no talk claims the wake the microphone closes after 2 s and what was kept is dropped; a page hold (Claude's dictation, Nova AI switched off) drops it at once.
-- **One listening Nova.** Nova is not single-instance, so the listener holds a named mutex (`Local\Nova.NovaWake`): the Nova that has it listens; another shows the switch on, does not listen, tries again every 3 s and takes over when the first stops listening or exits.
+- **One listening Nova.** Nova is not single-instance, so the listener holds a named mutex (`Local\Helm.NovaWake`, the old name on purpose): the Nova that has it listens; another shows the switch on, does not listen, tries again every 3 s and takes over when the first stops listening or exits.
 - **The row says what is true (page follow-ups, 2026-12-07).** Its text adds "Words that sound like it can start a talk too." Rust tells the page every change of the listener's state, so the open row shows it at once (before, it read the state again 1.5 s after the switch): the notes for no microphone and for a model that would not load, and a new one, "Another Nova window is listening." A wake is skipped while Claude's dictation records, also dictation started with Claude's own key, which Nova's Talk button does not know of: the Claude windows' screens are read for it, once per wake.
 - **Words handed over go up even while the chime plays** (the builder's call, found while writing the test): the talk holds its own microphone back while its speaker plays, and on a fast microphone and a fast link that would have dropped the very words the hand-over is for. They are the user's words from before this talk's speaker made a sound, so they are sent as they are.
 - **The user's recordings (32, scored 2026-12-07).** His own normal speech wakes 20 times of 21 at 0.5 and 3 frames in a row. With the TV on, with fast speech and with a pause inside the phrase it is weak. **The defaults stay as they are.**
@@ -625,7 +631,7 @@ The user asked for an easter egg on three clicks of Nova's name or icon and pick
 
 ## Nova AI uses all of Nova (2026-12-09)
 
-Design: `docs/superpowers/specs/2026-12-09-nova-uses-all-of-nova-design.md`; plan: `docs/superpowers/plans/2026-12-09-nova-uses-all-of-nova.md`.
+Design: `docs/superpowers/specs/2026-12-09-nova-uses-all-of-helm-design.md`; plan: `docs/superpowers/plans/2026-12-09-nova-uses-all-of-helm.md`.
 
 - **Approach A (the user):** `see_app` and `use_app` learn three moves (scroll, right-click and pick, a shortcut by its id), the frequent flows get full tools (`ship`, `scripts`, `media`), and the rare ones sit behind one declared tool with a map (`nova_tool`: one short line each, details on request). The catalog budget rises from 16,000 to 20,000 characters (the user).
 - **Tools never change mid-talk** (Google's Live API: the tools are part of the first setup message), so the map is one declaration in every setup and what is behind it is answered in tool results.
@@ -859,9 +865,9 @@ The user's goal: give a goal to an orchestrator that opens as many builders as i
 - **The switch "Allow multiple builders"** in Start a team, off at first. Off is the team of three as it was. On is also the user's yes for the team to open its own agents. A push still needs the user's click.
 - **Reach the goal with clear steps and as little interruption of the user as possible.**
 - **An agent that makes a mockup or needs the user waits for the answer.** Only that agent waits, and whoever opened it is told.
-- **The view is the Team tree** (round 95 A): the orchestrator left, the tree with every agent's step in the middle, the window of the chosen agent right. Not B (lanes) or C (all windows).
+- (Replaced 2026-12-28 by the plan as a map, round 103 C.) **The view is the Team tree** (round 95 A): the orchestrator left, the tree with every agent's step in the middle, the window of the chosen agent right. Not B (lanes) or C (all windows).
 - **Team size in the start window: Default or Custom.** The defaults are 3 builders, 1 reviewer for each and 8 agents in all.
-- **"Builders do not ask for permission" is offered, off at first,** and never remembered for a new team.
+- (Replaced 2026-12-28, round 103 C: a new name, every agent, on at first and remembered.) **"Builders do not ask for permission" is offered, off at first,** and never remembered for a new team.
 - **The Manager is called the Orchestrator** everywhere in Nova.
 - **Memory:** the memory each program takes shows next to each program choice, and the team is checked against the free memory.
 - **Only the orchestrator's side can push** ("Only the manager can push", from before the rename). No builder, reviewer or git reviewer commits or pushes.
@@ -909,9 +915,9 @@ The user asked to hear only when all of it is built. These are the builders' and
 Design: `docs/superpowers/specs/2026-12-26-team-pause-stay-nova-design.md`. Mockups: `mockups/round96/` (A a done card, B the result and what is next, C from the team's bar, and the team after Stay; not committed).
 
 - **The bar gets Pause.** A paused team is held, not over. Resume is the user's own click.
-- **When the goal is met, a popup over the team's group says so and asks what is next** (round 96 B). Not A or C.
+- (A card under the plan since 2026-12-28, round 103 C.) **When the goal is met, a popup over the team's group says so and asks what is next** (round 96 B). Not A or C.
 - **Stay keeps the orchestrator's window, the tree and the result.** The orchestrator is "Waiting for your next goal".
-- **"Send to the team" in that popup is the only way a met team takes new work.** The orchestrator then opens builders again. When the user writes it more work in its window, it sends them to the popup.
+- (Replaced 2026-12-29, round 107 A: a message to the orchestrator works too.) **"Send to the team" in that popup is the only way a met team takes new work.** The orchestrator then opens builders again. When the user writes it more work in its window, it sends them to the popup.
 - **Nova AI may start such a team after the user's spoken approval,** as she may delete a file.
 - **Claude builders keep the user's own MCP servers,** also with "Builders do not ask for permission" on. Nothing was built for it.
 
@@ -1052,7 +1058,7 @@ The user found another app's settings better organized and cleaner, and picked r
 - **The app, until now Helm, is Nova; its assistant, until now Nova, is Nova AI.** The user did not like the name Helm. Write Nova for the app and Nova AI for the assistant. The wake phrase stays "Hey Nova" (its model is trained on it).
 - **The data stays where it was** (the user agreed): the bundle id `com.helm.app`, `%LOCALAPPDATA%\Helm` and `Documents\Helm\Memory` keep the old name, so nothing is lost or copied. So do the names other programs or an older Helm know: the Credential Manager service `Helm Nova` (the saved API keys), the wake word's lock `Local\Helm.NovaWake` (a Helm and a Nova never both answer) and the mods' marker `.helm.json`. Hooks a Helm put in stay, and Nova puts its own beside them once (`agents::from_helm`). The app itself installs to `%LOCALAPPDATA%\Nova`.
 - **Helm updates to Nova, and Nova's installer removes Helm** (the user, 2026-12-27): each release also holds the installer as `Helm_<version>_x64-setup.exe`, the name Helm's update check looks for. The installer runs Helm's own uninstaller silently, which keeps the data, and never while Helm runs (`NOVA_REMOVE_HELM` in `windows/hooks.nsh`). 0.22.0 stays unpublished; 0.23.0 is the first public Nova (0.22.1 was built for a test and never released).
-- **Old records keep the name Helm:** released changelog entries, dated specs, plans and research. The user handles the website's name and domain.
+- **Old records keep the name Helm:** released changelog entries, dated specs, plans and research. The user handles the website's name and domain (since then the site is `nova.esekpo.co.il`, and `helm.esekpo.co.il` leads there: `site/_redirects`).
 - **Icon: the wisp**, a violet speech bubble with a command line in it, on a transparent background. Round 97 (three options) was rejected; the pick is `wisp.html` of round 98, four directions made by Codex.
 
 ## Backup of the agent setup (the user, 2026-12-27)
@@ -1132,7 +1138,7 @@ What this changes in earlier decisions:
 - **A card of the map:** a reviewer that has reported is not counted any more, and a card that needs the user names who waits. If wrong: one line on a card says too little for a moment.
 - **What the user answered last stands on the task's card** until the task is merged ("You said: ..."). It is never kept or logged. If wrong: after a restart of Nova the line is missing.
 - **A team is one window for the window shortcuts and for every jump,** and an agent that opens takes neither the front nor the keys. If wrong: a user who wants to see each new agent has to bring the team forward.
-- **The orange light of an opened agent is Back to the plan.** Only the group's own light minimizes the team. If wrong: one more click to minimize it.
+- (Gone 2026-12-29 with the lights, round 107 A.) **The orange light of an opened agent is Back to the plan.** Only the group's own light minimizes the team. If wrong: one more click to minimize it.
 - **A window that only the user can read (a sign-in, a limit, a program's own question) stays open while they type in it,** until its agent has been at work for 5 seconds after the last key. If wrong: they click Back to the plan themselves.
 - **A push that a stopped team asked for can still be answered.** If wrong: one question more after Stop.
 - **There is no "Commit and push" button** in the card at the end; See changes leads to the files. If wrong: a button is added.
@@ -1173,3 +1179,4 @@ What this changes in earlier decisions:
 - **"A met team gets new work only from the click on Send":** replaced. New work comes from that click, or from the orchestrator's `next_goal` after a message that the user sent in its window.
 - **"Its minimize light brings you back to the plan"** and the builders' call that the orange light of an opened agent is Back to the plan (round 103 C): gone with the lights. Back to the plan is the button above the window, and Esc.
 - **"Stay folds the card to one line"** (rounds 96 B and 103 C): it still does, and now opens the orchestrator's window too, under the name "Back to the orchestrator".
+- **Status opens out of its button (round 108 C, the user, 2026-12-29).** After a click the button itself grows into the panel, one surface, and the parts follow in reading order. Not picked: A, a panel that springs open beside the button, and B, a panel from the right with the summary word by word. A key brings the panel with the short slide it had; reduced motion and Reduce effects show it at once.

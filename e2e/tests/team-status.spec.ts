@@ -49,12 +49,53 @@ test.describe('Status of a team (demo)', { tag: ['@demo', '@agents', '@board'] }
       await expect(button(page)).toHaveAttribute('aria-pressed', 'false');
       await open(page);
       await expect(button(page)).toHaveAttribute('aria-pressed', 'true');
-      expect(await place(page, "r=>r('.tt-map').right<=r('.st-wrap').left")).toBe(true);
+      // measured once it stands: it grows out of the button
+      await expect.poll(() => place(page, "r=>r('.tt-map').right<=r('.st-wrap').left")).toBe(true);
       await button(page).click();
       await expect(panel(page)).toHaveCount(0);
       await expect(button(page)).toHaveAttribute('aria-pressed', 'false');
       expect(await place(page, "r=>r('.tmg').right-r('.tt-map').right<8")).toBe(true);
     } finally {
+      await over(page);
+    }
+  });
+
+  test('the button grows into the panel; a key and Reduce effects bring it without that', async ({ preview }) => {
+    const { page } = preview;
+    // the panel at the very start of its way: the animations of the page stand still there
+    const start = () => js<{ grow: boolean; face: number; at: boolean; cut: string }>(page, `(()=>{const el=document.querySelector('.st-wrap'),a=el.getAnimations().find(a=>a.effect.getKeyframes().some(k=>k.clipPath));
+      if(!a)return {grow:el.classList.contains('grow'),face:el.querySelectorAll('.st-face').length,at:false,cut:''};
+      a.pause();a.currentTime=0;const p=el.getBoundingClientRect(),b=document.querySelector('.tm-acts [data-g=status]').getBoundingClientRect(),cut=getComputedStyle(el).clipPath;a.play();
+      return {grow:el.classList.contains('grow'),face:el.querySelectorAll('.st-face').length,at:Math.abs(p.left-b.left)<1.5&&Math.abs(p.top-b.top)<1.5,cut};})()`);
+    try {
+      await toQuestion(page);
+      await open(page);
+      const s = await start();
+      expect(s).toMatchObject({ grow: true, face: 1, at: true });
+      expect(s.cut).toContain('inset(');
+      // its parts come in the order they are read
+      const when = await js<number[]>(page, "['.st-top','.st-mid>section','.st-last','.st-ft'].map(q=>parseFloat(getComputedStyle(document.querySelector('.st-wrap '+q)).animationDelay))");
+      expect(when).toEqual([...when].sort((a, b) => a - b));
+      expect(new Set(when).size).toBe(4);
+      // all of it is over soon, and nothing of it stays
+      await expect(page.locator('.st-face')).toHaveCount(0);
+      await expect(panel(page)).not.toHaveClass(/grow/);
+      expect(await js(page, "(e=>[getComputedStyle(e).transform,getComputedStyle(e).clipPath,getComputedStyle(e.querySelector('.st-top')).opacity])(document.querySelector('.st-wrap'))")).toEqual(['none', 'none', '1']);
+      // closed on its way: nothing is left, and the next one grows again
+      await button(page).click();
+      await open(page);
+      await button(page).click();
+      await expect(panel(page)).toHaveCount(0);
+      await button(page).focus();
+      await page.keyboard.press('Enter');
+      await expect(panel(page)).toBeVisible();
+      expect(await start()).toMatchObject({ grow: false, face: 0 });
+      await button(page).click();
+      await js(page, "(document.documentElement.classList.add('lite'),1)");
+      await open(page);
+      expect(await start()).toMatchObject({ grow: false, face: 0 });
+    } finally {
+      await js(page, "(document.documentElement.classList.remove('lite'),1)");
       await over(page);
     }
   });
@@ -183,7 +224,7 @@ test.describe('Status of a team (demo)', { tag: ['@demo', '@agents', '@board'] }
     try {
       await toQuestion(page);
       await open(page);
-      expect(await place(page, "r=>r('.st-wrap').bottom<=r('.tt-need').top&&r('.st-wrap').top>=r('.tm-bar').bottom")).toBe(true);
+      await expect.poll(() => place(page, "r=>r('.st-wrap').bottom<=r('.tt-need').top&&r('.st-wrap').top>=r('.tm-bar').bottom")).toBe(true);
     } finally {
       await over(page);
     }

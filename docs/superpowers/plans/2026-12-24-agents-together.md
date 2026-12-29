@@ -1,5 +1,7 @@
 # Agents Working Together Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Two names changed: `helm.exe --team-tool` is `nova.exe --team-tool`, and the manager is the orchestrator. "A team's windows do not come back after a restart" was true of this first version; [part 324](../../../page/script/324-teams.js) now keeps a team and offers it again. The tool server is [team.rs](../../../src-tauri/src/team.rs), the requests are in [part 136](../../../page/script/136-agents-ask.js). Design: [the design](../specs/2026-12-24-agents-together-design.md), then [the team flow](../specs/2026-12-24-team-flow-design.md).
+
 > Built by Claude itself in the session (the user's choice), task by task. No commits until the user asks.
 
 **Goal:** agents ask each other for help in linked windows, and a team of manager, builder and reviewer works until a goal is met.

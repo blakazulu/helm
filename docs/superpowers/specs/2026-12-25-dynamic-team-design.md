@@ -1,5 +1,7 @@
 # A team that grows: several builders, each with its own reviewers
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. This is still the base for a team with several builders, but not for its look or its defaults. The Team tree became a map, and working without asking covers every agent and is on at first ([2026-12-28](2026-12-28-team-map-design.md)). Pause and a next goal came with [2026-12-26](2026-12-26-team-pause-stay-nova-design.md). The rules are in [part 323](../../../page/script/323-team-rules.js), the engine in [part 3241](../../../page/script/3241-a-team-with-several-builders.js), the Git work in [team_git.rs](../../../src-tauri/src/team_git.rs). Steps: [the plan](../plans/2026-12-25-dynamic-team.md).
+
 Date: 2026-12-25. Approved by the user the same day. Mockups: `mockups/round95/` (A, the Team tree, and `start-window.html`). Findings behind it:
 `docs/research/2026-12-25-agent-teams-findings.md`. Builds on `2026-12-24-team-flow-design.md` and
 `2026-12-24-team-reliability-design.md`; what is not named here stays as it is.

@@ -1,5 +1,7 @@
 # Helm website: design
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. This describes the first website. Its look and page order were replaced on 2026-12-28 and the colors again on 2026-12-29: for the look read "The website as a film" and "Site background: carbon weave" in [DECISIONS.md](../../DECISIONS.md). The address is now https://nova.esekpo.co.il/, not `helm.esekpo.co.il`. The page is [site/index.html](../../../site/index.html); for the build and publishing see [site.md](../../../.claude/rules/site.md) and [build-site.mjs](../../../tools/build-site.mjs). The idea of a working demo built from the app's own page still holds. The first build's steps are in [the site plan](../plans/2026-12-01-site.md).
+
 Status: approved by the user on 2026-12-01, with the feature sections below replacing the first draft's. Nothing is built yet.
 
 ## Why

@@ -1,5 +1,7 @@
 # Installer releases: design
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The rules in force are in [release.md](../../../.claude/rules/release.md) and the steps in [release.yml](../../../.github/workflows/release.yml). The repo and the installer were renamed: the main file is `Nova_<version>_x64-setup.exe`, and each release still has a copy named `Helm_<version>_x64-setup.exe` on purpose, because an installed Helm looks for that name. "No automatic updates" was followed a day later by [the update check](2026-12-02-update-check-design.md). The extra fixed-name file `Nova-setup.exe` is newer than this design and still under Unreleased in [CHANGELOG.md](../../../CHANGELOG.md). See also [the plan](../plans/2026-12-01-installer-release.md).
+
 Status: approved by the user on 2026-12-01. Nothing is built, pushed, tagged or published yet.
 
 ## Why

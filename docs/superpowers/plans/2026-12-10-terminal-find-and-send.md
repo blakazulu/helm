@@ -1,5 +1,7 @@
 # Terminal find and Send to Claude Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Everything is in [part 275](../../../page/script/275-terminal-find-and-send.js); the tests are in [terminal-find.spec.ts](../../../e2e/tests/terminal-find.spec.ts). The search addon it adds is a file of the repo, never loaded from the network ([lib/README.md](../../../lib/README.md)). Design: [find and send](../specs/2026-12-10-terminal-find-and-send-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A bottom find strip in every terminal window (Ctrl+F) with Send output to Claude and Copy output for the output since the user's last Enter.

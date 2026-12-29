@@ -8,7 +8,7 @@ const BR_KEY='canvas-terminal-browser',BR_MIN=340,BR_BOARD=420,BR_TABS=20,BR_REC
 /* var: the shortcuts and tooltips above ask for it before this part has run */
 var BR=(()=>{const s=store.get(BR_KEY)||{},l=a=>Array.isArray(a)?a:[];
   return{w:Number(s.w)||0,rec:l(s.rec).filter(r=>r&&typeof r.u==='string').slice(0,BR_REC),ok:l(s.ok).filter(x=>typeof x==='string'),
-    el:null,open:false,tabs:[],cur:null,n:0,wait:[],up:null,keys:false,cover:false,pt:null,sent:'',box:null,raf:0,saveT:0};})();
+    el:null,open:false,tabs:[],cur:null,n:0,wait:[],up:null,keys:false,cover:false,snap:null,covT:0,pt:null,sent:'',box:null,raf:0,saveT:0};})();
 const brSave=()=>{clearTimeout(BR.saveT);BR.saveT=setTimeout(()=>store.set(BR_KEY,{w:BR.w,rec:BR.rec,ok:BR.ok}),300);};
 const brSite=u=>{try{const x=new URL(u);return /^https?:$/.test(x.protocol)?x.origin:'';}catch{return '';}};
 const brHost=u=>{try{return new URL(u).host.replace(/^www\./,'');}catch{return '';}};
@@ -25,7 +25,9 @@ async function brGo(t,url){
   try{
     if(t.id)await brB().browserGo(t.id,'url',url);
     else{await brUp();BR.wait.push(t);try{t.id=await brB().browserOpen(url);}finally{BR.wait=BR.wait.filter(x=>x!==t);}
-      if(!BR.tabs.includes(t)){brB().browserClose(t.id).catch(()=>{});return;}}
+      if(!BR.tabs.includes(t)){brB().browserClose(t.id).catch(()=>{});return;}
+      /* its view is there now: something may lie over its place already */
+      if(BR.cur===t)brLook(true);}
     brPaint();
   }catch(e){t.loading=false;t.dead=!t.id;toast('Could not open the page: '+brWhy(e),5000);log.warn('browser','open failed',{reason:brWhy(e)});brPaint();}}
 const brDo=(t,what)=>{if(t?.id)brB().browserGo(t.id,what).catch(e=>log.warn('browser','step failed',{reason:brWhy(e)}));};
@@ -38,8 +40,8 @@ function brEv(m){
     const t={k:++BR.n,id:m.id,url:'',title:'',loading:true,by:from.by};BR.tabs.splice(BR.tabs.indexOf(from)+1,0,t);
     const u=from.by?.br;if(u?.tab===from){u.tab=from.by.brTab=t;u.mine?.from.push(from);}if(BR.cur===from)brShow(t);else brPaint();return;}
   const t=BR.tabs.find(t=>t.id===m.id);if(!t)return;
-  if(m.k==='tab'){const at=t.url;Object.assign(t,{url:m.url==='about:blank'?t.url:m.url,title:m.title,back:m.back,fwd:m.fwd,loading:m.loading,dead:false});
-    if(!m.loading&&!t.by)brSeen(t);if(at!==t.url&&BR.pt?.t===t)brPoint(false);brPaint();}
+  if(m.k==='tab'){const at=t.url,was=t.loading;Object.assign(t,{url:m.url==='about:blank'?t.url:m.url,title:m.title,back:m.back,fwd:m.fwd,loading:m.loading,dead:false});
+    if(!m.loading&&!t.by)brSeen(t);if(was&&!m.loading&&BR.cover&&BR.cur===t)brCoverPic();if(at!==t.url&&BR.pt?.t===t)brPoint(false);brPaint();}
   else if(m.k==='close'){t.id=0;brClose(t);}
   else if(m.k==='crash'){t.dead=true;t.loading=false;if(BR.pt?.t===t)brPoint(false);brPaint();}
   else if(m.k==='focus'||m.k==='blur'){const on=m.k==='focus';if(BR.keys===on)return;BR.keys=on;
@@ -57,7 +59,7 @@ function brTab(by){const t={k:++BR.n,id:0,url:'',title:'',by:by||null};BR.tabs.p
 function brNew(url){
   if(BR.tabs.length>=BR_TABS){toast('That is a lot of tabs. Close one first');return null;}
   const t=brTab();brOpen(true);brShow(t);if(url)brGo(t,url);else BR.el.querySelector('.br-url').focus();return t;}
-function brShow(t){if(BR.cur!==t){if(BR.pt)brPoint(false);BR.cur=t;brPic(null);BR.el.querySelector('.br-url').value=t.url;}brPaint();brLook(true);svSync();}
+function brShow(t){if(BR.cur!==t){if(BR.pt)brPoint(false);BR.cur=t;brPic(null);BR.el.querySelector('.br-url').value=t.url;if(BR.cover)brCoverPic();}brPaint();brLook(true);svSync();}
 function brClose(t){
   const i=BR.tabs.indexOf(t);if(i<0)return;if(BR.pt?.t===t)brPoint(false);BR.tabs.splice(i,1);
   if(t.id)brB().browserClose(t.id).catch(()=>{});
@@ -150,7 +152,7 @@ function brOpen(on){
     if(!side.br)BR.el.style.flexBasis=BR.w+'px';
     for(const h of [document.body,app]){BR.mo.observe(h,{childList:true});for(const c of h.children)if(brAbove(c))brWatch(c);}
     if(!BR.cur){if(!BR.tabs.length)brTab();BR.cur=BR.tabs[0];}
-  }else{BR.mo.disconnect();if(BR.pt)brPoint(false);BR.keys=false;BR.cover=false;brPic(null);if(IN_TAURI&&BR.up)desktop.nova.browserBlur().catch(()=>{});
+  }else{BR.mo.disconnect();if(BR.pt)brPoint(false);BR.keys=false;BR.cover=false;BR.snap=null;clearTimeout(BR.covT);brPic(null);if(IN_TAURI&&BR.up)desktop.nova.browserBlur().catch(()=>{});
     brAgentsFit();}
   brSlide(on);
   /* the windows ride along on their own springs: pulled in as the panel comes, back where they were as it goes */
@@ -211,7 +213,7 @@ function brGlobe(){
 function brPlace(){
   if(!IN_TAURI||!BR.up||!BR.stage)return;const c=BR.cur,r=BR.stage.getBoundingClientRect(),d=devicePixelRatio,p=v=>Math.round(v*d);
   if(BR.open&&!side.br&&r.width>1)BR.box={x:p(r.left),y:p(r.top),w:p(r.right)-p(r.left),h:p(r.bottom)-p(r.top),r:p(10)};
-  const show=BR.open&&!side.br&&!!c?.id&&!c.dead&&!BR.cover&&!BR.pt?.info,at={id:c?.id||0,...(BR.box||{x:0,y:0,w:900,h:700,r:0}),show,live:BR.tabs.filter(t=>t.id&&brBusy(t)).map(t=>t.id)};
+  const show=BR.open&&!side.br&&!!c?.id&&!c.dead&&!BR.cover&&!BR.pt?.info,at={id:c?.id||0,...(BR.box||{x:0,y:0,w:900,h:700,r:0}),show,live:BR.tabs.filter(t=>t.id&&(brBusy(t)||t===BR.snap)).map(t=>t.id)};
   const s=JSON.stringify(at);if(s===BR.sent)return;BR.sent=s;
   desktop.nova.browserPlace(at).catch(e=>{BR.sent='';log.warn('browser','place failed',{reason:brWhy(e)});});}
 const brAbove=c=>!(c===app||c===surface||c===BR.el||c===BR.edge||c.id==='side'||c.id==='side-edge'||c.id==='topbar'||/^(SCRIPT|STYLE|CANVAS)$/.test(c.tagName)||c.matches('.tip,.brw'));
@@ -229,10 +231,20 @@ function brLook(now){
   if(!IN_TAURI||!BR.open)return;for(const h of [document.body,app])for(const c of h.children)if(brAbove(c)&&!c._brw){c._brw=true;brWatch(c);}
   for(const t of brLT.splice(0))clearTimeout(t);const go=()=>brCover(!!BR.cur?.id&&brOver());
   if(now)go();else queueMicrotask(go);brLT.push(setTimeout(go,80),setTimeout(go,280));}
-async function brCover(on){
-  if(on===BR.cover)return;BR.cover=on;const t=BR.cur;
-  if(on){const b=await Promise.race([brShot(t),ckSleep(200)]);if(!BR.cover||BR.cur!==t)return;if(b)brPic(b);brPlace();}
-  else{brPlace();if(!BR.pt?.info)setTimeout(()=>{if(!BR.cover&&!BR.pt?.info)brPic(null);},70);}}
+function brCover(on){
+  if(on===BR.cover)return;BR.cover=on;clearTimeout(BR.covT);
+  if(on){brCoverPic();BR.covT=setTimeout(()=>log.info('browser','covered for long',{picture:!BR.el.querySelector('.br-pic').hidden}),8000);}
+  else{BR.snap=null;brPlace();if(!BR.pt?.info)setTimeout(()=>{if(!BR.cover&&!BR.pt?.info)brPic(null);},70);}}
+/* The picture of the tab that shows, while its place is covered: also of one switched to meanwhile, whose view was
+   hidden. A hidden view draws nothing and so gives no picture: until it came the view works out of sight (BR.snap, one
+   of brPlace's live ones). A page on the screen stays there for up to 200 ms, so that its picture takes over unseen */
+async function brCoverPic(){
+  const t=BR.cur;if(!t?.id||t.dead)return;
+  const here=()=>BR.cover&&BR.cur===t&&BR.snap===t;BR.snap=t;
+  const s=BR.sent?JSON.parse(BR.sent):{};if(!(s.show&&s.id===t.id))brPlace();
+  const p=brShot(t);let b=await Promise.race([p,ckSleep(200)]);if(!here())return;
+  if(!b){brPlace();b=await p;if(!here())return;}
+  BR.snap=null;if(b)brPic(b);else log.warn('browser','no picture of a covered page');brPlace();}
 const brShot=t=>t?.id?brB().browserShot(t.id).catch(()=>null):Promise.resolve(null);
 function brPic(b){const i=BR.el?.querySelector('.br-pic');if(!i)return;i.hidden=!b;if(b)i.src='data:image/jpeg;base64,'+b;else i.removeAttribute('src');}
 

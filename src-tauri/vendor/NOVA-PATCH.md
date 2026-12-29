@@ -1,9 +1,19 @@
 # Vendored Tauri 2.12.7 with one security fix
 
 `vendor/tauri` is the `tauri` crate 2.12.7 from crates.io, used through `[patch.crates-io]` in
-`src-tauri/Cargo.toml`. The only change is in `src/webview/mod.rs` (search for `NOVA PATCH`):
+`src-tauri/Cargo.toml`. The only change in behavior is in `src/webview/mod.rs` (search for `NOVA PATCH`;
+`src/lib.rs` only gets a marker):
 `Webview::on_message` lets the channel data command `plugin:__TAURI_CHANNEL__|fetch` skip the ACL
-only for the app's own origin (`channel_fetch_allowed`), instead of for every origin.
+only for the app's own origin (`nova_channel_fetch_allowed`), instead of for every origin.
+
+What it protects, and how it fits with the rest: `SECURITY.md`, "What Nova protects".
+
+**Checked on 2026-12-29: still needed.** Tauri 2.13.1 (the newest release) and 3.0.0-alpha.7 still skip
+the ACL for this command for every origin. Tauri's own fix for a related problem,
+[GHSA-w28w-mhc8-qvjv](https://github.com/tauri-apps/tauri/security/advisories/GHSA-w28w-mhc8-qvjv)
+(CVE-2026-155318, fixed in 2.11.6), is in 2.12.7: it keeps one webview from taking the data of another.
+It does not stop a frame inside the same webview, which is how Nova shows previews, and the ids in the
+code still count up for each webview.
 
 Drop the vendored copy (and the `[patch.crates-io]` entry) once a Tauri release carries an
 equivalent fix; then re-run `e2e/tests/devservers.spec.ts` (the channel thief) and
@@ -30,7 +40,14 @@ The change, in `src/webview/mod.rs` (`on_message`) and `src/lib.rs`:
    previous vendor commit against the registry copy it came from).
 4. Bump `tauri` in `src-tauri/Cargo.toml` to the same version (the `[patch.crates-io]` entry only
    applies when the versions match; `cargo tree -i tauri` must show `vendor/tauri`).
-5. `cargo test` (patch_check), `cargo clippy`, and `npm run e2e` in `e2e/`.
+5. Check it (tell the user before the e2e run, as `CLAUDE.md` says):
+   - `cargo test --manifest-path src-tauri/Cargo.toml --lib -- patch_check` and `cargo clippy`. This only
+     tests the rule itself, not a running app.
+   - `npm run e2e:affected` in `e2e/`, before the next installer build. The crate is not in
+     `e2e/areas.json`, so a change in it asks for every area, and that includes the channel thief: a real
+     page in a frame that tries to take terminal output.
+6. Bring the version up to date in this file, in `src-tauri/src/patch_check.rs`, in the comment in
+   `src-tauri/Cargo.toml`, and in `CONTRIBUTING.md`.
 
 ## Report for upstream (tauri-apps/tauri, security advisory)
 

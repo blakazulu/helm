@@ -1,5 +1,7 @@
 # Nova sees and uses Helm (Nova roadmap, Next)
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The tools named `see_helm` and `use_helm` here are `see_app` and `use_app` today, in [part 690](../../../page/script/690-nova-sees-and-uses-app.js); `helm_action` is `nova_action`. That part also holds `NOVA_PRESS_NEVER`, the list of buttons Nova AI may not press, which has grown since. Tests: [nova-see-use.spec.ts](../../../e2e/tests/nova-see-use.spec.ts). The later pieces were designed in [Nova uses all of Helm](2026-12-09-nova-uses-all-of-helm-design.md).
+
 ## Why
 
 The user's goal (2026-12-08): whatever can be done with a mouse and a keyboard inside Helm can be done by Nova, nothing outside Helm. Every keyboard shortcut already runs through `helm_action`, and a few flows have their own tools. The rest of Helm (any button, menu item, switch, field, toast, the cockpit, the preview, Ship, Settings) Nova can neither see nor use, so today she answers "I can't do that yet" or guesses.

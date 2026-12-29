@@ -4,6 +4,8 @@ A study of two open desktop voice assistants, read for ideas for Nova AI (2026-1
 
 **License: both are CC BY-NC 4.0 (non-commercial). Nova is MIT, so we take ideas, never code.** Nothing here was run; it was read from the source (local copies in `C:\Code\Personal\ai's\`).
 
+**A snapshot of 2026-12-08.** Models, limits, features and weak spots are what the source showed that day, and [Mark LVIII](https://github.com/FatihMakes/Mark-LVIII) has changed since; look at the repo before relying on a detail. Its license was still CC BY-NC 4.0 on 2026-12-29. ULTRON's repo was not looked up again. What Nova AI took from this study is in [NOVA-VS-OTHERS.md](NOVA-VS-OTHERS.md#what-we-take-still-open), what is left in [ROADMAP.md](ROADMAP.md).
+
 ## 1. What they are
 
 - **One window, one assistant.** A big HUD (an animated core, a face or, in ULTRON, a skull with lip-sync), system gauges, an activity log, and a dock of panels (setup, memory, plugins, audio, look).

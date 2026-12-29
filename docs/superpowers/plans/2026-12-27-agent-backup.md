@@ -1,5 +1,7 @@
 # Backup of the agent setup: implementation plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The code follows the layers planned here: [files.rs](../../../src-tauri/src/agent_backup/files.rs), [store.rs](../../../src-tauri/src/agent_backup/store.rs) and [restore.rs](../../../src-tauri/src/agent_backup/restore.rs). The first card of Task 4 became two tiles (round 100 B), a first upload holds only today's files, and the whole backup has limits too, not only the 5 MB for a file named here: see "Backup of the agent setup" in [DECISIONS.md](../../DECISIONS.md). Design: [the backup](../specs/2026-12-27-agent-backup-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development. Steps use checkboxes.
 
 **Goal:** Nova saves the Claude and Codex setup by itself, uploads it to a private GitHub repo once connected, and restores it.

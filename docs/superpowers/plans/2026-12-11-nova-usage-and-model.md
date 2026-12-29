@@ -1,5 +1,7 @@
 # Nova: Claude's limits and a window's model and effort by voice Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. This is about Claude's limits, read in [part 755](../../../page/script/755-nova-s-claude-limits-and-model.js) from the status line ([statusline.rs](../../../src-tauri/src/statusline.rs)). Do not mix it up with [nova_usage.rs](../../../src-tauri/src/nova_usage.rs), which counts Nova AI's own Gemini use. The limits also show in the top bar, for Codex too ([part 442](../../../page/script/442-usage-pills.js)). Tests: [nova-claude-limits-model.spec.ts](../../../e2e/tests/nova-claude-limits-model.spec.ts). It has no spec of its own.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Roadmap Batch 2 items 5 and 6. "How much of my 5-hour limit is left?" answers from the limits Helm's status rows already read; "Switch the dagi session to Opus, high effort" types `/model opus` and then `/effort high` into that Claude window, only while it is idle at its input box, and says whether Helm saw it take effect; "Which model is dagi on?" reads it.

@@ -48,7 +48,7 @@ export function notes(changelog, version) {
 
 - **The installer is not signed**, so Windows may warn about an unknown publisher.
 - **Nova starts as administrator by default.** Turn it off in Settings > General.
-- **The installer adds hooks to Claude Code's settings**, after a backup. They tell Nova what each agent is doing, and tell Claude in Nova windows where to save mockups. Remove them in Settings > Agents. Uninstalling Nova removes them too.
+- **Nova's first setup can add hooks to the settings of Claude Code and Codex**, after a backup and only if you agree. They tell Nova what each agent is doing, and tell Claude in Nova windows where to save mockups. Remove them in Settings > Agents. Uninstalling Nova removes them too.
 
 ## Check your download
 

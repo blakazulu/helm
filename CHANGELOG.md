@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-29
+
 ### Added
 - Each release also has the installer as `Nova-setup.exe`, the same file under a name that never changes, so a link can download the newest version directly.
-- A Status button on a team with several builders. It opens a panel beside the plan that says whether the team is working, waiting for you, paused, quiet or stuck, and why, with the last sign of each agent. A command that takes long is not called stuck. A few seconds later a short summary follows: what is done, what goes on now, what is left and when it may finish. Claude writes it from what the agents wrote, Codex agents too, so their messages then go to Claude and the summary can be wrong. It needs Claude Code, signed in. Status only reads: it does not interrupt any agent.
+- A Status button on a team with several builders. The button grows into a panel beside the plan that says whether the team is working, waiting for you, paused, quiet or stuck, and why, with the last sign of each agent. A command that takes long is not called stuck. A few seconds later a short summary follows: what is done, what goes on now, what is left and when it may finish. Claude writes it from what the agents wrote, Codex agents too, so their messages then go to Claude and the summary can be wrong. It needs Claude Code, signed in. Status only reads: it does not interrupt any agent.
 - A next goal can be written to the orchestrator. After a goal is met, click "Back to the orchestrator", write what you want next and send it, and the team starts on it. A question is just answered. The orchestrator decides which of the two your message is, so it can get that wrong. "What is next?" and "Send to the team" work as before.
+- The website answers what Nova is, what it costs and which systems it runs on. Its pages have clearer titles, and data that tells search engines how Nova, its guide and its film belong together.
+- The README shows what each agent supports, what teams need, what works without asking you and what leaves your PC. The security guide says what Nova does not protect you from.
 
 ### Changed
 - In the card of a met goal, "Stay, I will say later" is now "Back to the orchestrator" and opens the orchestrator's chat. Esc in the card does the same.
@@ -18,15 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The film plays by itself without sound, and a big play button on it starts it from the beginning with sound.
 - The homepage's film is updated, in both its wide and its phone version. Its captions follow the new voice.
 - The website is dark graphite and black with a carbon weave texture, from top to bottom, on the homepage and the features page. The violet sky and the light lower sections are gone.
-
-### Changed
 - The website and the film speak of Nova only. The demo shows a made-up path with today's name, and the old pictures of the Helm site lead to their new places, so links from before the rename still work.
 - The homepage has a new one-minute film, "Every agent. One board.", with captions, a sound and motion control, and a version that works without a mouse or sound. The features page explains the film in words, and has a picture of the mockups and of the phone.
 - The site's pages keep their pictures in one place, and the sharing picture is refreshed on every page.
 - The film's voice, pictures and captions are rebuilt from one script, in vertical and landscape formats.
+- All guides in the repository are brought up to date with the app: how to build, test and release it, the architecture, the roadmap, and the video tools. Older designs, plans and research have a note that says what became of them.
 
 ### Fixed
+- In the browser panel, switching tabs while something of Nova's lay over the panel (a menu, for example) left the page blank. Each tab now keeps showing its page, also when a website is slow to draw.
 - The site's build no longer copies the README of the libraries it ships with.
+- The notes of each release say that Nova's first setup adds the hooks to Claude Code and Codex, if you agree. They said that the installer does it.
+- The website and the README had some details wrong: a phone preview of a mockup opens the whole mockups folder to your network, a team with several builders does not ask about pages on your own PC, Windows asks for administrator rights each time Nova opens, and pressing Shift twice does not work in a terminal until you turn it on.
 
 ## [0.25.3] - 2026-12-29
 
@@ -247,4 +253,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Older versions
 
-Versions up to 0.16.0 are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE.md).
+This file starts with 0.17.0. Versions 0.1.0 to 0.16.0 are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE.md).
+
+A version number that is a link shows what changed in the code since the tag before it. 0.21.0 and 0.22.0 have no tag, so 0.21.1 and 0.23.0 include their changes.
+
+<!-- With each release: add its line below, and start [Unreleased] at the new tag. -->
+
+[Unreleased]: https://github.com/blakazulu/nova/compare/v0.26.0...master
+[0.26.0]: https://github.com/blakazulu/nova/compare/v0.25.3...v0.26.0
+[0.25.3]: https://github.com/blakazulu/nova/compare/v0.25.1...v0.25.3
+[0.25.1]: https://github.com/blakazulu/nova/compare/v0.24.0...v0.25.1
+[0.24.0]: https://github.com/blakazulu/nova/compare/v0.23.0...v0.24.0
+[0.23.0]: https://github.com/blakazulu/nova/compare/v0.21.1...v0.23.0
+[0.21.1]: https://github.com/blakazulu/nova/compare/v0.20.1...v0.21.1
+[0.20.1]: https://github.com/blakazulu/nova/compare/v0.20.0...v0.20.1
+[0.20.0]: https://github.com/blakazulu/nova/compare/v0.19.0...v0.20.0
+[0.19.0]: https://github.com/blakazulu/nova/compare/v0.18.1...v0.19.0
+[0.18.1]: https://github.com/blakazulu/nova/compare/v0.18.0...v0.18.1
+[0.18.0]: https://github.com/blakazulu/nova/compare/v0.17.0...v0.18.0
+[0.17.0]: https://github.com/blakazulu/nova/compare/v0.16.0...v0.17.0

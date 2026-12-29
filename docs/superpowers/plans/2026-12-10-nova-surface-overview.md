@@ -1,5 +1,7 @@
 # Nova's visual surface: the slices
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. A map of the six slices as planned: [1](2026-12-10-nova-surface-slice-1.md), [2](2026-12-10-nova-surface-slice-2.md), [3](2026-12-10-nova-surface-slice-3.md), [4](2026-12-11-nova-surface-slice-4.md), [5](2026-12-11-nova-surface-slice-5.md), [6](2026-12-11-nova-surface-slice-6.md). The cards that exist now are the `762` to `76992` parts in [page/order.txt](../../../page/order.txt), including three that are not in this map: Web, Memory and Nova check. The picture card from slice 4 is still open in [ROADMAP.md](../../ROADMAP.md). Design: [the visual surface](../specs/2026-12-10-nova-visual-surface-design.md).
+
 > **For agentic workers:** this file is the map, not a plan to execute. Each slice gets its own plan (writing-plans format) when its turn comes; only slice 1 has one now: `docs/superpowers/plans/2026-12-10-nova-surface-slice-1.md`.
 
 **Spec:** `docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md` (read it first: the framework, the `show` tool, approvals, the data table, privacy and the per-kind sections).

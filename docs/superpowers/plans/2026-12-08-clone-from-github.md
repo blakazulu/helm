@@ -1,5 +1,7 @@
 # Clone from GitHub Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. One key below is wrong for today's app: Clone is Ctrl+Shift+I, because Ctrl+Shift+G starts Drift ([part 060](../../../page/script/060-keyboard-shortcuts-one-table.js), `side.clone`). The Rust side is [clone.rs](../../../src-tauri/src/clone.rs), the dialog [part 380](../../../page/script/380-clone-from-github-round-45-c.js). Later changes, such as other Git hosts, are in [DECISIONS.md](../../DECISIONS.md). Design: [Clone from GitHub](../specs/2026-12-08-clone-from-github-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Clone a GitHub repo from Helm's sidebar (inline row, animated progress, background button in the bottom strip, then Open Claude / Open terminal / Do nothing).

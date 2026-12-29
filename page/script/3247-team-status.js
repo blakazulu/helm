@@ -22,7 +22,21 @@ const ttStaEl=T=>T.el.querySelector('.st-wrap');
 /* the click on Status. What lies over the plan goes away first, as with Back to the plan */
 function ttStatus(e){
   const T=TT;if(e.isTrusted!==true||e.detail>1)return;if(T.sta){ttStatusShut(false);return;}
-  if(T.ui.open)ttShut(!e.detail);ttStatusRead(e);}
+  if(T.ui.open)ttShut(!e.detail);const from=e.detail?ttStatusFrom(T):null;ttStatusRead(e);if(from)ttStatusGrow(T,from);}
+/* round 108 C: after a click of the mouse the button itself grows into the panel, one surface, and what is in it comes one after the other (the
+   style sheet, .grow). The panel stands in its place from the start and is only drawn from the button on: moved there and cut to its size, so
+   nothing is laid out on the way. from: the button as it was before the click, null when nothing is to move. A key brings the panel with its short slide */
+const TT_STA_GROW=680,TT_STA_ALL=1400;
+function ttStatusFrom(T){
+  if(RM.matches||document.documentElement.classList.contains('lite'))return null;const b=T.el.querySelector('.tm-acts [data-g=status]'),s=getComputedStyle(b);
+  return{r:b.getBoundingClientRect(),font:s.font,color:s.color,round:s.borderRadius};}
+function ttStatusGrow(T,from){
+  const el=ttStaEl(T);if(!el)return;
+  el.classList.add('grow');const p=el.getBoundingClientRect(),r=from.r,face=document.createElement('span');
+  face.className='st-face';face.setAttribute('aria-hidden','true');face.textContent=TMR.STATUS.button;Object.assign(face.style,{width:r.width+'px',height:r.height+'px',font:from.font,color:from.color});el.append(face);
+  /* the end lies outside the panel, or its shadow would come all at once */
+  el.animate([{transform:`translate(${r.left-p.left}px,${r.top-p.top}px)`,clipPath:`inset(0px ${p.width-r.width}px ${p.height-r.height}px 0px round ${from.round})`},{transform:'none',clipPath:'inset(-60px -60px -60px -60px round 14px)'}],{duration:TT_STA_GROW,easing:'cubic-bezier(.32,.72,0,1)'});
+  setTimeout(()=>{el.classList.remove('grow');face.remove();},TT_STA_ALL);}
 /* keys: they go to Status. They go there too when they were in the panel */
 function ttStatusShut(keys){
   const T=TT;if(!T?.sta)return;const had=!!ttStaEl(T)?.contains(document.activeElement);T.sta=null;T.askW='';ttNow();

@@ -1,5 +1,7 @@
 # The Fleet Deck sidebar and the Nova hub Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Two parts of this plan were replaced later: stepping into one folder level at a time (folders open in place since round 84) and the floating bar (removed on 2026-12-14). The deck is on by the build flag `DECK_BUILD` in [part 050](../../../page/script/050-settings-fonts-and-size.js), not by a setting. Tests that show today's behavior: [fleet-deck.spec.ts](../../../e2e/tests/fleet-deck.spec.ts), [fleet-deck-drawer.spec.ts](../../../e2e/tests/fleet-deck-drawer.spec.ts) and [nova-hub.spec.ts](../../../e2e/tests/nova-hub.spec.ts). Reasons are in [DECISIONS.md](../../DECISIONS.md), the design in [the deck and hub design](../specs/2026-12-13-fleet-deck-nova-hub-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the scattered bottom of the board (the bar, Nova's chip dock, Nova's free ball) with one docked hub, and the sidebar tree with the Fleet Deck (project cards, a step-in drawer, the Claude dock footer), losing no function of either.

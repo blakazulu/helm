@@ -1,6 +1,6 @@
-# Libraries built into Helm
+# Libraries built into Nova
 
-Helm's terminals need these from the first second, so they ship with Helm and it starts without the internet. `tools/build-web.ps1` copies this folder into the app; the demo page loads it from here.
+Nova's terminals need xterm from the first second, so these libraries ship with Nova and it starts without the internet. `tools/build-web.ps1` copies this folder into the app; the demo page loads it from here.
 
 | File | npm package | License |
 | --- | --- | --- |

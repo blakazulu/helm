@@ -1,5 +1,7 @@
 # A team with several builders: Status, Stay goes to the orchestrator, and no lights
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. It describes changes made since 0.25.3: [CHANGELOG.md](../../../CHANGELOG.md) says which version has them, and the [releases](https://github.com/blakazulu/nova/releases) which versions are out. The panel is [part 3247](../../../page/script/3247-team-status.js), what it reads comes from [team_status.rs](../../../src-tauri/src/team_status.rs), and the tests are in [team-status.spec.ts](../../../e2e/tests/team-status.spec.ts). It changes the end of a goal from [2026-12-26](2026-12-26-team-pause-stay-nova-design.md) and the window lights from [2026-12-28](2026-12-28-team-map-design.md). Steps: [the plan](../plans/2026-12-29-team-status.md).
+
 Round 107 A. Mockup: `mockups/round107/a-side-panel.html` (not committed; A a panel beside the plan, B a page over the plan, C
 written on the plan). Three changes to the team's window (parts `3244`, `3245`, the engine `3241`, `3242`, the rules `323`). The
 plan as a map, the popup for what needs the user and every rule about whose click counts stay as they are, but for the one change

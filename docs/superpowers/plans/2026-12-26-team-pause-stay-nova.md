@@ -1,5 +1,7 @@
 # Team with Several Builders: Pause, Stay, More Work, Nova Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The view file `3244-a-team-as-a-tree.js` is now [3244-a-team-as-a-map.js](../../../page/script/3244-a-team-as-a-map.js), and the popup of Task 4 is a card inside the group ([part 3245](../../../page/script/3245-the-goal-is-met.js)). The rule that only the click on Send gives a met team new work was widened in the unreleased changes: [the plan of 2026-12-29](2026-12-29-team-status.md), Task 7. The gate, held calls and next goal are checked without a browser in [team-engine.test.mjs](../../../e2e/team-engine.test.mjs). Design: [pause, the end and more work](../specs/2026-12-26-team-pause-stay-nova-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A team with several builders can be paused, says when its goal is met, stays for a next goal, and can be started by Nova after the user's spoken approval.

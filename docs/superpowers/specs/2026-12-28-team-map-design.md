@@ -1,5 +1,7 @@
 # A team with several builders: the plan as a map, and work without asking
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. See [part 3244](../../../page/script/3244-a-team-as-a-map.js) for the map and [part 3246](../../../page/script/3246-picking-a-mockup.js) for picking a mockup. The one switch for the user's own agent windows is now a switch for each agent, in [part 135](../../../page/script/135-ai-agents.js). The window lights and "Stay" were changed the next day by [Status, Stay and the lights](2026-12-29-team-status-design.md), which is not in a published version yet. Steps: [the plan](../plans/2026-12-28-team-map.md).
+
 Round 103 C. Mockup: `mockups/round103/c-plan-as-a-map.html` (not committed; A one list, B the list and the agents live below it, C
 the plan as a map). This replaces the view of round 95 A (the Team tree) and moves the popup of round 96 B. The engine, the rules of
 who opens whom, the merges and the team of three stay as they are.

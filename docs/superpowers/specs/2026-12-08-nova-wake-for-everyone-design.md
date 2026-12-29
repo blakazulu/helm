@@ -1,5 +1,7 @@
 # Hey Nova for everyone (Nova roadmap, Now 4)
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The download is in [nova_wake.rs](../../../src-tauri/src/nova_wake.rs), with [nova-wake.spec.ts](../../../e2e/tests/nova-wake.spec.ts). `%LOCALAPPDATA%\Helm\wake` is not a missed rename: the data folder keeps the old name. The license terms were read on 2026-12-08, so check them again before changing what is shipped. The model release `wake-model-v1` and the rule for a new one are under "Hey Nova" in [DECISIONS.md](../../DECISIONS.md).
+
 ## Why
 
 "Hey Nova" is on by default but works only on the user's PC: the three model files live in `%LOCALAPPDATA%\Helm\wake\` there and nowhere else, so on any other PC the Settings row says "Wake word model not installed" and asks the user to find files they cannot get.

@@ -1,5 +1,7 @@
 # Codex and OpenCode in Helm, and the first-launch choice
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The first-launch sheet described here became one step of the first run's setup, [part 597](../../../page/script/597-first-run-setup-round-88-a.js). The agents themselves are in [part 135](../../../page/script/135-ai-agents.js) and [aicli.rs](../../../src-tauri/src/aicli.rs). Codex windows have live status and alerts since then ([codexhooks.rs](../../../src-tauri/src/codexhooks.rs)); OpenCode has none, for the reason given under "Codex and OpenCode" in [DECISIONS.md](../../DECISIONS.md).
+
 The user, 2026-12-23: picked round 87 A (first launch, one checklist) and D (daily opening, every agent listed).
 
 ## What it does

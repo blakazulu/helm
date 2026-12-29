@@ -1,5 +1,7 @@
 # Installer releases Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Use [release.md](../../../.claude/rules/release.md) for a release, not these steps: they were for the first one, 0.11.2, with the old repo name, `Helm_` file names and action versions of that day. The parts it set up are [release.yml](../../../.github/workflows/release.yml) and [release-check.mjs](../../../tools/release-check.mjs). Every step still needs its own yes from the user ([CLAUDE.md](../../../CLAUDE.md)). Why it works this way: [the design](../specs/2026-12-01-installer-release-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A version tag makes GitHub build Helm's installer and save it as a draft release that people can trace back to the public code.

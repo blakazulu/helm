@@ -180,7 +180,7 @@ function world(opts = {}) {
     requestAnimationFrame: (f) => setImmediate(() => { if (gen !== w.gen) return; try { f(); w.draws = (w.draws ?? 0) + 1; } catch (e) { rule(false, 'a draw threw: ' + e.message); } }), cancelAnimationFrame: clearImmediate,
     /* a capture listener, and one of blur, can be taken off again: those are sets */
     addEventListener: (n, f, c) => { if (c === true || n === 'blur') ((w.caps ??= {})[n] ??= new Set()).add(f); else (w.win ??= {})[n] = f; }, removeEventListener: (n, f) => { w.caps?.[n]?.delete(f); }, place() {}, /* a motion that is over at once */ mzAnim: () => ({ set onfinish(f) { f(); } }), fillBoard() {}, pullIn() {}, layRefit() {}, useGpu() {}, plcStop() {}, fitBoardSoon() {}, ckTimerSync() {}, mxSync() {}, sideFollow() {}, tmPlaceMsg() {}, railCur() {}, hkCovered: () => !!w.covers, shipOf: () => ({ st: '', steps: [{ t: 'Push', out: 'refused' }], i: 0 }), shipRun: async () => { await w.shipping; return !w.shipFails; }, ping() {}, openShip() {}, teamShipSay: new Function('document', 'baseName', 'FS', three.match(/^function teamShipSay\([^]*?\n(?=\/\*)/m)[0] + ';return teamShipSay;')(doc, (p) => p.split('/').pop(), { sep: '/' }), ckOf: (t) => t.ck ?? {}, ckPaint() {}, teamDrag() {},
-    /* the Status panel (part 3247) */ aiBg: (t) => t.bg ?? 0, ndClock: () => '11:05',
+    /* the Status panel (part 3247), which stands at once */ RM: { matches: true }, aiBg: (t) => t.bg ?? 0, ndClock: () => '11:05',
     hkHint: (b) => { b.dataset.tip = b.dataset.tl + ' (its keys)'; b.setAttribute('aria-keyshortcuts', 'its keys'); },
   };
   const P = {

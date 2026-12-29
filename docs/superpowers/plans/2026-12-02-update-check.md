@@ -1,5 +1,7 @@
 # Update check and in-app update Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The Rust half is [update.rs](../../../src-tauri/src/update.rs), the popup [part 780](../../../page/script/780-update-check-a-popup-at-the-bottom-left.js). Names changed: `NOVA_UPDATE_RUN` instead of `HELM_UPDATE_RUN`, `Nova_<version>_x64-setup.exe` and the repo `blakazulu/nova`. The popup reads the release notes under a fixed heading, which [release-check.mjs](../../../tools/release-check.mjs) writes: do not rename it. The round 21 mockups were never committed. Design: [the update check](../specs/2026-12-02-update-check-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** At every start Helm asks GitHub for a newer release and, in a popup at the bottom left, offers Update now, Update on next close, or Dismiss, installing the checked installer without leaving the app.

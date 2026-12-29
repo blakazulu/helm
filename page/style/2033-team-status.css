@@ -22,9 +22,16 @@
 .st-by{flex:1;min-width:0;color:var(--dim);font-size:calc(10.5px*var(--k));line-height:1.4}
 .st-x{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:none;color:var(--dim);cursor:pointer}.st-x:hover{background:var(--i100);color:var(--text)}.st-x svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 .st-wrap button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}.st-mid:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+.st-face{position:absolute;left:0;top:0;display:grid;place-items:center;pointer-events:none}
 html[data-look=flat] .st-wrap{background:var(--flat)}
 @media (prefers-reduced-motion:no-preference){
-  html:not(.lite) .st-wrap{animation:st-in .24s var(--out)}
+  html:not(.lite) .st-wrap:not(.grow){animation:st-in .24s var(--out)}
+  /* the button grows into the panel (round 108 C, ttStatusGrow): its word goes, then the panel's parts come one after the other */
+  .st-wrap.grow :where(.st-top,.st-mid>section,.st-ag li,.st-tot,.st-ft){animation:st-part .36s var(--spring) .38s both}
+  .st-wrap.grow .st-mid>section:first-child{animation-delay:.5s}.st-wrap.grow .st-last{animation-delay:.58s}.st-wrap.grow .st-ag li{animation-delay:.72s}.st-wrap.grow .st-ag li:nth-child(1){animation-delay:.62s}.st-wrap.grow .st-ag li:nth-child(2){animation-delay:.67s}
+  .st-wrap.grow :is(.st-tot,.st-ft){animation-delay:.78s}
+  .st-face{animation:st-face .22s ease-out both}
+  @keyframes st-part{from{opacity:0;transform:translateY(6px)}}@keyframes st-face{to{opacity:0;transform:translateY(-4px)}}
   html:not(.lite) .st-read i{animation:tt-beat 1.5s ease-in-out infinite}html:not(.lite) .st-read i:nth-of-type(2){animation-delay:.12s}html:not(.lite) .st-read i:nth-of-type(3){animation-delay:.24s}
   html:not(.lite) :is(.st-sum,.st-miss){animation:tt-rise .3s var(--out)}
   @keyframes st-in{from{opacity:0;transform:translateX(18px)}}}

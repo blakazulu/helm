@@ -1,5 +1,7 @@
 # Nova's memory Implementation Plan
 
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. Code: [nova_memory.rs](../../../src-tauri/src/nova_memory.rs), the tools in [part 7695](../../../page/script/7695-nova-s-memory.js), the card in [part 76951](../../../page/script/76951-nova-s-memory-card.js), tests in [nova-memory.spec.ts](../../../e2e/tests/nova-memory.spec.ts). Task 5 asks for three mockups; the pick was a fourth, round 80 D ([DECISIONS.md](../../DECISIONS.md)). The vault's default path keeps the old app name, `Documents\Helm\Memory`, while the test folder is now `.nova-e2e`. Design: [the memory design](../specs/2026-12-16-nova-memory-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Nova keeps short Markdown notes about the user in a vault Helm creates, reads a profile at every talk start, and recalls, remembers and forgets notes through three tools, with a Memory card in the dock.

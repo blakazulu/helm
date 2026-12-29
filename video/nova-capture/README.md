@@ -10,7 +10,8 @@ Without `NOVA_PAGE_ROOT` it shows this copy's page. Each run prints the version 
 
 - No name: everything. `--stills`: every picture and no clip. `--clips`: the six clips only, no picture is touched and no font is needed.
 - `--clips --master` also writes a 1920 x 1120 copy of each clip to `video/nova-capture/film/<name>-master.mp4`.
-- `--dry` only says what would be made.
+- `--dry` only says what would be made. `--no-build` films the demo of the last run again (only when the page did not change).
+- It needs ffmpeg on PATH and Playwright (`npm install`, then `npx playwright install chromium`, both in `e2e`). It builds `site/demo` first. Frames and other temporary files go to `video/out/site` (git-ignored).
 - Pictures can be made side by side. Clips one at a time: a busy computer drops frames.
 - Each clip prints its cues in seconds: every time in the tables below comes from there, except the two marked "by eye". A new take moves them by a few tenths, so update the tables after it.
 
@@ -139,6 +140,13 @@ In units of 1200 x 700 for the whole picture (left, top, right, bottom), the uni
 | `ask.mp4` | `ask.webp` | | |
 
 `share.png` is the picture of a shared link: "Every agent. One board." and the team's map.
+
+After a new take, change what the site says about it. `node --test tools/build-site.test.mjs` checks these:
+
+- Every picture on a page exists, and has an alt text, a width and a height. It does not know what a picture shows: read the alt texts and captions yourself.
+- `share.png` has one version (`?v=`) everywhere: raise it on both pages, in the cards and in the structured data, or old previews of a link stay.
+
+The other rules for the site are in `.claude/rules/site.md`.
 
 ## Fonts
 
