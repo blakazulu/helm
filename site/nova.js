@@ -114,16 +114,18 @@ for(const b of all('[data-motion]')){b.textContent=STILL?'Turn motion on':'Turn 
 if(!$('console')){guidePage();return;}
 
 /* ---- the film ---- */
-const v=q('#film-video'),ch=all('[data-at]'),pl=q('[data-play]'),snd=q('[data-sound]'),cc=q('[data-captions]'),ctl=q('.ctl'),lost=q('.lost'),fs=q('[data-full]'),spill=q('.spill'),sx=spill.getContext('2d'),at=ch.map(b=>+b.dataset.at),AUTO=!STILL&&!navigator.connection?.saveData;
+const v=q('#film-video'),ch=all('[data-at]'),pl=q('[data-play]'),snd=q('[data-sound]'),big=q('[data-big]'),cc=q('[data-captions]'),ctl=q('.ctl'),lost=q('.lost'),fs=q('[data-full]'),spill=q('.spill'),sx=spill.getContext('2d'),at=ch.map(b=>+b.dataset.at),AUTO=!STILL&&!navigator.connection?.saveData;
 let choice=null,near=false,cur=0,lit=0;
 const chapter=()=>{const t=v.currentTime;cur=Math.max(0,at.findLastIndex(a=>t>=a-.05));const e=at[cur+1]??(v.duration||60);ch.forEach((b,i)=>{b.style.setProperty('--p',i<cur?1:i>cur?0:cl((t-at[i])/(e-at[i])));b.setAttribute('aria-current',String(i===cur));});};
-const label=()=>{pl.dataset.s=v.paused?'play':'pause';pl.setAttribute('aria-label',(v.paused?'Play':'Pause')+' the film');v.loop=v.muted;snd.lastElementChild.textContent=v.muted?'Sound on':'Sound off';snd.dataset.s=v.muted?'off':'on';};
+const label=()=>{pl.dataset.s=v.paused?'play':'pause';pl.setAttribute('aria-label',(v.paused?'Play':'Pause')+' the film');v.loop=v.muted;snd.lastElementChild.textContent=v.muted?'Sound on':'Sound off';snd.dataset.s=v.muted?'off':'on';big.hidden=!lost.hidden||!v.paused&&!v.muted;};
 const play=()=>v.play().catch(label),glow=()=>{try{sx.drawImage(v,0,0,40,24);}catch{}};
 /* in full screen the page behind does not count */
 const full=()=>document.fullscreenElement||v.webkitDisplayingFullscreen,gate=on=>{if(on===near||full())return;near=on;if(on&&(choice??AUTO))play();else if(!on)v.pause();};
 ch.forEach((b,i)=>b.onclick=()=>{if(!lost.hidden)return;v.currentTime=at[i]+.01;choice=true;play();chapter();});
 pl.onclick=()=>{choice=v.paused;v.paused?play():v.pause();};
 snd.onclick=()=>{v.muted=!v.muted;if(!v.muted)v.volume=1;label();};
+/* the big button: with sound, and from the start when it was running without it */
+big.onclick=()=>{if(!lost.hidden)return;if(v.muted||v.ended)v.currentTime=0;v.muted=false;v.volume=1;choice=true;play();label();pl.focus({preventScroll:true});};
 /* with sound the film ends once, and stays at its end until the visitor plays it again */
 v.addEventListener('ended',()=>{choice=false;});
 const track=()=>v.textTracks[0],ccs=()=>cc.setAttribute('aria-pressed',String(track()?.mode==='showing'));
@@ -131,7 +133,7 @@ cc.onclick=()=>{const t=track();if(t)t.mode=t.mode==='showing'?'hidden':'showing
 if(track())track().mode='showing';ccs();
 const tr=q('track',v);{const no=()=>{cc.hidden=true;};if(!tr||tr.readyState===3)no();else tr.addEventListener('error',no);}
 /* the film does not load: say so, with its words and a new try */
-const broken=()=>{const p=document.createElement('p'),d=document.createElement('div'),a=document.createElement('a'),b=document.createElement('button');p.textContent='The film could not load.';d.className='row';a.className=b.className='btn sm';a.href='/features/#film-text';a.textContent='Read it in words';b.type='button';b.classList.add('alt');b.textContent='Try again';b.onclick=()=>{lost.hidden=true;ctl.hidden=false;v.load();choice=true;play();pl.focus({preventScroll:true});};const had=ctl.contains(document.activeElement);d.append(a,b);lost.replaceChildren(p,d);lost.hidden=false;ctl.hidden=true;if(had)a.focus({preventScroll:true});};
+const broken=()=>{const p=document.createElement('p'),d=document.createElement('div'),a=document.createElement('a'),b=document.createElement('button');p.textContent='The film could not load.';d.className='row';a.className=b.className='btn sm';a.href='/features/#film-text';a.textContent='Read it in words';b.type='button';b.classList.add('alt');b.textContent='Try again';b.onclick=()=>{lost.hidden=true;ctl.hidden=false;v.load();choice=true;play();pl.focus({preventScroll:true});};const had=ctl.contains(document.activeElement);d.append(a,b);lost.replaceChildren(p,d);lost.hidden=false;ctl.hidden=true;big.hidden=true;if(had)a.focus({preventScroll:true});};
 /* captions stand above the buttons where those lie on the picture, else above the small "Sample data" in it */
 const side=matchMedia('(max-height:540px) and (min-width:480px),(max-height:800px) and (min-width:861px)'),lift=()=>{const H=v.offsetHeight,on=!small()&&innerHeight>540&&H,f=Math.min(30,Math.max(16,Math.min(innerWidth*.021,innerHeight*.037))),up=side.matches?H*.065:76;for(const c of track()?.cues||[]){c.snapToLines=!on;c.line=on?100*(1-(up+f*1.35)/H):'auto';}};tr?.addEventListener('load',lift);addEventListener('resize',lift);lift();
 /* the last source fails after the others: then there is no film at all */
@@ -218,7 +220,7 @@ txt.addEventListener('focusin',()=>{if(!still()&&scrollY>innerHeight*.25)scrollT
    key: {el, at (0 to 1 of its height), view (0 to 1 of the screen), v, m (what is other on a phone), s (its shape), sky (top left,
    top right, bottom left, bottom right)} ---- */
 const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),BASE={x:.5,y:.4,r:.4,cam:3.1,fade:1,flare:.4,heat:1,tilt:.4};
-const O=['#22185e','#52205a','#14405c','#643a1c'],T=['#30207a','#582472','#1c1a58','#4a2060'],B=['#12465e','#203274','#16465a','#2e2068'],U=['#2a1c66','#4c2060','#1c2a62','#3e2050'],W=['#4a2468','#8a3a60','#30205f','#8a4e24'],D=['#f1eafb','#ecdffa','#f6e2d6','#f1eafb'],R=['#e6d5fb','#eadcfb','#ffc9a8','#ffd9a4'];
+const O=['#1c1d21','#202126','#08080a','#0a0a0c'],T=O,B=O,U=O,W=O,D=['#18191d','#1b1c20','#0a0a0c','#0c0c0e'],R=D;
 /* a phone has text where the star would be: it leaves with the headline and stays faint behind the features */
 /* where it stands behind the window for each feature, and its shape there */
 const SPOT=[[.66,.24,'work',T],[.97,.26,'listen',B],[.68,.87,'think',U],[.95,.76,'speak',B],[.64,.17,'listen',O],[.96,.5,'rest',W]];
@@ -303,7 +305,7 @@ addEventListener('message',e=>{if(!fr||e.origin!==location.origin||e.source!==fr
 function guidePage(){
   let star=null;try{star=novaStar3D($('star'),small()?15000:26000);}catch(e){console.warn(e);}
   /* a lost picture card leaves the drawn star of nova.css */$('star').addEventListener('webglcontextlost',()=>{star=null;});
-  const top=q('.top'),V={x:.74,y:.36,r:.4,cam:3.1,fade:1,flare:.5,heat:1,born:1,turn:.6,tilt:.4},g=['#22185e','#52205a','#14405c','#643a1c'].flatMap(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255));let on=true,run=false;
+  const top=q('.top'),V={x:.74,y:.36,r:.4,cam:3.1,fade:1,flare:.5,heat:1,born:1,turn:.6,tilt:.4},g=['#1c1d21','#202126','#08080a','#0a0a0c'].flatMap(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255));let on=true,run=false;
   const draw=now=>{run=false;if(!star||!on||document.hidden)return;const t=now/1000;V.x=small()?.5:.76;V.r=small()?.24:.4;V.y=small()?.31:.4;V.turn=STILL?.6:t*.13;star.sky(g);star.draw(STILL?2:t,V,STILL);if(!STILL)kick();},kick=()=>{if(!run){run=true;requestAnimationFrame(draw);}};
   new IntersectionObserver(l=>{on=l[0].isIntersecting;kick();}).observe(top);document.addEventListener('visibilitychange',kick);addEventListener('resize',kick);kick();
   const parts=all('.part'),links=all('.toc a'),find=$('find'),say=$('found'),none=q('.none');

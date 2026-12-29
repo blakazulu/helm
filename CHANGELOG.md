@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The film plays by itself without sound, and a big play button on it starts it from the beginning with sound.
+- The homepage's film is updated, in both its wide and its phone version.
+- The website is dark graphite and black with a carbon weave texture, from top to bottom, on the homepage and the features page. The violet sky and the light lower sections are gone.
+
+### Changed
 - The website and the film speak of Nova only. The demo shows a made-up path with today's name, and the old pictures of the Helm site lead to their new places, so links from before the rename still work.
 - The homepage has a new one-minute film, "Every agent. One board.", with captions, a sound and motion control, and a version that works without a mouse or sound. The features page explains the film in words, and has a picture of the mockups and of the phone.
 - The site's pages keep their pictures in one place, and the sharing picture is refreshed on every page.

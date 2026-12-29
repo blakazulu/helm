@@ -287,8 +287,8 @@ test('without scripts every feature still has its words and a picture', () => {
 
 test('the film can be used without a mouse and without sound', () => {
   const film = page('/').split('id="film"')[1].split('</section>')[0];
-  for (const m of ['data-play', 'data-sound', 'data-captions', 'data-full']) assert.equal(film.split(new RegExp(` ${m}[ >]`)).length, 2, m);
-  assert.equal(film.match(/<button/g).length, 8);
+  for (const m of ['data-play', 'data-sound', 'data-captions', 'data-full', 'data-big']) assert.equal(film.split(new RegExp(` ${m}[ >]`)).length, 2, m);
+  assert.equal(film.match(/<button/g).length, 9);
   for (const [b] of film.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)) assert.ok(/aria-label="[^"]+"/.test(b) || b.replace(/<[^>]+>/g, '').trim(), b);
   assert.match(film, /<video[^>]* controls muted playsinline preload="none"/);
   assert.match(film, /<track kind="captions" src="\/media\/nova-tour\.vtt" srclang="en" label="English" default>/);

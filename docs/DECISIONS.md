@@ -1153,3 +1153,7 @@ What this changes in earlier decisions:
 - **A closed window of a team or a helper is not offered by "reopen".** It would come back as the user's own. If wrong: a team's session closed by mistake is found only through its team in the list of recent sessions.
 - **The guard for Codex goes in with Codex's live status, on Install.** Codex asks the user once to trust it, and until then it does not run. A guard that fails lets the command through. After an uninstall of Nova a guard that stood alone does not come back. If wrong: only an agent's instructions keep it from Git until the user clicks Install.
 - **The end of a wait in Codex is read from its title** ("Action Required"), which is never kept or logged. If Codex changes these words, "waits for you" stays too long again, as before.
+
+## Site background: carbon weave (2026-12-29)
+
+The user did not like the site's background colors and picked `mockups/round106/c-carbon-weave.html`: dark graphite over black with a carbon weave, on every section and page. This replaces the violet sky and the dawn (light) sections of "Night film, dusk to dawn"; its fonts, layout, accents and golden star stay.
