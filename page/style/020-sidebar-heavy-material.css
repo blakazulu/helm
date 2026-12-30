@@ -19,9 +19,6 @@ html:not(.tauri) #follow-btn{display:none}
 .section{padding:12px 18px 4px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint);letter-spacing:.02em;display:flex;align-items:center;gap:8px}
 .section .count{font-weight:600;color:var(--orange-t);background:rgba(255,159,10,.14);padding:1px 7px;border-radius:999px}
 .section .count:empty{display:none}
-.tsearch-btn{margin-left:auto;width:calc(20px*var(--k));height:calc(20px*var(--k));border:0;border-radius:6px;background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer;padding:0;transition:background 120ms ease-out,color 120ms ease-out}
-.tsearch-btn:hover,.tsearch-btn[aria-expanded=true]{background:var(--i100);color:var(--text)}
-.tsearch[hidden]{display:none}
 .tsearch{margin-top:2px}
 .tsearch input{font-family:var(--ui)}
 .tree li.tf-off{display:none}

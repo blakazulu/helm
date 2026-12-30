@@ -27,19 +27,24 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null,behind=false}){
   /* move: 1:1 with the grab offset, rubber-banded edges, then momentum + spring on release */
   const bar=el.querySelector('.bar');
   bar.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('.lights,.tprob'))return;if(t.tm&&!t.saved){teamDrag(e);return;}
+    /* in a layout that is on, the others make way (part 3221) */
+    if(LAY.now&&layIn(t)){layDrag(e,t,bar);return;}
     t.stop.forEach(s=>s());t.stop=[];plcStop(t);try{bar.setPointerCapture(e.pointerId);}catch{}el.classList.add('lift');
     const ox=e.clientX-t.x,oy=e.clientY-t.y,hist=[];
     /* on a scrolling board a window may go anywhere in what can be scrolled to */
     const scr=board.classList.contains('scroll'),bw=board.scrollWidth,bh=board.scrollHeight;
     const maxX=()=>Math.max(0,(scr?Math.max(bw,board.clientWidth):board.clientWidth)-el.offsetWidth),maxY=()=>Math.max(0,(scr?Math.max(bh,boardH()):boardH())-el.offsetHeight);
     /* a real move (not the presses of a double-click) unfills a filled window, like Windows does */
-    const px=e.clientX,py=e.clientY;let moved=false;
-    const mv=ev=>{moved||=ev.clientX!==px||ev.clientY!==py;if((t.saved||LAY.mode)&&Math.hypot(ev.clientX-px,ev.clientY-py)>3){t.saved=null;if(layIn(t))layEnd();}
+    const px=e.clientX,py=e.clientY;let moved=false,back=null;
+    const mv=ev=>{moved||=ev.clientX!==px||ev.clientY!==py;if(t.saved&&Math.hypot(ev.clientX-px,ev.clientY-py)>3)t.saved=null;
+      /* one taken out of the layout may be dropped back into it */
+      if(t.float&&LAY.now&&Math.hypot(ev.clientX-px,ev.clientY-py)>5)(back||=layBack(t)).at(ev);
       let nx=ev.clientX-ox,ny=ev.clientY-oy;const mx=maxX(),my=maxY();
       if(nx<0)nx=-rubber(-nx,board.clientWidth);else if(nx>mx)nx=mx+rubber(nx-mx,board.clientWidth);
       if(ny<0)ny=-rubber(-ny,board.clientHeight);else if(ny>my)ny=my+rubber(ny-my,board.clientHeight);
       t.x=nx;t.y=ny;place(t);drawLinks();hist.push({x:ev.clientX,y:ev.clientY,t:performance.now()});if(hist.length>6)hist.shift();};
     const up=()=>{el.classList.remove('lift');bar.removeEventListener('pointermove',mv);bar.removeEventListener('pointerup',up);bar.removeEventListener('pointercancel',up);
+      if(back?.drop())return;
       let vx=0,vy=0;const now=performance.now(),r=hist.filter(h=>now-h.t<100);
       if(r.length>1){const a=r[0],b=r[r.length-1],dt=Math.max(.001,(b.t-a.t)/1000);vx=(b.x-a.x)/dt;vy=(b.y-a.y)/dt;}
       const opt={response:.45,damping:Math.hypot(vx,vy)>400?.8:1};
@@ -56,16 +61,20 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null,behind=false}){
      the left and top edges move the window, so the opposite edges stay put. The terminal refits in the pointer event itself (one per frame), not in a later frame: xterm repaints in the
      next animation frame after a refit, so a refit made inside a frame showed a cleared canvas for one frame. */
   const resize=(h,d)=>h.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();try{h.setPointerCapture(e.pointerId);}catch{}
+    /* an edge of a window in a layout that has a neighbour moves the line between them */
+    const lines=LAY.mode&&layIn(t)&&!t.saved?layEdges(t,d):[];if(lines.length){layLineDrag(e,h,lines,t);return;}
     t.stop.forEach(s=>s());t.stop=[];plcStop(t);
     const sx=e.clientX,sy=e.clientY,x0=t.x,y0=t.y,sw=el.offsetWidth,sh=el.offsetHeight,R=x0+sw,B=y0+sh,W=d.includes('w'),E=d.includes('e'),N=d[0]==='n',S=d[0]==='s';let raf=0,moved=false;
     t.w=sw;t.h=sh;rzLabel(t,e);
-    const mv=ev=>{t.saved=null;moved=true;if(layIn(t))layEnd();const dx=ev.clientX-sx,dy=ev.clientY-sy;
+    /* any other edge takes the window out of the layout; the others close up once it is let go */
+    const mv=ev=>{t.saved=null;moved=true;if(LAY.mode&&layIn(t)){layOut(t);LAY.drag=t;layLines();}const dx=ev.clientX-sx,dy=ev.clientY-sy;
       if(E)t.w=clamp(300,sw+dx,Math.max(board.clientWidth-t.x,sw));
       if(W){t.x=clamp(Math.min(0,x0),x0+dx,R-300);t.w=R-t.x;}
       if(S)t.h=clamp(170,sh+dy,Math.max(boardH()-t.y,sh));
       if(N){t.y=clamp(Math.min(0,y0),y0+dy,B-170);t.h=B-t.y;}
       el.style.width=t.w+'px';el.style.height=t.h+'px';place(t);drawLinks();rzLabel(t,ev);t.onFit();};
     const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);rzLabel(null);
+      if(LAY.drag===t)LAY.drag=null;
       if(moved)plcNote(t,t.x,t.y);t.onFit();fitBoardSoon();saveLayout();layRefitSoon();if(t.corner)dockPins();};
     h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);});
   resize(el.querySelector('.grip'),'se');for(const z of el.querySelectorAll('.wrz'))resize(z,z.dataset.d);

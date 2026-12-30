@@ -679,7 +679,7 @@ bodies.push(['input-free actions run as from their keys: Settings, the text size
   const size = await js<number>(page, 'SET.size');
   try {
     const r = await run(page, 'nova_action', { id: 'app.bigger' });
-    expect(r).toEqual({ ok: true, said: `Text size ${Math.min(24, size + 1)} pixels` });
+    expect(r).toEqual({ ok: true, said: `Nova text size ${Math.min(24, size + 1)} pixels` });
     expect(await js<number>(page, 'SET.size')).toBe(Math.min(24, size + 1));
   } finally {
     await js(page, `setSize(${size});true`);
@@ -1404,7 +1404,7 @@ test.describe('Nova AI acts: search and files (app)', { tag: ['@app', '@nova', '
     const act = by.nova_action;
     expect(act.description).toContain('\nfile.view: Show the open file as Preview, Edit or Diff [option: preview, edit or diff]');
     expect(act.parameters.properties.option.description).toContain('file.view: preview, edit or diff');
-    expect(act.description).toContain('\napp.smaller: Smaller Nova text (not you: nova_settings size)');
+    expect(act.description).toContain('\napp.smaller: Smaller text, the same way (not you: nova_settings size)');
     // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07, 15,349 with nova_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries and 18,070 with reopen, terminal and git and 18,156 with replace_in_files and 18,273 with new_file on 2026-12-09, 18,568 with terminal find; 16,310 with the file tools merged and shorter descriptions and 16,456 with three routing lines and 16,971 with show (2026-12-10, the limit raised to 25,000 for Nova AI's cards), 17,717 with show's kinds pad, time, answer and news, 17,824 with digest (measured in the demo, 2026-12-10), 17,834 with the nova.chime key (measured in the demo, 2026-12-11), 18,271 with show's kinds error and claude (measured in the demo, 2026-12-11), 18,738 with plan and command (measured in the demo, 2026-12-11), 19,025 with task and when_free (measured in the demo, 2026-12-11), 19,224 with claude_usage and claude_model (measured in the demo, 2026-12-11)
     expect(JSON.stringify(tools).length).toBeLessThan(25_000);
     expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);

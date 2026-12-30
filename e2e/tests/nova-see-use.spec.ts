@@ -133,9 +133,7 @@ bodies.push(['type into the sidebar search filters the folders', async (page, er
   await sideCards(page);
   const shown = () => js<string[]>(page, "[...document.querySelectorAll('#deck-list .row')].filter(r=>r.getClientRects().length).map(r=>r.querySelector('.nm').textContent)");
   await expect.poll(shown).toContain(other);
-  // the search opens from its button, then the field of the same name takes the words
-  expect(await use(page, { action: 'press', name: 'Find a project folder' })).toEqual({ ok: true });
-  await expect.poll(() => js<boolean>(page, "!$('#tsearch').hidden")).toBe(true);
+  // the search field is always there and takes the words
   expect(await see(page, 'sidebar')).toMatch(/\[b\d+ field Find a project folder = ""\]/);
   expect(await use(page, { action: 'type', name: 'Find a project folder', text: want.slice(0, 4) })).toEqual({ ok: true });
   // the filter lists the folders first (in the app a Rust call), so the other folder goes a moment later; the wanted

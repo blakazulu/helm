@@ -133,6 +133,7 @@ function pfVersion(){
 }
 /* a choice of two or three, all in view: data-seg is the SET key */
 const pfSeg=(k,l,name)=>`<span class="pf-seg" role="group" aria-label="${name}">${l.map(([v,n])=>`<button data-seg="${k}" data-v="${v}" aria-pressed="${SET[k]===v}">${n}</button>`).join('')}</span>`;
+const pfSize=(k,name,hint)=>`<div class="pf-row"><div class="lb">${name}<small>${hint}</small></div><div class="pf-range"><input type="range" min="11" max="24" step="1" value="${SET[k]}" data-set="${k}" aria-label="${name}"><output data-out="${k}">${SET[k]}px</output></div></div>`;
 const PF_ROW={
  /* Settings > Backup (part 082): the page draws itself */
  abPage:()=>'<div class="ab" data-ab-box><div role="alert" data-ab-err></div><div data-ab-in></div></div><div class="ab-say" role="status" data-ab-say></div>',
@@ -140,7 +141,8 @@ const PF_ROW={
  look:()=>`<div class="pf-row"><div class="lb">Style<small>Glass has soft colors behind it. Quiet and flat is plain</small></div>${pfSeg('look',LOOK_OPTS.look,'Style')}</div>`,
  term:()=>`<div class="pf-row"><div class="lb">Terminals${pfHint('Claude, Codex and OpenCode windows too','A program that is already running may keep its old colors until you start it again.')}</div>${pfSeg('term',LOOK_OPTS.term,'Terminals')}</div>`,
  ui:()=>`<div class="pf-row"><div class="lb">Interface font</div><select data-set="ui" aria-label="Interface font">${pfOpts(UI_FONTS,SET.ui)}</select></div>`,
- size:()=>`<div class="pf-row"><div class="lb">Text size<small>Ctrl+= and Ctrl+- work anywhere</small></div><div class="pf-range"><input type="range" min="11" max="24" step="1" value="${SET.size}" data-set="size" aria-label="Text size"><output data-out="size">${SET.size}px</output></div></div>`,
+ size:()=>pfSize('size','Nova text size','Everything but the text inside terminals'),
+ tsize:()=>pfSize('tsize','Terminal text size','Agent windows too. From a terminal, Ctrl+=, Ctrl+- and Ctrl with the wheel change it'),
  sample:()=>`<div class="pf-sample"><span>Nova keeps your terminals in view.</span><span class="code">PS ~/nebula-app&gt; git status</span></div>`,
  keytips:()=>`<div class="pf-row"><div class="lb">Hold Ctrl to show shortcut keys<small>Each button shows its key while you hold Ctrl</small></div>${pfSwitch('keytips','Hold Ctrl to show shortcut keys',!KT.off)}</div>`,
  lite:()=>`<div class="pf-row"><div class="lb">Reduce effects<small>Turns off the glass blur${IN_TAURI?' and Mica':''}. Animations stay the same</small></div>${pfSwitch('lite','Reduce effects',SET.lite)}</div>`,
@@ -252,7 +254,7 @@ function pfAgents(){
 const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
   return {general:[...(IN_TAURI?[['Start',['startAdmin','updateStart']]]:[]),['Notifications',['notify','notifyText']]],
-    appearance:[['Look',['mode','look','term']],['Text',['ui','code','size','sample']],['Effects',['lite','flow']]],
+    appearance:[['Look',['mode','look','term']],['Text',['ui','code','size','tsize','sample']],['Effects',['lite','flow']]],
     terminal:[['',['history']],[REAL?'Shells on this computer':'Shells',REAL?['shells','shellsFind']:['shells']],['Search',['shiftSearch','index']]],
     news:[['',['news']]],
     browser:[['',['webIn','agentWeb']],['Sites agents may always use',['webSites']],['Privacy',['webClear']]],
@@ -276,7 +278,7 @@ function pfGrip(el,grip){
 function pfSync(){
   const el=PF.el;if(!el)return;
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
-  for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
+  for(const o of el.querySelectorAll('[data-out=size],[data-out=tsize]'))o.textContent=SET[o.dataset.out]+'px';
   for(const b of el.querySelectorAll('[data-seg]'))b.setAttribute('aria-pressed',String(SET[b.dataset.seg]===b.dataset.v));
   const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,codexAuto:!!SET.codexAuto,agentHelp:SET.agentHelp!==false,agentWeb:SET.agentWeb!==false,webIn:!!SET.webIn,nova:SET.nova!==false,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
   for(const b of el.querySelectorAll('[data-sw]'))if(Object.hasOwn(on,b.dataset.sw))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
@@ -294,7 +296,7 @@ function pfSync(){
 const PF_FIND_OUT=['freeNote','sample','about','conv','convBtns','autoModels','codexAuto','codexModels','news','novaPage','novaApi','abPage'];
 /* other words for a row */
 const PF_WORDS={
- mode:'theme dark mode light mode night colors',look:'theme colors',term:'theme colors',ui:'typeface',size:'zoom bigger smaller',lite:'performance transparency',flow:'lines fps performance',code:'monospace typeface',
+ mode:'theme dark mode light mode night colors',look:'theme colors',term:'theme colors',ui:'typeface',size:'font zoom bigger smaller',tsize:'font zoom bigger smaller',lite:'performance transparency',flow:'lines fps performance',code:'monospace typeface',
  history:'scrollback buffer',shells:'default shell new terminal powershell cmd command prompt bash git wsl',shellsFind:'detect',shiftSearch:'search find file names',index:'search files ripgrep',
  startAdmin:'admin elevated uac',notify:'notify message mute alerts',updateStart:'version latest',updateNow:'version latest check for updates',newsRow:'changelog release notes history versions',dlog:'debug',logs:'debug folder',aboutUrl:'github repo',
  webIn:'browser websites urls',agentWeb:'web websites',webSites:'websites allowed',webClear:'cookies clear history passwords',
@@ -466,7 +468,7 @@ function pfInput(e){
   if(t.matches('[data-nv-dev]'))return;
   if(t.dataset.conv!=null){const r=SHIPCONV[+t.dataset.conv];if(!r)return;r[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;convSave();ckPaint();return;}
   const k=t.dataset.set;if(!k)return;
-  if(k==='size'){const n=+t.value;PF.el.querySelector('[data-out=size]').textContent=n+'px';cancelAnimationFrame(PF.raf);PF.raf=requestAnimationFrame(()=>setSize(n));return;}
+  if(k==='size'||k==='tsize'){const n=+t.value;PF.el.querySelector('[data-out='+k+']').textContent=n+'px';cancelAnimationFrame(PF.raf);PF.raf=requestAnimationFrame(()=>setSize(n,k));return;}
   SET[k]=k==='history'?+t.value:t.value;applySettings(true);
 }
 /* a device picked (Settings > Nova AI's Listening), or Tell me when it is done's quiet hours' times: into the draft */

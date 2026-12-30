@@ -206,7 +206,7 @@ function svPvMocksPaint(t,files){
 /* a thumbnail: the mockup in a frame with no scripts and no network, scaled down */
 async function svPvThumb(t,btn){
   const pv=t.pv,p=btn.dataset.mk,box=btn.querySelector('.sv-thumb');let text='';
-  try{const r=await FS.load(p);text=r.kind==='text'?r.text:'';}catch{}
+  try{const r=await FS.load(p,PAGE_MAX);text=r.kind==='text'?r.text:'';}catch{}
   if(!tiles.includes(t)||!btn.isConnected)return;
   const fr=svMockFrame('');fr.tabIndex=-1;
   const doc=pvSrcdoc(text,false);

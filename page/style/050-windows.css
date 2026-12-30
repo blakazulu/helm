@@ -60,6 +60,24 @@
   backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);box-shadow:0 0 0 .5px var(--i140),0 8px 20px var(--sh400);
   font:600 calc(11.5px*var(--k)) var(--ui);font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap;opacity:0;transition:opacity 120ms ease-out}
 .rzl.on{opacity:1;transition-duration:90ms}
+/* a layout that is on (round 114): the lines between its windows, the card a dragged window shrinks to, the outline of
+   where it lands and the strip that takes it out or back */
+.lline{position:absolute;outline:0;touch-action:none}
+.lline.v{cursor:col-resize}
+.lline.h{cursor:row-resize}
+.lline::after{content:"";position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:3px;background:color-mix(in srgb,var(--text) 30%,transparent);transition:background 120ms ease-out}
+.lline.v::after{width:4px;height:min(40px,100%)}
+.lline.h::after{height:4px;width:min(40px,100%)}
+@media (hover:hover) and (pointer:fine){.lline:hover::after{background:var(--blue)}}
+.lline.on::after,.lline:focus-visible::after{background:var(--blue)}
+.lline:focus-visible{outline:2px solid var(--blue);border-radius:5px}
+.tile.lcard{opacity:.9}
+.lghost{position:absolute;left:0;top:0;pointer-events:none;border-radius:14px;border:2px dashed var(--blue);background:color-mix(in srgb,var(--blue) 11%,transparent);display:grid;place-items:center}
+.lghost span{background:#0A64D6;color:#fff;font-weight:600;font-size:calc(12.5px*var(--k));border-radius:999px;padding:calc(5px*var(--k)) calc(14px*var(--k));max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lstrip{position:absolute;left:50%;top:30px;z-index:40;translate:-50% -16px;opacity:0;visibility:hidden;pointer-events:none;padding:calc(11px*var(--k)) calc(34px*var(--k));border-radius:999px;background:light-dark(#fff,#2a2a34);box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 22%,transparent),0 10px 30px var(--sh500);font-weight:600;font-size:calc(12.5px*var(--k));white-space:nowrap;transition:translate 200ms var(--out),opacity 160ms ease-out,visibility 0s 200ms}
+.lstrip.on{translate:-50% 0;opacity:1;visibility:visible;transition:translate 200ms var(--out),opacity 160ms ease-out}
+.lstrip.hot{background:#0A64D6;color:#fff}
+@media (prefers-reduced-motion:reduce){.lstrip,.lstrip.on{translate:-50% 0}}
 /* minimized to the bar (minimize): not drawn at all; once minimized, showing it again never replays tileIn */
 .tile.mz{display:none}
 .tile.mzd{animation:none}

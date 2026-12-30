@@ -105,8 +105,9 @@ function cpFilter(keep){
     cpEl.querySelectorAll(`.cp-row[data-k="${sec}"]`).forEach(r=>{all++;const ok=!q||r.dataset.q.includes(q);const gf=sec==='s'&&CPG.has(r.dataset.fk);r.hidden=!ok||CPF[sec]||gf||sec==='t'&&!q&&+r.dataset.i>=CP_TEAMS_ON;if(ok){n++;if(sec==='s')gm[r.dataset.g]=(gm[r.dataset.g]||0)+1;}});
     const h=cpEl.querySelector(`.cp-h[data-k="${sec}"]`);if(h){h.hidden=!all||(q&&!n);const c=CPF[sec]&&q&&n?n:0,cn=h.querySelector('.cp-n');
       cn.innerHTML=c?`${c}<span class="sr"> match${c>1?'es':''}</span>`:'';}any=any||n>0;}
-  /* a group header shows while any of its sessions match; folded and searching it says how many match */
-  cpEl.querySelectorAll('.cp-g').forEach(g=>{const m=gm[g.dataset.g]||0,cn=g.querySelector('.cp-gn');g.hidden=!m;cn.textContent=q&&CPG.has(g.dataset.fk)?m:g.dataset.n;});
+  /* a group header shows while any of its sessions match, and folds away with Recent sessions; folded and searching it
+     says how many match */
+  cpEl.querySelectorAll('.cp-g').forEach(g=>{const m=gm[g.dataset.g]||0,cn=g.querySelector('.cp-gn');g.hidden=!m||CPF.s;cn.textContent=q&&CPG.has(g.dataset.fk)?m:g.dataset.n;});
   const em=cpEl.querySelector('.cp-empty');if(em){em.hidden=any;em.textContent=q?'No sessions, teams or folders match':'No recent sessions yet';}
   /* after a fold the active row stays the same row when it is still shown */
   /* Enter right after it opens is the newest session, as before there were teams on top */

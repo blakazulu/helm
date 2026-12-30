@@ -142,8 +142,8 @@ function entryLi(en){
         if(DECK?.on&&!quiet&&!sub.hidden)treeFold(sub,true);deckOpenSave();};
       /* keys: side.open */
       /* the second click of a double-click does nothing, so a double-click opens a folder and leaves it open */
-      row.addEventListener('click',e=>{if(DECK?.on&&(e.detail>1||deckGuarded()))return;if(selClick(e,en.path))return;selectRow(en.path);toggle();});
-      row.addEventListener('keydown',e=>{if(dialogOpen||renaming)return;if((e.key==='Enter'||e.key===' ')&&!e.ctrlKey&&!e.altKey){e.preventDefault();if(!isSel(en.path))selectRow(en.path);toggle();}});
+      row.addEventListener('click',e=>{if(DECK?.on&&(e.detail>1||deckGuarded()))return;if(selClick(e,en.path))return;selectRow(en.path);toggle();treeSearchDone();});
+      row.addEventListener('keydown',e=>{if(dialogOpen||renaming)return;if((e.key==='Enter'||e.key===' ')&&!e.ctrlKey&&!e.altKey){e.preventDefault();if(!isSel(en.path))selectRow(en.path);toggle();treeSearchDone();}});
       row._open=quiet=>sub.hidden?toggle(quiet):sub._load;row._close=()=>sub.hidden?null:toggle();
       if(!REAL&&!DECK?.on&&EXPAND.has(en.path))toggle();
     } else {
@@ -564,7 +564,7 @@ function linkMenu(x,y,t,p,kind){
   items.push(['>_',dir?'Open in a new terminal':'Open its folder in a new terminal',c,()=>createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:t,type:REAL?null:'ls'})]);
   openMenu(x,y,{title:baseName(p)||p,noShells:true,groups:[{items}]});
 }
-function setRoot(p){selectRow(null);rootPath=p;if(!$('#tsearch').hidden)treeSearch(false);$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);if(DECK?.on)deckRootSet();else renderDir(p,$('#tree'));gitInit(p);
+function setRoot(p){selectRow(null);rootPath=p;if($('#tsearch-in').value)treeSearch(false);$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);if(DECK?.on)deckRootSet();else renderDir(p,$('#tree'));gitInit(p);
   SP.list=null;if(IN_TAURI&&REAL)idxSoon(p);}
 /* keys: side.root */
 $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let v=e.target.value.trim();if(!v)return;
@@ -572,8 +572,8 @@ $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let
   try{if(!REAL||!(await desktop.fs.stat(v)).isDirectory)throw 0;setRoot(v);}catch{toast(REAL?'That folder does not exist':'The demo shows sample files only');e.target.value=rootPath;}});
 /* Find a project folder: shows the folders whose name contains the text, at the top level and inside folders that only
    group projects (C:\Code\Work\project; never inside a project), with the folders above them. The folders to look
-   through are listed once when the box opens (TF.dirs). A match's parents are opened, and folded again when the match
-   goes or the box closes, unless the selected row is in them. Files stay hidden while a filter is on, except inside a
+   through are listed once for a search (TF.dirs). A match's parents are opened, and folded again when the match
+   goes or the field is emptied, unless the selected row is in them. Files stay hidden while a filter is on, except inside a
    match. tfPaint only sets classes (patchDir calls it for every listing); treeFilter does the listing and opening. */
 const TF={dirs:null,root:'',seq:0,hits:null,opened:new Map()},TF_DEPTH=3,TF_MAX=3000,TF_SHOW=200;
 async function tfList(root){
@@ -589,7 +589,7 @@ async function tfList(root){
 }
 function tfPaint(){
   /* the Fleet Deck filters its own lists (deckFilter) */
-  if(DECK?.on){if(!$('#tsearch').hidden&&$('#tsearch-in').value.trim())deckFilter();else for(const li of document.querySelectorAll('#tree li.tf-off,#deck-list>li.tf-off'))li.classList.remove('tf-off');return;}
+  if(DECK?.on){if($('#tsearch-in').value.trim())deckFilter();else for(const li of document.querySelectorAll('#tree li.tf-off,#deck-list>li.tf-off'))li.classList.remove('tf-off');return;}
   const tree=$('#tree'),hits=TF.hits;tree.querySelector(':scope>.tf-none')?.remove();
   if(!hits){tree.querySelectorAll('.tf-off').forEach(li=>li.classList.remove('tf-off'));return;}
   const ups=new Set();for(const h of hits.keys())for(let q=h,i=0;i<=TF_DEPTH;i++){ups.add(q);const u=FS.norm(FS.parent(q));if(!u||u.length>=q.length)break;q=u;}
@@ -603,7 +603,7 @@ function tfPaint(){
 }
 async function treeFilter(){
   if(DECK?.on)return deckFilter();
-  const my=++TF.seq,q=$('#tsearch-in').value.trim().toLowerCase(),on=!$('#tsearch').hidden&&!!q,root=rootPath;
+  const my=++TF.seq,q=$('#tsearch-in').value.trim().toLowerCase(),on=!!q,root=rootPath;
   if(TF.root!==root){TF.dirs=null;TF.opened.clear();}
   if(on&&!TF.dirs){const dirs=await tfList(root);if(my!==TF.seq)return;TF.dirs=dirs;TF.root=root;}
   const found=on?TF.dirs.filter(d=>d.name.includes(q)).slice(0,TF_SHOW):[];
@@ -617,13 +617,16 @@ async function treeFilter(){
   for(const [k,p] of need){const r=rowFor(p);if(!r||r.classList.contains('open'))continue;TF.opened.set(k,p);await r._open?.();if(my!==TF.seq)return;}
   tfPaint();
 }
-function treeSearch(open){const box=$('#tsearch'),b=$('#tsearch-btn');box.hidden=!open;b.setAttribute('aria-expanded',open);
-  /* each opening looks at the disk again, so new projects are found */
-  if(open){TF.dirs=null;DECK_TF.dirs=null;$('#tsearch-in').focus();}else $('#tsearch-in').value='';treeFilter();}
-$('#tsearch-btn').addEventListener('click',()=>treeSearch($('#tsearch').hidden));
+/* the field is always there (round 112 C): treeSearch(true) puts the keys in it, treeSearch(false) empties it */
+function treeSearch(open){const inp=$('#tsearch-in');
+  if(open)inp.focus();else if(inp.value){inp.value='';treeFilter();}}
+/* a search is over once a folder is picked */
+const treeSearchDone=()=>treeSearch(false);
+/* each new search looks at the disk again, so new projects are found */
+$('#tsearch-in').addEventListener('focus',e=>{if(!e.target.value){TF.dirs=null;DECK_TF.dirs=null;}});
 $('#tsearch-in').addEventListener('input',treeFilter);
 /* keys: app.escape */
-$('#tsearch-in').addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();treeSearch(false);}});
+$('#tsearch-in').addEventListener('keydown',e=>{if(e.key!=='Escape')return;e.stopPropagation();if(e.target.value)treeSearch(false);else e.target.blur();});
 const newTerm=sh=>createTerm({cwd:rootPath,x:40+tiles.length*28,y:56+tiles.length*28,link:front,shell:sh});
 /* + opens the shell picker: click a shell to open it (the default one is marked; Settings > Terminals changes it) */
 let menu=null;

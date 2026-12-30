@@ -455,6 +455,27 @@ test.describe('file previews', { tag: ['@app', '@previews'] }, () => {
     await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
   });
 
+  test('an HTML page up to 10 MB previews; over 2 MB it is not opened for editing', async ({ app, sandbox }) => {
+    const { page } = app;
+    const write = (name: string, mb: number) => {
+      const file = path.join(sandbox, 'notes', name);
+      fs.writeFileSync(file, '<!doctype html><html><body><h1 id="t">Big page</h1><!--' + 'x'.repeat(mb * 1048576) + '--></body></html>');
+      return file;
+    };
+    const open = async (file: string) => {
+      await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
+      await page.evaluate((p) => (globalThis as any).eval('openPeek')(p), file);
+    };
+    await expect.poll(() => page.evaluate(() => !!(globalThis as any).eval('REAL')), { timeout: 30_000 }).toBe(true);
+    const peek = page.locator('.peek');
+    await open(write('three.html', 3));
+    await expect(peek.frameLocator('iframe').locator('#t')).toHaveText('Big page');
+    await expect(peek.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    await open(write('eleven.html', 11));
+    await expect(peek).toContainText('This file is too large to preview (11 MB).');
+    await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
+  });
+
   test('the bytes command reads at most what is asked, and says when a file is missing', async ({ app, sandbox }) => {
     const { page } = app;
     const read = (p: string, max: number) =>

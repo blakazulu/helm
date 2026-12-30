@@ -1,6 +1,6 @@
 [package]
 name = "nova"
-version = "0.26.1"
+version = "0.27.0"
 description = "Nova, a desktop terminal board"
 edition = "2024"
 

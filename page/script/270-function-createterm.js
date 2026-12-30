@@ -23,7 +23,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   if(env&&agent&&slCmd(run0,sh)!==run0){env.NOVA_WORK='1';t.wkOn=true;}
   if(agent)ckWindow(t);
   const host=document.createElement('div');host.className='term';t.body.appendChild(host);
-  const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},...termLook(),
+  const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.tsize,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},...termLook(),
     /* the search add-on's match decorations (terminal find) use xterm's decoration API, which is a proposed API */
     allowProposedApi:true,
     /* links a program prints (OSC 8, as Claude Code does): straight to the browser, no confirm() (xterm's own handler asks,

@@ -17,7 +17,7 @@ function fileView(path,opts={}){
   /* Alt+Z and Nova AI: only where the editor shows */
   v.wrapKey=()=>{if(v.tab!=='Edit'||!body.querySelector('.ed'))return false;setWrap(!WRAP.on);return true;};
   /* kind "doc": a file shown only as a preview (PDF, Word, Excel, the head of a large CSV) */
-  const tabs=()=>v.kind==='doc'?['Preview']:v.kind!=='text'?[]:[...(md||pk?['Preview']:[]),'Edit',...(v.orig!=null&&chgOf(path)?['Diff']:[])];
+  const tabs=()=>v.kind==='doc'?['Preview']:v.kind!=='text'?[]:v.viewOnly?['Preview']:[...(md||pk?['Preview']:[]),'Edit',...(v.orig!=null&&chgOf(path)?['Diff']:[])];
   const setDirty=d=>{v.dirty=d;saveBtn.disabled=!d;v.onDirty(d);updStat();};
   async function load(){
     v.bytes=null;v.partial=false;
@@ -29,16 +29,18 @@ function fileView(path,opts={}){
       else if(pk&&PV_MAX[pk]){const r=await FS.bytes(path,PV_MAX[pk]);v.size=r.size;if(r.kind==='large')v.kind='large';else{v.kind='doc';v.bytes=r.bytes;}
         if(v.kind==='doc'&&pk!=='pdf'){const z=zipSafe(v.bytes);if(!z.ok){v.kind='large';v.bytes=null;v.why='This file unpacks to '+fmtSize(z.us)+', more than Nova previews.';
           log.warn('preview','zip refused',{type:pk,bytes:v.size,unpacked:z.us});}}}
-      else{const r=await FS.load(path);v.kind=r.kind;v.info=r.info;v.src=r.src;v.size=r.size;
+      else{const r=await FS.load(path,pk==='html'?PAGE_MAX:undefined);v.kind=r.kind;v.info=r.info;v.src=r.src;v.size=r.size;
       /* a CSV or TSV too large to edit: its first part as a table */
       if(r.kind==='large'&&(pk==='csv'||pk==='tsv')){const b=await FS.bytes(path,PV_HEAD,true);v.size=b.size;if(b.kind!=='large'){v.kind='doc';v.bytes=b.bytes;v.partial=!!b.partial;}}
       if(r.kind==='text'){v.size=r.size??new Blob([r.text]).size;v.eol=r.text.includes('\r\n')?'\r\n':'\n';v.text=r.text.replace(/\r\n/g,'\n');}
       /* not UTF-8: read-only, since saving the text would replace its other bytes for good */
       v.lossy=r.kind==='text'&&!!r.lossy;if(v.lossy)v.draft=null;}}
     catch(e){v.kind='error';v.err=String(e&&e.message||e);}
+    /* an HTML page over the text limit previews only: no editor, no diff */
+    v.viewOnly=pk==='html'&&v.kind==='text'&&v.size>TEXT_MAX&&!v.dirty;
     v.orig=null;
-    if(v.kind==='text'&&chgOf(path)){try{const o=await FS.orig(path);v.orig=o==null?null:o.replace(/\r\n/g,'\n');}catch{}}
-    saveBtn.hidden=v.kind!=='text'||v.lossy;
+    if(v.kind==='text'&&!v.viewOnly&&chgOf(path)){try{const o=await FS.orig(path);v.orig=o==null?null:o.replace(/\r\n/g,'\n');}catch{}}
+    saveBtn.hidden=v.kind!=='text'||v.lossy||v.viewOnly;
   }
   /* each tab has its place in Alt+1 (Preview), Alt+2 (Edit), Alt+3 (Diff), whether the file has it or not */
   const TAB_N={Preview:1,Edit:2,Diff:3};

@@ -1,8 +1,8 @@
 # Nova
 
-> Nova is a free, open source (MIT) desktop terminal for Windows 10 and 11. It runs Claude Code, Codex and OpenCode side by side on one board, for experienced developers and for people who build by prompting.
+> Nova is a free, open source (MIT) workspace for coding agents on Windows 10 and 11. Give Claude Code, Codex and OpenCode one goal as a team, or run them side by side on one board. It is for experienced developers and for people who build by prompting.
 
-The app is called Nova. Its voice assistant is called Nova AI.
+The app is called Nova. Its voice assistant is called Nova AI. Nova is an agentic development environment (ADE): a workspace for building software with coding agents. For example, the user asks a team for a login page, answers a question while it works, and looks at the changed files before letting it push.
 
 - Price: free, MIT license. The agents are not included.
 - Accounts: Nova itself needs none. With every agent off it is a terminal with files, Git and previews. Claude Code and Codex need a sign-in with the user's own account. OpenCode needs an AI provider, which can also be a model on the user's own PC.

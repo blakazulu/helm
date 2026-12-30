@@ -430,26 +430,25 @@ const reachIn: [string, Body][] = [
     },
   ],
   [
-    'the folder filter filters cards, lists a deeper folder match, and a pick opens it; Esc closes it',
+    'the folder filter filters cards, lists a deeper folder match, and a pick opens it; Esc empties it',
     async (page) => {
       await deckReady(page);
       const d = await deep(page);
-      await page.locator('#tsearch-btn').click();
+      await page.locator('#tsearch-in').click();
       await expect(page.locator('#tsearch-in')).toBeFocused();
       await page.locator('#tsearch-in').fill(d.q);
       await expect.poll(() => page.locator('#deck-list .pcard:visible').evaluateAll((rs) => rs.map((r) => (r as HTMLElement).dataset.name))).toEqual([d.other]);
       await page.locator('#tsearch-in').press('Escape');
-      await expect(page.locator('#tsearch')).toBeHidden();
+      await expect(page.locator('#tsearch-in')).toHaveValue('');
       expect(await js<number>(page, "document.querySelectorAll('#deck-list>li.tf-off').length")).toBe(0);
       // a folder deeper in a project
-      await page.locator('#tsearch-btn').click();
       await page.locator('#tsearch-in').fill(d.qDeep);
       const row = page.locator('#deck-list .tf-row', { hasText: `${d.proj}/${d.deepRel}` }).first();
       await expect(row).toBeVisible();
       await row.click();
       await expect.poll(async () => (await openDirs(page)).includes(d.deepRel)).toBe(true);
       expect(await js<string>(page, 'DECK.view')).toBe('drawer');
-      await expect(page.locator('#tsearch')).toBeHidden();
+      await expect(page.locator('#tsearch-in')).toHaveValue('');
     },
   ],
 ];

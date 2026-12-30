@@ -19,6 +19,8 @@ const PV_KIND={pdf:'pdf',docx:'docx',htm:'html',html:'html',csv:'csv',tsv:'tsv',
 const pvKind=p=>PV_KIND[extOf(p)]||null;
 /* the largest file each binary preview reads; a bigger one keeps "Open in its app" */
 const PV_MAX={pdf:64*1048576,docx:32*1048576,xlsx:24*1048576};
+/* an HTML page or a mockup previews up to 10 MB; over the text limit (2 MB) it is not opened for editing */
+const PAGE_MAX=10*1048576,TEXT_MAX=2*1048576;
 /* a CSV or TSV over the text limit (2 MB) shows its first 16 MB */
 const PV_HEAD=16*1048576;
 /* the demo's media are data URLs, at most this big */

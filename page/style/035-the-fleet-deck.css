@@ -2,39 +2,40 @@
    and one project's drawer, the Claude dock footer. Sizes are the mock's at the 16 px text size, scaled by --k. ---- */
 #side-full.deck>.side-head,#side-full.deck>.root:not(.tsearch),#side-full.deck>.section{display:none}
 #side-full.deck{--q:calc(var(--k)*.8125);display:flex;flex-direction:column;min-height:0;height:100%}
-.deck-head{padding:12px 12px 8px;display:flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap}
-.deck-brand{flex-basis:100%;display:flex;align-items:center;gap:6px;margin-bottom:2px}
-.deck-brand b{font-weight:700;font-size:calc(15px*var(--q));letter-spacing:-.01em;white-space:nowrap;margin-right:auto;cursor:default}
-.deck-head .icon-btn,.deck-head .tsearch-btn{margin:0;width:calc(30px*var(--q));height:calc(30px*var(--q));border-radius:999px;border:0;background:var(--i070);color:var(--dim);
+.deck-head{padding:10px 10px 6px;display:flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap}
+.deck-brand{flex-basis:100%;display:flex;align-items:center;gap:4px}
+.deck-brand b{font-weight:700;font-size:calc(15px*var(--q));letter-spacing:-.01em;white-space:nowrap;margin:0 auto 0 2px;cursor:default}
+.deck-head .icon-btn{margin:0;width:calc(30px*var(--q));height:calc(30px*var(--q));border-radius:999px;border:0;background:var(--i070);color:var(--dim);
   display:grid;place-items:center;cursor:pointer;flex:none;padding:0;transition:background 140ms ease,color 140ms ease,transform 100ms ease}
-.deck-head .icon-btn:hover,.deck-head .tsearch-btn:hover,.deck-head .tsearch-btn[aria-expanded=true]{background:var(--i140);color:var(--text)}
-.deck-head .icon-btn:active,.deck-head .tsearch-btn:active{transform:scale(.93)}
+.deck-head .icon-btn:hover{background:var(--i140);color:var(--text)}
+.deck-head .icon-btn:active{transform:scale(.93)}
 .deck-head #follow-btn[aria-pressed=true]{color:var(--blue-t);background:rgba(10,132,255,.18)}
 .deck-head #new-btn{font-size:calc(17px*var(--q))}
-.root-pill{flex:1;min-width:0;height:calc(30px*var(--q));border-radius:999px;background:var(--i070);border:1px solid var(--i070);
-  display:flex;align-items:center;gap:7px;padding:0 11px;font:500 calc(12px*var(--q)) var(--mono);color:var(--text);cursor:pointer;transition:background 140ms ease,border-color 140ms ease}
-.root-pill:hover{background:var(--i110);border-color:var(--i140)}
+.root-pill{flex:1 1 calc(100% - 40px);min-width:0;height:calc(26px*var(--q));border-radius:999px;background:none;border:1px solid transparent;
+  display:flex;align-items:center;gap:7px;padding:0 6px;font:500 calc(12px*var(--q)) var(--mono);color:var(--dim);cursor:pointer;transition:background 140ms ease,border-color 140ms ease}
+.root-pill:hover{background:var(--i070);color:var(--text)}
 .root-pill svg{width:calc(13px*var(--q));height:calc(13px*var(--q));color:var(--dim);flex:none}
 .root-pill .rp-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
 .root-pill input{display:none;flex:1;min-width:0;background:none;border:0;outline:0;font:inherit;color:var(--text)}
-.root-pill.editing{cursor:text;box-shadow:0 0 0 2px rgba(10,132,255,.6)}
+.root-pill.editing{cursor:text;color:var(--text);box-shadow:0 0 0 2px rgba(10,132,255,.6)}
 .root-pill.editing .rp-t{display:none}
 .root-pill.editing input{display:block}
-#side-full.deck>.tsearch{margin:0 12px 8px;border-radius:999px}
+.deck-head .tsearch{flex:1 1 0;min-width:0;margin:0;height:calc(30px*var(--q));border-radius:999px}
+.deck-head #web-btn,.deck-head #follow-btn{width:calc(26px*var(--q));height:calc(26px*var(--q))}
 /* the stage: two views that slide (the deck to the left, the drawer to the right) */
 .deck-stage{flex:1;min-height:0;position:relative;overflow:hidden}
 .deck-view{position:absolute;inset:0;display:flex;flex-direction:column;padding:4px 10px 0;transition:transform 340ms var(--spring),opacity 220ms ease}
 .deck-view.off-l{transform:translateX(-28px) scale(.97);opacity:0;pointer-events:none}
 .deck-view.off-r{transform:translateX(34px);opacity:0;pointer-events:none}
-.deck-meta,.deck-lbl,.deck-grp{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 8px;font-size:calc(11px*var(--q));font-weight:600;color:var(--faint);letter-spacing:.04em;text-transform:uppercase;flex:none}
+.deck-meta,.deck-lbl,.deck-grp{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 4px;font-size:calc(11px*var(--q));font-weight:600;color:var(--faint);letter-spacing:.04em;text-transform:uppercase;flex:none}
 .deck-meta .count{text-transform:none;letter-spacing:0;font-size:calc(11px*var(--q));font-weight:600;color:var(--orange-t);background:rgba(255,159,10,.14);padding:2px 8px;border-radius:999px}
 .deck-meta .count:empty{display:none}
 .deck-list{list-style:none;margin:0;padding:0 0 10px;overflow:auto;flex:1;min-height:0;overscroll-behavior:contain}
 .deck-list>li{list-style:none}
-.deck-grp{padding:10px 6px 8px}
+.deck-grp{padding:11px 6px 5px;font-size:calc(12.5px*var(--q));font-weight:700;color:var(--text)}
 /* a group folder's header folds its cards: the old tree's caret (2026-12-14) */
 .deck-grp.fold{justify-content:flex-start;gap:6px;cursor:pointer;border-radius:8px;outline:none}
-.deck-grp.fold::before{content:'▸';width:10px;flex:none;font-size:calc(9px*var(--k));transform:rotate(90deg);transition:transform 220ms var(--spring)}
+.deck-grp.fold::before{content:'▸';width:12px;flex:none;font-size:calc(12px*var(--k));transform:rotate(90deg);transition:transform 220ms var(--spring)}
 .deck-grp.fold.shut::before{transform:none}
 .deck-grp.fold:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .deck-list:not(.filtering)>li.fold-off{display:none}
@@ -68,12 +69,31 @@
 .mini-stat.wait{color:light-dark(#7c6803,#FFD60A);background:rgba(255,159,10,.16);box-shadow:inset 0 0 0 1px rgba(255,159,10,.35);font-weight:600}
 .mini-stat .dot{width:6px;height:6px;border-radius:50%;background:var(--pc)}
 .mini-stat.cl .dot{background:var(--claude)}
-.pcard-idle{font-size:calc(11px*var(--q));color:var(--faint)}
 .pcard-actions{margin-left:auto;flex:none;display:flex;gap:4px;opacity:0;transition:opacity 150ms ease}
 .pcard:hover .pcard-actions,.pcard:focus-within .pcard-actions{opacity:1}
 .qa-btn{border:0;border-radius:6px;padding:2px 6px;font-size:calc(11px*var(--q));font-weight:600;cursor:pointer;background:var(--i100);color:var(--text)}
 .qa-btn.cl{background:rgba(217,119,87,.24);color:light-dark(#c43305,#ffb39b)}
 .qa-btn:hover{filter:brightness(1.18)}
+/* round 112 C: a project with a window on the board (under Open) keeps a small card, every other one is a line */
+.deck-list .row.pcard.has-win{padding:7px 8px;margin-bottom:4px;border-radius:11px}
+.pcard.has-win .pchip{width:calc(26px*var(--q));height:calc(26px*var(--q))}
+.pcard.has-win .pcard-sub{margin-top:0}
+.pcard.has-win .pcard-foot{margin-top:5px;padding-top:5px}
+.deck-list .row.pcard:not(.has-win){display:flex;align-items:center;gap:6px;min-height:calc(30px*var(--q));padding:0 7px;margin-bottom:1px;border-radius:8px;background:transparent;box-shadow:none}
+.deck-list .row.pcard:not(.has-win):hover{background:var(--i075);box-shadow:none}
+.deck-list .row.pcard.sel:not(.has-win){box-shadow:inset 0 0 0 2px var(--blue)}
+.deck-list .row.pcard.over:not(.has-win){box-shadow:inset 0 0 0 2px var(--pc)}
+.pcard:not(.has-win) .pcard-top{flex:1;min-width:0;gap:8px}
+.pcard:not(.has-win) .pchip{width:calc(22px*var(--q));height:calc(22px*var(--q));border-radius:6px;font-size:calc(9px*var(--q))}
+.pcard:not(.has-win) .pcard-title{display:flex;align-items:baseline;gap:7px;overflow:hidden}
+.pcard:not(.has-win) .pcard-sub{display:block;flex:1 1 0;min-width:0;margin:0}
+.pcard:not(.has-win) .pcard-sub.plain{visibility:hidden}
+.pcard:not(.has-win) .pcard-right{flex-direction:row;align-items:center}
+.pcard:not(.has-win) .pcard-foot{margin:0;padding:0;border:0;overflow:visible;gap:0}
+.pcard:not(.has-win) .pcard-actions{display:none;margin:0}
+/* the buttons take the branch's room; a dev server's port and the changes stay, both are clicked */
+.pcard:not(.has-win):hover .pcard-actions,.pcard:not(.has-win):focus-within .pcard-actions{display:flex;opacity:1}
+.pcard:not(.has-win):hover .pcard-sub,.pcard:not(.has-win):focus-within .pcard-sub{display:none}
 /* loose files of the root, under the cards (the drawer's row look) */
 .deck-list .row.file{height:calc(32px*var(--q));border-radius:9px;gap:9px}
 /* the board's windows while a card is rested on: the project's ring, the others dim (Q4) */

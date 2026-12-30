@@ -43,15 +43,15 @@ const both: [string, Body][] = [
     },
   ],
   [
-    'the head holds the root pill, follow, find and new terminal; the meta row counts the projects',
+    'the head holds find, new terminal, the root pill and follow; the meta row counts the projects',
     async (page) => {
       await deckReady(page);
       const ids = await js<string[]>(page, "[...document.querySelectorAll('.deck-head > *')].map(e=>e.id||e.className)");
       const at = (s: string) => ids.findIndex((x) => x.includes(s));
-      expect(at('root-pill')).toBeGreaterThanOrEqual(0);
+      expect(at('tsearch')).toBeGreaterThanOrEqual(0);
+      expect(at('new-btn')).toBeGreaterThan(at('tsearch'));
+      expect(at('root-pill')).toBeGreaterThan(at('new-btn'));
       expect(at('follow-btn')).toBeGreaterThan(at('root-pill'));
-      expect(at('tsearch-btn')).toBeGreaterThan(at('follow-btn'));
-      expect(at('new-btn')).toBeGreaterThan(at('tsearch-btn'));
       await expect(page.locator('.deck-head .root-pill')).toContainText(await js<string>(page, 'rootPath'));
       const n = await js<number>(page, 'deckProjects().groups.reduce((s,g)=>s+g.items.length,0)');
       await expect(page.locator('#view-deck .deck-meta')).toContainText(new RegExp(`Projects · ${n}`, 'i'));
@@ -124,7 +124,7 @@ const both: [string, Body][] = [
       const name = await js<string>(page, `baseName(${JSON.stringify(top)})`);
       await js(page, `for(const t of tiles.filter(t=>t.cwd&&within(t.cwd,${JSON.stringify(top)})))closeTile(t)`);
       await expect(card(page, name)).not.toHaveClass(/has-win/);
-      await expect(card(page, name).locator('.pcard-idle')).toHaveText('Idle on board');
+      await expect(card(page, name).locator('.mini-stat')).toHaveCount(0);
       await termIn(page, top);
       await expect(card(page, name)).toHaveClass(/has-win/);
       await expect(card(page, name).locator('.mini-stat.sh')).toHaveText(/1 shell/);

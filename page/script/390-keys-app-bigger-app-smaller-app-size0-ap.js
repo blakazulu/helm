@@ -1,4 +1,4 @@
-/* keys: app.bigger app.smaller app.size0 app.escape app.menu-keys */
+/* keys: app.bigger app.smaller app.size0 app.wheelsize app.escape app.menu-keys */
 /* keys: agent.panel agent.next agent.next-term
    The cockpit's keys. Ctrl+. (by the key's position) works everywhere, terminals included: shells and Claude Code
    have no use for it, and xterm sends nothing for it. Ctrl+J stays the terminal's while a terminal has the focus
@@ -82,7 +82,7 @@ const HK_RUN={
   'app.side-hide':()=>{if(dialogOpen||renaming)return;closeCPop();hideGit();
     if(NARROW.matches){$('#app').classList.toggle('show-side');return;}
     setHidden(!SIDE.hidden);},
-  'app.bigger':()=>hkSize(SET.size+1),'app.smaller':()=>hkSize(SET.size-1),'app.size0':()=>hkSize(SET_DEFAULT.size),
+  'app.bigger':()=>hkSize(1),'app.smaller':()=>hkSize(-1),'app.size0':()=>hkSize(0),
   /* the welcome tour from the start; while it is open, its next step */
   'app.tour':()=>{if(ONB){if(!ONB.intro)onbGo(ONB.i+1);return;}closePrefs(true);onbStart(true);},
   'win.fill':()=>ttUp()?ttMode('fill'):hkOn(t=>t.el.querySelector('.l-max').click()),
@@ -103,8 +103,21 @@ const HK_RUN={
   'agent.next':()=>ckCycle(true),
   'prev.reload':()=>hkOn(t=>{if(t.kind!=='preview'||!t.pv){toast('The front window is not a preview window');return;}
     const b=t.body.querySelector('[data-wv=reload]');if(b&&!b.disabled)b.click();})};
-/* text size from a key or Nova AI: the size toasts, and Nova AI says it */
-function hkSize(n){setSize(n);toast('Text size '+SET.size+'px');return{said:'Text size '+SET.size+' pixels'};}
+/* text size from a key or Nova AI, one step (0: the default): in a terminal window the terminals' text, anywhere else
+   Nova's. The size toasts, and Nova AI says it */
+const sizeTerm=el=>!!el?.closest?.('section.tile.k-term,section.tile.k-agent');
+function hkSize(step,term=sizeTerm(document.activeElement)){
+  const k=term?'tsize':'size',name=term?'Terminal text size ':'Nova text size ';
+  setSize(step?SET[k]+step:SET_DEFAULT[k],k);toast(name+SET[k]+'px');return{said:name+SET[k]+' pixels'};}
+/* Ctrl and the wheel: what is under the pointer, no click needed. A notch is one step, a touchpad's small moves add up.
+   A picture zooms by it as before, and Nova AI is sized by the wheel alone */
+let sizeRoll=0;
+addEventListener('wheel',e=>{
+  if(!e.ctrlKey||e.target.closest?.('.imv,.nova-hit'))return;
+  e.preventDefault();e.stopPropagation();
+  sizeRoll+=e.deltaY*(e.deltaMode===1?33:1);if(Math.abs(sizeRoll)<50)return;
+  const step=sizeRoll<0?1:-1;sizeRoll=0;hkSize(step,sizeTerm(e.target));
+},{capture:true,passive:false});
 /* the file view Nova AI's file actions go to: the open peek, else the front window when it is a file window */
 function hkFile(f){
   const v=peek?peek.v:front?.kind==='file'&&hkLive(front)&&!front.mz&&!front.el.classList.contains('min')&&front.view?front.view:null;

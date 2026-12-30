@@ -36,13 +36,15 @@ function deckMount(){
   const E=deckBuild(),cd=$('#claude-drop');DECK.on=true;DECK.moved=[];
   sideFull.classList.add('deck');
   const brand=E.head.querySelector('.deck-brand');
-  if(brand){deckMove($('#side-btn'),brand);deckMove(document.querySelector('.side-head b'),brand);for(const id of ['set-btn','keys-btn','cc-btn'])deckMove($('#'+id),brand);}
-  else deckMove($('#side-btn'),E.head,E.pill);
+  if(brand){deckMove($('#side-btn'),brand);deckMove($('#side-hide-btn'),brand);deckMove(document.querySelector('.side-head b'),brand);for(const id of ['set-btn','keys-btn','cc-btn'])deckMove($('#'+id),brand);}
+  else{deckMove($('#side-btn'),E.head,E.pill);deckMove($('#side-hide-btn'),E.head,E.pill);}
   deckMove($('#root-in'),E.pill);
-  for(const id of [...(IN_TAURI?[]:['web-btn']),'follow-btn','tsearch-btn','new-btn'])deckMove($('#'+id),E.head);
+  /* the search field and + on one line, the root pill and the rest under them */
+  deckMove($('#tsearch'),E.head,E.pill);deckMove($('#new-btn'),E.head,E.pill);
+  for(const id of [...(IN_TAURI?[]:['web-btn']),'follow-btn'])deckMove($('#'+id),E.head);
   deckMove($('#chg-count'),E.meta);
   const foot=sideFull.querySelector('.side-foot');
-  sideFull.insertBefore(E.head,foot);deckMove($('#tsearch'),sideFull,foot);sideFull.insertBefore(E.stage,foot);
+  sideFull.insertBefore(E.head,foot);sideFull.insertBefore(E.stage,foot);
   deckMove($('#tree'),E.vDrawer);
   DECK.cdHtml=cd.innerHTML;cd.innerHTML='<span class="spark">✻</span><span class="cd-txt"><b>Drop a folder for Claude</b><span class="cd-sub"></span></span>';
   $('#tree').innerHTML='';DECK.view='deck';DECK.top=null;DECK.fwd=[];
@@ -185,12 +187,14 @@ function deckFold(path,fold){
   deckPaint();log.info('deck','fold',{op:fold?'fold':'unfold',n:s.size});}
 function deckCardHTML(it,r,chg,sv,w){
   const n=it.name,sub=r?.branch?'⎇ '+r.branch:it.git?'⎇':'folder';
+  /* what goes without saying: a one-line row leaves it out */
+  const plain=/^(folder|⎇( (main|master))?)$/.test(sub);
   const right=(sv?`<span class="sv-badge ${esc(sv.st)}" data-svk="${esc(sv.k)}" data-tip="${sv.st==='running'?'Dev server on '+esc(svHostPort(sv.url)):'Dev server starting'}. Rest here for its card, click to preview">${esc(String(sv.port||'…'))}</span>`:'')
     +(chg?`<span class="chg-pill" data-top="${esc(it.top)}" data-tip="${chg} changed file${chg>1?'s':''}">${chg} chg</span>`:'');
   const ais=Object.entries(w.ai).map(([k,n])=>`<span class="mini-stat ais"><i class="dot" style="background:${aiOf(k).c}"></i>${n} ${aiOf(k).s}</span>`).join('');
   const foot=(w.wait?'<span class="mini-stat wait">✻ Needs you</span>':'')+(w.sh?`<span class="mini-stat sh"><i class="dot"></i>${w.sh} shell</span>`:'')
-    +(w.cl?`<span class="mini-stat cl"><i class="dot"></i>✻ ${w.cl} Claude</span>`:'')+ais+(!w.sh&&!w.cl&&!w.wait&&!ais?'<span class="pcard-idle">Idle on board</span>':'');
-  return `<div class="pcard-top"><div class="pchip" aria-hidden="true">${esc(chipCode(n))}</div><div class="pcard-title"><div class="pcard-name"><span class="nm">${esc(n)}</span></div><div class="pcard-sub">${esc(sub)}</div></div>`
+    +(w.cl?`<span class="mini-stat cl"><i class="dot"></i>✻ ${w.cl} Claude</span>`:'')+ais;
+  return `<div class="pcard-top"><div class="pchip" aria-hidden="true">${esc(chipCode(n))}</div><div class="pcard-title"><div class="pcard-name"><span class="nm">${esc(n)}</span></div><div class="pcard-sub${plain?' plain':''}">${esc(sub)}</div></div>`
     +`<div class="pcard-right">${right}</div></div><div class="pcard-foot"><span class="pcard-stats">${foot}</span><span class="pcard-actions">${aiOn().map(a=>`<button class="qa-btn ai${a.id==='claude'?' cl':''}" data-aiq="${a.id}" style="--ac:${a.c}" type="button" tabindex="-1" data-tip="${a.s} in ${esc(n)}" aria-label="${a.s} in ${esc(n)}">${aiSvg(a)}</button>`).join('')}<button class="qa-btn sh" type="button" tabindex="-1" data-tip="New terminal in ${esc(n)}" aria-label="New terminal in ${esc(n)}">&gt;_</button></span></div>`;
 }
 /* patches the deck in place: each card's markup changes only when its signature does. Order (2026-12-14): the projects
@@ -237,7 +241,7 @@ function deckPaint(){
     const next=prev?prev.nextSibling:ul.firstChild;if(li!==next)ul.insertBefore(li,next);prev=li;}
   const n=all.length,dm=DECK.el.meta.querySelector('.dm-n'),t='Projects · '+n;if(dm.textContent!==t)dm.textContent=t;
   paintSel();deckFootPaint();deckHeadPaint();if(DECK.view==='drawer')deckStripPaint();
-  if(!$('#tsearch').hidden&&$('#tsearch-in').value.trim())tfPaint();
+  if($('#tsearch-in').value.trim())tfPaint();
 }
 function deckHeadPaint(){if(!DECK.el)return;const b=DECK.el.pill.querySelector('bdi');if(b.textContent!==rootPath)b.textContent=rootPath;}
 /* the Claude dock's subtitle: the last list's session count (never a fetch of its own) and the key of what a click does (Q14) */
@@ -322,5 +326,5 @@ function deckViewSet(v,instant){const E=DECK.el;DECK.view=v;if(!E)return;
   E.vDeck.classList.toggle('off-l',v!=='deck');E.vDeck.inert=v!=='deck';E.vDrawer.classList.toggle('off-r',v!=='drawer');E.vDrawer.inert=v!=='drawer';
   if(instant){void E.stage.offsetWidth;for(const el of [E.vDeck,E.vDrawer])el.style.transition='';}}
 /* a plain click or Enter on a card: its drawer, at the project's root */
-function deckCardClick(c){deckStep(c.dataset.path,'','click');}
+function deckCardClick(c){treeSearchDone();deckStep(c.dataset.path,'','click');}
 /* the deck mounts from applySettings at start (part 050's call runs once the page's globals exist) */

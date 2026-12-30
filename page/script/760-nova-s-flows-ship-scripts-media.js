@@ -291,7 +291,7 @@ async function novaMediaStep(v,dir,ctx){
   nt.x=r.x;nt.y=r.y;nt.w=r.w;nt.h=r.h;nt.saved=r.saved;nt.el.style.width=r.w+'px';nt.el.style.height=r.h+'px';place(nt);drawLinks();
   requestAnimationFrame(()=>nt.onFit());
   /* it takes the old window's slot in a layout that is on */
-  const at=LAY.order.indexOf(t);if(at>=0){LAY.order=LAY.order.filter(x=>x!==nt);LAY.order.splice(at,1,nt);}
+  const at=LAY.order.indexOf(t);if(at>=0){LAY.order=LAY.order.filter(x=>x!==nt);LAY.order.splice(at,1,nt);LT.swap(LAY.tree,t.wid,nt.wid);}
   closeTile(t);
   return{ok:true,said:'Opened '+n.name+'.'};
 }

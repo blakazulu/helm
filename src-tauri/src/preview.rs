@@ -39,8 +39,9 @@ pub const SCHEME: &str = "novapreview";
 const KEEP: usize = 24;
 /// The most bytes kept for all pages together (the oldest go first).
 const KEEP_BYTES: usize = 48 * 1024 * 1024;
-/// The largest page kept (the page sends text files up to 2 MB).
-pub const MAX_BYTES: usize = 8 * 1024 * 1024;
+/// The largest page kept: the page previews HTML files up to 10 MB, and adds
+/// its policy and key relay to them.
+pub const MAX_BYTES: usize = 11 * 1024 * 1024;
 
 /// Runs in subframes only (the HTML preview is Nova's only frame): no Tauri
 /// global API there.

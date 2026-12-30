@@ -79,7 +79,7 @@ function suClick(e){
   else if(k==='nova'){SET.nova=SET.nova===false;applySettings(true);}
   else if(k==='notify'){SET.notify=SET.notify===false;applySettings(true);}
   else if(k in LOOK_OPTS){SET[k]=b.dataset.v;applySettings(true);}
-  else if(k==='size'){SET.size=+b.dataset.v;applySettings(true);}
+  else if(k==='size'){SET.size=SET.tsize=+b.dataset.v;applySettings(true);}
   else if(k==='shell')store.set('canvas-terminal-shell',b.dataset.v);
   else if(k==='update'){const on=!UPS.on;UPS.on=on;desktop.nova.updateSettings(on).catch(x=>{UPS.on=!on;suAgain('look');toast('Could not save the setting: '+(x.message||x));});}
   else if(k==='admin'){const on=!ADMIN.start;ADMIN.start=on;ADMIN.saving=ADMIN.saving.then(()=>desktop.nova.setStartAdmin(on)).catch(x=>{ADMIN.start=!on;suAgain('look');toast('Could not save the setting: '+(x.message||x));});}

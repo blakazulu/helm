@@ -5,10 +5,10 @@ import { expect, test } from '../fixtures';
 import { sideCards } from '../fixtures/deck';
 
 /**
- * The head's search button in the Fleet Deck sidebar (Q5, 2026-12-13): it finds a project or a folder by name. In the
+ * The search field in the Fleet Deck sidebar's head (Q5, 2026-12-13; always there since round 112 C): it finds a project or a folder by name. In the
  * deck view it filters the cards and the group sections (a group that matches shows all its cards), then lists folders
- * deeper inside the projects (3 levels, listed from disk when it opens) as rows that step the drawer there. In the
- * drawer it filters the level's rows. Escape closes it and shows everything again.
+ * deeper inside the projects (3 levels, listed from disk for each new search) as rows that step the drawer there. In the
+ * drawer it filters the level's rows. Escape empties it and shows everything again.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 /** The names of the cards a person can see. */
@@ -21,8 +21,8 @@ const deeper = (page: Page) => page.locator('#deck-list .tf-row:visible .nm').al
 async function nested(page: Page) {
   await sideCards(page);
   await expect.poll(() => groups(page)).toContain('group · 2');
-  await page.click('#tsearch-btn');
   const box = page.locator('#tsearch-in');
+  await box.click();
   // a project inside a group folder: its card and its section show
   await box.fill('INNER');
   await expect.poll(() => cards(page)).toEqual(['inner-proj']);
@@ -46,15 +46,14 @@ async function nested(page: Page) {
   await expect(page.locator('#deck-list .tf-none')).toHaveText('No project or folder with that name');
   // Escape: everything is back
   await page.keyboard.press('Escape');
-  await expect(page.locator('#tsearch')).toBeHidden();
+  await expect(box).toHaveValue('');
   await expect(page.locator('#deck-list>li.tf-off')).toHaveCount(0);
   expect(await cards(page)).toContain('inner-proj');
-  // a deeper folder picked: its project's drawer opens it and the filter closes
-  await page.click('#tsearch-btn');
+  // a deeper folder picked: its project's drawer opens it and the search is over
   await box.fill('hidden-src');
   await page.locator('#deck-list .tf-row', { hasText: 'inner-proj/hidden-src' }).click();
   await expect.poll(() => js<string>(page, 'DECK.view+":"+baseName(DECK.top||"")+":"+baseName(document.querySelector("#tree .row.dir.open")?.dataset.path||"")')).toBe('drawer:inner-proj:hidden-src');
-  await expect(page.locator('#tsearch')).toBeHidden();
+  await expect(box).toHaveValue('');
   await sideCards(page);
 }
 
@@ -72,7 +71,7 @@ test.describe('@demo @sidebar folder find', () => {
     await expect.poll(() => js(page, 'DECK.on&&document.querySelectorAll("#deck-list .pcard").length>0'), { timeout: 15_000 }).toBe(true);
     await sideCards(page);
     const all = (await cards(page)).length;
-    await page.click('#tsearch-btn');
+    await page.locator('#tsearch-in').click();
     await expect(page.locator('#tsearch-in')).toBeFocused();
     await page.locator('#tsearch-in').fill('zzzz-no-such-folder');
     await expect.poll(() => cards(page)).toEqual([]);
@@ -81,12 +80,11 @@ test.describe('@demo @sidebar folder find', () => {
     // loose files of the root hide while the filter is on, unless their name matches
     expect(await page.locator('#deck-list>li:not(.tf-off)>.row.file').count()).toBe(0);
     await page.keyboard.press('Escape');
-    await expect(page.locator('#tsearch')).toBeHidden();
+    await expect(page.locator('#tsearch-in')).toHaveValue('');
     await expect.poll(async () => (await cards(page)).length).toBe(all);
     // in the drawer: its rows, and those of open folders with the folders above them
     await js(page, "deckStep(DEMO_ROOT,'','click')");
     await expect.poll(() => js<number>(page, 'document.querySelectorAll("#tree .row").length')).toBeGreaterThan(0);
-    await page.click('#tsearch-btn');
     await page.locator('#tsearch-in').fill('sty');
     await expect.poll(() => page.locator('#tree .row:visible .nm').allTextContents()).toEqual(['styles']);
     await js(page, "deckStep(DEMO_ROOT,'src','click')");

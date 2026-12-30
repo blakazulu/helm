@@ -15,12 +15,14 @@ const CODE_FONTS=[
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
 /* the Fleet Deck sidebar is a build flag, not a choice: a saved value never wins over the build's (Q15) */
 const DECK_BUILD=true;
-const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,mode:'dark',look:'glass',term:'same',lite:false,flow:'smooth',detailedLogs:false,codexAuto:false,notify:true,notifyText:false,shiftSearch:false,claudeRow:true,agentHelp:true,agentWeb:true,agentFree:true,webIn:false,follow:true,nova:true,novaShow:true,novaCaps:true,novaChime:true,
+const SET_DEFAULT={ui:'system',code:'cascadia',size:16,tsize:16,history:2000,mode:'dark',look:'glass',term:'same',lite:false,flow:'smooth',detailedLogs:false,codexAuto:false,notify:true,notifyText:false,shiftSearch:false,claudeRow:true,agentHelp:true,agentWeb:true,agentFree:true,webIn:false,follow:true,nova:true,novaShow:true,novaCaps:true,novaChime:true,
   novaDone:'chime',novaDnd:false,novaQuiet:false,novaQFrom:'22:00',novaQTo:'07:00',deck:DECK_BUILD};
 const HISTORY_OPTS=[1000,2000,5000,10000];
 const FLOW_OPTS=[{id:'smooth',name:'Smooth (default)'},{id:'fps20',name:'20 frames a second'},{id:'fps10',name:'10 frames a second, lightest'}];
 const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{});
 SET.deck=DECK_BUILD;
+/* two text sizes: size is Nova's, tsize the terminals'. Saved before there were two: both are the one that was saved */
+if(!Object.hasOwn(store.get('canvas-terminal-settings')||{},'tsize'))SET.tsize=SET.size;
 /* the look: SET.mode light, dark or auto (Windows' own), SET.look glass or flat, SET.term same, light or dark. The page
    reads html's data-mode, data-look and data-term (012-look.css); lookLit(t) says it to what draws by itself */
 const LOOK_OPTS={mode:[['light','Light'],['dark','Dark'],['auto','Match Windows']],look:[['glass','Glass'],['flat','Quiet and flat']],term:[['same','Same as Nova'],['light','Light'],['dark','Dark']]};
@@ -49,7 +51,7 @@ function loadFont(f){
 let applyId=0;
 async function applySettings(save){
   const id=++applyId,ui=uiFont(),code=codeFont(),root=document.documentElement.style;
-  root.setProperty('--k',String(SET.size/13));root.setProperty('--ui',ui.css);sideSized();pfSync();tbIcon();
+  root.setProperty('--k',String(SET.size/13));root.setProperty('--ui',ui.css);root.setProperty('--tsize',SET.tsize+'px');sideSized();pfSync();tbIcon();
   views.forEach(v=>v.inspSync?.(false));
   if(lookSet())lookPaint();
   document.documentElement.dataset.flow=FLOW_OPTS.some(o=>o.id===SET.flow)?SET.flow:'smooth';
@@ -61,8 +63,9 @@ async function applySettings(save){
   for(const t of tiles)if(t.term&&t.term.options.scrollback!==SET.history)t.term.options.scrollback=SET.history;
   loadFont(ui);await loadFont(code);if(id!==applyId)return;
   root.setProperty('--mono',code.css);
-  for(const t of tiles)if(t.term){t.term.options.fontFamily=code.css;t.term.options.fontSize=SET.size;t.onFit();}
+  for(const t of tiles)if(t.term){t.term.options.fontFamily=code.css;t.term.options.fontSize=SET.tsize;t.onFit();}
   requestAnimationFrame(clampAll);
 }
-function setSize(n){SET.size=clamp(11,Math.round(n),24);applySettings(true);}
+/* k: 'size' (Nova's text) or 'tsize' (the terminals') */
+function setSize(n,k='size'){SET[k]=clamp(11,Math.round(n),24);applySettings(true);}
 

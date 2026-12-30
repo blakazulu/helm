@@ -48,7 +48,7 @@ npm run e2e            # all: builds the debug app (e2e/tauri.e2e.json) and the 
 npm run e2e:perf       # idle CPU, memory and a 50,000-line burst (e2e/perf/perf.spec.ts says how to run it on a release build)
 ```
 
-Other checks: `node --test e2e/smart/smart.test.mjs e2e/affected.test.mjs` (which tests run), `node --test tools/build-site.test.mjs` (site build), `node --test tools/release-check.test.mjs` (release notes), `node --test tools/stitch.test.mjs` (joining the page parts), `node --test tools/markdown.test.mjs tools/sheets.test.mjs` (Markdown preview; Excel times and CSV columns), `node --test e2e/terminal-lines.test.mjs` (the lines that links in a terminal are read from), `node --test e2e/team-rules.test.mjs e2e/team-messages.test.mjs e2e/team-engine.test.mjs e2e/team-memory.test.mjs` (a team with several builders: its rules, messages, the engine with stand-ins for windows and git, and memory).
+Other checks: `node --test e2e/smart/smart.test.mjs e2e/affected.test.mjs` (which tests run), `node --test tools/build-site.test.mjs` (site build), `node --test tools/release-check.test.mjs` (release notes), `node --test tools/stitch.test.mjs` (joining the page parts), `node --test tools/markdown.test.mjs tools/sheets.test.mjs` (Markdown preview; Excel times and CSV columns), `node --test e2e/terminal-lines.test.mjs` (the lines that links in a terminal are read from), `node --test e2e/layout-tree.test.mjs` (where the windows of a layout go), `node --test e2e/team-rules.test.mjs e2e/team-messages.test.mjs e2e/team-engine.test.mjs e2e/team-memory.test.mjs` (a team with several builders: its rules, messages, the engine with stand-ins for windows and git, and memory).
 
 ## Testing routine (every builder follows it)
 

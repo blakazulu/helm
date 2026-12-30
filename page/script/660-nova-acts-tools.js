@@ -41,7 +41,7 @@ const NOVA_SKIP={'br.address':'a key inside the browser panel; nova_tool browser
   'side.move':'arrow keys in the sidebar list','side.fold':'arrow and Enter keys on a group header in the sidebar','side.extend':'arrow keys in the sidebar list','side.focus':'arrow keys in the sidebar list',
   'side.all':'selects in the sidebar list','side.toggle':'a click in the sidebar list','side.range':'a click in the sidebar list',
   'side.root':'typing in the folder field; Nova AI works only inside the sidebar folder','side.purge':'Nova AI never deletes for good',
-  'claude.move':'arrow keys through the Claude list','prev.address':'typing in the preview address',
+  'claude.move':'arrow keys through the Claude list','app.wheelsize':'the mouse wheel','lay.line':'arrow keys on a focused line between windows','prev.address':'typing in the preview address',
   'agent.answer':'answers Claude, which only you do','agent.send':'sends your answer to Claude, which only you do',
   'tf.next':'keys of the find field','tf.prev':'keys of the find field','tf.case':'keys of the find field','tf.regex':'keys of the find field',
   'tf.err-next':'keys of the find field','tf.err-prev':'keys of the find field','tf.close':'keys of the find field'};
@@ -66,7 +66,7 @@ const NOVA_LABEL={'win.claude':'New window of the first agent (Claude unless cha
   'side.back':'Go back in the sidebar to the project cards','side.forward':'Go forward in the sidebar: into the project last left',
   'app.side-hide':'Hide the sidebar completely (no rail either), or bring a hidden sidebar back as it was',
   'app.fullscreen':'Full screen on or off',
-  'app.bigger':'Larger Nova text (not you: nova_settings size)','app.smaller':'Smaller Nova text (not you: nova_settings size)',
+  'app.bigger':'Larger text, the terminals\' in a terminal window, else Nova\'s (not you: nova_settings size)','app.smaller':'Smaller text, the same way (not you: nova_settings size)',
   'term.copy':'Copy the selected text of a terminal','term.paste':'Paste the clipboard into a terminal',
   'term.ctrlc':'Send Ctrl+C to a terminal: stops its running command','term.scroll':'Scroll a terminal a page, or to its top or bottom',
   'term.find':'Find words in a terminal\'s output',

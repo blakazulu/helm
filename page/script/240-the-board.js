@@ -12,7 +12,8 @@ document.addEventListener('scroll',e=>{const t=e.target===document?document.scro
   if(Date.now()-rootScrollWarn>10000){rootScrollWarn=Date.now();log.warn('page','the page scrolled itself; put back',at);}},{capture:true,passive:true});
 const tiles=[];let z=1,front=null,dragFrom=null;
 /* the layout that is on, and its windows in order (part 322) */
-const LAY={mode:null,order:[]};
+/* tree: the places once the user moved a line (part 321), else they are even; now and area: what was laid out last */
+const LAY={mode:null,order:[],tree:null,now:null,area:null,drag:null};
 /* a light terminal: the same names, dark enough on white. minimumContrastRatio (termLook) mends what a program picked for a
    dark one */
 const TERM_LIGHT={background:'rgba(255,255,255,0)',foreground:'#23242F',cursor:'#0A6CFF',cursorAccent:'#ffffff',selectionBackground:'rgba(10,108,255,.24)',
@@ -67,22 +68,24 @@ function drawLinksNow(){
   tmPlaceMsg();
 }
 let saveTimer;function saveLayout(){if(Object.keys(DK.t).length||Object.keys(DK.w).length)dockSave();if(!REAL)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{const ts=tiles.filter(t=>(t.kind==='term'||t.kind==='agent')&&!t.tmRole);
+  /* the places the user dragged the lines to, by the windows' numbers in this list */
+  if(LAY.mode)store.set(LAY_TREE_KEY,LAY.tree?LT.map(LAY.tree,id=>{const i=ts.findIndex(t=>t.wid===id);return i<0?undefined:i;}):null);
   /* Claude windows keep their session, so they reopen with claude --resume */
-  store.set('canvas-terminal-layout',ts.map(t=>({cwd:t.cwd,shell:t.shellId,x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,link:ts.indexOf(t.link),...(LAY.mode?{o:LAY.order.indexOf(t)}:{}),...(t.kind==='agent'?{agent:true,sid:SESSION_ID.test(t.sid||'')?t.sid:''}:t.ai?{ai:t.ai,sid:t.sid||''}:{})})));},300);}
+  store.set('canvas-terminal-layout',ts.map(t=>({cwd:t.cwd,shell:t.shellId,x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,link:ts.indexOf(t.link),...(LAY.mode?{o:LAY.order.indexOf(t),...(t.float?{f:1}:{})}:{}),...(t.kind==='agent'?{agent:true,sid:SESSION_ID.test(t.sid||'')?t.sid:''}:t.ai?{ai:t.ai,sid:t.sid||''}:{})})));},300);}
 /* t.off: the sidebar's spring offset while the board's edge moves (0 at rest) */
 const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
   /* a window at the board's right or bottom edge keeps its resize zones inside (they would widen the scroll area) */
   if(t.w!=null){const r=t.x+t.w>board.clientWidth-7,b=t.y+t.h>board.clientHeight-7;
     if(r!==t.er){t.er=r;t.el.classList.toggle('er',r);}if(b!==t.eb){t.eb=b;t.el.classList.toggle('eb',b);}}};
 /* an agent's window of a team that does not show is never the front window: its group comes instead (ttFront, part 3244) */
-function bringToFront(t){if(t.mz&&ttOf(t)){ttFront();return;}if(front===t&&t.el.style.zIndex==z)return;
+function bringToFront(t){if(t.mz&&ttOf(t)){ttFront();return;}if(front===t&&+t.el.style.zIndex>=z-(layLineEls.length?1:0))return;
   /* the focus leaves the frame of another window or of a team (a mockup, part 3246), so the next click into that frame is seen again (190's blur) */
   const fa=document.activeElement;if(fa?.tagName==='IFRAME'&&fa.closest('section.tile,section.tmg')&&!t.el.contains(fa))fa.blur();
   t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
   strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));
   /* the window in focus moves to the bar's left end (renderStrip puts it first) */
   if(t.kind!=='file'&&t.kind!=='watch'&&STRIP_LEAD!==t&&tiles.includes(t))renderStrip();
-  railCur();sideFollow(t);if(t.tm)teamRaise();tmPlaceMsg();}
+  railCur();sideFollow(t);if(t.tm)teamRaise();tmPlaceMsg();layLinesZ();}
 function ping(t){t.el.classList.remove('ping');void t.el.offsetWidth;t.el.classList.add('ping');setTimeout(()=>t.el.classList.remove('ping'),720);}
 /* the board's height windows are laid out in: above the docked hub (hubReserve, 0 while the hub is not shown) */
 const boardH=()=>board.clientHeight-hubReserve();

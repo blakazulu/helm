@@ -126,6 +126,8 @@ async function checkFold(page: Page, reload: () => Promise<void>) {
   await expect(cp.locator('.cp-row.act')).toHaveAttribute('data-k', 'f');
   await expect(cp.locator('.cp-row.act')).toHaveAttribute('data-i', '0');
   await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(0);
+  // the project headers are part of the sessions: they fold away with them
+  await expect(cp.locator('.cp-g:not([hidden])')).toHaveCount(0);
   await expect(cp.locator('.cp-row[data-k=f]:not([hidden])')).toHaveCount(2);
   await expect.poll(() => hs.locator('svg').evaluate((e) => getComputedStyle(e).transform)).not.toBe('none');
   // a search filters the open list and counts the matches in the folded one
@@ -134,6 +136,7 @@ async function checkFold(page: Page, reload: () => Promise<void>) {
   await expect(hs.locator('.cp-n')).toHaveText('2 matches');
   await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(0);
   await expect(cp.locator('.cp-row[data-k=f]:not([hidden])')).toHaveCount(1);
+  await expect(cp.locator('.cp-g:not([hidden])')).toHaveCount(0);
   await typeText(page, 'zzz');
   await expect(hs).toBeHidden();
   await cp.locator('input').fill('');
@@ -154,8 +157,10 @@ async function checkFold(page: Page, reload: () => Promise<void>) {
   await open();
   await expect(cp.locator('.cp-h[data-k=s]')).toHaveAttribute('aria-expanded', 'false');
   await expect(cp.locator('.cp-h[data-k=f]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(cp.locator('.cp-g:not([hidden])')).toHaveCount(0);
   await cp.locator('.cp-h[data-k=s]').click();
   await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(3);
+  await expect(cp.locator('.cp-g:not([hidden])')).not.toHaveCount(0);
   await page.keyboard.press('Escape');
 }
 

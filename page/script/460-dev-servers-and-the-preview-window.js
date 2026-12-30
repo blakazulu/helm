@@ -517,9 +517,9 @@ function svMockFrame(title){
 /* gives frame fr the mockup in file p. still: is it wanted by then? Gives the id of its page, which the caller drops (previewDrop), '' in
    the demo, or null when it is not wanted any more or the app did not take it */
 async function svMockInto(fr,p,scripts,still,area){
-  let text='';try{const r=await FS.load(p);text=r.kind==='text'?r.text:'';}catch{}
+  let text='',big=0;try{const r=await FS.load(p,PAGE_MAX);if(r.kind==='text')text=r.text;else if(r.kind==='large')big=r.size;}catch{}
   if(!still())return null;
-  const viaApp=IN_TAURI&&!!desktop?.nova?.previewPut,doc=pvSrcdoc(text||'<p>Cannot read this file.</p>',scripts,viaApp);
+  const viaApp=IN_TAURI&&!!desktop?.nova?.previewPut,doc=pvSrcdoc(text||(big?'<p>This file is too large to preview ('+fmtSize(big)+'). The limit is 10 MB.</p>':'<p>Cannot read this file.</p>'),scripts,viaApp);
   fr.setAttribute('sandbox',scripts?'allow-scripts':'');
   if(!viaApp){fr.removeAttribute('src');fr.srcdoc=doc;return'';}
   try{

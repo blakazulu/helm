@@ -109,7 +109,7 @@ function deckDrawerWire(){
   dr.querySelector('.chg-strip').addEventListener('click',e=>{const c=e.target.closest('.chg-file-chip');if(!c)return;
     if(c.classList.contains('chg-more')){if(!deckGuarded()){hideGit();showGit(c);}return;}
     if(e.detail>1||deckGuarded())return;clearTimeout(chipT);const p=c.dataset.path;chipT=setTimeout(()=>{if(c.isConnected)openPeek(p,{tab:'Diff'});},220);});
-  /* a folder the filter found deeper in a project: the drawer opens it and the filter closes */
+  /* a folder the filter found deeper in a project: the drawer opens it and the search is over */
   DECK.el.list.addEventListener('click',e=>{const b=e.target.closest('.tf-row');if(!b)return;const top=b.dataset.top,p=b.dataset.path;treeSearch(false);deckStep(top,deckRel(top,p),'reveal');});
   dr.querySelector('.chg-strip').addEventListener('dblclick',e=>{const c=e.target.closest('.chg-file-chip:not(.chg-more)');if(!c||deckGuarded())return;clearTimeout(chipT);
     const p=c.dataset.path;if(peek&&peek.path===p)closePeek(true);openFileTile(p);});
@@ -194,7 +194,7 @@ async function deckTfList(){
   return out;
 }
 async function deckFilter(){
-  const my=++DECK_TF.seq,q=$('#tsearch-in').value.trim().toLowerCase(),on=!$('#tsearch').hidden&&!!q,E=DECK.el;if(!E)return;
+  const my=++DECK_TF.seq,q=$('#tsearch-in').value.trim().toLowerCase(),on=!!q,E=DECK.el;if(!E)return;
   E.list.querySelector(':scope>.tf-none')?.remove();$('#tree').querySelector(':scope>.tf-none')?.remove();
   /* while the deck is filtered, folded groups show their matching cards too */
   E.list.classList.toggle('filtering',on&&DECK.view!=='drawer');

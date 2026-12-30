@@ -1,16 +1,20 @@
 /* ==================== sticky layouts ====================
    Grid, side by side, stacked and focus stay on once picked (LAY, part 240): the windows are fitted again when the
-   sidebar, Nova's window, or the set of windows changes, until the user moves or resizes one (layEnd). Cascade is laid
-   out once. A refit is Nova's doing, so it never changes a window's own place (t.home). */
-const LAY_KEY='canvas-terminal-sticky',LAY_MODES=['grid','cols','rows','focus'];
-/* the windows a layout holds: not a watch card, not one pinned to a corner (nor, for now, a minimized one) */
-const layHolds=t=>tiles.includes(t)&&!t.el.classList.contains('closing')&&t.kind!=='watch'&&!t.corner&&!t.tm;
+   sidebar, Nova's window, or the set of windows changes. The user may adjust it (part 3221): windows swapped, the
+   lines between them dragged, one taken out by hand (t.float) and put back. Cascade is laid out once. A refit is Nova's doing, so it never changes a window's own place (t.home). */
+const LAY_KEY='canvas-terminal-sticky',LAY_TREE_KEY='canvas-terminal-sticky-tree',LAY_MODES=['grid','cols','rows','focus'];
+/* the windows a layout holds: not a watch card, not one pinned to a corner, not one the user took out (nor, for now, a
+   minimized one) */
+const layHolds=t=>tiles.includes(t)&&!t.el.classList.contains('closing')&&t.kind!=='watch'&&!t.corner&&!t.tm&&!t.float;
 const layIn=t=>layHolds(t)&&!t.mz;
 function laySet(mode,ts){
   if(!LAY_MODES.includes(mode))return layEnd();
-  LAY.mode=mode;LAY.order=[...ts,...tiles.filter(t=>!ts.includes(t))];store.set(LAY_KEY,mode);
+  LAY.mode=mode;LAY.order=[...ts,...tiles.filter(t=>!ts.includes(t))];LAY.tree=null;store.set(LAY_KEY,mode);store.set(LAY_TREE_KEY,null);
 }
-function layEnd(){if(!LAY.mode)return;LAY.mode=null;LAY.order=[];store.set(LAY_KEY,null);teamStay();}
+function layEnd(){
+  if(!LAY.mode)return;LAY.mode=null;LAY.order=[];LAY.tree=LAY.now=null;store.set(LAY_KEY,null);store.set(LAY_TREE_KEY,null);
+  for(const t of tiles)t.float=false;layLines();teamStay();
+}
 /* the board's width once the sidebar rests */
 const layWide=()=>board.offsetWidth-(side.moving&&!side.dragging&&!NARROW.matches?SW.to-SW.x:0)-(side.br?BR.to-BRS.x:0);
 /* fits the windows again. jump: true puts them there at once (the board's own size follows the mouse), a window puts
@@ -20,7 +24,16 @@ function layRefit(jump=false){
   LAY.order=LAY.order.filter(t=>tiles.includes(t)&&!t.el.classList.contains('closing'));
   for(const t of tiles)if(!LAY.order.includes(t)&&layHolds(t))LAY.order.push(t);
   if(!LAY.order.some(layHolds))return layEnd();
-  arrange(LAY.mode,LAY.order,{refit:true,jump});
+  arrange(LAY.mode,LAY.order,{refit:true,jump});layLines();
+}
+/* the user's places, fitted to the windows there are now: a closed one's room goes to its neighbour, a new one shares the
+   smaller places (LT.add), a minimized one keeps its place for later. One window left: even again */
+function layFit(ts,area,g){
+  const held=new Set(LAY.order.filter(layHolds).map(t=>t.wid)),here=new Set(ts.map(t=>t.wid));
+  let tree=LT.prune(LAY.tree,id=>held.has(id));
+  const have=new Set(LT.ids(tree));
+  for(const t of ts)if(!have.has(t.wid)){tree=LT.add(tree,t.wid,LT.rects(tree,area,id=>here.has(id)&&have.has(id),g).slots,g);have.add(t.wid);}
+  return LAY.tree=LT.ids(tree).length>1?tree:null;
 }
 /* one refit a frame, however many windows came or went */
 let layRaf=0;
@@ -29,5 +42,8 @@ function layRefitSoon(){if(LAY.mode&&!layRaf)layRaf=requestAnimationFrame(()=>{l
 function layRestore(made,order){
   const mode=store.get(LAY_KEY);if(!LAY_MODES.includes(mode))return;
   const at=t=>{const o=order[made.indexOf(t)];return Number.isFinite(o)&&o>=0?o:1e6;};
-  laySet(mode,made.filter(Boolean).sort((a,b)=>at(a)-at(b)));layRefitSoon();
+  const kept=store.get(LAY_TREE_KEY);
+  laySet(mode,made.filter(Boolean).sort((a,b)=>at(a)-at(b)));
+  if(kept&&LT.ok(kept))LAY.tree=LT.map(kept,i=>made[i]?.wid);
+  layRefitSoon();
 }

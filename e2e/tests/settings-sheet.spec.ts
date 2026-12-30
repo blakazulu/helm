@@ -180,9 +180,9 @@ test.describe('sidebar header in the demo', { tag: ['@demo', '@settings'] }, () 
   test('keeps Settings, Keyboard shortcuts and the Control center in the deck head with +; no top bar', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('#topbar')).toHaveCount(0);
-    // the Fleet Deck's head: "Nova" with its buttons, the root pill, follow, find and +
+    // the Fleet Deck's head: "Nova" with its buttons, the search field and +, the root pill and follow
     const ids = await page.evaluate(() => [...document.querySelectorAll('.deck-head button')].map((b) => b.id));
-    expect(ids).toEqual(['side-btn', 'set-btn', 'keys-btn', 'cc-btn', 'web-btn', 'follow-btn', 'tsearch-btn', 'new-btn']);
+    expect(ids).toEqual(['side-btn', 'side-hide-btn', 'set-btn', 'keys-btn', 'cc-btn', 'new-btn', 'web-btn', 'follow-btn']);
     for (const id of ['#set-btn', '#keys-btn', '#cc-btn']) await expect(page.locator(id)).toBeVisible();
     // the buttons fit the header, at the narrowest sidebar too
     const fits = () =>
@@ -317,6 +317,42 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       await expect(sheet(page)).toHaveCount(0);
       await page.keyboard.press('Escape');
       await expect(page.locator('.dlg')).toHaveCount(0);
+      expect(errors).toEqual([]);
+}]);
+
+bodies.push(['two text sizes: the keys change the one that has the focus, the wheel the one under the pointer', async (page, errors, w) => {
+      await ready(page);
+      await read(page, "(Object.assign(SET,{size:16,tsize:16}),applySettings(true))");
+      const sizes = () => read<number[]>(page, '[SET.size,SET.tsize,tiles.find(t=>t.term).term.options.fontSize]');
+      await read(page, 'tiles.find(t=>t.term).term.focus()');
+      await page.keyboard.press('Control+Equal');
+      await expect.poll(sizes).toEqual([16, 17, 17]);
+      await page.locator('#deck-list').focus();
+      await page.keyboard.press('Control+Equal');
+      await expect.poll(sizes).toEqual([17, 17, 17]);
+      // the wheel needs no click: over the terminal while the sidebar has the focus
+      const term = page.locator('section.tile.k-term .xterm, section.tile.k-agent .xterm').first();
+      await term.hover();
+      await page.keyboard.down('Control');
+      await page.mouse.wheel(0, -100);
+      await expect.poll(sizes).toEqual([17, 18, 18]);
+      await page.locator('#side').hover();
+      await page.mouse.wheel(0, 100);
+      await expect.poll(sizes).toEqual([16, 18, 18]);
+      await page.keyboard.up('Control');
+      await read(page, 'tiles.find(t=>t.term).term.focus()');
+      await page.keyboard.press('Control+Digit0');
+      await expect.poll(sizes).toEqual([16, 16, 16]);
+      await openSettings(page, w);
+      await section(page, 'appearance');
+      const range = page.locator('.prefs input[data-set="tsize"]');
+      await range.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.locator('.prefs [data-out="tsize"]')).toHaveText('17px');
+      await expect.poll(sizes).toEqual([16, 17, 17]);
+      await page.keyboard.press('Escape');
+      await closed(page);
+      await read(page, 'setSize(16,"tsize")');
       expect(errors).toEqual([]);
 }]);
 

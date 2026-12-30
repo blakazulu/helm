@@ -8,7 +8,7 @@ async function offerRestore(saved,home){
   const r=await askChoice('Open your last windows?',`${what} ${saved.length===1?'was':'were'} open when Nova closed (${list}).`,[['empty','Start empty'],['open','Open '+(saved.length===1?'it':'them'),true]]);
   if(r!=='open'){store.set('canvas-terminal-layout',[]);store.set(LAY_KEY,null);log.info('restore','declined',{n:saved.length});return;}
   const made=[];for(const s of saved){let cwd=s.cwd;try{if(!(await desktop.fs.exists(cwd)))cwd=home;}catch{cwd=home;}made.push(s.ai&&aiOf(s.ai)&&(await aiOpen(s.ai,cwd,{x:s.x,y:s.y,w:s.w,h:s.h,sid:s.sid}))||(s.agent?openAgent(cwd,{x:s.x,y:s.y,w:s.w,h:s.h,...(SESSION_ID.test(s.sid||'')?{cmd:'claude --resume '+s.sid}:{})}):createTerm({cwd,x:s.x,y:s.y,w:s.w,h:s.h,shell:shellById(s.shell)})));}
-  saved.forEach((s,i)=>{if(s.link>=0&&made[s.link])made[i].link=made[s.link];});drawLinks();layRestore(made,saved.map(s=>s.o));saveLayout();front?.term?.focus();
+  saved.forEach((s,i)=>{if(s.link>=0&&made[s.link])made[i].link=made[s.link];});saved.forEach((s,i)=>{if(s.f&&made[i])made[i].float=true;});drawLinks();layRestore(made,saved.map(s=>s.o));saveLayout();front?.term?.focus();
   log.info('restore','reopened',{n:made.length});
 }
 async function startReal(){
@@ -18,8 +18,8 @@ async function startReal(){
   const home=await desktop.os.homedir();const win=(await desktop.os.platform())==='win32';const sep=win?'\\':'/';
   FS={sep,home,norm:win?p=>p.replace(/\//g,'\\').replace(/\\+$/,'').toLowerCase():p=>p.replace(/\/+$/,''),
     async list(dir){const es=await desktop.fs.readdir(dir);return es.map(e=>({name:e.name,at:e.createdMs||0,dir:e.isDirectory||(e.isSymbolicLink&&!e.name.includes('.')),path:dir.replace(/[\\/]+$/,'')+sep+e.name}));},
-    async load(p){const st=await desktop.fs.stat(p);
-      if(st.size>2*1048576)return{kind:'large',size:st.size};
+    async load(p,cap=TEXT_MAX){const st=await desktop.fs.stat(p);
+      if(st.size>cap)return{kind:'large',size:st.size};
       /* lossy: not valid UTF-8, so its bad bytes would become U+FFFD and a save would destroy them (shown read-only) */
       const {text,lossy}=await desktop.nova.readText(p);
       if(text.includes('\u0000'))return{kind:'binary'};return{kind:'text',text,lossy};},

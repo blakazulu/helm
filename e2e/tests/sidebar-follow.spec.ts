@@ -153,13 +153,13 @@ test.describe('the sidebar follows a window in a group folder\'s project', { tag
 });
 
 test.describe('the follow switch in the app', { tag: ['@app', '@sidebar'] }, () => {
-  test('the switch sits in the deck head before the find button and +, is on by default and is remembered', async ({ app }) => {
+  test('the switch sits in the deck head after the root pill, is on by default and is remembered', async ({ app }) => {
     const { page } = app;
     const btn = page.locator('#follow-btn');
     await expect(btn).toBeVisible();
     await expect(btn).toHaveAttribute('aria-pressed', 'true');
-    // in the deck head: follow, find, then +
-    expect(await page.evaluate(() => [...document.querySelectorAll('.deck-head > [id]')].map((e) => e.id).slice(-3))).toEqual(['follow-btn', 'tsearch-btn', 'new-btn']);
+    // in the deck head: the search field and +, then the pill and follow
+    expect(await page.evaluate(() => [...document.querySelectorAll('.deck-head > [id]')].map((e) => e.id).slice(-3))).toEqual(['tsearch', 'new-btn', 'follow-btn']);
     await btn.click();
     await expect(btn).toHaveAttribute('aria-pressed', 'false');
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('canvas-terminal-settings') || '{}').follow)).toBe(false);

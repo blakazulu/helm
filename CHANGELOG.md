@@ -7,8 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-30
+
+### Added
+- A button next to the sidebar's collapse button hides the sidebar completely (before: only Ctrl+Shift+B or a right-click menu).
+- Terminals have a text size of their own, next to Nova's (Settings > Appearance). Both start at the size you had. Ctrl+=, Ctrl+- and Ctrl+0 change the terminals' text when a terminal has the focus, and Nova's otherwise. Ctrl with the mouse wheel changes the one under the pointer, without a click.
+- Grid, Side by side, Stacked and Focus can be adjusted and stay on (before: moving or resizing one window turned the layout off):
+  - Drag the handle between two windows to resize both. Double-click it to make the two even; with the handle focused, the arrow keys move it.
+  - Drag a window by its title bar onto another to swap them. The others move out of the way, and an outline shows where it lands.
+  - Drop it on the strip at the top, or hold Alt while letting go, to take it out of the layout. Drag it back onto the strip to put it in again.
+  - Once you have resized, a new window shares the smaller places, so a window you made wide stays wide, and a closed window's room goes to its neighbor.
+
 ### Changed
+- The sidebar's group titles (Open, your folders of projects, Files) and their arrows are larger and in the full text color.
+- The sidebar is more compact: a project with a window open keeps a small card, and every other project is one line. A branch named main or master is not shown on those lines.
+- The sidebar's folder search is always there, with no search button, and it empties when you pick a folder.
+- HTML files and mockups preview up to 10 MB (before: 2 MB, and a larger mockup said "Cannot read this file"). An HTML file over 2 MB opens as a preview only, without the editor; editing text files still stops at 2 MB.
 - The Download buttons on the website and the download links in the README give you the installer of the newest version directly, without a stop at the GitHub page.
+- The website's front page and features guide say what Nova is for: give your agents one goal, and a team of them splits, builds and reviews it. Agent teams and the layouts are described in plain words, with the newest pictures and film.
 - The website tells search engines and other tools who is behind it (Nova, with its logo and its GitHub page) and holds the homepage's questions and answers in a form they can read. Each of these facts stands on its own in the page, so simple checkers find them too.
 
 ### Fixed
@@ -277,6 +293,8 @@ A version number that is a link shows what changed in the code since the tag bef
 <!-- With each release: add its line below, and start [Unreleased] at the new tag. -->
 
 [Unreleased]: https://github.com/blakazulu/nova/compare/v0.26.1...master
+[Unreleased]: https://github.com/blakazulu/nova/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/blakazulu/nova/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/blakazulu/nova/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/blakazulu/nova/compare/v0.25.3...v0.26.0
 [0.25.3]: https://github.com/blakazulu/nova/compare/v0.25.1...v0.25.3

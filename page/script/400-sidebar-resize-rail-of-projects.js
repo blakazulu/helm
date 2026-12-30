@@ -332,6 +332,9 @@ const stab=(()=>{const el=$('#side-tab'),REST=140,GRACE=220,STRIP=14;let on=fals
    unfold, and hide. The app's empty-space menu ends with Hide sidebar too. */
 const SIDE_MENU_IC={fold:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/></svg>',
   hide:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M13.5 9l-3 3 3 3"/></svg>'};
+/* the header's own button (round 112 C); a hidden sidebar comes back from the edge tab or the shortcut */
+/* keys: app.side-hide */
+$('#side-hide-btn').addEventListener('click',()=>HK_RUN['app.side-hide']());
 const sideHideItem=()=>[SIDE_MENU_IC.hide,'Hide sidebar','#98989D',()=>HK_RUN['app.side-hide'](),hkSub('app.side-hide')];
 function sideMenu(x,y){
   const peek=rp.on,fold=[SIDE_MENU_IC.fold,peek?'Keep the sidebar open':SIDE.collapsed?'Show sidebar':'Collapse to rail','#98989D',()=>HK_RUN['app.sidebar'](),hkSub('app.sidebar')];

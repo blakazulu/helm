@@ -3,7 +3,9 @@ import { expect, test } from '../fixtures';
 
 /**
  * A layout the user picks (Grid, Side by side, Stacked, Focus) stays on: the windows are fitted again when the sidebar,
- * Nova's window or the set of windows changes, until the user moves or resizes one. Cascade is laid out once.
+ * Nova's window or the set of windows changes. The user may adjust it: drag the lines between windows, swap two by
+ * dragging one onto the other, take one out and put it back. Cascade is laid out once. The tree itself is tested in
+ * layout-tree.test.mjs.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 type R = { id: string; x: number; y: number; w: number; h: number };
@@ -99,22 +101,109 @@ bodies.push(['minimizing, restoring, opening and closing a window fit the rest, 
   expect(errors).toEqual([]);
 }]);
 
-for (const where of ['bar', 'grip'] as const)
-  bodies.push([`the user's ${where === 'bar' ? 'move' : 'resize'} ends the layout; a click does not`, async (page, errors) => {
-    await start(page, 4);
-    await js(page, "arrange('grid')");
-    const first = await rects(page);
-    await drag(page, first[0].id, where, 0);
-    expect(await js(page, 'LAY.mode')).toBe('grid');
-    expect(await rects(page)).toEqual(first);
-    await drag(page, first[0].id, where, -40);
-    expect(await js(page, 'LAY.mode')).toBeNull();
-    const sizes = (r: R[]) => r.map((x) => [x.id, x.w, x.h]);
-    const before = sizes(await rects(page));
-    await js(page, 'setCollapsed(true)');
-    expect(sizes(await rects(page))).toEqual(before);
-    expect(errors).toEqual([]);
-  }]);
+/** The middle of a line between windows, in page coordinates: the upright one (v) or a flat one (h). */
+const line = (page: Page, d: 'v' | 'h') =>
+  js<{ x: number; y: number }>(page, `(()=>{const l=layShown.find(l=>l.d==='${d}'),b=board.getBoundingClientRect();return{x:b.left+l.r.x+l.r.w/2,y:b.top+l.r.y+l.r.h/2}})()`);
+/** Press at from, move to to, rest, release. */
+async function pull(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, key?: string) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await page.waitForTimeout(200);
+  if (key) await page.keyboard.down(key);
+  await page.mouse.up();
+  if (key) await page.keyboard.up(key);
+}
+/** A point on window id's title bar. */
+const bar = (page: Page, id: string) =>
+  js<{ x: number; y: number }>(page, `(()=>{const b=tiles.find(t=>t.wid==='${id}').el.querySelector('.bar').getBoundingClientRect();return{x:b.left+b.width*.4,y:b.top+b.height/2}})()`);
+/** A point over the strip that shows while a window is dragged. */
+const strip = (page: Page) => js<{ x: number; y: number }>(page, '(()=>{const b=surface.getBoundingClientRect();return{x:b.left+surface.offsetWidth/2,y:b.top+52}})()');
+const out = (page: Page, id: string) => js<boolean>(page, `!!tiles.find(t=>t.wid==='${id}').float`);
+
+bodies.push(['a line between windows resizes both sides, and new and closed windows leave the wide one alone', async (page, errors) => {
+  await start(page, 4);
+  await js(page, "arrange('grid')");
+  const first = await rects(page);
+  await expect(page.locator('.lline')).toHaveCount(3);
+  const v = await line(page, 'v');
+  await pull(page, v, { x: v.x + 120, y: v.y });
+  const wide = await rects(page);
+  near(wide[0].w, first[0].w + 120);
+  near(wide[1].w, first[1].w - 120);
+  near(wide[2].w, wide[0].w);
+  expect(await js(page, 'LAY.mode')).toBe('grid');
+  if (await js(page, 'IN_TAURI')) await expect.poll(() => js(page, 'store.get(LAY_TREE_KEY)?.d')).toBe('h');
+  const id = await js<string>(page, 'createTerm({cwd:rootPath,x:20,y:20}).wid');
+  const five = await rects(page);
+  expect([five[0].w, five[0].h, five[2].w]).toEqual([wide[0].w, wide[0].h, wide[2].w]);
+  near(five[4].w, wide[1].w);
+  await js(page, `closeTile(tiles.find(t=>t.wid==='${id}'))`);
+  expect((await rects(page))[0].w).toBe(wide[0].w);
+  // a double-click evens the two sides, the arrow keys move a focused line
+  await page.locator('.lline.v').dblclick();
+  near((await rects(page))[0].w, first[0].w);
+  await page.locator('.lline.v').focus();
+  await page.keyboard.press('ArrowRight');
+  near((await rects(page))[0].w, first[0].w + 24);
+  // picking the layout again evens everything
+  await js(page, "arrange('grid')");
+  expect((await rects(page)).map((r) => r.w)).toEqual(first.map((r) => r.w));
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['dragged by its bar a window swaps, floats from the strip or with Alt, and goes back', async (page, errors) => {
+  await start(page, 4);
+  await js(page, "arrange('grid')");
+  const first = await rects(page);
+  const [a, b] = [first[0].id, first[3].id];
+  // a click changes nothing
+  await pull(page, await bar(page, a), await bar(page, a));
+  expect(await rects(page)).toEqual(first);
+  await pull(page, await bar(page, a), await bar(page, b));
+  const swapped = await rects(page);
+  expect(swapped.map((r) => r.id)).toEqual([b, first[1].id, first[2].id, a]);
+  expect(swapped.map((r) => [r.x, r.y])).toEqual(first.map((r) => [r.x, r.y]));
+  // on the strip it leaves the layout, which stays on without it
+  await pull(page, await bar(page, a), await strip(page));
+  expect(await rects(page)).toHaveLength(3);
+  expect(await out(page, a)).toBe(true);
+  expect(await js(page, 'LAY.mode')).toBe('grid');
+  await pull(page, await bar(page, a), await strip(page));
+  await expect.poll(() => out(page, a)).toBe(false);
+  expect(await rects(page)).toEqual(swapped);
+  await pull(page, await bar(page, a), { x: (await bar(page, a)).x - 200, y: (await bar(page, a)).y - 100 }, 'Alt');
+  expect(await rects(page)).toHaveLength(3);
+  expect(await out(page, a)).toBe(true);
+  await expect(page.locator('.lstrip.on, .lghost')).toHaveCount(0);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a window\'s inner edge moves the line beside it; an outer edge takes it out; a filled one hides the lines', async (page, errors) => {
+  await start(page, 4);
+  await js(page, "arrange('grid')");
+  const first = await rects(page);
+  const edge = (id: string, side: 'right' | 'left') =>
+    js<{ x: number; y: number }>(page, `(()=>{const b=tiles.find(t=>t.wid==='${id}').el.getBoundingClientRect();return{x:${side === 'right' ? 'b.right+1' : 'b.left-1'},y:b.top+b.height*.3}})()`);
+  const r = await edge(first[1].id, 'left');
+  await pull(page, r, { x: r.x + 60, y: r.y });
+  const moved = await rects(page);
+  near(moved[0].w, first[0].w + 60);
+  near(moved[1].w, first[1].w - 60);
+  const l = await edge(first[0].id, 'left');
+  await pull(page, l, { x: l.x + 60, y: l.y });
+  expect(await out(page, first[0].id)).toBe(true);
+  expect(await rects(page)).toHaveLength(3);
+  expect(await js(page, 'LAY.mode')).toBe('grid');
+  const max = `tiles.find(t=>t.wid==='${first[1].id}').el.querySelector('.l-max').click()`;
+  await js(page, max);
+  await expect(page.locator('.lline')).toHaveCount(0);
+  await js(page, max);
+  await expect(page.locator('.lline')).not.toHaveCount(0);
+  await js(page, 'layEnd()');
+  await expect(page.locator('.lline')).toHaveCount(0);
+  expect(errors).toEqual([]);
+}]);
 
 bodies.push(['a filled window stays filled, and its green button puts it in its slot', async (page, errors) => {
   await start(page, 4);

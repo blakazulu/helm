@@ -301,7 +301,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .pf-range input{flex:1;accent-color:var(--blue);margin:0}
 .pf-range output{font:600 calc(11.5px*var(--k)) var(--mono);color:var(--dim);min-width:4ch;text-align:right}
 .pf-sample{display:flex;flex-direction:column;gap:3px;padding:calc(10px*var(--k)) 12px;border-radius:10px;background:var(--w220);margin:calc(4px*var(--k)) 0 calc(8px*var(--k))}
-.pf-sample .code{font:calc(12px*var(--k)) var(--mono);color:var(--teal-t)}
+.pf-sample .code{font:var(--tsize,16px) var(--mono);color:var(--teal-t)}
 .pf-shells{display:flex;flex-direction:column;gap:2px;width:100%;padding:4px 0}
 .pf-shell{display:flex;align-items:center;gap:10px;height:calc(32px*var(--k));padding:0 6px 0 10px;margin:0 -8px;border-radius:8px;transition:background 100ms ease-out}
 .pf-shell:hover{background:var(--i060)}

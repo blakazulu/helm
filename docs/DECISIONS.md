@@ -1198,3 +1198,34 @@ Someone sent the user a review of the website that called out purple fog around 
 - Each thing now has its own JSON-LD block, linked by the same `@id`s as before. Nova is an `Organization` with its logo, the publisher of the site and the app.
 - The homepage's questions are now also a `FAQPage`, which the site's rules did not allow before. Google stopped showing it in 2026, so it brings nothing there; other tools may read it.
 - No `Article`: neither page is one.
+
+## HTML and mockup previews up to 10 MB (the user, 2026-12-30)
+
+- The user asked why previews had a limit at all (a 3.5 MB mockup showed "Cannot read this file") and set it at **10 MB**. The 2 MB text limit had been shared with the previews.
+- Builder's calls: editing and diffing stay at 2 MB, so a big file cannot freeze the editor (an HTML file over 2 MB shows its Preview only); a mockup over 10 MB says it is too large.
+
+## A compact sidebar (round 112 C, the user, 2026-12-30)
+
+Mockups: `mockups/round112/` (today, A one line rows, B two line cards, C open cards and the rest lines; not committed).
+
+- **The user:** remove the search icon, the search is always available; a click on a folder after a search clears it; each row is too big; there must be a way to hide the sidebar completely, not only to collapse it.
+- **Picked: C.** A project with a window on the board (under Open) keeps a small card with its windows; every other project is one line. This replaces the tall card for every project of the Fleet Deck mock.
+- **A hide button** sits next to the collapse button (it does what Ctrl+Shift+B does).
+- **Header:** the search field with + on one line, the folder path under it.
+- Builder's calls: a one-line row leaves out "folder" and a branch named main or master; on hover or focus its buttons take the branch's place, while the dev server's port and the changes stay; "Idle on board" is gone; Escape empties the field, and leaves it when it is already empty.
+
+## Two text sizes (the user, 2026-12-30)
+
+- **The user asked for:** Nova's text and the terminals' text sized apart; the size keys act on what has the focus; Ctrl with the wheel sizes too.
+- **Picked (yes):** the file editor and diffs follow Nova's size, not the terminals'.
+- Proposed and accepted with it: the wheel follows the pointer rather than the focus; all terminals share one size; agent windows count as terminals; both start at the size saved before.
+
+## Adjusting a layout (round 114, the user, 2026-12-30)
+
+Mockups: `mockups/round113/` (A outline, B the windows make way, C drop zones), `mockups/round114/` (the pick put together; not committed).
+
+- **Picked: B with A's outline.** Small handles between windows that drag both sides; while a window is dragged the others move out of the way, and a dashed outline with a label shows where it lands. A drop strip at the top floats a window out of the layout and puts it back. Adjusting no longer turns the layout off.
+- **Sizes the user dragged are kept** (the user: yes) when a window opens or closes: a wide window stays wide, a new one shares the smaller places, a closed one's room goes to its neighbor. Picking the layout again evens everything.
+- **All four layouts** (the user: yes): Grid, Side by side, Stacked and Focus. This replaces "until the user moves or resizes a window" below.
+- Chosen while building, not asked: a window's edge that touches another window moves the handle between them; an edge at the board's side takes the window out of the layout.
+

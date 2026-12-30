@@ -1,6 +1,8 @@
 /* the user's layout of every window stays on (part 322); one of a few windows (only) ends it. refit and jump: Nova fits
    the windows of the layout that is on (layRefit) */
 function arrange(mode,only,{refit=false,jump=false}={}){
+  /* the user picking a layout takes its windows into it again, also one taken out by hand */
+  if(!refit)for(const t of only||tiles)t.float=false;
   const ts=(only||tiles).filter(layIn);if(!ts.length)return;
   /* laid out for the board without scrollbars: they go away once the windows settle */
   if(!refit){board.scrollLeft=board.scrollTop=0;board.classList.remove('scroll');}
@@ -10,14 +12,13 @@ function arrange(mode,only,{refit=false,jump=false}={}){
   const bottomFree=hubOn()?hubReserve()+m:m;
   /* a team takes its part first (part 324) */
   const all={x:m,y:m,w:W-2*m,h:Math.max(200,H-m-bottomFree)},{x:AX,y:AY,w:AW,h:AH}=only&&!refit||mode==='cascade'?all:teamRoom(all,n);let rects;
-  /* where the i-th of k windows starts: side by side, or evenly overlapped when they are at their smallest and do not fit */
-  const slot=(i,k,all,s,min)=>i*(s<min&&k>1?Math.max(0,all-min)/(k-1):s+g);
-  if(mode==='cols')rects=ts.map((_,i)=>{const w=(AW-(n-1)*g)/n;return{x:AX+slot(i,n,AW,w,300),y:AY,w,h:AH};});
-  else if(mode==='rows')rects=ts.map((_,i)=>{const h=(AH-(n-1)*g)/n;return{x:AX,y:AY+slot(i,n,AH,h,170),w:AW,h};});
-  else if(mode==='cascade'){const w=AW*.62,h=AH*.62,step=Math.min(36,(AH-h)/Math.max(1,n-1));rects=ts.map((_,i)=>({x:AX+i*step*1.2,y:AY+i*step,w,h}));}
-  else if(mode==='focus'){const mw=n>1?AW*.62:AW;rects=ts.map((_,i)=>{if(!i)return{x:AX,y:AY,w:mw,h:AH};const k=n-1,h=(AH-(k-1)*g)/k;return{x:AX+mw+g,y:AY+slot(i-1,k,AH,h,170),w:AW-mw-g,h};});}
-  else{const cols=clamp(1,Math.round(Math.sqrt(n*AW/AH/1.3)),n),rows=Math.ceil(n/cols),w=(AW-(cols-1)*g)/cols,h=(AH-(rows-1)*g)/rows;
-    rects=ts.map((_,i)=>({x:AX+slot(i%cols,cols,AW,w,300),y:AY+slot(Math.floor(i/cols),rows,AH,h,170),w,h}));}
+  if(mode==='cascade'){const w=AW*.62,h=AH*.62,step=Math.min(36,(AH-h)/Math.max(1,n-1));rects=ts.map((_,i)=>({x:AX+i*step*1.2,y:AY+i*step,w,h}));}
+  else{
+    /* a tree of places (part 321): even ones, or those the user dragged the lines to */
+    const area={x:AX,y:AY,w:AW,h:AH},tree=refit&&LAY.tree&&layFit(ts,area,g)||LT.build(mode,ts.map(t=>t.wid),area,g),here=new Set(ts.map(t=>t.wid));
+    const{slots}=LT.rects(tree,area,id=>here.has(id),g);rects=ts.map(t=>slots[t.wid]);
+    if(refit||!only){LAY.now=tree;LAY.area=area;}
+  }
   let moved=false;
   ts.forEach((t,i)=>{const r=rects[i],w=Math.max(300,Math.round(r.w)),h=Math.max(170,Math.round(r.h));
     if(refit){
@@ -36,6 +37,7 @@ function arrange(mode,only,{refit=false,jump=false}={}){
     t.stop.push(spring(t.y,r.y,0,{response:.42,damping:1},(v,done)=>{t.y=v;place(t);drawLinks();if(done){t.fly--;L.n--;t.onFit();fitBoardSoon();saveLayout();}}));});
   if(refit){if(moved){drawLinks();fitBoardSoon();saveLayout();}return;}
   if(mode==='focus'&&front)bringToFront(front);
+  layLines();
   requestAnimationFrame(()=>ts.forEach(t=>t.onFit()));
 }
 

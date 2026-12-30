@@ -373,7 +373,7 @@ const newTerms = async (page: Page, n: number) => {
     `Array.from({length:${n}},(_,i)=>createTerm({cwd:rootPath,x:30+i*90,y:30+i*40,w:520,h:300}).wid)`,
   );
   await expect
-    .poll(() => js<boolean>(page, `${JSON.stringify(wids)}.every(w=>{const t=tiles.find(x=>x.wid===w);return hkLive(t)&&t.state==='idle'})`), { timeout: 30_000 })
+    .poll(() => js<boolean>(page, `${JSON.stringify(wids)}.every(w=>{const t=tiles.find(x=>x.wid===w);const b=t&&t.term.buffer.active;return !!(hkLive(t)&&t.state==='idle'&&(b.getLine(b.baseY+b.cursorY)?.translateToString(true)||'').match(/[>❯]/))})`), { timeout: 30_000 })
     .toBe(true);
   return wids;
 };
