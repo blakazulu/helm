@@ -3,19 +3,19 @@
 function arrange(mode,only,{refit=false,jump=false}={}){
   /* the user picking a layout takes its windows into it again, also one taken out by hand */
   if(!refit)for(const t of only||tiles)t.float=false;
-  const ts=(only||tiles).filter(layIn);if(!ts.length)return;
+  const ts=(only||tiles).filter(layIn),spots=refit?LAY.order.filter(laySlot):ts;if(!spots.length)return;
   /* laid out for the board without scrollbars: they go away once the windows settle */
   if(!refit){board.scrollLeft=board.scrollTop=0;board.classList.remove('scroll');}
   if(mode==='focus'&&front&&!refit)ts.sort((a,b)=>(a===front?-1:b===front?1:0));
   if(!refit){if(only)layEnd();else laySet(mode,ts);}
-  const W=refit?layWide():board.clientWidth,H=refit?board.offsetHeight:board.clientHeight,m=12,g=10,n=ts.length;
+  const W=refit?layWide():board.clientWidth,H=refit?board.offsetHeight:board.clientHeight,m=12,g=10,n=spots.length;
   const bottomFree=hubOn()?hubReserve()+m:m;
   /* a team takes its part first (part 324) */
   const all={x:m,y:m,w:W-2*m,h:Math.max(200,H-m-bottomFree)},{x:AX,y:AY,w:AW,h:AH}=only&&!refit||mode==='cascade'?all:teamRoom(all,n);let rects;
   if(mode==='cascade'){const w=AW*.62,h=AH*.62,step=Math.min(36,(AH-h)/Math.max(1,n-1));rects=ts.map((_,i)=>({x:AX+i*step*1.2,y:AY+i*step,w,h}));}
   else{
-    /* a tree of places (part 321): even ones, or those the user dragged the lines to */
-    const area={x:AX,y:AY,w:AW,h:AH},tree=refit&&LAY.tree&&layFit(ts,area,g)||LT.build(mode,ts.map(t=>t.wid),area,g),here=new Set(ts.map(t=>t.wid));
+    /* a tree of places (part 321): even ones, or those the user dragged the lines to. One the user moved keeps its spot in it */
+    const area={x:AX,y:AY,w:AW,h:AH},tree=refit&&LAY.tree&&layFit(spots,area,g)||LT.build(mode,spots.map(t=>t.wid),area,g),here=new Set(spots.map(t=>t.wid));
     const{slots}=LT.rects(tree,area,id=>here.has(id),g);rects=ts.map(t=>slots[t.wid]);
     if(refit||!only){LAY.now=tree;LAY.area=area;}
   }

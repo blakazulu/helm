@@ -13,7 +13,7 @@ document.addEventListener('scroll',e=>{const t=e.target===document?document.scro
 const tiles=[];let z=1,front=null,dragFrom=null;
 /* the layout that is on, and its windows in order (part 322) */
 /* tree: the places once the user moved a line (part 321), else they are even; now and area: what was laid out last */
-const LAY={mode:null,order:[],tree:null,now:null,area:null,drag:null};
+const LAY={mode:null,order:[],tree:null,now:null,area:null};
 /* a light terminal: the same names, dark enough on white. minimumContrastRatio (termLook) mends what a program picked for a
    dark one */
 const TERM_LIGHT={background:'rgba(255,255,255,0)',foreground:'#23242F',cursor:'#0A6CFF',cursorAccent:'#ffffff',selectionBackground:'rgba(10,108,255,.24)',

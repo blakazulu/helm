@@ -5,6 +5,8 @@
   /* a long list (many shells on a small window) scrolls inside the menu and never runs off the window */
   max-height:calc(100% - 16px);overflow-y:auto;overscroll-behavior:contain}
 .menu.on{opacity:1;scale:1}
+/* one that fades out takes no click meant for what is under it */
+.menu:not(.on){pointer-events:none}
 .menu .hd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 10px 4px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint)}
 .menu .mi{display:flex;align-items:center;gap:10px;width:100%;height:calc(32px*var(--k));padding:0 6px 0 10px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer;color:var(--text);transition:background 100ms ease-out}
 .menu .mi:hover,.menu .mi:focus-visible{background:var(--i080)}

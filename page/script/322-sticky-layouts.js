@@ -1,12 +1,13 @@
 /* ==================== sticky layouts ====================
    Grid, side by side, stacked and focus stay on once picked (LAY, part 240): the windows are fitted again when the
    sidebar, Nova's window, or the set of windows changes. The user may adjust it (part 3221): windows swapped, the
-   lines between them dragged, one taken out by hand (t.float) and put back. Cascade is laid out once. A refit is Nova's doing, so it never changes a window's own place (t.home). */
+   lines between them dragged, one moved or sized by hand (t.float), whose spot stays empty until it is put back. Cascade is laid out once. A refit is Nova's doing, so it never changes a window's own place (t.home). */
 const LAY_KEY='canvas-terminal-sticky',LAY_TREE_KEY='canvas-terminal-sticky-tree',LAY_MODES=['grid','cols','rows','focus'];
-/* the windows a layout holds: not a watch card, not one pinned to a corner, not one the user took out (nor, for now, a
-   minimized one) */
-const layHolds=t=>tiles.includes(t)&&!t.el.classList.contains('closing')&&t.kind!=='watch'&&!t.corner&&!t.tm&&!t.float;
-const layIn=t=>layHolds(t)&&!t.mz;
+/* the windows a layout holds: not a watch card, not one pinned to a corner. laySlot: has a spot now (a minimized one
+   does not, unless the user had moved it: that spot stays empty). layIn: and is in it, not moved out by the user */
+const layHolds=t=>tiles.includes(t)&&!t.el.classList.contains('closing')&&t.kind!=='watch'&&!t.corner&&!t.tm;
+const laySlot=t=>layHolds(t)&&(!t.mz||!!t.float);
+const layIn=t=>layHolds(t)&&!t.mz&&!t.float;
 function laySet(mode,ts){
   if(!LAY_MODES.includes(mode))return layEnd();
   LAY.mode=mode;LAY.order=[...ts,...tiles.filter(t=>!ts.includes(t))];LAY.tree=null;store.set(LAY_KEY,mode);store.set(LAY_TREE_KEY,null);

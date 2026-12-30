@@ -61,8 +61,8 @@ function jump(t,instant){const back=!!t.mz;restore(t,instant);if(t.mz&&ttOf(t)){
   /* keys: win.layouts */
   strip.addEventListener('contextmenu',e=>{e.preventDefault();stripMenu(e.target.closest('.items button')?._tile,e.clientX,e.clientY);});
 }
-/* the five layouts, for the bar's menu and the hub's Layouts button; the one that is on is checked */
-const layoutItems=()=>{const L='#64D2FF',on=m=>[LAY.mode===m?'✓':'',hkSub('win.'+m)].filter(Boolean).join(' ');return[['▦','Grid',L,()=>arrange('grid'),on('grid')],['▥','Side by side',L,()=>arrange('cols'),on('cols')],['▤','Stacked',L,()=>arrange('rows'),on('rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),on('focus')]];};
+/* the five layouts and Free (none is on, nothing moves by itself), for the bar's menu and the hub's Layouts button; the one that is on is checked */
+const layoutItems=()=>{const L='#64D2FF',on=m=>[LAY.mode===m?'✓':'',hkSub('win.'+m)].filter(Boolean).join(' ');return[['▦','Grid',L,()=>arrange('grid'),on('grid')],['▥','Side by side',L,()=>arrange('cols'),on('cols')],['▤','Stacked',L,()=>arrange('rows'),on('rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),on('focus')],['◇','Free: windows stay put',L,()=>layFree(),[LAY.mode?'':'✓',hkSub('win.free')].filter(Boolean).join(' ')]];};
 /* the hub's items: the three dock sizes and the three dock places (the ones in use checked). The places are data-mid
    hub.pos.l, hub.pos.c and hub.pos.r, which Nova AI never presses (NOVA_PRESS_NEVER) */
 const hubBarItems=()=>{const G='#98989D';

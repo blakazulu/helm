@@ -341,7 +341,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   // only the shortcuts with a default can be changed (Drift, Nova AI, windows, layouts, Needs you and the nine newer ones)
   const changeable = await page.locator('.prefs .hk-k').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rb));
   expect(changeable).toEqual(await js<string[]>(page, 'KEYS.flatMap(g=>keysHere(g).filter(it=>it.def).map(it=>it.id))'));
-  for (const id of ['app.drift', 'app.nova', 'win.new', 'win.claude', 'win.close', 'win.fold', 'win.minimize', 'win.max', 'win.next', 'win.prev', 'win.jump', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'agent.inbox',
+  for (const id of ['app.drift', 'app.nova', 'win.new', 'win.claude', 'win.close', 'win.fold', 'win.minimize', 'win.max', 'win.next', 'win.prev', 'win.jump', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'win.free', 'agent.inbox',
     'win.foldall', 'claude.list', 'win.git', 'win.mockups', 'ship.open', 'agent.servers', 'side.focus-list', 'nova.talk', 'app.side-hide'])
     expect(changeable, id).toContain(id);
   expect(changeable.includes('win.talk')).toBe(w === 'app');

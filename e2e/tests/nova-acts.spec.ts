@@ -184,7 +184,7 @@ bodies.push(['every KEYS id is runnable by nova_action, the same as another, don
   for (const id of ['term.paste', 'term.ctrlc'])
     expect(await asks(id), id).toBe(true);
   expect(await js<string[]>(page, 'Object.keys(NOVA_ACTS).filter(id=>NOVA_ACTS[id].approve)')).toEqual(['term.paste', 'term.ctrlc']);
-  for (const id of ['win.close', 'file.save', 'app.control', 'search.close', 'claude.list', 'claude.close', 'agent.panel', 'file.inspector', 'win.fold', 'win.max', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'win.foldall', 'win.minimize', 'side.edge',
+  for (const id of ['win.close', 'file.save', 'app.control', 'search.close', 'claude.list', 'claude.close', 'agent.panel', 'file.inspector', 'win.fold', 'win.max', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'win.free', 'win.foldall', 'win.minimize', 'side.edge',
     'claude.open', 'app.sidebar', 'app.drift', 'win.jump', 'win.git', 'term.copy', 'term.scroll', 'file.zoom', 'search.mode', 'agent.tabs', 'app.settings', 'win.next'])
     expect(await asks(id), id).toBe(false);
   expect(errors).toEqual([]);
@@ -241,7 +241,7 @@ bodies.push(['nova_action win.grid arranges the windows in a grid at once (arran
   expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBe(1);
   expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
   // the other layouts, filling the board and the sidebar's width run at once too
-  for (const id of ['win.cascade', 'win.cols', 'win.rows', 'win.focus', 'side.edge'])
+  for (const id of ['win.cascade', 'win.cols', 'win.rows', 'win.focus', 'win.free', 'side.edge'])
     expect((await run(page, 'nova_action', { id })).needs_approval, id).toBeUndefined();
   expect(await run(page, 'nova_action', { id: 'win.max' })).toEqual({ ok: true, said: 'The front window fills the board.' });
   expect(await run(page, 'nova_action', { id: 'win.max' })).toEqual({ ok: true, said: 'The front window is back to its own size.' });

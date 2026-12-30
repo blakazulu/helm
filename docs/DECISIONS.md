@@ -1229,3 +1229,12 @@ Mockups: `mockups/round113/` (A outline, B the windows make way, C drop zones), 
 - **All four layouts** (the user: yes): Grid, Side by side, Stacked and Focus. This replaces "until the user moves or resizes a window" below.
 - Chosen while building, not asked: a window's edge that touches another window moves the handle between them; an edge at the board's side takes the window out of the layout.
 
+## Where a window is dropped decides (round 115, the user, 2026-12-30)
+
+Mockup: `mockups/round115/a-drop-decides.html` (not committed). The user liked the swap and the handles of round 114 but also wanted to move and size a window without the others moving. This replaces how round 114 drags a window: no card, no others making way, no strip at the top, no Alt.
+
+- **Picked: the drop decides**, not a Free / Layout switch. On the target in the middle of another window they swap; anywhere else the window stays where it is let go.
+- **Its spot stays empty** (the user: yes). Dropping on "Put it here" in an empty spot, or picking the layout again, puts a window back.
+- **A window's own edge sizes only that window**; the handle between two sizes both.
+- **Free** in the Arrange menu turns the layout off with every window as it is.
+- Chosen while building, not asked: Escape calls a drag off; no throw while a layout is on; a filled window dragged by its bar takes its own size again; Free is Ctrl+Shift+F8 (F7 is the browser); a new window still gets a spot of its own, not somebody's empty one; closing a moved window gives its spot to its neighbor.

@@ -134,7 +134,7 @@ const wing: [string, Body][] = [
       await lay.click();
       const menu = page.locator('.menu.on');
       await expect(menu).toBeVisible();
-      expect(await menu.locator('.mi .nm').allTextContents()).toEqual(['Grid', 'Side by side', 'Stacked', 'Cascade', 'Focus front window']);
+      expect(await menu.locator('.mi .nm').allTextContents()).toEqual(['Grid', 'Side by side', 'Stacked', 'Cascade', 'Focus front window', 'Free: windows stay put']);
       const up = await js<{ mb: number; lt: number }>(page, "({mb:document.querySelector('.menu.on').getBoundingClientRect().bottom,lt:document.querySelector('#hub .lay-btn').getBoundingClientRect().top})");
       expect(up.mb).toBeLessThanOrEqual(up.lt);
       await js(page, 'closeMenu(true)');

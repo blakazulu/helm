@@ -59,6 +59,7 @@ const KEYS=[
   {id:'win.rows',def:'Ctrl+Shift+F3',d:'Arrange: stacked'},
   {id:'win.cascade',def:'Ctrl+Shift+F4',d:'Arrange: cascade'},
   {id:'win.focus',def:'Ctrl+Shift+F5',d:'Arrange: focus the front window',s:'Big on the left, the others in a column beside it'},
+  {id:'win.free',def:'Ctrl+Shift+F8',d:'Arrange: free, windows stay where they are',s:'Turns the layout off'},
   {id:'win.foldall',def:'Ctrl+Shift+F6',d:'Fold all windows, again to unfold them',s:'Works from a terminal too'},
   {id:'win.git',def:'Ctrl+Shift+KeyK',d:'Open the front window\'s git menu',s:'Pull, push, fetch, switch branch and merge. Works from a terminal too'},
   {id:'win.mockups',def:'Ctrl+Shift+KeyO',d:'Open this project\'s mockups',s:'The front window\'s project, in a preview window. Works from a terminal too'},
@@ -67,6 +68,7 @@ const KEYS=[
   {id:'win.board-menu',k:[KM('Right-click')],d:'On the board: Claude, or pick a shell, right there'},
   {id:'win.fill',k:[KM('Double-click')],d:'On a title bar: fill the board, again to restore'},
   {id:'lay.line',k:['←','|','→','|','↑','|','↓'],d:'Move the focused line between two windows',s:'While a layout is on. Double-click a line to even the two sides'},
+  {id:'lay.cancel',k:['Esc'],d:'Put a dragged window back',s:'While you drag it in a layout'},
   {id:'win.layouts',k:[KM('Right-click')],d:'On the bar: show, minimize, fold or close windows, and layouts',s:'Grid, side by side, stacked, cascade, focus'}]},
  {area:'Terminal',c:'#30D158',items:[
   {id:'term.copy',k:['Ctrl','Shift','C'],d:'Copy the selected text',s:'Ctrl+C copies too while text is selected'},

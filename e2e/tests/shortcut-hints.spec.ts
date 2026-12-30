@@ -70,6 +70,7 @@ bodies.push(['hints show the keys', async (page, errors, w) => {
   expect(rows['Stacked']).toBe('Ctrl+Shift+F3');
   expect(rows['Cascade']).toBe('Ctrl+Shift+F4');
   expect(rows['Focus front window']).toBe('Ctrl+Shift+F5');
+  expect(rows['Free: windows stay put']).toContain('Ctrl+Shift+F8');
   expect(rows['Minimize']).toBe('Ctrl+Shift+D');
   expect(rows['Fold']).toBe('Ctrl+Shift+H');
   expect(rows['Close']).toBe('Ctrl+Shift+X');
@@ -187,15 +188,15 @@ bodies.push(['hints follow a rebind', async (page, errors) => {
   // another change: New terminal (the sentence template) and Window 1 to 9 (the digit)
   await openKeys(page);
   await row(page, 'win.new').locator('.hk-k').click();
-  await page.keyboard.press('Control+Shift+F8');
+  await page.keyboard.press('Control+Shift+F10');
   await row(page, 'win.jump').locator('.hk-k').click();
   // (Alt+1 to 9 is taken by the file view's tabs; Alt+Shift with a digit is free)
   await page.keyboard.press('Alt+Shift+Digit3');
   await expect(row(page, 'win.jump').locator('.keys kbd')).toHaveText(['Alt', 'Shift', '1-9']);
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
-  expect(await js(page, "document.getElementById('new-btn').dataset.tip")).toBe('New terminal: pick a shell (Ctrl+Shift+F8 opens the default)');
-  expect(await js(page, "document.getElementById('new-btn').getAttribute('aria-keyshortcuts')")).toBe('Control+Shift+F8');
+  expect(await js(page, "document.getElementById('new-btn').dataset.tip")).toBe('New terminal: pick a shell (Ctrl+Shift+F10 opens the default)');
+  expect(await js(page, "document.getElementById('new-btn').getAttribute('aria-keyshortcuts')")).toBe('Control+Shift+F10');
   const first = await js<string>(page, "[...strip.querySelectorAll('.items button')].find(b=>b.dataset.key==='win.jump'&&b.dataset.tip).dataset.tip");
   expect(first).toMatch(/\(Alt\+Shift\+[1-9]\)$/);
 

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-30
+
+### Added
+- "Free" in the Arrange menu (Ctrl+Shift+F8) turns a layout off: every window stays where it is and nothing moves by itself.
+- Escape puts a window you are dragging in a layout back where it was.
+
+### Changed
+- In a layout (Grid, Side by side, Stacked, Focus) you can now also move and resize a window without the others changing. Where you drop it decides:
+  - On the "Swap" button in the middle of another window, the two trade places.
+  - Anywhere else, the window stays right there at its own size. Its spot stays empty and no other window moves.
+  - On "Put it here" in an empty spot, it goes in. Picking the layout again puts every window back.
+- A window's own edges and corners resize only that window. The small handle between two windows still resizes both.
+- The strip at the top of the board and dropping with Alt are gone; you no longer need them to take a window out of a layout.
+
+### Fixed
+- A right-click made while a menu was still fading out could open nothing.
+
 ## [0.27.0] - 2026-12-30
 
 ### Added
@@ -24,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The sidebar's folder search is always there, with no search button, and it empties when you pick a folder.
 - HTML files and mockups preview up to 10 MB (before: 2 MB, and a larger mockup said "Cannot read this file"). An HTML file over 2 MB opens as a preview only, without the editor; editing text files still stops at 2 MB.
 - The Download buttons on the website and the download links in the README give you the installer of the newest version directly, without a stop at the GitHub page.
-- The website's front page and features guide say what Nova is for: give your agents one goal, and a team of them splits, builds and reviews it. Agent teams and the layouts are described in plain words, with the newest pictures and film.
+- The website's front page and features guide say what Nova is for: give your agents one goal, and a team of them splits, builds and reviews it.
 - The website tells search engines and other tools who is behind it (Nova, with its logo and its GitHub page) and holds the homepage's questions and answers in a form they can read. Each of these facts stands on its own in the page, so simple checkers find them too.
 
 ### Fixed
@@ -293,7 +310,8 @@ A version number that is a link shows what changed in the code since the tag bef
 <!-- With each release: add its line below, and start [Unreleased] at the new tag. -->
 
 [Unreleased]: https://github.com/blakazulu/nova/compare/v0.26.1...master
-[Unreleased]: https://github.com/blakazulu/nova/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/blakazulu/nova/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/blakazulu/nova/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/blakazulu/nova/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/blakazulu/nova/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/blakazulu/nova/compare/v0.25.3...v0.26.0

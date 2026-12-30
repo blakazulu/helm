@@ -12,7 +12,7 @@ function ckKey(e){
     e.preventDefault();e.stopPropagation();if(!e.repeat)HK_RUN['agent.next']();return true;}
   return false;
 }
-/* keys: win.new win.claude win.close win.fold win.minimize win.max win.next win.prev win.jump win.grid win.cols win.rows win.cascade win.focus agent.inbox
+/* keys: win.new win.claude win.close win.fold win.minimize win.max win.next win.prev win.jump win.grid win.cols win.rows win.cascade win.focus win.free agent.inbox
    The window, layout and Needs you keys, each read from its bound combo (hkGet), by the key's position (the
    Hebrew layout too) and never with AltGr (no combo has Ctrl+Alt). Taken everywhere, terminals included (the
    defaults are Ctrl+Shift keys, which xterm sends nothing for), except a combo a terminal needs: inside a
@@ -34,7 +34,7 @@ const HK_RUN={
   'win.next':()=>hkStep(1),
   'win.prev':()=>hkStep(-1),
   'win.jump':n=>{const t=hkOrder()[n-1];if(t)hkShow(t);else toast('No window '+n);},
-  'win.grid':()=>arrange('grid'),'win.cols':()=>arrange('cols'),'win.rows':()=>arrange('rows'),'win.cascade':()=>arrange('cascade'),'win.focus':()=>arrange('focus'),
+  'win.grid':()=>arrange('grid'),'win.cols':()=>arrange('cols'),'win.rows':()=>arrange('rows'),'win.cascade':()=>arrange('cascade'),'win.focus':()=>arrange('focus'),'win.free':()=>layFree(),
   'agent.inbox':()=>{ckPanel(true,true);ckTab('need');for(const p of document.querySelectorAll('.ck-pane.in'))p.classList.remove('in');
     document.querySelector('.ck-tabs [data-v=need]')?.focus({preventScroll:true});},
   /* keys: br.toggle */
