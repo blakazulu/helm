@@ -1304,3 +1304,13 @@ Mockups: `mockups/round120/` (not committed): `1-starts-small`, `2-in-a-layout`,
 - **The bar: A, names and a windows icon.** A window's button always has its name. Those with no room go behind one button ("3 more") that lists them with what they do. Not picked: B, one button for every window.
 - **Drift is at the right of Nova AI** (the user): windows at the left, then Nova AI, then the game and the rest.
 - Chosen while building, not asked: the same for the older team of three, which does not grow since it has no map; a folded team keeps its place in the layout instead of a row on top; a swap takes the team's width along; the window in front always keeps its button; a dot on the windows button when one of its windows waits; a question with mockups gives the team all the height of the board; the bar's own summary ("1 working") goes before a window's button does; the large "Play Drift" pill on an empty board shows only where there is room beside Nova AI's cards, else the icon; the handles of a layout do not count as sizing a team by hand.
+
+## Drift: stunts for boats and a start screen (round 121, the user, 2027-01-01)
+
+Mockups: `mockups/round121/` (playable, not committed). Design: `docs/superpowers/specs/2027-01-01-drift-stunts-and-start-screen-design.md` (approved by the user the same day).
+
+- **The start screen is 1, three coasts.** Not picked: 2, a fly-over of the course; 3, a sea chart.
+- **Every stunt stays** ("all great"), with tricks, shortcuts and chaos ("i want all").
+- **Best laps start again** (the user: yes), because the courses are different now.
+- Chosen while building, not asked: the last map is the one chosen on the start screen (before, each start took another one); crates and hazards keep clear of the whole length of a stunt, as far as there is room; in a narrow window the three coasts lie on top of each other; when Nova AI opens Drift, Enter rests for 0.8 s on the start screen too; Space is the drift as well, so it turns the boat over only off a stunt or when it is pressed in the air.
+- **Night storm's lights are fixed at once** (the user: yes). `frame()` in `drift/src/scene.js` used `L` without having it, and found Nova's own `L` instead, so the lightning, the headlight and the lighthouse beam never ran in the app.

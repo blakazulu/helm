@@ -1,0 +1,29 @@
+/* The start screen. Like the rest it follows .box, not the window */
+#start{position:absolute;inset:0;overflow:clip;display:grid;grid-template-rows:1fr auto;background:#05080d;font-size:18px;line-height:1.2}
+#start button{background:none;border:0;padding:0;text-align:left}#start button:focus-visible{outline:3px solid #ffc53d;outline-offset:3px}
+#start h1{position:absolute;z-index:3;left:34px;top:26px;margin:0;font:italic 700 44px/1 "Barlow Condensed",sans-serif;letter-spacing:-.02em;text-shadow:0 1px 10px #000a;pointer-events:none}
+#start .row{display:flex;min-height:0;margin:0 -60px}
+#start .map{position:relative;flex:1 1 0;min-width:0;overflow:hidden;transition:flex-grow .38s cubic-bezier(.23,1,.32,1);clip-path:polygon(64px 0,100% 0,calc(100% - 64px) 100%,0 100%);margin-right:-56px}
+#start .map:first-child{clip-path:polygon(0 0,100% 0,calc(100% - 64px) 100%,0 100%)}#start .map:last-child{margin-right:0;clip-path:polygon(64px 0,100% 0,100% 100%,0 100%)}#start .map[aria-checked=true]{flex-grow:2.1}
+/* behind the name of the game */
+#start .map:first-child:after{content:"";position:absolute;inset:0 0 auto;height:140px;background:linear-gradient(#05080db3,#05080d00)}
+#start img{position:absolute;left:50%;top:0;height:100%;width:max(100%,178cqh);max-width:none;object-fit:cover;transform:translateX(-50%);filter:brightness(.55) saturate(.7);transition:filter .3s}
+#start .map:hover img{filter:brightness(.75) saturate(.9)}#start .map[aria-checked=true] img{filter:none}
+#start .in{position:absolute;left:0;right:0;bottom:0;padding:130px 92px 30px 74px;background:linear-gradient(#05080d00,#05080de6 62%)}#start .map:first-child .in{padding-left:96px}
+#start .tr{display:block;width:210px;margin:0 0 12px -14px;opacity:0;transition:opacity .25s}#start .map[aria-checked=true] .tr{opacity:1}
+.tk0{fill:none;stroke:#080c12;stroke-width:9;stroke-linejoin:round;opacity:.7}.tk{fill:none;stroke:#fff;stroke-width:3.4;stroke-linejoin:round}.st{fill:#ffc53d;stroke:#080c12;stroke-width:1.5}.line{fill:#fff;stroke:#080c12}
+#start strong{display:block;font:italic 700 34px/1 "Barlow Condensed",sans-serif;letter-spacing:-.015em}#start .map[aria-checked=true] strong{font-size:54px}
+#start em{display:block;font-style:normal;font-size:21px;font-weight:500;margin:8px 0 6px;max-width:25em;min-height:1.2em}#start .map:not([aria-checked=true]) em{opacity:0}
+#start small{font-size:18px;color:#e3e7ec;font-variant-numeric:tabular-nums}
+#start .map:focus-visible{outline:0}#start .map:focus-visible strong{text-decoration:underline;text-decoration-color:#ffc53d;text-decoration-thickness:4px;text-underline-offset:8px}
+#start .foot{display:flex;align-items:center;gap:10px 34px;flex-wrap:wrap;padding:18px 34px 22px}
+#start .go{background:#ffc53d;color:#14161a;font-weight:700;font-size:26px;min-height:56px;padding:0 52px;border-radius:4px;text-align:center}#start .go:hover{background:#ffd56e}#start .go:active{transform:scale(.98)}
+#start .kinds{display:flex;align-items:center;gap:4px;font-size:20px}#start .kinds span{color:#c3cad4;margin-right:8px}#start .kinds button{min-height:44px;padding:0 10px;color:#c3cad4}
+#start .kinds button[aria-pressed=true]{color:#fff;font-weight:700;text-decoration:underline;text-decoration-color:#ffc53d;text-decoration-thickness:3px;text-underline-offset:6px}
+#start .quiet{min-height:44px;font-size:20px}#start .quiet:hover{color:#ffc53d}#start [data-out]{margin-left:auto}
+@container(max-height:600px){#start .tr{width:130px}#start .in{padding-top:60px;padding-bottom:16px}#start .map[aria-checked=true] strong{font-size:40px}#start .foot{padding:10px 34px 12px}}
+@container(max-width:760px){#start{overflow:hidden auto;display:flex;flex-direction:column}#start>*{flex:none}#start h1{position:static;padding:14px 18px 10px;font-size:34px}#start .map:first-child:after{display:none}#start .row{flex:1 0 auto;flex-direction:column;margin:0}
+  #start .map,#start .map:first-child,#start .map:last-child{clip-path:none;margin:0;flex:1 0 84px;min-height:84px}#start .map[aria-checked=true]{flex:3 0 250px;min-height:250px}
+  #start .in,#start .map:first-child .in{padding:24px 18px 14px}#start strong{font-size:28px}#start .map[aria-checked=true] strong{font-size:38px}#start .tr{width:140px}#start .map:not([aria-checked=true]) :is(.tr,em){display:none}
+  #start .foot{padding:12px 18px 14px;gap:2px 18px}#start .go{flex:1 0 100%}}
+@media(prefers-reduced-motion:reduce){#start *{transition:none!important}}

@@ -7,14 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2027-01-02
+
 ### Changed
 - A team opens smaller, also on an empty board, and gets higher as its plan grows. Once you size it yourself it keeps that size, and the next team opens with it.
 - In a layout a team is now a window like the others: swap it, size it with the handles, or drop it anywhere, and the layout stays on. Before, moving a team turned the layout off.
 - The bar always shows the names of the windows in it. Windows with no room wait behind one windows button; a click lists them with what each is doing, and a dot shows that one of them waits for you.
 - Drift's button moved to the right of Nova AI, before her cards.
 - Drift is now a 3D boat race, played with the keyboard. It takes the place of the board and the sidebar, and one key brings back exactly the board you left.
-  - Three coasts, each with its own map: a gorge at golden hour, an atoll by day and a wreck in a night storm.
+  - Three coasts, each with its own map: a gorge at golden hour, an atoll by day and a wreck in a night storm, with lightning, your headlight and a lighthouse that turns.
   - A new race draws its own weapons, picked up from crates, and can have its own hazard and special rule. You can also race the same weapons again.
+  - It opens on a start screen with the three coasts: the course with its stunts, your best lap and the weapons you want. Arrows choose, Enter races. "Choose another map" in the pause menu and the results brings you back to it.
+  - 23 stunts for boats, seven or eight on a map. In the gorge a log flume ends in a jump through a waterfall. On the atoll you ride up a shipwreck, bounce over lily pads and let a waterspout lift you to a high bridge. In the storm a big wave throws you through a broken lighthouse. There are also walls to ride, pipes and chains to grind, roofs, whales, tipping barges and a car ferry with a moving ramp. The other boats use them too.
+  - Tricks in the air: hold Space with left or right to roll, with up or down to flip. A clean landing fills your boost, a bad one costs speed.
   - It pauses when Claude, Codex or a team needs you. "Go to it" takes you to the question and keeps the race for later, or you can choose "Resume the race" and answer later.
   - It remembers the last map, the kind of weapons you asked for, the picture quality, sound on or off and your best lap on each map.
   - It works without the internet.
@@ -331,8 +336,8 @@ A version number that is a link shows what changed in the code since the tag bef
 
 <!-- With each release: add its line below, and start [Unreleased] at the new tag. -->
 
-[Unreleased]: https://github.com/blakazulu/nova/compare/v0.26.1...master
-[Unreleased]: https://github.com/blakazulu/nova/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/blakazulu/nova/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/blakazulu/nova/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/blakazulu/nova/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/blakazulu/nova/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/blakazulu/nova/compare/v0.26.0...v0.26.1

@@ -29,6 +29,10 @@ return function event(k,b,x,y,b2){const{W,snd}=game;
   else if(k==='crack'){const v=loud(far(b));snd?.hit(.7*v,3200,.22,'highpass');snd?.hit(.5*v,900,.2);}
   else if(k==='mirror'){const v=loud(far(b));snd?.say('mirror',v);const n=ARMS[y]?.name;if(b.me)say(x&&x!==b?'Right back at them':'The mirror took it',x&&x!==b?`${x.name} got their own ${n.toLowerCase()}`:'',1500,true);else if(x?.me)say(`${b.name} had a mirror`,`That ${n.toLowerCase()} is yours again`,1500,true);}
   else if(k==='unstop'){snd?.say('unstop',1);W.unstop=1;W.race.shake=Math.min(1,W.race.shake+.3);}
+  else if(k==='stunt'){if(!b.me){return;}if(x)say(x,'Boost up',1200,true);if(y==='lily'||y==='whale')snd?.say('boing',y==='whale'?1:.6);else if(y==='spout')snd?.say('flop',.9);else if(y==='fall')snd?.hit(.8,900,1.1);else{snd?.tone(620,.1,.2);snd?.tone(930,.18,.2,'triangle',.07);}}
+  else if(k==='trick'){if(b.me){snd?.tone(700+x.length*140,.12,.22,'triangle');say(x.length>1?x.length+' tricks':x[0],x.length>1?x.join(', '):'',1100,true);}}
+  else if(k==='clean'){if(b.me){say('Clean landing',x.length>1?x.join(', '):x[0]+', boost up',1300,true);snd?.tone(880,.12,.24);snd?.tone(1320,.25,.24,'triangle',.08);}}
+  else if(k==='badland'){if(b.me){say('Belly flop','Let go of Space sooner',1400,true);snd?.hit(1,200,.8);W.race.shake=1;}}
   else if(k==='land0'){}
   else if(k==='block'){if(b.me){say('The flamingo took it',x&&x!==b?`Thank you, flamingo. Bad luck, ${x.name}`:'Thank you, flamingo',1500,true);}else if(x?.me)say(`${b.name} had a flamingo`,'',1300,true);snd?.say('pfft',loud(far(b)));}
   else if(k==='hit'){const w=ARMS[y]?.name||'',v=loud(far(b));if(VO[y])snd?.say(VO[y],v);if(b.me){if(!x)say(...(FOES[y]||['Hit','']),1500,true);else if(x===b)say('Your own duck got you','',1500,true);else if(b2)say(`${HEAVY[b2]} fell on you`,`With love from ${x.name}`,1700,true);else if(y==='small')say('You are tiny',`Blame ${x.name}`,1500,true);else if(y==='gull')say('Gulls',`${x.name} sent them`,1500,true);else if(y==='bonk')say(...FOES.bonk,1500,true);else say(`${x.name} hit you`,w,1500,true);if(y!=='gull'&&y!=='small')W.race.shake=1;if(y==='slap')splat(6,'#1b0a1e');}

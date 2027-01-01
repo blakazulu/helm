@@ -172,7 +172,7 @@ All page code is the one inline script, built from the parts in `page/script/` (
 
 `remote.rs` (Rust: `gh` and netlify-cli without a shell, `remote_status`, sandbox fixture `<sandbox>\remote.json`) feeds `REM`; `rmPoll` (active projects, focus only, 180 s, 45 s after a push), `rmMarks` (rows and deck cards), `rmHTML` (the popover's Remote section), `rmAskWhy`.
 
-## Drift, the 3D boat race (rounds 116 to 119)
+## Drift, the 3D boat race (rounds 116 to 121)
 
 Detail: `docs/ARCHITECTURE.md`, "Drift, the boat race".
 
@@ -182,6 +182,7 @@ Detail: `docs/ARCHITECTURE.md`, "Drift, the boat race".
 - The board under a race is `inert` and out of view, never `display:none`, and no window changes size.
 - What waits for the user goes into `drWaits` (770); call `drNeed` where such a wait comes or goes. What jumps to a window or asks in Nova calls `drHold` first; what comes by itself uses `jumpLate` or waits while `DR.up`, and never takes the race away.
 - A Nova AI tool or `nova_tool` entry holds the race before it runs, unless it only looks (`DR_LOOKS`, and in `novaLooks`: `see_app` without a folder, and Drift itself). `nova_action` holds only once its checks pass. Add to `DR_LOOKS` only what shows and changes nothing.
-- Stored: `canvas-terminal-drift`, through `drKept` and `drKeep` only; a new map, kind or level goes into `DR_NAMES`.
-- Tests: `e2e/tests/drift.spec.ts` (`@drift`).
+- Stored: `canvas-terminal-drift`, through `drKept` and `drKeep` only; a new map, kind or level goes into `DR_NAMES`; a changed course raises `course` (old best laps are dropped).
+- The start screen is the state `start`: no race exists then (`game.W` is null), so code that reads `game.W` checks it.
+- Tests: `e2e/tests/drift.spec.ts` and `drift-stunts.spec.ts` (`@drift`).
 - A Nova AI card is a row of `NS_KINDS` registered through `nsReg` (dock and cards: `page/script/762` to `769`); never a new panel. The To-dos (`pad`), Time (`time`), Web (`web`) and Digest (`digest`) chips are `always`: made at start by `nsInit` and never taken away by their card's Close or a talk's end (the user, 2026-12-14); an empty web or digest card shows one line (`nsEmpty`) and a quiet label (never "0 new"), and real content fills the chip that is there. Web (`web`, part `7690`, `page/style/267`; the user's pick A of round 77, 2026-12-15) is the one chip and card for web answers and news: `answer` and `news` are act-only aliases (`alias:'web'`: `show answer` and `show news` keep their args and schemas, `nsKindOf` points `nsChip`, `nsOpen`, `nsLand` and `nsPaintSoon` at `web`, `nsLoad` merges a saved `answer` and `news` into one `web` entry). The data stays in `ANS.list` and `NEWS.list` (memory only); the card lists both newest first with the All, Answers and News filters (`WEB.f`), the selected item is `WEB.sel`, the narrow card's reader is `WEB.reading`, and a gold dot on the chip shows while any item is unread (`webUnread`; never "N new"). The reader is drawn by the owner of the item's kind through `WEB_PANES[k] = {frame(), fill(host, item, sel)}` (`n` the story pane in `7692`, `a` the answer block in `7691`): a new pane keeps that contract, and everything from Nova AI or the web stays text. It opens by itself when something was asked for (`wsAutoFire`, `7671`): `WS_AUTO_SOON` 1 s after a general search, `WS_AUTO_NEWS` 6 s after a news search, disarmed by her own `show answer` or `show news` (`wsAutoOff`), so a news request opens only the Web card. The other event kinds (error, claude, plan, command, task) come and go.

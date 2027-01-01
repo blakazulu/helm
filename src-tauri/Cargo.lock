@@ -3104,7 +3104,7 @@ dependencies = [
 
 [[package]]
 name = "nova"
-version = "0.28.0"
+version = "0.29.0"
 dependencies = [
  "base64 0.23.1",
  "cpal",

@@ -29,7 +29,7 @@ await esbuild.build({
   globalName: 'NovaDrift',
   target: 'chrome120',
   minify: true,
-  loader: { '.css': 'text', '.woff2': 'binary' },
+  loader: { '.css': 'text', '.woff2': 'binary', '.webp': 'dataurl' },
 });
 copyFileSync(join(HERE, 'node_modules', 'three', 'LICENSE'), join(OUT, 'LICENSE-three'));
 copyFileSync(join(HERE, 'node_modules', '@fontsource', 'barlow-condensed', 'LICENSE'), join(OUT, 'LICENSE-barlow-condensed'));

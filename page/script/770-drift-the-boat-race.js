@@ -14,14 +14,15 @@ const DR_MS=200;
 
 /* ---- what stays between starts ---- */
 /* {v:2, map: of the last race, kind: the weapons asked for, level and by: auto or user, sound, best: {map: seconds}, mem: what
-   the draw remembers}. The names are the game's (its ORDER in looks.js, KIND in runs.js, LEVEL in scene.js); one that is not
+   the draw remembers, course: 2}. course counts the changes of the courses: laps of another one are not kept (1, without the
+   stunts, had no number). The names are the game's (its ORDER in looks.js, KIND in runs.js, LEVEL in scene.js); one that is not
    here is not kept. The game before this one left {best}: without v:2 nothing counts, and the first save drops it */
 const DR_KEY='canvas-terminal-drift',DR_NAMES={map:['fjord','lagoon','storm'],kind:['any','silly','wild'],level:['high','medium','low']};
 /* always whole, whatever is stored: each part that is wrong gives its own default. A level that is no level is not the user's either */
 function drKept(){
   const s=store.get(DR_KEY),o=s?.v===2?s:{},one=k=>DR_NAMES[k].includes(o[k])?o[k]:null,level=one('level'),best={};
-  for(const m of DR_NAMES.map){const t=o.best?.[m];if(Number.isFinite(t)&&t>0)best[m]=t;}
-  return{v:2,map:one('map'),kind:one('kind')||'any',level:level||(liteOn()?'low':'high'),by:level&&o.by==='user'?'user':'auto',
+  if(o.course===2)for(const m of DR_NAMES.map){const t=o.best?.[m];if(Number.isFinite(t)&&t>0)best[m]=t;}
+  return{v:2,course:2,map:one('map'),kind:one('kind')||'any',level:level||(liteOn()?'low':'high'),by:level&&o.by==='user'?'user':'auto',
     sound:o.sound!==false,best,mem:o.mem&&typeof o.mem==='object'&&!Array.isArray(o.mem)?o.mem:{}};
 }
 /* v: only what changed. A level that the race chose because it was slow never replaces the user's, and a lap replaces only a slower one */
@@ -88,16 +89,16 @@ const drCalm=()=>{if(!drUnderSheet())DR.calm=performance.now()+800;};
 
 /* ---- start, leave, hold and back: each does nothing in the wrong state ---- */
 /* not while a sheet, a question, the tour or the setup wizard is open: it would lie over the race, and the shortcut waits then too (hkKey) */
-async function drStart(){
+async function drStart(by){
   if(DR.on||drUnderSheet())return;
   DR.st='up';DR.n++;DR.seen.clear();DR.card=null;
   const el=DR.el=document.createElement('div');el.id='drift';el.innerHTML='<div class="dr-stage"></div><div class="toast" role="status"></div>';
   DR.host=el.firstChild;el.addEventListener('focusout',e=>{if(!el.contains(e.relatedTarget))drLost();});
   document.body.appendChild(el);drCover();
-  await drRun();
+  await drRun(by);
 }
 /* the file and the game, once the board has stepped back. Left meanwhile: nothing starts. On hold: drBack starts it */
-async function drRun(){
+async function drRun(by){
   const n=DR.n,here=()=>n===DR.n&&DR.on;
   try{await Promise.all([drLib(),ckSleep(DR_MS)]);}
   catch{if(here()){log.warn('drift','failed',{reason:'file'});drFail();}return;}
@@ -115,8 +116,9 @@ async function drRun(){
       log:(what,data)=>log[what==='failed'?'warn':'info']('drift',what,data),
       /* without 3D graphics, or when they are lost, the game shows a card of its own */
       fail:why=>{if(why==='threw'&&DR.race===race)drFail();}}});
-    const up=race.start();
-    /* what waits already: its card comes when the load ends */
+    /* its start screen; a race is built once the user presses Race there */
+    const up=race.start(!!by);
+    /* what waits already: its card comes over that screen */
     drNeed();
     /* Nova lost the keyboard while the file was loading */
     if(mxAway())drLost();
@@ -151,12 +153,12 @@ function drHold(why){
 function drBack(by){
   if(DR.st!=='hold'||drUnderSheet())return;
   DR.st='up';DR.calm=0;drCover();
-  if(DR.race){DR.race.back(!!by);drNeed();}else drRun();
+  if(DR.race){DR.race.back(!!by);drNeed();}else drRun(by);
 }
 function drToggle(by){
   /* the shortcut and the button say why nothing starts (the first run's setup can be put aside with the board in reach); Nova AI says it herself */
   const no=by?'':NOVA_WHY['app.drift']();if(no){toast(no);return;}
-  if(DR.up)drStop(by);else if(DR.on)drBack(by);else drStart();}
+  if(DR.up)drStop(by);else if(DR.on)drBack(by);else drStart(by);}
 
 /* the race lost the keyboard (a click in the top bar, another program): it lets go of the keys and shows its pause menu */
 function drLost(){if(!DR.up||!DR.race)return;DR.race.release();DR.race.pause();}

@@ -15,6 +15,7 @@ import{Arms}from'./arms.js';
 import{Toys,Words}from'./toys.js';
 import{Perils}from'./perils.js';
 import{Sights}from'./sights.js';
+import{Stunts}from'./stunts.js';
 import{clamp,lerp,smooth,wrapA,TAU}from'./util.js';
 /* Building, sizing, drawing and dropping one race. test: just enough for the boats to find their way, nothing for the eye */
 export const LEVEL={
@@ -45,7 +46,7 @@ async function build(L,step){
   s.add(makeGround(W),makePlants(W),makeRocks(W),makeCabins(W));
   const d=W.light=new T.DirectionalLight(new T.Color(...L.sunC),L.sunI);d.castShadow=true;d.shadow.mapSize.set(G.shadow,G.shadow);const o=d.shadow.camera;o.left=o.bottom=-84;o.right=o.top=84;o.near=10;o.far=760;d.shadow.normalBias=.12;d.shadow.bias=-.0006;d.shadow.radius=1.6;s.add(d,d.target);
   await step('Launching the boats',.86);
-  W.words=new Words(W);W.toys=new Toys(W);W.props=new Props(W);s.add(W.props.g,W.toys.g,W.words.g);W.water=makeWater(W);s.add(W.water);W.sim=new Sim(W);W.spray=new Spray(W);s.add(W.spray.mesh);if(L.rain){W.rain=makeRain(W);s.add(W.rain);}
+  W.words=new Words(W);W.toys=new Toys(W);W.props=new Props(W);W.stunts=new Stunts(W,W.props);s.add(W.stunts.g,W.props.g,W.toys.g,W.words.g);W.water=makeWater(W);s.add(W.water);W.sim=new Sim(W);W.spray=new Spray(W);s.add(W.spray.mesh);if(L.rain){W.rain=makeRain(W);s.add(W.rain);}
   W.boats=CREW.map(c=>{const b=makeBoat(W,c);b.rotation.order='YXZ';s.add(b);return b;});W.ghost=makeBoat(W,CREW[0],true);W.ghost.rotation.order='YXZ';W.ghost.visible=false;s.add(W.ghost);
   if(L.night){W.head=new T.SpotLight(0xfff0d8,900,190,.44,.7,1.45);s.add(W.head,W.head.target);}
   W.post=new Post(W);W.mirror=new Mirror(W,64,64);W.race=new Race(W,W.props,W.spray,game.event);W.arms=W.race.arms=new Arms(W,W.race);W.sights=new Sights(W);W.perils=new Perils(W);s.add(W.arms.g,W.sights.g,W.perils.g);W.scale=G.scale;W.camS={mode:0,yaw:0,y:0,fov:62,roll:0,in:0};W.slow=0;W.fr=0;W.bolt=5;
@@ -77,7 +78,7 @@ const v1=new T.Vector3(),v2=new T.Vector3();
 function cam(dt){
   const b=W.race.me,S=W.camS,c=W.cam,sp=Math.hypot(b.vx,b.vz),R=W.race,lean=RM.matches?0:1,vy=sp>5?Math.atan2(b.vx,b.vz):b.yaw,ty=b.yaw+wrapA(vy-b.yaw)*.38;
   if(!S.init){S.yaw=b.yaw;S.y=b.y;S.init=1;}
-  S.yaw+=wrapA(ty-S.yaw)*clamp(dt*6.2);S.y+=(b.y-S.y)*clamp(dt*(b.wet?5:8));S.fov+=(58+sp*.24+(b.boosting?9:0)-S.fov)*clamp(dt*3.4);S.roll+=(b.st*smooth(10,45,sp)*-.045-S.roll)*clamp(dt*4);
+  S.yaw+=wrapA(ty-S.yaw)*clamp(dt*6.2);S.y+=(b.y-S.y)*clamp(dt*(b.wet?(b.deck?9:5):8));S.fov+=(58+sp*.24+(b.boosting?9:0)-S.fov)*clamp(dt*3.4);S.roll+=(b.st*smooth(10,45,sp)*-.045-S.roll)*clamp(dt*4);
   let D=[8.6,6.1,0][S.mode],H=[3.05,2.0,0][S.mode],y=S.yaw;if(R.auto){S.orb=(S.orb||0)+dt*.22;y+=S.orb+.4;D=10;H=2.7;}
   {const k=.42+.58*b.sz;D*=k;H*=k;}{/* higher and further back on top of the wave, and in the air */const w=W.arms.wild.surf,q=w?.own===b?w.a:b.fly>0?.35:0;S.up=(S.up||0)+(q-(S.up||0))*clamp(dt*(q>(S.up||0)?7:2.5));if(S.mode!==2){D+=S.up*5;H+=S.up*6.2;}}
   const fx=Math.sin(y),fz=Math.cos(y);
@@ -94,8 +95,8 @@ function cam(dt){
 }
 /* ---- one frame ---- */
 function frame(real){const dt=real*(W.race.stop>0?.03:1);
-  const{race:R,U,cam:c,r,props,post:P,water:w}=W;
-  R.boats.forEach((b,i)=>{const g=W.boats[i];g.position.set(b.x,b.y,b.z);{const q=b.sq||0,z=b.sz||1;g.scale.set(z*(1+q*.42),z*(1-q),z*(1+q*.16));}g.rotation.set(-b.pitch,b.yaw,b.tilt+(b.flip?Math.sign(b.flip)*TAU*smooth(0,1,Math.abs(b.flip)/TAU):0));const f=g.userData.flame.uniforms.k,t=b.boosting?1:b.th*.10;f.value+=(t-f.value)*clamp(dt*9);g.userData.pipe.emissiveIntensity=f.value*5;const q=w.material.uniforms.boats.value[i];q.set(b.x,b.z,b.yaw,b.y-R.wave(b.x,b.z));});
+  const{L,race:R,U,cam:c,r,props,post:P,water:w}=W;
+  R.boats.forEach((b,i)=>{const g=W.boats[i];g.position.set(b.x,b.y,b.z);{const q=b.sq||0,z=b.sz||1;g.scale.set(z*(1+q*.42),z*(1-q),z*(1+q*.16));}g.rotation.set(-b.pitch+(b.tp||0),b.yaw,(b.tr||0)+b.tilt+(b.flip?Math.sign(b.flip)*TAU*smooth(0,1,Math.abs(b.flip)/TAU):0));const f=g.userData.flame.uniforms.k,t=b.boosting?1:b.th*.10;f.value+=(t-f.value)*clamp(dt*9);g.userData.pipe.emissiveIntensity=f.value*5;const q=w.material.uniforms.boats.value[i];q.set(b.x,b.z,b.yaw,b.y-R.wave(b.x,b.z));});
   const gp=R.go&&!R.me.fin&&R.me.lap>1?R.ghostAt(R.clock-R.me.lapAt):null;W.ghost.visible=!!gp;if(gp){W.ghost.position.set(gp[0],gp[1],gp[2]);W.ghost.rotation.set(-gp[4],gp[3],gp[5]);const d=W.ghost.position.distanceTo(c.position);W.ghost.visible=d>7;}
   props.tick(dt,U.time.value,c.position,(x,z)=>R.wave(x,z));W.arms.draw(dt,U.time.value);W.sights.tick(dt,c.position);W.toys.draw(dt,U.time.value);W.words.tick(dt);
   if(L.night){W.bolt-=dt;if(W.bolt<0){W.bolt=6+Math.random()*10;W.ft=.55;game.later('bolt',()=>game.snd?.hit(.9,120,3.2),500+Math.random()*1500);}W.ft=Math.max(0,(W.ft||0)-dt);const q=W.ft/.55;U.flash.value=RM.matches?0:q*q*(Math.sin(W.ft*46)>-.2?1:.25)*1.15;

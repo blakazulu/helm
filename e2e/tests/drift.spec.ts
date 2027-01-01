@@ -14,7 +14,8 @@ import * as S from '../fixtures/tui-samples';
  * board, the keys and the sidebar come back as they were.
  *
  * DR.test draws tiny pictures (the demo has no graphics card) and gives DR.race.test: run(s) races on for s seconds
- * without drawing. A first start takes about 4 s without a graphics card, so everything that waits for one has 30 s.
+ * without drawing. A start ends on the start screen, where racing() presses Race for the user. A first race takes about
+ * 4 s without a graphics card, so everything that waits for one has 30 s.
  *
  * What waits for the user pauses it (drWaits, drNeed): the Claude windows here are the demo's scripted Claude, or the fake one
  * in the app, and a Codex window is a plain terminal that aiState says is waiting.
@@ -37,7 +38,12 @@ const bodies: [string, Body][] = [];
 const KEY = 'canvas-terminal-drift';
 const RACING = { timeout: 30_000 };
 const state = (page: Page) => js<string | null>(page, 'DR.race?.info().state??null');
-const racing = (page: Page) => expect.poll(() => state(page), RACING).toBe('race');
+/** Drift's own start screen. */
+const starting = (page: Page) => expect.poll(() => state(page), RACING).toBe('start');
+/** A race is up. Race is pressed when the start screen is there. */
+const racing = (page: Page) => expect.poll(() => js<string | null>(page, "(()=>{if(DR.race?.info().state==='start')DR.race.test.race();return DR.race?.info().state??null;})()"), RACING).toBe('race');
+/** Race is pressed, and nobody waits for the race. */
+const press = async (page: Page, map = '') => { await starting(page); await js(page, `DR.race.test.race('${map}')`); };
 /** What is left of a race on the page, and what it made inert. */
 const left = (page: Page) =>
   js<unknown[]>(page, "[DR.st,!!DR.race,document.querySelectorAll('#drift').length,document.querySelectorAll('body>[inert],#app>[inert]').length,document.documentElement.classList.contains('dr-up')||app.classList.contains('dr-gone')]");
@@ -96,8 +102,8 @@ bodies.push(['before the first start drift.js was never asked for; it is asked f
     await js(page, 'drStop()');
   }
   expect(await asked(page)).toBe(1);
-  // never the same coast twice in a row
-  expect(maps[1]).not.toBe(maps[0]);
+  // the map of the last race is the one that is chosen
+  expect(maps).toEqual(['fjord', 'fjord']);
   expect(errors).toEqual([]);
 }]);
 
@@ -376,7 +382,8 @@ bodies.push(['pressing the shortcut again while it loads: the board, and no race
   // and once the game itself is loading: a build that went on would take its next step within a picture or two
   await js(page, 'void drStart()');
   await expect.poll(() => js<boolean>(page, '!!DR.race'), { ...RACING, intervals: [20] }).toBe(true);
-  await js(page, 'window.__race=DR.race;true');
+  await js(page, 'window.__race=DR.race;DR.race.test.race();true');
+  expect(await state(page)).toBe('load');
   await page.keyboard.press('Control+Shift+KeyG');
   await page.waitForTimeout(500);
   expect(await js(page, '__race.info().state')).toBe('off');
@@ -568,11 +575,17 @@ bodies.push(['a waiting Codex window pauses it', async (page, errors, w, at) => 
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['it starts waiting while the race loads, and over the results; closing the card brings the results back', async (page, errors, w, at) => {
+bodies.push(['it starts waiting before the game is there, while a race loads, and over the results; closing the card brings the results back', async (page, errors, w, at) => {
   await ready(page);
   await codex(page, '__x', at(PROJECTS[w][0]));
   // before there is a game that could show it
   expect(await js(page, "void drStart();__x.aiAsk=true;aiState(__x,'waiting');DR.race?.info().state??null")).toBe(null);
+  await expect.poll(() => state(page), RACING).toBe('ask');
+  await button(page, 'Not now').click();
+  await answered(page, '__x');
+  await press(page);
+  await asks(page, '__x');
+  expect(await state(page)).toBe('load');
   await expect.poll(() => state(page), RACING).toBe('ask');
   await button(page, 'Resume the race').click();
   await racing(page);
@@ -1357,7 +1370,7 @@ const stored = (page: Page) => js<Kept>(page, `JSON.parse(localStorage.getItem('
 const store = (page: Page, raw: string) => js(page, `localStorage.setItem('${KEY}',${JSON.stringify(raw)});true`);
 const forget = (page: Page) => js(page, `localStorage.removeItem('${KEY}');true`);
 const info = (page: Page) => js<{ map: string; kind: string; level: string; sound: boolean }>(page, 'DR.race.info()');
-const START = { v: 2, map: null, kind: 'any', level: 'high', by: 'auto', sound: true, best: {}, mem: {} };
+const START = { v: 2, course: 2, map: null, kind: 'any', level: 'high', by: 'auto', sound: true, best: {}, mem: {} };
 const MAPS = ['fjord', 'lagoon', 'storm'];
 /** The errors of a failure that a test made: each is one of these, and they are none of the next test's. */
 function only(errors: string[], ...known: RegExp[]) {
@@ -1368,7 +1381,7 @@ function only(errors: string[], ...known: RegExp[]) {
 const listen = (page: Page) => js(page, "window.__why=[];window.__warn||=log.warn;log.warn=(a,m,d)=>{if(a==='drift'&&m==='failed')__why.push(d.reason);__warn(a,m,d);};true");
 const why = (page: Page) => js<string[]>(page, '__why');
 
-bodies.push(['map, kind of weapons, level, sound and best laps survive a reload; the next race is on another map', async (page, errors) => {
+bodies.push(['map, kind of weapons, level, sound and best laps survive a reload; the next race is on the same map', async (page, errors) => {
   await ready(page);
   await forget(page);
   try {
@@ -1414,7 +1427,7 @@ bodies.push(['map, kind of weapons, level, sound and best laps survive a reload;
     await racing(page);
     const now = await info(page);
     expect(now).toMatchObject({ kind: 'wild', level: 'low', sound: false });
-    expect(now.map).not.toBe(map);
+    expect(now.map).toBe(map);
     await expect(page.locator('#drift #best')).toHaveText('0:01.50');
     await js(page, 'DR.race.test.finish()');
     await expect.poll(() => state(page), RACING).toBe('done');
@@ -1437,13 +1450,16 @@ bodies.push(['the old {best: 12} and a broken value start with the defaults', as
       expect(await kept(), raw).toEqual(START);
     }
     // every part of it wrong, and each part by itself
-    const bad = { v: 2, map: 'moon', kind: 'both', level: 'ultra', by: 'user', sound: 'no', best: { fjord: 0, lagoon: -4, storm: '31', moon: 9 }, mem: [1] };
+    const bad = { v: 2, course: 2, map: 'moon', kind: 'both', level: 'ultra', by: 'user', sound: 'no', best: { fjord: 0, lagoon: -4, storm: '31', moon: 9 }, mem: [1] };
     await store(page, JSON.stringify(bad));
     expect(await kept()).toEqual(START);
-    await store(page, '{"v":2,"map":["fjord"],"kind":{},"level":["low"],"best":{"fjord":1e999,"storm":null},"mem":"x"}');
+    await store(page, '{"v":2,"course":2,"map":["fjord"],"kind":{},"level":["low"],"best":{"fjord":1e999,"storm":null},"mem":"x"}');
     expect(await kept()).toEqual(START);
-    await store(page, '{"v":2,"map":"storm","kind":7,"level":"low","by":5,"sound":false,"best":{"fjord":-1,"storm":41.5},"mem":null}');
+    await store(page, '{"v":2,"course":2,"map":"storm","kind":7,"level":"low","by":5,"sound":false,"best":{"fjord":-1,"storm":41.5},"mem":null}');
     expect(await kept()).toEqual({ ...START, map: 'storm', level: 'low', sound: false, best: { storm: 41.5 } });
+    // laps from before the stunts are of other courses; the rest stays
+    await store(page, '{"v":2,"map":"storm","kind":"wild","best":{"storm":61}}');
+    expect(await kept()).toEqual({ ...START, map: 'storm', kind: 'wild' });
     // the first level is Low when Nova's effects are reduced
     await store(page, '{"best":12}');
     expect(await js(page, '{const was=SET.lite;SET.lite=true;const l=drKept().level;SET.lite=was;l}')).toBe('low');
@@ -1475,6 +1491,7 @@ bodies.push(['no WebGL: the card says so and Leave works', async (page, errors) 
   await js(page, "window.__gc=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(k,...a){return k==='webgl2'&&this.id==='gl'?null:__gc.call(this,k,...a);};true");
   try {
     await js(page, 'void drStart()');
+    await press(page);
     await expect.poll(() => state(page), RACING).toBe('fail');
     await expect(page.locator('#drift #fail h2')).toHaveText('This PC cannot start 3D graphics (WebGL) here.');
     await expect(button(page, 'Start again')).toBeHidden();
@@ -1593,10 +1610,11 @@ bodies.push(['an error while it loads, on hold and coming back: the board, the t
     if (next) {
       await racing(page);
       await page.keyboard.press('Escape');
-    } else await expect.poll(() => js<boolean>(page, '!!DR.race'), { ...RACING, intervals: [20] }).toBe(true);
+    } else await starting(page);
     await js(page, "window.__sc=structuredClone;window.structuredClone=()=>{throw new Error('asked for by a test');};true");
     try {
-      if (next) await page.locator('#drift #pause').getByRole('button', { name: /^Next map: / }).click();
+      if (next) await page.locator('#drift #pause').getByRole('button', { name: 'Choose another map' }).click();
+      await js(page, 'DR.race.test.race()');
       await over('threw');
       expect(await why(page)).toEqual(['threw']);
     } finally {
@@ -1631,21 +1649,102 @@ bodies.push(['a whole race on each map, from the start to the results', async (p
     await js(page, 'void drStart()');
     const maps: string[] = [];
     for (let i = 0; i < 3; i++) {
+      await press(page, MAPS[i]);
       await racing(page);
       maps.push((await info(page)).map);
       await js(page, 'DR.race.test.finish()');
       await expect.poll(() => state(page), RACING).toBe('done');
       await expect(page.locator('#drift #res h2')).toHaveText(/^You (won|finished [2-6](nd|rd|th))$/);
       await expect(page.locator('#drift #res li')).toHaveCount(6);
-      if (i < 2) await page.locator('#drift #res').getByRole('button', { name: /^Next map: / }).click();
+      if (i < 2) await page.locator('#drift #res').getByRole('button', { name: 'Choose another map' }).click();
     }
-    expect([...maps].sort()).toEqual(MAPS);
+    expect(maps).toEqual(MAPS);
     const { best } = await stored(page);
     expect(Object.keys(best).sort()).toEqual(MAPS);
   } finally {
     await js(page, 'drStop()');
     await forget(page);
   }
+  expect(errors).toEqual([]);
+}]);
+
+/* ---- the start screen ---- */
+bodies.push(['Ctrl+Shift+G and Enter: a race, and no key of it reaches the terminal', async (page, errors) => {
+  await ready(page);
+  await page.keyboard.press('Control+Shift+KeyG');
+  await starting(page);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => state(page), RACING).toBe('race');
+  expect(await js(page, '[DR.race.info().map,__sent]')).toEqual(['lagoon', '']);
+  await js(page, 'drStop()');
+  await forget(page);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Esc on the start screen: the board, and the keys back in the same terminal', async (page, errors) => {
+  await ready(page);
+  await page.keyboard.press('Control+Shift+KeyG');
+  await starting(page);
+  await page.keyboard.press('Escape');
+  expect(await left(page)).toEqual(NOTHING);
+  await back(page);
+  expect(await inTerm(page)).toBe(true);
+  expect(await js(page, '__sent')).toBe('');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a Claude that waits shows over the start screen: Go to it and back, then Not now', async (page, errors, w, at) => {
+  await ready(page);
+  const [name] = PROJECTS[w];
+  await codex(page, '__x', at(name));
+  await js(page, 'void drStart()');
+  await starting(page);
+  await page.keyboard.press('ArrowLeft');
+  await asks(page, '__x');
+  await card(page, 'Codex is asking', `Codex in ${name} needs an answer from you.`);
+  await button(page, 'Go to it').click();
+  expect(await js(page, '[DR.st,front===__x]')).toEqual(['hold', true]);
+  await answered(page, '__x');
+  await page.locator('#drift-btn').click();
+  expect(await js(page, '[DR.st,DR.race.info().state,DR.race.info().map]')).toEqual(['up', 'start', 'storm']);
+  await asks(page, '__x');
+  await expect.poll(() => state(page)).toBe('ask');
+  await button(page, 'Not now').click();
+  await js(page, 'ckPaint();drNeed();true');
+  expect(await state(page)).toBe('start');
+  await js(page, 'drStop()');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Nova AI on the start screen: her action puts it on hold, and Enter rests when she starts Drift', async (page, errors) => {
+  await ready(page);
+  // the clock stands still, so the moment in which Enter rests is not over
+  await freeze(page);
+  await nova(page, 'nova_action', { id: 'app.drift' });
+  await starting(page);
+  await page.keyboard.press('Enter');
+  expect(await state(page)).toBe('start');
+  await clockOn(page);
+  await nova(page, 'nova_tool', { tool: 'zoom', args: '{"what":"reset"}' });
+  expect(await js(page, '[DR.st,DR.race.info().state]')).toEqual(['hold', 'held']);
+  await js(page, 'drBack()');
+  expect(await state(page)).toBe('start');
+  await js(page, 'drStop()');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Settings over the start screen and closed again: still there, and Enter races', async (page, errors) => {
+  await ready(page);
+  await js(page, 'void drStart()');
+  await starting(page);
+  await js(page, 'openPrefs();true');
+  expect(await state(page)).toBe('start');
+  await js(page, 'closePrefs(true);true');
+  expect(await js(page, '[DR.st,DR.race.info().state]')).toEqual(['up', 'start']);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => state(page), RACING).toBe('race');
+  await js(page, 'drStop()');
   expect(errors).toEqual([]);
 }]);
 
@@ -1759,7 +1858,8 @@ test.describe('Drift in the demo', { tag: ['@demo', '@drift'] }, () => {
     await js(page, `(TT_DEMO_MS=150,document.querySelector('.banner')?.remove(),[...tiles].forEach(t=>closeTile(t)),
       teamStart(DEMO_TOP+'/pixel-notes','A login that holds',{manager:'claude',builder:'claude',reviewer:'claude'},0,'',null,{lim:{builders:2,reviewers:1,all:6}}).then(()=>1))`);
     await js(page, 'void drStart()');
-    await card(page, 'Your team needs you', 'Builder 2 waits for you. The race waits.');
+    // it asks over the start screen: no race waits yet
+    await card(page, 'Your team needs you', 'Builder 2 waits for you.');
     const team = async () => {
       await button(page, 'Go to it').click();
       expect(await js(page, 'DR.st')).toBe('hold');
@@ -1771,9 +1871,9 @@ test.describe('Drift in the demo', { tag: ['@demo', '@drift'] }, () => {
     await js(page, "teamMode('min');drBack()");
     expect(await state(page)).toBe('ask');
     await team();
-    // raced on: that question stays quiet, and one behind it still pauses the race
+    // put aside: that question stays quiet, and one behind it still pauses the race
     await js(page, 'drBack()');
-    await button(page, 'Resume the race').click();
+    await button(page, 'Not now').click();
     await racing(page);
     await js(page, 'ttPaint();true');
     expect(await state(page)).toBe('race');
