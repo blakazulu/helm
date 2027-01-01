@@ -13,7 +13,7 @@ const KEYS=[
   {id:'app.control',k:['Ctrl','Shift','M'],d:'Open or close the Control center',s:'Machine, Android, scheduled jobs and watches. Works from a terminal too'},
   {id:'app.sidebar',k:['Ctrl','B'],d:'Fold the sidebar to the rail and back',s:'Not while a terminal, the editor or a text field has the keys. A hidden sidebar comes back as it was'},
   {id:'app.side-hide',def:'Ctrl+Shift+KeyB',d:'Hide the sidebar completely and bring it back',s:'No rail either, so the board takes the whole width. The arrow at the middle of the left edge brings it back too. Works from a terminal too'},
-  {id:'app.drift',def:'Ctrl+Shift+KeyG',d:'Start or stop Drift',s:'A game behind the windows. Mouse only; it pauses when Claude needs you. Works from a terminal too'},
+  {id:'app.drift',def:'Ctrl+Shift+KeyG',d:'Start or stop Drift',s:'A 3D boat race with weapons. It pauses when Claude needs you. Works from a terminal too'},
   {id:'app.nova',def:'Ctrl+Shift+KeyY',d:'Minimize Nova AI or break her out',s:'Minimize rests her small in her circle at the bottom, Break NOVA out puts her on the board. Works from a terminal too'},
   {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova AI',s:'Like a click on NOVA AI or on Nova AI; a hidden Nova AI stays hidden and still talks. Works from a terminal too'},
   {id:'nova.dock',def:'Ctrl+Shift+Comma',d:"Show or hide Nova AI's dock (her chips)",s:'The chips and cards Nova AI shows, beside her circle. Works from a terminal too'},

@@ -274,7 +274,8 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
     await js(page, '(async()=>{await fullSet(true);return 1})()');
     await expect.poll(() => win(page, 'isFullscreen')).toBe(true);
     await js(page, "void openPrefs('appearance',true)");
-    expect(await sheet()).toEqual({ scrim: 0, off: 0 });
+    // the page hears of full screen a moment after the window is
+    await expect.poll(sheet).toEqual({ scrim: 0, off: 0 });
     await js(page, 'void closePrefs(true)');
     await plain(page, 'app');
     expect(app.consoleErrors).toEqual([]);

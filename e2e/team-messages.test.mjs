@@ -665,7 +665,7 @@ const wire = (fails = () => false) => {
   const said = [], x = team(), tiles = [];
   for (const a of x.S.agents) tiles.push((a.t = { aid: a.id, tmKey: 'k', tmRole: 'x', tmHold: null, el: { classList: { contains: () => false } } }));
   const desktop = { nova: { teamReply: (id, n, text, error) => { if (fails(id)) return Promise.reject(new Error('disk')); said.push([id, n, text, error]); return Promise.resolve(); } } };
-  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';function ttSave(){}return{TM,tmCall,tmSay,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
+  const P = new Function('TMR', 'tiles', 'desktop', 'log', 'IN_TAURI', part('136-agents-ask.js') + part('3241-a-team-with-several-builders.js') + ';function ttSave(){}function drNeed(){}return{TM,tmCall,tmSay,ttSend,set:x=>{TT=x;}};')(TMR, tiles, desktop, { debug() {}, info() {}, warn() {} }, true);
   P.set(x.S);
   return { ...P, ...x, said, call: (id, n, tool, args = {}) => P.tmCall({ id, n, key: 'k', tool, args }), of: (n) => said.filter((s) => s[1] === n) };
 };

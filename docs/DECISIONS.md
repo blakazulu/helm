@@ -205,6 +205,8 @@ How to read it:
 
 ## Drift, a game behind the windows (round 19)
 
+(Replaced on 2026-12-31 by "Drift, a 3D boat race", at the end of this file. The game below is gone.)
+
 - The user often watches the board while agents work and asked for a game in the background, with the sidebar folded. Four were mocked (`mockups/round19`): two hands-on (Drift, a boat among the windows; Bug hunt, clicking bugs) and two to glance at (Reef, a fish per Claude window; Night sky, stars from finished tasks). **Picked: Drift** (2026-12-01, the user).
 - The windows are islands. Mouse only: it never takes the keys. Started from its button at the end of the bar or Ctrl+Shift+G (can be changed); it folds the sidebar and unfolds it when it stops, only if it folded it.
 - **A Claude window waiting on the user pauses it.** Only the water dims, so the user answers in the window; Go to it jumps there, and only Resume goes on.
@@ -285,7 +287,7 @@ How to read it:
 - **How to hide:** **Ctrl+Shift+B** (changeable, works from a terminal too), and **Hide sidebar** in the right-click menu of the sidebar (its header and other parts without a menu of their own, and the app's empty-space menu), of the rail and of the peek. Nova's top bar has no sidebar button, so there is no menu there.
 - **How to bring it back:** the arrow tab, Ctrl+Shift+B, or Ctrl+B. **Ctrl+B on a hidden sidebar brings it back as it was** (it does not also fold or unfold it); the next Ctrl+B folds or unfolds as always.
 - **The arrow tab:** a small glass tab on the window's left edge, at the middle. It fades in (150 ms ease-out, with a 6 px slide; reduced motion: the fade only) once the pointer has rested 140 ms in a strip 14 px wide over the middle 40% of the height, and goes 220 ms after the pointer left. The strip is not an element, so it never covers a window's edge; while a mouse button is held (a window being moved or resized) and while a file is dragged the tab never shows, so drops at the left edge work.
-- **While hidden:** the Claude list (Ctrl+Shift+L) opens from the sidebar shown as a peek over the board, which closes with the list, and the sidebar stays hidden; a project picked in a popover opens in that peek too. The keys into the file list (Ctrl+Shift+E) and a reset of the sidebar's width (Nova AI can ask for one) bring the sidebar back open. The peek's own button (Keep the sidebar open) and Ctrl+B in a peek make it the open sidebar. Drift leaves a hidden sidebar hidden.
+- **While hidden:** the Claude list (Ctrl+Shift+L) opens from the sidebar shown as a peek over the board, which closes with the list, and the sidebar stays hidden; a project picked in a popover opens in that peek too. The keys into the file list (Ctrl+Shift+E) and a reset of the sidebar's width (Nova AI can ask for one) bring the sidebar back open. The peek's own button (Keep the sidebar open) and Ctrl+B in a peek make it the open sidebar. Drift leaves a hidden sidebar hidden. (That was the old Drift. The boat race lies over the sidebar and does not change it.)
 - **Remembered** across restarts (`canvas-terminal-side`, `hidden`). Under 720 px, where the sidebar slides over the board anyway, hidden does nothing and Ctrl+Shift+B slides the sidebar in and out.
 - **After review (2026-12-07):** **Show in sidebar** (a path's menu) and **Ctrl+click on a folder link** bring a hidden sidebar back first, open, so the row can be seen; the sidebar following the focused window never does. A step of the welcome tour that points at a sidebar button brings a hidden sidebar back (it stays), and the tour no longer points at a button that is out of sight (also not in the rail state). The arrow tab never answers a pointer that is on a window standing at the board's left edge or on its resize edge; the few pixels left of the window still bring it. The fade is only for hiding and coming back: a fold that swings a little under the rail's width looks as it always did.
 - **Nova AI:** `app.side-hide` is one of its actions ("hide the sidebar", "bring the sidebar back"); it says where it left the sidebar.
@@ -1238,3 +1240,57 @@ Mockup: `mockups/round115/a-drop-decides.html` (not committed). The user liked t
 - **A window's own edge sizes only that window**; the handle between two sizes both.
 - **Free** in the Arrange menu turns the layout off with every window as it is.
 - Chosen while building, not asked: Escape calls a drag off; no throw while a layout is on; a filled window dragged by its bar takes its own size again; Free is Ctrl+Shift+F8 (F7 is the browser); a new window still gets a spot of its own, not somebody's empty one; closing a moved window gives its spot to its neighbor.
+
+## Drift, a 3D boat race (rounds 116 to 119, the user, 2026-12-31)
+
+Design: `docs/superpowers/specs/2026-12-31-drift-boat-race-design.md`. Mockups: `mockups/round116/` to `round119/` (playable, not committed). This replaces "Drift, a game behind the windows".
+
+**Why:** the user found Drift boring, a small flat boat that collects lights with the mouse. They asked for a real 3D boat race with procedural terrain, planar reflections, volumetric light, particles, detailed models and PBR materials, which hides the sidebar and is played with the keyboard.
+
+**The rounds:**
+
+- **116:** three coasts: a gorge at golden hour, an atoll by day, a wreck in a night storm.
+- **117:** each coast with its own map, and random weapons picked up from crates and fired. The user kept all three coasts.
+- **118:** funny weapons and obstacles.
+- **119:** every race draws its own kind, weapons, hazard and special rule. The user's words: "Some runs should have this, some should have totally awesome weapons, be random and unique about it". After this round it was fun enough to design for Nova.
+
+**The user's decisions:**
+
+1. The race replaces Drift. The old game goes away completely, its best score included.
+2. It keeps the name Drift. Drifting is how the boost fills.
+3. Approach A: its own file inside Nova, loaded the first time it starts.
+4. All three coasts stay, each with its own map.
+5. Random weapons picked up from crates and fired, with funny weapons and obstacles.
+6. Each race draws its own kind, weapons, hazard and special rule.
+7. It hides the board and the sidebar and uses the keyboard.
+8. The user may race on without answering: the question that was shown stays quiet, the next one pauses the race again. (The old Drift made the user answer first.)
+9. The design is approved.
+10. A race on hold may keep its memory until the user returns to it or closes Nova (the user, 2027-01-01). Measured in the demo: about 430 MB, plus about 450 MB of video memory.
+
+**The designer's calls, shown in the design and not changed:**
+
+- The top bar stays visible in the app, so Nova can be moved, minimized and closed.
+- The board fades back as one piece; no window is moved.
+- A finished agent and a toast show without pausing the race.
+- Codex windows and teams pause the race too.
+- Nova AI's actions put the race on hold instead of being refused.
+- Q is a second boost key, because five presses of Shift open Windows' Sticky Keys question.
+- The race plays at a quarter of its volume during a talk with Nova AI.
+- Best laps are remembered between starts; ghost boats are not.
+
+**The builder's calls, not yet seen by the user** (decided while building):
+
+- The older team of three, and an agent that asks to use a website or wants a helper, pause the race too.
+- "Resume the race" quiets every question that waits at that moment, also those the card only counted.
+- All open questions of a team count, not only the oldest.
+- An agent that opens a window by itself (a saved mockup, for example) opens it under the race with a toast. Only the user's own jump puts the race on hold.
+- After any hold, also the user's own "Go to it", plain keys do nothing for 0.8 s, so a race key never answers a question or lands in a terminal. The same when Nova AI ends the race or it fails. When the user leaves it with their own key or click, what they type next counts at once.
+- A card that opens by itself (a question, "Answered", a failure, the results, the pause after Nova lost the keyboard) takes no Enter, Space or Esc for 0.8 s, and none of a key that was already down until it is let go. The pause menu that the user opens with Esc answers at once, and a mouse click always does.
+- Tab goes round the buttons of a card and does nothing while racing.
+- A menu of the top bar lies over the race and has the keys that work it. No race starts or comes back under the tour or the setup wizard.
+- With reduced motion the camera does not tilt with the boat, and the cockpit camera does not nod with it.
+- A terminal that came to the front during a race has the keys after it; any other window leaves them where they were.
+- Nova AI: a web look-up keeps the race up when she searches with the Tavily key (she says the answer, the results wait in the Web card). With Gemini's own Google Search her card still puts it on hold. A plan step waits while a race is up, unless it is one of the tools that only look.
+- The Browser button puts the race on hold, and so do the tour and the items of the NOVA AI menu that show something on the board.
+- Where Drift cannot start (the setup is open, for example) its button and its key say why.
+- A question also comes over a failure card, with "Not now" in place of "Resume the race".

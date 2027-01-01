@@ -95,7 +95,8 @@ function webPaint(b){
      the next frame's repaint, once laid out */
   if(on){
     if(!root.isConnected)nsPaintSoon('web');
-    else if(getComputedStyle(root.querySelector('.ns-wb-p')).display!=='none')on.x.seen=true;
+    /* nobody sees it under a race: it stays unread until the board is back (drUncover paints it again) */
+    else if(!DR?.up&&getComputedStyle(root.querySelector('.ns-wb-p')).display!=='none')on.x.seen=true;
   }
   webKeep(b,()=>{
     root.querySelector('.ns-wb-un').textContent=webUnreadText();

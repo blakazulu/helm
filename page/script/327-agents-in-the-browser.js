@@ -72,12 +72,12 @@ function brMay(t,site){
     const host=site.replace(/^https?:\/\//,''),n=tmName(t),el=document.createElement('div');el.className='tm-ask br-ask';el.setAttribute('role','group');
     el.innerHTML='<b></b><p></p><div class="tm-b"><button class="mini pri" data-bk="yes">Yes</button><button class="mini" data-bk="always">Always on this site</button><button class="mini txt" data-bk="no">No</button></div>';
     el.querySelector('b').textContent=`Let ${n} use the browser on ${host}?`;el.querySelector('p').textContent=TMR.SITE_MAY;el.setAttribute('aria-label',el.querySelector('b').textContent);
-    const end=ok=>{el.remove();t.brCard=null;t.tmWait=false;ckDot(t);res(ok);};
+    const end=ok=>{el.remove();t.brCard=null;t.tmWait=false;ckDot(t);drNeed();res(ok);};
     t.brCard=()=>end(false);
     el.addEventListener('pointerdown',e=>e.stopPropagation());
     /* only the user's own click (Nova AI's press is refused too, NOVA_PRESS_NEVER) */
     el.addEventListener('click',e=>{const k=e.target.closest('[data-bk]')?.dataset.bk;if(!k||!e.isTrusted&&IN_TAURI)return;end(said(k));});
-    t.el.appendChild(el);t.tmWait=true;ckDot(t);tmNote(t,n+' wants to use the browser');});}
+    t.el.appendChild(el);t.tmWait=true;t.tmWaitAt=Date.now();ckDot(t);drNeed();tmNote(t,n+' wants to use the browser');});}
 /* ---- its steps, as a list at the top of its window (round 91 D): each one as it starts, ticked once done. In memory
    only, gone when the agent is done with the page; a password shows as its field's name only ---- */
 const BR_STEPS=60;

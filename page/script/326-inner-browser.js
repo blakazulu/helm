@@ -164,7 +164,8 @@ function brOpen(on){
       if(side.br)t.off=(t.off||0)+t.x-w.x;t.x=w.x;t.y=w.y;place(t);}}}
   if(side.br){if(LAY.mode)layRefit();sideKick();}
   brPaint();brPlace();brLook(true);svSync();drawLinks();}
-const brToggle=()=>{brOpen(!BR.open);if(BR.open&&BR.cur&&!BR.cur.id&&!BR.cur.url)BR.el.querySelector('.br-url').focus();log.info('browser',BR.open?'opened':'closed');};
+/* a race lies over the panel (the globe in the top bar is above it): it goes on hold first, and a panel that is open under it stays */
+const brToggle=()=>{const stay=DR?.up&&BR.open;drHold('browser');if(stay)return;brOpen(!BR.open);if(BR.open&&BR.cur&&!BR.cur.id&&!BR.cur.url)BR.el.querySelector('.br-url').focus();log.info('browser',BR.open?'opened':'closed');};
 function brClick(e){
   const b=e.target.closest('[data-br]');if(!b)return;const k=b.dataset.br,t=BR.cur;
   if(k==='tab')brShow(b._t);else if(k==='x')brClose(b.closest('.br-t')._t);else if(k==='new')brNew();
@@ -223,7 +224,7 @@ function brOver(){
   const a=BR.stage.getBoundingClientRect();if(a.width<2)return false;
   for(const h of [document.body,app])for(const c of h.children){if(!brAbove(c))continue;
     const r=c.getBoundingClientRect();if(r.width<4||r.height<4||r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom)continue;
-    const s=getComputedStyle(c);if(s.visibility!=='hidden'&&s.display!=='none'&&(s.opacity!=='0'||c.matches('.on,.menu,.pf-scrim')))return true;}
+    const s=getComputedStyle(c);if(s.visibility!=='hidden'&&s.display!=='none'&&(s.opacity!=='0'||c.matches('.on,.menu,.pf-scrim,#drift')))return true;}
   return false;}
 /* asked when such an element comes, goes or changes; again when its own movement is over */
 const brLT=[];

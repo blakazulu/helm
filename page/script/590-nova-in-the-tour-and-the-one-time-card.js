@@ -37,8 +37,8 @@ async function onbNovaSave(){
 /* the tour shows Nova AI for its step without changing what the user picked (see novaApply) */
 function novaHold(on){NOVA.held=!!on;if(on&&(NOVA.live||NOVA.starting))novaStop();novaApply();}
 const NOVA_INTRO_WAIT=3000,NOVA_INTRO_TRIES=20;
-/* something open that the card must not cover */
-const novaIntroBusy=()=>!!(ONB||dialogOpen||menu||MC.drop||UG.card||document.querySelector('.prefs,.dlg,.menu,.gpop.on,.cpop.on,.rpeek.on,.spot.on,.cap-win'));
+/* something open that the card must not cover, or a race */
+const novaIntroBusy=()=>!!(ONB||DR?.up||dialogOpen||menu||MC.drop||UG.card||document.querySelector('.prefs,.dlg,.menu,.gpop.on,.cpop.on,.rpeek.on,.spot.on,.cap-win'));
 /* true when it showed the card; tries counts the waits so far (a later try is scheduled while something is open) */
 async function novaIntroMaybe(force,tries=0){
   clearTimeout(NOVA.introT);NOVA.introT=0;

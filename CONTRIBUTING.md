@@ -43,7 +43,8 @@ If you work inside an installed Nova, never stop it by name (`taskkill /IM nova.
 | Path | What it is |
 | --- | --- |
 | `page/` | The whole front end, as part files (order in `page/order.txt`, joined by `tools/stitch.mjs`): styles, markup and one script. |
-| `lib/` | xterm.js and markdown-it, built into Nova: the published files, unchanged, with their MIT licenses (see `lib/README.md`). |
+| `lib/` | What is built into Nova: xterm.js and markdown-it (the published files, unchanged) and Drift's built file, each with its licenses (see `lib/README.md`). |
+| `drift/` | The sources of Drift, the 3D boat race. After a change: `npm install` there once, then `node drift/build.mjs`, which writes `lib/drift/`. |
 | `src-tauri/` | The Windows app: Rust backend, Tauri config, icons, installer hooks. |
 | `src-tauri/vendor/tauri/` | Tauri 2.12.7 with one security patch (see `src-tauri/vendor/NOVA-PATCH.md`). It keeps its own license (MIT or Apache-2.0, files in that folder). |
 | `src-tauri/mods/` | The auto-model and watch mods that Nova can install into Claude Code. |
@@ -84,6 +85,7 @@ node --test e2e/smart/smart.test.mjs e2e/affected.test.mjs      # which tests ru
 node --test tools/stitch.test.mjs tools/build-site.test.mjs     # joining the page, the website's demo
 node --test tools/release-check.test.mjs                        # versions and release notes
 node --test tools/markdown.test.mjs tools/sheets.test.mjs       # Markdown, Excel and CSV previews
+node --test drift/draw.test.mjs tools/drift-file.test.mjs       # Drift's weapon draw, the check for an old built file
 node --test e2e/terminal-lines.test.mjs                         # links in a terminal
 node --test e2e/team-rules.test.mjs e2e/team-messages.test.mjs e2e/team-engine.test.mjs e2e/team-memory.test.mjs
 ```

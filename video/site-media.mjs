@@ -1,6 +1,6 @@
 // Captures the website's clips and stills (site/media/) from the demo: sample data only, nothing from this PC.
 //   node tools/build-site.mjs; node video/site-media.mjs [name ...]
-// Names: agents servers drift hero mockups share icon. No name: all of them. Needs ffmpeg and ffprobe on PATH.
+// Names: agents servers hero mockups share icon. No name: all of them. Needs ffmpeg and ffprobe on PATH.
 // Terminals are drawn without xterm's WebGL addon: in a headless browser at 1.5x or 2x it drew the text too big.
 // Clips are filmed at 1.5x and cropped to the part that matters, so the text can be read on a phone.
 // These are the pictures of the site before the Nova redesign (2026-12-28). The site's pictures and clips now come from
@@ -145,32 +145,6 @@ async function servers() {
   await page.context().close();
 }
 
-/* The boat sails between two windows and picks up a light; then Claude asks, and the game pauses. */
-async function drift() {
-  const page = await newPage(VIEW), P = pointer(page);
-  await clear(page);
-  const b = await boardBox(page);
-  const crop = { x: b.x + (b.w - 720) / 2, y: b.y, w: 720, h: 540 };
-  const left = Math.round(crop.x - b.x);
-  await js(page, `createTerm({cwd:dfull('orbit-api'),x:${left + 10},y:${70},w:300,h:200,type:'git status'})`);
-  await js(page, `openAgent(DEMO_ROOT+'/src',{x:${left + 400},y:${230},w:310,h:300})`);
-  await sleep(300);
-  await js(page, 'drStart()');
-  /* one light where the boat will pass, so every take picks one up */
-  await js(page, `(()=>{DR.boat.x=${left + 80};DR.boat.y=400;DR.boat.vx=DR.boat.vy=0;DR.lights[0].x=${left + 250};DR.lights[0].y=400;return 1})()`);
-  await P.move(crop.x + 120, crop.y + 400, 50);
-  await film('drift', page, crop, async () => {
-    await page.mouse.down();
-    await P.move(crop.x + 340, crop.y + 400, 1500);
-    await P.move(crop.x + 350, crop.y + 180, 1600);
-    await poll(page, 'DR.paused');
-    await page.mouse.up();
-    await sleep(2800);
-  }, { posterAt: 1.2 });
-  console.log('drift score: ' + await js(page, 'DR.score') + ', paused: ' + await js(page, 'DR.why'));
-  await page.context().close();
-}
-
 /* The two opening scenes, at the frame's two shapes. */
 async function hero() {
   for (const [name, width, height] of [['hero-full', 1240, 740], ['hero-narrow', 976, 600]]) {
@@ -218,7 +192,6 @@ try {
   if (want('icon')) icon();
   if (want('agents')) await agents();
   if (want('servers')) await servers();
-  if (want('drift')) await drift();
   if (want('hero')) await hero();
   if (want('mockups')) await mockups();
   if (want('share')) await share();

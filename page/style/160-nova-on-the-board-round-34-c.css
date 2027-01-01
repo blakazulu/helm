@@ -135,14 +135,14 @@
    bottom of the app, its width). With the cockpit open too it sits just left of it; a board too narrow for both
    leaves the cockpit in front. In #surface over the windows, the bar of windows and the demo's banner, under
    menus, toasts and Settings ---- */
-.nd{position:absolute;z-index:41;outline:none;display:flex;flex-direction:column;border-radius:16px;background:light-dark(rgba(250,250,251,.92),rgba(32,32,40,.84));
+aside.nd{position:absolute;z-index:41;outline:none;display:flex;flex-direction:column;border-radius:16px;background:light-dark(rgba(250,250,251,.92),rgba(32,32,40,.84));
   backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
   box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px var(--sh600),0 30px 80px var(--sh550);
   transition:opacity 220ms var(--out),transform 320ms var(--out);
   --ok:light-dark(#1a7839,#5fe08a);--ok-bg:rgba(48,209,88,.13);--bad:light-dark(#d11505,#ff8a80);--bad-bg:rgba(255,69,58,.15);--ask:light-dark(#985d04,#ffb340);--ask-bg:rgba(255,159,10,.15);--nudge:#a9a7ff;--nudge-bg:rgba(94,92,230,.2)}
-/* aside.nd: the panel only (the Ship sheet's flow draws its branch boxes as .nd too); it ends 12 px above the Nova AI hub while docked (--hubgap, 315) */
+/* aside.nd: the panel only (a note's dot and the Ship sheet's branch boxes are .nd too); it ends 12 px above the Nova AI hub while docked (--hubgap, 315) */
 aside.nd{top:0;right:0;bottom:var(--hubgap,0px);width:calc(340px*var(--k));max-width:100%;transform-origin:100% 50%}
-html.lite .nd{backdrop-filter:none;-webkit-backdrop-filter:none;background:light-dark(#fafafb,rgb(32,32,40))}
+html.lite aside.nd{backdrop-filter:none;-webkit-backdrop-filter:none;background:light-dark(#fafafb,rgb(32,32,40))}
 .nd.pre{opacity:0;transform:translateX(18px) scale(.97)}
 /* the cockpit open as well: this one stands left of it (a board too narrow for both lets the cockpit cover it) */
 .app:has(.ck-panel.on) aside.nd{right:calc(352px*var(--k));max-width:max(calc(100% - 352px*var(--k)),calc(240px*var(--k)))}

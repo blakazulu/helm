@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { mute } from '../fixtures/mute';
 
 /*
  * The Nova AI hub (round 73 C, mockups/round73/c-nova-hub.html): the bar, Nova AI and her chips become one dock seated on
@@ -124,7 +125,7 @@ const frame: [string, Body][] = [
  */
 const wing: [string, Body][] = [
   [
-    'Layouts is an icon button that opens the layouts menu upward, Drift an icon that toggles Drift',
+    'Layouts is an icon button that opens the layouts menu upward, Drift an icon that starts the race',
     async (page, errors) => {
       await ready(page);
       await reset(page);
@@ -142,9 +143,12 @@ const wing: [string, Body][] = [
       const d = await js<{ text: string; title: string; w: number }>(page, "(()=>{const b=document.querySelector('#hub #drift-btn');return{text:getComputedStyle(b).fontSize,title:b.dataset.tip,w:b.getBoundingClientRect().width}})()");
       expect(d.text).toBe('0px');
       expect(d.title).toMatch(/^Drift/);
+      await mute(page);
+      await js(page, 'DR.test=true');
       await page.locator('#hub #drift-btn').click();
-      await expect.poll(() => js<boolean>(page, '!!DR?.on')).toBe(true);
-      await page.locator('#hub #drift-btn').click();
+      await expect.poll(() => js<boolean>(page, '!!DR?.up')).toBe(true);
+      // the race covers the button now: the shortcut leaves it
+      await page.keyboard.press('Control+Shift+KeyG');
       await expect.poll(() => js<boolean>(page, '!DR?.on')).toBe(true);
       expect(errors).toEqual([]);
     },

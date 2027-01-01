@@ -236,7 +236,9 @@ function novaEnded(reason){
   if(PF.el&&(PF.cur==='novaapi'||PF.cur==='nova'))novaUsageRead();
   /* an approval belongs to its talk; the tour asked for in it starts now that Nova AI is quiet */
   const tour=NAP.tourAfter;Object.assign(NAP,{apr:null,cap:null,talking:false,talkEnd:-1e9,tourAfter:false});
-  if(tour)setTimeout(()=>{if(!dialogOpen&&!ONB)HK_RUN['app.tour']();},400);
+  /* never over a race, or in the next talk: it waits for the board */
+  const go=()=>{if(DR?.up||NOVA.live||NOVA.starting)setTimeout(go,1000);else if(!dialogOpen&&!ONB)HK_RUN['app.tour']();};
+  if(tour)setTimeout(go,400);
 }
 /* ends the running session (or a sample): NOVA.live goes false with its ended event. Rust answers whether anything
    ran: false while the page still shows a session (not one still starting) means no ended will come, so the page
@@ -386,19 +388,21 @@ function novaMenu(x,y,from){
   /* the item does what its label said, by the state at the click: a talk that ended meanwhile is not started again
      from "End the talk", nor a second one from "Start a talk" */
   const talk=()=>{if((NOVA.live||NOVA.starting||!!NOVA.demo)===live)novaBtnClick('menu');else log.info('nova','menu talk item out of date');};
+  /* what shows on the board puts a race that is up on hold first, or it would open under it */
+  const seen=f=>e=>{drHold('menu');f(e);};
   const items=[[live?'■':'●',live?'End the talk':'Start a talk',live?'#FF5F57':C,talk,hkSub('nova.talk'),'nova.talk'],
-    ['◐',shown?'Minimize':'Break NOVA out',G,()=>novaKey(),hkSub('app.nova')]];
+    ['◐',shown?'Minimize':'Break NOVA out',G,seen(()=>novaKey()),hkSub('app.nova')]];
   const checks=[['❝','Show what you and Nova AI say',SET.novaCaps!==false,()=>{SET.novaCaps=SET.novaCaps===false;store.set('canvas-terminal-settings',SET);pfSync();novaApply();
     log.info('nova','captions',{on:SET.novaCaps!==false,from:'menu'});}]];
   /* the chime is in Settings > Nova AI (Tell me when it is done) and on its key, nova.chime (slice 3, ruling 8) */
   if(IN_TAURI&&NWK.known&&NWK.installed)checks.push(['◉',NWK_LABEL,NWK.on,()=>novaWakeSet(!NWK.on)]);
   /* What Nova AI did (round 47 A): the activity list beside her, its hint this talk's turns */
   /* Nova AI's dock (the visual surface): show or hide it, and put its layout back */
-  const dock=[[NS_IC.dock,'Dock: show or hide',G,()=>nsSetHidden(!NS.S.hidden,'nova'),hkSub('nova.dock')],[NS_IC.reset,'Reset the dock layout',G,()=>nsReset()]];
+  const dock=[[NS_IC.dock,'Dock: show or hide',G,seen(()=>nsSetHidden(!NS.S.hidden,'nova')),hkSub('nova.dock')],[NS_IC.reset,'Reset the dock layout',G,seen(()=>nsReset())]];
   /* her cards by hand (To-dos, Timers and reminders): no talk needed to reach them */
-  const hand=nsHandItems();
+  const hand=nsHandItems().map(([g,l,c,f])=>[g,l,c,seen(f)]);
   const m=openMenu(x,y,{title:'Nova AI',noShells:true,groups:[{items},{items:checks.map(([g,l,on,fn])=>[g,l,G,fn,on?'✓':''])},...(hand.length?[{items:hand}]:[]),{items:dock},
-    {items:[['◷','What Nova AI did',G,()=>ndOpen(),ndSub()],[NK_IC.pulse,'Check Nova AI',G,e=>nkOpen({focus:e?.detail===0&&!NOVA.pressing}),'','nova.check'],['☰','Nova AI settings',G,()=>{PF.last='nova';openPrefs();}]]},...(from==='hub'?[{items:hubBarItems()}]:[])]});
+    {items:[['◷','What Nova AI did',G,seen(()=>ndOpen()),ndSub()],[NK_IC.pulse,'Check Nova AI',G,seen(e=>nkOpen({focus:e?.detail===0&&!NOVA.pressing})),'','nova.check'],['☰','Nova AI settings',G,()=>{PF.last='nova';openPrefs();}]]},...(from==='hub'?[{items:hubBarItems()}]:[])]});
   m.dataset.from='nova-'+from;hubMenuWire(m);
   /* the checked items say so to a screen reader too */
   const on=new Map(checks.map(([,l,v])=>[l,v]));

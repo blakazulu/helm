@@ -21,11 +21,9 @@ const sideW=()=>Math.round(SIDE.w*sk()),railW=()=>Math.round(RAIL_W*sk());
 const sideGone=()=>SIDE.hidden&&!NARROW.matches;
 const sideGap=()=>parseFloat(getComputedStyle(app).columnGap)||12;
 const slotFor=()=>sideGone()?-sideGap():SIDE.collapsed?railW():sideW();
-/* Drift's own hide is never saved, so a Nova closed with the game on starts with the sidebar as the user left it;
-   showing it from anywhere while Drift runs (Ctrl+Shift+B, the arrow tab, the menus) makes the sidebar the user's again */
-const sideSave=()=>{if(DR?.on&&DR.folded&&!DR.own&&!SIDE.hidden)DR.folded=false;
+const sideSave=()=>{
   if(DECK?.on)SIDE.deck={view:DECK.view,top:DECK.top,open:[...DECK.open]};
-  store.set(SIDE_KEY,{w:Math.round(SIDE.w*10)/10,collapsed:SIDE.collapsed,hidden:SIDE.hidden&&!(DR?.on&&DR.folded),...(SIDE.deck?{deck:SIDE.deck}:{})});};
+  store.set(SIDE_KEY,{w:Math.round(SIDE.w*10)/10,collapsed:SIDE.collapsed,hidden:SIDE.hidden,...(SIDE.deck?{deck:SIDE.deck}:{})});};
 const sideBusy=()=>side.moving||side.dragging||!!side.br;
 /* under 720 px the sidebar slides over the board (CSS), so the board's edge never moves */
 const NARROW=matchMedia('(max-width:720px)');
@@ -88,7 +86,7 @@ function setCollapsed(c){if(c===SIDE.collapsed)return;SIDE.collapsed=c;sideSave(
 function onCollapse(){rp.hide(true);closeCPop();hideGit();renderRail();railCur(true);}
 const sideToggle=()=>setCollapsed(!SIDE.collapsed);
 /* hide the sidebar completely, or bring it back as it was (the same spring; what showed fades as on a fold) */
-function setHidden(h){h=!!h;if(h===SIDE.hidden)return;if(DR?.on&&!DR.own)DR.folded=false;SIDE.hidden=h;side.fade=true;sideSave();app.classList.toggle('side-hidden',h);sideGoneSync();onCollapse();stab.sync();sideAim(slotFor());
+function setHidden(h){h=!!h;if(h===SIDE.hidden)return;SIDE.hidden=h;side.fade=true;sideSave();app.classList.toggle('side-hidden',h);sideGoneSync();onCollapse();stab.sync();sideAim(slotFor());
   log.info('side',h?'sidebar hidden':'sidebar shown',{rail:SIDE.collapsed});}
 /* the text size changed: the same widths at the new scale, at once */
 function sideSized(){if(side.dragging)return;SW.on=false;SW.v=0;side.fade=false;SW.x=SW.to=swPrev=slotFor();sideRender();}

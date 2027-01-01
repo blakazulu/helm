@@ -126,7 +126,7 @@ bodies.push(['the catalog: nova_action lists the runnable actions by id and labe
   expect(act.description).not.toContain('side.purge');
   // labels the model can act on, and win.max once (win.fill is the same action)
   expect(act.description).toContain('\nship.open: Open Ship: commit, push and merge');
-  expect(act.description).toContain('\napp.drift: Start or stop Drift, a game');
+  expect(act.description).toContain('\napp.drift: Start or stop Drift, a 3D boat race');
   expect(act.description).toContain('\nwin.max: ');
   expect(act.description).not.toContain('win.fill');
   // Nova AI shows and hides itself (round 43 A: a hidden Nova AI talks on); the tour waits for the talk's end (its Nova AI step holds Nova AI)

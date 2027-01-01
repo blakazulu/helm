@@ -8,6 +8,8 @@ if (-not [System.IO.Path]::IsPathRooted($Out)) { $Out = Join-Path $root $Out }
 $dir = Split-Path $Out -Parent
 if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null }
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node is needed to build the page' }
+& node (Join-Path $PSScriptRoot 'drift-file.mjs')
+if ($LASTEXITCODE -ne 0) { throw 'The built file of Drift is old (see the message above)' }
 $tmp = [System.IO.Path]::GetTempFileName()
 try {
   & node (Join-Path $PSScriptRoot 'stitch.mjs') --out $tmp

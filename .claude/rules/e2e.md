@@ -14,7 +14,7 @@ When and what to run is the testing routine in `CLAUDE.md` (`CONTRIBUTING.md` ha
 `npm run e2e:affected` looks up each changed file in `e2e/areas.json`: `files` (globs, the first that fits wins), `rust` and `html.parts`. `-- --dry` prints the choice and runs nothing.
 
 - A spec asks for itself. The rest of a page part or a Rust module asks for its area tags.
-- These fixtures have tags of their own: `fake-claude.mjs`, `fake-adb.*`, `clipboard.ts`, `explorer.*`, `deck.ts`, `media.ts`, `files/**`, `tui-samples.ts`, `recycle.ts`, `mouse.ts`. **A file that no glob fits runs every area:** the other fixtures (`app.ts`, `sandbox.ts`, `fake-codex.mjs` ...), `playwright.config.ts`, `src-tauri/vendor/**` (see `src-tauri/vendor/NOVA-PATCH.md`), the scripts in `video/` (not `video/site-media.mjs`), and `tools/stitch.test.mjs`, `tools/markdown.test.mjs` and `tools/sheets.test.mjs`.
+- These fixtures have tags of their own: `fake-claude.mjs`, `fake-adb.*`, `clipboard.ts`, `explorer.*`, `deck.ts`, `media.ts`, `files/**`, `tui-samples.ts`, `recycle.ts`, `mouse.ts`, `mute.ts`. **A file that no glob fits runs every area:** the other fixtures (`app.ts`, `sandbox.ts`, `fake-codex.mjs` ...), `playwright.config.ts`, `src-tauri/vendor/**` (see `src-tauri/vendor/NOVA-PATCH.md`), the scripts in `video/` (not `video/site-media.mjs`), and `tools/stitch.test.mjs`, `tools/markdown.test.mjs` and `tools/sheets.test.mjs`.
 - So a new fixture that only some tests use gets a line in `files`. Markdown, `docs/`, `site/` and the other Node tests ask for nothing.
 - Logic that needs no window belongs in a Node test (`node --test`, the list is in `CLAUDE.md`): `e2e/team-*.test.mjs` run the team engine with stand-ins, and `e2e/team-dom.mjs` is a small stand-in for the page.
 
@@ -39,6 +39,7 @@ When and what to run is the testing routine in `CLAUDE.md` (`CONTRIBUTING.md` ha
 - Type text with `typeText(page, text)` (insertText), never `page.keyboard.type`: key presses come out in the user's active layout (Hebrew). `keyboard.press` is for non-text keys only.
 - Wait for the app (terminal echo, prompt, log line), not fixed `waitForTimeout` pauses. Poll page state with `expect.poll(() => page.evaluate(...))`, not `page.waitForFunction` (its in-page polling hits the CSP's no-eval rule).
 - Only `clipboard.spec.ts` writes the Windows clipboard (its helpers retry while another program has it open).
+- A test that starts a Drift race calls `mute(page)` (`e2e/fixtures/mute.ts`) first: the user hears the app's window.
 - Close requests go through one long-lived PowerShell helper (`windowsClose` in `close.spec.ts`) so their timing holds under load.
 - App tests run at most a quarter of the logical processors at once (project `workers`; `NOVA_E2E_APP_WORKERS` overrides). 12 at once kept the machine at 100% CPU and made timing checks flaky. A whole run has 6 workers, app and demo together (`workers` in `playwright.config.ts`, the user's limit): demo tests fill what the app tests leave.
 
@@ -51,4 +52,4 @@ When and what to run is the testing routine in `CLAUDE.md` (`CONTRIBUTING.md` ha
 
 ## Tauri CLI
 
-`.taurignore` hides `e2e/` from the Tauri CLI; without it the CLI takes `e2e/package.json` for the front-end folder and `beforeBuildCommand` fails.
+`.taurignore` hides `e2e/` and `drift/` from the Tauri CLI; without it the CLI takes their `package.json` for the front-end folder and `beforeBuildCommand` fails.

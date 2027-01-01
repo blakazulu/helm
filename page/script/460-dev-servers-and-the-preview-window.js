@@ -666,6 +666,6 @@ async function svMockOpen(top,dir,file){
   else{t=openPreview({top,mock:dir,file});await t.pv.mocked;}
   if(!tiles.includes(t))return null;
   if(file)svPvMockClick(t,file,true);else svPvChrome(t);
-  jump(t);return t;
+  jumpLate(t);if(DR?.up)toast('A new mockup in '+baseName(top)+' is open under the race');return t;
 }
 

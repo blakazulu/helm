@@ -43,7 +43,7 @@ const says = (hooks) => new Function('CK', 'IN_TAURI', [/^const tmRests=.*$/m, /
 /* the approval of part 660 itself, with a clock of its own. yes(text): Nova AI stops speaking, and a second later the user says that */
 const approving = () => {
   const src = part('660-nova-acts-tools.js'), of = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from))), k = { t: 1000 };
-  const A = new Function('performance', 'NOVA', 'novaLeft', 'wsAutoState', 'memHeard', 'ckSleep', of('const NAP=', '/* generic subject words') + of('const NOVA_HE=', 'async function novaMatch(') + of('const NOVA_PLAN_MAX', "/* one 'tool' event") + ';return{NAP,novaApprove,novaHeard,novaSpoke,novaAprOpen,novaResult,novaVerbsOf};')({ now: () => k.t }, { sess: 1 }, () => 0, () => {}, () => {}, async () => {});
+  const A = new Function('performance', 'NOVA', 'novaLeft', 'wsAutoState', 'memHeard', 'ckSleep', 'drHold', of('const NAP=', '/* generic subject words') + of('const NOVA_HE=', 'async function novaMatch(') + of('const NOVA_PLAN_MAX', "/* one 'tool' event") + ';return{NAP,novaApprove,novaHeard,novaSpoke,novaAprOpen,novaResult,novaVerbsOf};')({ now: () => k.t }, { sess: 1 }, () => 0, () => {}, () => {}, async () => {}, () => {});
   return { ...A, k, yes: (text) => { k.t += 10; A.novaSpoke('speaking'); k.t += 10; A.novaSpoke('listening'); k.t += 1000; A.novaHeard(text, true); k.t += 10; } };
 };
 /* a broken rule must fail the test even where the engine catches what git throws */
@@ -184,6 +184,10 @@ function world(opts = {}) {
     hkHint: (b) => { b.dataset.tip = b.dataset.tl + ' (its keys)'; b.setAttribute('aria-keyshortcuts', 'its keys'); },
   };
   const P = {
+    /* the boat race (part 770): none is up here */
+    drNeed() {}, drHold() {},
+    /* the lines between the windows of a layout (part 3221): none here */
+    layLineEls: [], layLinesZ() {},
     /* the hooks' files as they are now (w.hooks), which the real one (part 440) reads the same way; w.deaf: they cannot be read */
     ckHooksRead: async () => { w.reads440 = (w.reads440 ?? 0) + 1; await w.reading?.(); if (w.deaf) return; for (const t of tiles) w.E.turns(t, w.hooks.get(t.aid)); return true; }, CK: { hooks: w.hooks }, TMR, tiles, REAL: !opts.demo, IN_TAURI: true, TEAM: null, TM: { free: false }, TM_STUCK: 3, SESSION_ID: /^s\d+$/, desktop: { nova: mine, fs: { exists: async () => !w.away } },
     log: { debug: (...a) => w.logs.push(a), info: (...a) => w.logs.push(a), warn: (...a) => { w.logs.push(a); calls.push('WARN ' + a[1]); } }, Date: { now },
@@ -3078,7 +3082,7 @@ test("the orchestrator's own first prompt: the question is there while the team 
 /* part 135's own reading of a Codex window, with a clock of its own: hook, title and edge are what comes in, go(ms) lets time pass */
 const codexWin = () => {
   const src = part('135-ai-agents.js'), c = { now: 100000 }, later = new Map(); let n = 0;
-  const f = new Function('SESSION_ID', 'saveLayout', 'ttHeard', 'ttAskedAt', 'ckDot', 'svPaint', 'log', 'aiNote', 'Date', 'setTimeout', 'clearTimeout', src.slice(src.indexOf('function aiHook('), src.indexOf('function aiNote(')) + ';return{aiHook,aiTitle,aiEdge};')(/^$/, () => {}, () => {}, () => 0, () => {}, () => {}, { debug() {} }, () => {}, { now: () => c.now }, (f, ms) => (later.set(++n, [c.now + ms, f]), n), (id) => later.delete(id));
+  const f = new Function('SESSION_ID', 'saveLayout', 'ttHeard', 'ttAskedAt', 'ckDot', 'svPaint', 'log', 'aiNote', 'drNeed', 'Date', 'setTimeout', 'clearTimeout', src.slice(src.indexOf('function aiHook('), src.indexOf('function aiNote(')) + ';return{aiHook,aiTitle,aiEdge};')(/^$/, () => {}, () => {}, () => 0, () => {}, () => {}, { debug() {} }, () => {}, () => {}, { now: () => c.now }, (f, ms) => (later.set(++n, [c.now + ms, f]), n), (id) => later.delete(id));
   const t = { ai: 'codex', aiAt: 0, state: 'idle' }, go = (ms) => { const end = c.now + ms; for (;;) { const d = [...later].filter(([, [at]]) => at <= end).sort((a, b) => a[1][0] - b[1][0])[0]; if (!d) break; later.delete(d[0]); c.now = Math.max(c.now, d[1][0]); d[1][1](); } c.now = end; };
   /* as part 270 has them: only a change of the state comes in. drawn: the window was shown again or got another size */
   const edge = (s) => { if (t.state === s) return; t.state = s; f.aiEdge(t, s); };

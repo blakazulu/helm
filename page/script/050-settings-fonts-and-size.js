@@ -55,7 +55,6 @@ async function applySettings(save){
   views.forEach(v=>v.inspSync?.(false));
   if(lookSet())lookPaint();
   document.documentElement.dataset.flow=FLOW_OPTS.some(o=>o.id===SET.flow)?SET.flow:'smooth';
-  if(DR?.on)drSize();
   novaApply();hubApply();hubLabel();deckApply();
   if(IN_TAURI)frameEffects();
   log.setDetailed(SET.detailedLogs);

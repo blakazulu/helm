@@ -1,0 +1,34 @@
+/* Every weapon: its name, its picture, who gets it, what a hit does and what is said about it. */
+const ln=(d,w)=>`<path fill="none" stroke="#fff" stroke-width="${w}" stroke-linecap="round" d="${d}"/>`;
+export const ARMS={
+  rocket:{name:'Fireworks',n:3,tip:'Chase the boat ahead',icon:'<path d="M9.400 14.600 5 13l3.400-4 4-.2C15.300 5.200 18.600 3 22 2c-1 3.400-3.200 6.700-6.800 9.600l-.2 4-4 3.400zM7.200 15.600l1.200 1.200L4 21l-1-1z"/>'},
+  torp:{name:'Angry shark',n:1,tip:'Hunts the boat in front',icon:'<path d="M5 15C7 8 12 3 18 2c-2 4-2 9 1 13zM1 17h22v2.400H1zM4 21h16v2H4z"/>'},
+  mine:{name:'Duck bombs',n:3,tip:'Drop them behind you',icon:'<path d="M9 2a5 5 0 0 1 5 5c0 1.600-.6 2.800-1.400 3.800C16 11 18.500 10 21.500 7.500c1.500 6-2.500 13-10 13C5.500 20.500 2 17.500 2 14c0-2.200 1.200-3.600 2.700-4.500A5 5 0 0 1 4 8L.6 7 4.200 5.500A5 5 0 0 1 9 2z"/>'},
+  shield:{name:'Flamingo ring',n:1,tip:'Takes one hit for you',icon:ln('M13 21.500c4 0 7.500-1.700 7.500-4s-3.500-4-7.500-4-7 1.700-7 4 3 4 7 4zM6.500 16C2.500 11.500 10 8.500 7 4.800 5.600 3.200 3.400 4.400 3 6.800',3)},
+  wave:{name:'Belly flop',n:1,tip:'A whale soaks everyone near',icon:'<path d="M2 13c0-4.500 4-6.500 9-6.500 6 0 8 4 8 8 1.500 0 2.300-1 2.800-3.500 1.800 4.500-.3 10-4.800 10H9c-4 0-7-4-7-8zM10 .8h2v4h-2zM5.700 2.300l1.600-1 1.900 3.300-1.600 1zM14.700 1.300l1.600 1-1.900 3.300-1.600-1z"/>'},
+  bubble:{name:'Bubble',n:2,tip:'Floats a boat away',icon:ln('M21.500 12a9.500 9.500 0 1 1-19 0 9.500 9.500 0 0 1 19 0zM7 11.500a5 5 0 0 1 4-4.500',2.2)},
+  gull:{name:'Rude gulls',n:1,tip:'Steal the weapon of the boat ahead',icon:'<path d="M1 8c4-3 8-2 11 3 3-5 7-6 11-3-4 0-7 2-9 8h-4C8 10 5 8 1 8z"/>'},
+  rod:{name:'Fishing rod',n:1,tip:'Reels you to the boat ahead',icon:ln('M14.500 1.500V15a5 5 0 1 1-10 0v-2.500M4.500 12.500 8 15.500',2.8)},
+  small:{name:'Shrink',n:1,tip:'Makes everyone ahead tiny',icon:'<path d="M2 3.500 3.500 2l4 4V3H10v7H3V7.500h3zM22 20.500 20.500 22l-4-4v3H14v-7h7v2.500h-3z"/>'},
+  drop:{name:'Heavy delivery',n:1,tip:'Falls on the leader',icon:'<path d="M3 4h10c2 0 2 4 4.500 4H21v7H3zM3 16h18v2.500H3zM4.500 19.500h2V23h-2zM17.500 19.500h2V23h-2z"/>'},
+  laser:{name:'Sky laser',n:1,tip:'Hunts the leader from space',icon:'<path d="M9.500 1h5v14h-5zM3 1h2.500l1.500 13H5.500zM18.500 1H21l-2.500 13H17zM2 17.500c0-2 4.500-3.500 10-3.500s10 1.500 10 3.500S17.500 22 12 22 2 19.500 2 17.500zm4 .2c0 1 2.700 2 6 2s6-1 6-2-2.700-1.700-6-1.700-6 .7-6 1.700z"/>'},
+  hole:{name:'Black hole',n:1,tip:'Opens ahead and swallows boats',icon:'<path d="M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/>'+ln('M5.500 9.500C2.500 11 1 13 1.500 14.300c1 2.400 7.500 1.700 13.500-.8s9.200-6 8.200-8.300c-.6-1.300-3-1.600-6.200-1',2.2)},
+  bolt:{name:'Chain lightning',n:1,tip:'Jumps to three boats',icon:'<path d="M13.500 1 4 13.500h6L7.500 23 20 9.500h-7L17 1z"/>'},
+  dragon:{name:'Dragon',n:1,tip:'Burns up to three boats ahead',icon:'<path d="M2 9.500 8 6l1-4 3 3 5-2-1.500 3.500L22 11l-1 3-5-.5-3 1.500 4 2.500-1.500 2L9 17l-3 5-1-6-3-1.500 3-1.500zm11.500-1.300-1 1.600 2.500.4z"/>'},
+  surf:{name:'Monster wave',n:1,tip:'Ride it over everyone ahead',icon:'<path d="M1 20C2 9 8 3 15 3c5 0 8 3.500 8 7.500-1.500-2-3.500-3-5.500-2.500-3 .7-3.500 4-1.500 6 2 2.200 4.500 2.800 7 2.500V20z"/>'},
+  stop:{name:'Stop time',n:1,tip:'Everyone freezes but you',icon:ln('M21.500 13a9.500 9 0 1 1-19 0 9.500 9 0 0 1 19 0zM12 8v5.200l3.500 2.300M9.500 1.500h5',2.6)},
+  swarm:{name:'Missile swarm',n:1,tip:'Twelve go up, twelve come down',icon:'<path d="M4 22V9c0-3 1-5 2-7 1 2 2 4 2 7v13zM10 19V6c0-2.500 1-4 2-6 1 2 2 3.500 2 6v13zM16 22V9c0-3 1-5 2-7 1 2 2 4 2 7v13z"/>'},
+  fly:{name:'Jet wings',n:1,tip:'Fly over everything',icon:'<path d="M12 1c1.500 2 2 4.500 2 7l9 7v3l-9-2.500V19l3 2.500V23l-5-1-5 1v-1.500l3-2.500v-3.500L1 18v-3l9-7c0-2.500.5-5 2-7z"/>'},
+  mirror:{name:'Mirror shield',n:1,tip:'Sends every hit back',icon:'<path d="M12 1 21.500 6.500v11L12 23l-9.500-5.500v-11zm0 3L5 8v8l7 4z"/>'},
+  ice:{name:'Ice wall',n:1,tip:'Freezes the boats behind you',icon:'<path d="M1 22 4 9l3 7L11 2l4 12 3-6 5 14z"/>'}};
+/* who gets what: the further back, the sillier */
+export const ODDS=[{mine:5,shield:4,rocket:2,wave:2,bubble:1},{rocket:3,torp:3,bubble:3,rod:3,gull:3,mine:2,wave:2,shield:1.5},{drop:3.4,small:2.6,torp:2.6,rod:2.6,gull:2,wave:1.6,rocket:1.6,bubble:1.6}];
+Object.assign(ODDS[0],{ice:5,mirror:4,fly:1.5,surf:1.5,swarm:1.4,hole:1.6,bolt:1.4,stop:1,laser:.8,dragon:0});Object.assign(ODDS[1],{swarm:3,bolt:3,hole:2.6,dragon:2,laser:1.6,fly:2,surf:2.2,mirror:1.5,ice:2,stop:2});Object.assign(ODDS[2],{dragon:3,laser:3,surf:3,stop:3,fly:3,hole:2,bolt:2,swarm:2,mirror:.5,ice:.4});
+export const HIT={rocket:{slow:.55,up:5.5,stun:.65,spin:1.1},torp:{slow:.30,up:9,stun:1.1,flip:1},mine:{slow:.32,up:9,stun:1.1,flip:1},wave:{slow:.70,up:7,stun:.45,spin:.7},drop:{slow:.20,stun:1.45,flat:1.25},bubble:{slow:.62,stun:2.1,bub:2.1},gull:{slow:.88,stun:0,daze:3.2},small:{slow:.90,stun:0,small:6.5},rod:{slow:.62,up:3.5,stun:.5,spin:1.6},
+  laser:{slow:.25,up:10,stun:1.2,flip:1,burn:2.6},hole:{slow:.62,up:7,stun:.7,flip:1},bolt:{slow:.42,up:3.5,stun:1.1,zap:1.5},dragon:{slow:.50,up:5,stun:.85,spin:1.2,burn:3},surf:{slow:.75,up:9,stun:.75,spin:1.6},swarm:{slow:.55,up:6,stun:.6,spin:1.1},ice:{slow:.72,stun:1.7,ice:1.7},
+  meteor:{slow:.35,up:10,stun:1,flip:1,burn:2},whirl:{slow:1,up:14.5,stun:.7,spin:2.4},serpent:{slow:.5,up:8,stun:.75,spin:1.5},spout:{slow:1,up:17,stun:.6,spin:2.8},
+  cheese:{slow:.55,stun:.7,flat:.7},moose:{slow:.50,up:6,stun:.6,spin:1.3},slap:{slow:.45,up:10,stun:.95,flip:1},bonk:{slow:.8,up:8,stun:.6,flip:1}};
+export const FOES={cheese:['Cheese!','It fell off a cliff'],moose:['You hit a moose','It did not move'],slap:['Slapped','The octopus says no'],bonk:['Bonk','You are too small for this'],meteor:['Direct hit','A rock from space'],whirl:['Swallowed','And spat out again'],serpent:['The sea serpent hit you','Go under its back, not into it'],spout:['Up you go','The waterspout has you']};
+export const HEAVY={piano:'A piano',cow:'A cow',tub:'A bathtub'};
+export const SAY={rocket:['Pretty!','Not the paint!','Ooh. Ow.'],torp:['It bit me!','Bad fish!'],mine:['That duck lied!','Quack?'],wave:['My socks!','Whale!'],piano:['Wrong key!','I ordered a flute!'],cow:['Moo?','Why a cow?'],tub:['I had a bath!','Rubber duck, really?'],bubble:['Wheee!','Let me out!'],gull:['My chips!','Shoo!'],small:['Down here!','Hey! Rude!'],rod:['I am not a fish!','Let go!'],cheese:['Is it brie?'],moose:['Sorry, moose!'],slap:['Eight against one!'],bonk:['Ow!']};
+export const POW={rocket:'Bang!',torp:'Chomp!',mine:'Quack!',wave:'',piano:'Plonk!',cow:'Moo!',tub:'Clonk!',bubble:'Bloop!',gull:'Splat!',small:'Pip!',rod:'Yoink!',cheese:'Fromage!',moose:'Honk!',slap:'Slap!',bonk:'Bonk!'},pickOf=a=>a[Math.random()*a.length|0];

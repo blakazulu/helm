@@ -328,7 +328,7 @@ async function tfSendTo(t,w,src){
     const r=novaPasteNoEnter(w,text);
     if(r.ok){
       if(src)src.log();else log.info('term','send output',{lines:out.lines,dropped:out.dropped,waitMs:Date.now()-t0});
-      hkShow(w);
+      jumpLate(w,hkShow);
       const said=src?'Pasted into Claude in '+ckName(w)+'. Not sent: press Enter there.':'Sent '+tfLines(out.lines)+' to Claude in '+ckName(w);toast(said);return{ok:true,said};}
     if(!r.wait)return tfNay(src,'claude',r.why+' Nothing was typed.');
     if(Date.now()-t0>=TF_WAIT)return tfNay(src,'busy','Claude in '+ckName(w)+' was not done after 30 seconds, so nothing was typed');

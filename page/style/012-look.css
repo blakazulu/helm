@@ -18,7 +18,7 @@ html[data-mode=light]{color-scheme:light}
 html[data-term=light] .tile:is(.k-term,.k-agent){color-scheme:light;color:var(--text)}
 html[data-term=dark] .tile:is(.k-term,.k-agent){color-scheme:dark;color:var(--text)}
 /* scenes that are dark by nature */
-.cap-scrim,.cap-sea,.cap-win,.dr-hud,.dr-card{color-scheme:dark;color:var(--text)}
+.cap-scrim,.cap-sea,.cap-win{color-scheme:dark;color:var(--text)}
 /* light glass: a window's bar carries its color */
 html[data-mode=light]:not([data-look=flat]) .tile>.bar{background:color-mix(in srgb,var(--c) 11%,transparent);border-radius:14px 14px 0 0}
 html[data-term=light]:not([data-look=flat]) .tile.k-agent{background:color-mix(in srgb,var(--glass-tile) 97%,var(--claude))}

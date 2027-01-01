@@ -81,3 +81,12 @@ test('check lists nested rust files', () => {
   // and a directory entry in the real areas.json is found for a nested file
   assert.deepEqual(rustUnmapped(['src-tauri/src/nova_session/mod.rs']), []);
 });
+
+test("Drift's sources and its built file ask for @drift only, its stale-file check for nothing", () => {
+  for (const f of ['drift/src/x.js', 'lib/drift/drift.js']) {
+    const sel = select({ files: new Map([[f, null]]) });
+    assert.deepEqual([[...sel.tags.keys()], sel.full, sel.stress.size], [['@drift'], [], 0], f);
+  }
+  assert.deepEqual(select({ files: new Map([['tools/drift-file.mjs', null]]) }).none, ['tools/drift-file.mjs']);
+  assert.equal(select({ files: new Map([['lib/xterm/xterm.js', null]]) }).full.length, 1); // the rest of lib/ still runs everything
+});

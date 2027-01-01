@@ -3,7 +3,8 @@ let dialogOpen=false;
 /* a small glass dialog; buttons are [id,label,primary?]; Esc or the backdrop answers 'cancel'.
    check ({label}) adds a checkbox above the buttons; its state is left in check.on. */
 function askChoice(title,body,buttons,host=surface,check=null,code=null){return new Promise(res=>{
-  /* nothing may sit over a question: Settings, Ship and the cockpit panel close first */
+  /* nothing may sit over a question: a race goes on hold, and Settings, Ship and the cockpit panel close first */
+  drHold('ask');
   closePrefs(true);closeShip(true);if(host===surface)ckPanel(false,true);cloneWzClose('bg');nwzEnd('covered');dialogOpen=true;
   const scrim=document.createElement('div');scrim.className='peek-scrim dlg-scrim';
   const d=document.createElement('div');d.className='dlg';d.setAttribute('role','alertdialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label',title);
@@ -12,7 +13,7 @@ function askChoice(title,body,buttons,host=surface,check=null,code=null){return 
   if(code!=null){const pre=document.createElement('pre');pre.textContent=code;d.querySelector('p').after(pre);d.classList.add('code');}
   if(check){const l=document.createElement('label');l.className='chk';l.innerHTML='<input type="checkbox"> <span></span>';l.querySelector('span').textContent=check.label;d.querySelector('.acts').before(l);}
   /* a key held down (auto-repeat) or pressed in the first 150 ms never answers: a held Enter that confirmed the
-     dialog before must not confirm the next one unread */
+     dialog before must not confirm the next one unread (one that ended a race: DR.calm, part 065) */
   const t0=performance.now();
   /* keys: app.dialog */
   const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done('cancel');return;}

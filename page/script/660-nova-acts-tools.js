@@ -60,7 +60,7 @@ const NOVA_LABEL={'win.claude':'New window of the first agent (Claude unless cha
   'win.close':'Close windows (Claude and terminal windows too)','win.fold':'Fold or unfold windows','win.minimize':'Minimize windows, or bring minimized ones back',
   'win.max':'Fill the board with a window, again to restore it','win.focus':'Arrange: one window big on the left, the others beside it',
   'win.foldall':'Fold or unfold all windows','win.git':'Open a window\'s git menu','win.mockups':'Open the mockups of a window\'s project',
-  'ship.open':'Open Ship: commit, push and merge each project by its convention','app.drift':'Start or stop Drift, a game behind the windows',
+  'ship.open':'Open Ship: commit, push and merge each project by its convention','app.drift':'Start or stop Drift, a 3D boat race',
   'app.tour':'Start the welcome tour (it starts once this talk ends)','app.sections':'Next or previous section of the open Settings or Control center',
   'side.focus-list':'Show the sidebar file list and put the keys in it',
   'side.back':'Go back in the sidebar to the project cards','side.forward':'Go forward in the sidebar: into the project last left',
@@ -253,6 +253,8 @@ function novaSpOpen(x,pin){
   SP.c.open(pin);
 }
 const NOVA_RUN={
+  /* she ends the race or brings it back, not the user: their fingers may be on the keys (770) */
+  'app.drift':()=>drToggle('nova'),
   'win.close':x=>{const ts=x.ts.filter(t=>!novaGone(t));if(!ts.length)return{error:'Those windows are closed already.'};
     /* running ones (a command, Claude) get requestClose's question on screen: only the user answers it. An agent's of a team
        with several builders goes there too, as the last one closes the team */
@@ -418,7 +420,7 @@ const NOVA_HE_W={closing:['סגור','סוגר','סגירה','סגירת'],foldi
   bar:['סרגל'],items:['פריטים','קבצים'],files:['קבצים'],file:['קובץ'],folder:['תיקיה','תיקייה'],session:['סשן','שיחה'],sessions:['סשנים','שיחות'],
   pushing:['דחוף','דחיפה','פוש'],committing:['קומיט','תעשה קומיט'],plan:['תוכנית','תכנית'],pulling:['משוך','משיכה','פול'],switching:['החלף','החלפה','עבור'],replacing:['החלף','החלפה'],running:['הרץ','הרצה','הפעל','הפעלה'],killing:['הרוג','חסל','סגור'],ending:['סיים','סיום'],changing:['שנה','שינוי'],pausing:['השהה','השהיה'],
   removing:['הסר','הסרה'],starting:['התחל','התחלה','הפעל','הפעלה','פתח','פתיחה'],waiting:['המתנה','להמתין','שימתין','תמתין'],restarting:['אתחל','אתחול'],discarding:['זרוק','השלך'],clearing:['נקה','ניקוי'],answering:['ענה','תשובה','לחץ'],
-  claude:['קלוד'],control:['בקרה'],center:['מרכז'],panel:['פאנל','לוח'],list:['רשימה'],grid:['רשת','גריד'],drift:['דריפט','משחק'],
+  claude:['קלוד'],control:['בקרה'],center:['מרכז'],panel:['פאנל','לוח'],list:['רשימה'],grid:['רשת','גריד'],drift:['דריפט','משחק','מרוץ','סירות'],
   inspector:['אינספקטור'],all:['כל','כולם','הכל'],board:['לוח','מסך'],command:['פקודה'],terminal:['טרמינל'],ship:['שיפ'],menu:['תפריט'],peek:['תצוגה']};
 const novaToks=s=>novaBare(s).replace(/n['\u2019`]t\b/g,' not').replace(/['\u2019`]/g,'').split(/[^a-z0-9א-ת]+/).filter(Boolean);
 /* the words that name an action's subject: those of its phrase but the verb, and of extra (names), their Hebrew words,
@@ -513,6 +515,9 @@ const novaAprOpen=()=>novaAprLive(NAP.apr)&&!NAP.apr.no;
    pauses on the card for the user's click: no spoken approval is registered and NAP stays as it is. A plan step's
    click may be bound to the exact action the card showed (ctx.userKey: only that key is approved; another key asks
    again); ctx.planAsk tells the plan what was asked (the act's words and its key), shown on the card as text */
+/* a race that is up (770) goes on hold before she does or asks what the user should see. A step of a plan comes by itself,
+   maybe minutes after somebody asked: it never takes the race away (plRunStep lets it wait) */
+function novaRaceHold(ctx){if(!ctx?.plan)drHold('nova');}
 async function novaApprove(ctx,o){
   if(ctx?.userOk&&!ctx.userOkUsed){ctx.userOkUsed=true;if(ctx.cancelled)return{error:'Called off.',gate:true};if(ctx.userKey==null||ctx.userKey===o.key)return null;}
   if(ctx?.plan){ctx.planAsk={act:String(o.act??''),key:String(o.key??'')};return{needs_approval:true,card:true,phrase:'',said:''};}
@@ -526,6 +531,7 @@ async function novaApprove(ctx,o){
      to Nova AI, novaResult): the approval's own talk, not a failure (round 57 B) */
   if(live&&!a.no)return{error:'One approval at a time: ask the user to finish the first one (say "'+a.phrase+'") or cancel it, then ask for this one.',gate:true};
   const phrase=('I approve '+o.act).slice(0,160);
+  novaRaceHold(ctx);
   NAP.apr={sess:NOVA.sess,tool:o.tool,key:o.key,phrase,words:o.words,verbs:novaVerbsOf(o.act).concat(o.also||[]),at:performance.now(),ok:false,no:false,by:null};
   const verb=novaToks(o.act).find(t=>NOVA_VERBS.has(t)),short=verb?'I approve '+verb:phrase;
   return{needs_approval:true,phrase,said:'Ask the user to approve it: "'+short+'" is enough'+(short!==phrase?' (or "'+phrase+'")':'')+'. Do not say it as if it were theirs; ask them to say it.'+(o.note||'')};
@@ -557,8 +563,11 @@ const NOVA_WHY={
   'search.content':()=>PF.el?'Settings is open, and the search bar never opens over it. Close Settings first.':'',
   'app.sidebar':()=>renaming?'A rename is open in the sidebar. Finish it first.':'',
   'app.side-hide':()=>renaming?'A rename is open in the sidebar. Finish it first.':'',
+  'app.drift':()=>!DR.up&&drUnderSheet()?'Drift cannot '+(DR.on?'come back':'start')+' until '+drSheet()+' is closed.':'',
   'app.nova':()=>ONB?'The welcome tour is open and shows Nova AI until it ends.':'',
   'nova.dock':()=>ONB?'The welcome tour is open. Try again once it ends.':''};
+/* what keeps a race from starting (drUnderSheet, 065) */
+const drSheet=()=>PF.el?'Settings':CC.el?'the Control center':SH.el?'Ship':WN.el?"What's new":ONB?'the welcome tour':NWZ.el?'the setup':CAPX.on?"the Captain's log":'the question on screen';
 /* toggles say where they left things, so Nova AI tells the user the new state */
 const NOVA_NOW={
   'app.sidebar':()=>sideGone()?'The sidebar is hidden.':SIDE.collapsed&&!rp.on?'The sidebar is folded.':'The sidebar is shown.',
@@ -566,7 +575,7 @@ const NOVA_NOW={
   'app.control':()=>CC.el?'The Control center is open.':'The Control center is closed.',
   'agent.panel':()=>CK.panel?'The agent panel is open.':'The agent panel is closed.',
   'claude.list':()=>cpAnchor?'The Claude list is open.':'The Claude list is closed.',
-  'app.drift':()=>DR.on?'Drift is on.':'Drift is off.',
+  'app.drift':()=>DR.up?'Drift is on.':DR.on?'Drift is on hold.':'Drift is off.',
   /* round 43 A: minimizing keeps the talk going (the captions move under the NOVA AI button) */
   'app.nova':()=>novaVisible()?'Nova AI is out on the board.':'Nova AI is minimized. The talk goes on.',
   'win.max':()=>ttUp()?(TT.mode==='fill'?'The team fills the board.':'The team is back to its own size.'):hkLive(front)?(front.saved?'The front window fills the board.':'The front window is back to its own size.'):'',
@@ -591,6 +600,8 @@ async function novaAction(a,ctx){
   /* round 52 A: the one window the call named is what the answer is about (NOVA_POINT) */
   if(x.named&&x.ts?.length===1&&ctx)ctx.win=x.t;
   const stop=spec.prep?.(x);if(stop)return stop;
+  /* only now: a call that is refused leaves the race alone */
+  if(id!=='app.drift')novaRaceHold(ctx);
   if(spec.approve){
     const g=await novaApprove(ctx,novaActAsk(id,spec,x));if(g)return g;
     if(dialogOpen)return{error:'Nova is asking you something on screen. Answer it first.'};}
@@ -617,6 +628,18 @@ function novaSettle(p,ms){return new Promise((res,rej)=>{
   const end=(f,v)=>{if(done)return;done=true;clearInterval(iv);f(v);};
   const iv=setInterval(()=>{if(dialogOpen)end(res,NOVA_ASKED);else if(performance.now()-t0>ms)end(res,NOVA_GOING);},50);
   p.then(v=>end(res,v),e=>end(rej,e));});}
+/* The tools, and the entries of nova_tool's map, that change nothing the user would see: they run while a race goes on. A tool
+   that is not in it puts the race on hold first, so a new one is safe by default, and so is one that only reads in some of its
+   calls */
+const DR_LOOKS=new Set(['list_windows','list_projects','project_status','recent_sessions','claude_status','nova_usage','recall',
+  'web_search','machine','claude_usage','codex_usage']);
+/* Drift itself needs no hold, nor does a look at Nova that opens no folder. Two hold by themselves, once they know that
+   something runs: nova_action after its checks, nova_tool for its entry (novaMapEntry, 710) */
+function novaLooks(name,a){
+  if(name==='nova_action')return typeof a?.id==='string'&&a.id.trim()==='app.drift';
+  if(name==='see_app')return!novaStr(a?.folder);
+  return name==='nova_tool'||DR_LOOKS.has(name);
+}
 /* runs tool name with args: always an answer, never a throw. ctx.cancelled turns true when Rust called it off; ctx.t0
    is when the call came (novaToolCall), else now */
 async function novaRunTool(name,args,ctx={cancelled:false}){
@@ -625,7 +648,7 @@ async function novaRunTool(name,args,ctx={cancelled:false}){
   let r;
   if(!tool)r={error:'Nova AI has no such tool.'};
   else if(tool.app&&!IN_TAURI)r={error:NOVA_APP_ONLY};
-  else try{r=await tool.run(args&&typeof args==='object'&&!Array.isArray(args)?args:{},ctx);}
+  else try{const a=args&&typeof args==='object'&&!Array.isArray(args)?args:{};if(name!=='nova_action'&&!novaLooks(name,a))novaRaceHold(ctx);r=await tool.run(a,ctx);}
     catch(e){r={error:'That did not work: '+(e?.message||String(e))};}
   const raw=r;r=novaResult(r);
   novaSearchDone(name,r);

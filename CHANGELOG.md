@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Drift is now a 3D boat race, played with the keyboard. It takes the place of the board and the sidebar, and one key brings back exactly the board you left.
+  - Three coasts, each with its own map: a gorge at golden hour, an atoll by day and a wreck in a night storm.
+  - A new race draws its own weapons, picked up from crates, and can have its own hazard and special rule. You can also race the same weapons again.
+  - It pauses when Claude, Codex or a team needs you. "Go to it" takes you to the question and keeps the race for later, or you can choose "Resume the race" and answer later.
+  - It remembers the last map, the kind of weapons you asked for, the picture quality, sound on or off and your best lap on each map.
+  - It works without the internet.
+- Nova AI puts a race on hold before she does something in Nova, so you see it. She can talk, and look things up with your Tavily key, while you race on.
+
+### Fixed
+- Ship: the boxes that show where a push goes stand in their row again, instead of over its edge.
+
+### Removed
+- The old Drift, the small boat game behind the windows, and its best score.
+
 ## [0.28.0] - 2026-12-30
 
 ### Added

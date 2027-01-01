@@ -1,0 +1,16 @@
+/* Drift, the boat race (770): it lies over the board, the sidebar and the dock, from the top bar's lower edge down. Over
+   everything but the top bar, what opens from it, and the notes. .dr-stage is the game's: its own look is in its shadow root */
+#drift{position:fixed;inset:0;z-index:95;background:#05080d;animation:dr-in 200ms ease-out}
+#drift[hidden]{display:none}
+.tauri #drift{top:calc(34px*var(--k))}
+.tauri.fscr #drift{top:0}
+.dr-stage{position:absolute;inset:0}
+@keyframes dr-in{from{opacity:0}}
+html.dr-up :is(#topbar,#ck-notes,.nova-capdock){z-index:96}
+/* a menu of the top bar (NOVA AI's), and its sub-menu, whose own z-index is in the markup */
+html.dr-up .menu:not([inert]){z-index:97!important}
+/* The board steps back in script (drCover), never #app: that would keep the notes under the race. Then it stands out of view,
+   where xterm stops drawing by itself; every size and the scroll place stay. !important: the first animation of the two
+   (materialize) holds its last opacity for good */
+.dr-gone>:is(#side,#surface){opacity:0!important}
+.dr-gone>#surface{transform:translateX(-300vw)}

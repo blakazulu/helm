@@ -95,7 +95,8 @@ function hubFit(){
    ResizeObserver and hubFit only (the sidebar's width spring resizes the surface), never per frame of its own */
 function hubCenter(){
   if(!hubOn())return;
-  const s=surface.getBoundingClientRect(),w=HUB.el.offsetWidth,lo=8+w/2,hi=s.width-8-w/2;
+  /* a race moves the board out of view (DR.away, part 770): its place without that */
+  const s=DR?.away?{left:surface.offsetLeft,width:surface.offsetWidth}:surface.getBoundingClientRect(),w=HUB.el.offsetWidth,lo=8+w/2,hi=s.width-8-w/2;
   const x=lo>hi?s.width/2:Math.min(hi,Math.max(lo,innerWidth/2-s.left)),v=Math.round(x*2)/2+'px';
   if(HUB.cx!==v){HUB.cx=v;HUB.el.style.setProperty('--hubx',v);}
 }

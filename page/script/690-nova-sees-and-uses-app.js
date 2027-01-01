@@ -69,9 +69,11 @@ const SEE_REGIONS=[
   {id:'sidebar',sel:'#side',name:()=>'sidebar',short:()=>'the sidebar',
     info:()=>{let n=0;for(const r of document.querySelectorAll('#tree .row'))if(r.getClientRects().length)n++;return 'folder '+seeQ(baseName(String(rootPath).replace(/[\\/]+$/,''))||rootPath)+', '+novaS(n,'item','items');}},
   /* the app's top bar (NOVA AI is in it; the demo has NOVA AI and its banner on their own), the window bar, the edges */
-  {id:'bars',sel:'#topbar,#strip,#nova-ai,#surface>.banner,#side-tab,#menu-btn,#dr-hud,#dr-card',
-    name:el=>el.id==='topbar'?'top bar':el.id==='strip'?'window bar':el.id==='nova-ai'?'NOVA AI':el.classList.contains('banner')?'demo banner':el.id==='dr-hud'||el.id==='dr-card'?'Drift':'edge',
-    short:el=>el.id==='topbar'?'the top bar':el.id==='strip'?'the window bar':el.id==='nova-ai'?'NOVA AI':el.classList.contains('banner')?'the demo banner':el.id==='dr-hud'||el.id==='dr-card'?'Drift':'the edge'},
+  {id:'bars',sel:'#topbar,#strip,#nova-ai,#surface>.banner,#side-tab,#menu-btn,#drift',
+    name:el=>el.id==='topbar'?'top bar':el.id==='strip'?'window bar':el.id==='nova-ai'?'NOVA AI':el.classList.contains('banner')?'demo banner':el.id==='drift'?'Drift':'edge',
+    short:el=>el.id==='topbar'?'the top bar':el.id==='strip'?'the window bar':el.id==='nova-ai'?'NOVA AI':el.classList.contains('banner')?'the demo banner':el.id==='drift'?'Drift':'the edge',
+    /* the race's own buttons are the user's (they are in its shadow root): only that it is up */
+    info:el=>el.id==='drift'?'the race is up':''},
   /* the Nova AI hub (round 73 C): the dock on the board's bottom edge; its windows wing is the window bar above (#strip,
      found first), so only the hub button and the chips wing are the hub's own */
   {id:'bars',sel:'#hub',name:()=>'Nova AI hub',short:()=>'the Nova AI hub'}];

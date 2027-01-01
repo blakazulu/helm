@@ -29,6 +29,8 @@ let ONB=null;
 /* intro: the one-time Nova AI card instead of the tour (only the Nova AI step, no pips, Back, Skip or Next) */
 function onbStart(force,intro){
   if(ONB||(dialogOpen&&!force))return;
+  /* it points at things on the board: a race that is up goes on hold first */
+  drHold('tour');
   const steps=intro?[ONB_NOVA]:ONB_STEPS;
   ONB={i:0,back:document.activeElement,steps,intro:!!intro,held:false};
   const el=document.createElement('div');el.className='onb now'+(intro?' intro':'');el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label',intro?'Meet Nova AI':'Welcome to Nova');

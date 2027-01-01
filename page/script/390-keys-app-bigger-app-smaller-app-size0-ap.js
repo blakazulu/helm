@@ -115,6 +115,8 @@ let sizeRoll=0;
 addEventListener('wheel',e=>{
   if(!e.ctrlKey||e.target.closest?.('.imv,.nova-hit'))return;
   e.preventDefault();e.stopPropagation();
+  /* over a race it would change the text of a board that nobody sees */
+  if(DR?.up){sizeRoll=0;return;}
   sizeRoll+=e.deltaY*(e.deltaMode===1?33:1);if(Math.abs(sizeRoll)<50)return;
   const step=sizeRoll<0?1:-1;sizeRoll=0;hkSize(step,sizeTerm(e.target));
 },{capture:true,passive:false});

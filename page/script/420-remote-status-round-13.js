@@ -100,7 +100,7 @@ async function rmAskWhy(r){
     log.info('remote','asked claude why',{});
     /* it can be the orchestrator of a team whose goal is met: this is no message of the user's to it (ttNextCall, part 3241) */
     t.tmSentAt=0;t.sess.write(text);await ckSleep(80);t.sess.write(String.fromCharCode(13));
-    toast('Asked Claude in '+ckName(t));jump(t);ckSoon(t,500);
+    toast('Asked Claude in '+ckName(t));jumpLate(t);ckSoon(t,500);
   }finally{RM_ASKING.delete(k);}
 }
 function rmStart(){if(REM.timer)return;REM.timer=setInterval(()=>rmPoll(false),15000);setTimeout(()=>rmPoll(false),REAL?3000:200);

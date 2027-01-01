@@ -5,5 +5,8 @@ src-tauri/vendor/tauri/permissions/**/reference.md text eol=lf
 # Page parts are joined byte for byte: keep them LF on every checkout
 page/** text eol=lf
 lib/markdown-it/** -text
+# Drift: its sources are hashed (tools/drift-file.mjs), and its built file is kept byte for byte
+drift/** text eol=lf
+lib/drift/** -text
 # The Claude Code mods Nova installs are written out byte for byte (src-tauri/src/mods.rs)
 src-tauri/mods/** text eol=lf

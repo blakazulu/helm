@@ -131,7 +131,7 @@ bodies.push(['hints show the keys', async (page, errors, w) => {
   expect(await js(page, "document.getElementById('side-btn').dataset.tip")).toBe('Collapse to rail (Ctrl+B)');
   expect(await js(page, "document.getElementById('rail-show').dataset.tip")).toBe('Show sidebar (Ctrl+B)');
   expect(await js(page, "document.getElementById('new-btn').dataset.tip")).toBe('New terminal: pick a shell (Ctrl+Shift+T opens the default)');
-  expect(await js(page, "document.getElementById('drift-btn').dataset.tip")).toBe('Drift: a game behind the windows (Ctrl+Shift+G)');
+  expect(await js(page, "document.getElementById('drift-btn').dataset.tip")).toBe('Drift: a 3D boat race (Ctrl+Shift+G)');
   expect(await js(page, "document.querySelector('.ck-pill.ic').dataset.tip")).toBe('Cockpit (Ctrl+.)');
   expect(await js(page, "document.querySelector('#ck-panel [data-ck=panel]').dataset.tip")).toBe('Hide (Ctrl+.)');
   // the cockpit's Needs you tab: agent.inbox (Ctrl+Shift+.)

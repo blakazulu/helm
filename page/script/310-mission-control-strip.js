@@ -4,8 +4,8 @@ var STRIP_LEAD=null;
 function renderStrip(){
   watchSoon();railSoon();ebPaint();
   const box=strip.querySelector('.items'),items=tiles.filter(t=>t.kind!=='file'&&t.kind!=='watch'&&!t.tm),files=tiles.filter(t=>t.kind==='file');
-  /* nothing open and no Drift: the bar shows only a big Drift button (Click to play) instead of hiding */
-  const idle=!teamOn()&&!items.length&&!files.length&&!DR?.on&&!cloneBtnOn();
+  /* nothing open: the bar shows only a big Drift button (Click to play) instead of hiding */
+  const idle=!teamOn()&&!items.length&&!files.length&&!cloneBtnOn();
   strip.hidden=false;strip.classList.toggle('empty',idle);hubApply();if(idle){box.innerHTML='';hubFit();return;}
   /* open files: a dropdown at the end of the bar */
   const fb=$('#files-btn');fb.hidden=!files.length;
@@ -53,8 +53,12 @@ const winItems=(t,keys)=>{const hs=id=>keys&&t===front?hkSub(id):'',n=hkOrder().
 /* show a window: back from the bar, unfolded, in front, a ping around it (amber while its agent waits on you; not
    after a restore, which already shows where it went). instant: from a key, no restore animation. The keys go to the window,
    or to the card at its end (ttPopKeys, part 3245). An agent's window of a team stays hidden: then the group has come,
-   and has the keys */
-function jump(t,instant){const back=!!t.mz;restore(t,instant);if(t.mz&&ttOf(t)){ttFront();ttKeys();return;}if(t.el.classList.contains('min'))fold(t);t.el.classList.toggle('pa',t.ag?.st==='waiting');bringToFront(t);if(!back)ping(t);if(!ttPopKeys(t))t.term?.focus();}
+   and has the keys. A race goes on hold first (770) */
+function jump(t,instant){drHold('jump');const back=!!t.mz;restore(t,instant);if(t.mz&&ttOf(t)){ttFront();ttKeys();return;}if(t.el.classList.contains('min'))fold(t);t.el.classList.toggle('pa',t.ag?.st==='waiting');bringToFront(t);if(!back)ping(t);if(!ttPopKeys(t))t.term?.focus();}
+/* the same for a window that comes without a click or key of that moment: a mockup that an agent saved, a text that waited for
+   Claude to finish. A race that is up goes on and keeps the keys, which would reach the shell or a question there: the window
+   only comes to the front under it. go: how it shows otherwise */
+function jumpLate(t,go=jump){if(!DR?.up){go(t);return;}restore(t,true);if(t.el.classList.contains('min'))fold(t);bringToFront(t);}
 
 {
   /* right-click the bar: this window's actions, then layouts for every window */

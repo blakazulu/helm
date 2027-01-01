@@ -28,12 +28,14 @@ const IMG_MIME={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gi
 const CLAUDE='#D97757';
 const clamp=(a,v,b)=>Math.max(a,Math.min(b,v));
 const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
+/* a race lies over the board and its toasts, so it has a place of its own for them (#drift, part 770) */
+const toastAt=()=>{const b=$('#toast'),d=DR?.up&&$('#drift .toast');if(d)b.classList.remove('on');return d||b;};
 /* while Nova AI runs a tool, every toast is also kept in its tap (novaAction), so a failure Nova toasts is Nova AI's answer */
 const TOAST_TAPS=new Set();
 /* o.untapped: a toast no running Nova AI call caused (a background wait's note), so no tap takes it for its answer */
-let toastTimer;function toast(msg,ms=2600,o){if(!o?.untapped)for(const a of TOAST_TAPS)a.push(String(msg));const t=$('.prefs.on .toast')||$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),ms);}
+let toastTimer;function toast(msg,ms=2600,o){if(!o?.untapped)for(const a of TOAST_TAPS)a.push(String(msg));const t=$('.prefs.on .toast')||toastAt();t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),ms);}
 /* a toast that stays until the next toast (progress of a long paste) */
-function toastHold(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);}
+function toastHold(msg){const t=toastAt();t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);}
 function spring(from,to,v0,{response=.45,damping=1}={},onUpdate){
   const k=Math.pow(2*Math.PI/response,2),c=4*Math.PI*damping/response;
   let x=from,v=v0,last=performance.now(),id;

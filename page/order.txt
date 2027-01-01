@@ -17,6 +17,7 @@ style/130-settings-sheet.css
 style/132-agent-backup.css
 style/140-mission-control-strip.css
 style/145-the-nova-hub.css
+style/146-drift.css
 style/150-agent-cockpit-round-7.css
 style/160-nova-on-the-board-round-34-c.css
 style/161-nova-s-thinking-pill-round-79-c.css
@@ -62,6 +63,7 @@ script/032-markdown-preview.js
 script/040-demo-world.js
 script/050-settings-fonts-and-size.js
 script/060-keyboard-shortcuts-one-table.js
+script/065-drift-has-the-keys.js
 script/070-hold-ctrl-key-tips-round-39-b.js
 script/075-one-tooltip-for-every-control.js
 script/080-settings-sheet.js
@@ -185,7 +187,8 @@ script/7698-nova-s-plan-round-68-d.js
 script/7699-nova-s-command-round-68-e.js
 script/76991-nova-s-task-round-68-f.js
 script/76992-nova-s-check-round-81-b.js
-script/770-drift-a-game-behind-the-windows.js
+script/770-drift-the-boat-race.js
+script/771-the-empty-board.js
 script/780-update-check-a-popup-at-the-bottom-left.js
 script/790-the-machine-android-jobs-and-watches-rou.js
 script/800-dock-windows-a-section-as-a-small-window.js

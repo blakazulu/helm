@@ -4,7 +4,7 @@ A map of how Nova fits together, for anyone who wants to read, change or fork it
 
 ## The big idea: one page, a Rust backend under it
 
-All of Nova's interface is one self-contained web page, built from the parts in [`page/`](page/) (joined by `tools/stitch.mjs`): styles, markup and a single script, with no bundler. The terminal library it needs, xterm.js, ships with it in [`lib/`](lib/README.md), so Nova starts without the internet. Nova is an installable Windows app; the same page also runs in a browser as a demo, and only the layer under it changes:
+All of Nova's interface is one self-contained web page, built from the parts in [`page/`](page/) (joined by `tools/stitch.mjs`): styles, markup and a single script, with no bundler. The terminal library it needs, xterm.js, ships with it in [`lib/`](lib/README.md), so Nova starts without the internet. So does Drift, the 3D boat race: its sources are in [`drift/`](drift/) and are built into one committed file, loaded the first time a race starts. Nova is an installable Windows app; the same page also runs in a browser as a demo, and only the layer under it changes:
 
 | Mode | Where it runs | What gives it real powers |
 | --- | --- | --- |
@@ -57,6 +57,7 @@ The script is long but organized in blocks, each owning one part of the screen:
 | Dev servers | `svState`, `openPreview` | Finds running servers, preview window with device sizes, QR code |
 | Remote status | `REM`, `rmPoll` | GitHub CI, Netlify and pull requests as marks on project rows |
 | Settings | `openPrefs`, `KEYS`, `applySettings` | The settings sheet, one shortcut table, text size and fonts |
+| Drift | `DR`, `drWaits`, `NovaDrift` | A 3D boat race over the board, played with the keyboard. It pauses when an agent needs you |
 
 ## The Rust backend
 
@@ -137,7 +138,7 @@ The file name index is built off the main thread when the sidebar folder is set,
 - No DOM work per output chunk or per scroll event; everything is coalesced to one frame.
 - State changes update one button, never rebuild a list.
 - Polling happens only for what is visible and only while Nova has the focus.
-- Heavy libraries (pdf.js, mammoth, read-excel-file) load on first use only.
+- Heavy libraries (pdf.js, mammoth, read-excel-file) and Drift's file load on first use only.
 
 Measured numbers: [docs/STRESS.md](docs/STRESS.md).
 

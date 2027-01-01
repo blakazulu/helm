@@ -238,7 +238,8 @@ function ckTick(){
 }
 /* ---- notifications: when an agent finishes, fails or starts waiting ---- */
 function ckSeen(t){
-  if(away(t)||!t.el.isConnected)return false;
+  /* a race lies over every window (770) */
+  if(DR?.up||away(t)||!t.el.isConnected)return false;
   const r=t.el.getBoundingClientRect(),br=board.getBoundingClientRect();
   const x=clamp(br.left+4,r.left+r.width/2,br.right-4),y=clamp(br.top+4,r.top+Math.min(r.height/2,60),br.bottom-4);
   if(r.right<br.left||r.left>br.right||r.bottom<br.top||r.top>br.bottom)return false;

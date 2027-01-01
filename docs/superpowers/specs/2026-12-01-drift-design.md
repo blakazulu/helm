@@ -1,6 +1,8 @@
 # Drift: a game behind the windows (design)
 
-> **Note, 2026-12-29:** this is a dated record, kept as it was written. The game's code is [part 770](../../../page/script/770-drift-a-game-behind-the-windows.js) with its tests in [drift.spec.ts](../../../e2e/tests/drift.spec.ts). "Helm" is now Nova. Starting a round hides the sidebar completely since 2026-12-14 instead of folding it to the rail, and Drift's button moved with the bar into the dock's left wing ([DECISIONS.md](../../DECISIONS.md), "The Nova AI hub"). Built from [the Drift plan](../plans/2026-12-01-drift.md).
+> **Replaced 2026-12-31** by [the 3D boat race](2026-12-31-drift-boat-race-design.md). The game described here and its code are gone.
+
+> **Note, 2026-12-29:** this is a dated record, kept as it was written. The game's code is part 770 with its tests in [drift.spec.ts](../../../e2e/tests/drift.spec.ts). "Helm" is now Nova. Starting a round hides the sidebar completely since 2026-12-14 instead of folding it to the rail, and Drift's button moved with the bar into the dock's left wing ([DECISIONS.md](../../DECISIONS.md), "The Nova AI hub"). Built from [the Drift plan](../plans/2026-12-01-drift.md).
 
 Date: 2026-12-01. Picked design: `mockups/round19/1-drift.html` (round 19, variant 1).
 

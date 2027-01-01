@@ -332,6 +332,11 @@ function ckApply(t,p){
   const ak0=a.askKey,ak=a.ask?JSON.stringify([a.ask.kind,a.ask.head||'',a.ask.cmd||'',a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;if(ak&&ak!==a.pickKey){a.pickKey=ak;a.picks=[];}}
   /* Nova AI's digest: the key changed while the window stayed waiting (no new note): its ask row follows (part 7693) */
   if(prev==='waiting'&&st==='waiting'&&ak!==ak0)dgRekey(t,ak0,ak);
+  /* another question while the window stays waiting (a second permission menu right after the first): counted (askN), for the
+     race (drWaits). The placeholder that becomes the menu, a menu that cannot be read for a moment, and the mod's words for a
+     question of the screen are the same one */
+  if(st!=='waiting')a.menuKey='';
+  else if(a.ask.kind!=='hook'){if(a.menuKey&&ak!==a.menuKey)a.askN=(a.askN||0)+1;a.menuKey=a.ask.menu?ak:'';}
   if(st!==prev){
     a.st=st;a.since=now;clearTimeout(a.doneT);a.owed='';
     if(st==='ended')a.stop=null;

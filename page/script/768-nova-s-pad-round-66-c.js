@@ -374,7 +374,7 @@ async function padSendTo(it,w){
         /* closing the window drops the rows' Claude line (onClose: closeTile runs it once; t.stop is for springs and
            runs on every drag, resize or minimize) */
         if(!w.padClose){w.padClose=true;const oc=w.onClose;w.onClose=()=>{try{oc?.();}finally{padGone(w.wid);}};}
-        padChanged();hkShow(w);
+        padChanged();jumpLate(w,hkShow);
         log.info('nova','pad',{op:'send',n:1});
         const said='Pasted into Claude in '+ckName(w)+'. Not sent: press Enter there.';toast(said);return{ok:true,said};
       }

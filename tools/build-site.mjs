@@ -7,6 +7,7 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkDrift } from './drift-file.mjs';
 import { stitch } from './stitch.mjs';
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
@@ -78,6 +79,7 @@ export async function build({ root, out }) {
 if (startedAs(process.argv[1])) {
   const out = join(ROOT, 'site', 'demo');
   try {
+    checkDrift(ROOT);
     await build({ root: ROOT, out });
     console.log('Built ' + out);
   } catch (e) {

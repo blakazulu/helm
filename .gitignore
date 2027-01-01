@@ -3,6 +3,7 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 e2e/node_modules/
+drift/node_modules/
 e2e/test-results/
 e2e/.memory/
 e2e/playwright-report/

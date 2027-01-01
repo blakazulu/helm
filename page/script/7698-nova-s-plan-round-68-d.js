@@ -283,6 +283,8 @@ function plRunStep(i,ctx){
   nsPaintSoon('plan');
   const job=async()=>{
     if(PL.x!==x||s.st!=='run'||ctx.cancelled)return;
+    /* a race is up: the step waits until the board is back. Taking the race away, or working where nobody sees it, is worse */
+    if(DR?.up&&(s.tool==='nova_tool'||!novaLooks(s.tool,s.args))){s.st='pend';x.cur=i-1;plRaced(x);return;}
     /* the step's own budget starts now, not while it waited in the queue */
     ctx.t0=performance.now();
     let to=0,slow=false;
@@ -322,6 +324,10 @@ function plRunStep(i,ctx){
   };
   NOVA_TQ=PL.q=NOVA_TQ.then(job).catch(()=>{});
 }
+/* the plan goes on once no race is up, and no question that ended it. at: since when it waits; that time is none of the plan's */
+function plRaced(x,at=performance.now()){setTimeout(()=>{
+  if(PL.x!==x||x.state!=='run')return;
+  if(DR?.up||dialogOpen)plRaced(x,at);else{x.t0+=performance.now()-at;plNext();}},1000);}
 /* Run this step: the user's own trusted click or Enter (e) on a step that asks first. The ctx is nvUserCtx(e)'s own
    object (userOk, used once by novaApprove) with plan:true, so a second ask inside the step pauses again. A step that
    showed what it asked for approves only that (userKey); a replace or a git pull or switch shows it on the first

@@ -85,6 +85,7 @@ async function novaMapEntry(k,a,details,ctx){
   if(details&&(bad||!Object.keys(args||{}).length))return{ok:true,tool:k,description:e.decl?.description||e.line,parameters:text};
   if(bad)return{error:bad,parameters:text};
   if(novaMapApp(e,args)&&!IN_TAURI)return{error:NOVA_APP_ONLY};
+  if(!DR_LOOKS.has(k))novaRaceHold(ctx);
   return await e.run(args,ctx);
 }
 /* Nova AI often leaves "tool" out of a web search (she then got the list back, again and again, and said nothing was

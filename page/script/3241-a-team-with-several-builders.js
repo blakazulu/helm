@@ -110,7 +110,7 @@ const ttKeepTasks=l=>{const was=TT.tasks;TT.tasks=l.map(n=>{const o=was.find(t=>
 function ttPaint(){
   const T=TT;if(!T)return;const o=ttLead();
   if(o&&o.step!=='stopped')o.step=T.st==='met'||T.finish?'finishing':T.tasks.length?(T.tasks.some(t=>t.decide||t.held)?'deciding':'watching'):T.refused?'planning':'reading';
-  T.asked=TMR.fresh(T.asked,[...TMR.asks(T).map(q=>[q.id,JSON.stringify([q.text,q.choices,q.own,q.files])]),...T.agents.filter(a=>a.site).map(a=>[a.site.id,a.site.site])],Date.now());ttDraw();ttSave();}
+  T.asked=TMR.fresh(T.asked,[...TMR.asks(T).map(q=>[q.id,JSON.stringify([q.text,q.choices,q.own,q.files])]),...T.agents.filter(a=>a.site).map(a=>[a.site.id,a.site.site])],Date.now());ttDraw();ttSave();drNeed();}
 function ttAgent(role,opener,more){
   const T=TT,c={orchestrator:'o',builder:'b',reviewer:'r',git:'g'}[role];T.n[c]=(T.n[c]||0)+1;
   const a={id:c==='o'?c:c+T.n[c],role,opener,t:null,task:'',dir:'',step:'',box:[],out:[],waits:'',round:0,mark:0,opens:0,told:0,quiet:0,since:0,last:'',...more};

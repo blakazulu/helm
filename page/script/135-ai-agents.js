@@ -154,7 +154,7 @@ document.addEventListener('click',e=>{
   else if(k==='show'){const t=AIC.inst[id];if(!t)return;if(NWZ.su&&NWZ.el)suAway();else closePrefs(true);jump(t,true);}});
 
 /* ---- live status of a Codex window (codexhooks.rs: Codex's own hooks write the window's state file) ----
-   t.aiSt: working, waiting (it asks for a permission) or done; '' until its first event */
+   t.aiSt: working, waiting (it asks for a permission) or done; '' until its first event. t.aiSince: since when (ms) */
 function aiHook(t,s){
   if(!s||s.ts<=(t.aiTs||0)||s.ts<t.aiAt)return;t.aiTs=s.ts;t.aiEv=s.event;
   if(SESSION_ID.test(s.session||'')&&t.sid!==s.session){t.sid=s.session;saveLayout();}
@@ -166,11 +166,14 @@ function aiHook(t,s){
      end of the last one says it (aiSubs) */
   const owed=t.aiOwed;if(s.event!=='PermissionRequest')t.aiOwed=s.event==='Stop'&&s.agents?{session:s.session||''}:null;
   if(owed&&!t.aiOwed&&s.event==='Stop'&&t.aiSt==='done')aiDone(t);
-  aiState(t,s.event==='PermissionRequest'?over?'working':'waiting':s.event==='UserPromptSubmit'?'working':s.event==='Interrupt'?'':'done');}
+  aiState(t,s.event==='PermissionRequest'?over?'working':'waiting':s.event==='UserPromptSubmit'?'working':s.event==='Interrupt'?'':'done');
+  /* a second question while it waits already changes no state */
+  drNeed();}
 function aiState(t,st){
-  const was=t.aiSt||'';if(was===st)return;t.aiSt=st;ckDot(t);svPaint();log.debug('agents','codex state',{from:was,to:st});
+  const was=t.aiSt||'';if(was===st)return;t.aiSt=st;t.aiSince=Date.now();ckDot(t);svPaint();log.debug('agents','codex state',{from:was,to:st});
   if(st==='waiting')aiNote(t,st);
-  else if(st==='done'&&was){if(t.aiOwed)log.debug('agents','finish not shown',{why:'agents still run'});else aiDone(t);}}
+  else if(st==='done'&&was){if(t.aiOwed)log.debug('agents','finish not shown',{why:'agents still run'});else aiDone(t);}
+  drNeed();}
 /* the agents folder was read (wkRead): the subagents that still run under this window */
 function aiSubs(t,list){
   if(!t.aiOwed||t.aiSt==='waiting'||list.some(f=>f.kind==='sub'&&f.id===t.aid&&f.session===t.aiOwed.session))return;
@@ -202,6 +205,6 @@ function aiEdge(t,s){
   /* another question since then waits for its own answer */
   t.aiLater=setTimeout(()=>{if(t.aiTs===asked)aiEdge(t,t.state);},left);}
 function aiNote(t,st,jobs=0){
-  ckPing(t,st);if(SET.notify===false||!(document.hidden||!document.hasFocus()||!ckSeen(t)))return;
+  ckPing(t,st);if(SET.notify===false||!IN_TAURI||!(document.hidden||!document.hasFocus()||!ckSeen(t)))return;
   desktop.nova.notify(st,baseName(t.cwd)+(st==='waiting'?': Codex needs you':jobs?': Codex replied, '+ckJobs(jobs):': Codex finished'),'',()=>{if(tiles.includes(t))jump(t);})
     .catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));}

@@ -166,7 +166,7 @@ async function teamOpen(k){
   if(TEAM!==T||teamOver()){if(t)closeTile(t);return null;}
   if(!t){
     if(k==='manager')toast(aiOf(T.who[k]).n+' could not be started, so the team did not start.',5000);
-    else{T.st='cant';T.go=()=>{teamOpen(k);};log.warn('agents','a team member could not start',{role:k});teamPaint();tmNote(T.t.manager,'the team needs you');}
+    else{T.st='cant';T.haltAt=Date.now();T.go=()=>{teamOpen(k);};log.warn('agents','a team member could not start',{role:k});teamPaint();tmNote(T.t.manager,'the team needs you');}
     return null;}
   T.t[k]=t;t.tm=k;t.el.classList.add('tm');tmBadge(t,TM_ROLE[k][0]);
   /* a new session knows nothing of before: what it is told first says so (teamGive) */
@@ -327,7 +327,7 @@ async function teamShipAsk(T,t,msg,first,paint){
   if(!files.length&&!r.ahead){T.ship=null;return no('There is nothing to commit or push.');}
   if(shipOf(r.top).st==='running'){T.ship=null;return no('A push of this project is running already. Try again later.');}
   first();
-  Object.assign(S,{st:'ask',files,branch:convFor(r.top)?.br.join(' and ')||r.branch||'main'});
+  Object.assign(S,{st:'ask',at:Date.now(),files,branch:convFor(r.top)?.br.join(' and ')||r.branch||'main'});
   log.info('agents','team asks to push',{files:files.length});paint();tmNote(t,'the team wants to push');}
 function teamPush(yes){return teamPushOf(TEAM,TEAM?.t.manager,yes,teamPaint);}
 /* t: the orchestrator's window, or none when it is gone meanwhile */
@@ -340,8 +340,13 @@ async function teamPushOf(T,t,yes,paint){
   if(T.ship===S)T.ship=null;T.pushed={ok,to:S.branch};
   say(ok?'Committed and pushed ('+S.branch+').':'It was not pushed. This step failed: '+(bad?.t||'start')+'\n'+(bad?.out||'')+(T.agents?'\nTell the user.':'\nGive the builder a task if the project has to change, or tell the user.'),!ok);
   if((TEAM||TT)===T)paint();}
+/* why the team stopped until the user decides, or '' */
+const teamHalt=T=>({check:`The check failed ${TM_STUCK} times. Continue, or stop and look.`,cant:TM_ROLE[T.turn][0]+' could not be started. Continue tries again.',
+  stuck:`The same problem came back ${TM_STUCK} times. Continue, or stop and look.`,limit:T.max+' rounds are over and there is more to do. Continue until done?'})[T.st]||'';
+/* what the team itself asks the user, for the race (drWaits): its question about a push, or why it stopped */
+const teamAsks=()=>{const T=TEAM,S=T?.ship;if(!T)return null;if(S?.st==='ask')return{at:S.at,title:'Commit and push?'};const title=teamHalt(T);return title?{at:T.haltAt,title}:null;};
 /* the team waits for the user: what Continue does */
-function teamAsk(st,go){TEAM.st=st;TEAM.go=go;teamPaint();tmNote(TEAM.t.manager,'the team needs you');}
+function teamAsk(st,go){TEAM.st=st;TEAM.haltAt=Date.now();TEAM.go=go;teamPaint();tmNote(TEAM.t.manager,'the team needs you');}
 function teamPause(){if(TEAM?.st==='run'){TEAM.st='paused';log.info('agents','team paused');teamPaint();}}
 function teamGo(){
   const T=TEAM;if(!T)return;const go=T.go;T.go=null;
@@ -392,7 +397,7 @@ function teamUngroup(closing){
   if(!closing){let n=0;T.swap=true;for(const t of Object.values(T.t)){tmStill(t);if(!t.mz)continue;n++;t.x+=28*n;t.y+=28*n;restore(t,true);place(t);}T.swap=false;}
   TEAM=null;teamFree();T.el?.remove();
   for(const t of Object.values(T.t)){t.tm=null;t.el.classList.remove('tm','tm-act','tm-rest','tm-need');}
-  renderStrip();drawLinks();layRefitSoon();}
+  renderStrip();drawLinks();layRefitSoon();drNeed();}
 function teamClose(){
   const T=TEAM;if(!T)return;teamForget();if(!teamOver()){T.st='stopped';teamEnd('The user closed the team. Stop here.');}
   const ts=Object.values(T.t);teamUngroup(true);for(const t of ts)closeTile(t);}
@@ -594,10 +599,9 @@ function teamMode(m){
 /* words and colors, only what changed. The member at work stands out; the other two rest */
 function teamPaint(){
   const T=TEAM;if(!T?.el)return;if(T.sees!==teamSees()||T.alone!==teamAlone()){teamShow();teamRaise();}
-  const need=teamNeeds(),over=teamOver(),wait=need||T.st==='check'||T.st==='stuck'||T.st==='limit'||T.st==='cant',t=T.t[T.turn],name=TM_ROLE[T.turn][0];
+  const need=teamNeeds(),over=teamOver(),wait=need||teamHalt(T),t=T.t[T.turn],name=TM_ROLE[T.turn][0];
   const ask=need==='ask'&&t.ag?.ask?.menu?t.ag.ask:null;
-  const now=need==='ship'?'The orchestrator wants to commit and push. Only you can say yes.':T.ship?.st==='run'?'Nova commits and pushes.':T.checking?'Nova runs the check: '+T.check:T.st==='check'?`The check failed ${TM_STUCK} times. Continue, or stop and look.`:T.st==='cant'?name+' could not be started. Continue tries again.':T.st==='met'?'Goal reached. '+(T.sum||''):T.st==='stopped'?'Stopped. Files already changed stay as they are.':T.st==='paused'?(t?.tmHold?'Paused.':'Paused. '+name+' finishes what it does now.')
-    :T.st==='stuck'?`The same problem came back ${TM_STUCK} times. Continue, or stop and look.`:T.st==='limit'?T.max+' rounds are over and there is more to do. Continue until done?'
+  const now=need==='ship'?'The orchestrator wants to commit and push. Only you can say yes.':T.ship?.st==='run'?'Nova commits and pushes.':T.checking?'Nova runs the check: '+T.check:teamHalt(T)?teamHalt(T):T.st==='met'?'Goal reached. '+(T.sum||''):T.st==='stopped'?'Stopped. Files already changed stay as they are.':T.st==='paused'?(t?.tmHold?'Paused.':'Paused. '+name+' finishes what it does now.')
     :need==='ask'?name+' asks you something. Only you can answer it.':need==='look'?name+' has not started yet. Look at its window: it may ask you something.':need==='quiet'?name+' stopped before it finished.':T.msg?.to?TM_ROLE[T.msg.from][0]+' to '+TM_ROLE[T.msg.to][0].toLowerCase()+': '+T.msg.line:'The orchestrator reads the project and plans.';
   const num=(T.plan.length?`${tmDone()} of ${T.plan.length} tasks`:'')+(T.rd?(T.plan.length?', ':'')+'round '+T.rd+(T.max?' of '+T.max:''):'');
   const sig=[T.st,T.mode,T.turn,need,now,num,ask&&t.ag.askKey,T.look,T.sees,T.cur,T.ship?.st,T.fails,TM_KEYS.map(k=>T.t[k]?.sid||+!!T.t[k]).join(),T.plan.map(p=>p.title+p.st+p.n+p.tries).join('|')].join('|');if(sig===T.sig)return;T.sig=sig;teamSave();
@@ -610,7 +614,7 @@ function teamPaint(){
     p.classList.toggle('on',act);p.classList.toggle('off',!w);p.setAttribute('aria-disabled',String(!w));p.setAttribute('aria-pressed',String(T.look===k));
     p.dataset.tip=!w?TM_ROLE[k][0]+' opens when it is called':k==='manager'?'Go to the orchestrator':T.look===k?'Hide its window again':'Look at its window';
     if(w){w.el.classList.toggle('tm-act',act);w.el.classList.toggle('tm-need',act&&need!==''&&need!=='ship');w.el.classList.toggle('tm-rest',!act&&!over);}}
-  teamTasks(!!wait,over);teamRead();const sb=strip.querySelector('.tm-sb');if(sb)sb.lastChild.textContent=teamShort();sb?.classList.toggle('waiting',!!wait);}
+  teamTasks(!!wait,over);teamRead();const sb=strip.querySelector('.tm-sb');if(sb)sb.lastChild.textContent=teamShort();sb?.classList.toggle('waiting',!!wait);drNeed();}
 /* the tasks. On a narrow group only their dots, with the words as a tip */
 function teamTasks(wait,over){
   const T=TEAM,ol=T.el.querySelector('.tm-plan ol'),wide=T.el.classList.contains('wide'),R=TM_ROLE[T.turn][0];

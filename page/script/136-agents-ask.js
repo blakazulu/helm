@@ -148,7 +148,7 @@ function tmCard(p){
     if(k==='go'){t.tmQuiet=el.querySelector('[data-tm=quiet]').checked;tmGo(p,b.dataset.aiId);}
     else if(k==='no'){tmDrop(p);tmSay(t,'The user said not now. Go on without the other agent.');}
     else if(k==='team')teamSheet(t.cwd,p.task,()=>{tmDrop(p);tmSay(t,'The user started a team for this instead. Stop here: do not work on it yourself.');});});
-  p.card=el;t.el.appendChild(el);t.tmWait=true;ckDot(t);}
+  p.card=el;t.el.appendChild(el);t.tmWait=true;t.tmWaitAt=Date.now();ckDot(t);drNeed();}
 async function tmGo(p,id){
   tmUncard(p);p.to=id;p.st='run';const t=p.from;
   if(!p.helper){
@@ -173,7 +173,7 @@ function tmHelper(t,tool,x){
   /* its call now waits for more work: the same agent may ask again */
   p.st='done';p.probs=Math.max(0,x.problems|0);tmMsg(p);
   tmSay(p.from,tmName(t)+' answered:\n\n'+String(x.result||''));log.info('agents','a helper answered',{problems:p.probs});}
-function tmUncard(p){p.card?.remove();p.card=null;p.from.tmWait=false;ckDot(p.from);}
+function tmUncard(p){p.card?.remove();p.card=null;p.from.tmWait=false;ckDot(p.from);drNeed();}
 function tmDrop(p,word){
   tmUncard(p);p.el?.remove();const i=TM.pairs.indexOf(p);if(i>=0)TM.pairs.splice(i,1);
   if(word&&p.helper)tmSay(p.helper,word);drawLinks();}

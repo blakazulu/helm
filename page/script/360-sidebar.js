@@ -690,7 +690,7 @@ document.addEventListener('pointerdown',e=>{
   if(menu&&!menu.contains(e.target)&&!(subMenu&&subMenu.contains(e.target))&&!(e.target.closest&&e.target.closest('#new-btn,#files-btn,.lay-btn,.hub-over,.bar .wg')))closeMenu();},true);
 /* right-click on the empty board: a terminal right where you clicked */
 /* keys: win.board-menu */
-board.addEventListener('contextmenu',e=>{if(e.target!==board&&e.target!==svg&&!(DR?.canvas&&e.target===DR.canvas))return;const pt=boardPoint(e);if(pt.onBar)return;e.preventDefault();
+board.addEventListener('contextmenu',e=>{if(e.target!==board&&e.target!==svg)return;const pt=boardPoint(e);if(pt.onBar)return;e.preventDefault();
   const bx=pt.x,by=pt.y;
   openMenu(e.clientX,e.clientY,{title:'New window here, in '+baseName(rootPath),
     before:aiItems(a=>a.s+' here',rootPath,{x:bx-20,y:by-17},true),

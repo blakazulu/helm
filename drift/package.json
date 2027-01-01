@@ -1,0 +1,14 @@
+{
+  "name": "nova-drift",
+  "private": true,
+  "description": "Drift, the 3D boat race in Nova. Its built file, lib/drift/drift.js, is in Git: Nova itself needs no npm install",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/barlow-condensed": "6.0.2",
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
+  }
+}
