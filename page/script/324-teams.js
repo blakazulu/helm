@@ -173,7 +173,7 @@ async function teamOpen(k){
   if(!T.sids[k]&&T.kept)T.brief[k]=true;delete T.sids[k];
   t.el.addEventListener('keydown',()=>{t.tmKeyAt=Date.now();},true);
   t.el.addEventListener('focusout',()=>setTimeout(teamLookEnd));
-  teamShow();teamPaint();teamRaise();teamGive(k);return t;}
+  teamShow();teamPaint();teamRaise();renderStrip();teamGive(k);return t;}
 
 /* ---- the tasks: st next, now, done, or left (the goal was met without it); n: problems the last review found, -1
    before one; tries: how many times it went to the builder ---- */
@@ -481,14 +481,46 @@ function teamGrip(T,el){
   el.querySelector('.tm-bar').addEventListener('dblclick',e=>{if(!e.target.closest('button'))teamMode(T.mode==='fill'?'open':'fill');});
   for(const h of el.querySelectorAll('.wrz'))h.addEventListener('pointerdown',e=>teamDrag(e,h.dataset.d));
   board.appendChild(el);
-  const W=board.clientWidth,H=boardH(),free=!tiles.some(t=>!t.mz&&!t.tm&&t.kind!=='watch'),w=free?W-24:Math.round(clamp(Math.min(T.agents?TT_WIDE+20:760,W-24),W*.68,W-24)),h=H-24;
-  T.rect={x:Math.round((W-w)/2),y:12,w,h};}
-/* d: the edge or corner it is sized by ('' moves it); the opposite edges stay put */
+  const W=board.clientWidth,H=boardH(),free=!tiles.some(t=>!t.mz&&!t.tm&&t.kind!=='watch'),k=store.get(TEAM_SIZE),kept=k?.w>0&&k?.h>0?k:null;
+  const w=Math.round(Math.min(kept?.w||TM_W,W-24)),h=Math.round(Math.min(kept?.h||Math.max(400,H*.6),H-24));
+  T.sized=!!kept;T.rect={x:Math.round((W-w)/2),y:free?Math.round(Math.max(12,(H-h)*.3)):12,w,h};
+  TMG.stop.forEach(s=>s());Object.assign(TMG,{stop:[],fly:0,float:false,lay:null});layRefitSoon();}
+/* the group as one window of the board: what a layout (parts 320 to 3221) moves, sizes and swaps, whichever kind of team it is.
+   Its place is T.rect, its filling T.mode */
+const TMG={wid:'team',kind:'team',stop:[],fly:0,float:false,lay:null,onFit(){teamFit();},
+  get el(){return teamOn()?.el;},get mz(){return teamOn()?.mode==='min';},
+  /* as a filled window's, its place for later */
+  get saved(){const T=teamOn();return T?.mode==='fill'?T.rect:null;},set saved(r){const T=teamOn();if(r&&T)T.rect={x:r.x,y:r.y,w:r.w,h:r.h};}};
+for(const k of ['x','y','w','h'])Object.defineProperty(TMG,k,{get:()=>teamOn()?.rect?.[k],set:v=>{const r=teamOn()?.rect;if(r)r[k]=v;}});
+/* how wide a team opens (three columns of cards of about 300 px, with the lines between them), and the size the user gave the last one, which the next one opens with */
+const TM_W=1030,TEAM_SIZE='canvas-terminal-team-size';
+/* a team with several builders gets higher with its plan, until the user sizes it, and never higher than the board. In a layout
+   it has the layout's size. Asked after a draw (ttNow), once a frame */
+let teamGrowRaf=0,teamGrowStop=null,teamGrowTo=0;
+function teamGrowSoon(){if(!teamGrowRaf)teamGrowRaf=requestAnimationFrame(()=>{teamGrowRaf=0;teamGrow();});}
+const teamGrows=T=>!!T&&T===TT&&!!T.el&&!T.sized&&T.mode==='open'&&!(LAY.mode&&layIn(TMG))&&!T.el.classList.contains('lift');
+function teamGrowEnd(){teamGrowStop?.();teamGrowStop=null;}
+function teamGrow(){
+  const T=TT;if(!teamGrows(T))return;
+  /* mockups to pick from get all the height there is (part 3246); another open question or window stays as it is */
+  const pick=!!T.ui.open&&ttPicks(T.list?.find(c=>c.id===T.ui.open));if(!pick&&(T.ui.open||ttAlone(T)))return;
+  const m=T.el.querySelector('.tt-map'),more=pick?boardH():m.scrollHeight-m.clientHeight;
+  /* something to click is under the map: at once, since a button that moves waits again (TT_TWICE) */
+  const now=RM.matches||T.askH>0||pick;if(now&&teamGrowStop){const h=teamGrowTo;teamGrowEnd();T.rect.h=h;T.rect.y=Math.min(T.rect.y,Math.max(0,boardH()-12-h));teamFit();teamGrow();return;}
+  const low=()=>boardH()-12,need=Math.min(low()-12,Math.round(T.rect.h+more));if(!(more>2&&need>(teamGrowStop?teamGrowTo:T.rect.h)+2))return;
+  const put=h=>{T.rect.h=h;T.rect.y=Math.min(T.rect.y,Math.max(0,low()-h));teamFit();};
+  teamGrowEnd();teamGrowTo=need;if(now){put(need);return;}
+  teamGrowStop=spring(T.rect.h,need,0,{response:.42,damping:1},(v,done)=>{if(!teamGrows(T)){teamGrowEnd();return;}put(Math.round(v));if(done)teamGrowStop=null;});}
+/* d: the edge or corner it is sized by ('' moves it); the opposite edges stay put. In a layout that is on it does what a window
+   does there (parts 260 and 3221): where it is dropped decides, an edge sizes only it, and the layout stays */
 function teamDrag(e,d=''){
   const T=teamOn();if(!T||e.button||T.mode==='fill')return;e.preventDefault();
-  const on=e.currentTarget,x0=e.clientX,y0=e.clientY,r0={...teamRect()};let go=false;try{on.setPointerCapture(e.pointerId);}catch{}
+  const on=e.currentTarget,x0=e.clientX,y0=e.clientY,r0={...teamRect()};let go=false,aim=null;try{on.setPointerCapture(e.pointerId);}catch{}
   const mv=ev=>{const dx=ev.clientX-x0,dy=ev.clientY-y0;if(!go&&Math.hypot(dx,dy)<4)return;
-    if(!go){go=true;layEnd();T.rect={...r0,h:T.mode==='fold'?T.rect.h:r0.h};}
+    if(!go){go=true;teamGrowEnd();TMG.stop.forEach(s=>s());TMG.stop=[];TMG.fly=0;T.el.classList.add('lift');
+      const from={...T.rect};if(d)T.sized=true;else T.rect={...r0,h:T.mode==='fold'?T.rect.h:r0.h};
+      if(LAY.mode&&LAY.now&&laySlot(TMG)){if(d)layOut(TMG);else{aim=layAim(TMG);addEventListener('keydown',esc,true);}}
+      if(d)T.rect={...r0,h:T.mode==='fold'?from.h:r0.h};}
     const W=board.clientWidth,H=boardH(),low=Math.min(TM_LOW,H,r0.h);
     if(d){
       if(d.includes('e'))T.rect.w=clamp(640,r0.w+dx,Math.max(640,W-r0.x));
@@ -497,28 +529,25 @@ function teamDrag(e,d=''){
       if(d[0]==='n'){T.rect.y=clamp(0,r0.y+dy,Math.max(0,r0.y+r0.h-low));T.rect.h=r0.y+r0.h-T.rect.y;}
       rzLabel(T.rect,ev);}
     else{T.rect.x=clamp(0,r0.x+dx,Math.max(0,W-r0.w));T.rect.y=clamp(0,r0.y+dy,Math.max(0,H-(T.mode==='fold'?teamBar(T):r0.h)));}
-    teamFit();};
-  const up=()=>{if(d)rzLabel(null);on.removeEventListener('pointermove',mv);on.removeEventListener('pointerup',up);on.removeEventListener('pointercancel',up);};
+    teamFit();if(aim){aim.at(ev);dim(T.el.classList.contains('aim'));}};
+  /* its windows are beside the frame, not in it */
+  const dim=on=>{for(const t of teamTiles(T))t.el.classList.toggle('aim',on);};
+  /* keys: lay.cancel */
+  const esc=ev=>{if(ev.key!=='Escape')return;ev.preventDefault();ev.stopImmediatePropagation();up({type:'pointercancel'});};
+  const up=ev=>{removeEventListener('keydown',esc,true);T.el?.classList.remove('lift');if(aim)dim(false);if(d)rzLabel(null);
+    if(d&&go&&T.mode!=='fold')store.set(TEAM_SIZE,{w:T.rect.w,h:T.rect.h});on.removeEventListener('pointermove',mv);on.removeEventListener('pointerup',up);on.removeEventListener('pointercancel',up);
+    aim?.drop(ev.type!=='pointercancel');if(go)drawLinks();};
   on.addEventListener('pointermove',mv);on.addEventListener('pointerup',up);on.addEventListener('pointercancel',up);}
 /* what shows of a folded group */
 const teamBar=T=>T.agents?ttBar(T):TM_BAR;
-/* where the group is now: the whole board, a layout's place for it, or its own */
+/* where the group is now: the whole board, or its own place, which a layout sets (TMG) */
 function teamRect(){
   const T=teamOn(),W=board.clientWidth,H=boardH();
   if(T.mode==='fill')return{x:8,y:8,w:W-16,h:H-16};
-  let r=LAY.mode&&T.lay||T.rect;
+  let r=T.rect;
   /* Nova's window got smaller: the map and its list of questions stay inside the board, and have their size back later */
   if(T.agents&&T.mode!=='fold'){const w=Math.min(r.w,W),h=Math.min(r.h,H);r={x:clamp(0,r.x,W-w),y:clamp(0,r.y,H-h),w,h};}else if(T.agents)r={...r,x:clamp(0,r.x,Math.max(0,W-r.w)),w:Math.min(r.w,W)};
   return T.mode==='fold'?{...r,h:teamBar(T)}:r;}
-/* the layout ended: the team stays where it is */
-function teamStay(){const T=teamOn();if(T?.lay){T.rect=T.lay;T.lay=null;}}
-/* a layout makes room for the team (arrange, part 320): it takes the left two thirds, or a row while folded, and what is
-   left is given back. n: how many other windows the layout holds */
-function teamRoom(a,n){
-  const T=teamOn();if(!T||T.mode==='min'||T.mode==='fill')return a;const g=10;
-  if(T.mode==='fold'){T.lay={x:a.x,y:a.y,w:a.w,h:a.h};teamFit();const b=teamBar(T);return{x:a.x,y:a.y+b+g,w:a.w,h:Math.max(170,a.h-b-g)};}
-  const w=n?Math.round(Math.max(Math.min(T.agents?TT_WIDE:640,a.w-310),a.w*.68)):a.w;T.lay={x:a.x,y:a.y,w,h:a.h};teamFit();
-  return{x:a.x+w+g,y:a.y,w:Math.max(300,a.w-w-g),h:a.h};}
 /* ---- who shows: the orchestrator always, over the whole group until there are tasks; beside it the tasks and the member at
    work, or the review, the question about a push or the summary as text ---- */
 const teamAlone=()=>!TEAM.plan.length&&TEAM.turn==='manager'&&!TEAM.look&&!TEAM.ship;
@@ -554,7 +583,7 @@ function teamBoxes(r){
 function teamFit(){
   if(TT){ttFit();return;}
   const T=TEAM;if(!T?.el)return;const r=teamRect(),el=T.el,shut=T.mode==='fold'||T.mode==='min';
-  el.hidden=T.mode==='min';el.className='tmg '+T.mode+(r.w>=TM_WIDE?' wide':'')+(teamAlone()?' alone':'');
+  el.hidden=T.mode==='min';el.className='tmg '+T.mode+(r.w>=TM_WIDE?' wide':'')+(teamAlone()?' alone':'')+(el.classList.contains('lift')?' lift':'')+(el.classList.contains('aim')?' aim':'');
   /* the tasks show their words, or only dots with a tip */
   if(T.wide!==(T.wide=r.w>=TM_WIDE)){T.sig='';queueMicrotask(()=>{if(TEAM===T)teamPaint();});}
   el.style.transform=`translate(${r.x}px,${r.y}px)`;el.style.width=r.w+'px';el.style.height=r.h+'px';
@@ -588,7 +617,7 @@ function tmSwap(f){const T=teamOn();T.swap=true;try{f();}finally{T.swap=false;}}
 function teamRaise(){
   const T=teamOn();if(!T?.el)return;const ts=teamTiles(T).sort((a,b)=>(+a.el.style.zIndex||0)-(+b.el.style.zIndex||0));
   if(ts.length&&+T.el.style.zIndex===z-ts.length&&ts.every(t=>+t.el.style.zIndex>+T.el.style.zIndex))return;
-  T.el.style.zIndex=++z;for(const t of ts)t.el.style.zIndex=++z;}
+  T.el.style.zIndex=++z;for(const t of ts)t.el.style.zIndex=++z;layLinesZ();}
 function teamMode(m){
   const T=teamOn();if(!T||T.mode===m)return;const was=T.mode;T.mode=m;
   /* filled: the other windows wait in the bar, and come back with it */

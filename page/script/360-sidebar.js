@@ -633,7 +633,7 @@ let menu=null;
 /* a sub-menu opens on top of the menu that opened it; closing the parent closes both */
 let subMenu=null;
 function closeSub(instant){if(!subMenu)return;const s=subMenu;subMenu=null;s.classList.remove('on');if(instant)s.remove();else setTimeout(()=>s.remove(),160);}
-function closeMenu(instant){closeSub(instant);if(!menu)return;const m=menu;menu=null;m._closed?.();m.classList.remove('on');$('#new-btn').setAttribute('aria-expanded','false');$('#files-btn').setAttribute('aria-expanded','false');if(instant)m.remove();else setTimeout(()=>m.remove(),160);peekRelease();}
+function closeMenu(instant){closeSub(instant);if(!menu)return;const m=menu;menu=null;m._closed?.();m.classList.remove('on');$('#new-btn').setAttribute('aria-expanded','false');$('#files-btn').setAttribute('aria-expanded','false');HUB?.over?.setAttribute('aria-expanded','false');if(instant)m.remove();else setTimeout(()=>m.remove(),160);peekRelease();}
 function renderMenu(m,ctx){
   const def=defaultShell();
   m.innerHTML='<div class="hd"></div>';m.firstChild.textContent=ctx.title;

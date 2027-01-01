@@ -20,7 +20,7 @@ const around = three.match(/^const teamOver=.*$/m)[0] + '\n' + cut('function tea
 const taking = part('136-agents-ask.js').match(/^function tmCall\([^]*?\n(?=\/\*)/m)[0];
 /* the close of a window, by its light or by the shortcut */
 const closing = part('340-closing-a-working-claude-window-always-a.js').match(/^const stillRunning=.*$/m)[0] + part('340-closing-a-working-claude-window-always-a.js').match(/^async function requestClose\([^]*?\n}\n/m)[0];
-const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + '\n' + three.match(/^const teamOn=.*$/m)[0] + '\n' + cut('function teamGrip(', '/* d: the edge or corner') + cut('/* what shows of a folded group */', '/* the layout ended') + cut('function tmSwap(', '/* the frame under its windows') + cut('function teamRaise(', '/* words and colors, only what changed') + cut('async function teamPushOf(', '/* the team waits for the user: what Continue does').replace('teamPushOf(', 'pushReal(') + part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js') + part('3246-picking-a-mockup.js') + part('3247-team-status.js') + '\n' + part('460-dev-servers-and-the-preview-window.js').match(/^function svMockFrame\([^]*?\n(?=async function svPvLoad)/m)[0]
+const drawing = part('136-agents-ask.js').match(/^function tmBadge\(.*$/m)[0] + '\n' + three.match(/^const teamOn=.*$/m)[0] + '\n' + cut('function teamGrip(', '/* d: the edge or corner') + cut('/* what shows of a folded group */', '/* ---- who shows: the orchestrator always') + cut('function tmSwap(', '/* the frame under its windows') + cut('function teamRaise(', '/* words and colors, only what changed') + cut('async function teamPushOf(', '/* the team waits for the user: what Continue does').replace('teamPushOf(', 'pushReal(') + part('3244-a-team-as-a-map.js') + part('3245-the-goal-is-met.js') + part('3246-picking-a-mockup.js') + part('3247-team-status.js') + '\n' + part('460-dev-servers-and-the-preview-window.js').match(/^function svMockFrame\([^]*?\n(?=async function svPvLoad)/m)[0]
   + part('310-mission-control-strip.js').match(/^function jump\(.*$/m)[0] + closing + (() => {
     const b = part('240-the-board.js'), k = part('390-keys-app-bigger-app-smaller-app-size0-ap.js'), of = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return s.slice(i, j) + '\n'; };
     return ';let z=1,STRIP_LEAD=null;' + of(b, 'function bringToFront(', 'function ping(') + of(b, 'const canMin=', 'function mzButton(') + of(b, 'function mzMark(', '/* the way down') + of(b, 'function mzClean(', '\nfunction restore(') + b.match(/^function restore\([^]*?\n}/m)[0]
@@ -2719,7 +2719,7 @@ const FIELDS = {
     },
     'engine view': { took: 'how long the team was at it, in ms' },
     'both engine restart': { ship: 'the push that was asked for' },
-    'both view': { mode: 'open, fold, fill or min', rect: 'its own place on the board', lay: 'its place in a layout', down: 'the other windows, while it fills the board' },
+    'both view': { mode: 'open, fold, fill or min', rect: 'its place on the board', sized: 'the user gave it its size', down: 'the other windows, while it fills the board' },
   },
   agent: {
     'rules engine restart': { step: "a word of TMR's steps", waits: "a word of TMR's waits", t: 'its window', dir: 'its folder', opens: 'how often it was opened again', told: 'it was reminded', quiet: 'seconds at rest', since: 'when it called last', mark: 'goes up when what Nova does with its work is off' },
@@ -2732,7 +2732,7 @@ function writes() {
   const plain = (f) => part(f).replace(/\/\*[^]*?\*\//g, '');
   /* of part 324 only what both kinds of team use: the functions that take the team, or ask which one is open */
   const both = plain('324-teams.js').split(/\n(?=(?:async )?function |const |let )/).filter((f) => /^(?:async )?function \w+\(T[,)]/.test(f) && !/^function team(?:Take|Demo)\(/.test(f) || /T=teamOn\(\)/.test(f));
-  for (const f of ['teamGrip', 'teamDrag', 'teamRoom', 'teamMode', 'teamShipAsk', 'teamPushOf']) assert.ok(both.some((x) => x.includes(`function ${f}(`)), f);
+  for (const f of ['teamGrip', 'teamDrag', 'teamMode', 'teamShipAsk', 'teamPushOf']) assert.ok(both.some((x) => x.includes(`function ${f}(`)), f);
   const src = { rules: [plain('323-team-rules.js'), 'S', 'a|to|x'], both: [both.join('\n'), 'T', 'a'], engine: [plain('3241-a-team-with-several-builders.js'), 'T|TT', 'a|b|g|o|r|x|back|one|was'], restart: [plain('3242-a-team-after-a-restart.js'), 'T|TT|N', 'a|b|g|o'], memory: [plain('3243-what-an-agent-takes.js'), 'T', 'a|x'], view: [plain('3244-a-team-as-a-map.js') + plain('3245-the-goal-is-met.js') + plain('3246-picking-a-mockup.js') + plain('3247-team-status.js'), 'T|TT|N', 'a'] };
   /* the names in an object that is written out, from its first brace on */
   const names = (s, i) => {
@@ -4030,9 +4030,9 @@ test('Stop and Close right after the next goal began: the old folders go all the
 });
 test('drawn on the board: the group stays where it is, with one frame, one window of the orchestrator, and no keys in it', async () => {
   for (const mode of ['open', 'fold', 'min', 'fill']) {
-    const w = await seen(); await play(w); calm(w); const T = w.E.TT, B = w.P.board, t = w.a('o').t; T.rect = { x: 40, y: 50, w: 900, h: 500 }; T.mode = mode; T.lay = { x: 1, y: 2, w: 800, h: 400 }; const down = (T.down = [{}]); const b = T.el.querySelector('.tm-acts button'); b.focus();
+    const w = await seen(); await play(w); calm(w); const T = w.E.TT, B = w.P.board, t = w.a('o').t; T.rect = { x: 40, y: 50, w: 900, h: 500 }; T.mode = mode; T.sized = true; const down = (T.down = [{}]); const b = T.el.querySelector('.tm-acts button'); b.focus();
     assert.equal(await next(w), true); calm(w); const N = w.E.TT, groups = B.querySelectorAll('.ttg');
-    assert.deepEqual([groups.length, groups[0] === N.el, T.el, N.rect, N.mode, N.lay, N.down === down, T.down], [1, true, null, { x: 40, y: 50, w: 900, h: 500 }, mode, { x: 1, y: 2, w: 800, h: 400 }, true, null], mode);
+    assert.deepEqual([groups.length, groups[0] === N.el, T.el, N.rect, N.mode, N.sized, N.down === down, T.down], [1, true, null, { x: 40, y: 50, w: 900, h: 500 }, mode, true, true, null], mode);
     assert.deepEqual([t.el.querySelectorAll('.tt-ab').length, t.el.querySelectorAll('.tm-role').length, t.tm, t.el.classList.contains('ttw')], [1, 1, 'o', true]);
     const at = w.P.document.activeElement; assert.ok(!t.el.contains(at) && at !== b && w.keys !== t); if (mode !== 'min') assert.ok(N.el.contains(at), mode);
     has(N.el.querySelector('.tt-goal').textContent, 'Add a search'); assert.ok(!N.el.textContent.includes('Goal reached')); assert.equal(N.el.classList.contains('met'), false);

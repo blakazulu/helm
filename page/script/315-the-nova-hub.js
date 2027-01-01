@@ -1,7 +1,7 @@
 /* ==================== the Nova AI hub (round 73 C, mockups/round73/c-nova-hub.html) ====================
    The bar, Nova AI and her chips as one dock seated on the board's bottom edge, centered on the window (hubCenter): the windows on
    the left wing (today's #strip, moved in, so every bar function keeps its element), Nova AI in the middle (the hub
-   button), her chips on the right wing. The bar never floats (the user, 2026-12-14): the dock sits at the left, the
+   button), Drift and her chips on the right wing. The bar never floats (the user, 2026-12-14): the dock sits at the left, the
    center (the default) or the right of the board's bottom edge (HUB.pos, Dock: Left / Center / Right in the bar's
    menu); a saved float:true from before is docked. The dock reserves its height at the board's bottom (hubReserve):
    fill, the layouts and the clamps end at its top. Placement is computed on a change (a ResizeObserver on the dock
@@ -28,6 +28,7 @@ function hubMount(){
   HUB.el=el;HUB.wingL=el.querySelector('.wing.l');HUB.wingR=el.querySelector('.wing.r');HUB.core=el.querySelector('.hub');
   /* the windows wing is today's #strip, moved in once (every bar function keeps its element) */
   HUB.wingL.appendChild(strip);strip.classList.add('in-hub');
+  HUB.drift=$('#drift-btn');HUB.wingR.appendChild(HUB.drift);
   hubPosApply();
   const b=HUB.core;
   /* a click leaves the keyboard focus where it was (the terminal), as NOVA AI does */
@@ -80,7 +81,7 @@ function hubRefit(){if(hubOn()&&(strip.classList.contains('short')||HUB.overList
    the panels that end above it */
 function hubFit(){
   if(!HUB||!HUB.el)return;
-  if(hubOn())hubWing();
+  if(hubOn()){hubWing();hubDrift();}
   /* the chips' wing: the Memory chip steps out when the wing has no room for it (76951) */
   if(typeof memChipFit==='function')memChipFit();
   const h=hubOn()?HUB.el.offsetHeight:0;
@@ -98,7 +99,9 @@ function hubCenter(){
   /* a race moves the board out of view (DR.away, part 770): its place without that */
   const s=DR?.away?{left:surface.offsetLeft,width:surface.offsetWidth}:surface.getBoundingClientRect(),w=HUB.el.offsetWidth,lo=8+w/2,hi=s.width-8-w/2;
   const x=lo>hi?s.width/2:Math.min(hi,Math.max(lo,innerWidth/2-s.left)),v=Math.round(x*2)/2+'px';
-  if(HUB.cx!==v){HUB.cx=v;HUB.el.style.setProperty('--hubx',v);}
+  if(HUB.cx!==v){HUB.cx=v;HUB.el.style.setProperty('--hubx',v);
+    /* the open cards stay above their chips */
+    if(typeof nsClampAll==='function'&&!HUB.cards)HUB.cards=requestAnimationFrame(()=>{HUB.cards=0;nsClampAll();});}
 }
 /* the dock's place on the board's bottom edge: its class (none for the center) */
 function hubPosApply(){if(!HUB.el)return;HUB.el.classList.toggle('pos-l',HUB.pos==='l');HUB.el.classList.toggle('pos-r',HUB.pos==='r');}
@@ -118,16 +121,17 @@ var HUB_SS={s:.85,m:1,l:1.15};
 function hubSize(sz){if(!HUB_SS[sz])return;HUB.size=sz;hubSave();hubFit();log.info('hub','size',{op:'size'});}
 /* the most a wing may take: half the board less half the hub and 8 px (the dock's padding and gaps included) */
 function hubWingMax(){const k=SET.size/13;return Math.max(0,(board.clientWidth-16-104*k)/2-8);}
-/* buttons the overflow hid come back; the labels too */
+/* buttons the overflow hid come back; the demo's pills and the summary too */
 function hubWingClear(){
-  strip.classList.remove('short');
+  strip.classList.remove('short','tight','tiny');
   for(const b of strip.querySelectorAll('.items button'))if(b._over){b.hidden=false;b._over=false;}
   HUB.overList=[];if(HUB.over)HUB.over.hidden=true;
 }
 /* the steps --ss takes down when the wing is crowded: one ladder for every Dock size, so Large never ends below Normal */
-var HUB_SS_STEPS=[1.15,1,.9,.81,.75];
-/* fits the windows wing into its room: first the buttons get smaller (--ss down HUB_SS_STEPS to 0.75),
-   then they show the glyph and the number only (the full name in the tooltip), then the last ones go behind "+N".
+var HUB_SS_STEPS=[1.15,1,.9];
+/* fits the windows wing into its room. A window's button always has its name (the user, round 120 A): first the buttons get
+   a little smaller (--ss down HUB_SS_STEPS), then the demo's pills drop their words, then the summary goes, then the last windows go
+   behind one button with a windows icon, never the first one (the window in front).
    Runs on a change only (renderStrip, the ResizeObserver, applySettings); the bar's order (hkOrder) never changes */
 function hubWing(){
   /* measured at its natural width (the bar fills its wing and keeps the windows at the left); never painted so */
@@ -136,27 +140,47 @@ function hubWing(){
 }
 function hubWingRun(){
   hubWingClear();
-  const max=hubWingMax(),need=()=>strip.offsetWidth;
-  let ss=HUB_SS[HUB.size]||1;strip.style.setProperty('--ss',ss.toFixed(3));
-  for(let i=0;i<14&&need()>max+.5&&ss>.75;i++){ss=Math.max(.75,HUB_SS_STEPS.find(v=>v<ss-.001)??.75);strip.style.setProperty('--ss',ss.toFixed(3));}
-  if(need()<=max+.5)return;
-  strip.classList.add('short');
-  if(need()<=max+.5)return;
-  const btns=[...strip.querySelectorAll('.items button')],over=hubOverBtn();over.hidden=false;
-  for(let i=btns.length-1;i>=0&&need()>max+.5;i--){const b=btns[i];b.hidden=true;b._over=true;HUB.overList.unshift(b._tile);over.textContent='+'+HUB.overList.length;}
-  over.setAttribute('aria-label',HUB.overList.length+' more windows');over.dataset.tip=over.getAttribute('aria-label');
+  const max=hubWingMax(),full=()=>strip.offsetWidth>max+.5;
+  let ss=HUB_SS[HUB.size]||1;const size=v=>{ss=v;strip.style.setProperty('--ss',v.toFixed(3));};size(ss);
+  for(const v of HUB_SS_STEPS)if(v<ss&&full())size(v);
+  if(full())strip.classList.add('short');
+  if(!full())return;
+  strip.classList.add('tight');if(!full())return;
+  /* smaller still, when that leaves every window its button */
+  const was=ss;size(.8);if(!full())return;size(was);
+  const btns=[...strip.querySelectorAll('.items button')].filter(b=>b._tile);hubOverBtn();
+  for(let i=btns.length-1;i>0&&full();i--){const b=btns[i];b.hidden=true;b._over=true;HUB.overList.unshift(b._tile);HUB.over.hidden=false;hubOverMark();}
+  /* a narrow window: smaller still, so the window in front keeps its name */
+  if(full())size(.8);
+  if(full())strip.classList.add('tiny');
 }
-/* "+N": the windows the wing has no room for, as a menu (each row as its button) */
+/* what the windows button says: how many it holds, with a dot while one of them waits for the user (also from ckDot) */
+const hubWaits=t=>(t.ag?.st||t.aiSt)==='waiting'||!!t.tmWait;
+function hubOverMark(){
+  const b=HUB?.over,l=HUB?.overList;if(!b||!l?.length)return;const n=l.length,w=l.filter(hubWaits).length;
+  b.querySelector('.n').innerHTML=n+'<span> more</span>';b.classList.toggle('waiting',w>0);
+  b.dataset.tip=n+(n===1?' more window':' more windows')+(w?', '+w+(w===1?' waits':' wait')+' for you':'');b.setAttribute('aria-label',b.dataset.tip);
+}
+/* the windows the wing has no room for, as a menu: each row as its button, with what the window does now */
 function hubOverBtn(){
   if(HUB.over)return HUB.over;
   const b=document.createElement('button');b.className='files-btn hub-over';b.type='button';b.hidden=true;b.setAttribute('aria-haspopup','menu');
+  b.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M5 5V3.2A1.2 1.2 0 0 1 6.2 2h6.6A1.2 1.2 0 0 1 14 3.2v5.6a1.2 1.2 0 0 1-1.2 1.2H11"/><rect x="2" y="5" width="9" height="8.5" rx="1.2"/></svg><span class="n"></span><i class="wt" aria-hidden="true"></i><span class="chev" aria-hidden="true">▾</span>';
   b.addEventListener('click',e=>{e.stopPropagation();if(menu&&menu.dataset.from==='hub-over'){closeMenu();return;}
-    const order=hkOrder(),r=b.getBoundingClientRect();
-    const items=HUB.overList.filter(t=>tiles.includes(t)).map(t=>{const n=order.indexOf(t)+1;
-      return[t.kind==='agent'?'✻':t.kind==='dock'?'◈':t.kind==='preview'?'◐':'>_',t.label||'',t.color,()=>jump(t),n>=1&&n<=9?hkSub('win.jump',n):''];});
-    const m=openMenu(r.left,r.top-6,{title:'More windows',noShells:true,groups:[{title:'',items}]});m.dataset.from='hub-over';});
+    const r=b.getBoundingClientRect(),says=t=>hubWaits(t)?'Waits for you':t.state==='dead'?'Ended':t.state==='busy'||t.ag?.st==='working'?'Working':t.mz?'Minimized':'Idle';
+    const items=HUB.overList.filter(t=>tiles.includes(t)).map(t=>[t.kind==='agent'?'✻':t.ai?aiSvg(aiOf(t.ai)):t.kind==='dock'?'◈':t.kind==='preview'?'◐':'>_',t.label||'',t.color,()=>jump(t),says(t)]);
+    const m=openMenu(r.left,r.top-6,{title:'More windows',noShells:true,groups:[{title:'',items}]});m.dataset.from='hub-over';b.setAttribute('aria-expanded','true');});
   strip.querySelector('.items').after(b);HUB.over=b;return b;
 }
+/* Drift's button, the first thing at Nova AI's right (the user, round 120). Nothing open: a large pill with words, when the
+   wing has room for it beside her chips */
+function hubDrift(){
+  const el=HUB.el,b=HUB.drift,c=typeof NS!=='undefined'&&NS.chips?.get('memory')?.btn,off=c?.classList.contains('mem-fit');
+  b.style.setProperty('--ss',HUB_SS[HUB.size]||1);el.classList.toggle('idle',strip.classList.contains('empty'));if(!el.classList.contains('idle'))return;
+  c?.classList.remove('mem-fit');if(hubRightW()>hubWingMax()+.5)el.classList.remove('idle');c?.classList.toggle('mem-fit',!!off);
+}
+/* how wide the right wing is: Drift, and her chips while they show */
+const hubRightW=()=>HUB.drift.offsetWidth+(typeof NS!=='undefined'&&NS.el&&NS.el.parentNode===HUB.wingR?NS.el.offsetWidth+3:0);
 /* Layouts as an icon (its name in the tooltip): the five layouts, upward */
 function hubLayouts(b){
   if(menu&&menu.dataset.from==='layouts'){closeMenu();return;}

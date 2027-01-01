@@ -16,8 +16,6 @@
    (FIELDS in e2e/team-engine.test.mjs) */
 const TT_BAR=48,TT_PAD=10;
 
-/* the width the group likes, when there is room beside other windows: three columns of cards of about 300 px, with the lines between them */
-const TT_WIDE=1010;
 /* folded, it is the bar with the popup under it */
 const ttBar=T=>T.mode==='fold'?TT_BAR+(T.askH||0):TT_BAR;
 const ttAlone=T=>!T.tasks.length&&!ttOver()&&!T.agents.some(a=>a.t&&a.role!=='orchestrator');
@@ -49,11 +47,11 @@ ttUndraw=T=>{
    type its line there (tmKeys) */
 ttPass=(T,N)=>{
   cancelAnimationFrame(T.raf);T.raf=0;clearTimeout(T.dt);const el=T.el;if(!el)return;ttPickOff(T);
-  const {rect,mode,lay,down}=T,keys=el.contains(document.activeElement);ttMapOff(el);el.remove();T.el=T.down=T.pop=null;
-  ttFrame(N);Object.assign(N,{rect,mode,lay,down});teamRaise();ttNow();if(keys)ttKeys();};
+  const {rect,mode,sized,down}=T,{float,lay}=TMG,keys=el.contains(document.activeElement);ttMapOff(el);el.remove();T.el=T.down=T.pop=null;
+  ttFrame(N);Object.assign(N,{rect,mode,sized,down});Object.assign(TMG,{float,lay});teamRaise();ttNow();if(keys)ttKeys();};
 
 function ttFrame(T){
-  const el=T.el=document.createElement('section');T.mode='open';T.lay=null;T.askH=0;T.askW='';T.ui={open:'',who:'',last:''};T.sta=null;T.cards=new Map();T.lineSig='';T.calls=new Map();
+  const el=T.el=document.createElement('section');T.mode='open';T.askH=0;T.askW='';T.ui={open:'',who:'',last:''};T.sta=null;T.cards=new Map();T.lineSig='';T.calls=new Map();
   el.className='tmg ttg';el.setAttribute('aria-label','Team in '+baseName(T.cwd));
   el.innerHTML=`<div class="tm-bar"><div class="lights"><button class="l-close" data-g="close" aria-label="Close the team" data-tip="Close the team">×</button><button class="l-min" data-g="min" aria-label="Minimize the team" data-tip="Minimize the team">−</button><button class="l-max" data-g="fill" aria-label="Fill the board with the team" data-tip="Fill the board with the team, again to restore">+</button></div><b>Team</b><span class="tt-goal"></span><span class="tm-num" role="status"></span><div class="tm-acts"></div></div><span class="tt-say" role="status"></span><i class="tt-far" aria-hidden="true"></i><div class="tt-map" role="list" aria-label="The plan" tabindex="0"><svg class="tt-lines" aria-hidden="true"></svg><div class="tt-loose" id="tt-loose" hidden></div></div><button class="tt-need" data-g="need" hidden><span class="tt-nm"></span><span class="tt-nt"><b></b><span dir="auto"></span><small></small></span><span class="tt-ng"></span></button><div class="tt-over" role="group" tabindex="-1" hidden><div class="tt-oh"><span class="tt-nm"></span><b></b><span class="tt-ot" dir="auto"></span><button class="mini" data-g="back"></button></div><div class="tt-place"></div></div>`+RZ_DIRS.map(d=>`<div class="wrz" data-d="${d}" aria-hidden="true"></div>`).join('');
   const goal=el.querySelector('.tt-goal');goal.textContent=goal.dataset.tip=T.goal;
@@ -267,7 +265,7 @@ function ttNow(still){
     /* the cockpit's strip in it says the same */
     const g=t.kind==='agent'&&ttWord(t),w=g?g.w+g.st+g.q:'';if((t.ttW||'')!==w){t.ttW=w;ckPaint();}}
   const sb=strip.querySelector('.tm-sb');if(sb){put(sb.lastChild,TMR.brief(T));sb.classList.toggle('waiting',need);}
-  T.demoMark?.();}
+  teamGrowSoon();T.demoMark?.();}
 let ttCardNo=0;
 /* the map: every card in its column, in the plan's order. A card that stays is never made again */
 function ttMap(T){

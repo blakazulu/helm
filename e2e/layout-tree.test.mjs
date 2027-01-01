@@ -133,3 +133,25 @@ test('swap, storing and reading back', () => {
   assert.deepEqual(size(place(LT.map(stored, (i) => order[i])).slots), s);
   assert.equal(LT.ok({ d: 'h', k: [{ id: 1 }], s: [1] }), false);
 });
+
+test('a team is never narrower than 640 px or lower than 320', () => {
+  const s = size(place(LT.build('cols', ['a', 'team'], AREA, G)).slots);
+  assert.deepEqual([s.a[2], s.team[2]], [550, 640]);
+  const r = size(place(LT.build('rows', ['a', 'b', 'team'], AREA, G)).slots);
+  assert.equal(r.team[3], 320);
+  const { lines } = place(LT.build('cols', ['team', 'a'], AREA, G));
+  LT.move(lines[0], -2000);
+  assert.equal(Math.round(place(LT.copy({ ...lines[0].node })).slots.team.w), 640);
+});
+
+test('a team that trades places with a window of its row takes its size along; across rows only the places change', () => {
+  const t = LT.build('cols', ['team', 'a', 'b'], AREA, G);
+  t.s = [0.58, 0.21, 0.21];
+  const wide = { ...AREA, w: 1600 };
+  const w = place(t, all, wide).slots.team.w, after = place(LT.trade(t, 'team', 'b'), all, wide).slots;
+  assert.equal(Math.round(after.team.w), Math.round(w));
+  assert.equal(Math.round(after.team.x + after.team.w), wide.x + wide.w);
+  const u = { d: 'h', k: [{ id: 'team' }, LT.build('rows', ['a', 'b'], AREA, G)], s: [0.6, 0.4] };
+  LT.trade(u, 'team', 'a');
+  assert.deepEqual([LT.ids(u), u.s], [['a', 'team', 'b'], [0.6, 0.4]]);
+});

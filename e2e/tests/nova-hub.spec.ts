@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { clickBarButton, expect, test } from '../fixtures';
 import { mute } from '../fixtures/mute';
 
 /*
@@ -65,7 +65,7 @@ const frame: [string, Body][] = [
       await js(page, "newTerm()");
       await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='term').length")).toBeGreaterThan(1);
       const first = await js<number>(page, "tiles.findIndex(t=>t.kind==='term'&&t!==front)");
-      await page.locator('#hub #strip .items button').nth(await js<number>(page, `[...strip.querySelectorAll('.items button')].findIndex(b=>b._tile===tiles[${first}])`)).click();
+      await clickBarButton(page, `tiles[${first}]`);
       await expect.poll(() => js<boolean>(page, `front===tiles[${first}]`)).toBe(true);
       // amber while a Claude window waits: the same class the bar gives
       const amber = await js<boolean>(
@@ -139,7 +139,8 @@ const wing: [string, Body][] = [
       const up = await js<{ mb: number; lt: number }>(page, "({mb:document.querySelector('.menu.on').getBoundingClientRect().bottom,lt:document.querySelector('#hub .lay-btn').getBoundingClientRect().top})");
       expect(up.mb).toBeLessThanOrEqual(up.lt);
       await js(page, 'closeMenu(true)');
-      // Drift: the icon only in the wing, its name in the tooltip
+      // Drift: the icon only, the first thing at Nova AI's right, its name in the tooltip
+      expect(await js<boolean>(page, "(d=>HUB.wingR.firstElementChild===d&&d.getBoundingClientRect().left>=HUB.core.getBoundingClientRect().right-1)(document.querySelector('#drift-btn'))")).toBe(true);
       const d = await js<{ text: string; title: string; w: number }>(page, "(()=>{const b=document.querySelector('#hub #drift-btn');return{text:getComputedStyle(b).fontSize,title:b.dataset.tip,w:b.getBoundingClientRect().width}})()");
       expect(d.text).toBe('0px');
       expect(d.title).toMatch(/^Drift/);
@@ -154,7 +155,7 @@ const wing: [string, Body][] = [
     },
   ],
   [
-    'twelve windows on a 1280 px board: the wing scales, drops labels, then puts the rest under +N; the hub stays centered and the wing never overlaps it',
+    'twelve windows on a 1280 px board: every window button keeps its name, the rest wait behind one button that lists them with what they do; the hub stays centered and the wing never overlaps it',
     async (page, errors) => {
       await ready(page);
       await reset(page);
@@ -165,32 +166,39 @@ const wing: [string, Body][] = [
       await js(page, "for(let i=0;i<12;i++)newTerm();true");
       await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(order0 + 12);
       await expect.poll(() => js<boolean>(page, '!!HUB.over&&!HUB.over.hidden')).toBe(true);
-      const g = await js<{ ss: number; short: boolean; n: number; text: string; hub: number; board: number; wingR: number; hubL: number; order: boolean }>(
+      const g = await js<{ ss: number; names: boolean; n: number; text: string; tip: string; hub: number; board: number; wingR: number; hubL: number; order: boolean }>(
         page,
         `(()=>{const h=HUB.core.getBoundingClientRect(),b=board.getBoundingClientRect(),w=strip.getBoundingClientRect();
           const vis=[...strip.querySelectorAll('.items button')].filter(x=>!x.hidden);
-          return{ss:+getComputedStyle(strip).getPropertyValue('--ss'),short:strip.classList.contains('short'),n:HUB.overList.length,text:HUB.over.textContent,
+          return{ss:+getComputedStyle(strip).getPropertyValue('--ss'),names:vis.length>0&&vis.every(b=>b.lastChild.offsetWidth>0),n:HUB.overList.length,text:HUB.over.querySelector('.n').textContent,tip:HUB.over.dataset.tip,
             hub:h.left+h.width/2,board:(()=>{const d=HUB.el.getBoundingClientRect(),lo=b.left+8+d.width/2,hi=b.left+board.clientWidth-8-d.width/2;return lo>hi?b.left+board.clientWidth/2:Math.min(hi,Math.max(lo,innerWidth/2));})(),wingR:Math.max(...vis.map(x=>x.getBoundingClientRect().right),w.left),hubL:h.left,
             order:[...strip.querySelectorAll('.items button')].every((x,i)=>[STRIP_LEAD,...hkOrder().filter(t=>t!==STRIP_LEAD)][i]===x._tile)}})()`,
       );
-      expect(g.ss).toBeLessThanOrEqual(0.76);
-      expect(g.short).toBe(true);
+      expect(g.ss).toBeLessThanOrEqual(0.9);
+      expect(g.names).toBe(true);
       expect(g.n).toBeGreaterThan(0);
-      expect(g.text).toBe('+' + g.n);
+      expect(g.text).toBe(g.n + ' more');
+      expect(g.tip).toBe(g.n + ' more windows');
+      // one of them waits for the user: the button says it
+      await js(page, "(t=>{t.aiSt='waiting';ckDot(t);})(HUB.overList[0])");
+      await expect(page.locator('#hub .hub-over')).toHaveClass(/\bwaiting\b/);
+      expect(await js<string>(page, 'HUB.over.dataset.tip')).toMatch(/^\d+ more windows, 1 waits for you$/);
       expect(Math.abs(g.hub - g.board)).toBeLessThanOrEqual(1);
       expect(g.wingR).toBeLessThanOrEqual(g.hubL);
       expect(g.order).toBe(true);
-      // the +N menu lists the hidden windows; a pick jumps there
+      // its menu lists the hidden windows; a pick jumps there
       await page.locator('#hub .hub-over').click();
       const rows = page.locator('.menu.on .mi');
       await expect(rows).toHaveCount(g.n);
+      await expect(rows.first()).toContainText('Waits for you');
+      await js(page, "(t=>{t.aiSt='';ckDot(t);})(HUB.overList[0])");
       const last = await js<string>(page, 'HUB.overList.at(-1).label');
       await rows.nth(g.n - 1).click();
       await expect.poll(() => js<string>(page, 'front?.label')).toBe(last);
       await js(page, "for(const t of tiles.slice(-12))closeTile(t);surface.style.flex='';surface.style.width='';true");
-      // the +N lists no closed window and the wing fits again (the demo at 1280 px may keep one window there: Cockpit
-      // keeps its word)
-      await expect.poll(() => js<boolean>(page, '(!HUB.over||HUB.over.hidden||HUB.overList.length<=1&&HUB.overList.every(t=>tiles.includes(t)))&&strip.offsetWidth<=hubWingMax()+.5')).toBe(true);
+      // the +N lists no closed window and the wing fits again (the demo at 1280 px may keep two windows there: Cockpit
+      // and the windows keep their words)
+      await expect.poll(() => js<boolean>(page, '(!HUB.over||HUB.over.hidden||HUB.overList.length<=2&&HUB.overList.every(t=>tiles.includes(t)))&&strip.offsetWidth<=hubWingMax()+.5')).toBe(true);
       expect(errors).toEqual([]);
     },
   ],

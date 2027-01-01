@@ -6,6 +6,8 @@
 /* @layt-start */
 const LT=(()=>{
   const MINW=300,MINH=170;
+  /* a team's group ('team', TMG in part 324) needs more than a window */
+  const TEAMW=640,TEAMH=320,low=(id,dim)=>id==='team'?(dim==='w'?TEAMW:TEAMH):dim==='w'?MINW:MINH;
   const leaf=id=>({id}),split=(d,k,s)=>({d,k,s:s||k.map(()=>1/k.length)});
   /* the even places of a layout, the ones arrange() always drew */
   function build(mode,ids,area,g){
@@ -28,7 +30,7 @@ const LT=(()=>{
   }
   /* the smallest a node can be, wide ('w') or high ('h') */
   function least(node,dim,present,g){
-    if(!node.k)return dim==='w'?MINW:MINH;
+    if(!node.k)return low(node.id,dim);
     const all=shown(node,present).map(e=>least(e.c,dim,present,g));
     return(node.d==='h')===(dim==='w')?all.reduce((a,b)=>a+b,0)+g*(all.length-1):Math.max(0,...all);
   }
@@ -104,6 +106,11 @@ const LT=(()=>{
   }
   /* two windows trade places (also: one id becomes another) */
   function swap(node,a,b){if(!node)return node;if(node.k)node.k.forEach(c=>swap(c,a,b));else if(node.id===a)node.id=b;else if(node.id===b)node.id=a;return node;}
+  /* the same, and when they are in one row or column each takes its size along: a narrow window's place is too small for a team */
+  function trade(node,a,b){
+    const at=(n,x)=>n.k.findIndex(c=>!c.k&&c.id===x),up=find(node,n=>n.k&&at(n,a)>=0&&at(n,b)>=0);
+    if(up){const i=at(up,a),j=at(up,b);[up.s[i],up.s[j]]=[up.s[j],up.s[i]];}
+    return swap(node,a,b);}
   /* a copy with every id turned into f(id), for storing; an id f knows nothing of is left out */
   function map(tree,f){
     const to=n=>!n?null:n.k?{d:n.d,s:[...n.s],k:n.k.map(to)}:n.id==null?leaf(null):f(n.id)==null?leaf(undefined):leaf(f(n.id));
@@ -111,6 +118,6 @@ const LT=(()=>{
   }
   /* is this a tree (read from storage)? */
   const ok=n=>!!n&&typeof n==='object'&&(n.k?(n.d==='h'||n.d==='v')&&Array.isArray(n.k)&&Array.isArray(n.s)&&n.k.length>1&&n.s.length===n.k.length&&n.s.every(v=>v>0&&v<=1.001)&&n.k.every(ok):'id' in n);
-  return{MINW,MINH,build,rects,ids,copy,prune,add,move,swap,map,ok};
+  return{MINW,MINH,TEAMW,TEAMH,build,rects,ids,copy,prune,add,move,swap,trade,map,ok};
 })();
 /* @layt-end */

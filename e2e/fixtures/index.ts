@@ -23,6 +23,21 @@ export { logFiles, sandboxLogs } from './paths';
 export const typeText = (page: Page, text: string) => page.keyboard.insertText(text);
 
 /**
+ * Clicks a window's button in the bar as the user does: one the bar has no room for is a row of its windows button
+ * ("3 more", part 315). `tile`: the window, as an expression in the page.
+ */
+export async function clickBarButton(page: Page, tile: string) {
+  const over = await page.evaluate((e) => (globalThis as any).eval(`HUB.overList.indexOf(${e})`), tile) as number;
+  if (over >= 0) {
+    await page.locator('#hub .hub-over').click();
+    await page.locator('.menu .mi').nth(over).click();
+    return;
+  }
+  const i = await page.evaluate((e) => (globalThis as any).eval(`[...strip.querySelectorAll('.items button')].findIndex(b=>b._tile===${e})`), tile) as number;
+  await page.locator('#strip .items button').nth(i).click();
+}
+
+/**
  * Board room for tests about something else: new windows open at the sizes these tests were written for (terminals
  * and files 800 x 600, instead of the user's 1024 x 768 and 1280 x 1024, which fill a test board), and windows
  * already open shrink to that size where they stand. `new-window-size.spec.ts` checks the real sizes.

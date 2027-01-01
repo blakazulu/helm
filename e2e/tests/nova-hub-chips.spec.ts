@@ -137,7 +137,8 @@ const bodies: [string, Body][] = [
         expect(g.glide).toBeGreaterThan(0);
         // nothing jumps: right after the change the hub is where it was
         expect(Math.abs(g.core1 - g.core0)).toBeLessThanOrEqual(1);
-        expect(await js<number>(page, 'HUB.wingR.offsetWidth')).toBe(0);
+        // Drift's button stays
+        expect(await js<string>(page, '[...HUB.wingR.children].filter(e=>e.offsetWidth).map(e=>e.id).join()')).toBe('drift-btn');
         // the loose card folded with the chips
         await expect.poll(() => open(page)).toEqual([]);
         await still(page);

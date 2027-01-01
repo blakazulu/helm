@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, smallWindows, test } from '../fixtures';
+import { clickBarButton, expect, smallWindows, test } from '../fixtures';
 
 /**
  * Every board window resizes from all four edges and all four corners (thin zones on the frame, mostly
@@ -189,8 +189,6 @@ bodies.push(['the orange light minimizes into the bar; the bar button brings the
   await expect.poll(() => js(page, `linkPaths.has(tiles[${i}])`)).toBe(true);
   const before = await rect(page, i);
   const gpu = await js<boolean>(page, `!!tiles[${i}].gpu`);
-  // its bar button, found again each time (the window in focus is the leftmost button, so the order moves)
-  const btn = async () => page.locator('#strip .items button').nth(await js<number>(page, `[...strip.querySelectorAll('.items button')].findIndex(b=>b._tile===tiles[${i}])`));
   const btnCls = () => js<string>(page, `[...strip.querySelectorAll('.items button')].find(b=>b._tile===tiles[${i}])?.className||''`);
   await page.locator('section.tile').nth(i).locator('.l-min').click();
   // it animates down into its button, then is not drawn at all
@@ -211,7 +209,7 @@ bodies.push(['the orange light minimizes into the bar; the bar button brings the
   // (the layout stays on and would give it a slot: sticky-layout.spec.ts)
   await js(page, 'layEnd()');
   // the bar button brings it back, animated, to the same place and size
-  await (await btn()).click();
+  await clickBarButton(page, `tiles[${i}]`);
   expect(await js(page, `!tiles[${i}].mz&&getComputedStyle(tiles[${i}].el).display!=='none'&&tiles[${i}].el.getAnimations().filter(a=>a.constructor===Animation).length>0`)).toBe(true);
   await expect.poll(() => js(page, `tiles[${i}].el.getAnimations().filter(a=>a.constructor===Animation).length`)).toBe(0);
   expect(await rect(page, i)).toEqual(before);
@@ -223,7 +221,7 @@ bodies.push(['the orange light minimizes into the bar; the bar button brings the
   // clicked again half way down: it turns around from where it is
   await page.locator('section.tile').nth(i).locator('.l-min').click();
   await page.waitForTimeout(90);
-  await (await btn()).click();
+  await clickBarButton(page, `tiles[${i}]`);
   await expect.poll(() => js(page, `tiles[${i}].el.getAnimations().filter(a=>a.constructor===Animation).length`)).toBe(0);
   expect(await js(page, `!tiles[${i}].mz&&getComputedStyle(tiles[${i}].el).display`)).toBe('flex');
   expect(await rect(page, i)).toEqual(before);

@@ -72,7 +72,7 @@
 .lline.on::after,.lline:focus-visible::after{background:var(--blue)}
 .lline:focus-visible{outline:2px solid var(--blue);border-radius:5px}
 /* a window dragged in a layout (part 3221): the empty spots, the target in a window's middle, and what a drop there covers */
-.tile.aim{opacity:.25}
+.tile.aim,.tmg.aim{opacity:.25}
 .lspot{position:absolute;pointer-events:none;border-radius:14px;border:1px dashed color-mix(in srgb,var(--text) 24%,transparent)}
 .lghost{position:absolute;pointer-events:none;border-radius:14px;border:2px dashed var(--blue);background:color-mix(in srgb,color-mix(in srgb,var(--blue) 16%,light-dark(#fff,#14161f)) 95%,transparent)}
 .laim{position:absolute;translate:-50% -50%;pointer-events:none;display:grid;place-items:center;min-width:calc(112px*var(--k));height:calc(44px*var(--k));padding:0 calc(20px*var(--k));border-radius:999px;font-weight:600;font-size:calc(13px*var(--k));white-space:nowrap;

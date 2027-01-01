@@ -249,8 +249,8 @@ const pos: [string, Body][] = [
             // inside the board, never over the sidebar
             expect(d.l, step).toBeGreaterThanOrEqual(b.l + 7);
             expect(d.r, step).toBeLessThanOrEqual(b.r - 7);
-            // the Nova AI-off dock is narrow enough to sit exactly on the window's middle
-            if (!nova) expect(Math.abs((d.l + d.r) / 2 - W / 2), step).toBeLessThanOrEqual(1);
+            // the Nova AI-off dock is narrow enough to sit exactly on the window's middle (beside a wide sidebar not always)
+            if (!nova && step !== 'wide') expect(Math.abs((d.l + d.r) / 2 - W / 2), step).toBeLessThanOrEqual(1);
             // the hub button stays in the dock's middle
             if (nova) expect(Math.abs(core.x - (d.l + d.r) / 2), step).toBeLessThanOrEqual(1);
           }

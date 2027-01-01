@@ -1294,3 +1294,13 @@ Design: `docs/superpowers/specs/2026-12-31-drift-boat-race-design.md`. Mockups: 
 - The Browser button puts the race on hold, and so do the tour and the items of the NOVA AI menu that show something on the board.
 - Where Drift cannot start (the setup is open, for example) its button and its key say why.
 - A question also comes over a failure card, with "Not now" in place of "Resume the race".
+
+## A smaller team, a team in a layout, and the bar (round 120, the user, 2027-01-01)
+
+Mockups: `mockups/round120/` (not committed): `1-starts-small`, `2-in-a-layout`, `3-bar-a-names-then-an-icon`, `4-bar-b-one-button`.
+
+- **A team opens small** (the user: yes): 1,030 px wide and 60% of the board's height, also on an empty board. It gets higher as its plan grows, until the user sizes it; then it keeps that size, and the next team opens with it.
+- **A team in a layout is a window like the others** (the user: yes): it swaps, its handles size both sides, dropped elsewhere it stays there, and the layout stays on. It is never narrower than 640 px. This replaces the old rule that moving a team turned the layout off.
+- **The bar: A, names and a windows icon.** A window's button always has its name. Those with no room go behind one button ("3 more") that lists them with what they do. Not picked: B, one button for every window.
+- **Drift is at the right of Nova AI** (the user): windows at the left, then Nova AI, then the game and the rest.
+- Chosen while building, not asked: the same for the older team of three, which does not grow since it has no map; a folded team keeps its place in the layout instead of a row on top; a swap takes the team's width along; the window in front always keeps its button; a dot on the windows button when one of its windows waits; a question with mockups gives the team all the height of the board; the bar's own summary ("1 working") goes before a window's button does; the large "Play Drift" pill on an empty board shows only where there is room beside Nova AI's cards, else the icon; the handles of a layout do not count as sizing a team by hand.

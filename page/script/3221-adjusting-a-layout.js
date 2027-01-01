@@ -3,7 +3,7 @@
    places, on the target of an empty spot it goes there, anywhere else it stays where it was let go (t.float) and its
    spot stays empty: no other window moves. A window's own edges size only that window; the handle between two windows
    sizes both. Picking the layout again puts every window back; Free (layFree) turns it off. */
-const layById=id=>tiles.find(t=>t.wid===id);
+const layById=id=>layTiles().find(t=>t.wid===id);
 /* who has a spot (also the ones the user moved), and who is in it */
 const layHere=()=>{const s=new Set(LAY.order.filter(laySlot).map(t=>t.wid));return id=>s.has(id);};
 const laySits=id=>{const t=layById(id);return !!t&&layIn(t);};
@@ -59,7 +59,7 @@ function layLineDrag(e,el,l){
     if(sized)rzLabel(sized,ev);};
   const up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);
     el.classList.remove('on');rzLabel(null);
-    if(moved){for(const t of changed)if(tiles.includes(t))plcNote(t,t.x,t.y);saveLayout();}};
+    if(moved){for(const t of changed)if(layTiles().includes(t))plcNote(t,t.x,t.y);saveLayout();}};
   el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
 }
 /* the user moved or sized window t by hand: it is out of its spot, which stays empty */
@@ -68,6 +68,8 @@ function layOut(t){if(t.float)return;t.float=true;t.lay=null;layLines();}
 function layFree(){const was=LAY.mode;layEnd();saveLayout();if(was)log.info('layout','free',{was});}
 /* window t by its springs to a place outside the layout */
 function layTo(t,r){
+  /* the place of a small window is too small for a team */
+  if(t===TMG){const w=Math.max(LT.TEAMW,r.w),h=Math.max(LT.TEAMH,r.h);r={w,h,x:clamp(0,r.x,Math.max(0,board.clientWidth-w)),y:clamp(0,r.y,Math.max(0,boardH()-h))};}
   t.stop.forEach(s=>s());t.stop=[];t.lay=null;t.w=r.w;t.h=r.h;t.el.style.width=r.w+'px';t.el.style.height=r.h+'px';t.fly=2;
   const end=()=>{t.fly--;t.onFit();fitBoardSoon();saveLayout();};
   t.stop.push(spring(t.x,r.x,0,{response:.42,damping:1},(v,done)=>{t.x=v;place(t);drawLinks();if(done)end();}));
@@ -77,7 +79,7 @@ function layTo(t,r){
    since nothing else moves meanwhile. at(ev): what is under the pointer; drop(ok): true when the window has a new place */
 function layAim(t){
   const el=t.el,was=!!t.float,from={x:t.x,y:t.y,w:t.w,h:t.h},slots=LT.rects(LAY.now,LAY.area,layHere(),10).slots;
-  const over=tiles.filter(x=>x!==t&&!x.mz&&!x.tm&&!x.el.classList.contains('closing')).map(x=>({t:x,k:'swap',z:+x.el.style.zIndex||0,r:{x:x.x+(x.off||0),y:x.y,w:x.el.offsetWidth,h:x.el.offsetHeight}})).sort((a,b)=>b.z-a.z);
+  const over=layTiles().filter(x=>x!==t&&!x.mz&&!x.tm&&!x.el.classList.contains('closing')).map(x=>({t:x,k:'swap',z:+x.el.style.zIndex||0,r:{x:x.x+(x.off||0),y:x.y,w:x.el.offsetWidth,h:x.el.offsetHeight}})).sort((a,b)=>b.z-a.z);
   const free=LAY.order.filter(x=>laySlot(x)&&(x.float||x===t)&&slots[x.wid]).map(x=>({t:x,k:'spot',r:slots[x.wid]}));
   const box=(cls,r)=>{const b=document.createElement('div');b.className=cls;b.setAttribute('aria-hidden','true');if(r)Object.assign(b.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});board.appendChild(b);return b;};
   const spots=free.map(s=>box('lspot',s.r));
@@ -97,15 +99,17 @@ function layAim(t){
       if(hot&&!ghost){ghost=box('lghost',hot.r);ghost.style.zIndex=z+1;}else if(!hot&&ghost){ghost.remove();ghost=null;}},
     drop(ok){
       const h=hot;clear();spots.forEach(s=>s.remove());el.classList.remove('aim');
-      if(!tiles.includes(t)||el.classList.contains('closing'))return true;
+      if(!layTiles().includes(t)||el.classList.contains('closing'))return true;
       /* the layout was turned off meanwhile */
       if(!LAY.mode)return false;
       /* called off: as it was */
       if(!ok){if(was)layTo(t,from);else{t.float=false;t.lay=null;t.w=from.w;t.h=from.h;layRefit();}return true;}
-      if(!h||!tiles.includes(h.t))return false;
+      if(!h||!layTiles().includes(h.t))return false;
       const o=h.t;
       if(o!==t){const l=LAY.order,i=l.indexOf(t),j=l.indexOf(o);if(j<0)return false;
-        [l[i],l[j]]=[l[j],l[i]];LT.swap(LAY.tree,t.wid,o.wid);}
+        [l[i],l[j]]=[l[j],l[i]];
+        /* a team's place is not of the order alone (layEven), so the places are the user's from here on */
+        if(t===TMG||o===TMG){layAdjust();LT.trade(LAY.tree,t.wid,o.wid);}else LT.swap(LAY.tree,t.wid,o.wid);}
       /* a swap trades exact places, also one the user gave by hand */
       const his=o.float&&h.k==='swap'?{x:o.x,y:o.y,w:o.w,h:o.h}:null;
       t.float=!!his;t.lay=null;if(his)layTo(t,his);

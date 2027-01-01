@@ -360,7 +360,7 @@ nsReg('memory',{
 function memChipFit(){
   const c=typeof NS!=='undefined'&&NS.chips?.get('memory');if(!c)return;
   const was=c.btn.classList.contains('mem-fit');c.btn.classList.remove('mem-fit');
-  const off=nsInHub()&&!NS.S.hidden&&c.btn.isConnected&&NS.el.offsetWidth>hubWingMax()+.5;
+  const off=nsInHub()&&!NS.S.hidden&&c.btn.isConnected&&hubRightW()>hubWingMax()+.5;
   c.btn.classList.toggle('mem-fit',off);
   if(off!==was)log.info('nova','memory',{op:off?'chip out':'chip in',ok:true,ms:0,n:0});
 }

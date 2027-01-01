@@ -54,6 +54,8 @@ async function never(page: Page) {
 
 bodies.push(['holding Ctrl shows every key; letting go hides them', async (page, errors) => {
   await ready(page);
+  // window 1 in front: its button is the one that is always in the bar
+  await js(page, '(bringToFront(hkOrder()[0]),1)');
   await board(page);
   // when Ctrl went down and when the tips came up
   await js(

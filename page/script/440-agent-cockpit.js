@@ -374,7 +374,7 @@ function ckDot(t){
   const a=t.ag,wait=(a?.st||t.aiSt)==='waiting'||!!t.tmWait,extra=wait?' waiting':a?.st==='failed'?' failed':'';
   const d=t.el.querySelector('.bar .state');if(d)d.className='state '+t.state+(t.state==='dead'?'':extra||'');
   const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);
-  if(b){b.querySelector('.state').className='state '+t.state+(t.state==='dead'?'':extra||'');b.classList.toggle('waiting',wait);b.classList.toggle('failed',a?.st==='failed');}
+  if(b){b.querySelector('.state').className='state '+t.state+(t.state==='dead'?'':extra||'');b.classList.toggle('waiting',wait);b.classList.toggle('failed',a?.st==='failed');if(b._over)hubOverMark();}
   t.el.classList.toggle('need',wait);
 }
 /* ---- hooks (Nova app): one state file per window under the agents folder, watched ---- */

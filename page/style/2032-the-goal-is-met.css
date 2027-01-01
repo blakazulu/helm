@@ -34,7 +34,7 @@
 /* after Stay, one line */
 .tt-off{display:flex;align-items:center;gap:10px;padding:9px 10px 9px 14px}.tt-off .tt-ring{width:22px;height:22px;stroke-width:4}.tt-off b{flex:1;font-weight:600}.tt-off .mini{height:calc(28px*var(--k));padding:0 13px;border-radius:9px;font-size:calc(12px*var(--k))}
 /* a low group: all of the card of a met goal scrolls, and the buttons stay at the edge. That of a stopped team has room for its text and one button */
-.tt-pop.low{display:block;overflow:hidden auto;background:var(--on) border-box}.tt-pop.low>.qsb{display:none}.tt-pop.low .tt-told{overflow:visible}.tt-pop.low .tt-next{display:contents}.tt-pop.low .tt-next :is(label,.tt-free){margin:12px 18px 0}.tt-pop.low .tt-free details p{max-height:none}
+.tt-pop.low:not([hidden]){display:block}.tt-pop.low{overflow:hidden auto;background:var(--on) border-box}.tt-pop.low>.qsb{display:none}.tt-pop.low .tt-told{overflow:visible}.tt-pop.low .tt-next{display:contents}.tt-pop.low .tt-next :is(label,.tt-free){margin:12px 18px 0}.tt-pop.low .tt-free details p{max-height:none}
 .tt-pop.low .tt-pb{position:sticky;bottom:0;margin:0;padding:10px 18px 12px;background:var(--on)}
 /* quiet and flat: a plain ground, and the green only in the mark and the title */
 html[data-look=flat] .tt-end{--on:var(--flat);border-color:var(--i150);background:var(--on) border-box}html[data-look=flat] :is(.tt-ph h3,.tt-off b){color:light-dark(#187837,#5fe38a)}

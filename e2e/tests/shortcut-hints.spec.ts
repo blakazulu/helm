@@ -40,7 +40,8 @@ async function barMenu(page: Page, which: 'front' | 'other' = 'front') {
     `[...strip.querySelectorAll('.items button')].findIndex(b=>(b._tile===front)===${which === 'front'}&&b._tile.kind==='term')`,
   );
   expect(i).toBeGreaterThanOrEqual(0);
-  await page.locator('#strip .items button').nth(i).click({ button: 'right' });
+  // one the bar has no room for has no button to click; the menu is the same
+  await js(page, `(b=>{const was=b.hidden;b.hidden=false;const r=b.getBoundingClientRect();b.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2}));b.hidden=was;})(strip.querySelectorAll('.items button')[${i}])`);
   await expect(page.locator('.menu .mi').first()).toBeVisible();
   const rows = await page.locator('.menu .mi').evaluateAll((els) =>
     Object.fromEntries(els.map((e) => [e.querySelector('.nm')!.textContent, e.querySelector('.sub')?.textContent ?? ''])),

@@ -588,7 +588,7 @@ bodies.push(['a hidden dock stays hidden and in its order when a kept timer come
     // the other always-present chips (answer, news, digest) join the order; pad and time keep theirs
     expect(await js<string[]>(page, "NS.S.order.filter(k=>k==='pad'||k==='time')")).toEqual(['pad', 'time']);
     // the Nova AI hub: the right wing collapsed, no tab
-    expect(await js<boolean>(page, "nsInHub()&&HUB.wingR.classList.contains('gone')&&HUB.wingR.offsetWidth===0")).toBe(true);
+    expect(await js<boolean>(page, "nsInHub()&&HUB.wingR.classList.contains('gone')&&[...HUB.wingR.children].every(e=>e===HUB.drift||!e.offsetWidth)")).toBe(true);
     expect(await js<string[]>(page, "store.get(NS_KEY).order.filter(k=>k==='pad'||k==='time')")).toEqual(['pad', 'time']);
     expect(await js<string>(page, 'TIME.timers[0].id')).toBe('t1');
   } finally {

@@ -727,6 +727,8 @@ test.describe('agent cockpit in the demo', { tag: ['@demo', '@cockpit', '@ship']
   test('the demo agent: working, a permission menu, answered from the tray, a question, finished', async ({ preview }) => {
     test.setTimeout(90_000);
     const { page } = preview;
+    // room in the bar for the button of every window
+    await page.setViewportSize({ width: 1600, height: 900 });
     await expect.poll(() => js(page, `tiles.filter(t=>t.kind==='agent').length`), { timeout: 15_000 }).toBe(1);
     await expect.poll(() => st(page, 0), { timeout: 15_000 }).toBe('working');
     await expect.poll(() => st(page, 0), { timeout: 15_000 }).toBe('waiting');

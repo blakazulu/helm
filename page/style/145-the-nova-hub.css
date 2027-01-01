@@ -13,14 +13,14 @@ html.lite .hubdock{backdrop-filter:none;-webkit-backdrop-filter:none;background:
 .hubdock .wing{display:flex;align-items:center;gap:2px;justify-content:flex-end;min-width:0}
 .hubdock .wing.r{justify-content:flex-start;gap:3px}
 .hubdock .gap{width:calc(104px*var(--k));flex:none}
-/* Nova AI off: no hub, the windows wing alone, centered */
-.hubdock.no-nova{grid-template-columns:auto;padding:0 8px 0 4px}
-.hubdock.no-nova .gap,.hubdock.no-nova .wing.r{display:none}
+/* Nova AI off: no hub, the windows wing with Drift after it, centered */
+.hubdock.no-nova{grid-template-columns:auto auto;padding:0 8px 0 4px}
+.hubdock.no-nova .gap{display:none}
 /* the windows wing: today's bar, flat inside the dock (no glass of its own, no resize edges) */
 #strip.in-hub{position:relative;left:auto;bottom:auto;translate:none;flex-wrap:nowrap;width:auto;z-index:auto;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
   padding:0;border-radius:0;flex:1 1 auto;max-width:none;min-width:0;overflow:hidden}
 html.lite #strip.in-hub{background:none}
-/* the summary and the window buttons sit at the left of the wing, the tools (Files, Layouts, Drift) at its right (the user, 2026-12-15) */
+/* the summary and the window buttons sit at the left of the wing, the tools (Files, Layouts) at its right (the user, 2026-12-15) */
 #strip.in-hub .items{flex:1 1 auto;flex-wrap:nowrap;overflow:hidden;align-self:center}
 /* hubWing measures the bar at its natural width: the classes only while it measures, never painted */
 #strip.in-hub.fit,#strip.in-hub.fit .items{flex:none}
@@ -39,8 +39,8 @@ html.lite .hubdock .hub{backdrop-filter:none;-webkit-backdrop-filter:none}
 .hubdock .hub.out{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px rgba(255,69,58,.8),0 0 20px rgba(255,69,58,.4)}
 .hubdock .hub .hl{position:absolute;left:50%;bottom:-1px;translate:-50% 0;font:700 calc(8.5px*var(--k)) var(--ui);letter-spacing:.14em;color:var(--gold,light-dark(#8a6404,#FFC83C));opacity:0;transition:opacity 200ms;pointer-events:none}
 .hubdock .hub.out:not(:has(canvas)) .hl,.hubdock .hub.nova-out .hl{opacity:.9}
-/* the windows wing's order (the DOM keeps the old bar's): summary, the window buttons, "+N", the demo's
-   cockpit pills, a separator, a background clone, Files, Layouts and Drift (icons, their names in the tooltip) */
+/* the windows wing's order (the DOM keeps the old bar's): summary, the window buttons, the windows that have no room, the demo's
+   cockpit pills, a separator, a background clone, Files and Layouts (an icon, its name in the tooltip) */
 #strip.in-hub .items{order:1}
 #strip.in-hub .hub-over{order:2}
 #strip.in-hub .ck-pills{order:3}
@@ -48,15 +48,21 @@ html.lite .hubdock .hub{backdrop-filter:none;-webkit-backdrop-filter:none}
 #strip.in-hub .clone-btn{order:5}
 #strip.in-hub #files-btn{order:6}
 #strip.in-hub .lay-btn{order:7}
-#strip.in-hub .drift-btn{order:8;font-size:0;gap:0;padding:0 calc(9px*var(--ss))}
+/* Drift is an icon at Nova AI's right, before her chips (its name in the tooltip) */
+.hubdock:not(.idle) .drift-btn{font-size:0;gap:0;padding:0 calc(9px*var(--ss))}
 .strip .hub-sep,.strip .lay-btn{display:none}
 #strip.in-hub .lay-btn{display:flex}
 .strip .hub-over[hidden],#strip.in-hub .lay-btn[hidden]{display:none}
 .strip .lay-btn{padding:0 calc(9px*var(--ss))}
 .strip .lay-btn svg{width:calc(13px*var(--k)*var(--ss));height:calc(13px*var(--k)*var(--ss))}
-.strip .hub-over{font:600 calc(11px*var(--k)*var(--ss)) var(--mono)}
-/* no room: the window buttons show their glyph only (the name is in the tooltip), the summary goes */
-#strip.in-hub.short .items .sum,#strip.in-hub.short .items button>span:last-child{display:none}
+.strip .hub-over{gap:calc(7px*var(--ss));color:var(--text)}
+.strip .hub-over svg{width:calc(14px*var(--k)*var(--ss));height:calc(14px*var(--k)*var(--ss));flex:none}
+.strip .hub-over .wt{display:none;width:calc(8px*var(--ss));height:calc(8px*var(--ss));border-radius:50%;background:var(--amber)}
+.strip .hub-over.waiting .wt{display:block}
+/* a long name ends in dots, so one window never takes the whole wing */
+#strip.in-hub .items button>span:last-child{max-width:calc(150px*var(--k));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* no room even with one window button: the summary goes */
+#strip.in-hub.tight .items .sum,#strip.in-hub.tiny .hub-over .n span{display:none}
 /* the demo's cockpit pills keep their dot or icon and number (their names are in the tooltips); Cockpit keeps its word
    (the user, 2026-12-13: a label next to the icon, never the icon alone) */
 #strip.in-hub.short .ck-pills .ck-pill:not([data-ck=panel]){font-size:0;gap:calc(5px*var(--ss));padding:0 calc(8px*var(--ss))}

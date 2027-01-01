@@ -73,12 +73,13 @@ let saveTimer;function saveLayout(){if(Object.keys(DK.t).length||Object.keys(DK.
   /* Claude windows keep their session, so they reopen with claude --resume */
   store.set('canvas-terminal-layout',ts.map(t=>({cwd:t.cwd,shell:t.shellId,x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,link:ts.indexOf(t.link),...(LAY.mode?{o:LAY.order.indexOf(t),...(t.float?{f:1}:{})}:{}),...(t.kind==='agent'?{agent:true,sid:SESSION_ID.test(t.sid||'')?t.sid:''}:t.ai?{ai:t.ai,sid:t.sid||''}:{})})));},300);}
 /* t.off: the sidebar's spring offset while the board's edge moves (0 at rest) */
-const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
+const place=t=>{/* a team's group draws itself (TMG, part 324) */if(t.kind==='team'){teamFit();return;}
+  t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
   /* a window at the board's right or bottom edge keeps its resize zones inside (they would widen the scroll area) */
   if(t.w!=null){const r=t.x+t.w>board.clientWidth-7,b=t.y+t.h>board.clientHeight-7;
     if(r!==t.er){t.er=r;t.el.classList.toggle('er',r);}if(b!==t.eb){t.eb=b;t.el.classList.toggle('eb',b);}}};
 /* an agent's window of a team that does not show is never the front window: its group comes instead (ttFront, part 3244) */
-function bringToFront(t){if(t.mz&&ttOf(t)){ttFront();return;}if(front===t&&+t.el.style.zIndex>=z-(layLineEls.length?1:0))return;
+function bringToFront(t){if(t.kind==='team'){if(TT)ttFront();else teamRaise();return;}if(t.mz&&ttOf(t)){ttFront();return;}if(front===t&&+t.el.style.zIndex>=z-(layLineEls.length?1:0))return;
   /* the focus leaves the frame of another window or of a team (a mockup, part 3246), so the next click into that frame is seen again (190's blur) */
   const fa=document.activeElement;if(fa?.tagName==='IFRAME'&&fa.closest('section.tile,section.tmg')&&!t.el.contains(fa))fa.blur();
   t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');

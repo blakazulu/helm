@@ -4,7 +4,7 @@ var STRIP_LEAD=null;
 function renderStrip(){
   watchSoon();railSoon();ebPaint();
   const box=strip.querySelector('.items'),items=tiles.filter(t=>t.kind!=='file'&&t.kind!=='watch'&&!t.tm),files=tiles.filter(t=>t.kind==='file');
-  /* nothing open: the bar shows only a big Drift button (Click to play) instead of hiding */
+  /* nothing open: the dock shows only a big Drift button (Click to play) and Nova AI's chips */
   const idle=!teamOn()&&!items.length&&!files.length&&!cloneBtnOn();
   strip.hidden=false;strip.classList.toggle('empty',idle);hubApply();if(idle){box.innerHTML='';hubFit();return;}
   /* open files: a dropdown at the end of the bar */
@@ -64,6 +64,7 @@ function jumpLate(t,go=jump){if(!DR?.up){go(t);return;}restore(t,true);if(t.el.c
   /* right-click the bar: this window's actions, then layouts for every window */
   /* keys: win.layouts */
   strip.addEventListener('contextmenu',e=>{e.preventDefault();stripMenu(e.target.closest('.items button')?._tile,e.clientX,e.clientY);});
+  $('#drift-btn').addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();stripMenu(null,e.clientX,e.clientY);});
 }
 /* the five layouts and Free (none is on, nothing moves by itself), for the bar's menu and the hub's Layouts button; the one that is on is checked */
 const layoutItems=()=>{const L='#64D2FF',on=m=>[LAY.mode===m?'✓':'',hkSub('win.'+m)].filter(Boolean).join(' ');return[['▦','Grid',L,()=>arrange('grid'),on('grid')],['▥','Side by side',L,()=>arrange('cols'),on('cols')],['▤','Stacked',L,()=>arrange('rows'),on('rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),on('focus')],['◇','Free: windows stay put',L,()=>layFree(),[LAY.mode?'':'✓',hkSub('win.free')].filter(Boolean).join(' ')]];};

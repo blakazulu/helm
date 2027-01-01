@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- A team opens smaller, also on an empty board, and gets higher as its plan grows. Once you size it yourself it keeps that size, and the next team opens with it.
+- In a layout a team is now a window like the others: swap it, size it with the handles, or drop it anywhere, and the layout stays on. Before, moving a team turned the layout off.
+- The bar always shows the names of the windows in it. Windows with no room wait behind one windows button; a click lists them with what each is doing, and a dot shows that one of them waits for you.
+- Drift's button moved to the right of Nova AI, before her cards.
 - Drift is now a 3D boat race, played with the keyboard. It takes the place of the board and the sidebar, and one key brings back exactly the board you left.
   - Three coasts, each with its own map: a gorge at golden hour, an atoll by day and a wreck in a night storm.
   - A new race draws its own weapons, picked up from crates, and can have its own hazard and special rule. You can also race the same weapons again.
@@ -17,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nova AI puts a race on hold before she does something in Nova, so you see it. She can talk, and look things up with your Tavily key, while you race on.
 
 ### Fixed
+- With Nova AI's cards hidden, her button no longer lies over the windows in the bar.
+- An open card of Nova AI's stays above its button when the bar moves.
+- In a low team, the card that says the goal is met now goes away when you choose "Back to the orchestrator".
 - Ship: the boxes that show where a push goes stand in their row again, instead of over its edge.
 
 ### Removed

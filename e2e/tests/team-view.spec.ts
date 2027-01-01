@@ -141,7 +141,7 @@ test.describe('The map of a team (demo)', { tag: ['@demo', '@agents', '@board'] 
       expect(await js(page, "TT.el.querySelectorAll('.tt-map :is(button,a,[tabindex])').length")).toBe(0);
       await expect(card(page, 'Login history page')).toHaveAttribute('aria-label', 'Login history page. Waits for you. Step 1 of 4: build. Builder 2 waits for you');
       // the line that passes a column runs under the cards of that column
-      expect(await js(page, "(l=>Math.max(...l.map(p=>{const b=p.getBBox();return b.y+b.height;}))>Math.max(...[...TT.cards.values()].map(x=>x.el.offsetTop+x.el.offsetHeight)))([...TT.el.querySelectorAll('.tt-lines path')])")).toBe(true);
+      await expect.poll(() => js(page, "(l=>Math.max(...l.map(p=>{const b=p.getBBox();return b.y+b.height;}))>Math.max(...[...TT.cards.values()].map(x=>x.el.offsetTop+x.el.offsetHeight)))([...TT.el.querySelectorAll('.tt-lines path')])")).toBe(true);
       // another plan with one task less: its card and its lines go, and the others stay the same elements
       await js(page, "(globalThis.__c=TT.cards.get('t:4').el,TT.tasks=TT.tasks.filter(t=>t.id!=='5'),1)");
       await drawn(page);
