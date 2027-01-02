@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2027-01-02
+
+### Added
+- Favorite projects in the sidebar: a star on a project (shown when the pointer is on it), or "Add to favorites" in its right-click menu. Favorites have their own list under the open projects and above the others, and stay after a restart or a rename. In the minimized sidebar they always show, under the open ones.
+
+### Changed
+- The minimized sidebar lists the open projects first.
+- In the minimized sidebar, a git project inside another project's folder shows only while it has a window open, under the name of the folder you see in the full sidebar. Before, a tool's downloaded source code could show up there under a name you did not know.
+
+### Fixed
+- Files that Codex and OpenCode name can be clicked for their menu: a path in brackets after a label, as in `the entry (src/index.ts:12)`, a path with a range of lines (`:12-20`, `#L12`), and a path that wraps onto the next line.
+- In Codex, OpenCode and other programs that fill the whole window, a path that scrolls in under the mouse can be clicked at once. Before, the mouse had to leave that line and come back.
+
 ## [0.29.0] - 2027-01-02
 
 ### Changed
@@ -336,7 +349,8 @@ A version number that is a link shows what changed in the code since the tag bef
 
 <!-- With each release: add its line below, and start [Unreleased] at the new tag. -->
 
-[Unreleased]: https://github.com/blakazulu/nova/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/blakazulu/nova/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/blakazulu/nova/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/blakazulu/nova/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/blakazulu/nova/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/blakazulu/nova/compare/v0.26.1...v0.27.0

@@ -248,7 +248,7 @@ function followMove(from,to){requestAnimationFrame(()=>tiles.forEach(tileProj));
 }
 /* git projects at or under from follow it to `to`, or are dropped when it was deleted (to null) */
 function moveRepos(from,to){
-  deckMoved(from,to);
+  deckMoved(from,to);if(to)deckFavMoved(from,to);
   let hit=false;
   for(const [k,r] of [...REPOS]){if(!within(r.top,from))continue;REPOS.delete(k);hit=true;if(to)addRepo(to+r.top.slice(from.length),r.branch);}
   /* the name index's projects too (the Fleet Deck lists them as cards until the index is built again) */

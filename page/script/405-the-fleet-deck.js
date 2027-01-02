@@ -16,7 +16,8 @@ const sideDir=()=>DECK.on&&DECK.view==='drawer'&&DECK.top?deckLevelPath():rootPa
 const deckLevelPath=()=>DECK.top||null;
 /* the folder a list element stands for: the deck is the root, #tree the drawer's project (or the root, as a tree) */
 const listDir=el=>el?.id==='deck-list'?rootPath:DECK.on&&DECK.top?deckLevelPath():rootPath;
-const DECK_IC={folder:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'};
+const DECK_IC={star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.85-4.2 4.1 1 5.8-5.2-2.75-5.2 2.75 1-5.8-4.2-4.1 5.8-.85z"/></svg>',
+  folder:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'};
 function deckBuild(){
   if(DECK.el)return DECK.el;
   const head=document.createElement('div');head.className='deck-head';
@@ -75,7 +76,8 @@ async function deckLoad(){
      name index, IDX.repos, adds what it knows); the group folders' listings are kept (their own folders are cards too)
      and as signatures for deckSync */
   if(!await deckScan(es,()=>my===DECK.loadSeq&&DECK.on,(g,l)=>{DECK.gsig.set(FS.norm(g.path),deckGSig(l));DECK.glist.set(FS.norm(g.path),l);}))return;
-  deckPaint();
+  /* the rail's cards come from the deck's; renderRail paints the deck too */
+  renderRail();
 }
 const deckSig=a=>a.slice(0,400).map(x=>entryKey(x.name,x.dir)).join('|');
 /* a group folder's listing as a signature in any order (its first 400 names) */
@@ -124,7 +126,7 @@ async function deckSync(){
     gs.set(k,sg);gl.set(k,l);});
   for(const [k,f] of fr)if(now>f.until||REPOS.has(k)||deckTops().some(t=>within(t,f.e.path)))fr.delete(k);
   if(fr.size){await deckScan([...fr.values()].map(f=>f.e),ok);if(!ok())return;paint=true;}
-  if(paint)deckPaint();
+  if(paint)renderRail();
 }
 /* the projects Nova knows under the root (REPOS and the name index) */
 function deckTops(){const out=new Map(),root=rootPath;
@@ -185,6 +187,22 @@ function deckFold(path,fold){
   const s=deckFolds(),k=FS.norm(path);if(fold==null)fold=!s.has(k);if(fold===s.has(k))return;
   if(fold)s.add(k);else s.delete(k);store.set(DECK_FOLD_KEY,[...s].slice(-200));
   deckPaint();log.info('deck','fold',{op:fold?'fold':'unfold',n:s.size});}
+/* the favorites (canvas-terminal-deck-favs: their paths as FS.norm has them, 200 at most): a card's star or its right-click
+   menu adds and removes one. One whose folder is not there just does not show, so a folder that comes back is a favorite again */
+const DECK_FAV_KEY='canvas-terminal-deck-favs';
+const deckFavs=()=>DECK.favs||(DECK.favs=new Set((Array.isArray(store.get(DECK_FAV_KEY))?store.get(DECK_FAV_KEY):[]).filter(x=>typeof x==='string')));
+const deckIsFav=p=>deckFavs().has(FS.norm(p));
+const deckFavSave=()=>store.set(DECK_FAV_KEY,[...deckFavs()].slice(-200));
+function deckFav(path){
+  const s=deckFavs(),k=FS.norm(path),on=!s.has(k);if(on)s.add(k);else s.delete(k);deckFavSave();
+  /* the card may have gone from under the pointer: a fast second click never acts on the one that took its place */
+  DECK.guard=Date.now();hideGit();renderRail();
+  toast(baseName(path)+(on?' added to favorites':' removed from favorites'));log.info('deck','favorite',{op:on?'add':'remove',n:s.size});}
+/* a favorite that is renamed or moved (or a folder above it) stays one (moveRepos) */
+function deckFavMoved(from,to){
+  const s=deckFavs(),f=FS.norm(from),hit=[...s].filter(k=>within(k,from));if(!hit.length)return;
+  for(const k of hit){s.delete(k);s.add(FS.norm(to)+k.slice(f.length));}deckFavSave();}
+const deckFavItem=p=>[DECK_IC.star,deckIsFav(p)?'Remove from favorites':'Add to favorites','#FFC53D',()=>deckFav(p)];
 function deckCardHTML(it,r,chg,sv,w){
   const n=it.name,sub=r?.branch?'⎇ '+r.branch:it.git?'⎇':'folder';
   /* what goes without saying: a one-line row leaves it out */
@@ -195,12 +213,12 @@ function deckCardHTML(it,r,chg,sv,w){
   const foot=(w.wait?'<span class="mini-stat wait">✻ Needs you</span>':'')+(w.sh?`<span class="mini-stat sh"><i class="dot"></i>${w.sh} shell</span>`:'')
     +(w.cl?`<span class="mini-stat cl"><i class="dot"></i>✻ ${w.cl} Claude</span>`:'')+ais;
   return `<div class="pcard-top"><div class="pchip" aria-hidden="true">${esc(chipCode(n))}</div><div class="pcard-title"><div class="pcard-name"><span class="nm">${esc(n)}</span></div><div class="pcard-sub${plain?' plain':''}">${esc(sub)}</div></div>`
-    +`<div class="pcard-right">${right}</div></div><div class="pcard-foot"><span class="pcard-stats">${foot}</span><span class="pcard-actions">${aiOn().map(a=>`<button class="qa-btn ai${a.id==='claude'?' cl':''}" data-aiq="${a.id}" style="--ac:${a.c}" type="button" tabindex="-1" data-tip="${a.s} in ${esc(n)}" aria-label="${a.s} in ${esc(n)}">${aiSvg(a)}</button>`).join('')}<button class="qa-btn sh" type="button" tabindex="-1" data-tip="New terminal in ${esc(n)}" aria-label="New terminal in ${esc(n)}">&gt;_</button></span></div>`;
+    +`<div class="pcard-right">${right}</div></div><div class="pcard-foot"><span class="pcard-stats">${foot}</span><span class="pcard-actions"><button class="qa-btn fav${deckIsFav(it.top)?' on':''}" type="button" tabindex="-1" data-tip="${deckIsFav(it.top)?'Remove from favorites':'Add to favorites'}" aria-label="${deckIsFav(it.top)?`Remove ${esc(n)} from favorites`:`Add ${esc(n)} to favorites`}">${DECK_IC.star}</button>${aiOn().map(a=>`<button class="qa-btn ai${a.id==='claude'?' cl':''}" data-aiq="${a.id}" style="--ac:${a.c}" type="button" tabindex="-1" data-tip="${a.s} in ${esc(n)}" aria-label="${a.s} in ${esc(n)}">${aiSvg(a)}</button>`).join('')}<button class="qa-btn sh" type="button" tabindex="-1" data-tip="New terminal in ${esc(n)}" aria-label="New terminal in ${esc(n)}">&gt;_</button></span></div>`;
 }
 /* patches the deck in place: each card's markup changes only when its signature does. Order (2026-12-14): the projects
-   with a window open under "Open" (by name), then the root's folders in the old tree's order (a group among the projects
-   by its name, its cards under its header, hidden while it is folded; a group with every card open shows no header),
-   then the loose files. A card moves between Open and its place as the same element. */
+   with a window open under "Open" (by name), then the favorites with none under "Favorites" (by name, 2027-01-02), then the root's folders in the old tree's order (a group among the projects
+   by its name, its cards under its header, hidden while it is folded; a group with every card up there shows
+   no header), then the loose files. A card moves between Open, Favorites and its place as the same element. */
 function deckPaint(){
   if(!DECK.on||!DECK.el||!DECK.ents)return;
   const P=deckProjects(),ul=DECK.el.list,best=svBest(svState()),all=P.groups.flatMap(g=>g.items),wins=deckWins(all),folds=deckFolds(),want=[];
@@ -208,11 +226,15 @@ function deckPaint(){
   const card=(it,gk,off)=>({key:'c:'+FS.norm(it.top),it,gk:gk||'',off:!!off});
   const open=all.filter(isOpen).sort((a,b)=>NAME_CMP.compare(a.name,b.name));
   if(open.length){want.push({key:'g:#open',grp:'Open · '+open.length});for(const it of open)want.push(card(it));}
+  const fav=all.filter(it=>deckIsFav(it.top)&&!isOpen(it)).sort((a,b)=>NAME_CMP.compare(a.name,b.name)),up=new Set([...open,...fav]);
+  if(fav.length){want.push({key:'g:#favs',grp:'Favorites · '+fav.length});for(const it of fav)want.push(card(it));}
+  /* the rows under it look like the favorites: a heading of their own, unless a group's header comes first */
+  let rest=fav.length>0;
   for(const x of P.list){
-    if(x.it){if(!isOpen(x.it))want.push(card(x.it));continue;}
-    const g=x.g,gk=FS.norm(g.path),rest=g.items.filter(it=>!isOpen(it));if(!rest.length)continue;
-    const shut=folds.has(gk);want.push({key:'g:'+gk,grp:g.name+' · '+rest.length,fold:g.path,shut});
-    for(const it of rest)want.push(card(it,gk,shut));}
+    if(x.it){if(up.has(x.it))continue;if(rest){rest=false;want.push({key:'g:#rest',grp:'Other projects'});}want.push(card(x.it));continue;}
+    const g=x.g,gk=FS.norm(g.path),left=g.items.filter(it=>!up.has(it));if(!left.length)continue;
+    rest=false;const shut=folds.has(gk);want.push({key:'g:'+gk,grp:g.name+' · '+left.length,fold:g.path,shut});
+    for(const it of left)want.push(card(it,gk,shut));}
   if(P.loose.length){want.push({key:'g:#files',grp:'Files · '+P.loose.length});for(const p of P.loose)want.push({key:'f:'+FS.norm(p),file:p});}
   const keep=new Set(want.map(x=>x.key));
   for(const [k,li] of DECK.cards)if(!keep.has(k)){li.remove();DECK.cards.delete(k);}
@@ -231,9 +253,9 @@ function deckPaint(){
       if(x.fold!=null){const ex=String(!x.shut);if(li.getAttribute('aria-expanded')!==ex){li.setAttribute('aria-expanded',ex);li.classList.toggle('shut',x.shut);}
         const t=(x.shut?'Show':'Hide')+' the projects in '+x.grp.split(' · ')[0];if(li.dataset.tip!==t)li.dataset.tip=t;}}
     else if(x.it){const row=li.firstChild,it=x.it,r=REPOS.get(FS.norm(it.top)),chg=r?repoChanges(r).length:0,sv=best.get(FS.norm(it.top)),w=wins.get(FS.norm(it.top)),pc=projColor(it.top);
-      const sig=[it.name,r?.branch||'',it.git,chg,sv?sv.k+sv.st+sv.port:'',w.sh,w.cl,w.wait,JSON.stringify(w.ai),aiOn().map(a=>a.id).join()].join('\u0001');
+      const sig=[it.name,r?.branch||'',it.git,chg,sv?sv.k+sv.st+sv.port:'',w.sh,w.cl,w.wait,JSON.stringify(w.ai),aiOn().map(a=>a.id).join(),deckIsFav(it.top)].join('\u0001');
       if(row._sig!==sig){row._sig=sig;row.innerHTML=deckCardHTML(it,r,chg,sv,w);row._rmk='';
-        row.setAttribute('aria-label',it.name+(r?.branch?', branch '+r.branch:', folder')+(chg?', '+chg+' changed':'')+(w.wait?', needs you':''));}
+        row.setAttribute('aria-label',it.name+(r?.branch?', branch '+r.branch:', folder')+(chg?', '+chg+' changed':'')+(w.wait?', needs you':'')+(deckIsFav(it.top)?', favorite':''));}
       if(row.style.getPropertyValue('--pc')!==pc)row.style.setProperty('--pc',pc);
       row.classList.toggle('repo',!!r);row.classList.toggle('has-win',!!(w.sh||w.cl||w.wait||Object.keys(w.ai).length));
       if(li.dataset.g!==x.gk)li.dataset.g=x.gk;if(li.classList.contains('fold-off')!==x.off)li.classList.toggle('fold-off',x.off);
@@ -285,7 +307,7 @@ function deckWire(){
     const c=e.target.closest('.pcard');if(!c)return;const top=c.dataset.path;
     if(e.target.closest('[data-svk]'))return;
     const qa=e.target.closest('.qa-btn');
-    if(qa){e.stopPropagation();if(qa.dataset.aiq)aiFront(aiOpen(qa.dataset.aiq,top));else createTerm({cwd:top,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});return;}
+    if(qa){e.stopPropagation();if(qa.classList.contains('fav')){if(e.detail<2&&!deckGuarded())deckFav(top);}else if(qa.dataset.aiq)aiFront(aiOpen(qa.dataset.aiq,top));else createTerm({cwd:top,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});return;}
     if(e.detail>1||deckGuarded())return;
     if(selClick(e,top))return;
     deckCardClick(c,e);});

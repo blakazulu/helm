@@ -369,12 +369,19 @@ async function demoTails(dir,tails){
    stand and tests at most TL_CALL longer forms, only for a word that does not exist as it stands. So prose with a slash in
    it costs a handful of checks, and still only a path that exists becomes a link. */
 const TL_WORDS=8,TL_MORE=12,TL_CALL=24,TL_BASE=24;
+/* what may follow a path and is not part of it: a line, a column or a range (x.ts:12, :12:3, :12-20, #L12, #L12C3-L14C9) */
+const TL_LINE=/(?::\d+(?::\d+)?(?:[-\u2013]\d+(?::\d+)?)?|#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?)$/;
+/* what stands before a path and is not part of it: everything up to a bracket that the token opens and never closes, as in
+   a link Codex and OpenCode print, "label (src/a.ts:12)", a raw one, [label](src/a.ts), and Read(src/a.ts) */
+function tlHead(s){
+  const n=c=>s.split(c).length,m=/^[^\\/]*[(\[]/.exec(s),md=/^[^\\/]*\]\(/.exec(s);
+  return md?md[0].length:m&&(n('(')>n(')')||n('[')>n(']'))?m[0].length:0;}
 /* where a longer form ends: trailing punctuation goes, a closing bracket only when nothing in the path opened it */
 function tlEnd(s){
   const open=(a,b)=>s.split(a).length>=s.split(b).length;
   for(;;){const c=s[s.length-1];if(!c)break;
     if('.,;:'.includes(c)||(c===')'&&!open('(',')'))||(c===']'&&!open('[',']')))s=s.slice(0,-1);else break;}
-  return s.replace(/:\d+(?::\d+)?$/,'');
+  return s.replace(TL_LINE,'');
 }
 /* candidates in one logical line: [start index, length, path, longer forms as [length, path], longest first] */
 function pathsIn(text,cwd){
@@ -386,8 +393,9 @@ function pathsIn(text,cwd){
   while((m=re.exec(text))){let tok=m[0],at=m.index;const bare=!/^["']/.test(tok);
     if(!bare){tok=tok.slice(1,-1);at+=1;}
     if(tok.length<3||tok.length>400||/^-|:\/\//.test(tok))continue;
-    tok=tok.replace(/[.,;:)\]]+$/,'').replace(/\(\d+(?:,\d+)?\)$/,'');const lined=/:\d+(?::\d+)?$/.test(tok);
-    tok=tok.replace(/:\d+(?::\d+)?$/,'');
+    tok=tok.replace(/[.,;:]+$/,'').replace(/\(\d+(?:,\d+)?\)$/,'').replace(/[.,;:)\]]+$/,'');
+    if(bare){const n=tlHead(tok);tok=tok.slice(n);at+=n;}
+    const lined=TL_LINE.test(tok);tok=tok.replace(TL_LINE,'');
     if(!TL_START.test(tok))continue;
     const abs=full(tok);if(abs==null)continue;
     const c=[at,tok.length,abs,[]];out.push(c);
@@ -414,7 +422,8 @@ const TL_EDGE=8,TL_JOIN=4;
 function softLine(buf,y){
   let s=y;while(s>0&&buf.getLine(s)?.isWrapped)s--;
   let text='',n=s;for(;;n++){const ln=buf.getLine(n);if(!ln)break;const more=n+1<buf.length&&buf.getLine(n+1)?.isWrapped;text+=ln.translateToString(!more);if(!more)break;}
-  return {s,e:n,text};
+  /* a full-screen program fills its rows with spaces */
+  return {s,e:n,text:text.trimEnd()};
 }
 function runsOn(a,b,cols){const last=a.text.length-(a.e-a.s)*cols;return last>=cols-TL_EDGE&&/\S$/.test(a.text)&&/^ {0,12}\S/.test(b.text);}
 /* the joined lines through row y, or null when nothing joins: text (gap: what goes between two lines), and where each of
@@ -436,7 +445,9 @@ function webLinks(t,term){
       out.push({range:{start:{x:m.index+1,y},end:{x:m.index+uri.length,y}},text:uri,activate:(e)=>chatLink(uri,t,e)});}
     cb(out.length?out:undefined);}});}
 function termLinks(t,term,host){
+  const asked=linkFresh(term);
   term.registerLinkProvider({provideLinks(y,cb){
+    asked(y-1);
     const buf=term.buffer.active,cols=term.cols,own=softLine(buf,y-1),found=[];
     /* pri: which line a candidate came from; the hovered row's own line gets the checks for longer forms first */
     const add=(line,at,crosses,pri)=>{if(line.text.length>800||!/[\\/]/.test(line.text))return;
@@ -495,6 +506,22 @@ function termLinks(t,term,host){
   host.addEventListener('click',ev=>{const d=down;down=null;
     if(!d||ev.button!==0||Math.hypot(ev.clientX-d.x,ev.clientY-d.y)>4||term.hasSelection())return;
     wait=setTimeout(()=>{if(tiles.includes(t)&&!dialogOpen&&!SP.open&&!term.hasSelection()){const h=d.h;if(h.all?.length>1)linkWhich(d.x,d.y,t,h.all,p=>linkMenu(d.x,d.y,t,p,'file'));else linkMenu(d.x,d.y,t,h.path,h.kind);}},220);},true);
+}
+/* xterm keeps what it found on the row under the pointer until the pointer is on another row. A full-screen program (Codex,
+   OpenCode) scrolls by drawing its rows again, so a path that came in under the pointer was no link. When those rows have
+   changed and no link is under the pointer, xterm is asked again (its own tracker: there is no public way), at most once
+   every TL_FRESH ms and never while a button is held */
+const TL_FRESH=120;
+function linkFresh(term){
+  let wait=0,was='';
+  /* the row and its neighbors, as a wrapped path may run over them; was: as they stood when xterm last asked */
+  const rows=y=>{const b=term.buffer.active;return [y-1,y,y+1].map(i=>i<0||i>=b.length?'':b.getLine(i)?.translateToString(true)||'').join('\n');};
+  term.onRender(()=>{if(wait||term.buffer.active.type!=='alternate')return;
+    wait=setTimeout(()=>{wait=0;try{
+      const lk=term._core?.linkifier,ev=lk?._lastMouseEvent;if(!ev||lk._isMouseOut||lk.currentLink||ev.buttons)return;
+      if(rows(lk._activeLine-1)===was)return;lk._wasResized=true;lk._lastBufferCell=undefined;lk._handleMouseMove(ev);
+    }catch{}},TL_FRESH);});
+  return y=>{was=rows(y);};
 }
 /* Ctrl+click: a folder is shown in the sidebar (else in Explorer); a file opens */
 function linkDefault(p,kind){if(kind==='dir'){if(!sideShow(p))explorerShow(p,true);}else linkOpen(p);}
@@ -751,7 +778,7 @@ async function sideCtxMenu(e){if(e.target.closest('input'))return;let row=e.targ
     const ctx={title:'Open in '+baseName(p),
     before:aiItems(a=>'Open with '+a.s,cwd),
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-    after:[...search,['↗','Show in File Explorer','#64D2FF',()=>explorerShow(p,false)],...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]};
+    after:[...search,['↗','Show in File Explorer','#64D2FF',()=>explorerShow(p,false)],...(row.classList.contains('pcard')?[deckFavItem(p)]:[]),...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]};
     const m=openMenu(x,y,ctx);if(SIDE_FILES())armPaste(m);
     /* m._late: Nova AI's right-click (seeMenuOpen) waits on it for these items */
     m._late=svMenuItems(p).then(dev=>{if(!dev.length||menu!==m)return;

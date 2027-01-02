@@ -28,3 +28,6 @@
 .qa-btn.ai .ai-svg{width:calc(13px*var(--q));height:calc(13px*var(--q))}
 .pcard:hover .qa-btn.ai,.pcard:focus-within .qa-btn.ai{opacity:.9}.qa-btn.ai:hover{opacity:1}
 .qa-btn.sh{display:none}.pcard:hover .qa-btn.sh,.pcard:focus-within .qa-btn.sh{display:block}
+/* the favorite star: only on hover, filled on a favorite (2027-01-02) */
+.qa-btn.fav{display:none;place-items:center;padding:0;width:calc(22px*var(--q));height:calc(20px*var(--q))}.pcard:hover .qa-btn.fav,.pcard:focus-within .qa-btn.fav{display:grid}
+.qa-btn.fav svg{width:calc(13px*var(--q));height:calc(13px*var(--q))}.qa-btn.fav.on svg{fill:currentColor}

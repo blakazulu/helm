@@ -207,10 +207,10 @@ async function deckFilter(){
     if(on&&![...$('#tree').children].some(li=>!li.classList.contains('tf-off')))$('#tree').insertAdjacentHTML('beforeend','<li class="note tf-none">Nothing here with that name</li>');
     return;}
   /* the deck: a group header shows when its name or one of its cards matches; a card when its name or its group's does
-     (the Open heading is no name to match) */
+     (the Open, Favorites and Other projects headings are no names to match) */
   let shown=0;const lis=[...E.list.children],hitG=new Map();
-  for(const li of lis)if(li.classList.contains('deck-grp'))hitG.set(li,on&&DECK.cards.get('g:#open')!==li&&li.textContent.toLowerCase().split(' · ')[0].includes(q));
-  /* a card's group is its data-g (the root's cards and those under Open have none: groups sit among them), a file's the Files header */
+  for(const li of lis)if(li.classList.contains('deck-grp'))hitG.set(li,on&&!['g:#open','g:#favs','g:#rest'].some(k=>DECK.cards.get(k)===li)&&li.textContent.toLowerCase().split(' · ')[0].includes(q));
+  /* a card's group is its data-g (the root's cards and those under Open and Favorites have none: groups sit among them), a file's the Files header */
   const grpOf=new Map();for(const li of lis){if(li.classList.contains('deck-grp'))continue;
     const g=li.dataset.g?DECK.cards.get('g:'+li.dataset.g):li.querySelector(':scope>.row.file')?DECK.cards.get('g:#files'):null;grpOf.set(li,[g||null,!!g&&!!hitG.get(g)]);}
   const keepG=new Set();

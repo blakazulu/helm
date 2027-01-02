@@ -1314,3 +1314,17 @@ Mockups: `mockups/round121/` (playable, not committed). Design: `docs/superpower
 - **Best laps start again** (the user: yes), because the courses are different now.
 - Chosen while building, not asked: the last map is the one chosen on the start screen (before, each start took another one); crates and hazards keep clear of the whole length of a stunt, as far as there is room; in a narrow window the three coasts lie on top of each other; when Nova AI opens Drift, Enter rests for 0.8 s on the start screen too; Space is the drift as well, so it turns the boat over only off a stunt or when it is pressed in the air.
 - **Night storm's lights are fixed at once** (the user: yes). `frame()` in `drift/src/scene.js` used `L` without having it, and found Nova's own `L` instead, so the lightning, the headlight and the lighthouse beam never ran in the app.
+
+## Favorite projects (the user, 2027-01-02)
+
+- **The user's words:** "i want to allow adding a favorite, and they should be above other projects (not above open projects)".
+- **Order:** Open, Favorites, everything else. A favorite moves out of its place and is never listed twice; with a window open it is under Open. Favorites are by name. Any card can be one, also a plain folder and one in a group.
+- **Adding one:** three ways were offered in text. **Picked: A, a star among the buttons that show on hover, and the right-click menu.** Not picked: B, a star that always shows on a favorite; C, the right-click menu only.
+- **The minimized sidebar always shows favorites** (the user: yes), under the open projects, which now come first there.
+- **A git project inside another project's folder** (the user's report: `runtime`, a clone in `C:\Code\Tools\qwen`, stood in the minimized sidebar for one changed file) shows there only while it has a window open, under the name of the card it is in (`qwen`) (the user: yes). Its changes are still in that card's drawer.
+- Builder's calls: "Other projects" heads the cards right after the favorites, since both look the same; a favorite with nothing to say reads "Clean", or "Folder" when it is no git project; nothing moves with an animation, as with Open; a second click within 300 ms of a star does nothing, since another card may be under the pointer by then.
+
+## Paths in Codex and OpenCode windows (the user's report, 2027-01-02)
+
+- **The user's words:** a click on a file gives a menu, "i dont think it works on codex or opencode". Plain paths did; three things did not: a link's path in brackets after its label (`label (src/a.ts:12)`, how Codex prints every file link) and line ranges, a path that a full-screen program scrolled in under the mouse, and a wrapped path in a program that fills its rows with spaces.
+- A link of which Codex shows only a label, with no path or file name in it, cannot be clicked in Nova: the path is not on the screen.

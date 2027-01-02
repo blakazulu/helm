@@ -565,14 +565,17 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     await page.locator('#side-btn').click();
     await settledWidth(page);
     const chips = page.locator('#rail-chips .chip');
-    await expect(chips.locator('.rm')).toHaveText(['AL', 'BE']);
-    await expect(chips.locator('.rn')).toHaveText(['alpha', 'beta']);
+    await expect(chips.locator('.rm')).toHaveText(['BE', 'AL']);
+    // the one with a window comes first (the user, 2027-01-02)
+    await expect(chips.locator('.rn')).toHaveText(['beta', 'alpha']);
+    const beta = chips.nth(0),
+      changed = chips.nth(1);
     // the line: alpha's changed files (no window is in it), beta's one window
-    await expect(chips.locator('.rs .rt')).toHaveText(['2 changed', '1 open']);
-    await expect(chips.nth(0)).toHaveAttribute('aria-label', 'alpha, 2 changed');
-    await expect(chips.nth(1)).toHaveAttribute('aria-label', 'beta, 1 open');
+    await expect(chips.locator('.rs .rt')).toHaveText(['1 open', '2 changed']);
+    await expect(changed).toHaveAttribute('aria-label', 'alpha, 2 changed');
+    await expect(beta).toHaveAttribute('aria-label', 'beta, 1 open');
     // the mark for changes, the orange dot before the line, is on alpha only
-    await expect(chips.locator('.rs')).toHaveClass(['rs chg', 'rs idle']);
+    await expect(chips.locator('.rs')).toHaveClass(['rs idle', 'rs chg']);
     const orange = await page.evaluate(() => {
       const p = document.body.appendChild(document.createElement('i'));
       p.style.background = 'var(--orange)';
@@ -582,11 +585,11 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     });
     const marks = chips.locator('.rs > i');
     await expect(marks).toHaveCount(2);
-    await expect(marks.nth(0)).toBeVisible();
-    await expect(marks.nth(0)).toHaveCSS('background-color', orange);
-    await expect(marks.nth(1)).not.toHaveCSS('background-color', orange);
+    await expect(marks.nth(1)).toBeVisible();
+    await expect(marks.nth(1)).toHaveCSS('background-color', orange);
+    await expect(marks.nth(0)).not.toHaveCSS('background-color', orange);
     // alpha: 1 modified + 1 untracked, on main, no remote
-    await chips.nth(0).hover();
+    await changed.hover();
     await expect(gp).toHaveClass(/\bon\b/);
     await expect(gp.locator('.g-head b')).toHaveText('alpha');
     await expect(gp.locator('.g-head .br')).toHaveText('main');
@@ -595,13 +598,13 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     await expect(gp.locator('.g-row .nm')).toHaveText(['README.md', 'notes.txt']);
     await expect(gp.locator('.g-row .st')).toHaveText(['M', '?']);
     // beta: clean, with its last commit
-    await chips.nth(1).hover();
+    await beta.hover();
     await expect(gp.locator('.g-head b')).toHaveText('beta');
     await expect(gp.locator('.g-clean b')).toHaveText('No changes');
     await expect(gp.locator('.g-clean .cm')).toContainText('first commit');
     await expect(gp.locator('.g-clean .tm')).toContainText('Last commit');
     // back to alpha, open the README diff
-    await chips.nth(0).hover();
+    await changed.hover();
     await expect(gp.locator('.g-head b')).toHaveText('alpha');
     await gp.locator('.g-row', { hasText: 'README.md' }).click();
     await expect(page.locator('.peek.on .peek-head b')).toHaveText('README.md');
@@ -612,7 +615,7 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     await expect(page.locator('.peek-scrim')).toHaveCount(0);
     // resting on the empty rail never peeks; a chip click does
     await restOnRail(page);
-    await chipPeek(page, 1);
+    await chipPeek(page, 0);
     await expect.poll(() => read<string>(page, "DECK.view+':'+baseName(DECK.top||'')")).toBe('drawer:beta');
     await hoverAway(page);
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);

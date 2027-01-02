@@ -188,19 +188,33 @@ function projPaint(){const tops=new Set(),rows=new Map();
   let rn=0;for(const m of document.querySelectorAll('#tree .row>.rmk'))rn=Math.max(rn,m.childElementCount);
   $('#tree').style.setProperty('--rn',rn);$('#tree').classList.toggle('rm-col',rn>0);
   tiles.forEach(tileProj);}
-/* the rail lists only projects in use: one with a window (terminal, Claude or file), an unsaved edit, changes not
-   committed or commits not pushed */
-function railLive(){const live=new Set();
-  for(const t of tiles){const r=projOf(t.cwd||t.path);if(r)live.add(FS.norm(r.top));}
-  if(peek?.v?.dirty){const r=projOf(peek.path);if(r)live.add(FS.norm(r.top));}
-  for(const r of REPOS.values())if((REAL?r.chg.size:repoChanges(r).length)>0||(r.ahead||0)>0)live.add(FS.norm(r.top));
-  return live;}
+/* the rail lists the projects in use (one with a window, an unsaved edit, changes not committed or commits not pushed) and
+   the favorites, always. Order, as in the deck: those with a window, then the favorites, then the rest, each by name.
+   A git project inside another card's folder (C:\Code\Tools\qwen holds runtime) is that card's business: it shows only
+   while it has a window, as that card (qwen) (the user, 2027-01-02). railIts: the deck's cards at the last renderRail */
+let railIts=[];
+/* the rail card git project r belongs to: the deck's card that holds it, else itself */
+const railOwn=r=>deckBestOf(r.top)||r.top,railNested=r=>FS.norm(railOwn(r))!==FS.norm(r.top);
+const deckBestOf=p=>railIts.length?deckBest(p,railIts):null;
+/* the cards a path counts for, as keys with their tops: its favorite (a plain folder too) first, then its project's */
+function railTopsAt(p){const out=new Map();if(!p)return out;
+  const f=deckBestOf(p),r=projOf(p);if(f&&deckIsFav(f))out.set(FS.norm(f),f);
+  if(r){const o=railOwn(r);out.set(FS.norm(o),o);}
+  return out;}
+function railCards(){const cards=new Map(),put=(k,top)=>{let c=cards.get(k);if(!c)cards.set(k,c={k,top,name:baseName(top),rank:2});return c;};
+  for(const it of railIts)if(deckIsFav(it.top))put(FS.norm(it.top),it.top).rank=1;
+  for(const t of tiles)for(const [k,top] of railTopsAt(t.cwd||t.path))put(k,top).rank=0;
+  const own=r=>{if(!railNested(r))put(FS.norm(r.top),railOwn(r));};
+  if(peek?.v?.dirty){const r=projOf(peek.path);if(r)own(r);}
+  for(const r of REPOS.values())if((REAL?r.chg.size:repoChanges(r).length)>0||(r.ahead||0)>0)own(r);
+  return[...cards.values()].sort((a,b)=>a.rank-b.rank||NAME_CMP.compare(a.name,b.name));}
 let railQ=0;const railSoon=()=>{if(!railQ)railQ=requestAnimationFrame(()=>{railQ=0;renderRail();});};
 function renderRail(){
-  const live=railLive(),box=$('#rail-chips'),repos=[...REPOS.values()].filter(r=>live.has(FS.norm(r.top))).sort((a,b)=>NAME_CMP.compare(baseName(a.top),baseName(b.top))),want=new Set();let prev=null;
-  for(const r of repos){const k=FS.norm(r.top),n=baseName(r.top);want.add(k);let b=railChips.get(k);
-    if(!b||b.dataset.top!==r.top){b?.remove();b=document.createElement('button');b.className='chip';b.dataset.top=r.top;b.innerHTML=`<span class="rm">${esc(chipCode(n))}</span><span class="rn">${esc(n)}</span><span class="rs"><i></i><span class="rt"></span></span>`;railChips.set(k,b);}
-    const pc=projColor(r.top);if(b.style.getPropertyValue('--c')!==pc)b.style.setProperty('--c',pc);
+  railIts=DECK?.on&&DECK.ents?deckProjects().groups.flatMap(g=>g.items):[];
+  const box=$('#rail-chips'),want=new Set();let prev=null;
+  for(const {k,top,name:n} of railCards()){want.add(k);let b=railChips.get(k);
+    if(!b||b.dataset.top!==top){b?.remove();b=document.createElement('button');b.className='chip';b.dataset.top=top;b.innerHTML=`<span class="rm">${esc(chipCode(n))}</span><span class="rn">${esc(n)}</span><span class="rs"><i></i><span class="rt"></span></span>`;railChips.set(k,b);}
+    const pc=projColor(top);if(b.style.getPropertyValue('--c')!==pc)b.style.setProperty('--c',pc);
     const next=prev?prev.nextSibling:box.firstChild;if(b!==next)box.insertBefore(b,next);prev=b;}
   for(const [k,b] of railChips)if(!want.has(k)){b.remove();railChips.delete(k);}
   /* the safety net for projects that went without a trace (repoSweep) */
@@ -212,34 +226,37 @@ function renderRail(){
   deckPaint();
 }
 /* what a card's line says, as [kind, text]: an agent that needs the user, a failure, one at work, one that finished,
-   the dev server, then changed files, open windows, commits to push */
-function railSay(r,s,wins){
-  const is=st=>wins.some(t=>t.kind==='agent'?t.ag?.st===st&&!(st==='waiting'&&ckKeeper(t)):t.ai&&t.state!=='dead'&&t.aiSt===st),n=repoChanges(r).length;
+   the dev server, then changed files, open windows, commits to push; a favorite may have nothing to say. r: the card's git
+   project, null for a favorite that is a plain folder */
+function railSay(top,r,s,wins){
+  const is=st=>wins.some(t=>t.kind==='agent'?t.ag?.st===st&&!(st==='waiting'&&ckKeeper(t)):t.ai&&t.state!=='dead'&&t.aiSt===st),n=r?repoChanges(r).length:0;
   if(is('waiting'))return['need','Needs you'];
   if(is('failed'))return['fail','Failed'];
-  if(rmOf(r)?.ci?.state==='fail')return['fail','CI failed'];
+  if(r&&rmOf(r)?.ci?.state==='fail')return['fail','CI failed'];
   if(is('working'))return['work','Working'];
   if(is('done'))return['done','Finished'];
   if(s)return['srv',s.port?':'+s.port:'Starting'];
   if(n)return['chg',n+' changed'];
   if(wins.length)return['idle',wins.length+' open'];
-  return r.ahead?['idle',r.ahead+' to push']:['idle','Unsaved'];}
+  if(r?.ahead)return['idle',r.ahead+' to push'];
+  if(peek?.v?.dirty&&railTopsAt(peek.path).has(FS.norm(top)))return['idle','Unsaved'];
+  return['idle',r?'Clean':'Folder'];}
 /* the cards' lines, from svPaintRail (best: each project's dev server); the DOM is touched only when a line changed. A
    server the line does not name keeps a dot in the card's corner, so its card and preview stay one move away */
 function railPaint(best){
-  const by=new Map();for(const t of tiles){const r=projOf(t.cwd||t.path);if(!r)continue;const k=FS.norm(r.top);if(by.has(k))by.get(k).push(t);else by.set(k,[t]);}
-  for(const [k,b] of railChips){const r=REPOS.get(k);if(!r)continue;
-    const s=best.get(k),[st,say]=railSay(r,s,by.get(k)||[]),sig=[st,say,s?.k,s?.st,s?.port].join('\u0001');if(b._sig===sig)continue;b._sig=sig;
+  const by=new Map();for(const t of tiles)for(const k of railTopsAt(t.cwd||t.path).keys()){if(by.has(k))by.get(k).push(t);else by.set(k,[t]);}
+  for(const [k,b] of railChips){const top=b.dataset.top,r=REPOS.get(k)||null;
+    const s=best.get(k),[st,say]=railSay(top,r,s,by.get(k)||[]),sig=[st,say,s?.k,s?.st,s?.port].join('\u0001');if(b._sig===sig)continue;b._sig=sig;
     const l=b.querySelector('.rs'),tx=l.querySelector('.rt'),own=st==='srv';let d=b.querySelector(':scope>.sv-dot');
     const tip=s?(s.st==='running'?'Dev server on '+svHostPort(s.url):'Dev server starting')+'. Rest here for its card, click to preview':'';
     l.className='rs '+st;l.firstChild.className=own?'sv-dot '+s.st:'';tx.textContent=say;
     if(own){l.dataset.svk=s.k;l.dataset.tip=tip;}else{delete l.dataset.svk;delete l.dataset.tip;}
     if(s&&!own){if(!d){d=document.createElement('span');d.setAttribute('aria-hidden','true');b.appendChild(d);}d.className='sv-dot '+s.st;d.dataset.svk=s.k;d.dataset.tip=tip;}else d?.remove();
-    b.setAttribute('aria-label',baseName(r.top)+', '+(own?'dev server '+say:say));}
+    b.setAttribute('aria-label',baseName(top)+', '+(own?'dev server '+say:say));}
 }
-/* the current project (the front window's, else the sidebar root's) gets the ring on its card */
+/* the current project (the front window's, its favorite folder first, else the sidebar root's) gets the ring on its card */
 function railCur(force){
-  const p=front&&(front.cwd||front.path),r=(p&&repoFor(p))||repoFor(rootPath),k=r?FS.norm(r.top):null;
+  const p=front&&(front.cwd||front.path),at=p?[...railTopsAt(p).keys()][0]:null,r=at?null:repoFor(rootPath),k=at||(r?FS.norm(r.top):null);
   if(k===curTop&&!force)return;curTop=k;for(const [kk,b] of railChips)b.classList.toggle('cur',kk===k);
 }
 

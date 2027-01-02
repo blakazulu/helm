@@ -221,7 +221,13 @@ test.describe('a project deleted outside Nova leaves the rail', { tag: ['@app', 
     const { page } = app;
     const group = path.join(sandbox, 'group');
     const tops = ['eta', 'theta', 'iota'].map((n) => path.join(group, n));
-    for (const t of tops) project(t);
+    // made outside the sandbox and each put in place whole: a project Nova finds while it is still being made has its
+    // status read before the last file is there
+    const made = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-e2e-made-'));
+    away.push(made);
+    for (const t of tops) project(path.join(made, path.basename(t)));
+    fs.mkdirSync(group, { recursive: true });
+    for (const t of tops) fs.renameSync(path.join(made, path.basename(t)), t);
     await read(page, 'syncListings()');
     await open(page);
     for (const t of tops) await expect(chg(page, t)).toHaveText('1 chg', { timeout: 15_000 });

@@ -43,3 +43,30 @@ test('a wrapped line and a joined one are read as before', async () => {
   const b = await term('one\r\n' + 'y'.repeat(45) + '\r\nend'); assert.deepEqual(softLine(b, 2), { s: 1, e: 3, text: 'y'.repeat(45) }); assert.deepEqual(softLine(b, 0), { s: 0, e: 0, text: 'one' });
   const c = await term('C:/a/' + 'b'.repeat(14) + '\r\n  cc.txt\r\n'); assert.equal(joinedLine(c, softLine(c, 0), 20).text, 'C:/a/' + 'b'.repeat(14) + 'cc.txt');
 });
+
+/* ---- the paths in a line (pathsIn), as the agents print them (2027-01-02) ---- */
+const from2 = src.indexOf('const TL_EXEC='), to2 = src.indexOf('function pathKind('), from3 = src.indexOf('const TL_WORDS='), to3 = src.indexOf('/* The text around buffer row y');
+assert.ok(from2 > 0 && to2 > from2 && from3 > to2 && to3 > from3);
+const pathsIn = new Function('REAL', 'FS', src.slice(from2, to2) + ';' + src.slice(from3, to3) + ';return pathsIn;')(true, { sep: '\\', home: 'C:\\me' });
+const P = 'C:\\w\\src\\a.ts';
+/* the text a path is read from, and the path itself */
+const read1 = (text) => pathsIn(text, 'C:\\w').map(([i, n, p]) => [text.substr(i, n), p]);
+
+test('a path in brackets after its label, as Codex and OpenCode print a link', () => {
+  for (const t of ['the entry (src/a.ts:12) is', '(src/a.ts)', 'see [src/a.ts].', '[the entry](src/a.ts:12)', '[x](src/a.ts)', 'Read(src/a.ts)']) assert.deepEqual(read1(t), [['src/a.ts', P]], t);
+  assert.deepEqual(read1('at (C:/w/src/a.ts:3:4)'), [['C:/w/src/a.ts', P]]);
+  /* brackets that are part of the name stay */
+  assert.deepEqual(read1('(src/(shop)/a.ts)'), [['src/(shop)/a.ts', 'C:\\w\\src\\(shop)\\a.ts']]);
+  assert.deepEqual(read1('src/[id]/a.ts'), [['src/[id]/a.ts', 'C:\\w\\src\\[id]\\a.ts']]);
+  /* a name with a space: a longer form, without the bracket */
+  assert.ok(pathsIn('open (src/My File.rs)', 'C:\\w')[0][3].some(([, p]) => p === 'C:\\w\\src\\My File.rs'));
+});
+
+test('a line, a column or a range after a path is not part of it', () => {
+  for (const x of ['', ':12', ':12:3', ':12-20', ':12\u201320', ':12:3-14:9', '#L12', '#L12-L20', '#L12C3-L14C9', '(12,3)']) assert.deepEqual(read1('see src/a.ts' + x + ', ok'), [['src/a.ts', P]], x);
+});
+
+test('a wrapped path is joined when the program fills its rows with spaces', async () => {
+  const b = await term('\x1b[?1049h' + ('see it src/in').padEnd(20) + '\r\n' + '  dex.ts'.padEnd(20), { cols: 20 });
+  assert.equal(joinedLine(b, softLine(b, 1), 20).text, 'see it src/index.ts');
+});

@@ -135,6 +135,30 @@ test.describe('paths in terminal output', { tag: ['@demo', '@terminal', '@sideba
 });
 
 test.describe('wrapped paths in terminal output', { tag: ['@demo', '@terminal'] }, () => {
+  test('a full-screen program that takes the mouse (Codex, OpenCode): a link\'s path in brackets, scrolled in under the pointer, gives the menu', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
+    await js(page, 'closeMenu(true)');
+    const file = await js<string>(page, `dfull('nebula-app')+FS.sep+'src'+FS.sep+'index.ts'`);
+    const idx = await js<number>(page, `tiles.indexOf(createTerm({cwd:dfull('nebula-app'),x:60,y:70,w:760,h:420,type:null,ai:'codex'}))`);
+    const write = (s: string) => page.evaluate(([i, s]) => new Promise<void>((r) => (globalThis as any).eval('tiles')[i as number].term.write(s, () => r())), [idx, s] as const);
+    const ESC = String.fromCharCode(27);
+    await write(`${ESC}[?1049h${ESC}[?1000h${ESC}[?1003h${ESC}[?1006h${ESC}[2J${ESC}[3;1Honly words on this row, and no path`);
+    const spot = await js<{ x: number; y: number }>(
+      page,
+      `(()=>{const t=tiles[${idx}].term,r=t.element.querySelector('.xterm-screen').getBoundingClientRect();return {x:r.left+18.5*r.width/t.cols,y:r.top+2.5*r.height/t.rows};})()`,
+    );
+    await page.mouse.move(spot.x - 6, spot.y);
+    await page.mouse.move(spot.x, spot.y);
+    await page.waitForTimeout(400);
+    expect(await js(page, `tiles[${idx}].hoverLink||null`)).toBe(null);
+    // the program draws its rows again: the path is under the pointer, which did not move
+    await write(`${ESC}[2J${ESC}[3;1Hthe entry (src/index.ts:12) is here`);
+    await expect.poll(() => js(page, `tiles[${idx}].hoverLink?.path`), { timeout: 5000 }).toBe(file);
+    await page.mouse.click(spot.x, spot.y);
+    await expect(page.locator('.menu .mi', { hasText: 'Show in Explorer' })).toBeVisible();
+  });
+
   test('a path wrapped by the program or by the terminal is one link on both rows', async ({ preview }) => {
     const { page } = preview;
     await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
